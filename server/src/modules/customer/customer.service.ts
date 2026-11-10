@@ -26,6 +26,8 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime, formatDate } from '../../common/utils/date.js';
 import { moneyText } from '../../common/utils/money.js';
 import { type KeywordUnit, planKeyword, unitNeedles } from '../../common/utils/brand-keyword.js';
+import { buildCustomerSearchText } from '../../common/utils/search-text.js';
+import { escapeLikePattern } from '../../common/utils/like-escape.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { assertCasVersion, requireCasRow, type CasDomain } from '../../common/crud/cas.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
@@ -95,14 +97,18 @@ export class CustomerService {
     if (units.length > 0) {
       where = {
         ...base,
-        AND: units.map((unit) => ({
-          OR: unitNeedles(unit).flatMap((n) => [
-            { name: { contains: n, mode: 'insensitive' as const } },
-            { contact: { contains: n, mode: 'insensitive' as const } },
-            { phone: { contains: n, mode: 'insensitive' as const } },
-            { remark: { contains: n, mode: 'insensitive' as const } },
-          ]),
-        })),
+        AND: units.map((unit) => {
+          const needles = unitNeedles(unit).map((n) => escapeLikePattern(n));
+          return {
+            OR: needles.flatMap((n) => [
+              { searchToken: { contains: n } },
+              { name: { contains: n, mode: 'insensitive' as const } },
+              { contact: { contains: n, mode: 'insensitive' as const } },
+              { phone: { contains: n, mode: 'insensitive' as const } },
+              { remark: { contains: n, mode: 'insensitive' as const } },
+            ]),
+          };
+        }),
       };
     }
     const [rows, total] = await this.prisma.$transaction(
@@ -178,7 +184,11 @@ export class CustomerService {
       { unique: { code: ERR.CUSTOMER.EXISTS, message: '客户名称已存在' }, context: 'customerCreate' },
       async (tx) => {
         const row = await tx.customer.create({
-          data: { ...this.toData(dto), creatorId: BigInt(operator.sub) },
+          data: {
+            ...this.toData(dto),
+            searchToken: buildCustomerSearchText({ name: dto.name, contact: dto.contact ?? null }),
+            creatorId: BigInt(operator.sub),
+          },
         });
         await this.opLog.log(
           {
@@ -252,6 +262,14 @@ export class CustomerService {
         if (dto.status !== undefined && dto.status !== before.status) {
           patch.status = dto.status;
           changed.push('status');
+        }
+        const nameChanged = dto.name !== undefined && dto.name !== before.name;
+        const contactChanged = dto.contact !== undefined && dto.contact !== before.contact;
+        if (nameChanged || contactChanged) {
+          patch.searchToken = buildCustomerSearchText({
+            name: dto.name ?? before.name,
+            contact: contactChanged ? (dto.contact ?? null) : before.contact,
+          });
         }
         if (changed.length === 0) {
           return this.toDto(before);
@@ -525,7 +543,11 @@ export class CustomerService {
     try {
       const row = await withWriteTx(this.prisma, { context: 'customerEnsure' }, async (tx) => {
         const created = await tx.customer.create({
-          data: { name: dto.name, creatorId: BigInt(operator.sub) },
+          data: {
+            name: dto.name,
+            searchToken: buildCustomerSearchText({ name: dto.name, contact: null }),
+            creatorId: BigInt(operator.sub),
+          },
           select: { id: true, name: true },
         });
         await this.opLog.log(

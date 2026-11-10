@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildBrandSearchText,
+  buildCustomerSearchText,
   buildItemSearchText,
   buildSearchForms,
   buildSearchText,
@@ -75,6 +76,22 @@ describe('buildBrandSearchText（方案 A：品牌检索令牌）', () => {
 
   it('非汉字名原样小写', () => {
     assert.equal(buildBrandSearchText('CHINT'), 'chint');
+  });
+});
+
+describe('buildCustomerSearchText（客户检索令牌：名称 + 联系人）', () => {
+  it('名称与联系人都生成 原词 + 全拼 + 首字母', () => {
+    const st = buildCustomerSearchText({ name: '中泰建材', contact: '张三' });
+    assert.ok(st.includes('中泰建材'), '名称原词');
+    assert.ok(st.includes('zhongtaijiancai'), '名称全拼');
+    assert.ok(st.includes('ztjc'), '名称首字母');
+    assert.ok(st.includes('张三'), '联系人原词');
+    assert.ok(st.includes('zhangsan'), '联系人全拼');
+    assert.ok(st.includes('zs'), '联系人首字母');
+  });
+
+  it('联系人缺失也正常，只出名称形态', () => {
+    assert.equal(buildCustomerSearchText({ name: 'CHINT', contact: null }), 'chint');
   });
 });
 

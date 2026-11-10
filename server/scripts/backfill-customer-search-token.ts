@@ -1,0 +1,39 @@
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Pool } from 'pg';
+import { buildCustomerSearchText } from '../src/common/utils/search-text.js';
+
+function resolveConnectionString(): string {
+  if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
+  const envFile = readFileSync(join(process.cwd(), '.env'), 'utf-8');
+  const line = envFile.split('\n').find((l) => l.startsWith('DATABASE_URL='));
+  const url = line?.slice('DATABASE_URL='.length).trim().replace(/^["']|["']$/g, '');
+  if (!url?.startsWith('postgresql://')) throw new Error('DATABASE_URL 未配置（process.env 或 server/.env）');
+  return url;
+}
+
+async function main(): Promise<void> {
+  const pool = new Pool({ connectionString: resolveConnectionString() });
+  try {
+    const { rows } = await pool.query<{ id: string; name: string; contact: string | null; search_token: string }>(
+      'SELECT id, name, contact, search_token FROM customers ORDER BY id',
+    );
+    let updated = 0;
+    for (const r of rows) {
+      const token = buildCustomerSearchText({ name: r.name, contact: r.contact });
+      if (token !== r.search_token) {
+        await pool.query('UPDATE customers SET search_token = $1 WHERE id = $2', [token, r.id]);
+        updated++;
+      }
+    }
+    console.log(`backfill customer search_token：扫描 ${rows.length} 行，更新 ${updated} 行`);
+  } finally {
+    await pool.end();
+  }
+}
+
+void main().catch((e) => {
+  console.error('backfill customer search_token FAIL —', e instanceof Error ? e.message : e);
+  process.exit(1);
+});

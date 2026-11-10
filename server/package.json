@@ -35,6 +35,7 @@
     "probe:import": "node --import tsx scripts/import-row-failure-probe.ts",
     "probe:import-v2": "node --import tsx scripts/product-import-v2-probe.ts",
     "db:backfill:brand-token": "node --import tsx scripts/backfill-brand-search-token.ts",
+    "db:backfill:customer-token": "node --import tsx scripts/backfill-customer-search-token.ts",
     "db:backfill:product-search": "node --import tsx scripts/backfill-product-search-text.ts",
     "db:backfill:product-dup-key": "node --import tsx scripts/backfill-product-dup-key.ts",
     "probe:dup-key": "node --import tsx scripts/dup-key-probe.ts",

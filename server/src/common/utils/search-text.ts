@@ -79,6 +79,10 @@ export function buildBrandSearchText(name: string): string {
   return collectForms([name], 'full');
 }
 
+export function buildCustomerSearchText(parts: { name: string; contact?: string | null }): string {
+  return collectForms([parts.name, parts.contact], 'full');
+}
+
 export function buildItemSearchText(parts: {
   name: string;
   code?: string | null;

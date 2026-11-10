@@ -124,7 +124,7 @@ describe('关键字多字段包含匹配', () => {
     assert.ok(Array.isArray(and), '关键字应组装成 AND(或组)');
     const or = and![0]!.OR ?? [];
     const keys = new Set(or.flatMap((o) => Object.keys(o)));
-    assert.deepEqual([...keys].sort(), ['contact', 'name', 'phone', 'remark']);
+    assert.deepEqual([...keys].sort(), ['contact', 'name', 'phone', 'remark', 'searchToken']);
   });
 });
 
@@ -144,6 +144,7 @@ describe('create', () => {
     const r = await service.create({ name: '新客户' }, operator, IP);
     assert.equal(r.id, 7);
     assert.equal(captured.args?.data?.creatorId, 1n);
+    assert.match(String(captured.args?.data?.searchToken), /xinkehu/, 'create 写 searchToken（按名称生成）');
     assert.ok(optsSeen[0]?.tx, '审计必须带 { tx }');
   });
 });
@@ -424,6 +425,40 @@ describe('update 乐观锁', () => {
     assert.equal(updateCalled, false);
     assert.equal(logs.length, 0);
   });
+
+  it('name 变更 → patch 带 searchToken（按新名重算），审计 changed 只含 name', async () => {
+    const logs: LogEntry[] = [];
+    const captured: { data?: Record<string, unknown> } = {};
+    const customer = {
+      findUnique: async () => row({ name: '旧名', contact: null, version: 2 }),
+      updateManyAndReturn: async (args: { data?: Record<string, unknown> }) => {
+        captured.data = args.data;
+        return [row({ name: '新名', contact: null, version: 3 })];
+      },
+    };
+    const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
+    const service = makeService(prisma, logs);
+    const r = await service.update({ id: 1, version: 2, name: '新名' }, operator, IP);
+    assert.equal(r.name, '新名');
+    assert.match(String(captured.data?.searchToken), /xinming/, '改名重算 searchToken');
+    assert.deepEqual((logs[0]!.detail as { changed: string[] }).changed, ['name']);
+  });
+
+  it('只改 status（name/contact 缺省）→ data 不带 searchToken', async () => {
+    const logs: LogEntry[] = [];
+    const captured: { data?: Record<string, unknown> } = {};
+    const customer = {
+      findUnique: async () => row({ name: '同名', contact: null, version: 2 }),
+      updateManyAndReturn: async (args: { data?: Record<string, unknown> }) => {
+        captured.data = args.data;
+        return [row({ name: '同名', contact: null, status: 'disabled', version: 3 })];
+      },
+    };
+    const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
+    const service = makeService(prisma, logs);
+    await service.update({ id: 1, version: 2, status: CUSTOMER_STATUS.DISABLED }, operator, IP);
+    assert.equal('searchToken' in (captured.data ?? {}), false);
+  });
 });
 
 describe('ensure', () => {
@@ -444,5 +479,26 @@ describe('ensure', () => {
         return true;
       },
     );
+  });
+
+  it('不存在 → 新建时写 searchToken（按名称生成）+ creatorId', async () => {
+    const captured: { data?: Record<string, unknown> } = {};
+    const customer = {
+      create: async (args: { data?: Record<string, unknown> }) => {
+        captured.data = args.data;
+        return { id: 9n, name: '新客' };
+      },
+      findMany: async () => [],
+    };
+    const prisma = {
+      $queryRaw: async () => [],
+      customer,
+      $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }),
+    };
+    const service = makeService(prisma, []);
+    const r = await service.ensure({ name: '新客' }, operator, IP);
+    assert.equal(r.created, true);
+    assert.equal(captured.data?.creatorId, 1n);
+    assert.match(String(captured.data?.searchToken), /xinke/, 'ensure 写 searchToken');
   });
 });
