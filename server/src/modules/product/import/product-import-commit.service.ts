@@ -146,11 +146,15 @@ export class ProductImportCommitService {
         this.markFileDuplicates(states, policy);
         this.markFileCodeDuplicates(states);
 
-        const [categories, units, brands] = await Promise.all([
-          tx.category.findMany({ select: { id: true, name: true, parentId: true } }),
-          tx.unit.findMany({ select: { id: true, name: true, status: true } }),
-          tx.brand.findMany({ select: { id: true, name: true, status: true } }),
-        ]);
+        const categories = await tx.category.findMany({
+          select: { id: true, name: true, parentId: true },
+        });
+        const units = await tx.unit.findMany({
+          select: { id: true, name: true, status: true },
+        });
+        const brands = await tx.brand.findMany({
+          select: { id: true, name: true, status: true },
+        });
         const unitByKey = new Map(units.map((u) => [toCompareKey(u.name), u]));
         const brandByKey = new Map(brands.map((b) => [toCompareKey(b.name), b]));
         const categoryIndex = new Map<string, bigint>();
