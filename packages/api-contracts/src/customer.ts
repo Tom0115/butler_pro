@@ -107,7 +107,7 @@ export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
 export const CustomerDeleteSchema = z.object({ id: idField(), version: versionField() });
 export type CustomerDeleteDto = z.infer<typeof CustomerDeleteSchema>;
 
-const CUSTOMER_UPDATE_FIELDS = [
+export const CUSTOMER_UPDATE_FIELDS = [
   'name',
   'contact',
   'phone',

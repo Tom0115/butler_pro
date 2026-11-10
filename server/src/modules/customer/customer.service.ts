@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import {
   CUSTOMER_STATUS,
+  CUSTOMER_UPDATE_FIELDS,
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
@@ -191,62 +192,22 @@ export class CustomerService {
           throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
         }
 
-        const patch: Prisma.CustomerUpdateManyMutationInput = {};
-        const changed: string[] = [];
-        if (dto.name !== undefined && dto.name !== before.name) {
-          patch.name = dto.name;
-          changed.push('name');
-        }
-        if (dto.contact !== undefined && dto.contact !== before.contact) {
-          patch.contact = dto.contact;
-          changed.push('contact');
-        }
-        if (dto.phone !== undefined && dto.phone !== before.phone) {
-          patch.phone = dto.phone;
-          changed.push('phone');
-        }
-        if (dto.address !== undefined && dto.address !== before.address) {
-          patch.address = dto.address;
-          changed.push('address');
-        }
-        if (dto.email !== undefined && dto.email !== before.email) {
-          patch.email = dto.email;
-          changed.push('email');
-        }
-        if (dto.wechat !== undefined && dto.wechat !== before.wechat) {
-          patch.wechat = dto.wechat;
-          changed.push('wechat');
-        }
-        if (dto.taxNo !== undefined && dto.taxNo !== before.taxNo) {
-          patch.taxNo = dto.taxNo;
-          changed.push('taxNo');
-        }
-        if (dto.bankName !== undefined && dto.bankName !== before.bankName) {
-          patch.bankName = dto.bankName;
-          changed.push('bankName');
-        }
-        if (dto.bankAccount !== undefined && dto.bankAccount !== before.bankAccount) {
-          patch.bankAccount = dto.bankAccount;
-          changed.push('bankAccount');
-        }
-        if (dto.remark !== undefined && dto.remark !== before.remark) {
-          patch.remark = dto.remark;
-          changed.push('remark');
-        }
-        if (dto.status !== undefined && dto.status !== before.status) {
-          patch.status = dto.status;
-          changed.push('status');
-        }
-        const nameChanged = dto.name !== undefined && dto.name !== before.name;
-        const contactChanged = dto.contact !== undefined && dto.contact !== before.contact;
-        if (nameChanged || contactChanged) {
-          patch.searchToken = buildCustomerSearchText({
-            name: dto.name ?? before.name,
-            contact: contactChanged ? (dto.contact ?? null) : before.contact,
-          });
-        }
+        const changed = CUSTOMER_UPDATE_FIELDS.filter(
+          (key) => dto[key] !== undefined && dto[key] !== before[key],
+        );
         if (changed.length === 0) {
           return this.toDto(before);
+        }
+
+        const patch: Prisma.CustomerUpdateManyMutationInput = {};
+        for (const key of changed) {
+          Object.assign(patch, { [key]: dto[key] });
+        }
+        if (changed.includes('name') || changed.includes('contact')) {
+          patch.searchToken = buildCustomerSearchText({
+            name: dto.name ?? before.name,
+            contact: changed.includes('contact') ? (dto.contact ?? null) : before.contact,
+          });
         }
 
         const rows = await tx.customer.updateManyAndReturn({
