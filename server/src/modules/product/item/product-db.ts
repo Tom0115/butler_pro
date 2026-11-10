@@ -25,11 +25,34 @@ export async function loadProductDetailRow(
   db: ProductDetailDb,
   id: bigint,
 ): Promise<ProductDetailRow> {
-  const row = await db.product.findUnique({ where: { id }, include: PRODUCT_DETAIL_INCLUDE });
-  if (!row) {
+  const base = await db.product.findUnique({
+    where: { id },
+    include: { category: { select: { name: true } }, brand: { select: { name: true } } },
+  });
+  if (!base) {
     throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
   }
-  return row;
+  const stockRow = await db.product.findUnique({
+    where: { id },
+    include: { unit: { select: { name: true } }, inventory: { select: { qty: true } } },
+  });
+  const initRow = await db.product.findUnique({
+    where: { id },
+    include: {
+      inventoryRecords: {
+        where: { bizType: INVENTORY_BIZ_TYPES.INIT },
+        orderBy: { id: 'asc' },
+        take: 1,
+        select: { changeQty: true },
+      },
+    },
+  });
+  return {
+    ...base,
+    unit: stockRow!.unit,
+    inventory: stockRow!.inventory,
+    inventoryRecords: initRow!.inventoryRecords,
+  } as ProductDetailRow;
 }
 
 export type ProductDeleteTx = Prisma.TransactionClient;

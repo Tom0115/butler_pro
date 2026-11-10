@@ -15,7 +15,7 @@ import {
   unitNeedles,
 } from '../../../common/utils/brand-keyword.js';
 import { lastPriceRowsSql } from '../rules/sale-last-price.js';
-import { invoiceSummaryOf, saleToDto, saleHeadDto } from './sale-dto.js';
+import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow } from './sale-dto.js';
 
 @Injectable()
 export class SaleQueryService {
@@ -143,20 +143,36 @@ export class SaleQueryService {
   }
 
   async detail(id: number, db: Prisma.TransactionClient | PrismaService = this.prisma) {
-    const row = await db.salesOrder.findUnique({
+    const head = await db.salesOrder.findUnique({
       where: { id: BigInt(id) },
       include: {
         customer: { select: { name: true } },
         creator: { select: { name: true } },
-        items: {
-          include: {
-            product: { include: { unit: { select: { name: true } }, brand: { select: { name: true } } } },
-          },
-          orderBy: { id: 'asc' },
-        },
       },
     });
-    if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
+    if (!head) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
+
+    const items = await db.salesOrderItem.findMany({
+      where: { salesOrderId: BigInt(id) },
+      orderBy: { id: 'asc' },
+    });
+    const productIds = [
+      ...new Set(items.map((i) => i.productId).filter((x): x is bigint => x != null)),
+    ];
+    const products = productIds.length
+      ? await db.product.findMany({
+          where: { id: { in: productIds } },
+          include: { unit: { select: { name: true } }, brand: { select: { name: true } } },
+        })
+      : [];
+    const productById = new Map(products.map((p) => [p.id.toString(), p]));
+    const row = {
+      ...head,
+      items: items.map((i) => ({
+        ...i,
+        product: i.productId != null ? (productById.get(i.productId.toString()) ?? null) : null,
+      })),
+    } as unknown as SaleDetailRow;
 
     const agg = await db.saleReturnItem.aggregate({
       where: {
