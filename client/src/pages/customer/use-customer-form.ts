@@ -1,11 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { FormInst, FormItemRule } from 'naive-ui';
-import type { CustomerSaveDto } from '@butler/api-contracts';
+import { ERR, type CustomerDto, type CustomerSaveDto } from '@butler/api-contracts';
 import { customerApi } from '@/api/customer';
-import { toastSuccess } from '@/api/toast';
+import type { RequestError } from '@/api/client';
+import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 
-/** 客户表单值（除名称外全部可空，见 REQUIREMENTS 5.7 customers 表）
- *  无供应商形态；无初始欠款/信用额度（期初欠款在资金域录入）。 */
 export interface CustomerFormValues {
   name: string;
   contact: string;
@@ -32,22 +31,31 @@ const emptyForm = (): CustomerFormValues => ({
   remark: '',
 });
 
-/**
- * 客户表单逻辑（新建/编辑两态，与商品表单同模式）：
- * 编辑经 detail 端点装载；提交走 create/update；"保存并新增"重置表单继续录入（仅新建态）。
- */
+const PATCH_FIELDS = [
+  'name',
+  'contact',
+  'phone',
+  'address',
+  'email',
+  'wechat',
+  'taxNo',
+  'bankName',
+  'bankAccount',
+  'remark',
+] as const;
+
 export function useCustomerForm(opts: { onSavedToList: () => void }) {
   const route = useRoute();
   const queryClient = useQueryClient();
   const entityLabel = '客户';
 
-  /** 编辑态 id（ref：tabKey 单实例下路由参数变化重装载，2026-10-09）；null = 新建 */
   const editingId = ref<number | null>(route.params.id ? Number(route.params.id) : null);
+  const editingVersion = ref(0);
+  const baseline = ref<CustomerDto | null>(null);
 
   const formRef = ref<FormInst | null>(null);
   const formModel = reactive<CustomerFormValues>(emptyForm());
 
-  // ---- 脏判定（换单守卫用）：装载/保存成功后的表单快照，偏离即未保存 ----
   let cleanSnapshot = '';
   function markClean() {
     cleanSnapshot = JSON.stringify({ ...formModel });
@@ -56,19 +64,7 @@ export function useCustomerForm(opts: { onSavedToList: () => void }) {
     return JSON.stringify({ ...formModel }) !== cleanSnapshot;
   }
 
-  /** 详情 → 表单 */
-  function fillFrom(d: {
-    name: string;
-    contact: string | null;
-    phone: string | null;
-    address: string | null;
-    email?: string | null;
-    wechat?: string | null;
-    taxNo?: string | null;
-    bankName?: string | null;
-    bankAccount?: string | null;
-    remark: string | null;
-  }) {
+  function fillFrom(d: CustomerDto) {
     formModel.name = d.name;
     formModel.contact = d.contact ?? '';
     formModel.phone = d.phone ?? '';
@@ -79,9 +75,10 @@ export function useCustomerForm(opts: { onSavedToList: () => void }) {
     formModel.bankName = d.bankName ?? '';
     formModel.bankAccount = d.bankAccount ?? '';
     formModel.remark = d.remark ?? '';
+    editingVersion.value = d.version;
+    baseline.value = { ...d };
   }
 
-  // 装载（tabKey 单实例换单重入，2026-10-09）：编辑拉详情回填；纯新建回空白表单
   async function loadFor() {
     const id = route.params.id ? Number(route.params.id) : null;
     editingId.value = id;
@@ -89,12 +86,13 @@ export function useCustomerForm(opts: { onSavedToList: () => void }) {
       fillFrom(await customerApi.customerDetail({ id }));
     } else {
       Object.assign(formModel, emptyForm());
+      editingVersion.value = 0;
+      baseline.value = null;
     }
     markClean();
   }
 
   void loadFor();
-  // 失活导航（离开本表单去别页）不触发重装载——现场保留；回签键恢复不重灌；真换单才重装载
   let loadedRouteKey = `${String(route.name)}|${String(route.params.id ?? '')}`;
   watch(
     () => [route.name, route.params.id] as const,
@@ -107,7 +105,6 @@ export function useCustomerForm(opts: { onSavedToList: () => void }) {
     },
   );
 
-  /** 表单值 → 契约保存体（新建/编辑共用，防字段漂移） */
   function buildSave(values: CustomerFormValues): CustomerSaveDto {
     return {
       name: values.name.trim(),
@@ -123,14 +120,75 @@ export function useCustomerForm(opts: { onSavedToList: () => void }) {
     };
   }
 
+  function buildPatch(values: CustomerFormValues): Partial<CustomerSaveDto> {
+    const b = baseline.value;
+    const next = buildSave(values);
+    if (!b) return next;
+    const patch: Record<string, unknown> = {};
+    for (const k of PATCH_FIELDS) {
+      if (next[k] !== b[k]) patch[k] = next[k];
+    }
+    return patch as Partial<CustomerSaveDto>;
+  }
+
   const { mutateAsync: saveAsync, isPending: saving } = useMutation({
-    mutationFn: (values: CustomerFormValues) =>
-      editingId.value != null
-        ? customerApi.customerUpdate({ id: editingId.value, ...buildSave(values) })
-        : customerApi.customerCreate(buildSave(values)),
+    mutationFn: (values: CustomerFormValues) => {
+      if (editingId.value != null) {
+        return customerApi.customerUpdate(
+          { id: editingId.value, version: editingVersion.value, ...buildPatch(values) },
+          { presentFailure: (err) => presentSaveFailure(err, values) },
+        );
+      }
+      return customerApi.customerCreate(buildSave(values));
+    },
+    onSuccess: (saved) => {
+      editingVersion.value = saved.version;
+    },
   });
 
-  /** 保存成功后的收尾：刷新列表缓存 → 跳列表 / 重置继续录入 */
+  function presentSaveFailure(err: RequestError, values: CustomerFormValues): boolean {
+    if (err.code !== ERR.CUSTOMER.VERSION_CONFLICT) return false;
+    const id = editingId.value;
+    if (id == null) return false;
+    const details = err.details as { currentVersion?: unknown } | undefined;
+    const currentVersion =
+      typeof details?.currentVersion === 'number' ? details.currentVersion : null;
+    dialog.warning({
+      title: '这个客户刚被其他人改过',
+      content:
+        '为避免覆盖他人的改动，本次修改没有保存。你可以保留当前填写的内容、用最新版本号重新保存；也可以放弃本次修改、重新加载最新档案。',
+      positiveText: '保留我的修改',
+      negativeText: '重新加载最新数据',
+      onPositiveClick: async () => {
+        if (currentVersion == null) {
+          toastWarning('没能取到最新版本号，本次修改仍未保存，请刷新页面后重试');
+          return;
+        }
+        editingVersion.value = currentVersion;
+        try {
+          await saveAsync(values);
+        } catch {
+          toastWarning('仍未保存成功，请稍后重试');
+        }
+      },
+      onNegativeClick: async () => {
+        try {
+          const fresh = await customerApi.customerDetail({ id });
+          fillFrom(fresh);
+          markClean();
+          toastWarning('已加载服务端最新内容，请确认后再保存');
+        } catch (e) {
+          toastWarning(
+            (e as RequestError).code === ERR.CUSTOMER.NOT_FOUND
+              ? '这个客户已被删除，请返回列表'
+              : '没能取到最新内容，请刷新列表后重试',
+          );
+        }
+      },
+    });
+    return true;
+  }
+
   async function afterSaved(mode: 'save' | 'saveAndNew') {
     toastSuccess('保存成功');
     void queryClient.invalidateQueries({ queryKey: ['customer'] });
@@ -143,11 +201,14 @@ export function useCustomerForm(opts: { onSavedToList: () => void }) {
     }
   }
 
-  /** 提交：校验 → 保存（其余错误已由拦截器 toast） */
   async function submit(mode: 'save' | 'saveAndNew') {
     try {
       await formRef.value?.validate();
     } catch {
+      return;
+    }
+    if (editingId.value != null && !isDirty()) {
+      toastSuccess('没有需要保存的改动');
       return;
     }
     try {

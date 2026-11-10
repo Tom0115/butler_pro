@@ -5,12 +5,15 @@ import {
   CustomerSaveSchema,
   CustomerUpdateSchema,
   CustomerIdSchema,
+  CustomerDeleteSchema,
   CustomerBatchIdsSchema,
   CustomerBatchStatusSchema,
   CustomerEnsureSchema,
   type CustomerBatchDeleteResult,
   type CustomerBatchIdsDto,
   type CustomerBatchStatusDto,
+  type CustomerBatchStatusResult,
+  type CustomerDeleteDto,
   type CustomerDto,
   type CustomerEnsureDto,
   type CustomerEnsureResult,
@@ -54,11 +57,11 @@ export class CustomerController {
 
   @Post('delete')
   customerDelete(
-    @Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number },
+    @Body(new ZodValidationPipe(CustomerDeleteSchema)) dto: CustomerDeleteDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<{ success: true }> {
-    return this.customer.delete(dto.id, operator, req.ip ?? '');
+    return this.customer.delete(dto, operator, req.ip ?? '');
   }
 
   @Post('detail')
@@ -96,7 +99,7 @@ export class CustomerController {
     @Body(new ZodValidationPipe(CustomerBatchStatusSchema)) dto: CustomerBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
-  ): Promise<{ updated: number }> {
+  ): Promise<CustomerBatchStatusResult> {
     return this.customer.batchStatus(dto, operator, req.ip ?? '');
   }
 }

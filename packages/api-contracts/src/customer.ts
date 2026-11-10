@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoint.js';
 import { nullableTextAreaField, nullableTextField, nullableTightTextField, requiredTextField, searchKeyword } from './core/text-field.js';
-import { countField, idField, idListField } from './core/number-field.js';
+import { countField, idField, idListField, versionField } from './core/number-field.js';
+import {
+  ArchiveBatchDeleteResultSchema,
+  ArchiveBatchStatusResultSchema,
+  type ArchiveBatchDeleteResult,
+  type ArchiveBatchStatusResult,
+} from './master-data/archive.js';
 
 // 客户（REQUIREMENTS 3.1 / 5.7）：名称唯一防重，删除保护由 FK 兜底（被销售单/退货单引用即拒）；无供应商半边（供应商不建档）。
 
@@ -37,6 +43,7 @@ export const CustomerDtoSchema = z.object({
   bankAccount: z.string().nullable(),
   remark: z.string().nullable(),
   createdAt: z.string(),
+  version: versionField(),
 });
 
 export type CustomerDto = z.infer<typeof CustomerDtoSchema>;
@@ -66,32 +73,25 @@ export const CustomerBatchStatusSchema = z.object({
 
 export type CustomerBatchStatusDto = z.infer<typeof CustomerBatchStatusSchema>;
 
-export const CustomerBatchDeleteResultSchema = z.object({
-  deleted: countField('删除行数'),
-  skipped: z.array(
-    z.object({
-      id: idField(),
-      name: z.string(),
-      reason: z.string(),
-    }),
-  ),
-});
+export const CustomerBatchDeleteResultSchema = ArchiveBatchDeleteResultSchema;
 
-export type CustomerBatchDeleteResult = z.infer<typeof CustomerBatchDeleteResultSchema>;
+export type CustomerBatchDeleteResult = ArchiveBatchDeleteResult;
+
+export const CustomerBatchStatusResultSchema = ArchiveBatchStatusResultSchema;
+
+export type CustomerBatchStatusResult = ArchiveBatchStatusResult;
 
 export const CustomerSaveSchema = z.object({
   name: requiredTextField('客户名称', 100),
-  contact: nullableTextField('联系人', 50).default(null),
-  phone: nullableTightTextField('电话', 20).default(null),
-  address: nullableTextField('地址', 200).default(null),
-  email: nullableTightTextField('邮箱', 100).default(null),
-  wechat: nullableTightTextField('微信号', 50).default(null),
-  taxNo: nullableTightTextField('税号', 50).default(null),
-  bankName: nullableTextField('开户行', 100).default(null),
-  bankAccount: nullableTightTextField('银行账号', 50).default(null),
-  remark: nullableTextAreaField('备注', 200).default(null),
-  /** 仅编辑有效（undefined = 不改动，启停走列表行内开关）；新建恒为启用 */
-  status: customerStatusSchema.optional(),
+  contact: nullableTextField('联系人', 50).optional(),
+  phone: nullableTightTextField('电话', 20).optional(),
+  address: nullableTextField('地址', 200).optional(),
+  email: nullableTightTextField('邮箱', 100).optional(),
+  wechat: nullableTightTextField('微信号', 50).optional(),
+  taxNo: nullableTightTextField('税号', 50).optional(),
+  bankName: nullableTextField('开户行', 100).optional(),
+  bankAccount: nullableTightTextField('银行账号', 50).optional(),
+  remark: nullableTextAreaField('备注', 200).optional(),
 });
 
 export type CustomerSaveDto = z.infer<typeof CustomerSaveSchema>;
@@ -99,8 +99,32 @@ export type CustomerSaveDto = z.infer<typeof CustomerSaveSchema>;
 export const CustomerIdSchema = z.object({ id: idField() });
 export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
 
-// 编辑 = 保存 + 必填 id：此前控制器内联 CustomerSaveSchema.extend({ id }) 而 service 签名又单列 id 参数——同一份请求体字段被抄成两个来源；契约单源后前端也能直接用。
-export const CustomerUpdateSchema = CustomerSaveSchema.extend({ id: idField() });
+export const CustomerDeleteSchema = z.object({ id: idField(), version: versionField() });
+export type CustomerDeleteDto = z.infer<typeof CustomerDeleteSchema>;
+
+const CUSTOMER_UPDATE_FIELDS = [
+  'name',
+  'contact',
+  'phone',
+  'address',
+  'email',
+  'wechat',
+  'taxNo',
+  'bankName',
+  'bankAccount',
+  'remark',
+  'status',
+] as const;
+
+export const CustomerUpdateSchema = CustomerSaveSchema.extend({
+  name: requiredTextField('客户名称', 100).optional(),
+  id: idField(),
+  status: customerStatusSchema.optional(),
+  version: versionField(),
+}).refine((v) => CUSTOMER_UPDATE_FIELDS.some((k) => v[k] !== undefined), {
+  message: '至少要提交一个要改动的字段',
+  path: ['name'],
+});
 export type CustomerUpdateDto = z.infer<typeof CustomerUpdateSchema>;
 
 // ---------------- 客户 360 视图（2026-09-24，客户域增强②） ----------------
@@ -158,7 +182,7 @@ export const customerContracts = {
     response: CustomerDtoSchema,
   }),
   customerDelete: defineEndpoint('POST', '/customer/delete', {
-    body: CustomerIdSchema,
+    body: CustomerDeleteSchema,
     response: z.object({ success: z.literal(true) }),
   }),
   /** 客户 360 视图：成交统计/近期单据（口径见 CustomerStatsSchema 头注释） */
@@ -177,7 +201,7 @@ export const customerContracts = {
   }),
   customerBatchStatus: defineEndpoint('POST', '/customer/batch-status', {
     body: CustomerBatchStatusSchema,
-    response: z.object({ updated: countField('更新行数') }),
+    response: CustomerBatchStatusResultSchema,
   }),
   customerDetail: defineEndpoint('POST', '/customer/detail', {
     body: CustomerIdSchema,

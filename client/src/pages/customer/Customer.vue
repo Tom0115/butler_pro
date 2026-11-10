@@ -80,7 +80,8 @@ function openDetail(row: CustomerDto) {
 }
 
 const { mutateAsync: deleteMutate } = useMutation({
-  mutationFn: (id: number) => customerApi.customerDelete({ id }),
+  mutationFn: (row: CustomerDto) =>
+    customerApi.customerDelete({ id: row.id, version: row.version }),
   onSuccess: () => {
     toastSuccess('删除成功');
     void queryClient.invalidateQueries({ queryKey: ['customer'] });
@@ -93,7 +94,7 @@ function confirmDelete(row: CustomerDto) {
     content: `删除后不可恢复，确定删除「${row.name}」？`,
     positiveText: '删除',
     negativeText: '取消',
-    onPositiveClick: () => deleteMutate(row.id),
+    onPositiveClick: () => deleteMutate(row),
   });
 }
 
@@ -130,11 +131,19 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
   mutationFn: (input: { ids: number[]; status: CustomerStatus }) =>
     customerApi.customerBatchStatus(input),
   onSuccess: (r, input) => {
-    toastSuccess(
-      input.status === CUSTOMER_STATUS.ENABLED
-        ? `已启用 ${r.updated} 个客户`
-        : `已停用 ${r.updated} 个客户（退出开单候选，历史单据不受影响）`,
-    );
+    const label = input.status === CUSTOMER_STATUS.ENABLED ? '启用' : '停用';
+    const missing = r.skipped.filter((s) => s.reason === 'missing').length;
+    if (r.updated === 0 && missing === 0) {
+      toastSuccess(`所选客户均已是${label}状态，无需变更`);
+    } else if (r.updated === 0) {
+      toastSuccess(`所选 ${missing} 个客户已不存在（可能刚被他人删除），请刷新列表`);
+    } else {
+      const base =
+        input.status === CUSTOMER_STATUS.ENABLED
+          ? `已启用 ${r.updated} 个客户`
+          : `已停用 ${r.updated} 个客户（退出开单候选，历史单据不受影响）`;
+      toastSuccess(missing > 0 ? `${base}；${missing} 个已不存在` : base);
+    }
     afterBatch();
   },
 });
@@ -160,22 +169,13 @@ function onBatchAction(key: string | number) {
 }
 
 // ---------------- 操作列：查看详情 / 更多（停用、修改、删除） ----------------
-/** 行内启停（2026-09-24）：update 是全量替换语义（无 optional 缺省），行数据现成全字段原样回传 + 翻转状态 */
 const { mutateAsync: toggleStatusMutate } = useMutation({
   mutationFn: (row: CustomerDto) =>
     customerApi.customerUpdate({
       id: row.id,
-      name: row.name,
-      contact: row.contact,
-      phone: row.phone,
-      address: row.address,
-      email: row.email,
-      wechat: row.wechat,
-      taxNo: row.taxNo,
-      bankName: row.bankName,
-      bankAccount: row.bankAccount,
-      remark: row.remark,
-      status: row.status === CUSTOMER_STATUS.ENABLED ? CUSTOMER_STATUS.DISABLED : CUSTOMER_STATUS.ENABLED,
+      version: row.version,
+      status:
+        row.status === CUSTOMER_STATUS.ENABLED ? CUSTOMER_STATUS.DISABLED : CUSTOMER_STATUS.ENABLED,
     }),
   onSuccess: (r) => {
     toastSuccess(r.status === CUSTOMER_STATUS.ENABLED ? '已启用' : '已停用（退出开单候选，历史单据不受影响）');

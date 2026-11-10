@@ -7,7 +7,9 @@ enum CustomerStatus {
 model Customer {
   id               BigInt            @id @default(autoincrement())
   name             String            @unique @db.VarChar(100)
+  version          Int               @default(0)
   status           CustomerStatus    @default(enabled)
+  creatorId        BigInt?           @map("creator_id")
   contact          String?           @db.VarChar(50)
   phone            String?           @db.VarChar(20)
   address          String?           @db.VarChar(200)
@@ -22,5 +24,6 @@ model Customer {
   salesOrders      SalesOrder[]
   saleReturnOrders SaleReturnOrder[]
 
+  @@index([creatorId])
   @@map("customers")
 }

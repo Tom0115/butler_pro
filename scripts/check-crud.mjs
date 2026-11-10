@@ -68,6 +68,30 @@ const REGISTRY = [
     },
   },
   {
+    file: 'server/src/modules/customer/customer.service.ts',
+    methods: {
+      create: [WRITE_TX, AUDIT_TX],
+      update: [
+        WRITE_TX,
+        [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
+        AUDIT_TX,
+      ],
+      delete: [
+        [/version: dto\.version/, '删除必须 CAS（where 带 version）'],
+        WRITE_TX,
+        AUDIT_TX,
+        [/(?:throwVersionConflict|assertCasVersion)\(/, '删除必须先判版本冲突（assertCasVersion/throwVersionConflict）'],
+      ],
+      batchStatus: [WRITE_TX, AUDIT_TX],
+      ensure: [WRITE_TX, AUDIT_TX],
+      batchDelete: [
+        [/FOR NO KEY UPDATE/, '删除前必须先锁读候选行（FOR NO KEY UPDATE），否则并发双删的计数对不上'],
+        WRITE_TX,
+        AUDIT_TX,
+      ],
+    },
+  },
+  {
     file: 'server/src/modules/product/master-data/master-data-unit.service.ts',
     // 单位没有 ensure（商品表单里是纯下拉），也没有 remark/searchToken：模板同构但字段面更小
     methods: {
