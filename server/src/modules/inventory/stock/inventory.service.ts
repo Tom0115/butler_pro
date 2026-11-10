@@ -8,14 +8,11 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { add, dec, moneyText, qtyText, type DecInput } from '../../../common/utils/money.js';
 import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
-import { splitKeywords } from '../../../common/utils/search-text.js';
+import { splitKeywords, planKeyword, unitNeedles, type KeywordUnit } from '../../../common/utils/search-text.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import {
-  type KeywordUnit,
   phraseMatchSql,
-  planKeyword,
   resolveKeywordBrandIds,
-  unitNeedles,
 } from '../../../common/utils/brand-keyword.js';
 
 import { relevanceOrderSql } from '../../product/item/product-shared.js';

@@ -6,13 +6,11 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec, moneyText, qtyText, invoiceReference } from '../../../common/utils/money.js';
 import { formatDate } from '../../../common/utils/date.js';
 import { dateColumnWindow } from '../../../common/utils/date-window.js';
+import { planKeyword, unitNeedles, type KeywordUnit } from '../../../common/utils/search-text.js';
 import {
-  type KeywordUnit,
   phraseMatchSql,
-  planKeyword,
   productBrandPhraseMatch,
   resolveKeywordBrandIds,
-  unitNeedles,
 } from '../../../common/utils/brand-keyword.js';
 import { lastPriceRowsSql } from '../rules/sale-last-price.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow } from './sale-dto.js';

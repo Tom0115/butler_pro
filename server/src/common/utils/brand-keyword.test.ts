@@ -5,10 +5,9 @@ import {
   resolveKeywordBrandIds,
   phraseMatchSql,
   productBrandPhraseMatch,
-  planKeyword,
-  unitNeedles,
   type BrandKeywordDb,
 } from './brand-keyword.js';
+import { planKeyword, unitNeedles } from './search-text.js';
 import { escapeLikePattern } from './like-escape.js';
 
 describe('resolveBrandIds', () => {

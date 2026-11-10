@@ -5,13 +5,11 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { moneyText } from '../../../common/utils/money.js';
 import { dateColumnWindow } from '../../../common/utils/date-window.js';
+import { planKeyword, unitNeedles, type KeywordUnit } from '../../../common/utils/search-text.js';
 import {
-  type KeywordUnit,
   phraseMatchSql,
-  planKeyword,
   productBrandPhraseMatch,
   resolveKeywordBrandIds,
-  unitNeedles,
 } from '../../../common/utils/brand-keyword.js';
 import { returnInclude, saleReturnToDto } from './sale-return-dto.js';
 

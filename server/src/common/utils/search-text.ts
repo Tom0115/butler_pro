@@ -121,3 +121,18 @@ export function parseKeywordQuery(input: string): KeywordPhrase[] {
     .filter((s) => s.length > 0)
     .map((raw) => ({ raw, compact: toCompactForm(raw) }));
 }
+
+export type KeywordUnit = KeywordPhrase;
+
+export type KeywordPlan = { precise: KeywordUnit[]; fallback: KeywordUnit[] };
+
+export function planKeyword(input: string): KeywordPlan {
+  return {
+    precise: parseKeywordQuery(input),
+    fallback: splitKeywords(input).map((w) => ({ raw: w, compact: '' })),
+  };
+}
+
+export function unitNeedles(unit: KeywordUnit): string[] {
+  return unit.compact && unit.compact !== unit.raw ? [unit.raw, unit.compact] : [unit.raw];
+}
