@@ -25,8 +25,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime, formatDate } from '../../common/utils/date.js';
 import { moneyText } from '../../common/utils/money.js';
-import { type KeywordUnit, planKeyword, unitNeedles } from '../../common/utils/brand-keyword.js';
-import { buildCustomerSearchText } from '../../common/utils/search-text.js';
+import { type KeywordUnit, unitNeedles } from '../../common/utils/brand-keyword.js';
+import { buildCustomerSearchText, parseKeywordQuery } from '../../common/utils/search-text.js';
 import { escapeLikePattern } from '../../common/utils/like-escape.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { assertCasVersion, requireCasRow, type CasDomain } from '../../common/crud/cas.js';
@@ -40,6 +40,24 @@ type ArchiveNameConflictDetails = {
 };
 
 type CustomerNameRow = { id: bigint; name: string; status: string };
+
+type CustomerPageRow = {
+  id: bigint;
+  name: string;
+  status: string;
+  contact: string | null;
+  phone: string | null;
+  address: string | null;
+  email: string | null;
+  wechat: string | null;
+  taxNo: string | null;
+  bankName: string | null;
+  bankAccount: string | null;
+  remark: string | null;
+  createdAt: Date;
+  version: number;
+  total_count: bigint;
+};
 
 const CUSTOMER_CAS: CasDomain = {
   domain: 'customer',
@@ -72,70 +90,57 @@ export class CustomerService {
   ) {}
 
   async list(query: CustomerListQuery) {
-    const base: Prisma.CustomerWhereInput = {
-      ...(query.status ? { status: query.status } : {}),
-    };
-    const includeRemark = query.searchScope !== 'picker';
-
     const keyword = query.keyword?.trim() ?? '';
-    if (!keyword) return this.customerPage(base, query, [], includeRemark);
-    const plan = planKeyword(keyword);
-    if (plan.precise.length > 0) {
-      const precise = await this.customerPage(base, query, plan.precise, includeRemark);
-      if (precise.total > 0) return precise;
-
-      if (plan.fallback.length === 0) return precise;
-    }
-    return this.customerPage(base, query, plan.fallback, includeRemark);
+    const units = keyword ? parseKeywordQuery(keyword) : [];
+    return this.customerPage(query, units, keyword);
   }
 
-  private async customerPage(
-    base: Prisma.CustomerWhereInput,
-    query: CustomerListQuery,
-    units: KeywordUnit[],
-    includeRemark: boolean,
-  ) {
-    let where = base;
-    if (units.length > 0) {
-      where = {
-        ...base,
-        AND: units.map((unit) => {
-          const needles = unitNeedles(unit).map((n) => escapeLikePattern(n));
-          return {
-            OR: needles.flatMap((n) => {
-              const branches: Prisma.CustomerWhereInput[] = [
-                { searchToken: { contains: n } },
-                { name: { contains: n, mode: 'insensitive' as const } },
-                { contact: { contains: n, mode: 'insensitive' as const } },
-                { phone: { contains: n, mode: 'insensitive' as const } },
-              ];
-              if (includeRemark) {
-                branches.push({ remark: { contains: n, mode: 'insensitive' as const } });
-              }
-              return branches;
-            }),
-          };
-        }),
-      };
+  private async customerPage(query: CustomerListQuery, units: KeywordUnit[], keyword: string) {
+    const includeRemark = query.searchScope !== 'picker';
+    const conds: Prisma.Sql[] = [];
+    if (query.status) conds.push(Prisma.sql`status::text = ${query.status}`);
+    for (const unit of units) {
+      const ors: Prisma.Sql[] = [];
+      for (const n of unitNeedles(unit).map((v) => escapeLikePattern(v))) {
+        const pattern = `%${n}%`;
+        ors.push(Prisma.sql`search_token LIKE ${pattern}`);
+        ors.push(Prisma.sql`name ILIKE ${pattern}`);
+        ors.push(Prisma.sql`phone ILIKE ${pattern}`);
+        if (includeRemark) ors.push(Prisma.sql`remark ILIKE ${pattern}`);
+      }
+      conds.push(Prisma.sql`(${Prisma.join(ors, ' OR ')})`);
     }
-    const [rows, total] = await this.prisma.$transaction(
-      [
-        this.prisma.customer.findMany({
-          where,
-          orderBy: { id: 'asc' },
-          skip: (query.page - 1) * query.pageSize,
-          take: query.pageSize,
-          select: CUSTOMER_SELECT,
-        }),
-        this.prisma.customer.count({ where }),
-      ],
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
+    const whereSql =
+      conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
 
-    return {
-      list: rows.map((r) => this.toDto(r)),
-      total,
-    };
+    let orderSql = Prisma.sql`ORDER BY id ASC`;
+    if (keyword) {
+      const exact = keyword.toLowerCase();
+      const prefix = `${escapeLikePattern(exact)}%`;
+      orderSql = Prisma.sql`ORDER BY (CASE WHEN lower(name) = ${exact} THEN 0 WHEN name ILIKE ${prefix} THEN 1 ELSE 2 END), id ASC`;
+    }
+
+    const skip = (query.page - 1) * query.pageSize;
+    const sql = Prisma.sql`
+      SELECT id, name, status::text AS status, contact, phone, address, email, wechat,
+             tax_no AS "taxNo", bank_name AS "bankName", bank_account AS "bankAccount",
+             remark, created_at AS "createdAt", version,
+             count(*) OVER() AS total_count
+      FROM customers
+      ${whereSql}
+      ${orderSql}
+      LIMIT ${query.pageSize} OFFSET ${skip}
+    `;
+    const rows = await this.prisma.$queryRaw<CustomerPageRow[]>(sql);
+
+    if (rows.length > 0) {
+      return { list: rows.map((r) => this.toDto(r)), total: Number(rows[0]!.total_count) };
+    }
+
+    const counted = await this.prisma.$queryRaw<Array<{ total: bigint | number }>>(
+      Prisma.sql`SELECT count(*) AS total FROM customers ${whereSql}`,
+    );
+    return { list: [], total: Number(counted[0]?.total ?? 0) };
   }
 
   async detail(id: number): Promise<CustomerDto> {

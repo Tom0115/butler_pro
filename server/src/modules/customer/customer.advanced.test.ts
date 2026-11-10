@@ -73,75 +73,69 @@ function makeServiceWithOpts(
   );
 }
 
-describe('list 分页同快照', () => {
-  it('rows/total 走 RepeatableRead 同快照，显式 select，status 透传 where', async () => {
-    const captured: { where?: unknown; select?: unknown } = {};
-    const txCalls: Array<{ opCount: number; opts?: { isolationLevel?: string } }> = [];
-    const customer = {
-      findMany: async (args: { where?: unknown; select?: unknown }) => {
-        captured.where = args.where;
-        captured.select = args.select;
-        return [row()];
-      },
-      count: async () => 1,
-    };
-    const prisma = {
-      customer,
-      $transaction: async (
-        ops: Promise<unknown>[],
-        opts?: { isolationLevel?: string },
-      ) => {
-        txCalls.push({ opCount: ops.length, opts });
-        return Promise.all(ops);
-      },
-    };
+type SqlCall = { text: string; values: unknown[] };
+
+function captureRaw(handler: (call: SqlCall, index: number) => unknown) {
+  const calls: SqlCall[] = [];
+  const prisma = {
+    $queryRaw: async (q: { strings: string[]; values: unknown[] }) => {
+      const call = { text: q.strings.join('?'), values: q.values };
+      calls.push(call);
+      return handler(call, calls.length - 1);
+    },
+  };
+  return { prisma, calls };
+}
+
+describe('list 单条 SQL 分页', () => {
+  it('rows+total 由一条 count(*) OVER() 查询返回，显式列，分页参数化', async () => {
+    const { prisma, calls } = captureRaw(() => [row({ total_count: 1n })]);
     const service = makeService(prisma, []);
-    const r = await service.list({ status: CUSTOMER_STATUS.DISABLED, page: 1, pageSize: 20 });
+    const r = await service.list({ status: CUSTOMER_STATUS.DISABLED, page: 2, pageSize: 20 });
     assert.equal(r.total, 1);
     assert.deepEqual(Object.keys(r.list[0]!).sort(), DTO_KEYS);
-    assert.deepEqual(captured.where, { status: CUSTOMER_STATUS.DISABLED });
-    assert.ok(captured.select, '列表必须显式 select 而非取全字段');
-    assert.equal(txCalls.length, 1);
-    assert.equal(txCalls[0]!.opCount, 2);
-    assert.equal(txCalls[0]!.opts?.isolationLevel, 'RepeatableRead');
+    assert.equal(calls.length, 1, '命中时只发一条 SQL（不再 findMany+count 两往返）');
+    assert.ok(calls[0]!.text.includes('count(*) OVER()'));
+    assert.ok(calls[0]!.text.includes('status::text ='));
+    assert.ok(calls[0]!.text.includes('LIMIT'));
+    assert.deepEqual(calls[0]!.values.slice(-2), [20, 20]);
+  });
+
+  it('翻到空页仍给出真实 total（回退一次 count）', async () => {
+    const { prisma, calls } = captureRaw((call) =>
+      call.text.includes('count(*) OVER()') ? [] : [{ total: 5n }],
+    );
+    const service = makeService(prisma, []);
+    const r = await service.list({ page: 9, pageSize: 20 });
+    assert.equal(r.total, 5);
+    assert.deepEqual(r.list, []);
+    assert.equal(calls.length, 2);
   });
 });
 
 describe('关键字多字段包含匹配', () => {
-  it('keyword 对 name/contact/phone/remark 同时做 insensitive contains', async () => {
-    const captured: { where?: { AND?: Array<{ OR?: Array<Record<string, unknown>> }> } } = {};
-    const customer = {
-      findMany: async (args: { where?: typeof captured.where }) => {
-        captured.where = args.where;
-        return [];
-      },
-      count: async () => 0,
-    };
-    const prisma = { customer, $transaction: async (ops: Promise<unknown>[]) => Promise.all(ops) };
+  it('keyword 对 search_token/name/phone 做 OR（manage 另含 remark，不含冗余 contact）', async () => {
+    const { prisma, calls } = captureRaw(() => []);
     const service = makeService(prisma, []);
     await service.list({ keyword: '甲', page: 1, pageSize: 20 });
-    const and = captured.where?.AND;
-    assert.ok(Array.isArray(and), '关键字应组装成 AND(或组)');
-    const or = and![0]!.OR ?? [];
-    const keys = new Set(or.flatMap((o) => Object.keys(o)));
-    assert.deepEqual([...keys].sort(), ['contact', 'name', 'phone', 'remark', 'searchToken']);
+    const text = calls[0]!.text;
+    assert.ok(text.includes('search_token LIKE'));
+    assert.ok(text.includes('name ILIKE'));
+    assert.ok(text.includes('phone ILIKE'));
+    assert.ok(text.includes('remark ILIKE'), 'manage 默认含备注');
+    assert.ok(!text.includes('contact ILIKE'), '联系人已在 searchToken，不单独分支');
+    assert.ok(text.includes('CASE WHEN lower(name)'), '精确/前缀优先排序');
   });
 
-  it('searchScope=picker 不搜备注（名称/联系人/电话/拼音令牌）', async () => {
-    const captured: { where?: { AND?: Array<{ OR?: Array<Record<string, unknown>> }> } } = {};
-    const customer = {
-      findMany: async (args: { where?: typeof captured.where }) => {
-        captured.where = args.where;
-        return [];
-      },
-      count: async () => 0,
-    };
-    const prisma = { customer, $transaction: async (ops: Promise<unknown>[]) => Promise.all(ops) };
+  it('searchScope=picker 不搜备注', async () => {
+    const { prisma, calls } = captureRaw(() => []);
     const service = makeService(prisma, []);
     await service.list({ keyword: '甲', searchScope: 'picker', page: 1, pageSize: 20 });
-    const or = captured.where?.AND?.[0]?.OR ?? [];
-    const keys = new Set(or.flatMap((o) => Object.keys(o)));
-    assert.deepEqual([...keys].sort(), ['contact', 'name', 'phone', 'searchToken']);
+    const text = calls[0]!.text;
+    assert.ok(text.includes('search_token LIKE'));
+    assert.ok(text.includes('phone ILIKE'));
+    assert.ok(!text.includes('remark ILIKE'));
+    assert.ok(!text.includes('contact ILIKE'));
   });
 });
 
