@@ -45,6 +45,21 @@ const PRODUCT_CAS: CasDomain = {
   conflict: { code: ERR.PRODUCT.VERSION_CONFLICT, message: '该商品已被他人修改，请刷新后重试' },
 };
 
+function moneyEquals(a: unknown, b: unknown): boolean {
+  const an = a == null ? null : String(a);
+  const bn = b == null ? null : String(b);
+  if (an === null || bn === null) return an === null && bn === null;
+  return dec(an).equals(dec(bn));
+}
+
+function idEquals(
+  a: number | bigint | null | undefined,
+  b: number | bigint | null | undefined,
+): boolean {
+  if (a == null || b == null) return a == null && b == null;
+  return BigInt(a) === BigInt(b);
+}
+
 @Injectable()
 export class ProductService {
   constructor(
@@ -243,26 +258,33 @@ export class ProductService {
       ...purchase,
     };
 
-    const norm = (v: unknown): string => {
-      if (v === null || v === undefined) return '\u0000null';
-      if (Array.isArray(v)) return JSON.stringify(v);
-      if (v instanceof Date) return v.toISOString();
-      if (typeof v === 'object') {
-        if (typeof (v as { toFixed?: unknown }).toFixed === 'function') {
-          return (v as { toFixed: (n: number) => string }).toFixed(2);
-        }
-        return String(v);
-      }
-      return String(v);
-    };
     const data: Record<string, unknown> = {};
     const changed: string[] = [];
-    for (const [key, value] of Object.entries(writeData)) {
-      if (norm(value) !== norm((before as Record<string, unknown>)[key])) {
-        data[key] = value;
+    const w = writeData as Record<string, unknown>;
+    const b = before as unknown as Record<string, unknown>;
+    const keep = (key: string, same: boolean) => {
+      if (!same) {
+        data[key] = w[key];
         changed.push(key);
       }
+    };
+    keep('code', w.code === b.code);
+    keep('name', w.name === b.name);
+    keep('aliases', w.aliases === b.aliases);
+    keep('spec', w.spec === b.spec);
+    keep('status', w.status === b.status);
+    keep('remark', w.remark === b.remark);
+    keep('categoryId', idEquals(w.categoryId as number | null, before.categoryId));
+    keep('brandId', idEquals(w.brandId as number | null, before.brandId));
+    keep('unitId', idEquals(w.unitId as number, before.unitId));
+    keep('salePrice', moneyEquals(w.salePrice, before.salePrice));
+    keep('minStock', moneyEquals(w.minStock, before.minStock));
+    keep('maxStock', moneyEquals(w.maxStock, before.maxStock));
+    if ('purchasePrice' in w) {
+      keep('purchasePrice', moneyEquals(w.purchasePrice, before.purchasePrice));
     }
+    if (w.searchText !== before.searchText) data.searchText = w.searchText;
+    if (w.dupKey !== before.dupKey) data.dupKey = w.dupKey;
 
     const row = await withWriteTx(
       this.prisma,
@@ -272,8 +294,13 @@ export class ProductService {
         context: 'productUpdate',
       },
       async (tx) => {
+        const current = await tx.product.findUnique({
+          where: { id: BigInt(dto.id) },
+          select: { version: true },
+        });
+        assertCasVersion(current, PRODUCT_CAS, dto.version);
+
         if (changed.length === 0) {
-          assertCasVersion(before, PRODUCT_CAS, dto.version);
           const intact = await loadProductDetailRow(tx, BigInt(dto.id));
           return toProductDto(intact);
         }
@@ -286,7 +313,7 @@ export class ProductService {
           await lockProductUnit(tx, dto.unitId as number);
         }
 
-        if (unitChanged && dto.version === before.version) {
+        if (unitChanged) {
           const { qty } = await this.inventory.lockStockRow(tx, BigInt(dto.id), { ensure: false });
           const records = await tx.inventoryRecord.count({
             where: { productId: BigInt(dto.id) },
@@ -295,6 +322,14 @@ export class ProductService {
             throw new BizException(
               ERR.PRODUCT.HAS_STOCK,
               '商品已有库存或出入库流水，单位不可修改；请先清零库存走调整，或新建商品',
+            );
+          }
+          const refs =
+            (await findReferencedProductIds(tx, [BigInt(dto.id)])).get(BigInt(dto.id)) ?? 0;
+          if (refs > 0) {
+            throw new BizException(
+              ERR.PRODUCT.IN_USE,
+              `商品已被 ${refs} 条单据明细引用（含草稿/未完成的销售、采购、退货单），单位不可修改；请先处理相关单据，或新建商品`,
             );
           }
         }

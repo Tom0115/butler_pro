@@ -91,6 +91,7 @@ interface UpdateOpts {
   stillExists?: boolean;
   qty?: string;
   records?: number;
+  refs?: number;
 }
 
 const buildUpdate = (opts: UpdateOpts = {}) => {
@@ -114,6 +115,12 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
         return opts.records ?? 0;
       },
     },
+    salesOrderItem: {
+      groupBy: async () =>
+        opts.refs ? [{ productId: 42n, _count: { _all: opts.refs } }] : [],
+    },
+    purchaseItem: { groupBy: async () => [] },
+    saleReturnItem: { groupBy: async () => [] },
     product: {
       updateManyAndReturn: async (args: { data: Record<string, unknown> }) => {
         spy.casCalls += 1;
@@ -355,6 +362,16 @@ describe('ProductService.update · 换单位的库存门槛', () => {
     assert.deepEqual(spy.lockCalls, [42n]);
     assert.equal(spy.wrote?.unitId, 2);
     assert.equal(spy.casCalls, 1);
+  });
+
+  it('零库存无流水但被草稿/未完成单据明细引用：拒（PRODUCT_IN_USE）', async () => {
+    const { svc, spy } = buildUpdate({ qty: '0', records: 0, refs: 1 });
+    await assert.rejects(
+      () => svc.update(updateDto({ unitId: 2 }), operator, '10.0.0.1'),
+      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.IN_USE,
+    );
+    assert.deepEqual(spy.lockCalls, [42n]);
+    assert.equal(spy.casCalls, 0);
   });
 
   it('不换单位：不做库存检查（普通改名不该为它付一次锁 + 一次 count）', async () => {
