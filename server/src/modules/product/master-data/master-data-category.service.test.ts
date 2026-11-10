@@ -415,16 +415,17 @@ describe('category update 防环与深度', () => {
     assert.deepEqual(logs[0].detail, { nameFrom: 'A', nameTo: 'A2' });
   });
 
-  it('陈旧令牌但内容一个字没变 → 回当前行成功，不写库/不涨版本/不写审计', async () => {
+  it('陈旧令牌且内容一个字没变 → 仍报 CATEGORY_VERSION_CONFLICT（P2-1：空改动不绕过乐观锁）', async () => {
     const rows = [row(1, null), row(2, 1, 'A', 3)];
     const logs: LogEntry[] = [];
     const captured: { update?: Record<string, unknown> } = {};
     const { service } = stubService({ rows, captured, logs });
-    const node = await service.update({ id: 2, name: 'A', version: 99 }, operator, IP);
+    await assert.rejects(
+      () => service.update({ id: 2, name: 'A', version: 99 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_VERSION_CONFLICT),
+    );
     assert.equal(captured.update, undefined);
     assert.deepEqual(logs, []);
-    assert.equal(node.id, 2);
-    assert.equal(node.name, 'A');
   });
 
   it('只带 parentId:null → 移到一级，data 写 parentId:null，审计 parentIdTo 为 null', async () => {

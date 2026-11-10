@@ -160,7 +160,7 @@ export class MasterDataCategoryService {
           const parentChanged = targetParentId !== before.parentId;
 
           if (!nameChanged && !parentChanged) {
-
+            assertCasVersion(before, CATEGORY_CAS, dto.version);
             return this.toNode(before);
           }
 

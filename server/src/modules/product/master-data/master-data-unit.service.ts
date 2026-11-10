@@ -20,7 +20,7 @@ import { archiveKeywordWhere, refineNameConflict } from './master-data-shared.js
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { assertCasVersion, requireCasRow, type CasDomain } from '../../../common/crud/cas.js';
+import { assertCasVersion, requireCasRow, throwVersionConflict, type CasDomain } from '../../../common/crud/cas.js';
 
 const UNIT_CAS: CasDomain = {
   domain: 'unit',
@@ -219,7 +219,17 @@ export class MasterDataUnitService {
         where: { id: BigInt(dto.id) },
         select: { version: true },
       });
-      assertCasVersion(still, UNIT_CAS, dto.version);
+      if (!still) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
+      if (still.version === dto.version) {
+        throw new BizException(ERR.SYSTEM.DATA_CONFLICT, '删除未生效，请稍后重试');
+      }
+      throwVersionConflict({
+        domain: UNIT_CAS.domain,
+        code: UNIT_CAS.conflict.code,
+        message: UNIT_CAS.conflict.message,
+        currentVersion: still.version,
+        expectedVersion: dto.version,
+      });
     }
     return { success: true as const };
   }
