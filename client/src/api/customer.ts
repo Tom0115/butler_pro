@@ -10,6 +10,5 @@ export const customerApi = {
   customerBatchDelete: defineApi(customerContracts.customerBatchDelete),
   customerBatchStatus: defineApi(customerContracts.customerBatchStatus),
   customerDetail: defineApi(customerContracts.customerDetail),
-  customerStats: defineApi(customerContracts.customerStats),
   customerEnsure: defineApi(customerContracts.customerEnsure),
 };

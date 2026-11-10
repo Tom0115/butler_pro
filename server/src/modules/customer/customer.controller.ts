@@ -71,11 +71,6 @@ export class CustomerController {
     return this.customer.detail(dto.id);
   }
 
-  @Post('stats')
-  customerStats(@Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number }) {
-    return this.customer.stats(dto.id);
-  }
-
   @Post('ensure')
   customerEnsure(
     @Body(new ZodValidationPipe(CustomerEnsureSchema)) dto: CustomerEnsureDto,

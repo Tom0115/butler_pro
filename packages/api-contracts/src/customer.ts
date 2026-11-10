@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoint.js';
 import { nullableTextAreaField, nullableTextField, nullableTightTextField, requiredTextField, searchKeyword } from './core/text-field.js';
-import { countField, idField, idListField, versionField } from './core/number-field.js';
+import { idField, idListField, versionField } from './core/number-field.js';
 import {
   ArchiveBatchDeleteResultSchema,
   ArchiveBatchStatusResultSchema,
@@ -132,28 +132,6 @@ export const CustomerUpdateSchema = CustomerSaveSchema.extend({
 });
 export type CustomerUpdateDto = z.infer<typeof CustomerUpdateSchema>;
 
-// ---------------- 客户 360 视图（2026-09-24，客户域增强②） ----------------
-
-// 纯销售侧推导：保留成交统计与近期单据。
-export const CustomerStatsSchema = z.object({
-  /** 累计成交（仅 completed）：count/金额/最近成交业务日期（null = 从未成交——流失判断锚点） */
-  orderCount: countField('订单数'),
-  totalAmount: z.string(),
-  lastSaleDate: z.string().nullable(),
-  // 近期单据（completed，作废除外；按 id 倒序取 8 张）——发现入口在客户画像、操作终点在销售列表（id 供跳转），与商品详情抽屉同构
-  recentOrders: z.array(
-    z.object({
-      id: idField(),
-      orderNo: z.string(),
-      saleDate: z.string(),
-      totalAmount: z.string(),
-      status: z.enum(['pending', 'completed']),
-    }),
-  ),
-});
-
-export type CustomerStatsDto = z.infer<typeof CustomerStatsSchema>;
-
 // ---------------- 客户随手建（2026-09-24，客户域增强④；开单发现客户未建档时顺手建，与品牌 ensure 同构） ----------------
 
 export const CustomerEnsureSchema = z.object({
@@ -189,11 +167,6 @@ export const customerContracts = {
   customerDelete: defineEndpoint('POST', '/customer/delete', {
     body: CustomerDeleteSchema,
     response: z.object({ success: z.literal(true) }),
-  }),
-  /** 客户 360 视图：成交统计/近期单据（口径见 CustomerStatsSchema 头注释） */
-  customerStats: defineEndpoint('POST', '/customer/stats', {
-    body: CustomerIdSchema,
-    response: CustomerStatsSchema,
   }),
   /** 客户随手建（开单场景）：已存在（忽略大小写）直接返回；停用撞名拦截提示先启用 */
   customerEnsure: defineEndpoint('POST', '/customer/ensure', {

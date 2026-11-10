@@ -1,29 +1,15 @@
 <script setup lang="ts">
 import { NButton, NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent, NTag } from 'naive-ui';
-import { computed } from 'vue';
-import { useQuery } from '@tanstack/vue-query';
 import type { CustomerDto } from '@butler/api-contracts';
-import { CUSTOMER_STATUS, CUSTOMER_STATUS_NAMES, SALES_ORDER_STATUS_NAMES } from '@butler/api-contracts';
-import { money } from '@/utils/format';
-import { customerApi } from '@/api/customer';
-import { SALES_STATUS_COLOR } from '@/utils/status-color';
+import { CUSTOMER_STATUS, CUSTOMER_STATUS_NAMES } from '@butler/api-contracts';
 defineOptions({ name: 'CustomerDetailDrawer' });
 
-/** 客户详情抽屉：档案展示 + 交易概况（360 视图，2026-09-24） */
-const props = defineProps<{ detailRow: CustomerDto | null }>();
+defineProps<{ detailRow: CustomerDto | null }>();
 const emit = defineEmits<{ close: []; edit: [row: CustomerDto] }>();
-const router = useRouter();
 
 function dash(v: string | null | undefined): string {
   return v || '—';
 }
-
-// 交易概况：累计成交/近期单据——纯读侧聚合，抽屉打开即查
-const { data: stats } = useQuery({
-  queryKey: computed(() => ['customer', 'stats', props.detailRow?.id]),
-  queryFn: () => customerApi.customerStats({ id: props.detailRow!.id }),
-  enabled: computed(() => props.detailRow != null),
-});
 </script>
 
 <template>
@@ -96,57 +82,6 @@ const { data: stats } = useQuery({
             {{ dash(detailRow.remark) }}
           </n-descriptions-item>
         </n-descriptions>
-
-        <!-- 交易概况：累计成交 + 近期单据 -->
-        <h5 class="mt-4 mb-2 text-lg font-semibold">
-          交易概况
-        </h5>
-        <n-descriptions
-          size="small"
-          :column="2"
-          label-placement="left"
-          bordered
-        >
-          <n-descriptions-item label="累计成交">
-            {{ stats ? `${stats.orderCount} 单 · ${money(stats.totalAmount)}` : '…' }}
-          </n-descriptions-item>
-          <n-descriptions-item label="最近成交">
-            {{ stats ? (stats.lastSaleDate ?? '从未成交') : '…' }}
-          </n-descriptions-item>
-        </n-descriptions>
-
-        <!-- 近期单据：发现入口在画像，单号直达销售单详情页（操作终点收口） -->
-        <h5 class="mt-4 mb-2 text-lg font-semibold">
-          近期单据
-        </h5>
-        <div
-          v-if="stats?.recentOrders.length"
-          class="flex flex-col gap-1.5 rounded-md border border-line px-3 py-3"
-        >
-          <div
-            v-for="o in stats.recentOrders"
-            :key="o.id"
-            class="flex cursor-pointer items-center gap-2.5 text-sm"
-            @click="router.push(`/sale/detail/${o.id}`); emit('close')"
-          >
-            <span class="whitespace-nowrap text-weak">{{ o.saleDate }}</span>
-            <span class="whitespace-nowrap text-primary">{{ o.orderNo }}</span>
-            <n-tag
-              size="small"
-              :bordered="false"
-              :type="SALES_STATUS_COLOR[o.status]"
-            >
-              {{ SALES_ORDER_STATUS_NAMES[o.status] }}
-            </n-tag>
-            <span class="ml-auto tabular-nums">{{ money(o.totalAmount) }}</span>
-          </div>
-        </div>
-        <div
-          v-else
-          class="rounded-md border border-line px-3 py-3 text-sm text-weak"
-        >
-          暂无单据
-        </div>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">

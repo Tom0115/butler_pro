@@ -23,8 +23,7 @@ import type {
 import { CUSTOMER_STATUS_NAMES } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { formatDateTime, formatDate } from '../../common/utils/date.js';
-import { moneyText } from '../../common/utils/money.js';
+import { formatDateTime } from '../../common/utils/date.js';
 import { type KeywordUnit, unitNeedles } from '../../common/utils/brand-keyword.js';
 import { buildCustomerSearchText, parseKeywordQuery } from '../../common/utils/search-text.js';
 import { escapeLikePattern } from '../../common/utils/like-escape.js';
@@ -152,42 +151,6 @@ export class CustomerService {
       throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
     }
     return this.toDto(row);
-  }
-
-  async stats(id: number) {
-    const exists = await this.prisma.customer.findUnique({
-      where: { id: BigInt(id) },
-      select: { id: true },
-    });
-    if (!exists) {
-      throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
-    }
-    const [totals, recent] = await Promise.all([
-      this.prisma.salesOrder.aggregate({
-        where: { customerId: BigInt(id), status: 'completed' },
-        _count: { _all: true },
-        _sum: { totalAmount: true },
-        _max: { saleDate: true },
-      }),
-      this.prisma.salesOrder.findMany({
-        where: { customerId: BigInt(id), status: 'completed' },
-        select: { id: true, orderNo: true, saleDate: true, totalAmount: true, status: true },
-        orderBy: { id: 'desc' },
-        take: 8,
-      }),
-    ]);
-    return {
-      orderCount: totals._count._all,
-      totalAmount: moneyText(totals._sum.totalAmount ?? '0'),
-      lastSaleDate: totals._max.saleDate != null ? formatDate(totals._max.saleDate) : null,
-      recentOrders: recent.map((o) => ({
-        id: Number(o.id),
-        orderNo: o.orderNo,
-        saleDate: formatDate(o.saleDate),
-        totalAmount: moneyText(o.totalAmount),
-        status: o.status as 'pending' | 'completed',
-      })),
-    };
   }
 
   async create(dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
