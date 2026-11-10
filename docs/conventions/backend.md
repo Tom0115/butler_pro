@@ -107,6 +107,7 @@
 - 事务形状只有一种：写方法一律 `withWriteTx(prisma, map, async tx => …)`（`common/crud/write-tx.ts` 把事务 + `businessTxOptions()` + `applyStatementBudget(tx)` + `guardDb` 四件合一）；直接手写 `$transaction(fn)` 等于把 5s 硬编码回去（坑 169）。判据：方法体里出现 `$transaction(async (tx)` 反而不是模板。
 - CAS 空数组的回查、`version_conflict_total` 计数与 `details{currentVersion,expectedVersion}` 统一走 `requireCasRow` / `throwVersionConflict`（`common/crud/cas.ts`），四个域不再各写一遍。
 - 事务内不调持 `this.prisma` 的 service 方法（另开池连接，持锁等连接 → P2024）；被调用方一律收 `tx` 参数。
+- 事务内单条查询的 `include` 不超过 2 个——Prisma 7 + `@prisma/adapter-pg` 会在同一事务连接上并发发各关系子查询，≥3 个即触发 pg「client already executing a query」弃用警告（pg@9 会硬报错）；需要更多关联时拆成多条顺序查询（同事务内**串行** await，不要 `Promise.all`）再在内存装配。读端点在只读 `RepeatableRead` 事务里同样适用。
 - 审计同事务、不吞错：日志写不进去就整笔回滚；异常明细进 ctx 不进 msg，bigint 先 `String()`（坑 154）。
 - **哪些审计必须与业务同事务（2026-11-08 定稿）**：默认全部写命令——凡写业务表且留痕，`opLog.log(entry, { tx })` 与写在同一 `withWriteTx` 内、失败即整笔回滚。范围 = `scripts/check-crud.mjs` REGISTRY 登记的每个写方法：商品/品牌/单位/分类/客户的增删改与批量、`sales_*`、`sale_return_*`、`purchase_*`、`adjust_create`、`product_update_price`、各 `*_delete`/`*_batch_delete`、`user_*`/`change_password`、`brand_ensure`（find-or-create 的建档与审计同事务）。判据：把任一审计挪出事务，`check-crud` 立刻报「缺少审计必须与写同事务」。
 - **多事务命令的审计归属**：`product_import` 这类「逐行独立事务（一行坏只坏一行，坑 146）」的命令，审计并不进逐行业务事务，统一写在**最后那笔 `withWriteTx`**；残余 = 收尾审计写失败时商品已建而接口报错，是「审计同事务」与「逐行独立」两条硬约束的取舍，已知并接受。

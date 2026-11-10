@@ -12,7 +12,7 @@ import { phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/br
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { relevanceOrderSql } from './product-shared.js';
 import { computeSaleAvg, saleAvgWindow } from './product-shared.js';
-import { toProductDto } from './product-shared.js';
+import { toProductDto, type ProductListRow } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 
 @Injectable()
@@ -33,15 +33,14 @@ export class ProductQueryService {
           include: {
             category: { select: { name: true } },
             brand: { select: { name: true } },
-            unit: { select: { name: true } },
-            inventory: { select: { qty: true } },
           },
           orderBy: { id: 'desc' },
           skip: (query.page - 1) * query.pageSize,
           take: query.pageSize,
         });
         const total = await tx.product.count({ where });
-        return { list: rows.map((r) => toProductDto(r)), total };
+        const assembled = await this.attachRefs(tx, rows);
+        return { list: assembled.map((r) => toProductDto(r)), total };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
@@ -187,15 +186,16 @@ export class ProductQueryService {
 
         const ids = idRows.map((r) => r.id);
         const rows = ids.length
-          ? await tx.product.findMany({
-            where: { id: { in: ids } },
-            include: {
-              category: { select: { name: true } },
-              brand: { select: { name: true } },
-              unit: { select: { name: true } },
-              inventory: { select: { qty: true } },
-            },
-          })
+          ? await this.attachRefs(
+              tx,
+              await tx.product.findMany({
+                where: { id: { in: ids } },
+                include: {
+                  category: { select: { name: true } },
+                  brand: { select: { name: true } },
+                },
+              }),
+            )
           : [];
         const byId = new Map(rows.map((r) => [r.id, r]));
         return {
@@ -210,8 +210,36 @@ export class ProductQueryService {
     );
   }
 
+  private async attachRefs(
+    tx: Prisma.TransactionClient,
+    rows: Array<{ id: bigint; unitId: bigint }>,
+  ): Promise<ProductListRow[]> {
+    if (rows.length === 0) return [];
+    const unitIds = [...new Set(rows.map((r) => r.unitId))];
+    const ids = rows.map((r) => r.id);
+    const units = await tx.unit.findMany({
+      where: { id: { in: unitIds } },
+      select: { id: true, name: true },
+    });
+    const invs = await tx.inventory.findMany({
+      where: { productId: { in: ids } },
+      select: { productId: true, qty: true },
+    });
+    const unitById = new Map(units.map((u) => [u.id.toString(), u.name]));
+    const qtyById = new Map(invs.map((i) => [i.productId.toString(), i.qty]));
+    return rows.map((r) => ({
+      ...r,
+      unit: { name: unitById.get(r.unitId.toString()) ?? '' },
+      inventory: qtyById.has(r.id.toString()) ? { qty: qtyById.get(r.id.toString())! } : null,
+    })) as unknown as ProductListRow[];
+  }
+
   async detail(id: number): Promise<ProductDto> {
-    return toProductDto(await loadProductDetailRow(this.prisma, BigInt(id)));
+    const row = await this.prisma.$transaction(
+      (tx) => loadProductDetailRow(tx, BigInt(id)),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    return toProductDto(row);
   }
 
   async priceHistory(id: number) {
