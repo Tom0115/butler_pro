@@ -14,6 +14,7 @@ import type {
   ProductUpdatePriceDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec, moneyText, qtyText } from '../../../common/utils/money.js';
@@ -161,144 +162,141 @@ export class ProductService {
     operator: JwtUserPayload,
     ip: string,
   ): Promise<ProductDto> {
-    const before = await this.prisma.product.findUnique({
-      where: { id: BigInt(dto.id) },
-      select: {
-        code: true,
-        name: true,
-        salePrice: true,
-        purchasePrice: true,
-        status: true,
-        unitId: true,
-        brandId: true,
-        spec: true,
-        aliases: true,
-        categoryId: true,
-        minStock: true,
-        maxStock: true,
-        remark: true,
-        searchText: true,
-        dupKey: true,
-        version: true,
-        brand: { select: { name: true } },
-      },
-    });
-    if (!before) {
-      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
-    }
-
-    if (dto.code !== undefined && dto.code !== before.code && isReservedAutoCode(dto.code)) {
-      throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
-    }
-
-    let brandIdFinal: number | null = null;
-    if (before.brandId != null) brandIdFinal = Number(before.brandId);
-    if (dto.brandId !== undefined) brandIdFinal = dto.brandId;
-
-    const unitChanged = dto.unitId !== undefined && BigInt(dto.unitId) !== before.unitId;
-    if (dto.unitId !== undefined) {
-      await this.assertUnitExists(dto.unitId, !unitChanged);
-    }
-
-    let aliasesFinal = splitAliasColumn(before.aliases);
-    if (dto.aliases !== undefined) aliasesFinal = dto.aliases;
-
-    let minStockFinal: string | null = null;
-    if (before.minStock != null) minStockFinal = before.minStock.toString();
-    if (dto.minStock !== undefined) minStockFinal = dto.minStock;
-
-    let maxStockFinal: string | null = null;
-    if (before.maxStock != null) maxStockFinal = before.maxStock.toString();
-    if (dto.maxStock !== undefined) maxStockFinal = dto.maxStock;
-
-    if (
-      minStockFinal != null &&
-      maxStockFinal != null &&
-      dec(minStockFinal).gt(dec(maxStockFinal))
-    ) {
-      throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
-    }
-
-    let specFinal = before.spec;
-    if (dto.spec !== undefined) specFinal = dto.spec;
-
-    let categoryIdFinal: number | null = null;
-    if (before.categoryId != null) categoryIdFinal = Number(before.categoryId);
-    if (dto.categoryId !== undefined) categoryIdFinal = dto.categoryId;
-
-    let unitIdFinal = Number(before.unitId);
-    if (dto.unitId !== undefined) unitIdFinal = dto.unitId;
-
-    let salePriceFinal = before.salePrice.toString();
-    if (dto.salePrice !== undefined) salePriceFinal = dto.salePrice;
-
-    let statusFinal = before.status;
-    if (dto.status !== undefined) statusFinal = dto.status;
-
-    let remarkFinal = before.remark;
-    if (dto.remark !== undefined) remarkFinal = dto.remark;
-
-    const purchase = purchasePriceInput(dto.purchasePrice);
-
-    const writeData = {
-      ...toProductData({
-        code: dto.code ?? before.code,
-        name: dto.name ?? before.name,
-        aliases: aliasesFinal,
-        spec: specFinal,
-        categoryId: categoryIdFinal,
-        brandId: brandIdFinal,
-        unitId: unitIdFinal,
-        salePrice: salePriceFinal,
-        minStock: minStockFinal,
-        maxStock: maxStockFinal,
-        status: statusFinal,
-        remark: remarkFinal,
-      }),
-      ...purchase,
-    };
-
-    const data: Record<string, unknown> = {};
-    const changed: string[] = [];
-    const w = writeData as Record<string, unknown>;
-    const b = before as unknown as Record<string, unknown>;
-    const keep = (key: string, same: boolean) => {
-      if (!same) {
-        data[key] = w[key];
-        changed.push(key);
-      }
-    };
-    keep('code', w.code === b.code);
-    keep('name', w.name === b.name);
-    keep('aliases', w.aliases === b.aliases);
-    keep('spec', w.spec === b.spec);
-    keep('status', w.status === b.status);
-    keep('remark', w.remark === b.remark);
-    keep('categoryId', idEquals(w.categoryId as number | null, before.categoryId));
-    keep('brandId', idEquals(w.brandId as number | null, before.brandId));
-    keep('unitId', idEquals(w.unitId as number, before.unitId));
-    keep('salePrice', moneyEquals(w.salePrice, before.salePrice));
-    keep('minStock', moneyEquals(w.minStock, before.minStock));
-    keep('maxStock', moneyEquals(w.maxStock, before.maxStock));
-    if ('purchasePrice' in w) {
-      keep('purchasePrice', moneyEquals(w.purchasePrice, before.purchasePrice));
-    }
-    if (w.searchText !== before.searchText) data.searchText = w.searchText;
-    if (w.dupKey !== before.dupKey) data.dupKey = w.dupKey;
-
-    const row = await withWriteTx(
+    let dupKeyForConflict: string | undefined;
+    return withWriteTx(
       this.prisma,
       {
-        ...productUniqueGuard(dto.code ?? before.code),
+        ...productUniqueGuard(dto.code ?? ''),
         ...PRODUCT_FK_GUARD,
         context: 'productUpdate',
       },
       async (tx) => {
-        const current = await tx.product.findUnique({
+        const before = await tx.product.findUnique({
           where: { id: BigInt(dto.id) },
-          select: { version: true },
+          select: {
+            code: true,
+            name: true,
+            salePrice: true,
+            purchasePrice: true,
+            status: true,
+            unitId: true,
+            brandId: true,
+            spec: true,
+            aliases: true,
+            categoryId: true,
+            minStock: true,
+            maxStock: true,
+            remark: true,
+            searchText: true,
+            dupKey: true,
+            version: true,
+            brand: { select: { name: true } },
+          },
         });
-        assertCasVersion(current, PRODUCT_CAS, dto.version);
+        if (!before) {
+          throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+        }
+        assertCasVersion(before, PRODUCT_CAS, dto.version);
+
+        if (dto.code !== undefined && dto.code !== before.code && isReservedAutoCode(dto.code)) {
+          throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
+        }
+
+        let brandIdFinal: number | null = null;
+        if (before.brandId != null) brandIdFinal = Number(before.brandId);
+        if (dto.brandId !== undefined) brandIdFinal = dto.brandId;
+
+        const unitChanged = dto.unitId !== undefined && BigInt(dto.unitId) !== before.unitId;
+        if (dto.unitId !== undefined) {
+          await this.assertUnitExists(dto.unitId, !unitChanged, tx);
+        }
+
+        let aliasesFinal = splitAliasColumn(before.aliases);
+        if (dto.aliases !== undefined) aliasesFinal = dto.aliases;
+
+        let minStockFinal: string | null = null;
+        if (before.minStock != null) minStockFinal = before.minStock.toString();
+        if (dto.minStock !== undefined) minStockFinal = dto.minStock;
+
+        let maxStockFinal: string | null = null;
+        if (before.maxStock != null) maxStockFinal = before.maxStock.toString();
+        if (dto.maxStock !== undefined) maxStockFinal = dto.maxStock;
+
+        if (
+          minStockFinal != null &&
+          maxStockFinal != null &&
+          dec(minStockFinal).gt(dec(maxStockFinal))
+        ) {
+          throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
+        }
+
+        let specFinal = before.spec;
+        if (dto.spec !== undefined) specFinal = dto.spec;
+
+        let categoryIdFinal: number | null = null;
+        if (before.categoryId != null) categoryIdFinal = Number(before.categoryId);
+        if (dto.categoryId !== undefined) categoryIdFinal = dto.categoryId;
+
+        let unitIdFinal = Number(before.unitId);
+        if (dto.unitId !== undefined) unitIdFinal = dto.unitId;
+
+        let salePriceFinal = before.salePrice.toString();
+        if (dto.salePrice !== undefined) salePriceFinal = dto.salePrice;
+
+        let statusFinal = before.status;
+        if (dto.status !== undefined) statusFinal = dto.status;
+
+        let remarkFinal = before.remark;
+        if (dto.remark !== undefined) remarkFinal = dto.remark;
+
+        const purchase = purchasePriceInput(dto.purchasePrice);
+
+        const writeData = {
+          ...toProductData({
+            code: dto.code ?? before.code,
+            name: dto.name ?? before.name,
+            aliases: aliasesFinal,
+            spec: specFinal,
+            categoryId: categoryIdFinal,
+            brandId: brandIdFinal,
+            unitId: unitIdFinal,
+            salePrice: salePriceFinal,
+            minStock: minStockFinal,
+            maxStock: maxStockFinal,
+            status: statusFinal,
+            remark: remarkFinal,
+          }),
+          ...purchase,
+        };
+        dupKeyForConflict = writeData.dupKey;
+
+        const data: Record<string, unknown> = {};
+        const changed: string[] = [];
+        const w = writeData as Record<string, unknown>;
+        const b = before as unknown as Record<string, unknown>;
+        const keep = (key: string, same: boolean) => {
+          if (!same) {
+            data[key] = w[key];
+            changed.push(key);
+          }
+        };
+        keep('code', w.code === b.code);
+        keep('name', w.name === b.name);
+        keep('aliases', w.aliases === b.aliases);
+        keep('spec', w.spec === b.spec);
+        keep('status', w.status === b.status);
+        keep('remark', w.remark === b.remark);
+        keep('categoryId', idEquals(w.categoryId as number | null, before.categoryId));
+        keep('brandId', idEquals(w.brandId as number | null, before.brandId));
+        keep('unitId', idEquals(w.unitId as number, before.unitId));
+        keep('salePrice', moneyEquals(w.salePrice, before.salePrice));
+        keep('minStock', moneyEquals(w.minStock, before.minStock));
+        keep('maxStock', moneyEquals(w.maxStock, before.maxStock));
+        if ('purchasePrice' in w) {
+          keep('purchasePrice', moneyEquals(w.purchasePrice, before.purchasePrice));
+        }
+        if (w.searchText !== before.searchText) data.searchText = w.searchText;
+        if (w.dupKey !== before.dupKey) data.dupKey = w.dupKey;
 
         if (changed.length === 0) {
           const intact = await loadProductDetailRow(tx, BigInt(dto.id));
@@ -394,12 +392,15 @@ export class ProductService {
         return toProductDto(detailRow);
       },
     ).catch(async (e: unknown) => {
-      if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
-        throw await dupConflictError(this.prisma, writeData.dupKey);
+      if (
+        e instanceof BizException &&
+        e.bizCode === ERR.PRODUCT.NAME_DUPLICATED &&
+        dupKeyForConflict != null
+      ) {
+        throw await dupConflictError(this.prisma, dupKeyForConflict);
       }
       throw e;
     });
-    return row;
   }
 
   async updatePrice(
@@ -595,8 +596,12 @@ export class ProductService {
     );
   }
 
-  private async assertUnitExists(unitId: number, retained = false): Promise<void> {
-    const unit = await this.prisma.unit.findUnique({
+  private async assertUnitExists(
+    unitId: number,
+    retained = false,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<void> {
+    const unit = await db.unit.findUnique({
       where: { id: BigInt(unitId) },
       select: { name: true, status: true },
     });

@@ -109,6 +109,7 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
     $executeRaw: async () => 0,
 
     $queryRaw: async () => [{ name: '个', status: UNIT_STATUS.ENABLED }],
+    unit: { findUnique: async () => ({ name: '箱', status: UNIT_STATUS.ENABLED }) },
     inventoryRecord: {
       count: async () => {
         spy.recordQueries += 1;
@@ -129,10 +130,11 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
       },
       findUnique: async (args: { include?: unknown; select?: Record<string, unknown> }) => {
         if (args.include) return detail();
+        if (opts.stillExists === false) return null;
 
         if (args.select && Object.keys(args.select).length === 1) {
-          if ('id' in args.select) return opts.stillExists === false ? null : { id: 42n };
-          if ('version' in args.select) return opts.stillExists === false ? null : { version: 3 };
+          if ('id' in args.select) return { id: 42n };
+          if ('version' in args.select) return { version: 3 };
         }
         return before;
       },
