@@ -3,6 +3,7 @@ import { NSelect } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { CUSTOMER_STATUS } from '@butler/api-contracts';
 import { customerApi } from '@/api/customer';
+import { useDebounced } from '@/composables/use-debounced';
 import { toastError, toastSuccess } from '@/api/toast';
 defineOptions({ name: 'CustomerSelect' });
 
@@ -38,14 +39,17 @@ const props = withDefaults(
 
 const emit = defineEmits<{ 'update:value': [value: number | undefined] }>();
 
-// 小集合一次拉全，filterable 本地过滤；散客可留空。
-// 默认仅启用客户（停用 = 退出开单候选，2026-09-24）；includeDisabled 场景拉全量
+const keyword = ref('');
+const debouncedKeyword = useDebounced(keyword, 300);
+
 const { data, isFetching } = useQuery({
-  queryKey: computed(() => ['customer', 'options', props.includeDisabled]),
+  queryKey: computed(() => ['customer', 'options', props.includeDisabled, debouncedKeyword.value]),
   queryFn: () =>
     customerApi.customerList({
       page: 1,
-      pageSize: 100,
+      pageSize: 50,
+      keyword: debouncedKeyword.value.trim() || undefined,
+      searchScope: 'picker',
       ...(props.includeDisabled ? {} : { status: CUSTOMER_STATUS.ENABLED }),
     }),
   enabled: computed(() => props.enabled),
@@ -53,22 +57,17 @@ const { data, isFetching } = useQuery({
 
 const baseOptions = computed(() => (data.value?.list ?? []).map((c) => ({ value: c.id, label: c.name })));
 
-// 随手建：输入关键词无命中时置顶注入"新建"虚项（value 用 create: 前缀字符串区分真 id；
-// 选中后走 ensure 建档换回真 id）。有命中不注入——防顺手点建造成重档
-// 零售散客（walkin 前缀字符串 sentinel 同理区分真 id）：置顶常驻，n-select 本地过滤
-// 关键词不匹配"零售散客"时自动隐藏，无需手工参与
 const CREATE_PREFIX = 'create:';
 const WALKIN = 'walkin';
 const ALL = 'all';
-const keyword = ref('');
 const options = computed(() => {
   let base: Array<{ value: number | string; label: string }> = baseOptions.value;
   if (props.walkin) base = [{ value: WALKIN, label: '零售散客' }, ...base];
   if (props.allOption) base = [{ value: ALL, label: '全部' }, ...base];
   const kw = keyword.value.trim();
   if (!props.allowCreate || !kw) return base;
-  const hit = baseOptions.value.some((o) => o.label.includes(kw));
-  if (hit) return base;
+  if (debouncedKeyword.value.trim() !== kw) return base;
+  if (baseOptions.value.length > 0) return base;
   return [{ value: CREATE_PREFIX + kw, label: `新建客户「${kw}」` }, ...base];
 });
 

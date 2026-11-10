@@ -126,6 +126,23 @@ describe('关键字多字段包含匹配', () => {
     const keys = new Set(or.flatMap((o) => Object.keys(o)));
     assert.deepEqual([...keys].sort(), ['contact', 'name', 'phone', 'remark', 'searchToken']);
   });
+
+  it('searchScope=picker 不搜备注（名称/联系人/电话/拼音令牌）', async () => {
+    const captured: { where?: { AND?: Array<{ OR?: Array<Record<string, unknown>> }> } } = {};
+    const customer = {
+      findMany: async (args: { where?: typeof captured.where }) => {
+        captured.where = args.where;
+        return [];
+      },
+      count: async () => 0,
+    };
+    const prisma = { customer, $transaction: async (ops: Promise<unknown>[]) => Promise.all(ops) };
+    const service = makeService(prisma, []);
+    await service.list({ keyword: '甲', searchScope: 'picker', page: 1, pageSize: 20 });
+    const or = captured.where?.AND?.[0]?.OR ?? [];
+    const keys = new Set(or.flatMap((o) => Object.keys(o)));
+    assert.deepEqual([...keys].sort(), ['contact', 'name', 'phone', 'searchToken']);
+  });
 });
 
 describe('create', () => {

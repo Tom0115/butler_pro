@@ -75,23 +75,25 @@ export class CustomerService {
     const base: Prisma.CustomerWhereInput = {
       ...(query.status ? { status: query.status } : {}),
     };
+    const includeRemark = query.searchScope !== 'picker';
 
     const keyword = query.keyword?.trim() ?? '';
-    if (!keyword) return this.customerPage(base, query, []);
+    if (!keyword) return this.customerPage(base, query, [], includeRemark);
     const plan = planKeyword(keyword);
     if (plan.precise.length > 0) {
-      const precise = await this.customerPage(base, query, plan.precise);
+      const precise = await this.customerPage(base, query, plan.precise, includeRemark);
       if (precise.total > 0) return precise;
 
       if (plan.fallback.length === 0) return precise;
     }
-    return this.customerPage(base, query, plan.fallback);
+    return this.customerPage(base, query, plan.fallback, includeRemark);
   }
 
   private async customerPage(
     base: Prisma.CustomerWhereInput,
     query: CustomerListQuery,
     units: KeywordUnit[],
+    includeRemark: boolean,
   ) {
     let where = base;
     if (units.length > 0) {
@@ -100,13 +102,18 @@ export class CustomerService {
         AND: units.map((unit) => {
           const needles = unitNeedles(unit).map((n) => escapeLikePattern(n));
           return {
-            OR: needles.flatMap((n) => [
-              { searchToken: { contains: n } },
-              { name: { contains: n, mode: 'insensitive' as const } },
-              { contact: { contains: n, mode: 'insensitive' as const } },
-              { phone: { contains: n, mode: 'insensitive' as const } },
-              { remark: { contains: n, mode: 'insensitive' as const } },
-            ]),
+            OR: needles.flatMap((n) => {
+              const branches: Prisma.CustomerWhereInput[] = [
+                { searchToken: { contains: n } },
+                { name: { contains: n, mode: 'insensitive' as const } },
+                { contact: { contains: n, mode: 'insensitive' as const } },
+                { phone: { contains: n, mode: 'insensitive' as const } },
+              ];
+              if (includeRemark) {
+                branches.push({ remark: { contains: n, mode: 'insensitive' as const } });
+              }
+              return branches;
+            }),
           };
         }),
       };
