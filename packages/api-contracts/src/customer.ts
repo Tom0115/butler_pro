@@ -3,11 +3,11 @@ import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoi
 import { nullableTextAreaField, nullableTextField, nullableTightTextField, requiredTextField, searchKeyword } from './core/text-field.js';
 import { idField, idListField, versionField } from './core/number-field.js';
 import {
-  ArchiveBatchDeleteResultSchema,
-  ArchiveBatchStatusResultSchema,
-  type ArchiveBatchDeleteResult,
-  type ArchiveBatchStatusResult,
-} from './master-data/archive.js';
+  BatchDeleteResultSchema,
+  BatchStatusResultSchema,
+  type BatchDeleteResult,
+  type BatchStatusResult,
+} from './core/batch-result.js';
 
 // 客户（REQUIREMENTS 3.1 / 5.7）：名称唯一防重，删除保护由 FK 兜底（被销售单/退货单引用即拒）；无供应商半边（供应商不建档）。
 
@@ -78,13 +78,13 @@ export const CustomerBatchStatusSchema = z.object({
 
 export type CustomerBatchStatusDto = z.infer<typeof CustomerBatchStatusSchema>;
 
-export const CustomerBatchDeleteResultSchema = ArchiveBatchDeleteResultSchema;
+export const CustomerBatchDeleteResultSchema = BatchDeleteResultSchema;
 
-export type CustomerBatchDeleteResult = ArchiveBatchDeleteResult;
+export type CustomerBatchDeleteResult = BatchDeleteResult;
 
-export const CustomerBatchStatusResultSchema = ArchiveBatchStatusResultSchema;
+export const CustomerBatchStatusResultSchema = BatchStatusResultSchema;
 
-export type CustomerBatchStatusResult = ArchiveBatchStatusResult;
+export type CustomerBatchStatusResult = BatchStatusResult;
 
 export const CustomerSaveSchema = z.object({
   name: requiredTextField('客户名称', 100),

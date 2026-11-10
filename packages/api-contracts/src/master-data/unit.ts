@@ -3,11 +3,11 @@ import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpo
 import { requiredTextField, searchKeyword } from '../core/text-field.js';
 import { idField, idListField, versionField } from '../core/number-field.js';
 import {
-  ArchiveBatchDeleteResultSchema,
-  type ArchiveBatchDeleteResult,
-  ArchiveBatchStatusResultSchema,
-  type ArchiveBatchStatusResult,
-} from './archive.js';
+  BatchDeleteResultSchema,
+  type BatchDeleteResult,
+  BatchStatusResultSchema,
+  type BatchStatusResult,
+} from '../core/batch-result.js';
 
 // 单位（REQUIREMENTS 5.5）：与品牌同构的启停口径；展示序 = id 序（sortOrder 已砍）；文件内段序（backend.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
 
@@ -86,14 +86,14 @@ export const UnitBatchStatusSchema = z.object({
 export type UnitBatchStatusDto = z.infer<typeof UnitBatchStatusSchema>;
 
 // 批量删除结果：被商品引用的单位跳过而非整批失败；不存在的行也进 skipped（批量口径幂等友好），单条删除仍是 NOT_FOUND 非幂等（backend.md「档案域写语义」）
-export const UnitBatchDeleteResultSchema = ArchiveBatchDeleteResultSchema;
+export const UnitBatchDeleteResultSchema = BatchDeleteResultSchema;
 
-export type UnitBatchDeleteResult = ArchiveBatchDeleteResult;
+export type UnitBatchDeleteResult = BatchDeleteResult;
 
 // 批量启停结果：updated 是真正改了状态的行数；skipped 逐行说明「勾了却没改」的原因（already＝本来就是目标状态 / missing＝行已不存在），文案据此决定要不要让用户刷新列表
-export const UnitBatchStatusResultSchema = ArchiveBatchStatusResultSchema;
+export const UnitBatchStatusResultSchema = BatchStatusResultSchema;
 
-export type UnitBatchStatusResult = ArchiveBatchStatusResult;
+export type UnitBatchStatusResult = BatchStatusResult;
 
 // ---------------- 保存 ----------------
 

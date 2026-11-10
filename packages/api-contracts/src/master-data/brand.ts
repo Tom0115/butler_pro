@@ -7,11 +7,11 @@ import {
   versionField,
 } from '../core/number-field.js';
 import {
-  ArchiveBatchDeleteResultSchema,
-  ArchiveBatchStatusResultSchema,
-  type ArchiveBatchDeleteResult,
-  type ArchiveBatchStatusResult,
-} from './archive.js';
+  BatchDeleteResultSchema,
+  BatchStatusResultSchema,
+  type BatchDeleteResult,
+  type BatchStatusResult,
+} from '../core/batch-result.js';
 
 // 品牌（REQUIREMENTS 5.5；表结构 server/prisma/schema/product.prisma）；文件内段序（backend.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
 
@@ -113,15 +113,15 @@ export const BrandBatchStatusSchema = z.object({
 
 export type BrandBatchStatusDto = z.infer<typeof BrandBatchStatusSchema>;
 
-// 批量启停结果：updated + 逐行 skipped 原因（already / missing）；形状与单位域共用，单源在 master-data/archive.ts
-export const BrandBatchStatusResultSchema = ArchiveBatchStatusResultSchema;
+// 批量启停结果：updated + 逐行 skipped 原因（already / missing）；形状与单位域共用，单源在 core/batch-result.ts
+export const BrandBatchStatusResultSchema = BatchStatusResultSchema;
 
-export type BrandBatchStatusResult = ArchiveBatchStatusResult;
+export type BrandBatchStatusResult = BatchStatusResult;
 
-// 批量删除结果：被商品引用的品牌跳过而非整批失败（与客户批量删除同语义）；形状与单位域共用，单源在 master-data/archive.ts
-export const BrandBatchDeleteResultSchema = ArchiveBatchDeleteResultSchema;
+// 批量删除结果：被商品引用的品牌跳过而非整批失败（与客户批量删除同语义）；形状与单位域共用，单源在 core/batch-result.ts
+export const BrandBatchDeleteResultSchema = BatchDeleteResultSchema;
 
-export type BrandBatchDeleteResult = ArchiveBatchDeleteResult;
+export type BrandBatchDeleteResult = BatchDeleteResult;
 
 // ---------------- 保存 ----------------
 

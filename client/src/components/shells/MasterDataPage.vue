@@ -45,7 +45,7 @@ import {
   BRAND_STATUS_NAMES,
   UNIT_STATUS,
   UNIT_STATUS_NAMES,
-  type ArchiveBatchDeleteResult,
+  type BatchDeleteResult,
 } from '@butler/api-contracts';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProPagination, ProRow } from '@/components/ui/pro-table';
@@ -126,7 +126,7 @@ const props = withDefaults(
       skipped?: Array<{ id: number; reason: 'already' | 'missing' }>;
     }>;
     /** 批量删除（部分成功语义：被引用/不存在行进 skipped） */
-    batchDelete?: (ids: number[], opts?: MasterDataWriteOpts) => Promise<ArchiveBatchDeleteResult>;
+    batchDelete?: (ids: number[], opts?: MasterDataWriteOpts) => Promise<BatchDeleteResult>;
     save: (values: MasterDataSavePayload, opts?: MasterDataWriteOpts) => Promise<unknown>;
     remove: (id: number, version?: number, opts?: MasterDataWriteOpts) => Promise<unknown>;
     /** 按 id 实取单条（冲突恢复用）：给了才能在「重新加载」里拿到被筛选/分页挡在列表外的行 */

@@ -15,9 +15,9 @@ import {
 } from '../core/text-field.js';
 import { countField, idField, idListField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 import {
-  ArchiveBatchStatusResultSchema,
-  type ArchiveBatchStatusResult,
-} from '../master-data/archive.js';
+  BatchStatusResultSchema,
+  type BatchStatusResult,
+} from '../core/batch-result.js';
 
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）：搜索走 search_text 多关键词 AND 全命中（5.4）；进货价按角色过滤（铁律 12）；品牌联想/随手建与单位下拉的契约在 master-data/ 域（brand.ts / unit.ts）；文件内段序（backend.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点；无移动加权成本体系（avgCost/lastCostPrice/lastPurchaseDate 等字段不存在），进货价为纯人工维护字段。
 
@@ -298,10 +298,10 @@ export type ProductBatchStatusDto = z.infer<typeof ProductBatchStatusSchema>;
 
 /** 批量启停 / 批量改分类的结果：与档案域同形状——updated + 逐行没改成的 reason
  *  already = 本来就是目标值，missing = 该行已被删（并发删掉 / 换了筛选看不到）；前端按原因分别提示 */
-export const ProductBatchStatusResultSchema = ArchiveBatchStatusResultSchema;
-export type ProductBatchStatusResult = ArchiveBatchStatusResult;
-export const ProductBatchCategoryResultSchema = ArchiveBatchStatusResultSchema;
-export type ProductBatchCategoryResult = ArchiveBatchStatusResult;
+export const ProductBatchStatusResultSchema = BatchStatusResultSchema;
+export type ProductBatchStatusResult = BatchStatusResult;
+export const ProductBatchCategoryResultSchema = BatchStatusResultSchema;
+export type ProductBatchCategoryResult = BatchStatusResult;
 
 /** 批量删除结果：有流水/库存的商品按删除保护规则（D2，与单个删除同口径）跳过并回报原因 */
 export const ProductBatchDeleteResultSchema = z.object({

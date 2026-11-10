@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/vue-query';
 import {
   UNIT_NAME_MAX,
   UNIT_STATUS,
-  type ArchiveBatchDeleteResult,
+  type BatchDeleteResult,
   type BrandStatus,
   type UnitStatus,
 } from '@butler/api-contracts';
@@ -46,7 +46,7 @@ type WriteOpts = { presentFailure?: (err: unknown) => boolean };
 function batchStatus(ids: number[], status: BrandStatus | UnitStatus, opts?: WriteOpts) {
   return masterDataApi.unitBatchStatus({ ids, status: status as UnitStatus }, opts);
 }
-function batchDelete(ids: number[], opts?: WriteOpts): Promise<ArchiveBatchDeleteResult> {
+function batchDelete(ids: number[], opts?: WriteOpts): Promise<BatchDeleteResult> {
   return masterDataApi.unitBatchDelete({ ids }, opts);
 }
 // 删除：壳层的 remove 是域无关签名（version 可选），而列表行必带 version——缺版本属于调用方没按行传，
