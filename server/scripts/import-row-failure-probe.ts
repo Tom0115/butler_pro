@@ -1,8 +1,8 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
-import { ProductImportService } from '../src/modules/product/item/lifecycle/product-import.service.js';
-import { ProductInsertService } from '../src/modules/product/item/write/product-insert.service.js';
+import { ProductImportService } from '../src/modules/product/item/product-import.service.js';
+import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { MasterDataBrandService } from '../src/modules/product/master-data/master-data-brand.service.js';
