@@ -13,6 +13,7 @@ export const IDEMPOTENCY_SCOPE = {
   SALE_RETURN_CREATE: 'sale:return:create',
   PURCHASE_CREATE: 'purchase:create',
   INVENTORY_ADJUST_CREATE: 'inventory:adjust:create',
+  PRODUCT_IMPORT_COMMIT: 'product:import:commit',
 } as const;
 
 export type IdempotencyScope = (typeof IDEMPOTENCY_SCOPE)[keyof typeof IDEMPOTENCY_SCOPE];
