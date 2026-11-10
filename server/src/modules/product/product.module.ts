@@ -8,6 +8,7 @@ import { ProductInsertService } from './item/product-insert.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
 import { ProductImportService } from './item/product-import.service.js';
 import { ProductImportValidateService } from './import/product-import-validate.service.js';
+import { ProductImportCommitService } from './import/product-import-commit.service.js';
 import { ProductImportController } from './import/product-import.controller.js';
 import { MasterDataController } from './master-data.controller.js';
 import { ProductController } from './product.controller.js';
@@ -26,6 +27,7 @@ import { InventoryModule } from '../inventory/inventory.module.js';
     ProductBatchService,
     ProductImportService,
     ProductImportValidateService,
+    ProductImportCommitService,
   ],
 })
 export class ProductModule {}
