@@ -37,7 +37,6 @@ declare module 'vue' {
     NPopover: typeof import('naive-ui')['NPopover']
     NScrollbar: typeof import('naive-ui')['NScrollbar']
     NSpin: typeof import('naive-ui')['NSpin']
-    NTag: typeof import('naive-ui')['NTag']
     PrintToolbar: typeof import('./src/components/ui/PrintToolbar.vue')['default']
     ProSuggestLayer: typeof import('./src/components/ui/pro-table/ProSuggestLayer.vue')['default']
     ProTable: typeof import('./src/components/ui/pro-table/ProTable.vue')['default']

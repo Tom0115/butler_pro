@@ -27,7 +27,7 @@ export function importColumnLabel(field: string | undefined): string {
   return IMPORT_COLUMN_LABELS[field] ?? field;
 }
 
-/** Excel 真实行号：前端回传 row 优先，缺省按「表头第 1 行」回落为下标 + 2。 */
+// Excel 真实行号：前端回传 row 优先，缺省按「表头第 1 行」回落为下标 + 2。
 export function excelRowOf(raw: unknown, index: number): number {
   if (raw != null && typeof raw === 'object' && 'row' in raw) {
     const r = (raw as { row?: unknown }).row;
@@ -36,7 +36,7 @@ export function excelRowOf(raw: unknown, index: number): number {
   return index + 2;
 }
 
-/** zod 行内校验失败 → 行级 issue（一条失败一行，绝不整批 400）。 */
+// zod 行内校验失败 → 行级 issue（一条失败一行，绝不整批 400）。
 export function mapZodIssues(error: z.ZodError): ImportIssue[] {
   return error.issues.map((it) => ({
     severity: 'error' as const,
@@ -46,7 +46,7 @@ export function mapZodIssues(error: z.ZodError): ImportIssue[] {
   }));
 }
 
-/** 别名串按半角逗号/中文逗号/顿号拆（导入口径比新增表单宽松）。 */
+// 别名串按半角逗号/中文逗号/顿号拆（导入口径比新增表单宽松）。
 export function splitImportAliases(raw: string): string[] {
   return raw
     ? raw
@@ -56,7 +56,7 @@ export function splitImportAliases(raw: string): string[] {
     : [];
 }
 
-/** 分类路径按 / 逐级拆。 */
+// 分类路径按 / 逐级拆。
 export function splitCategoryPath(raw: string): string[] {
   return raw
     ? raw
@@ -66,12 +66,12 @@ export function splitCategoryPath(raw: string): string[] {
     : [];
 }
 
-/** 文件内查重键：名称|规格|品牌名（不落库，仅同文件内比对）。 */
+// 文件内查重键：名称|规格|品牌名（不落库，仅同文件内比对）。
 export function fileDupKeyOf(name: string, spec: string, brandName: string): string {
   return `${normalizeForDup(name)}\u0001${normalizeForDup(spec)}\u0001${normalizeForDup(brandName)}`;
 }
 
-/** 库存下限 > 上限（任一缺失不算越界）。 */
+// 库存下限 > 上限（任一缺失不算越界）。
 export function isMinGreaterThanMax(
   min: string | null | undefined,
   max: string | null | undefined,

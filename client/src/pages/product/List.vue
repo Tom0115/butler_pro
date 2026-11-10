@@ -29,7 +29,7 @@ import { EMPTY_SEARCH_HINT } from '@/utils/empty-hint';
 import { buildProductColumns, DISABLED_TAG_COLOR } from './list/product-columns';
 import PriceEditCell from './list/PriceEditCell.vue';
 import CategoryPanel from './category/CategoryPanel.vue';
-import ProductImportModal from './list/ImportModal.vue';
+import ProductImportWizard from './import/ImportWizard.vue';
 import ProductDetailDrawer from './list/ProductDetailDrawer.vue';
 import { useProductListFilters } from './list/use-product-list-filters';
 import { useProductBatchActions } from './list/use-product-batch-actions';
@@ -430,7 +430,7 @@ async function onExport() {
       </template>
     </n-modal>
 
-    <product-import-modal
+    <product-import-wizard
       :open="importOpen"
       @close="closeImport"
     />
