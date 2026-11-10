@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CUSTOMER_STATUS, ERR } from '@butler/api-contracts';
+import { CUSTOMER_STATUS, CUSTOMER_UPDATE_FIELDS, CustomerSaveSchema, ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { CustomerService } from './customer.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -469,6 +469,69 @@ describe('update 乐观锁', () => {
     const service = makeService(prisma, logs);
     await service.update({ id: 1, version: 2, status: CUSTOMER_STATUS.DISABLED }, operator, IP);
     assert.equal('searchToken' in (captured.data ?? {}), false);
+  });
+});
+
+describe('update 契约一致性', () => {
+  it('CUSTOMER_UPDATE_FIELDS 与 CustomerSaveSchema 字段集合一致（+status），防手工清单漂移', () => {
+    const expected = [...Object.keys(CustomerSaveSchema.shape), 'status'].sort();
+    assert.deepEqual([...CUSTOMER_UPDATE_FIELDS].sort(), expected);
+  });
+
+  it('陈旧 version + 无改动 → 仍抛 CUSTOMER_VERSION_CONFLICT（P2-1 回归）', async () => {
+    let updateCalled = false;
+    const customer = {
+      findUnique: async () => row({ name: '同名', version: 5 }),
+      updateManyAndReturn: async () => {
+        updateCalled = true;
+        return [];
+      },
+    };
+    const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
+    const service = makeService(prisma, []);
+    await assert.rejects(
+      () => service.update({ id: 1, version: 3, name: '同名' }, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        const err = e as BizException;
+        assert.equal(err.bizCode, ERR.CUSTOMER.VERSION_CONFLICT);
+        const d = err.bizDetails as { currentVersion: number; expectedVersion: number };
+        assert.equal(d.currentVersion, 5);
+        assert.equal(d.expectedVersion, 3);
+        return true;
+      },
+    );
+    assert.equal(updateCalled, false, '版本不符应在 diff 前拦截，不应进入写');
+  });
+});
+
+describe('delete 边界', () => {
+  it('删除 0 行但行仍在且版本一致 → DATA_CONFLICT（不静默成功）', async () => {
+    const customer = {
+      findUnique: async (args: { select?: Record<string, unknown> }) =>
+        args.select && Object.keys(args.select).length === 1
+          ? { version: 3 }
+          : { name: 'A', status: 'enabled', version: 3 },
+      deleteMany: async () => ({ count: 0 }),
+    };
+    const tx = {
+      customer,
+      salesOrder: { findMany: async () => [] },
+      saleReturnOrder: { findMany: async () => [] },
+    };
+    const prisma = {
+      customer,
+      $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
+    };
+    const service = makeService(prisma, []);
+    await assert.rejects(
+      () => service.delete({ id: 1, version: 3 }, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal((e as BizException).bizCode, ERR.SYSTEM.DATA_CONFLICT);
+        return true;
+      },
+    );
   });
 });
 

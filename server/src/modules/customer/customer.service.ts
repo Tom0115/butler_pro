@@ -28,7 +28,7 @@ import { formatDateTime } from '../../common/utils/date.js';
 import { buildCustomerSearchText, parseKeywordQuery, unitNeedles, type KeywordUnit } from '../../common/utils/search-text.js';
 import { escapeLikePattern } from '../../common/utils/like-escape.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
-import { assertCasVersion, requireCasRow, type CasDomain } from '../../common/crud/cas.js';
+import { assertCasVersion, requireCasRow, throwVersionConflict, type CasDomain } from '../../common/crud/cas.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
@@ -187,10 +187,14 @@ export class CustomerService {
       this.prisma,
       { unique: { code: ERR.CUSTOMER.EXISTS, message: '客户名称已存在' }, context: 'customerUpdate' },
       async (tx) => {
-        const before = await tx.customer.findUnique({ where: { id: BigInt(dto.id) } });
+        const before = await tx.customer.findUnique({
+          where: { id: BigInt(dto.id) },
+          select: CUSTOMER_SELECT,
+        });
         if (!before) {
           throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
         }
+        assertCasVersion(before, CUSTOMER_CAS, dto.version);
 
         const changed = CUSTOMER_UPDATE_FIELDS.filter(
           (key) => dto[key] !== undefined && dto[key] !== before[key],
@@ -213,6 +217,7 @@ export class CustomerService {
         const rows = await tx.customer.updateManyAndReturn({
           where: { id: BigInt(dto.id), version: dto.version },
           data: { ...patch, version: { increment: 1 } },
+          select: CUSTOMER_SELECT,
         });
 
         const row = await requireCasRow(
@@ -303,7 +308,17 @@ export class CustomerService {
         where: { id: BigInt(dto.id) },
         select: { version: true },
       });
-      assertCasVersion(still, CUSTOMER_CAS, dto.version);
+      if (!still) throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
+      if (still.version === dto.version) {
+        throw new BizException(ERR.SYSTEM.DATA_CONFLICT, '删除未生效，请稍后重试');
+      }
+      throwVersionConflict({
+        domain: CUSTOMER_CAS.domain,
+        code: CUSTOMER_CAS.conflict.code,
+        message: CUSTOMER_CAS.conflict.message,
+        currentVersion: still.version,
+        expectedVersion: dto.version,
+      });
     }
     return { success: true as const };
   }
@@ -560,6 +575,7 @@ export class CustomerService {
     const all = await this.prisma.customer.findMany({
       where: notSelf,
       select: { id: true, name: true, status: true },
+      take: 500,
     });
     const key = toCompareKey(name);
     return all.find((r) => toCompareKey(r.name) === key) ?? null;
@@ -576,12 +592,12 @@ export class CustomerService {
       const disabledDup = dup?.status === CUSTOMER_STATUS.DISABLED ? dup : null;
       const details: ArchiveNameConflictDetails = {
         reason: disabledDup ? 'archive_disabled_conflict' : 'archive_name_taken',
-        existing: dup ? { id: Number(dup.id), name: dup.name, status: dup.status } : null,
+        existing: null,
       };
       throw new BizException(
         ERR.CUSTOMER.EXISTS,
         disabledDup
-          ? `${label}「${disabledDup.name}」已存在但处于停用状态：在${label}管理中取消勾选「隐藏停用${label}」即可看到并启用它（启用后就是这条档案），或换一个名称`
+          ? `${label}名称已存在，且该档案处于停用状态：请在${label}管理中取消勾选「隐藏停用${label}」找到并启用它（启用后就是这条档案），或换一个名称`
           : `${label}名称已存在`,
         details,
       );

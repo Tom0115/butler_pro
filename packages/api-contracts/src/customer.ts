@@ -108,16 +108,7 @@ export const CustomerDeleteSchema = z.object({ id: idField(), version: versionFi
 export type CustomerDeleteDto = z.infer<typeof CustomerDeleteSchema>;
 
 export const CUSTOMER_UPDATE_FIELDS = [
-  'name',
-  'contact',
-  'phone',
-  'address',
-  'email',
-  'wechat',
-  'taxNo',
-  'bankName',
-  'bankAccount',
-  'remark',
+  ...(Object.keys(CustomerSaveSchema.shape) as Array<keyof typeof CustomerSaveSchema.shape>),
   'status',
 ] as const;
 
