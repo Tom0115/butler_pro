@@ -280,17 +280,19 @@ describe('update', () => {
     assert.deepEqual(logs[0]?.detail, { statusBefore: 'enabled', statusAfter: 'disabled' });
   });
 
-  it('三个字段都没变 → 不发 CAS、不涨 version、不写审计（陈旧令牌也不误报冲突）', async () => {
-    let cas = false;
+  it('三个字段都没变但令牌陈旧 → 仍报 UNIT_VERSION_CONFLICT（P2-1：空改动不绕过乐观锁）', async () => {
     const { service, logs } = stubService({
       findResults: [{ name: '件', status: 'enabled', version: 9, createdAt: ROW.createdAt }],
-      casProbe: () => {
-        cas = true;
-      },
     });
-    const r = await service.update({ id: 7, name: '件', version: 3 } as never, operator, IP);
-    assert.equal(cas, false);
-    assert.equal(r.version, 9);
+    await assert.rejects(
+      () => service.update({ id: 7, name: '件', version: 3 } as never, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.UNIT_VERSION_CONFLICT);
+        assert.deepEqual(e.bizDetails, { currentVersion: 9, expectedVersion: 3 });
+        return true;
+      },
+    );
     assert.equal(logs.length, 0);
   });
 

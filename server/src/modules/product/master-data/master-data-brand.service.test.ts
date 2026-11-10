@@ -489,20 +489,23 @@ describe('update', () => {
     assert.equal(r.remark, '旧备注');
   });
 
-  it('陈旧令牌但内容确实没变 → 返回成功与当前行，不凭空造冲突', async () => {
+  it('陈旧令牌且内容确实没变 → 仍报 BRAND_VERSION_CONFLICT（P2-1：空改动不绕过乐观锁）', async () => {
     const captured: { where?: Record<string, unknown>; data?: Record<string, unknown> } = {};
     const { service, logs } = stubUpdate({
       before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },
       captured,
     });
-    const r = await service.update(
-      { id: 1, name: '正泰', remark: null, version: 1 } as never,
-      operator,
-      IP,
+    await assert.rejects(
+      () => service.update({ id: 1, name: '正泰', remark: null, version: 1 } as never, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
+        assert.deepEqual(e.bizDetails, { currentVersion: 3, expectedVersion: 1 });
+        return true;
+      },
     );
     assert.equal(captured.where, undefined);
     assert.equal(logs.length, 0);
-    assert.equal(r.version, 3, '回的是当前版本，不是陈旧令牌');
   });
 
   it('只改状态（name 缺省）→ data 里没有 name/searchToken，名字不会被 undefined 覆盖', async () => {

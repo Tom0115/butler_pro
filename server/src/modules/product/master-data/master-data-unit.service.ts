@@ -119,7 +119,7 @@ export class MasterDataUnitService {
           const nameChanged = 'name' in patch;
           const statusChanged = 'status' in patch;
           if (!nameChanged && !statusChanged) {
-
+            assertCasVersion(before, UNIT_CAS, dto.version);
             return this.toDto(before);
           }
 

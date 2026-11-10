@@ -158,6 +158,7 @@ export class MasterDataBrandService {
           const statusChanged = 'status' in patch;
           const remarkChanged = 'remark' in patch;
           if (!nameChanged && !statusChanged && !remarkChanged) {
+            assertCasVersion(before, BRAND_CAS, dto.version);
             return this.toDto(before);
           }
 
