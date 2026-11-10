@@ -92,10 +92,10 @@ export class CustomerService {
   async list(query: CustomerListQuery) {
     const keyword = query.keyword?.trim() ?? '';
     const units = keyword ? parseKeywordQuery(keyword) : [];
-    return this.customerPage(query, units, keyword);
+    return this.queryPage(query, units, keyword);
   }
 
-  private async customerPage(query: CustomerListQuery, units: KeywordUnit[], keyword: string) {
+  private async queryPage(query: CustomerListQuery, units: KeywordUnit[], keyword: string) {
     const includeRemark = query.searchScope !== 'picker';
     const conds: Prisma.Sql[] = [];
     if (query.status) conds.push(Prisma.sql`status::text = ${query.status}`);
