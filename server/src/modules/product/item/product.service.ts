@@ -273,6 +273,7 @@ export class ProductService {
       },
       async (tx) => {
         if (changed.length === 0) {
+          assertCasVersion(before, PRODUCT_CAS, dto.version);
           const intact = await loadProductDetailRow(tx, BigInt(dto.id));
           return toProductDto(intact);
         }

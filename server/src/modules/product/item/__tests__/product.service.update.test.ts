@@ -300,6 +300,31 @@ describe('ProductService.update · 真差量 & 假价格历史回归（2026-11-0
     assert.deepEqual(spy.priceRows, []);
     assert.deepEqual(spy.logs, []);
   });
+
+  it('真 no-op 但令牌陈旧 → 仍报 VERSION_CONFLICT（P2-1：空改动不绕过乐观锁）', async () => {
+    const base = toProductData({
+      code: 'T2001',
+      name: '得力 A4 复印纸',
+      aliases: [],
+      spec: null,
+      categoryId: null,
+      brandId: null,
+      unitId: 1,
+      salePrice: '19.90',
+      minStock: null,
+      maxStock: null,
+      status: PRODUCT_STATUS.ENABLED,
+      remark: null,
+    });
+    const { svc, spy } = buildUpdate({
+      before: { ...beforeRow(), searchText: base.searchText, dupKey: base.dupKey },
+    });
+    await assert.rejects(
+      () => svc.update(updateDto({ version: 2 }), operator, '10.0.0.1'),
+      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.VERSION_CONFLICT,
+    );
+    assert.equal(spy.casCalls, 0);
+  });
 });
 
 describe('ProductService.update · 换单位的库存门槛', () => {
