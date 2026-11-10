@@ -47,11 +47,14 @@ export async function loadProductDetailRow(
       },
     },
   });
+  if (!stockRow || !initRow) {
+    throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+  }
   return {
     ...base,
-    unit: stockRow!.unit,
-    inventory: stockRow!.inventory,
-    inventoryRecords: initRow!.inventoryRecords,
+    unit: stockRow.unit,
+    inventory: stockRow.inventory,
+    inventoryRecords: initRow.inventoryRecords,
   } as ProductDetailRow;
 }
 
