@@ -7,13 +7,15 @@ import { ProductQueryService } from './item/product-query.service.js';
 import { ProductInsertService } from './item/product-insert.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
 import { ProductImportService } from './item/product-import.service.js';
+import { ProductImportValidateService } from './import/product-import-validate.service.js';
+import { ProductImportController } from './import/product-import.controller.js';
 import { MasterDataController } from './master-data.controller.js';
 import { ProductController } from './product.controller.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 
 @Module({
   imports: [InventoryModule],
-  controllers: [MasterDataController, ProductController],
+  controllers: [MasterDataController, ProductController, ProductImportController],
   providers: [
     MasterDataUnitService,
     MasterDataBrandService,
@@ -23,6 +25,7 @@ import { InventoryModule } from '../inventory/inventory.module.js';
     ProductService,
     ProductBatchService,
     ProductImportService,
+    ProductImportValidateService,
   ],
 })
 export class ProductModule {}
