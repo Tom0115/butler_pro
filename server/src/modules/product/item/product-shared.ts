@@ -3,10 +3,9 @@ import {
   AUTO_CODE_PREFIX,
   codeIssue,
   ERR,
-  foldFullwidth,
   isReservedAutoCode,
-  stripInvisible,
 } from '@butler/api-contracts';
+import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { logger } from '../../../common/logger/index.js';
@@ -15,13 +14,7 @@ import { buildSearchText } from '../../../common/utils/search-text.js';
 import { addDays, formatDate, formatDateTime, parseDate } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 
-export function normalizeForDup(s: string | null | undefined): string {
-  if (!s) return '';
-
-  return foldFullwidth(stripInvisible(s))
-    .replace(/\s+/g, '')
-    .toLowerCase();
-}
+export { normalizeForDup };
 
 export const DUP_SEPARATOR = '\u0001';
 

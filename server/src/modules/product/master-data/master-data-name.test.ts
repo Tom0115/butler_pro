@@ -14,6 +14,7 @@ import {
   type MasterDataRow,
 } from './master-data-shared.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { normalizeForDup } from '../../../common/utils/name-dup.js';
 
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   return {
@@ -44,15 +45,17 @@ describe('masterDataNameQuery', () => {
     const evil = "x'; DROP TABLE brands;--";
     const { text, values } = parts(masterDataNameQuery('brand', evil));
     assert.ok(!text.includes('DROP TABLE'), '名称不得进入 SQL 文本');
-    assert.ok(values.includes(evil), '名称以参数传递');
+    assert.ok(values.includes(normalizeForDup(evil)), '名称归一后以参数传递');
   });
 
-  it('lower(name) = lower($1) 形态（才走 brands_name_lower_key 表达式索引）', () => {
-    const { text } = parts(masterDataNameQuery('brand', 'Chint'));
-    assert.ok(text.includes('lower(name) = lower('), '必须是小写归一比较，不是 ILIKE');
-    assert.ok(!text.includes('ILIKE'), '不得退化成 ILIKE（走不到表达式索引）');
+  it('name_norm 精确等值形态（走 name_norm 唯一索引）', () => {
+    const { text, values } = parts(masterDataNameQuery('brand', 'Chint'));
+    assert.ok(text.includes('name_norm ='), '必须按归一列等值比较');
+    assert.ok(!text.includes('ILIKE'), '不得退化成 ILIKE');
+    assert.ok(!text.includes('lower(name)'), '不再用 lower(name) 比');
     assert.ok(text.includes('FROM brands'), '表名按 model 拼接');
     assert.ok(text.includes('LIMIT 1'), '显式 LIMIT 1');
+    assert.ok(values.includes('chint'), '归一值作参数');
   });
 
   it('unit 模型拼 units 表（标识符按封闭联合取值，无外部输入）', () => {
@@ -76,56 +79,23 @@ describe('masterDataNameQuery', () => {
 });
 
 describe('findMasterDataByName', () => {
-  it('快路径命中：直接返回，不再扫全表', async () => {
-    let scanned = false;
-    const db = {
-      $queryRaw: async () => [{ id: 7n, name: 'Chint', status: 'enabled' }],
-      brand: {
-        findMany: async () => {
-          scanned = true;
-          return [];
-        },
-      },
-      unit: { findMany: async () => [] },
-    } as unknown as MasterDataDb;
+  it('命中返回该行', async () => {
+    const db = stubDb({ raw: [{ id: 7n, name: 'Chint', status: 'enabled' }] });
     const row = await findMasterDataByName(db, 'brand', 'chint');
     assert.equal(row?.id, 7n);
-    assert.equal(scanned, false, '快路径命中不得再发兜底全量查询');
   });
 
-  it('快路径未命中：落到 toCompareKey 兜底（存量零宽脏名仍算同名）', async () => {
-    const seen: { notSelf?: unknown } = {};
-
-    const db = stubDb({ raw: [], rows: [{ id: 9n, name: 'ch\u200bint', status: 'enabled' }], seen });
-    const row = await findMasterDataByName(db, 'brand', 'chint');
-    assert.equal(row?.id, 9n, '零宽变体应被兜底段识别为同名');
-    assert.deepEqual(seen.notSelf, {}, '无 excludeId 时兜底查询不带排除条件');
-  });
-
-  it('快路径未命中：存量内部多空白名经 toCompareKey 折叠后也视为同名（2026-10-28）', async () => {
-
-    const db = stubDb({ raw: [], rows: [{ id: 11n, name: '正        泰', status: 'enabled' }] });
-    const row = await findMasterDataByName(db, 'brand', '正 泰');
-    assert.equal(row?.id, 11n, '内部多空白变体应被兜底段识别为同名');
-  });
-
-  it('快路径未命中：存量全角字母名经宽度折叠后也视为同名（2026-10-31）', async () => {
-
-    const db = stubDb({ raw: [], rows: [{ id: 13n, name: 'ＴＣＬ', status: 'enabled' }] });
-    const row = await findMasterDataByName(db, 'brand', 'TCL');
-    assert.equal(row?.id, 13n, '全角字母变体应被兜底段识别为同名');
-  });
-
-  it('兜底段也尊重 excludeId（编辑自身不算重名）', async () => {
-    const seen: { notSelf?: unknown } = {};
-    const db = stubDb({ raw: [], rows: [], seen });
-    await findMasterDataByName(db, 'unit', '个', 3n);
-    assert.deepEqual(seen.notSelf, { id: { not: 3n } }, '兜底全量查询须排除自身');
-  });
-
-  it('两段都未命中返回 null', async () => {
-    const db = stubDb({ raw: [], rows: [{ id: 1n, name: '别家品牌', status: 'enabled' }] });
+  it('未命中返回 null（归一后单列等值，不再有内存兜底）', async () => {
+    const db = stubDb({ raw: [] });
     assert.equal(await findMasterDataByName(db, 'brand', '查无此牌'), null);
+  });
+
+  it('excludeId 以参数透传（编辑自身不算重名）', async () => {
+    const db = stubDb({ raw: [] });
+    const { text, values } = parts(masterDataNameQuery('unit', '个', 3n));
+    assert.ok(text.includes('id <>'));
+    assert.ok(values.includes(3n));
+    await findMasterDataByName(db, 'unit', '个', 3n);
   });
 });
 

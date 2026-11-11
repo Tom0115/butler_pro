@@ -7,6 +7,7 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
+import { normalizeForDup } from '../../../common/utils/name-dup.js';
 
 type LogEntry = Record<string, unknown>;
 
@@ -196,7 +197,7 @@ describe('delete', () => {
 });
 
 type EnsureRow = { id: bigint; name: string; status: string };
-type EnsureCreateData = { name: string; searchToken: string; creatorId: bigint };
+type EnsureCreateData = { name: string; searchToken: string; nameNorm: string; creatorId: bigint };
 
 function stubEnsure(opts: {
   queryResults?: EnsureRow[][];
@@ -269,8 +270,7 @@ describe('ensure', () => {
 
   it('快路径未命中、归一后同名（大小写/空白）→ 复用已有 created:false', async () => {
     const { service, captured } = stubEnsure({
-      queryResults: [[]],
-      fallbackRows: [{ id: 7n, name: 'CHINT', status: BRAND_STATUS.ENABLED }],
+      queryResults: [[{ id: 7n, name: 'CHINT', status: BRAND_STATUS.ENABLED }]],
     });
     const r = await service.ensure({ name: 'chint' }, operator, IP);
     assert.deepEqual(r, { id: 7, name: 'CHINT', created: false });
@@ -293,6 +293,7 @@ describe('ensure', () => {
     assert.deepEqual(captured.data, {
       name: '九牧',
       searchToken: buildBrandSearchText('九牧'),
+      nameNorm: normalizeForDup('九牧'),
       creatorId: 1n,
     });
     assert.equal(logs.length, 1);

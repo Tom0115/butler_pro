@@ -5,8 +5,8 @@ import {
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
-  toCompareKey,
 } from '@butler/api-contracts';
+import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import type {
   CategoryIdDto,
   CategoryNode,
@@ -512,12 +512,12 @@ export class MasterDataCategoryService {
     parentId: bigint | null,
     excludeId?: bigint,
   ): void {
-    const key = toCompareKey(name);
+    const key = normalizeForDup(name);
     const dup = rows.some(
       (r) =>
         r.parentId === parentId &&
         r.id !== excludeId &&
-        toCompareKey(r.name) === key,
+        normalizeForDup(r.name) === key,
     );
     if (dup) {
       throw new BizException(CATEGORY_NAME_DUPLICATED.code, CATEGORY_NAME_DUPLICATED.message);

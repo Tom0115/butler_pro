@@ -6,7 +6,6 @@ import {
   ProductImportRowSchema,
   UNIT_STATUS,
   normalizeCodeInput,
-  toCompareKey,
   type ImportMissingCategory,
   type ImportRowValidation,
   type ImportValidateRequest,
@@ -17,6 +16,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { assertCodeShape, dupKeyOf } from '../item/product-shared.js';
+import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { disabledMessage } from '../master-data/master-data-shared.js';
 import {
   excelRowOf,
@@ -106,11 +106,11 @@ export class ProductImportValidateService {
       this.prisma.brand.findMany({ select: { id: true, name: true, status: true } }),
     ]);
 
-    const unitByKey = new Map(units.map((u) => [toCompareKey(u.name), u]));
-    const brandByKey = new Map(brands.map((b) => [toCompareKey(b.name), b]));
+    const unitByKey = new Map(units.map((u) => [normalizeForDup(u.name), u]));
+    const brandByKey = new Map(brands.map((b) => [normalizeForDup(b.name), b]));
     const categoryIndex = new Map<string, bigint>();
     for (const c of categories) {
-      categoryIndex.set(`${c.parentId ?? 0n}\u0001${toCompareKey(c.name)}`, c.id);
+      categoryIndex.set(`${c.parentId ?? 0n}\u0001${normalizeForDup(c.name)}`, c.id);
     }
 
     const missingBrands: string[] = [];
@@ -145,7 +145,7 @@ export class ProductImportValidateService {
         let missingAt = 0;
         let missingName = '';
         for (let s = 0; s < segs.length; s += 1) {
-          const found = categoryIndex.get(`${parentId ?? 0n}\u0001${toCompareKey(segs[s])}`);
+          const found = categoryIndex.get(`${parentId ?? 0n}\u0001${normalizeForDup(segs[s])}`);
           if (found === undefined) {
             missingAt = s + 1;
             missingName = segs[s];
@@ -169,7 +169,7 @@ export class ProductImportValidateService {
         }
       }
 
-      const unit = unitByKey.get(toCompareKey(data.unitName));
+      const unit = unitByKey.get(normalizeForDup(data.unitName));
       if (!unit) {
         addIssue(
           result,
@@ -187,7 +187,7 @@ export class ProductImportValidateService {
       let brandOk = true;
       const brandName = data.brandName.trim();
       if (brandName) {
-        const brand = brandByKey.get(toCompareKey(brandName));
+        const brand = brandByKey.get(normalizeForDup(brandName));
         if (!brand) {
           brandOk = false;
           addIssue(

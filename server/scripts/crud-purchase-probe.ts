@@ -6,6 +6,7 @@ import { InventoryService } from '../src/modules/inventory/stock/inventory.servi
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { PurchaseService } from '../src/modules/purchase/purchase.service.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
+import { normalizeForDup } from '../src/common/utils/name-dup.js';
 
 const check = makeCheck('crud-purchase');
 const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
@@ -22,7 +23,7 @@ async function main() {
   const unitName = `zp${stamp}`;
   const productName = `zpp${stamp}`;
 
-  const unit = await prisma.unit.create({ data: { name: unitName }, select: { id: true } });
+  const unit = await prisma.unit.create({ data: { name: unitName, nameNorm: normalizeForDup(unitName) }, select: { id: true } });
   const product = await prisma.product.create({
     data: {
       code: `ZP${stamp}`,

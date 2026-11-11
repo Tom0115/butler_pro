@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
   UnitBatchDeleteResult,
@@ -77,7 +78,7 @@ export class MasterDataUnitService {
       { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在' }, context: 'unitCreate' },
       async (tx) => {
           const row = await tx.unit.create({
-            data: { name: dto.name },
+            data: { name: dto.name, nameNorm: normalizeForDup(dto.name) },
           });
           await this.opLog.log(
             {
@@ -111,7 +112,9 @@ export class MasterDataUnitService {
           }
 
           const patch = {
-            ...(dto.name !== undefined && dto.name !== before.name ? { name: dto.name } : {}),
+            ...(dto.name !== undefined && dto.name !== before.name
+              ? { name: dto.name, nameNorm: normalizeForDup(dto.name) }
+              : {}),
             ...(dto.status !== undefined && dto.status !== before.status
               ? { status: dto.status }
               : {}),

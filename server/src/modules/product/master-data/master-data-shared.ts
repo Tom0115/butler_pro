@@ -3,7 +3,8 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { BRAND_STATUS, ERR, UNIT_STATUS, toCompareKey } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
+import { normalizeForDup } from '../../../common/utils/name-dup.js';
 
 export type MasterDataRow = { id: bigint; name: string; status: string };
 
@@ -21,7 +22,7 @@ export function masterDataNameQuery(
 ): Prisma.Sql {
   return Prisma.sql`
     SELECT id, name, status::text AS status FROM ${Prisma.raw(MASTER_DATA_TABLE[model])}
-    WHERE lower(name) = lower(${name})
+    WHERE name_norm = ${normalizeForDup(name)}
     ${excludeId != null ? Prisma.sql`AND id <> ${excludeId}` : Prisma.empty}
     LIMIT 1
   `;
@@ -34,17 +35,7 @@ export async function findMasterDataByName(
   excludeId?: bigint,
 ): Promise<MasterDataRow | null> {
   const hits = await db.$queryRaw<MasterDataRow[]>(masterDataNameQuery(model, name, excludeId));
-  const fast = hits[0];
-  if (fast) return fast;
-
-  const notSelf = excludeId != null ? { id: { not: excludeId } } : {};
-  const select = { id: true, name: true, status: true } as const;
-  const rows =
-    model === 'brand'
-      ? await db.brand.findMany({ where: notSelf, select })
-      : await db.unit.findMany({ where: notSelf, select });
-  const key = toCompareKey(name);
-  return rows.find((r) => toCompareKey(r.name) === key) ?? null;
+  return hits[0] ?? null;
 }
 
 export type ArchiveNameWhere = { name?: { contains: string; mode: 'insensitive' } };

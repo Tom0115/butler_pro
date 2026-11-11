@@ -6,6 +6,7 @@ import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { MasterDataBrandService } from '../src/modules/product/master-data/master-data-brand.service.js';
 import { buildBrandSearchText } from '../src/common/utils/search-text.js';
+import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import type { JwtUserPayload } from '../src/modules/auth/auth.decorators.js';
 
@@ -50,7 +51,7 @@ async function main() {
     } as JwtUserPayload;
 
     const row = await prisma.brand.create({
-      data: { name, searchToken: buildBrandSearchText(name), creatorId: user.id },
+      data: { name, nameNorm: normalizeForDup(name), searchToken: buildBrandSearchText(name), creatorId: user.id },
       select: { id: true, version: true },
     });
     brandId = row.id;
@@ -168,7 +169,7 @@ async function main() {
 
     const offName = `${name}_off`;
     const offRow = await prisma.brand.create({
-      data: { name: offName, searchToken: buildBrandSearchText(offName), status: BRAND_STATUS.DISABLED, creatorId: user.id },
+      data: { name: offName, nameNorm: normalizeForDup(offName), searchToken: buildBrandSearchText(offName), status: BRAND_STATUS.DISABLED, creatorId: user.id },
       select: { id: true },
     });
     let offErr: BizException | undefined;
@@ -216,7 +217,7 @@ async function main() {
 
     const staleName = `${name}_stale`;
     const staleRow = await prisma.brand.create({
-      data: { name: staleName, searchToken: buildBrandSearchText(staleName), creatorId: user.id },
+      data: { name: staleName, nameNorm: normalizeForDup(staleName), searchToken: buildBrandSearchText(staleName), creatorId: user.id },
       select: { id: true },
     });
     let staleErr: BizException | undefined;
@@ -276,7 +277,7 @@ async function main() {
 
     const stName = `${name}_st`;
     const stRow = await prisma.brand.create({
-      data: { name: stName, searchToken: buildBrandSearchText(stName), creatorId: user.id },
+      data: { name: stName, nameNorm: normalizeForDup(stName), searchToken: buildBrandSearchText(stName), creatorId: user.id },
       select: { id: true },
     });
     const stSettled = await Promise.allSettled(
@@ -321,6 +322,7 @@ async function main() {
     const alRow = await prisma.brand.create({
       data: {
         name: alName,
+        nameNorm: normalizeForDup(alName),
         searchToken: buildBrandSearchText(alName),
         creatorId: user.id,
         status: BRAND_STATUS.DISABLED,
@@ -329,7 +331,7 @@ async function main() {
     });
     const mvName = `${name}_sk_move`;
     const mvRow = await prisma.brand.create({
-      data: { name: mvName, searchToken: buildBrandSearchText(mvName), creatorId: user.id },
+      data: { name: mvName, nameNorm: normalizeForDup(mvName), searchToken: buildBrandSearchText(mvName), creatorId: user.id },
       select: { id: true },
     });
     const missingId = 999_999_999;
@@ -361,7 +363,7 @@ async function main() {
     for (const suffix of ['bd1', 'bd2']) {
       const nm = `${name}_${suffix}`;
       const r = await prisma.brand.create({
-        data: { name: nm, searchToken: buildBrandSearchText(nm), creatorId: user.id },
+        data: { name: nm, nameNorm: normalizeForDup(nm), searchToken: buildBrandSearchText(nm), creatorId: user.id },
         select: { id: true },
       });
       bdIds.push(Number(r.id));
@@ -400,7 +402,7 @@ async function main() {
     for (let i = 0; i < 30; i += 1) {
       const nm = `${name}_pg_${i}`;
       const r = await prisma.brand.create({
-        data: { name: nm, searchToken: buildBrandSearchText(nm), creatorId: user.id },
+        data: { name: nm, nameNorm: normalizeForDup(nm), searchToken: buildBrandSearchText(nm), creatorId: user.id },
         select: { id: true },
       });
       pgIds.push(r.id);
@@ -410,7 +412,7 @@ async function main() {
       for (let round = 1; churning && round <= 300; round += 1) {
         const nm = `${name}_pg_tmp_${round}`;
         const row = await prisma.brand.create({
-          data: { name: nm, searchToken: buildBrandSearchText(nm), creatorId: user.id },
+          data: { name: nm, nameNorm: normalizeForDup(nm), searchToken: buildBrandSearchText(nm), creatorId: user.id },
           select: { id: true },
         });
         await prisma.brand.delete({ where: { id: row.id } });

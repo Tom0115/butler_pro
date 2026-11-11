@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { toCompareKey } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import { normalizeForDup } from '../src/common/utils/name-dup.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
@@ -14,45 +14,44 @@ function resolveConnectionString(): string {
   return url;
 }
 
-const CASES = [
-  '正 泰',
-  '正\u3000泰',
-  'ＴＣＬ 电视',
-  '第１２３号',
-  '可乐（大瓶）',
-  '可乐(大瓶)',
-  ' 甲乙 ',
-  '甲\u200B乙',
-  'ＡＢＣ\u3000开关',
-  'e\u0301clair',
-  '公牛\n插座',
-  '甲\u00A0乙',
-  '甲\u2028乙',
-  'ＡＢＣ',
-  '  多   空白  ',
-];
+const TABLES = ['brands', 'units', 'customers'] as const;
 
 async function main() {
   const prisma = new PrismaService(resolveConnectionString(), 4);
   let bad = 0;
+  let total = 0;
   try {
-    for (const s of CASES) {
-      const rows = await prisma.$queryRaw<Array<{ n: string }>>`SELECT butler_name_norm(${s}) AS n`;
-      const sql = rows[0]!.n;
-      const ts = toCompareKey(s);
-      if (sql !== ts) {
-        bad += 1;
-        console.error(`MISMATCH ${JSON.stringify(s)} sql=${JSON.stringify(sql)} ts=${JSON.stringify(ts)}`);
+    for (const table of TABLES) {
+      const rows = await prisma.$queryRawUnsafe<Array<{ id: string; name: string; name_norm: string }>>(
+        `SELECT id::text AS id, name, name_norm FROM "${table}"`,
+      );
+      for (const r of rows) {
+        total += 1;
+        const expect = normalizeForDup(r.name);
+        if (r.name_norm !== expect) {
+          bad += 1;
+          console.error(
+            `MISMATCH ${table} id=${r.id} 「${r.name}」 name_norm=${JSON.stringify(r.name_norm)} 期望=${JSON.stringify(expect)}`,
+          );
+        }
       }
+    }
+    const idx = await prisma.$queryRaw<Array<{ indexname: string }>>`
+      SELECT indexname FROM pg_indexes
+      WHERE indexname IN ('brands_name_norm_key', 'units_name_norm_key', 'customers_name_norm_key')
+    `;
+    if (idx.length !== 3) {
+      bad += 1;
+      console.error(`唯一索引缺失：找到 ${idx.map((i) => i.indexname).join(',') || '无'}`);
     }
   } finally {
     await prisma.$disconnect();
   }
   if (bad > 0) {
-    console.error(`probe:name-norm FAIL — ${bad}/${CASES.length} 不一致（SQL 函数与 toCompareKey 漂移）`);
+    console.error(`probe:name-norm FAIL — ${bad} 处不一致`);
     process.exit(1);
   }
-  console.log(`probe:name-norm OK — ${CASES.length} 个样例 SQL 与 toCompareKey 完全一致`);
+  console.log(`probe:name-norm OK — ${total} 行 name_norm 与 normalizeForDup 一致，三枚唯一索引就位`);
 }
 
 void main();

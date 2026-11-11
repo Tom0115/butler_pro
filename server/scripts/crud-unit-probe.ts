@@ -5,6 +5,7 @@ import { OperationLogService } from '../src/modules/system/operation-log.service
 import { MasterDataUnitService } from '../src/modules/product/master-data/master-data-unit.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
+import { normalizeForDup } from '../src/common/utils/name-dup.js';
 
 const check = makeCheck('crud-unit');
 
@@ -22,7 +23,7 @@ async function main() {
     if (!user) throw new Error('库里没有用户，无法写审计（先 pnpm db:seed）');
     const operator = makeOperator(user);
 
-    const row = await prisma.unit.create({ data: { name }, select: { id: true, version: true } });
+    const row = await prisma.unit.create({ data: { name, nameNorm: normalizeForDup(name) }, select: { id: true, version: true } });
     unitId = row.id;
     check('临时单位已建（version=0）', row.version === 0);
 
@@ -149,7 +150,7 @@ async function main() {
     unitId = null;
 
     const staleName = `${name}_stale`;
-    const staleRow = await prisma.unit.create({ data: { name: staleName }, select: { id: true } });
+    const staleRow = await prisma.unit.create({ data: { name: staleName, nameNorm: normalizeForDup(staleName) }, select: { id: true } });
     let staleErr: BizException | undefined;
     try {
       await service.delete({ id: Number(staleRow.id), version: 99 } as never, operator, '127.0.0.1');
@@ -170,7 +171,7 @@ async function main() {
     await prisma.unit.deleteMany({ where: { id: staleRow.id } });
 
     const stName = `${name}_st`;
-    const stRow = await prisma.unit.create({ data: { name: stName }, select: { id: true } });
+    const stRow = await prisma.unit.create({ data: { name: stName, nameNorm: normalizeForDup(stName) }, select: { id: true } });
     const stSettled = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, () =>
         service.batchStatus(
@@ -207,11 +208,11 @@ async function main() {
 
     const alName = `${name}_sk_already`;
     const alRow = await prisma.unit.create({
-      data: { name: alName, status: UNIT_STATUS.DISABLED },
+      data: { name: alName, nameNorm: normalizeForDup(alName), status: UNIT_STATUS.DISABLED },
       select: { id: true },
     });
     const mvName = `${name}_sk_move`;
-    const mvRow = await prisma.unit.create({ data: { name: mvName }, select: { id: true } });
+    const mvRow = await prisma.unit.create({ data: { name: mvName, nameNorm: normalizeForDup(mvName) }, select: { id: true } });
     const missingId = 999_999_999;
     const skResult = await service.batchStatus(
       { ids: [Number(mvRow.id), Number(alRow.id), missingId], status: UNIT_STATUS.DISABLED } as never,
@@ -239,7 +240,7 @@ async function main() {
 
     const bdIds: number[] = [];
     for (const suffix of ['bd1', 'bd2']) {
-      const r = await prisma.unit.create({ data: { name: `${name}_${suffix}` }, select: { id: true } });
+      const r = await prisma.unit.create({ data: { name: `${name}_${suffix}`, nameNorm: normalizeForDup(`${name}_${suffix}`) }, select: { id: true } });
       bdIds.push(Number(r.id));
     }
     const bdSettled = await Promise.allSettled([
@@ -270,14 +271,14 @@ async function main() {
 
     const pgIds: bigint[] = [];
     for (let i = 0; i < 30; i += 1) {
-      const r = await prisma.unit.create({ data: { name: `${name}_pg_${i}` }, select: { id: true } });
+      const r = await prisma.unit.create({ data: { name: `${name}_pg_${i}`, nameNorm: normalizeForDup(`${name}_pg_${i}`) }, select: { id: true } });
       pgIds.push(r.id);
     }
     let churning = true;
     const churn = (async () => {
       for (let round = 1; churning && round <= 300; round += 1) {
         const row = await prisma.unit.create({
-          data: { name: `${name}_pg_tmp_${round}` },
+          data: { name: `${name}_pg_tmp_${round}`, nameNorm: normalizeForDup(`${name}_pg_tmp_${round}`) },
           select: { id: true },
         });
         await prisma.unit.delete({ where: { id: row.id } });

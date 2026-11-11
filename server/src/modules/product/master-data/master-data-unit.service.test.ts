@@ -6,6 +6,7 @@ import { MasterDataUnitService } from './master-data-unit.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { normalizeForDup } from '../../../common/utils/name-dup.js';
 
 type LogEntry = Record<string, unknown>;
 type Row = { id: bigint; name: string; status: string; version: number; createdAt: Date };
@@ -205,7 +206,7 @@ describe('create', () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service } = stubService({ captured });
     await service.create({ name: '件' } as never, operator, IP);
-    assert.deepEqual(captured.createData, { name: '件' });
+    assert.deepEqual(captured.createData, { name: '件', nameNorm: normalizeForDup('件') });
   });
 
   it('撞唯一键 → PRODUCT_UNIT_EXISTS（不落 500），且失败不写审计', async () => {    const { service, logs } = stubService({
@@ -260,6 +261,7 @@ describe('update', () => {
 
     assert.deepEqual(captured.updateData, {
       name: '箱',
+      nameNorm: normalizeForDup('箱'),
       version: { increment: 1 },
     });
     assert.equal('status' in (captured.updateData ?? {}), false);

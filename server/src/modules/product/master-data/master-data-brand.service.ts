@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { BRAND_STATUS, BRAND_STATUS_NAMES, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type {
   BrandBatchDeleteResult,
@@ -100,6 +101,7 @@ export class MasterDataBrandService {
           const row = await tx.brand.create({
             data: {
               name: dto.name,
+              nameNorm: normalizeForDup(dto.name),
               searchToken: buildBrandSearchText(dto.name),
               remark: dto.remark ?? null,
               creatorId: BigInt(operator.sub),
@@ -145,7 +147,11 @@ export class MasterDataBrandService {
 
           const patch = {
             ...(dto.name !== undefined && dto.name !== before.name
-              ? { name: dto.name, searchToken: buildBrandSearchText(dto.name) }
+              ? {
+                  name: dto.name,
+                  nameNorm: normalizeForDup(dto.name),
+                  searchToken: buildBrandSearchText(dto.name),
+                }
               : {}),
             ...(dto.status !== undefined && dto.status !== before.status
               ? { status: dto.status }
@@ -469,6 +475,7 @@ export class MasterDataBrandService {
             const created = await tx.brand.create({
               data: {
                 name: dto.name,
+                nameNorm: normalizeForDup(dto.name),
                 searchToken: buildBrandSearchText(dto.name),
                 creatorId: BigInt(operator.sub),
               },

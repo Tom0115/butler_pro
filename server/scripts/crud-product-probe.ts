@@ -7,6 +7,7 @@ import { ProductService } from '../src/modules/product/item/product.service.js';
 import { ProductInsertService } from '../src/modules/product/item/write/product-insert.service.js';
 import { ProductQueryService } from '../src/modules/product/item/read/product-query.service.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
+import { normalizeForDup } from '../src/common/utils/name-dup.js';
 
 const check = makeCheck('crud-product');
 
@@ -46,7 +47,7 @@ async function main() {
 
   try {
     const unit = await prisma.unit.create({
-      data: { name: `zq${sfx}` },
+      data: { name: `zq${sfx}`, nameNorm: normalizeForDup(`zq${sfx}`) },
       select: { id: true },
     });
     unitId = unit.id;

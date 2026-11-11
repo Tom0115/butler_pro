@@ -6,8 +6,8 @@ import {
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
-  toCompareKey,
 } from '@butler/api-contracts';
+import { normalizeForDup } from '../../common/utils/name-dup.js';
 import type {
   CustomerBatchDeleteResult,
   CustomerBatchIdsDto,
@@ -161,6 +161,7 @@ export class CustomerService {
         const row = await tx.customer.create({
           data: {
             ...this.toData(dto),
+            nameNorm: normalizeForDup(dto.name),
             searchToken: buildCustomerSearchText({ name: dto.name, contact: dto.contact ?? null }),
             creatorId: BigInt(operator.sub),
           },
@@ -206,6 +207,9 @@ export class CustomerService {
         const patch: Prisma.CustomerUpdateManyMutationInput = {};
         for (const key of changed) {
           Object.assign(patch, { [key]: dto[key] });
+        }
+        if (changed.includes('name')) {
+          patch.nameNorm = normalizeForDup(dto.name ?? before.name);
         }
         if (changed.includes('name') || changed.includes('contact')) {
           patch.searchToken = buildCustomerSearchText({
@@ -495,6 +499,7 @@ export class CustomerService {
         const created = await tx.customer.create({
           data: {
             name: dto.name,
+            nameNorm: normalizeForDup(dto.name),
             searchToken: buildCustomerSearchText({ name: dto.name, contact: null }),
             creatorId: BigInt(operator.sub),
           },
@@ -563,21 +568,12 @@ export class CustomerService {
   ): Promise<CustomerNameRow | null> {
     const query = Prisma.sql`
       SELECT id, name, status::text AS status FROM customers
-      WHERE lower(name) = lower(${name})
+      WHERE name_norm = ${normalizeForDup(name)}
       ${excludeId != null ? Prisma.sql`AND id <> ${excludeId}` : Prisma.empty}
       LIMIT 1
     `;
     const rows = await this.prisma.$queryRaw<CustomerNameRow[]>(query);
-    const fast = rows[0];
-    if (fast) return fast;
-
-    const notSelf = excludeId != null ? { id: { not: excludeId } } : {};
-    const all = await this.prisma.customer.findMany({
-      where: notSelf,
-      select: { id: true, name: true, status: true },
-    });
-    const key = toCompareKey(name);
-    return all.find((r) => toCompareKey(r.name) === key) ?? null;
+    return rows[0] ?? null;
   }
 
   private async refineNameConflict(

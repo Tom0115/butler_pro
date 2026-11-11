@@ -5,6 +5,7 @@ import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { CustomerService } from '../src/modules/customer/customer.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
+import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import type { JwtUserPayload } from '../src/modules/auth/auth.decorators.js';
 
 function resolveConnectionString(): string {
@@ -46,7 +47,7 @@ async function main() {
     } as JwtUserPayload;
 
     const row = await prisma.customer.create({
-      data: { name, creatorId: user.id },
+      data: { name, nameNorm: normalizeForDup(name), creatorId: user.id },
       select: { id: true, version: true },
     });
     customerId = row.id;
@@ -162,7 +163,7 @@ async function main() {
 
     const offName = `${name}_off`;
     const offRow = await prisma.customer.create({
-      data: { name: offName, status: CUSTOMER_STATUS.DISABLED, creatorId: user.id },
+      data: { name: offName, nameNorm: normalizeForDup(offName), status: CUSTOMER_STATUS.DISABLED, creatorId: user.id },
       select: { id: true },
     });
     let offErr: BizException | undefined;
@@ -208,7 +209,7 @@ async function main() {
 
     const staleName = `${name}_stale`;
     const staleRow = await prisma.customer.create({
-      data: { name: staleName, creatorId: user.id },
+      data: { name: staleName, nameNorm: normalizeForDup(staleName), creatorId: user.id },
       select: { id: true },
     });
     let staleErr: BizException | undefined;
@@ -264,7 +265,7 @@ async function main() {
 
     const stName = `${name}_st`;
     const stRow = await prisma.customer.create({
-      data: { name: stName, creatorId: user.id },
+      data: { name: stName, nameNorm: normalizeForDup(stName), creatorId: user.id },
       select: { id: true },
     });
     const stSettled = await Promise.allSettled(
@@ -303,12 +304,12 @@ async function main() {
 
     const alName = `${name}_sk_already`;
     const alRow = await prisma.customer.create({
-      data: { name: alName, creatorId: user.id, status: CUSTOMER_STATUS.DISABLED },
+      data: { name: alName, nameNorm: normalizeForDup(alName), creatorId: user.id, status: CUSTOMER_STATUS.DISABLED },
       select: { id: true },
     });
     const mvName = `${name}_sk_move`;
     const mvRow = await prisma.customer.create({
-      data: { name: mvName, creatorId: user.id },
+      data: { name: mvName, nameNorm: normalizeForDup(mvName), creatorId: user.id },
       select: { id: true },
     });
     const missingId = 999_999_999;
@@ -339,7 +340,7 @@ async function main() {
     const bdIds: number[] = [];
     for (const suffix of ['bd1', 'bd2']) {
       const nm = `${name}_${suffix}`;
-      const r = await prisma.customer.create({ data: { name: nm, creatorId: user.id }, select: { id: true } });
+      const r = await prisma.customer.create({ data: { name: nm, nameNorm: normalizeForDup(nm), creatorId: user.id }, select: { id: true } });
       bdIds.push(Number(r.id));
     }
     const bdSettled = await Promise.allSettled([
@@ -371,7 +372,7 @@ async function main() {
     const pgIds: bigint[] = [];
     for (let i = 0; i < 30; i += 1) {
       const nm = `${name}_pg_${i}`;
-      const r = await prisma.customer.create({ data: { name: nm, creatorId: user.id }, select: { id: true } });
+      const r = await prisma.customer.create({ data: { name: nm, nameNorm: normalizeForDup(nm), creatorId: user.id }, select: { id: true } });
       pgIds.push(r.id);
     }
     let churning = true;
