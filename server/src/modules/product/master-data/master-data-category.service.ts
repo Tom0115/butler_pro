@@ -105,7 +105,7 @@ export class MasterDataCategoryService {
             ({ sortOrder, renumbered } = await this.nextSiblingSortOrder(tx, rows, parentId));
           }
           const created = await tx.category.create({
-            data: { name: dto.name, parentId, sortOrder },
+            data: { name: dto.name, nameNorm: normalizeForDup(dto.name), parentId, sortOrder },
           });
 
           await this.opLog.log(
@@ -188,9 +188,8 @@ export class MasterDataCategoryService {
               );
             }
           }
-          if (nameChanged) {
-            this.assertSiblingNameAvailable(rows, dto.name as string, targetParentId, id);
-          }
+          const resultingName = nameChanged ? (dto.name as string) : before.name;
+          this.assertSiblingNameAvailable(rows, resultingName, targetParentId, id);
 
           let sortOrder: number | undefined;
           let renumbered = 0;
@@ -202,7 +201,9 @@ export class MasterDataCategoryService {
             where: { id, version: dto.version },
             data: {
 
-              ...(nameChanged ? { name: dto.name as string } : {}),
+              ...(nameChanged
+                ? { name: dto.name as string, nameNorm: normalizeForDup(dto.name as string) }
+                : {}),
               ...(sortOrder != null ? { sortOrder } : {}),
               ...(parentChanged ? { parentId: targetParentId } : {}),
               version: { increment: 1 },

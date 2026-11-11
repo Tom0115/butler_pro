@@ -14,7 +14,15 @@ function resolveConnectionString(): string {
   return url;
 }
 
-const TABLES = ['brands', 'units', 'customers'] as const;
+const TABLES = ['brands', 'units', 'customers', 'categories'] as const;
+
+const EXPECTED_INDEXES = [
+  'brands_name_norm_key',
+  'units_name_norm_key',
+  'customers_name_norm_key',
+  'categories_name_parent_norm_key',
+  'categories_name_root_norm_key',
+] as const;
 
 async function main() {
   const prisma = new PrismaService(resolveConnectionString(), 4);
@@ -38,11 +46,13 @@ async function main() {
     }
     const idx = await prisma.$queryRaw<Array<{ indexname: string }>>`
       SELECT indexname FROM pg_indexes
-      WHERE indexname IN ('brands_name_norm_key', 'units_name_norm_key', 'customers_name_norm_key')
+      WHERE indexname IN ('brands_name_norm_key', 'units_name_norm_key', 'customers_name_norm_key', 'categories_name_parent_norm_key', 'categories_name_root_norm_key')
     `;
-    if (idx.length !== 3) {
+    if (idx.length !== EXPECTED_INDEXES.length) {
       bad += 1;
-      console.error(`唯一索引缺失：找到 ${idx.map((i) => i.indexname).join(',') || '无'}`);
+      console.error(
+        `唯一索引缺失：找到 ${idx.map((i) => i.indexname).join(',') || '无'}（应 ${EXPECTED_INDEXES.length} 枚）`,
+      );
     }
   } finally {
     await prisma.$disconnect();
@@ -51,7 +61,9 @@ async function main() {
     console.error(`probe:name-norm FAIL — ${bad} 处不一致`);
     process.exit(1);
   }
-  console.log(`probe:name-norm OK — ${total} 行 name_norm 与 normalizeForDup 一致，三枚唯一索引就位`);
+  console.log(
+    `probe:name-norm OK — ${total} 行 name_norm 与 normalizeForDup 一致，五枚唯一索引就位`,
+  );
 }
 
 void main();

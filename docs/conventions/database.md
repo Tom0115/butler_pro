@@ -226,15 +226,24 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 
 | 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
 |---|---|---|---|---|
-| 257 | `brands_name_lower_key` UNIQUE(lower(name)) | expr-index | Prisma 无函数索引语法 | 品牌名大小写变体可重复建档（Chint / chint 并存） |
-| 263 | `categories_name_parent_key` UNIQUE(name, parent_id) WHERE parent_id IS NOT NULL | partial-index | Prisma 无部分索引语法 | 同一父级下分类可重名 |
-| 269 | `categories_name_parent_lower_key` UNIQUE(lower(name), parent_id) WHERE parent_id IS NOT NULL | expr-index | 函数 + 部分索引 | 同一父级下分类大小写变体可重名 |
-| 275 | `categories_name_root_key` UNIQUE(name) WHERE parent_id IS NULL | partial-index | 无部分索引 | 一级分类可重名 |
-| 281 | `categories_name_root_lower_key` UNIQUE(lower(name)) WHERE parent_id IS NULL | expr-index | 函数 + 部分索引 | 一级分类大小写变体可重名 |
+| 257 | `brands_name_lower_key` UNIQUE(lower(name)) | expr-index | Prisma 无函数索引语法 | ~~品牌名大小写变体可重复建档~~ 已被 20261111000045/46 的 `brands_name_norm_key`（name_norm btree）取代，本索引已 DROP |
+| 263 | `categories_name_parent_key` UNIQUE(name, parent_id) WHERE parent_id IS NOT NULL | partial-index | Prisma 无部分索引语法 | ~~同一父级下分类可重名~~ 已被 20261111000047/48 的 `categories_name_parent_norm_key` 取代，本索引已 DROP |
+| 269 | `categories_name_parent_lower_key` UNIQUE(lower(name), parent_id) WHERE parent_id IS NOT NULL | expr-index | 函数 + 部分索引 | ~~同一父级下分类大小写变体可重名~~ 已被 `categories_name_parent_norm_key` 取代，本索引已 DROP |
+| 275 | `categories_name_root_key` UNIQUE(name) WHERE parent_id IS NULL | partial-index | 无部分索引 | ~~一级分类可重名~~ 已被 20261111000047/48 的 `categories_name_root_norm_key` 取代，本索引已 DROP |
+| 281 | `categories_name_root_lower_key` UNIQUE(lower(name)) WHERE parent_id IS NULL | expr-index | 函数 + 部分索引 | ~~一级分类大小写变体可重名~~ 已被 `categories_name_root_norm_key` 取代，本索引已 DROP |
 | 323 | `products_search_text_trgm_idx` GIN(search_text gin_trgm_ops) | trgm | Prisma 无 GIN / opclass 语法 | 商品搜索失去索引，千级 LIKE 全表扫 |
-| 341 | `units_name_lower_key` UNIQUE(lower(name)) | expr-index | 无函数索引语法 | 单位名大小写变体可重复（kg / KG 并存） |
+| 341 | `units_name_lower_key` UNIQUE(lower(name)) | expr-index | 无函数索引语法 | ~~单位名大小写变体可重复（kg / KG 并存）~~ 已被 20261111000045/46 的 `units_name_norm_key` 取代，本索引已 DROP |
 
 > 手写索引的完整清单以文末「机器可读清单」为 canonical；此外的 `brands_name_key`、`products_code_key`、各类 btree 索引都是 schema 能表达的，**算生成**。
+
+### 20261111000047/48_category_name_norm — 分类名归一唯一（A 方案，与品牌/单位/客户对齐）
+
+分类名同样按 `nameNorm = normalizeForDup(name)` 归一（全角折半 / 去内部空白 / 剥不可见 / 小写），与品牌/单位/客户一致。分类的唯一域是「同一父级」——parent_id IS NULL 为一级、否则为同级，故拆成两个部分唯一索引（Prisma 无部分索引语法）。`name_norm` 列由 M1 加为可空、`db:backfill:name-norm` 回填后由 M2 收紧 NOT NULL。旧的 exact/lower 四个部分索引已被这两个取代并 DROP。
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 12 | `categories_name_parent_norm_key` UNIQUE(name_norm, parent_id) WHERE parent_id IS NOT NULL | partial-index | Prisma 无部分索引语法 | 同一父级下归一后重名的分类可并存（移动/改名漏检时静默产生重复） |
+| 14 | `categories_name_root_norm_key` UNIQUE(name_norm) WHERE parent_id IS NULL | partial-index | 无部分索引 | 一级分类归一后重名可并存 |
 
 ### 20261105000031_brand_search_token_trgm — 品牌检索索引
 
@@ -350,17 +359,12 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 每行 `<kind> <name>`，`kind ∈ { index, check, extension, role, append_only }`。
 
 <!-- handwritten-manifest:start
-index brands_name_lower_key
 index brands_search_token_trgm_idx
 index brands_name_trgm_idx
-index categories_name_parent_key
-index categories_name_parent_lower_key
-index categories_name_root_key
-index categories_name_root_lower_key
-index units_name_lower_key
+index categories_name_parent_norm_key
+index categories_name_root_norm_key
 index products_search_text_trgm_idx
 index products_code_lower_key
-index customers_name_lower_key
 index roles_name_lower_key
 index users_username_lower_key
 index sale_return_items_search_text_trgm_idx

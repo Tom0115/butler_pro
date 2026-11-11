@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
+import { normalizeForDup } from '../src/common/utils/name-dup.js';
 
 const KIND = ['index', 'check', 'extension', 'role', 'append_only'] as const;
 type Kind = (typeof KIND)[number];
@@ -209,15 +210,15 @@ async function main(): Promise<void> {
       try {
         await client.query('BEGIN');
         await client.query(
-          'INSERT INTO categories (name, parent_id, sort_order, updated_at) VALUES ($1, NULL, 0, now())',
-          [probeName],
+          'INSERT INTO categories (name, name_norm, parent_id, sort_order, updated_at) VALUES ($1, $2, NULL, 0, now())',
+          [probeName, normalizeForDup(probeName)],
         );
         let rejected = false;
         try {
 
           await client.query(
-            'INSERT INTO categories (name, parent_id, sort_order, updated_at) VALUES ($1, NULL, 0, now())',
-            [probeName.toUpperCase()],
+            'INSERT INTO categories (name, name_norm, parent_id, sort_order, updated_at) VALUES ($1, $2, NULL, 0, now())',
+            [probeName.toUpperCase(), normalizeForDup(probeName.toUpperCase())],
           );
         } catch (e) {
           rejected = (e as { code?: string }).code === '23505';
@@ -225,7 +226,7 @@ async function main(): Promise<void> {
         await client.query('ROLLBACK');
         if (!rejected) {
           errors.push(
-            '一级分类同名唯一失效：同名大小写变体未被 23505 拒绝（categories_name_root_lower_key 丢了？）',
+            '一级分类同名唯一失效：同名大小写变体未被 23505 拒绝（categories_name_root_norm_key 丢了？）',
           );
         }
       } finally {

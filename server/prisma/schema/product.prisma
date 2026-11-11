@@ -45,6 +45,7 @@ model Unit {
 model Category {
   id        BigInt         @id @default(autoincrement())
   name      String         @db.VarChar(50)
+  nameNorm  String         @map("name_norm") @db.Text
   parentId  BigInt?        @map("parent_id")
   parent    Category?      @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   children  Category[]     @relation("CategoryTree")

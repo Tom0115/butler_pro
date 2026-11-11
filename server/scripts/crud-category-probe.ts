@@ -4,6 +4,7 @@ import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { MasterDataCategoryService } from '../src/modules/product/master-data/master-data-category.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
+import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
 
 const check = makeCheck('crud-category');
@@ -20,7 +21,10 @@ async function main() {
     const operator = makeOperator(user);
 
     const mk = async (name: string, parentId: bigint | null = null, sortOrder = 1) => {
-      const r = await prisma.category.create({ data: { name, parentId, sortOrder }, select: { id: true } });
+      const r = await prisma.category.create({
+        data: { name, nameNorm: normalizeForDup(name), parentId, sortOrder },
+        select: { id: true },
+      });
       created.push(r.id);
       return r.id;
     };

@@ -3,7 +3,7 @@ import { defineEndpoint } from '../core/endpoint.js';
 import { requiredTextField } from '../core/text-field.js';
 import { idField, nullableIdField, versionField } from '../core/number-field.js';
 
-// 商品分类（REQUIREMENTS 5.6）：多级树、5 级封顶，同父级下名称唯一；深度/防环由服务端在建档与移动时强校验，契约不表达层级；文件内段序（backend.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
+// 商品分类（REQUIREMENTS 5.6）：多级树、5 级封顶，同父级下归一后名称唯一（nameNorm = normalizeForDup，DB 以部分唯一索引强制）；深度/防环由服务端在建档与移动时强校验，契约不表达层级；文件内段序（backend.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
 
 // 分类树最大深度（1~5 级）：一级=1，最深五级
 export const CATEGORY_MAX_LEVEL = 5;

@@ -7,6 +7,7 @@ import type { OperationLogService } from '../../system/operation-log.service.js'
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { logger } from '../../../common/logger';
 import { Prisma } from '../../../generated/prisma-client/client.js';
+import { normalizeForDup } from '../../../common/utils/name-dup.js';
 
 function prismaError(code: string): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError(`测试错误 ${code}`, {
@@ -408,7 +409,11 @@ describe('category update 防环与深度', () => {
     const { service } = stubService({ rows, captured });
     await service.update({ id: 2, name: 'A2', parentId: 1, version: 0 }, operator, IP);
 
-    assert.deepEqual(captured.update, { name: 'A2', version: { increment: 1 } });
+    assert.deepEqual(captured.update, {
+      name: 'A2',
+      nameNorm: normalizeForDup('A2'),
+      version: { increment: 1 },
+    });
   });
 
   it('只改名 → 审计只记 nameFrom/nameTo，不碰 parentId/sortOrder', async () => {
@@ -529,6 +534,22 @@ describe('category 同级重名', () => {
     );
     assert.equal(node.name, 'pc');
     assert.equal(captured.update?.name, 'pc');
+  });
+
+  it('换父但不改名，撞到目标父级下归一重名 → NAME_DUPLICATED，且不落库', async () => {
+    const rows = [
+      row(1, null, '家电'),
+      row(2, null, '五金'),
+      row(3, 2, '开\u200b关'),
+      row(4, 1, '开关'),
+    ];
+    const captured: { update?: Record<string, unknown> } = {};
+    const { service } = stubService({ rows, captured });
+    await assert.rejects(
+      () => service.update({ id: 3, parentId: 1, version: 0 }, operator, IP),
+      isBizError(ERR.PRODUCT.NAME_DUPLICATED, /同级下已存在同名分类/),
+    );
+    assert.equal(captured.update, undefined);
   });
 });
 
@@ -886,6 +907,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     );
     assert.deepEqual(captured.update, {
       name: '插座面板',
+      nameNorm: normalizeForDup('插座面板'),
       version: { increment: 1 },
     });
     assert.equal(node.version, 4);
