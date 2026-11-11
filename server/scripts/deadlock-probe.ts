@@ -4,6 +4,7 @@ import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
 import { deleteProductsCore } from '../src/modules/product/item/product-db.js';
+import { lockProductsForEdit } from '../src/common/db/lock-products.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
 
@@ -34,7 +35,7 @@ function isDeadlock(e: unknown): boolean {
 
 async function purgeProbes(db: PrismaClient) {
   const rows = await db.$queryRaw<Array<{ id: bigint }>>`
-    SELECT id FROM products WHERE name = ${TAG}`;
+    SELECT id FROM products WHERE name LIKE ${`${TAG}%`}`;
   for (const r of rows) {
     await db.$executeRaw`DELETE FROM inventory_records WHERE product_id = ${r.id}`;
     await db.$executeRaw`DELETE FROM inventories WHERE product_id = ${r.id}`;
@@ -118,8 +119,70 @@ async function main() {
       SELECT count(*)::int AS n FROM products WHERE id = ${pid}`;
     if (left[0]!.n !== 0) fail('未发生死锁但商品未被删除，锁序未生效');
 
+    const editProduct = await db.product.create({
+      data: {
+        code: `${TAG}-EDIT-${Date.now()}`.slice(0, 32),
+        name: `${TAG}-EDIT`,
+        unitId: unit.id,
+        salePrice: '1.00',
+        status: 'enabled',
+        searchText: 'probe edit',
+        dupKey: dupKeyOf(`${TAG}-EDIT`, null, null),
+      },
+      select: { id: true },
+    });
+    const pid2 = editProduct.id;
+    await db.$executeRaw`
+      INSERT INTO inventories (product_id, qty, updated_at) VALUES (${pid2}, 0, now())
+      ON CONFLICT (product_id) DO NOTHING`;
+
+    let editReady!: () => void;
+    const editReadyP = new Promise<void>((resolve) => {
+      editReady = resolve;
+    });
+
+    const editJob = holderConn.$transaction(
+      async (tx) => {
+        await lockProductsForEdit(tx, [pid2]);
+        editReady();
+        await sleep(600);
+        await tx.$queryRaw`SELECT product_id FROM inventories WHERE product_id = ${pid2} FOR UPDATE`;
+      },
+      { maxWait: 5_000, timeout: 15_000 },
+    );
+
+    await editReadyP;
+    await sleep(80);
+
+    const deleteEditJob = db.$transaction(
+      async (tx) => deleteProductsCore(tx, inventory, [pid2]),
+      { maxWait: 5_000, timeout: 15_000 },
+    );
+
+    const settledEdit = await Promise.allSettled([editJob, deleteEditJob]);
+    const deadlocksEdit = settledEdit.filter(
+      (s): s is PromiseRejectedResult => s.status === 'rejected' && isDeadlock(s.reason),
+    );
+    const otherErrorsEdit = settledEdit.filter(
+      (s): s is PromiseRejectedResult => s.status === 'rejected' && !isDeadlock(s.reason),
+    );
+    if (otherErrorsEdit.length > 0) {
+      fail(
+        `编辑/删除并发出现非死锁错误：${otherErrorsEdit
+          .map((r) => (r.reason as { code?: string; message?: string })?.code ?? String(r.reason))
+          .join(', ')}`,
+      );
+    }
+    if (deadlocksEdit.length > 0) {
+      fail('复现死锁 40P01（编辑预锁商品行 vs 删除）');
+    }
+    const leftEdit = await db.$queryRaw<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM products WHERE id = ${pid2}`;
+    if (leftEdit[0]!.n !== 0) fail('编辑/删除并发后商品未被删除，锁序未生效');
+
     await purgeProbes(db);
     console.log('  ok  删除(先锁商品行)与开单(先 KEY SHARE 再锁库存)并发：无 40P01，删除顺利完成');
+    console.log('  ok  编辑(先预锁商品行 NO KEY UPDATE)与删除(先锁商品行 FOR UPDATE)并发：无 40P01');
     console.log('probe:deadlock PASS — 商品/库存锁序不再成环');
   } finally {
     await Promise.all([db, holderConn].map((c) => c.$disconnect().catch(() => undefined)));
