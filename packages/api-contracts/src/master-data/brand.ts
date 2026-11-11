@@ -79,6 +79,14 @@ export type BrandIdDto = z.infer<typeof BrandIdSchema>;
 // 关键字过滤入参（brandOptions 用；不分页，全量返回本地筛选——品牌量级小）
 export const BrandOptionsQuerySchema = z.object({
   keyword: searchKeyword(100),
+  /** 选择面覆盖默认：true 时也返回停用项（编辑存量商品/对账需选到已停用品牌）；缺省只给启用（§14） */
+  includeDisabled: z.boolean().optional(),
+  /** 回填：这些 id 即使停用也一并返回，保证编辑已挂停用品牌的商品时选项不缺失 */
+  selectedIds: idListField({
+    max: 200,
+    emptyMessage: '回填 id 不能为空',
+    maxMessage: '回填 id 最多 200 个',
+  }).optional(),
 });
 
 export type BrandOptionsQuery = z.infer<typeof BrandOptionsQuerySchema>;

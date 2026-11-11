@@ -24,6 +24,8 @@ import {
   type ProductPriceHistoryResult,
   type ProductUpdateDto,
   type ProductUpdatePriceDto,
+  UnitOptionsQuerySchema,
+  type UnitOptionsQuery,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
@@ -130,7 +132,9 @@ export class ProductController {
   }
 
   @Post('unit/options')
-  unitOptions() {
-    return this.unit.options();
+  unitOptions(
+    @Body(new ZodValidationPipe(UnitOptionsQuerySchema)) query: UnitOptionsQuery,
+  ) {
+    return this.unit.options(query);
   }
 }

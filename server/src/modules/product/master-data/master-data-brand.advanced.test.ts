@@ -73,11 +73,16 @@ describe('品牌关键字走 searchToken', () => {
       },
     };
     const service = makeService(prisma, []);
-    const r = await service.options('gn');
+    const r = await service.options({ keyword: 'gn' });
     assert.deepEqual(captured.where, {
-      OR: [
-        { searchToken: { contains: 'gn' } },
-        { name: { contains: 'gn', mode: 'insensitive' } },
+      AND: [
+        {
+          OR: [
+            { searchToken: { contains: 'gn' } },
+            { name: { contains: 'gn', mode: 'insensitive' } },
+          ],
+        },
+        { OR: [{ status: BRAND_STATUS.ENABLED }] },
       ],
     });
     assert.deepEqual(r.list, [

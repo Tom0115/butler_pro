@@ -98,7 +98,15 @@ export class CustomerService {
   private async queryPage(query: CustomerListQuery, units: KeywordUnit[], keyword: string) {
     const includeRemark = query.searchScope !== 'picker';
     const conds: Prisma.Sql[] = [];
-    if (query.status) conds.push(Prisma.sql`status::text = ${query.status}`);
+    const effectiveStatus =
+      query.status ??
+      (query.surface === 'picker' && query.includeDisabled !== true ? CUSTOMER_STATUS.ENABLED : undefined);
+    const selectedIds = (query.selectedIds ?? []).map((v) => BigInt(v));
+    if (effectiveStatus && selectedIds.length > 0) {
+      conds.push(Prisma.sql`(status::text = ${effectiveStatus} OR id IN (${Prisma.join(selectedIds)}))`);
+    } else if (effectiveStatus) {
+      conds.push(Prisma.sql`status::text = ${effectiveStatus}`);
+    }
     for (const unit of units) {
       const ors: Prisma.Sql[] = [];
       for (const n of unitNeedles(unit).map((v) => escapeLikePattern(v))) {

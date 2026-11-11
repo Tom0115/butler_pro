@@ -70,6 +70,18 @@ export const UnitListQuerySchema = z
 
 export type UnitListQuery = z.infer<typeof UnitListQuerySchema>;
 
+// 单位下拉选项入参：默认只给启用；includeDisabled 放开停用；selectedIds 回填已挂停用的存量引用（§14）
+export const UnitOptionsQuerySchema = z.object({
+  includeDisabled: z.boolean().optional(),
+  selectedIds: idListField({
+    max: 200,
+    emptyMessage: '回填 id 不能为空',
+    maxMessage: '回填 id 最多 200 个',
+  }).optional(),
+});
+
+export type UnitOptionsQuery = z.infer<typeof UnitOptionsQuerySchema>;
+
 // ---------------- 批量操作（列表多选 → 批量启停/删除，与品牌/商品/客户同构） ----------------
 
 export const UnitBatchIdsSchema = z.object({
@@ -152,6 +164,7 @@ export const unitContracts = {
   }),
   // 录商品表单的单位下拉：返回全量（含停用，item 带 status），停用由前端灰显禁选（防表单误清）
   unitOptions: defineEndpoint('POST', '/product/unit/options', {
+    body: UnitOptionsQuerySchema,
     response: z.object({
       list: z.array(UnitDtoSchema.pick({ id: true, name: true, status: true })),
     }),

@@ -13,6 +13,7 @@ import type {
   BrandEnsureResult,
   BrandIdDto,
   BrandListQuery,
+  BrandOptionsQuery,
   BrandSaveDto,
   BrandUpdateDto,
 } from '@butler/api-contracts';
@@ -469,9 +470,19 @@ export class MasterDataBrandService {
     return { deleted, skipped: finalSkipped };
   }
 
-  async options(keyword?: string) {
+  async options(query: BrandOptionsQuery) {
+    const and: Prisma.BrandWhereInput[] = [];
+    const keywordWhere = brandKeywordWhere(query.keyword);
+    if (Object.keys(keywordWhere).length > 0) and.push(keywordWhere as Prisma.BrandWhereInput);
+    if (!query.includeDisabled) {
+      const statusOr: Prisma.BrandWhereInput[] = [{ status: BRAND_STATUS.ENABLED }];
+      if (query.selectedIds?.length) {
+        statusOr.push({ id: { in: query.selectedIds.map((v) => BigInt(v)) } });
+      }
+      and.push({ OR: statusOr });
+    }
     const rows = await this.prisma.brand.findMany({
-      where: brandKeywordWhere(keyword),
+      where: and.length > 0 ? { AND: and } : {},
       orderBy: { id: 'asc' },
       select: { id: true, name: true, status: true, searchToken: true },
     });

@@ -100,7 +100,7 @@ export class MasterDataController {
 
   @Post('brand/options')
   brandOptions(@Body(new ZodValidationPipe(BrandOptionsQuerySchema)) query: BrandOptionsQuery) {
-    return this.brand.options(query.keyword);
+    return this.brand.options(query);
   }
 
   @Post('brand/ensure')

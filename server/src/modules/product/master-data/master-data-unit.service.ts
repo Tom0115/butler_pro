@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
-import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS_NAMES } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS, UNIT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
   UnitBatchDeleteResult,
   UnitBatchIdsDto,
@@ -12,6 +12,7 @@ import type {
   UnitDto,
   UnitIdDto,
   UnitListQuery,
+  UnitOptionsQuery,
   UnitUpdateDto,
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
@@ -422,8 +423,17 @@ export class MasterDataUnitService {
     return { deleted, skipped: finalSkipped };
   }
 
-  async options() {
+  async options(query: UnitOptionsQuery) {
+    const and: Prisma.UnitWhereInput[] = [];
+    if (!query.includeDisabled) {
+      const statusOr: Prisma.UnitWhereInput[] = [{ status: UNIT_STATUS.ENABLED }];
+      if (query.selectedIds?.length) {
+        statusOr.push({ id: { in: query.selectedIds.map((v) => BigInt(v)) } });
+      }
+      and.push({ OR: statusOr });
+    }
     const rows = await this.prisma.unit.findMany({
+      where: and.length > 0 ? { AND: and } : {},
       orderBy: { id: 'asc' },
       select: { id: true, name: true, status: true },
     });

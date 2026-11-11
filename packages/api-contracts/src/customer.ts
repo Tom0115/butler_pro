@@ -57,6 +57,16 @@ export const CustomerListQuerySchema = PageQuerySchema.extend({
    * picker=开单候选，名称/联系人/电话（精度优先，不搜备注以免噪声）
    */
   searchScope: z.enum(['manage', 'picker']).optional(),
+  /** 选择面（backend.md §14 档案启停可见性）：manage=管理列表（缺省，含停用）；picker=开单候选，默认只给启用 */
+  surface: z.enum(['manage', 'picker']).optional(),
+  /** picker 覆盖默认：true 时 picker 也返回停用项（收款登记等存量往来需选到已停用客户） */
+  includeDisabled: z.boolean().optional(),
+  /** 回填：这些 id 即使停用也一并返回（编辑存量单据的表单不被误清） */
+  selectedIds: idListField({
+    max: 200,
+    emptyMessage: '回填 id 不能为空',
+    maxMessage: '回填 id 最多 200 个',
+  }).optional(),
 });
 
 export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;

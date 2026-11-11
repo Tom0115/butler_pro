@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { ERR, PRODUCT_PRICE_HISTORY_LIMIT, SALE_RETURN_STATUS, SALES_ORDER_STATUS } from '@butler/api-contracts';
+import { ERR, PRODUCT_PRICE_HISTORY_LIMIT, PRODUCT_STATUS, SALE_RETURN_STATUS, SALES_ORDER_STATUS } from '@butler/api-contracts';
 import type { ProductDto, ProductListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -62,18 +62,24 @@ export class ProductQueryService {
     categoryIds: bigint[] | undefined,
   ): Prisma.ProductWhereInput {
     const uncategorized = query.uncategorized === true;
-    return {
-      ...(query.status ? { status: query.status } : {}),
-      ...(query.brandId != null ? { brandId: BigInt(query.brandId) } : {}),
-
-      ...(query.stock === 'in' ? { inventory: { qty: { gt: 0 } } } : {}),
-      ...(query.stock === 'zero'
-        ? { OR: [{ inventory: null }, { inventory: { qty: { equals: 0 } } }] }
-        : {}),
-      ...(query.stock === 'negative' ? { inventory: { qty: { lt: 0 } } } : {}),
-      ...(uncategorized ? { categoryId: null } : {}),
-      ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
-    };
+    const and: Prisma.ProductWhereInput[] = [];
+    const effectiveStatus =
+      query.status ??
+      (query.surface === 'picker' && query.includeDisabled !== true ? PRODUCT_STATUS.ENABLED : undefined);
+    const selectedIds = (query.selectedIds ?? []).map((v) => BigInt(v));
+    if (effectiveStatus && selectedIds.length > 0) {
+      and.push({ OR: [{ status: effectiveStatus }, { id: { in: selectedIds } }] });
+    } else if (effectiveStatus) {
+      and.push({ status: effectiveStatus });
+    }
+    if (query.brandId != null) and.push({ brandId: BigInt(query.brandId) });
+    if (query.stock === 'in') and.push({ inventory: { qty: { gt: 0 } } });
+    else if (query.stock === 'zero')
+      and.push({ OR: [{ inventory: null }, { inventory: { qty: { equals: 0 } } }] });
+    else if (query.stock === 'negative') and.push({ inventory: { qty: { lt: 0 } } });
+    if (uncategorized) and.push({ categoryId: null });
+    else if (categoryIds) and.push({ categoryId: { in: categoryIds } });
+    return and.length > 0 ? { AND: and } : {};
   }
 
   private filterSqlConditions(
@@ -81,7 +87,15 @@ export class ProductQueryService {
     categoryIds: bigint[] | undefined,
   ): Prisma.Sql[] {
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
-    if (query.status) conditions.push(Prisma.sql`status::text = ${query.status}`);
+    const effectiveStatus =
+      query.status ??
+      (query.surface === 'picker' && query.includeDisabled !== true ? PRODUCT_STATUS.ENABLED : undefined);
+    const selectedIds = (query.selectedIds ?? []).map((v) => BigInt(v));
+    if (effectiveStatus && selectedIds.length > 0) {
+      conditions.push(Prisma.sql`(status::text = ${effectiveStatus} OR id IN (${Prisma.join(selectedIds)}))`);
+    } else if (effectiveStatus) {
+      conditions.push(Prisma.sql`status::text = ${effectiveStatus}`);
+    }
     if (query.brandId != null) conditions.push(Prisma.sql`"brand_id" = ${BigInt(query.brandId)}`);
     if (query.stock === 'in') {
       conditions.push(
