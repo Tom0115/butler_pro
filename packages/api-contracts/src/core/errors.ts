@@ -88,6 +88,7 @@ export const ERR = {
     CATEGORY_STRUCTURE_CHANGED: 'PRODUCT_CATEGORY_STRUCTURE_CHANGED',
     // 分类容量硬上限（2026-11-11）：结构写（新增/移动）在结构锁内读全表做层级/防环/重名校验，行数超过上限就拒，避免持锁时间与内存随行数无限增长；删除不受限（要能减容）。
     CATEGORY_CAPACITY_EXCEEDED: 'PRODUCT_CATEGORY_CAPACITY_EXCEEDED',
+    CATEGORY_NAME_TOO_LONG: 'PRODUCT_CATEGORY_NAME_TOO_LONG',
     // 商品 Excel 导入 v2 行级错误（validate/commit 逐行反馈）
     IMPORT_DUP_IN_FILE: 'PRODUCT_IMPORT_DUP_IN_FILE',
     IMPORT_MIN_GT_MAX: 'PRODUCT_IMPORT_MIN_GT_MAX',

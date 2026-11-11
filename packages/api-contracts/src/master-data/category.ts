@@ -9,6 +9,11 @@ import { idField, nullableIdField, versionField } from '../core/number-field.js'
 // 分类树最大深度（1~5 级）：一级=1，最深五级
 export const CATEGORY_MAX_LEVEL = 5;
 
+export const CATEGORY_NAME_MAX = TEXT_LIMITS.categoryName;
+
+export const CATEGORY_PATH_MAX =
+  CATEGORY_MAX_LEVEL * CATEGORY_NAME_MAX + (CATEGORY_MAX_LEVEL - 1) * 3;
+
 // 同级拖拽排序单次提交的 id 上限：排序是「该父级下全量同级 id 一起发」的整表操作，数组无 max 就等于允许单请求塞任意长列表；上限必须 ≥ 分类总数硬上限（服务端 CATEGORY_ROWS_MAX=5000），否则会出现「同级 > 上限的组发全量被拒、发截断被齐全性校验拒」的死区（历史值 100、1000 都踩过：真库 120 个同级、1001 个同级各复现一次）。总数已被 5000 硬约束，故这里取同一上限 5000。写入是单条 `UPDATE ... FROM (VALUES ...)`，5000 行也在几十毫秒级。
 export const CATEGORY_SORT_IDS_MAX = 5000;
 
