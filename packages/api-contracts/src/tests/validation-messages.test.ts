@@ -16,7 +16,7 @@ import {
   CATEGORY_SORT_ORDER_MAX,
 } from '../master-data/category.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
-import { PageQuerySchema } from '../core/endpoint.js';
+import { PAGE_MAX, PageQuerySchema } from '../core/endpoint.js';
 import { ProductImportSchema } from '../product/import.js';
 import {
   PurchaseCreateSchema,
@@ -58,6 +58,10 @@ test('分页：页码/每页条数/越界都给明确中文', () => {
   assert.equal(messageAt(PageQuerySchema.safeParse({ page: 1.5 }), ['page']), '页码须为整数');
   // coerce 层：非数字先变 NaN，撞的是"不是数字"而非 int/min，文案必须也写
   assert.equal(messageAt(PageQuerySchema.safeParse({ page: 'x' }), ['page']), '页码须为数字');
+  assert.equal(
+    messageAt(PageQuerySchema.safeParse({ page: PAGE_MAX + 1 }), ['page']),
+    `页码最大为 ${PAGE_MAX}`,
+  );
 });
 
 test('导入：空数据与行数上限都给明确中文', () => {
