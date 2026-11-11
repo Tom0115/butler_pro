@@ -51,7 +51,7 @@ export class ProductController {
 
   @Post('detail')
   detail(@Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto): Promise<ProductDto> {
-    return this.query.detail(dto.id);
+    return this.query.detail(BigInt(dto.id));
   }
 
   @Post('create')

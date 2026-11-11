@@ -234,9 +234,9 @@ export class ProductQueryService {
     })) as unknown as ProductListRow[];
   }
 
-  async detail(id: number): Promise<ProductDto> {
+  async detail(id: bigint): Promise<ProductDto> {
     const row = await this.prisma.$transaction(
-      (tx) => loadProductDetailRow(tx, BigInt(id)),
+      (tx) => loadProductDetailRow(tx, id),
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
     return toProductDto(row);

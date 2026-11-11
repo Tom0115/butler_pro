@@ -68,7 +68,7 @@ export class CustomerController {
   customerDetail(
     @Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number },
   ): Promise<CustomerDto> {
-    return this.customer.detail(dto.id);
+    return this.customer.detail(BigInt(dto.id));
   }
 
   @Post('ensure')

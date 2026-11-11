@@ -31,12 +31,12 @@ const stockInclude = {
 } as const;
 
 export interface StockChangeInput {
-  productId: number;
+  productId: bigint;
 
   changeQty: DecInput;
   bizType: InventoryBizType;
-  bizId?: number | null;
-  operatorId?: number | null;
+  bizId?: bigint | null;
+  operatorId?: bigint | null;
   remark?: string | null;
 }
 
@@ -45,7 +45,7 @@ export class InventoryService {
   constructor(private readonly prisma: PrismaService) {}
 
   async changeStock(tx: Tx, input: StockChangeInput): Promise<{ afterQty: string }> {
-    const { id: inventoryId, qty } = await this.lockStockRow(tx, BigInt(input.productId));
+    const { id: inventoryId, qty } = await this.lockStockRow(tx, input.productId);
     const currentQty: Decimal = dec(qty);
 
     const after = add(currentQty, input.changeQty);
@@ -56,12 +56,12 @@ export class InventoryService {
     });
     await tx.inventoryRecord.create({
       data: {
-        productId: BigInt(input.productId),
+        productId: input.productId,
         changeQty: qtyText(input.changeQty),
         afterQty: qtyText(after),
         bizType: input.bizType,
-        bizId: input.bizId != null ? BigInt(input.bizId) : null,
-        operatorId: input.operatorId != null ? BigInt(input.operatorId) : null,
+        bizId: input.bizId ?? null,
+        operatorId: input.operatorId ?? null,
         remark: input.remark ?? null,
       },
     });
@@ -113,8 +113,8 @@ export class InventoryService {
       merged.set(key, {
         changeQty: prev ? add(prev.changeQty, input.changeQty) : dec(input.changeQty),
         bizType: input.bizType,
-        bizId: input.bizId != null ? BigInt(input.bizId) : null,
-        operatorId: input.operatorId != null ? BigInt(input.operatorId) : null,
+        bizId: input.bizId ?? null,
+        operatorId: input.operatorId ?? null,
         remark: input.remark ?? null,
       });
     }

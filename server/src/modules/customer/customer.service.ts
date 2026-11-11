@@ -142,9 +142,9 @@ export class CustomerService {
     return { list: [], total: Number(counted[0]?.total ?? 0) };
   }
 
-  async detail(id: number): Promise<CustomerDto> {
+  async detail(id: bigint): Promise<CustomerDto> {
     const row = await this.prisma.customer.findUnique({
-      where: { id: BigInt(id) },
+      where: { id },
       select: CUSTOMER_SELECT,
     });
     if (!row) {

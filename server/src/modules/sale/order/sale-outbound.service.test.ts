@@ -16,9 +16,9 @@ function line(productId: number | null, qty = '1.00'): SaleOutboundLine {
 }
 
 function makeService() {
-  const calls: Array<{ productId: number; changeQty: string; bizType: string; bizId: number }> = [];
+  const calls: Array<{ productId: bigint; changeQty: string; bizType: string; bizId: bigint | null }> = [];
   const inventory = {
-    changeStock: async (_tx: unknown, input: { productId: number; changeQty: { toString(): string }; bizType: string; bizId: number }) => {
+    changeStock: async (_tx: unknown, input: { productId: bigint; changeQty: { toString(): string }; bizType: string; bizId: bigint | null }) => {
       calls.push({
         productId: input.productId,
         changeQty: input.changeQty.toString(),
@@ -35,28 +35,28 @@ function makeService() {
 describe('SaleOutboundService.outbound', () => {
   it('乱序录入 → 实际扣库按 productId 升序（锁序全局一致，防成环死锁）', async () => {
     const { service, calls } = makeService();
-    await service.outbound({} as never, 42, [line(105), line(101), line(103)], 7);
+    await service.outbound({} as never, 42n, [line(105), line(101), line(103)], 7n);
     assert.deepEqual(
       calls.map((c) => c.productId),
-      [101, 103, 105],
+      [101n, 103n, 105n],
     );
   });
 
   it('扣的是负数（出库）；bizType/bizId/操作人原样透传', async () => {
     const { service, calls } = makeService();
-    await service.outbound({} as never, 42, [line(101, '2.50')], 9);
+    await service.outbound({} as never, 42n, [line(101, '2.50')], 9n);
     assert.equal(calls.length, 1);
     assert.equal(calls[0]!.changeQty, '-2.5');
     assert.equal(calls[0]!.bizType, 'sale_out');
-    assert.equal(calls[0]!.bizId, 42);
+    assert.equal(calls[0]!.bizId, 42n);
   });
 
   it('自定义行（productId 空）跳过，不影响其余行的顺序', async () => {
     const { service, calls } = makeService();
-    await service.outbound({} as never, 42, [line(103), line(null), line(101)], 7);
+    await service.outbound({} as never, 42n, [line(103), line(null), line(101)], 7n);
     assert.deepEqual(
       calls.map((c) => c.productId),
-      [101, 103],
+      [101n, 103n],
     );
   });
 
@@ -64,7 +64,7 @@ describe('SaleOutboundService.outbound', () => {
     const { service } = makeService();
     const input = [line(105), line(101)];
     const snapshot = input.map((l) => l.productId);
-    await service.outbound({} as never, 42, input, 7);
+    await service.outbound({} as never, 42n, input, 7n);
     assert.deepEqual(
       input.map((l) => l.productId),
       snapshot,
@@ -74,7 +74,7 @@ describe('SaleOutboundService.outbound', () => {
 
   it('空行集不报错', async () => {
     const { service, calls } = makeService();
-    await service.outbound({} as never, 42, [], 7);
+    await service.outbound({} as never, 42n, [], 7n);
     assert.equal(calls.length, 0);
   });
 });

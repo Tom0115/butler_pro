@@ -162,7 +162,7 @@ export class SaleReturnService {
     const returnAmount = add(...lines.map((l) => add(l.amount, l.taxAmount)));
 
     if (dto.salesOrderId != null && !dto.confirmOverReturn) {
-      const overMsg = await this.overReturnSummary(dto.salesOrderId, requested, nameOf);
+      const overMsg = await this.overReturnSummary(BigInt(dto.salesOrderId), requested, nameOf);
       if (overMsg != null) {
         throw new BizException(ERR.ORDER.RETURN_QTY_EXCEEDED, overMsg);
       }
@@ -244,11 +244,11 @@ export class SaleReturnService {
             const ordered = [...requested.entries()].sort((a, b) => a[0] - b[0]);
             for (const [productId, qty] of ordered) {
               await this.inventory.changeStock(tx, {
-                productId,
+                productId: BigInt(productId),
                 changeQty: qty,
                 bizType: INVENTORY_BIZ_TYPES.SALE_RETURN,
-                bizId: Number(created.id),
-                operatorId: Number(operator.sub),
+                bizId: created.id,
+                operatorId: BigInt(operator.sub),
               });
             }
             return { createdId: created.id, settlement };
@@ -296,7 +296,7 @@ export class SaleReturnService {
     if (!current) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
     if (current.salesOrderId != null && !dto.confirmOverReturn) {
       const overMsg = await this.overReturnSummary(
-        Number(current.salesOrderId),
+        current.salesOrderId,
         requested,
         nameOf,
         dto.id,
@@ -351,11 +351,11 @@ export class SaleReturnService {
       for (const i of oldItems) {
         if (i.productId == null) continue;
         await this.inventory.changeStock(tx, {
-          productId: Number(i.productId),
+          productId: i.productId,
           changeQty: neg(i.qty),
           bizType: INVENTORY_BIZ_TYPES.REVERSE_RETURN,
-          bizId: dto.id,
-          operatorId: Number(operator.sub),
+          bizId: BigInt(dto.id),
+          operatorId: BigInt(operator.sub),
           remark: '退货单修改冲正重出',
         });
       }
@@ -408,11 +408,11 @@ export class SaleReturnService {
       const ordered = [...requested.entries()].sort((a, b) => a[0] - b[0]);
       for (const [productId, qty] of ordered) {
         await this.inventory.changeStock(tx, {
-          productId,
+          productId: BigInt(productId),
           changeQty: qty,
           bizType: INVENTORY_BIZ_TYPES.SALE_RETURN,
-          bizId: dto.id,
-          operatorId: Number(operator.sub),
+          bizId: BigInt(dto.id),
+          operatorId: BigInt(operator.sub),
         });
       }
     });
@@ -432,11 +432,11 @@ export class SaleReturnService {
       },
       ip,
     });
-    return this.querySvc.detail(dto.id);
+    return this.querySvc.detail(BigInt(dto.id));
   }
 
   private async overReturnSummary(
-    salesOrderId: number,
+    salesOrderId: bigint,
     requested: Map<number, ReturnType<typeof add>>,
     nameOf: Map<number, string>,
     excludeReturnOrderId?: number,
@@ -444,14 +444,14 @@ export class SaleReturnService {
     const [soldRows, returnedRows] = await Promise.all([
       this.prisma.salesOrderItem.groupBy({
         by: ['productId'],
-        where: { salesOrderId: BigInt(salesOrderId), productId: { not: null } },
+        where: { salesOrderId, productId: { not: null } },
         _sum: { qty: true },
       }),
       this.prisma.saleReturnItem.groupBy({
         by: ['productId'],
         where: {
           returnOrder: {
-            salesOrderId: BigInt(salesOrderId),
+            salesOrderId,
             status: 'completed',
             ...(excludeReturnOrderId != null ? { id: { not: BigInt(excludeReturnOrderId) } } : {}),
           },
@@ -492,11 +492,11 @@ export class SaleReturnService {
       for (const item of items) {
         if (item.productId == null) continue;
         await this.inventory.changeStock(tx, {
-          productId: Number(item.productId),
+          productId: item.productId,
           changeQty: neg(item.qty),
           bizType: INVENTORY_BIZ_TYPES.REVERSE_RETURN,
-          bizId: dto.id,
-          operatorId: Number(operator.sub),
+          bizId: BigInt(dto.id),
+          operatorId: BigInt(operator.sub),
           remark: '作废退货回滚',
         });
       }

@@ -117,9 +117,9 @@ export class SaleReturnQueryService {
     };
   }
 
-  async detail(id: number) {
+  async detail(id: bigint) {
     const row = await this.prisma.saleReturnOrder.findUnique({
-      where: { id: BigInt(id) },
+      where: { id },
       include: returnInclude,
     });
     if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');

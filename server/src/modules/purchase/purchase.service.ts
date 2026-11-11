@@ -110,9 +110,9 @@ export class PurchaseService {
     };
   }
 
-  async detail(id: number) {
+  async detail(id: bigint) {
     const row = await this.prisma.purchaseOrder.findUnique({
-      where: { id: BigInt(id) },
+      where: { id },
       include: purchaseInclude,
     });
     if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '进货单不存在或已被删除');
@@ -202,11 +202,11 @@ export class PurchaseService {
         const ordered = [...this.mergeQtyByProduct(lines).entries()].sort((a, b) => a[0] - b[0]);
         for (const [productId, qty] of ordered) {
           await this.inventory.changeStock(tx, {
-            productId,
+            productId: BigInt(productId),
             changeQty: qty,
             bizType: INVENTORY_BIZ_TYPES.PURCHASE_IN,
-            bizId: Number(created.id),
-            operatorId: Number(operator.sub),
+            bizId: created.id,
+            operatorId: BigInt(operator.sub),
           });
         }
 
@@ -268,11 +268,11 @@ export class PurchaseService {
       });
       for (const i of oldItems) {
         await this.inventory.changeStock(tx, {
-          productId: Number(i.productId),
+          productId: i.productId,
           changeQty: neg(i.qty),
           bizType: INVENTORY_BIZ_TYPES.REVERSE_PURCHASE,
-          bizId: dto.id,
-          operatorId: Number(operator.sub),
+          bizId: BigInt(dto.id),
+          operatorId: BigInt(operator.sub),
           remark: '进货单修改冲正重出',
         });
       }
@@ -318,11 +318,11 @@ export class PurchaseService {
       const ordered = [...this.mergeQtyByProduct(lines).entries()].sort((a, b) => a[0] - b[0]);
       for (const [productId, qty] of ordered) {
         await this.inventory.changeStock(tx, {
-          productId,
+          productId: BigInt(productId),
           changeQty: qty,
           bizType: INVENTORY_BIZ_TYPES.PURCHASE_IN,
-          bizId: dto.id,
-          operatorId: Number(operator.sub),
+          bizId: BigInt(dto.id),
+          operatorId: BigInt(operator.sub),
         });
       }
 
@@ -394,11 +394,11 @@ export class PurchaseService {
       });
       for (const i of items) {
         await this.inventory.changeStock(tx, {
-          productId: Number(i.productId),
+          productId: i.productId,
           changeQty: neg(i.qty),
           bizType: INVENTORY_BIZ_TYPES.REVERSE_PURCHASE,
-          bizId: dto.id,
-          operatorId: Number(operator.sub),
+          bizId: BigInt(dto.id),
+          operatorId: BigInt(operator.sub),
           remark: '进货单作废回滚',
         });
       }

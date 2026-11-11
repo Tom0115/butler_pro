@@ -92,7 +92,7 @@ export class SaleService {
             }),
           { fk: PRODUCT_DELETED_ON_WRITE, context: 'salesCreate' },
         );
-        await this.outboundSvc.outbound(tx, Number(created.id), lines, Number(operator.sub));
+        await this.outboundSvc.outbound(tx, created.id, lines, BigInt(operator.sub));
         await this.opLog.log(
           {
             userId: BigInt(operator.sub),
@@ -106,7 +106,7 @@ export class SaleService {
           },
           { tx },
         );
-        const response = await this.querySvc.detail(Number(created.id), tx);
+        const response = await this.querySvc.detail(created.id, tx);
         return { response };
       },
     );
@@ -148,11 +148,11 @@ export class SaleService {
 
         if (i.productId == null) continue;
         await this.inventory.changeStock(tx, {
-          productId: Number(i.productId),
+          productId: i.productId,
           changeQty: i.qty,
           bizType: INVENTORY_BIZ_TYPES.REVERSE_SALE,
-          bizId: dto.id,
-          operatorId: Number(operator.sub),
+          bizId: BigInt(dto.id),
+          operatorId: BigInt(operator.sub),
           remark: '单据修改冲正重出',
         });
       }
@@ -187,7 +187,7 @@ export class SaleService {
         },
       );
 
-      await this.outboundSvc.outbound(tx, dto.id, lines, Number(operator.sub));
+      await this.outboundSvc.outbound(tx, BigInt(dto.id), lines, BigInt(operator.sub));
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -199,7 +199,7 @@ export class SaleService {
       detail: { totalAmount, lines: lines.length, reversedLines: reversedCount },
       ip,
     });
-    return this.querySvc.detail(dto.id);
+    return this.querySvc.detail(BigInt(dto.id));
   }
 
   async cancel(dto: SalesCancelDto, operator: JwtUserPayload, ip: string) {
@@ -231,11 +231,11 @@ export class SaleService {
 
         if (i.productId == null) continue;
         await this.inventory.changeStock(tx, {
-          productId: Number(i.productId),
+          productId: i.productId,
           changeQty: i.qty,
           bizType: INVENTORY_BIZ_TYPES.REVERSE_SALE,
-          bizId: dto.id,
-          operatorId: Number(operator.sub),
+          bizId: BigInt(dto.id),
+          operatorId: BigInt(operator.sub),
           remark: '销售单作废回滚',
         });
       }
@@ -308,7 +308,7 @@ export class SaleService {
       detail: { invoiced: dto.invoiced },
       ip,
     });
-    return this.querySvc.detail(dto.id);
+    return this.querySvc.detail(BigInt(dto.id));
   }
 
   async markPrinted(id: number) {

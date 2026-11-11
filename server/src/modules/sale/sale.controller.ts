@@ -66,7 +66,7 @@ export class SaleController {
 
   @Post('detail')
   salesDetail(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
-    return this.saleQuery.detail(dto.id);
+    return this.saleQuery.detail(BigInt(dto.id));
   }
 
   @Post('create')
@@ -151,7 +151,7 @@ export class SaleController {
 
   @Post('return/detail')
   saleReturnDetail(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
-    return this.saleReturnQuery.detail(dto.id);
+    return this.saleReturnQuery.detail(BigInt(dto.id));
   }
 
   @Post('return/create')

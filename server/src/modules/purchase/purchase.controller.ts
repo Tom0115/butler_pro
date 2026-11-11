@@ -30,7 +30,7 @@ export class PurchaseController {
 
   @Post('detail')
   purchaseDetail(@Body(new ZodValidationPipe(PurchaseIdSchema)) dto: PurchaseIdDto) {
-    return this.purchase.detail(dto.id);
+    return this.purchase.detail(BigInt(dto.id));
   }
 
   @Post('create')

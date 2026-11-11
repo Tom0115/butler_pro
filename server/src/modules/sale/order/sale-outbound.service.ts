@@ -38,14 +38,14 @@ export interface SaleOutboundLine {
 export class SaleOutboundService {
   constructor(private readonly inventory: InventoryService) {}
 
-  async outbound(tx: Tx, orderId: number, lines: SaleOutboundLine[], operatorId: number): Promise<void> {
+  async outbound(tx: Tx, orderId: bigint, lines: SaleOutboundLine[], operatorId: bigint): Promise<void> {
 
     const ordered = lines
       .filter((l): l is SaleOutboundLine & { productId: number } => l.productId != null)
       .sort((a, b) => a.productId - b.productId);
     for (const l of ordered) {
       await this.inventory.changeStock(tx, {
-        productId: l.productId,
+        productId: BigInt(l.productId),
         changeQty: neg(l.qty),
         bizType: INVENTORY_BIZ_TYPES.SALE_OUT,
         bizId: orderId,

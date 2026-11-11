@@ -46,10 +46,10 @@ export class InventoryAdjustService {
       },
       async (tx) => {
         const { afterQty } = await this.inventory.changeStock(tx, {
-          productId: dto.productId,
+          productId: BigInt(dto.productId),
           changeQty: dto.changeQty,
           bizType: INVENTORY_BIZ_TYPES.ADJUST,
-          operatorId: Number(operator.sub),
+          operatorId: BigInt(operator.sub),
           remark,
         });
         await this.opLog.log(
