@@ -137,6 +137,21 @@ describe('关键字多字段包含匹配', () => {
     assert.ok(!text.includes('remark ILIKE'));
     assert.ok(!text.includes('contact ILIKE'));
   });
+
+  it('只传 searchScope=picker（漏 surface）也按 picker 口径只给启用', async () => {
+    const { prisma, calls } = captureRaw(() => []);
+    const service = makeService(prisma, []);
+    await service.list({ keyword: '甲', searchScope: 'picker', page: 1, pageSize: 20 });
+    assert.ok(calls[0]!.text.includes('status::text ='), '缺 surface 时仍应补启用过滤');
+    assert.ok(calls[0]!.values.includes(CUSTOMER_STATUS.ENABLED));
+  });
+
+  it('manage 面（无 searchScope/surface）不加状态条件', async () => {
+    const { prisma, calls } = captureRaw(() => []);
+    const service = makeService(prisma, []);
+    await service.list({ keyword: '甲', page: 1, pageSize: 20 });
+    assert.ok(!calls[0]!.text.includes('status::text ='));
+  });
 });
 
 describe('create', () => {
