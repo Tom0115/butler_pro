@@ -1,6 +1,7 @@
 
+import { randomUUID } from 'node:crypto';
 import { LOG_ACTIONS } from '@butler/api-contracts';
-import { dupKeyOf } from '../src/modules/product/item/shared/product-duplicate.js';
+import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
@@ -45,6 +46,7 @@ async function main() {
         service
           .create(
             {
+              idempotencyKey: randomUUID(),
               supplierName: `并发供应商${i}`,
               purchaseDate: '2026-11-06',
               items: [{ productId, qty: '1', unitPrice: '2.50' }],
