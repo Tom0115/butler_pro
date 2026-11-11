@@ -64,6 +64,7 @@
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 ## 后端与工程
+- 178 分类同级重名只防「改名」不防「换父」：update 仅在 `nameChanged` 时查同级，换父未改名时既不查 app、旧 DB 唯一又只是 `lower(name)`（抓不到全角/内部空白/零宽等价名）→ 静默产生同级归一重名（导入 `categoryIndex` 后者覆盖前者，路径解析到错分类）→ 分类加 `name_norm` 列（normalizeForDup）+ 部分唯一索引 `categories_name_{parent,root}_norm_key`（迁移 47/48）替换旧 4 个 lower/exact 索引，update 改「nameChanged||parentChanged 都查、换父时用 resultingName=旧名」；判据 `master-data-category.service.test.ts`（新增换父撞归一重名用例）+ `probe:name-norm` + `probe:crud-category`
 - 177 商品域跨表锁序方向写反：文档原写 `inventories→products` + 商品行 `FOR NO KEY UPDATE`，经 `probe:deadlock` 真库实测仍稳定 40P01（先锁库存再回锁商品，与开单「先 FK KEY SHARE 商品再 changeStock 锁库存」反向成环）→ 改 **products→inventories**（删除/批删/换单位先 `SELECT … FOR UPDATE` 锁商品行再 `lockStockRows`），并给写事务加 40P01/40001 自动重试（`runWithConcurrencyRetry` 接入 `withWriteTx`/`withIdempotency`/sale 裸事务）；销售/退货/进货编辑（update）原为 I→P（先 `changeStock` 冲正再 `items.create`），改为冲正前 `lockProductsForEdit` 对「旧∪新」明细商品行升序 `FOR NO KEY UPDATE` 预锁，编辑也成 P→I、retry 退为纯安全网 → 判据 `pnpm probe:deadlock`（复现旧序、验证新序，含编辑 vs 删除场景）+ `tx-retry.test.ts` + `lock-products.test.ts`
 - 176 OR 的一条分支没索引 → 整条查询用不上另一条的 trgm GIN（BitmapOr 要求每条分支都有索引路径），品牌检索白建索引仍全表扫 → 兜底分支也要 trgm，判据是 EXPLAIN 出现 `BitmapOr` + 两个索引名（`probe:brand-search`）
 - 175 金额内核（core/money-core）的 `--dts` 生成物把类型退化成 any（`engine.ts` 默认导入 + `rules.ts` 命名导入 → `Decimal$1` 别名错位，`skipLibCheck` 吞掉）→ 全仓金额类型假绿，重建后才暴露 fund-ledger 15 处真错 → 统一改命名导入 `import { Decimal } from 'decimal.js'`，判据是两次构建 d.ts 哈希相等 + 全包 typecheck 全绿
