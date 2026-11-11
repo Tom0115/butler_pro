@@ -80,14 +80,14 @@ export class SaleHoldService {
     return { id: Number(row.id) };
   }
 
-  private async customerNamesOf(customerIds: Array<number | null>): Promise<Map<number, string>> {
+  private async customerNamesOf(customerIds: Array<number | null>): Promise<Map<bigint, string>> {
     const ids = [...new Set(customerIds.filter((v): v is number => v != null))];
     if (ids.length === 0) return new Map();
     const rows = await this.prisma.customer.findMany({
       where: { id: { in: ids.map((v) => BigInt(v)) } },
       select: { id: true, name: true },
     });
-    return new Map(rows.map((r) => [Number(r.id), r.name]));
+    return new Map(rows.map((r) => [r.id, r.name]));
   }
 
   async list() {
@@ -100,13 +100,13 @@ export class SaleHoldService {
     return {
       list: payloads.map(({ row, payload }) => {
         const customerId =
-          payload.customerId != null && names.has(payload.customerId) ? payload.customerId : null;
+          payload.customerId != null && names.has(BigInt(payload.customerId)) ? payload.customerId : null;
         return {
           id: Number(row.id),
           name: row.name,
           itemCount: row.itemCount,
           amountText: row.amountText,
-          customerName: customerId != null ? (names.get(customerId) ?? '散客') : '散客',
+          customerName: customerId != null ? (names.get(BigInt(customerId)) ?? '散客') : '散客',
           creatorName: row.creator.name,
           createdAt: formatDateTime(row.createdAt),
           customerId,

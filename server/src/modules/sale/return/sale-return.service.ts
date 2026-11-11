@@ -84,7 +84,7 @@ export class SaleReturnService {
         unit: { select: { name: true } },
       },
     });
-    const byId = new Map(products.map((p) => [Number(p.id), p]));
+    const byId = new Map(products.map((p) => [p.id, p]));
     return items.map((i) => {
       const amount = moneyText(lineAmount(i.unitPrice, i.qty));
       const taxAmount = moneyText(taxOf(amount, i.taxRate));
@@ -114,7 +114,7 @@ export class SaleReturnService {
           remark: i.remark?.trim() || null,
         };
       }
-      const p = byId.get(i.productId);
+      const p = byId.get(BigInt(i.productId));
       if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${i.productId} 不存在`);
       return {
         productId: i.productId,
