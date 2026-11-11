@@ -259,6 +259,7 @@ function cancel() {
             />
           </n-form-item>
           <n-form-item
+            v-if="route.name !== 'ProductCreate'"
             label="状态"
             path="status"
           >

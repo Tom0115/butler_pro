@@ -45,12 +45,12 @@ const SPLITTABLE = {
   BrandSaveSchema,
   CategorySaveSchema,
   CustomerSaveSchema,
-  CustomerUpdateSchema,
   SaleHoldSaveSchema,
 } as const;
 
 // 封口 schema：跨字段校验的最终归宿，禁止拆键重组
 const SEALED = {
+  CustomerUpdateSchema,
   ProductCreateSchema,
   ProductUpdateSchema,
   BrandUpdateSchema,

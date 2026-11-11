@@ -4,6 +4,7 @@ import {
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
+  PRODUCT_STATUS,
   isReservedAutoCode,
 } from '@butler/api-contracts';
 import type {
@@ -118,7 +119,7 @@ export class ProductService {
             purchasePrice: dto.purchasePrice,
             minStock: dto.minStock ?? null,
             maxStock: dto.maxStock ?? null,
-            status: dto.status,
+            status: PRODUCT_STATUS.ENABLED,
             remark: dto.remark,
             initialQty: dto.initialQty ?? null,
             creatorId: BigInt(operator.sub),

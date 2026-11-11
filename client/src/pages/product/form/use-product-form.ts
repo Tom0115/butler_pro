@@ -276,8 +276,10 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   }
 
   function createPayload(values: ProductFormValues) {
+    const { status: _status, ...base } = buildBase(values);
+    void _status;
     return {
-      ...buildBase(values),
+      ...base,
       initialQty: values.initialQty || undefined,
     };
   }

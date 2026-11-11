@@ -261,7 +261,8 @@ export type ProductUpdateDto = z.infer<typeof ProductUpdateSchema>;
 
 // 新建：编码可留空（服务端分配流水号）；名称+规格+品牌由数据库唯一索引兜住（2026-11-02 起不再有「疑似重复」确认流程）
 export const ProductCreateSchema = ProductSaveBaseSchema
-  // 全包唯一一处覆盖基座已有键：新建允许编码留空（服务端分配流水号）——覆盖是合法的，ProductSaveBaseSchema 本身不带 refine（坑 ⑧）；编辑那边 omit 出来仍是必填
+  // 新建不收 status：新建恒启用（与品牌/单位/分类同口径）；覆盖 code 允许留空
+  .omit({ status: true })
   .extend({ code: optionalCodeField })
   .refine(minMaxRefine, MIN_MAX_MESSAGE);
 
