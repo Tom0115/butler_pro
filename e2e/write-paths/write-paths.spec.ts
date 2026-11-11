@@ -387,8 +387,10 @@ test.describe.serial('写路径业务契约', () => {
   test('w3 客户编辑：联系方式改写 + detail 存档', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
+    const before = await api(page, customerContracts.customerDetail, { id: customerId });
     const r = await api(page, customerContracts.customerUpdate, {
       id: customerId,
+      version: before.data.version,
       name: CUSTOMER_NAME,
       contact: 'e2e 联系人',
       phone: '13800000000',

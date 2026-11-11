@@ -1,7 +1,6 @@
 import { defineApi } from './define-api';
 import {
   productContracts,
-  productImportContract,
   productImportValidateContract,
   productImportCommitContract,
 } from '@butler/api-contracts';
@@ -19,7 +18,6 @@ export const productApi = {
   productUpdatePrice: defineApi(productContracts.productUpdatePrice),
   productPriceHistory: defineApi(productContracts.productPriceHistory),
   productSaleAvg: defineApi(productContracts.productSaleAvg),
-  productImport: defineApi(productImportContract),
   productImportValidate: defineApi(productImportValidateContract),
   productImportCommit: defineApi(productImportCommitContract),
 };

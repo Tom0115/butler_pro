@@ -17,7 +17,6 @@ import {
 } from '../master-data/category.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
 import { PAGE_MAX, PageQuerySchema } from '../core/endpoint.js';
-import { ProductImportSchema } from '../product/import.js';
 import {
   PurchaseCreateSchema,
   PurchaseLastPriceQuerySchema,
@@ -62,12 +61,6 @@ test('分页：页码/每页条数/越界都给明确中文', () => {
     messageAt(PageQuerySchema.safeParse({ page: PAGE_MAX + 1 }), ['page']),
     `页码最大为 ${PAGE_MAX}`,
   );
-});
-
-test('导入：空数据与行数上限都给明确中文', () => {
-  assert.equal(messageAt(ProductImportSchema.safeParse({ rows: [] }), ['rows']), '没有可导入的数据');
-  const tooMany = ProductImportSchema.safeParse({ rows: Array.from({ length: 301 }, () => ({})) });
-  assert.equal(messageAt(tooMany, ['rows']), '一次最多导入 300 行，请拆分后分批导入');
 });
 
 test('商品别名：条目超长与逗号禁令都给明确中文', () => {
@@ -188,7 +181,6 @@ test('全部采样文案都不含 zod 英文原文', () => {
     messageAt(SaleLastPriceQuerySchema.safeParse({ customerId: 1, productIds: [] }), ['productIds']),
     messageAt(PurchaseLastPriceQuerySchema.safeParse({ productIds: [] }), ['productIds']),
     messageAt(CategorySortSchema.safeParse({ parentId: null, ids: [] }), ['ids']),
-    messageAt(ProductImportSchema.safeParse({ rows: [] }), ['rows']),
   ];
   for (const message of samples) assertChinese(message);
 });

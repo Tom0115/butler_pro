@@ -10,7 +10,6 @@ import {
   ProductBatchCategorySchema,
   ProductBatchIdsSchema,
   ProductBatchStatusSchema,
-  ProductImportSchema,
   type ProductBatchCategoryDto,
   type ProductBatchCategoryResult,
   type ProductBatchDeleteResult,
@@ -21,8 +20,6 @@ import {
   type ProductDeleteDto,
   type ProductDto,
   type ProductIdDto,
-  type ProductImportDto,
-  type ProductImportResult,
   type ProductListQuery,
   type ProductPriceHistoryResult,
   type ProductUpdateDto,
@@ -34,7 +31,6 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ProductService } from './item/product.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
-import { ProductImportService } from './item/product-import.service.js';
 import { MasterDataUnitService } from './master-data/master-data-unit.service.js';
 
 @Controller('product')
@@ -43,7 +39,6 @@ export class ProductController {
     private readonly query: ProductQueryService,
     private readonly product: ProductService,
     private readonly batch: ProductBatchService,
-    private readonly productImport: ProductImportService,
     private readonly unit: MasterDataUnitService,
   ) {}
 
@@ -137,14 +132,5 @@ export class ProductController {
   @Post('unit/options')
   unitOptions() {
     return this.unit.options();
-  }
-
-  @Post('import')
-  import(
-    @Body(new ZodValidationPipe(ProductImportSchema)) dto: ProductImportDto,
-    @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
-  ): Promise<ProductImportResult> {
-    return this.productImport.import(dto.rows, operator, req.ip ?? '');
   }
 }

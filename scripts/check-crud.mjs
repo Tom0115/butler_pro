@@ -197,16 +197,6 @@ const REGISTRY = [
       batchDelete: [WRITE_TX, AUDIT_TX],
     },
   },
-  {
-    // 商品导入：行是逐条独立事务（各自 businessTxOptions），整批的汇总审计在一笔极短事务里
-    file: 'server/src/modules/product/item/product-import.service.ts',
-    fileRules: [
-      [/businessTxOptions\(\)/, '逐行事务必须传 businessTxOptions()'],
-    ],
-    methods: {
-      import: [WRITE_TX, AUDIT_TX],
-    },
-  },
 ];
 
 function methodBody(text, name) {

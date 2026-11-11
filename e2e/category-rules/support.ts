@@ -3,7 +3,8 @@ import {
   categoryContracts,
   productContracts,
   unitContracts,
-  productImportContract,
+  productImportValidateContract,
+  productImportCommitContract,
   type CategoryNode,
 } from '@butler/api-contracts';
 import { api } from '../helpers/api';
@@ -285,6 +286,16 @@ export async function productTotal(
   return r.data.total as number;
 }
 
-export function importRows(page: Page, rows: Array<Record<string, unknown>>) {
-  return apiRetry<unknown>(page, productImportContract, { rows });
+export async function importRows(page: Page, rows: Array<Record<string, unknown>>) {
+  const validate = await apiRetry<unknown>(page, productImportValidateContract, { rows });
+  const commit = await apiRetry<unknown>(page, productImportCommitContract, {
+    rows,
+    options: {},
+    idempotencyKey: `e2e-import-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  });
+  return {
+    code: commit.code,
+    message: commit.message,
+    data: { ...(commit.data as Record<string, unknown>), validate: validate.data },
+  };
 }

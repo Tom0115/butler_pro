@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { masterDataContracts, productContracts, productImportContract, salesContracts } from '@butler/api-contracts';
+import { masterDataContracts, productContracts, productImportCommitContract, salesContracts } from '@butler/api-contracts';
 import type { ProductUpdateDto } from '@butler/api-contracts';
 import { api, deleteProductById } from '../helpers/api';
 
@@ -327,11 +327,13 @@ test.describe.serial('品牌域业务契约', () => {
     }
 
     // 1) 未知品牌名导入 → auto-create 品牌，并把商品正确挂到该品牌（两段式检索能按品牌名命中）
-    const imp1 = await api(page, productImportContract, {
+    const imp1 = await api(page, productImportCommitContract, {
       rows: [{ name: IMP_PRODUCT, brandName: IMP_BRAND, unitName, salePrice: '10' }],
+      options: {},
+      idempotencyKey: `e2e-brand-${Date.now()}-a`,
     });
     expect(imp1.code).toBe('OK');
-    expect(imp1.data.successCount).toBe(1);
+    expect(imp1.data.summary.imported).toBe(1);
     const hits1 = await api(page, productContracts.productList, { page: 1, pageSize: 20, keywords: IMP_BRAND });
     expect(hits1.data.total).toBeGreaterThan(0);
     const p1 = hits1.data.list.find((p: any) => p.name === IMP_PRODUCT);
@@ -345,10 +347,12 @@ test.describe.serial('品牌域业务契约', () => {
     expect(impBrand).toBeTruthy();
     const renamed = await updateBrand(page, { id: impBrand.id, name: IMP_BRAND2 });
     expect(renamed.code).toBe('OK');
-    const imp2 = await api(page, productImportContract, {
+    const imp2 = await api(page, productImportCommitContract, {
       rows: [{ name: IMP_PRODUCT2, brandName: IMP_BRAND2, unitName, salePrice: '10' }],
+      options: {},
+      idempotencyKey: `e2e-brand-${Date.now()}-b`,
     });
-    expect(imp2.data.successCount).toBe(1);
+    expect(imp2.data.summary.imported).toBe(1);
     const hits2 = await api(page, productContracts.productList, { page: 1, pageSize: 20, keywords: IMP_PRODUCT2 });
     const p2 = hits2.data.list.find((p: any) => p.name === IMP_PRODUCT2);
     const d2 = await api(page, productContracts.productDetail, { id: p2.id });
@@ -360,11 +364,15 @@ test.describe.serial('品牌域业务契约', () => {
     // 3) 停用品牌 → 导入行级拒（message 含停用），不新建商品
     const dis = await updateBrand(page, { id: impBrand.id, name: IMP_BRAND2, status: 'disabled' });
     expect(dis.code).toBe('OK');
-    const imp3 = await api(page, productImportContract, {
+    const imp3 = await api(page, productImportCommitContract, {
       rows: [{ name: 'e2e 导入解析品丙', brandName: IMP_BRAND2, unitName, salePrice: '10' }],
+      options: {},
+      idempotencyKey: `e2e-brand-${Date.now()}-c`,
     });
-    expect(imp3.data.failCount).toBe(1);
-    expect(imp3.data.results[0].message).toContain('停用');
+    expect(imp3.data.summary.failed).toBe(1);
+    expect(
+      imp3.data.results[0].issues.map((i) => i.message).join(' '),
+    ).toContain('停用');
     await updateBrand(page, { id: impBrand.id, name: IMP_BRAND2, status: 'enabled' });
 
     // 清理：删导入品（无库存/流水）→ 删品牌
