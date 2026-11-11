@@ -98,7 +98,7 @@ export class ProductImportValidateService {
       items.push({ data, result });
     });
 
-    this.markFileDuplicates(items);
+    this.markFileDuplicates(items, policy);
 
     const [categories, units, brands] = await Promise.all([
       this.prisma.category.findMany({ select: { id: true, name: true, parentId: true } }),
@@ -322,6 +322,7 @@ export class ProductImportValidateService {
 
   private markFileDuplicates(
     items: Array<{ data: ProductImportRowDto; result: ImportRowValidation }>,
+    policy: 'error' | 'skip',
   ): void {
     const groups = new Map<string, ImportRowValidation[]>();
     for (const it of items) {
@@ -332,19 +333,20 @@ export class ProductImportValidateService {
     }
     for (const group of groups.values()) {
       if (group.length < 2) continue;
-      for (const result of group) {
+      group.forEach((result, index) => {
+        if (policy === 'skip' && index === 0) return;
         const others = group
           .filter((x) => x !== result)
           .map((x) => x.row)
           .sort((a, b) => a - b);
         addIssue(
           result,
-          'error',
+          policy === 'skip' ? 'warning' : 'error',
           '商品名称',
           ERR.PRODUCT.IMPORT_DUP_IN_FILE,
-          `与文件内第 ${others.join('、')} 行重名（同名同规格同品牌），请合并或修正`,
+          `与文件内第 ${others.join('、')} 行重名（同名同规格同品牌）${policy === 'skip' ? '，已跳过' : '，请合并或修正'}`,
         );
-      }
+      });
     }
   }
 }

@@ -373,13 +373,17 @@ export class ProductImportCommitService {
     for (const group of groups.values()) {
       if (group.length < 2) continue;
       group.forEach((state, index) => {
-        if (index === 0) return;
+        if (policy === 'skip' && index === 0) return;
         state.duplicate = true;
+        const others = group
+          .filter((x) => x !== state)
+          .map((x) => x.row)
+          .sort((a, b) => a - b);
         state.issues.push({
           severity: policy === 'skip' ? 'warning' : 'error',
           column: '商品名称',
           code: ERR.PRODUCT.IMPORT_DUP_IN_FILE,
-          message: `与文件内第 ${group[0].row} 行重名（同名同规格同品牌）${
+          message: `与文件内第 ${others.join('、')} 行重名（同名同规格同品牌）${
             policy === 'skip' ? '，已跳过' : '，请合并或修正'
           }`,
         });
