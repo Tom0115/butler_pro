@@ -1,5 +1,6 @@
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { toWireId } from './wire-id.js';
 import type { PrismaService } from '../../modules/prisma/prisma.service.js';
 import type { Prisma } from '../../generated/prisma-client/client.js';
 
@@ -21,7 +22,7 @@ export async function assertProductsExist(
     select: { id: true },
   });
   if (found.length === ids.length) return;
-  const missing = ids.filter((id) => !found.some((f: { id: bigint }) => Number(f.id) === id));
+  const missing = ids.filter((id) => !found.some((f: { id: bigint }) => toWireId(f.id) === id));
   const first = missing[0];
   throw new BizException(ERR.VALIDATION.FAILED, `商品 ${first} 不存在`, [
     { field: 'items', message: `商品不存在（id: ${missing.join('、')}）` },

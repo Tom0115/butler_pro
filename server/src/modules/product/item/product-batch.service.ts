@@ -9,6 +9,7 @@ import type {
   ProductBatchStatusResult,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -67,7 +68,7 @@ export class ProductBatchService {
           },
           select: { id: true },
         });
-        const changedIds = result.map((r) => Number(r.id));
+        const changedIds = result.map((r) => toWireId(r.id));
         const changedSet = new Set(changedIds);
         const rest = dto.ids.filter((id) => !changedSet.has(id));
         const existing = rest.length
@@ -76,7 +77,7 @@ export class ProductBatchService {
               select: { id: true },
             })
           : [];
-        const existingSet = new Set(existing.map((r) => Number(r.id)));
+        const existingSet = new Set(existing.map((r) => toWireId(r.id)));
         const skipped = rest.map((id) => ({
           id,
           reason: (existingSet.has(id) ? 'already' : 'missing') as 'already' | 'missing',
@@ -121,7 +122,7 @@ export class ProductBatchService {
           data: { status: dto.status, version: { increment: 1 } },
           select: { id: true },
         });
-        const changedIds = changed.map((r) => Number(r.id));
+        const changedIds = changed.map((r) => toWireId(r.id));
         const changedSet = new Set(changedIds);
         const rest = dto.ids.filter((id) => !changedSet.has(id));
         const existing = rest.length
@@ -130,7 +131,7 @@ export class ProductBatchService {
               select: { id: true },
             })
           : [];
-        const existingSet = new Set(existing.map((r) => Number(r.id)));
+        const existingSet = new Set(existing.map((r) => toWireId(r.id)));
         const skipped = rest.map((id) => ({
           id,
           reason: (existingSet.has(id) ? 'already' : 'missing') as 'already' | 'missing',
@@ -225,21 +226,21 @@ export class ProductBatchService {
           const refs = refCounts.get(r.id) ?? 0;
           if (records > 0) {
             skipped.push({
-              id: Number(r.id),
+              id: toWireId(r.id),
               name: r.name,
               reason: `已有 ${records} 条出入库流水或单据记录`,
             });
           } else if (refs > 0) {
             skipped.push({
-              id: Number(r.id),
+              id: toWireId(r.id),
               name: r.name,
               reason: `已被 ${refs} 条单据明细引用（销售/进货/退货）`,
             });
           } else if (stocked.has(key)) {
-            skipped.push({ id: Number(r.id), name: r.name, reason: '仍有库存' });
+            skipped.push({ id: toWireId(r.id), name: r.name, reason: '仍有库存' });
           } else {
             deletable.push(r.id);
-            candidates.push({ id: Number(r.id), name: r.name });
+            candidates.push({ id: toWireId(r.id), name: r.name });
           }
         }
 

@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ERR, LOG_ACTIONS, LOG_MODULES, USER_STATUS, WEAK_PASSWORDS } from '@butler/api-contracts';
 import type { UserInfo } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { toWireId } from '../../common/utils/wire-id.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { passwordCrypto } from '../../common/utils/crypto.js';
@@ -184,7 +185,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     forceChangePassword = false,
   ): UserInfo {
     return {
-      id: Number(user.id),
+      id: toWireId(user.id),
       username: user.username,
       name: user.name,
       role: user.role.name,

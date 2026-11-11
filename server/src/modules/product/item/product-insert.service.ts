@@ -6,6 +6,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb, type DbGuardMap } from '../../../common/prisma/guard-db.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { dec, moneyText } from '../../../common/utils/money.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import {
@@ -103,7 +104,7 @@ export async function dupConflictError(
     ERR.PRODUCT.NAME_DUPLICATED,
     `已存在同名同规格商品：编码 ${conflict.code}「${parts.join(' / ')}」${disabledNote}`,
     {
-      id: Number(conflict.id),
+      id: toWireId(conflict.id),
       code: conflict.code,
       name: conflict.name,
       spec: conflict.spec,

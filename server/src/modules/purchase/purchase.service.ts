@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
+import { toWireId } from '../../common/utils/wire-id.js';
 import {
   ERR,
   IDEMPOTENCY_SCOPE,
@@ -467,7 +468,7 @@ export class PurchaseService {
 
   private toDto(row: PurchaseRow) {
     return {
-      id: Number(row.id),
+      id: toWireId(row.id),
       orderNo: row.orderNo,
       supplierName: row.supplierName,
       status: row.status,
@@ -483,7 +484,7 @@ export class PurchaseService {
       canEdit: row.status === PURCHASE_STATUS.COMPLETED,
       canCancel: row.status === PURCHASE_STATUS.COMPLETED,
       items: row.items.map((i) => ({
-        id: Number(i.id),
+        id: toWireId(i.id),
         productId: Number(i.productId),
         productName: i.productName,
         productCode: i.productCode,

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 import { BRAND_STATUS, BRAND_STATUS_NAMES, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type {
   BrandBatchDeleteResult,
@@ -304,7 +305,7 @@ export class MasterDataBrandService {
             data: { status: dto.status, version: { increment: 1 } },
             select: { id: true },
           });
-          const changedIds = rows.map((r) => Number(r.id));
+          const changedIds = rows.map((r) => toWireId(r.id));
           const changedSet = new Set(changedIds);
 
           const rest = dto.ids.filter((id) => !changedSet.has(id));
@@ -315,7 +316,7 @@ export class MasterDataBrandService {
                   select: { id: true },
                 })
               : [];
-          const existingSet = new Set(existing.map((r) => Number(r.id)));
+          const existingSet = new Set(existing.map((r) => toWireId(r.id)));
           const skipped: BrandBatchStatusResult['skipped'] = rest.map((id) => ({
             id,
             reason: existingSet.has(id) ? 'already' : 'missing',
@@ -412,7 +413,7 @@ export class MasterDataBrandService {
             const removable = locked.filter((r) => !refSet.has(String(r.id)));
             const refSkipped = locked
               .filter((r) => refSet.has(String(r.id)))
-              .map((r) => ({ id: Number(r.id), name: r.name, reason: '已被商品引用' }));
+              .map((r) => ({ id: toWireId(r.id), name: r.name, reason: '已被商品引用' }));
             const allSkipped = [
               ...skipped,
               ...vanished.map((id) => ({ id: Number(id), name: `#${id}`, reason: '不存在或已被删除' })),
@@ -434,7 +435,7 @@ export class MasterDataBrandService {
                 detail: {
                   attempted,
                   deleted: count,
-                  candidates: removable.map((r) => ({ id: Number(r.id), name: r.name })),
+                  candidates: removable.map((r) => ({ id: toWireId(r.id), name: r.name })),
                   skipped: allSkipped,
                 },
                 ip,
@@ -477,7 +478,7 @@ export class MasterDataBrandService {
 
     return {
       list: rows.map((r) => ({
-        id: Number(r.id),
+        id: toWireId(r.id),
         name: r.name,
         status: r.status as BrandDto['status'],
         searchToken: r.searchToken,
@@ -489,7 +490,7 @@ export class MasterDataBrandService {
     const existing = await findMasterDataByName(this.prisma, 'brand', dto.name);
     if (existing) {
       this.assertEnabled(existing);
-      return { id: Number(existing.id), name: existing.name, created: false };
+      return { id: toWireId(existing.id), name: existing.name, created: false };
     }
     try {
 
@@ -517,14 +518,14 @@ export class MasterDataBrandService {
             );
             return created;
       });
-      return { id: Number(row.id), name: row.name, created: true };
+      return { id: toWireId(row.id), name: row.name, created: true };
     } catch (e) {
 
       if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
         const row = await findMasterDataByName(this.prisma, 'brand', dto.name);
         if (row) {
           this.assertEnabled(row);
-          return { id: Number(row.id), name: row.name, created: false };
+          return { id: toWireId(row.id), name: row.name, created: false };
         }
       }
       throw e;
@@ -535,7 +536,7 @@ export class MasterDataBrandService {
     if (row.status === BRAND_STATUS.DISABLED) {
       const details: ArchiveNameConflictDetails = {
         reason: 'archive_disabled_conflict',
-        existing: { id: Number(row.id), name: row.name, status: row.status },
+        existing: { id: toWireId(row.id), name: row.name, status: row.status },
       };
       throw new BizException(ERR.PRODUCT.BRAND_DISABLED, disabledMessage('品牌', row.name), details);
     }
@@ -550,7 +551,7 @@ export class MasterDataBrandService {
     version: number;
   }): BrandDto {
     return {
-      id: Number(r.id),
+      id: toWireId(r.id),
       name: r.name,
       status: r.status as BrandDto['status'],
       remark: r.remark,

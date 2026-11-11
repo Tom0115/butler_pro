@@ -7,6 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { add, dec, moneyText, qtyText, type DecInput } from '../../../common/utils/money.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
 import { splitKeywords, planKeyword, unitNeedles, type KeywordUnit } from '../../../common/utils/search-text.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
@@ -390,7 +391,7 @@ export class InventoryService {
           ? 'high'
           : null;
     return {
-      productId: Number(p.id),
+      productId: toWireId(p.id),
       productCode: p.code,
       productName: p.name,
       spec: p.spec,
@@ -535,7 +536,7 @@ export class InventoryService {
         ? sourceDocs.purchases.get(String(r.bizId))
         : undefined;
     return {
-      id: Number(r.id),
+      id: toWireId(r.id),
       productCode: r.product.code,
       productName: r.product.name,
       spec: r.product.spec ?? null,

@@ -6,6 +6,7 @@ import {
   USER_STATUS,
 } from '@butler/api-contracts';
 import type { UserCreateDto, UserDto, UserListQuery, UserUpdateDto, UserStatus } from '@butler/api-contracts';
+import { toWireId } from '../../common/utils/wire-id.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
@@ -48,7 +49,7 @@ export class UserService {
       select: { id: true, name: true },
       orderBy: { id: 'asc' },
     });
-    return { list: roles.map((r) => ({ id: Number(r.id), name: r.name })) };
+    return { list: roles.map((r) => ({ id: toWireId(r.id), name: r.name })) };
   }
 
   async create(dto: UserCreateDto, operator: JwtUserPayload, ip: string) {
@@ -194,7 +195,7 @@ export class UserService {
     createdAt: Date;
   }): UserDto {
     return {
-      id: Number(user.id),
+      id: toWireId(user.id),
       username: user.username,
       name: user.name,
       roleId: Number(user.roleId),

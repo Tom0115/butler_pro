@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
   UnitBatchDeleteResult,
@@ -257,7 +258,7 @@ export class MasterDataUnitService {
             data: { status: dto.status, version: { increment: 1 } },
             select: { id: true },
           });
-          const changedIds = rows.map((r) => Number(r.id));
+          const changedIds = rows.map((r) => toWireId(r.id));
           const changedSet = new Set(changedIds);
 
           const rest = dto.ids.filter((id) => !changedSet.has(id));
@@ -268,7 +269,7 @@ export class MasterDataUnitService {
                   select: { id: true },
                 })
               : [];
-          const existingSet = new Set(existing.map((r) => Number(r.id)));
+          const existingSet = new Set(existing.map((r) => toWireId(r.id)));
           const skipped: UnitBatchStatusResult['skipped'] = rest.map((id) => ({
             id,
             reason: existingSet.has(id) ? 'already' : 'missing',
@@ -365,7 +366,7 @@ export class MasterDataUnitService {
             const removable = locked.filter((r) => !refSet.has(String(r.id)));
             const refSkipped = locked
               .filter((r) => refSet.has(String(r.id)))
-              .map((r) => ({ id: Number(r.id), name: r.name, reason: '已被商品引用' }));
+              .map((r) => ({ id: toWireId(r.id), name: r.name, reason: '已被商品引用' }));
             const allSkipped = [
               ...skipped,
               ...vanished.map((id) => ({ id: Number(id), name: `#${id}`, reason: '不存在或已被删除' })),
@@ -387,7 +388,7 @@ export class MasterDataUnitService {
                 detail: {
                   attempted,
                   deleted: count,
-                  candidates: removable.map((r) => ({ id: Number(r.id), name: r.name })),
+                  candidates: removable.map((r) => ({ id: toWireId(r.id), name: r.name })),
                   skipped: allSkipped,
                 },
                 ip,
@@ -428,7 +429,7 @@ export class MasterDataUnitService {
     });
     return {
       list: rows.map((r) => ({
-        id: Number(r.id),
+        id: toWireId(r.id),
         name: r.name,
         status: r.status as UnitDto['status'],
       })),
@@ -443,7 +444,7 @@ export class MasterDataUnitService {
     createdAt: Date;
   }): UnitDto {
     return {
-      id: Number(r.id),
+      id: toWireId(r.id),
       name: r.name,
       status: r.status as UnitDto['status'],
       version: r.version,

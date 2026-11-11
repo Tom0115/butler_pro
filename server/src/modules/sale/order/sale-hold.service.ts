@@ -6,6 +6,7 @@ import {
   type SaleHoldSaveDto,
 } from '@butler/api-contracts';
 import { add, dec, lineAmount, moneyText, sub, taxOf } from '../../../common/utils/money.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
@@ -77,7 +78,7 @@ export class SaleHoldService {
       dto.id != null
         ? await this.prisma.saleHold.update({ where: { id: BigInt(dto.id) }, data })
         : await this.prisma.saleHold.create({ data: { ...data, creatorId: BigInt(operator.sub) } });
-    return { id: Number(row.id) };
+    return { id: toWireId(row.id) };
   }
 
   private async customerNamesOf(customerIds: Array<number | null>): Promise<Map<bigint, string>> {
@@ -102,7 +103,7 @@ export class SaleHoldService {
         const customerId =
           payload.customerId != null && names.has(BigInt(payload.customerId)) ? payload.customerId : null;
         return {
-          id: Number(row.id),
+          id: toWireId(row.id),
           name: row.name,
           itemCount: row.itemCount,
           amountText: row.amountText,
@@ -142,7 +143,7 @@ export class SaleHoldService {
       }
     }
     return {
-      id: Number(r.id),
+      id: toWireId(r.id),
       name: r.name,
       amountText: r.amountText,
       customerName,

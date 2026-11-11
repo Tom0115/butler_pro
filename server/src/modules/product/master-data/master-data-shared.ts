@@ -5,6 +5,7 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 
 export type MasterDataRow = { id: bigint; name: string; status: string };
 
@@ -76,7 +77,7 @@ export async function refineNameConflict(
     const disabledDup = dup?.status === MASTER_DATA_DISABLED[model] ? dup : null;
     const details: ArchiveNameConflictDetails = {
       reason: disabledDup ? 'archive_disabled_conflict' : 'archive_name_taken',
-      existing: dup ? { id: Number(dup.id), name: dup.name, status: dup.status } : null,
+      existing: dup ? { id: toWireId(dup.id), name: dup.name, status: dup.status } : null,
     };
     throw new BizException(
       MASTER_DATA_EXISTS[model],

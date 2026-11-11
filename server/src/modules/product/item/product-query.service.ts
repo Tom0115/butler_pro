@@ -7,6 +7,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../../../common/utils/category-subtree.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { dec, moneyText } from '../../../common/utils/money.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 import { parseKeywordQuery, splitKeywords, type KeywordPhrase } from '../../../common/utils/search-text.js';
 import { phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
@@ -259,7 +260,7 @@ export class ProductQueryService {
     }
     return {
       list: rows.slice(0, PRODUCT_PRICE_HISTORY_LIMIT).map((r) => ({
-        id: Number(r.id),
+        id: toWireId(r.id),
         target: r.target,
         fromPrice: r.fromPrice != null ? moneyText(r.fromPrice.toString()) : null,
 

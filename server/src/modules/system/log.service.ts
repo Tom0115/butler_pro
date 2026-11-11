@@ -4,6 +4,7 @@ import { LOG_ACTION_NAMES, LOG_MODULE_NAMES } from '@butler/api-contracts';
 import type { LogAction, LogDto, LogListQuery, LogModule } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { addDays, beijingDayStart, formatDateTime } from '../../common/utils/date.js';
+import { toWireId } from '../../common/utils/wire-id.js';
 
 export const LOG_DETAIL_PREVIEW_MAX = 4_000;
 
@@ -31,7 +32,7 @@ export class LogService {
       this.prisma.operationLog.count({ where }),
     ]);
     const list: LogDto[] = rows.map((r) => ({
-      id: Number(r.id),
+      id: toWireId(r.id),
       username: r.username,
 
       moduleName: LOG_MODULE_NAMES[r.module as LogModule] ?? r.module,

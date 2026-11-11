@@ -8,6 +8,7 @@ import {
   LOG_MODULES,
 } from '@butler/api-contracts';
 import { normalizeForDup } from '../../common/utils/name-dup.js';
+import { toWireId } from '../../common/utils/wire-id.js';
 import type {
   CustomerBatchDeleteResult,
   CustomerBatchIdsDto,
@@ -340,7 +341,7 @@ export class CustomerService {
         data: { status: dto.status, version: { increment: 1 } },
         select: { id: true },
       });
-      const changedIds = rows.map((r) => Number(r.id));
+      const changedIds = rows.map((r) => toWireId(r.id));
       const changedSet = new Set(changedIds);
 
       const rest = dto.ids.filter((id) => !changedSet.has(id));
@@ -351,7 +352,7 @@ export class CustomerService {
               select: { id: true },
             })
           : [];
-      const existingSet = new Set(existing.map((r) => Number(r.id)));
+      const existingSet = new Set(existing.map((r) => toWireId(r.id)));
       const skipped: CustomerBatchStatusResult['skipped'] = rest.map((id) => ({
         id,
         reason: existingSet.has(id) ? 'already' : 'missing',
@@ -431,14 +432,14 @@ export class CustomerService {
           const vanished = deletable.filter((id) => !alive.has(String(id)));
           const refMap = locked.length
             ? await this.referenceReasons(
-                locked.map((r) => Number(r.id)),
+                locked.map((r) => toWireId(r.id)),
                 tx,
               )
             : new Map<string, string>();
           const removable = locked.filter((r) => !refMap.has(String(r.id)));
           const refSkipped = locked
             .filter((r) => refMap.has(String(r.id)))
-            .map((r) => ({ id: Number(r.id), name: r.name, reason: refMap.get(String(r.id)) as string }));
+            .map((r) => ({ id: toWireId(r.id), name: r.name, reason: refMap.get(String(r.id)) as string }));
           const allSkipped = [
             ...skipped,
             ...vanished.map((id) => ({ id: Number(id), name: `#${id}`, reason: '不存在或已被删除' })),
@@ -462,7 +463,7 @@ export class CustomerService {
               detail: {
                 attempted,
                 deleted: count,
-                candidates: removable.map((r) => ({ id: Number(r.id), name: r.name })),
+                candidates: removable.map((r) => ({ id: toWireId(r.id), name: r.name })),
                 skipped: allSkipped,
               },
               ip,
@@ -503,7 +504,7 @@ export class CustomerService {
     const existing = await this.findCustomerByName(dto.name);
     if (existing) {
       this.assertEnabled(existing);
-      return { id: Number(existing.id), name: existing.name, created: false };
+      return { id: toWireId(existing.id), name: existing.name, created: false };
     }
     try {
       const row = await withWriteTx(this.prisma, { context: 'customerEnsure' }, async (tx) => {
@@ -530,13 +531,13 @@ export class CustomerService {
         );
         return created;
       });
-      return { id: Number(row.id), name: row.name, created: true };
+      return { id: toWireId(row.id), name: row.name, created: true };
     } catch (e) {
       if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
         const row = await this.findCustomerByName(dto.name);
         if (row) {
           this.assertEnabled(row);
-          return { id: Number(row.id), name: row.name, created: false };
+          return { id: toWireId(row.id), name: row.name, created: false };
         }
       }
       throw e;
@@ -615,7 +616,7 @@ export class CustomerService {
     if (row.status === CUSTOMER_STATUS.DISABLED) {
       const details: ArchiveNameConflictDetails = {
         reason: 'archive_disabled_conflict',
-        existing: { id: Number(row.id), name: row.name, status: row.status },
+        existing: { id: toWireId(row.id), name: row.name, status: row.status },
       };
       throw new BizException(
         ERR.CUSTOMER.DISABLED,
@@ -657,7 +658,7 @@ export class CustomerService {
     version: number;
   }): CustomerDto {
     return {
-      id: Number(r.id),
+      id: toWireId(r.id),
       name: r.name,
       status: r.status as CustomerDto['status'],
       contact: r.contact,

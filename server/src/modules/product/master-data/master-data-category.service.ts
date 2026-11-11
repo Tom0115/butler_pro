@@ -7,6 +7,7 @@ import {
   LOG_MODULES,
 } from '@butler/api-contracts';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 import type {
   CategoryIdDto,
   CategoryNode,
@@ -533,7 +534,7 @@ export class MasterDataCategoryService {
 
   private toNode(r: CategoryRow): CategoryNode {
     return {
-      id: Number(r.id),
+      id: toWireId(r.id),
       parentId: r.parentId != null ? Number(r.parentId) : null,
       name: r.name,
       sortOrder: r.sortOrder,
