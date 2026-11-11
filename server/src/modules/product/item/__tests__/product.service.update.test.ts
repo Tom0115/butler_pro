@@ -104,11 +104,18 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
     updateQueries: 0,
   };
   const before = opts.before === undefined ? beforeRow() : opts.before;
+  const rawSql: string[] = [];
 
   const tx = {
     $executeRaw: async () => 0,
 
-    $queryRaw: async () => [{ name: '个', status: UNIT_STATUS.ENABLED }],
+    $queryRaw: async (q: unknown) => {
+      const strings = Array.isArray(q)
+        ? (q as string[])
+        : ((q as { strings?: string[] })?.strings ?? []);
+      rawSql.push(strings.join('?'));
+      return [{ name: '个', status: UNIT_STATUS.ENABLED }];
+    },
     unit: { findUnique: async () => ({ name: '箱', status: UNIT_STATUS.ENABLED }) },
     inventoryRecord: {
       count: async () => {
@@ -171,7 +178,7 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
   } as unknown as OperationLogService;
 
   const svc = new ProductService(prisma, inventory, opLog, {} as ProductInsertService);
-  return { svc, spy };
+  return { svc, spy, rawSql };
 };
 
 interface PriceOpts {
@@ -364,6 +371,21 @@ describe('ProductService.update · 换单位的库存门槛', () => {
     assert.deepEqual(spy.lockCalls, [42n]);
     assert.equal(spy.wrote?.unitId, 2);
     assert.equal(spy.casCalls, 1);
+  });
+
+  it('换单位时对 products 行加 FOR UPDATE（关掉并发新增单据明细的窗口）', async () => {
+    const { svc, rawSql } = buildUpdate({ qty: '0', records: 0 });
+    await svc.update(updateDto({ unitId: 2 }), operator, '10.0.0.1');
+    assert.ok(
+      rawSql.some((s) => s.includes('products') && /FOR\s+UPDATE/i.test(s)),
+      '改单位必须在事务内对 products 行加 FOR UPDATE',
+    );
+  });
+
+  it('不换单位：不发 products FOR UPDATE', async () => {
+    const { svc, rawSql } = buildUpdate({ qty: '0' });
+    await svc.update(updateDto({ name: '换个名字' }), operator, '10.0.0.1');
+    assert.ok(!rawSql.some((s) => /FOR\s+UPDATE/i.test(s)));
   });
 
   it('零库存无流水但被草稿/未完成单据明细引用：拒（PRODUCT_IN_USE）', async () => {
