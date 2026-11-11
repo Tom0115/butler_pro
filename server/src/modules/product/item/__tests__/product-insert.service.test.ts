@@ -14,7 +14,7 @@ import {
 interface Captured {
   created?: Record<string, unknown>;
   prices?: Array<Record<string, unknown>>;
-  stocked?: { productId: number; qty: string };
+  stocked?: { productId: bigint; qty: string };
 
   locks?: string[];
 }
@@ -98,7 +98,7 @@ const txStub = (
 
 const inventoryStub = (captured: Captured): InventoryService =>
   ({
-    initStock: async (_tx: unknown, args: { productId: number; qty: string }) => {
+    initStock: async (_tx: unknown, args: { productId: bigint; qty: string }) => {
       captured.stocked = { productId: args.productId, qty: args.qty };
     },
   }) as unknown as InventoryService;
@@ -168,7 +168,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
     await service.insert(txStub(captured, { id: 77n }), input({ initialQty: '3' }), {}, operator());
-    assert.deepEqual(captured.stocked, { productId: 77, qty: '3' });
+    assert.deepEqual(captured.stocked, { productId: 77n, qty: '3' });
   });
 
   it('期初库存为 0：不碰库存表（0 期初等于没有期初）', async () => {

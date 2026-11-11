@@ -197,7 +197,7 @@ export class InventoryService {
 
   async initStock(
     tx: Tx,
-    args: { productId: number; qty: DecInput; operatorId?: number | null },
+    args: { productId: bigint; qty: DecInput; operatorId?: bigint | null },
   ): Promise<void> {
     const qty = dec(args.qty);
     if (qty.isZero()) return;
@@ -205,7 +205,7 @@ export class InventoryService {
 
     const rows = await tx.$queryRaw<Array<{ qty: string }>>`
       INSERT INTO inventories (product_id, qty, updated_at)
-      VALUES (${BigInt(args.productId)}::bigint, ${changeQty}::numeric, now())
+      VALUES (${args.productId}::bigint, ${changeQty}::numeric, now())
       ON CONFLICT (product_id) DO UPDATE
         SET qty = inventories.qty + EXCLUDED.qty, updated_at = now()
       RETURNING qty::text AS qty
@@ -217,12 +217,12 @@ export class InventoryService {
     }
     await tx.inventoryRecord.create({
       data: {
-        productId: BigInt(args.productId),
+        productId: args.productId,
         changeQty,
         afterQty,
         bizType: INVENTORY_BIZ_TYPES.INIT,
         bizId: null,
-        operatorId: args.operatorId != null ? BigInt(args.operatorId) : null,
+        operatorId: args.operatorId ?? null,
         remark: '期初',
       },
     });

@@ -237,9 +237,9 @@ export class ProductInsertService {
 
     if (initialQty?.gt(0)) {
       await this.inventory.initStock(tx, {
-        productId: Number(created.id),
+        productId: created.id,
         qty: initialQty.toString(),
-        operatorId: Number(operator.sub),
+        operatorId: BigInt(operator.sub),
       });
     }
 
