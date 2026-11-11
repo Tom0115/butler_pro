@@ -16,6 +16,16 @@ import { computeSaleAvg, saleAvgWindow } from './product-shared.js';
 import { toProductDto, type ProductListRow } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 
+type FilterStatus = NonNullable<ProductListQuery['status']>;
+
+type ProductFilterCond =
+  | { kind: 'status'; status: FilterStatus }
+  | { kind: 'statusOrIds'; status: FilterStatus; ids: bigint[] }
+  | { kind: 'brand'; brandId: bigint }
+  | { kind: 'stock'; mode: 'in' | 'zero' | 'negative' }
+  | { kind: 'uncategorized' }
+  | { kind: 'categoryIn'; categoryIds: bigint[] };
+
 @Injectable()
 export class ProductQueryService {
   constructor(private readonly prisma: PrismaService) {}
@@ -57,29 +67,58 @@ export class ProductQueryService {
     return undefined;
   }
 
-  private buildFilterWhere(
+  private buildFilterConds(
     query: Omit<ProductListQuery, 'page' | 'pageSize' | 'keywords'>,
     categoryIds: bigint[] | undefined,
-  ): Prisma.ProductWhereInput {
-    const uncategorized = query.uncategorized === true;
-    const and: Prisma.ProductWhereInput[] = [];
+  ): ProductFilterCond[] {
+    const conds: ProductFilterCond[] = [];
     const effectiveStatus =
       query.status ??
       (query.surface === 'picker' && query.includeDisabled !== true ? PRODUCT_STATUS.ENABLED : undefined);
     const selectedIds = (query.selectedIds ?? []).map((v) => BigInt(v));
-    if (effectiveStatus && selectedIds.length > 0) {
-      and.push({ OR: [{ status: effectiveStatus }, { id: { in: selectedIds } }] });
-    } else if (effectiveStatus) {
-      and.push({ status: effectiveStatus });
+    if (effectiveStatus) {
+      if (selectedIds.length > 0) {
+        conds.push({ kind: 'statusOrIds', status: effectiveStatus, ids: selectedIds });
+      } else {
+        conds.push({ kind: 'status', status: effectiveStatus });
+      }
     }
-    if (query.brandId != null) and.push({ brandId: BigInt(query.brandId) });
-    if (query.stock === 'in') and.push({ inventory: { qty: { gt: 0 } } });
-    else if (query.stock === 'zero')
-      and.push({ OR: [{ inventory: null }, { inventory: { qty: { equals: 0 } } }] });
-    else if (query.stock === 'negative') and.push({ inventory: { qty: { lt: 0 } } });
-    if (uncategorized) and.push({ categoryId: null });
-    else if (categoryIds) and.push({ categoryId: { in: categoryIds } });
+    if (query.brandId != null) conds.push({ kind: 'brand', brandId: BigInt(query.brandId) });
+    if (query.stock === 'in' || query.stock === 'zero' || query.stock === 'negative') {
+      conds.push({ kind: 'stock', mode: query.stock });
+    }
+    if (query.uncategorized) conds.push({ kind: 'uncategorized' });
+    else if (categoryIds) conds.push({ kind: 'categoryIn', categoryIds });
+    return conds;
+  }
+
+  private buildFilterWhere(
+    query: Omit<ProductListQuery, 'page' | 'pageSize' | 'keywords'>,
+    categoryIds: bigint[] | undefined,
+  ): Prisma.ProductWhereInput {
+    const and = this.buildFilterConds(query, categoryIds).map((c) => this.toPrismaWhereCond(c));
     return and.length > 0 ? { AND: and } : {};
+  }
+
+  private toPrismaWhereCond(c: ProductFilterCond): Prisma.ProductWhereInput {
+    switch (c.kind) {
+      case 'status':
+        return { status: c.status };
+      case 'statusOrIds':
+        return { OR: [{ status: c.status }, { id: { in: c.ids } }] };
+      case 'brand':
+        return { brandId: c.brandId };
+      case 'stock':
+        if (c.mode === 'in') return { inventory: { qty: { gt: 0 } } };
+        if (c.mode === 'zero') return { OR: [{ inventory: null }, { inventory: { qty: { equals: 0 } } }] };
+        return { inventory: { qty: { lt: 0 } } };
+      case 'uncategorized':
+        return { categoryId: null };
+      case 'categoryIn':
+        return { categoryId: { in: c.categoryIds } };
+      default:
+        return {};
+    }
   }
 
   private filterSqlConditions(
@@ -87,35 +126,37 @@ export class ProductQueryService {
     categoryIds: bigint[] | undefined,
   ): Prisma.Sql[] {
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
-    const effectiveStatus =
-      query.status ??
-      (query.surface === 'picker' && query.includeDisabled !== true ? PRODUCT_STATUS.ENABLED : undefined);
-    const selectedIds = (query.selectedIds ?? []).map((v) => BigInt(v));
-    if (effectiveStatus && selectedIds.length > 0) {
-      conditions.push(Prisma.sql`(status::text = ${effectiveStatus} OR id IN (${Prisma.join(selectedIds)}))`);
-    } else if (effectiveStatus) {
-      conditions.push(Prisma.sql`status::text = ${effectiveStatus}`);
-    }
-    if (query.brandId != null) conditions.push(Prisma.sql`"brand_id" = ${BigInt(query.brandId)}`);
-    if (query.stock === 'in') {
-      conditions.push(
-        Prisma.sql`EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty > 0)`,
-      );
-    } else if (query.stock === 'zero') {
-      conditions.push(
-        Prisma.sql`NOT EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty <> 0)`,
-      );
-    } else if (query.stock === 'negative') {
-      conditions.push(
-        Prisma.sql`EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty < 0)`,
-      );
-    }
-    if (query.uncategorized) {
-      conditions.push(Prisma.sql`"category_id" IS NULL`);
-    } else if (categoryIds?.length) {
-      conditions.push(Prisma.sql`"category_id" IN (${Prisma.join(categoryIds)})`);
+    for (const c of this.buildFilterConds(query, categoryIds)) {
+      conditions.push(this.toSqlCondition(c));
     }
     return conditions;
+  }
+
+  private toSqlCondition(c: ProductFilterCond): Prisma.Sql {
+    switch (c.kind) {
+      case 'status':
+        return Prisma.sql`status::text = ${c.status}`;
+      case 'statusOrIds':
+        return Prisma.sql`(status::text = ${c.status} OR id IN (${Prisma.join(c.ids)}))`;
+      case 'brand':
+        return Prisma.sql`"brand_id" = ${c.brandId}`;
+      case 'stock':
+        if (c.mode === 'in') {
+          return Prisma.sql`EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty > 0)`;
+        }
+        if (c.mode === 'zero') {
+          return Prisma.sql`NOT EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty <> 0)`;
+        }
+        return Prisma.sql`EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty < 0)`;
+      case 'uncategorized':
+        return Prisma.sql`"category_id" IS NULL`;
+      case 'categoryIn':
+        return c.categoryIds.length === 0
+          ? Prisma.sql`FALSE`
+          : Prisma.sql`"category_id" IN (${Prisma.join(c.categoryIds)})`;
+      default:
+        return Prisma.sql`TRUE`;
+    }
   }
 
   private buildKeywordsWhere(

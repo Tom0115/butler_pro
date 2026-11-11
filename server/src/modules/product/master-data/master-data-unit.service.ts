@@ -61,7 +61,7 @@ export class MasterDataUnitService {
     const rows = await this.prisma.$queryRaw<UnitPageRow[]>(Prisma.sql`
       SELECT id, name, status::text AS status, version, created_at AS "createdAt",
              count(*) OVER() AS total_count
-      FROM units ${whereSql} ORDER BY id ASC LIMIT ${query.pageSize} OFFSET ${skip}
+      FROM units ${whereSql} ORDER BY id DESC LIMIT ${query.pageSize} OFFSET ${skip}
     `);
     if (rows.length > 0) {
       return { list: rows.map((r) => this.toDto(r)), total: Number(rows[0]!.total_count) };

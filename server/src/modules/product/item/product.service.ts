@@ -314,8 +314,13 @@ export class ProductService {
           await lockProductCategory(tx, dto.categoryId);
         }
 
-        if (brandIdFinal != null) {
-          await lockProductBrand(tx, brandIdFinal, BigInt(brandIdFinal) === before.brandId);
+        const brandChanged =
+          dto.brandId !== undefined &&
+          (dto.brandId == null
+            ? before.brandId != null
+            : before.brandId == null || BigInt(dto.brandId) !== before.brandId);
+        if (brandChanged && brandIdFinal != null) {
+          await lockProductBrand(tx, brandIdFinal, false);
         }
         if (unitChanged) {
           await lockProductUnit(tx, dto.unitId as number);

@@ -83,7 +83,7 @@ export class MasterDataBrandService {
     const rows = await this.prisma.$queryRaw<BrandPageRow[]>(Prisma.sql`
       SELECT id, name, status::text AS status, remark, created_at AS "createdAt", version,
              count(*) OVER() AS total_count
-      FROM brands ${whereSql} ORDER BY id ASC LIMIT ${query.pageSize} OFFSET ${skip}
+      FROM brands ${whereSql} ORDER BY id DESC LIMIT ${query.pageSize} OFFSET ${skip}
     `);
     if (rows.length > 0) {
       return { list: rows.map((r) => this.toDto(r)), total: Number(rows[0]!.total_count) };
