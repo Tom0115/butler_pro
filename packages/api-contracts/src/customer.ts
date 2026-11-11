@@ -49,7 +49,7 @@ export const CustomerDtoSchema = z.object({
 export type CustomerDto = z.infer<typeof CustomerDtoSchema>;
 
 export const CustomerListQuerySchema = PageQuerySchema.extend({
-  keyword: searchKeyword(),
+  keyword: searchKeyword(100),
   /** 状态筛选：开单候选下拉等"新引用"场景传 enabled；缺省 = 全部（含停用，档案管理视角） */
   status: customerStatusSchema.optional(),
   /**

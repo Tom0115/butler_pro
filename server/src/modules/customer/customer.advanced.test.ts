@@ -124,7 +124,7 @@ describe('关键字多字段包含匹配', () => {
     assert.ok(text.includes('phone ILIKE'));
     assert.ok(text.includes('remark ILIKE'), 'manage 默认含备注');
     assert.ok(!text.includes('contact ILIKE'), '联系人已在 searchToken，不单独分支');
-    assert.ok(text.includes('CASE WHEN lower(name)'), '精确/前缀优先排序');
+    assert.ok(text.includes('CASE WHEN regexp_replace(lower(name)'), '精确/前缀优先排序');
   });
 
   it('searchScope=picker 不搜备注', async () => {
