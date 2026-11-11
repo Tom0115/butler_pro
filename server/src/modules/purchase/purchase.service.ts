@@ -33,6 +33,7 @@ import { withWriteTx } from '../../common/crud/write-tx.js';
 import { assertCasVersion, throwVersionConflict, type CasDomain } from '../../common/crud/cas.js';
 import { withIdempotency } from '../../common/idempotency-lite/with-idempotency.js';
 import { hashIdempotencyRequest } from '../../common/idempotency-lite/request-hash.js';
+import { lockProductsForEdit } from '../../common/db/lock-products.js';
 
 const purchaseInclude = {
   creator: { select: { name: true } },
@@ -267,6 +268,12 @@ export class PurchaseService {
         where: { purchaseId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
       });
+
+      const lockIds = new Set<bigint>();
+      for (const i of oldItems) lockIds.add(i.productId);
+      for (const l of lines) lockIds.add(BigInt(l.productId));
+      await lockProductsForEdit(tx, lockIds);
+
       for (const i of oldItems) {
         await this.inventory.changeStock(tx, {
           productId: i.productId,

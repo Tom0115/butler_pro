@@ -35,6 +35,7 @@ import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
 import { runWithConcurrencyRetry } from '../../../common/db/tx-retry.js';
+import { lockProductsForEdit } from '../../../common/db/lock-products.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -145,6 +146,12 @@ export class SaleService {
         where: { salesOrderId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
       });
+
+      const lockIds = new Set<bigint>();
+      for (const i of items) if (i.productId != null) lockIds.add(i.productId);
+      for (const l of lines) if (l.productId != null) lockIds.add(BigInt(l.productId));
+      await lockProductsForEdit(tx, lockIds);
+
       for (const i of items) {
 
         if (i.productId == null) continue;
