@@ -3,6 +3,7 @@ import type { Prisma } from '../../../generated/prisma-client/client.js';
 import type { Settlement } from '@butler/api-contracts';
 import { moneyText, qtyText, invoiceReference, type DecInput } from '../../../common/utils/money.js';
 import { formatDate, formatDateTime } from '../../../common/utils/date.js';
+import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 
 export type SaleHeadRow = {
   id: bigint;
@@ -28,9 +29,9 @@ export type SaleHeadRow = {
 
 export function saleHeadDto(r: SaleHeadRow) {
   return {
-    id: Number(r.id),
+    id: toWireId(r.id),
     orderNo: r.orderNo,
-    customerId: r.customerId != null ? Number(r.customerId) : null,
+    customerId: toWireIdOrNull(r.customerId),
     customerName: r.customer?.name ?? null,
     status: r.status,
     settlement: r.settlement,
@@ -72,7 +73,7 @@ export function saleToDto(row: SaleDetailRow) {
   return {
     ...saleHeadDto(row),
     items: row.items.map((i) => ({
-      id: Number(i.id),
+      id: toWireId(i.id),
       productId: i.productId != null ? Number(i.productId) : null,
 
       productName: i.productName ?? i.product?.name ?? '',

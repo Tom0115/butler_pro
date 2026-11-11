@@ -2,6 +2,7 @@
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { moneyText, qtyText } from '../../../common/utils/money.js';
 import { formatDate, formatDateTime } from '../../../common/utils/date.js';
+import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 
 export const returnInclude = {
   salesOrder: { select: { orderNo: true } },
@@ -28,11 +29,11 @@ export type ReturnRow = Prisma.SaleReturnOrderGetPayload<{ include: typeof retur
 
 export function saleReturnToDto(row: ReturnRow) {
   return {
-    id: Number(row.id),
+    id: toWireId(row.id),
     returnNo: row.returnNo,
-    salesOrderId: row.salesOrderId != null ? Number(row.salesOrderId) : null,
+    salesOrderId: toWireIdOrNull(row.salesOrderId),
     salesOrderNo: row.salesOrder?.orderNo ?? null,
-    customerId: row.customerId != null ? Number(row.customerId) : null,
+    customerId: toWireIdOrNull(row.customerId),
     customerName: row.customer?.name ?? null,
     status: row.status,
 
@@ -52,7 +53,7 @@ export function saleReturnToDto(row: ReturnRow) {
     canCancel: row.status === 'completed',
     canEdit: row.status === 'completed',
     items: row.items.map((i) => ({
-      id: Number(i.id),
+      id: toWireId(i.id),
 
       productId: i.productId != null ? Number(i.productId) : null,
 

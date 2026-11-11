@@ -10,6 +10,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { logger } from '../../../common/logger/index.js';
 import { dec, moneyText, qtyText, round2 } from '../../../common/utils/money.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 import { buildSearchText } from '../../../common/utils/search-text.js';
 import { addDays, formatDate, formatDateTime, parseDate } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
@@ -102,7 +103,7 @@ export type ProductDetailRow = Prisma.ProductGetPayload<{
 export function toProductDto(r: ProductListRow | ProductDetailRow): ProductDto {
   const records = 'inventoryRecords' in r ? r.inventoryRecords : undefined;
   return {
-    id: Number(r.id),
+    id: toWireId(r.id),
     code: r.code,
     name: r.name,
     aliases: splitAliasColumn(r.aliases),
@@ -186,7 +187,7 @@ export interface ProductDeleteLineRow {
 
 export function productDeleteLine(r: ProductDeleteLineRow) {
   return {
-    id: Number(r.id),
+    id: toWireId(r.id),
     code: r.code,
     name: r.name,
     spec: r.spec,
