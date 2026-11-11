@@ -342,17 +342,31 @@ export class MasterDataUnitService {
         async (tx) => {
             const idList = Prisma.join(deletable.map((id) => Prisma.sql`${id}::bigint`));
             const locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
-              SELECT id, name FROM units WHERE id IN (${idList}) ORDER BY id FOR NO KEY UPDATE
+              SELECT id, name FROM units WHERE id IN (${idList}) ORDER BY id FOR UPDATE
             `;
             const alive = new Set(locked.map((r) => String(r.id)));
             const vanished = deletable.filter((id) => !alive.has(String(id)));
+            const lockedIds = locked.map((r) => r.id);
+            const refRows = lockedIds.length
+              ? await tx.product.groupBy({
+                  by: ['unitId'],
+                  where: { unitId: { in: lockedIds } },
+                  _count: { _all: true },
+                })
+              : [];
+            const refSet = new Set(refRows.map((r) => String(r.unitId)));
+            const removable = locked.filter((r) => !refSet.has(String(r.id)));
+            const refSkipped = locked
+              .filter((r) => refSet.has(String(r.id)))
+              .map((r) => ({ id: Number(r.id), name: r.name, reason: '已被商品引用' }));
             const allSkipped = [
               ...skipped,
               ...vanished.map((id) => ({ id: Number(id), name: `#${id}`, reason: '不存在或已被删除' })),
+              ...refSkipped,
             ];
             let count = 0;
-            if (locked.length > 0) {
-              const result = await tx.unit.deleteMany({ where: { id: { in: locked.map((r) => r.id) } } });
+            if (removable.length > 0) {
+              const result = await tx.unit.deleteMany({ where: { id: { in: removable.map((r) => r.id) } } });
               count = result.count;
             }
 
@@ -366,7 +380,7 @@ export class MasterDataUnitService {
                 detail: {
                   attempted,
                   deleted: count,
-                  candidates: locked.map((r) => ({ id: Number(r.id), name: r.name })),
+                  candidates: removable.map((r) => ({ id: Number(r.id), name: r.name })),
                   skipped: allSkipped,
                 },
                 ip,

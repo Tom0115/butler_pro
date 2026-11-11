@@ -13,10 +13,9 @@ import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import { findReferencedProductIds } from './product-db.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { productDeleteLine } from './product-shared.js';
-import { deleteProductsCore } from './product-db.js';
 
 @Injectable()
 export class ProductBatchService {
@@ -163,128 +162,108 @@ export class ProductBatchService {
     operator: JwtUserPayload,
     ip: string,
   ): Promise<ProductBatchDeleteResult> {
-    const ids = dto.ids.map((n) => BigInt(n));
+    const targets = [...new Set(dto.ids.map((n) => BigInt(n)))].sort((a, b) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    );
 
-    const [products, recorded, stocked, itemRefed] = await Promise.all([
-      this.prisma.product.findMany({
-        where: { id: { in: ids } },
-        select: { id: true, name: true },
-      }),
-
-      this.prisma.inventoryRecord.groupBy({
-        by: ['productId'],
-        where: { productId: { in: ids } },
-        _count: { _all: true },
-      }),
-
-      this.prisma.inventory.findMany({
-        where: { productId: { in: ids }, qty: { not: 0 } },
-        select: { productId: true },
-      }),
-
-      findReferencedProductIds(this.prisma, ids),
-    ]);
-    const recordCount = new Map(recorded.map((r) => [r.productId.toString(), r._count._all]));
-    const hasStock = new Set(stocked.map((r) => r.productId.toString()));
-    const nameById = new Map(products.map((p) => [p.id.toString(), p.name]));
-
-    const deletable: bigint[] = [];
-    const skipped: ProductBatchDeleteResult['skipped'] = [];
-    for (const id of dto.ids) {
-      const key = String(id);
-      const name = nameById.get(key);
-      const records = recordCount.get(key) ?? 0;
-      const refs = itemRefed.get(BigInt(id)) ?? 0;
-      if (name === undefined) {
-        skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
-      } else if (records > 0) {
-        skipped.push({ id, name, reason: `已有 ${records} 条出入库流水或单据记录` });
-      } else if (refs > 0) {
-        skipped.push({
-          id,
-          name,
-          reason: `已被 ${refs} 条单据明细引用（销售/进货/退货）`,
-        });
-      } else if (hasStock.has(key)) {
-        skipped.push({ id, name, reason: '仍有库存' });
-      } else {
-        deletable.push(BigInt(id));
-      }
-    }
-
-    let deleted = 0;
-    let finalSkipped = skipped;
-    if (deletable.length) {
-      const outcome = await withWriteTx(
-        this.prisma,
-        {
-
-          fk: {
-            code: ERR.PRODUCT.IN_USE,
-            message:
-              '部分商品在删除瞬间被新的库存或单据挂上，本次未删除任何商品，请刷新后重试；长期不用可改为停用',
-          },
-          context: 'productBatchDelete',
+    return withWriteTx(
+      this.prisma,
+      {
+        fk: {
+          code: ERR.PRODUCT.IN_USE,
+          message:
+            '部分商品在删除瞬间被新的库存或单据挂上，本次未删除任何商品，请刷新后重试；长期不用可改为停用',
         },
-        async (tx) => {
-            const result = await deleteProductsCore(tx, this.inventory, deletable);
+        context: 'productBatchDelete',
+      },
+      async (tx) => {
+        const skipped: ProductBatchDeleteResult['skipped'] = [];
+        const attempted = dto.ids.length;
+        const recordCount = new Map<string, number>();
+        const stocked = new Set<string>();
+        const refCounts = new Map<bigint, number>();
+        let locked: Array<{ id: bigint; name: string }> = [];
 
-            const skippedRows = [...skipped];
-            for (const id of result.vanished) {
-              skippedRows.push({
-                id: Number(id),
-                name: nameById.get(String(id)) ?? `#${id}`,
-                reason: '不存在或已被删除',
-              });
+        if (targets.length > 0) {
+          await this.inventory.lockStockRows(tx, targets);
+          const idList = Prisma.join(targets.map((id) => Prisma.sql`${id}::bigint`));
+          locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
+            SELECT id, name FROM products WHERE id IN (${idList}) ORDER BY id FOR UPDATE
+          `;
+          const alive = new Set(locked.map((r) => String(r.id)));
+          for (const id of targets) {
+            if (!alive.has(String(id))) {
+              skipped.push({ id: Number(id), name: `#${id}`, reason: '不存在或已被删除' });
             }
+          }
 
-            await this.opLog.log(
-              {
-                userId: BigInt(operator.sub),
-                username: operator.username,
-                module: LOG_MODULES.PRODUCT,
-                action: LOG_ACTIONS.PRODUCT_BATCH_DELETE,
-                targetDesc: `商品批量删除（${result.deleted} 个，跳过 ${skippedRows.length} 个）`,
+          const aliveIds = locked.map((r) => r.id);
+          if (aliveIds.length > 0) {
+            const recorded = await tx.inventoryRecord.groupBy({
+              by: ['productId'],
+              where: { productId: { in: aliveIds } },
+              _count: { _all: true },
+            });
+            for (const r of recorded) recordCount.set(r.productId.toString(), r._count._all);
 
-                detail: {
-                  attempted: dto.ids.length,
-                  deleted: result.deleted,
-                  candidates: result.rows.map((row) => productDeleteLine(row)),
-                  skipped: skippedRows,
-                },
-                ip,
-              },
-              { tx },
-            );
-            return { deleted: result.deleted, skipped: skippedRows };
-        },
-      );
-      deleted = outcome.deleted;
-      finalSkipped = outcome.skipped;
-    } else {
+            const stockRows = await tx.inventory.findMany({
+              where: { productId: { in: aliveIds }, qty: { not: 0 } },
+              select: { productId: true },
+            });
+            for (const r of stockRows) stocked.add(r.productId.toString());
 
-      const outcome = await withWriteTx(
-        this.prisma,
-        { context: 'productBatchDelete' },
-        async (tx) => {
-          await this.opLog.log(
-            {
-              userId: BigInt(operator.sub),
-              username: operator.username,
-              module: LOG_MODULES.PRODUCT,
-              action: LOG_ACTIONS.PRODUCT_BATCH_DELETE,
-              targetDesc: `商品批量删除（0 个，跳过 ${skipped.length} 个）`,
-              detail: { attempted: dto.ids.length, deleted: 0, candidates: [], skipped },
-              ip,
-            },
-            { tx },
-          );
-          return { deleted: 0, skipped };
-        },
-      );
-      deleted = outcome.deleted;
-      finalSkipped = outcome.skipped;
-    }
-    return { deleted, skipped: finalSkipped };
+            const refed = await findReferencedProductIds(tx, aliveIds);
+            for (const [id, count] of refed) refCounts.set(id, count);
+          }
+        }
+
+        const deletable: bigint[] = [];
+        const candidates: Array<{ id: number; name: string }> = [];
+        for (const r of locked) {
+          const key = String(r.id);
+          const records = recordCount.get(key) ?? 0;
+          const refs = refCounts.get(r.id) ?? 0;
+          if (records > 0) {
+            skipped.push({
+              id: Number(r.id),
+              name: r.name,
+              reason: `已有 ${records} 条出入库流水或单据记录`,
+            });
+          } else if (refs > 0) {
+            skipped.push({
+              id: Number(r.id),
+              name: r.name,
+              reason: `已被 ${refs} 条单据明细引用（销售/进货/退货）`,
+            });
+          } else if (stocked.has(key)) {
+            skipped.push({ id: Number(r.id), name: r.name, reason: '仍有库存' });
+          } else {
+            deletable.push(r.id);
+            candidates.push({ id: Number(r.id), name: r.name });
+          }
+        }
+
+        let deleted = 0;
+        if (deletable.length > 0) {
+          await this.inventory.purgeZeroStock(tx, deletable);
+          const result = await tx.product.deleteMany({ where: { id: { in: deletable } } });
+          deleted = result.count;
+        }
+
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.PRODUCT,
+            action: LOG_ACTIONS.PRODUCT_BATCH_DELETE,
+            targetDesc: `商品批量删除（${deleted} 个，跳过 ${skipped.length} 个）`,
+            detail: { attempted, deleted, candidates, skipped },
+            ip,
+          },
+          { tx },
+        );
+        return { deleted, skipped };
+      },
+    );
   }
 }

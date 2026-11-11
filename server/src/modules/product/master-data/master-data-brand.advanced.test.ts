@@ -202,6 +202,7 @@ describe('batchDelete', () => {
     const deletedIds: bigint[] = [];
     const tx = {
       $queryRaw: async () => [{ id: 1n, name: '可删牌' }],
+      product: { groupBy: async () => [] },
       brand: {
         deleteMany: async (args: { where: { id: { in: bigint[] } } }) => {
           deletedIds.push(...args.where.id.in);
@@ -281,6 +282,7 @@ describe('batchDelete', () => {
     const optsSeen: Array<{ tx?: unknown } | undefined> = [];
     const tx = {
       $queryRaw: async () => [{ id: 1n, name: 'A' }],
+      product: { groupBy: async () => [] },
       brand: { deleteMany: async () => ({ count: 1 }) },
     };
     const prisma = {
@@ -316,6 +318,7 @@ describe('batchDelete', () => {
     let deleteCalled = false;
     const tx = {
       $queryRaw: async () => [],
+      product: { groupBy: async () => [] },
       brand: {
         deleteMany: async () => {
           deleteCalled = true;
@@ -345,6 +348,7 @@ describe('batchDelete', () => {
     const optsSeen: Array<{ tx?: unknown } | undefined> = [];
     const tx = {
       $queryRaw: async () => [{ id: 1n, name: 'A' }],
+      product: { groupBy: async () => [] },
       brand: {
         deleteMany: async () => {
           throw new Prisma.PrismaClientKnownRequestError('fk', {

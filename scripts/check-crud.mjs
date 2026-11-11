@@ -61,7 +61,7 @@ const REGISTRY = [
       batchStatus: [WRITE_TX, AUDIT_TX],
       ensure: [WRITE_TX, AUDIT_TX],
       batchDelete: [
-        [/FOR NO KEY UPDATE/, '删除前必须先锁读候选行（FOR NO KEY UPDATE），否则并发双删的计数对不上'],
+        [/FOR UPDATE/, '删除前必须先锁读候选行（FOR UPDATE，挡住并发新增子记录），否则引用竞态会漏判'],
         WRITE_TX,
         AUDIT_TX,
       ],
@@ -85,7 +85,7 @@ const REGISTRY = [
       batchStatus: [WRITE_TX, AUDIT_TX],
       ensure: [WRITE_TX, AUDIT_TX],
       batchDelete: [
-        [/FOR NO KEY UPDATE/, '删除前必须先锁读候选行（FOR NO KEY UPDATE），否则并发双删的计数对不上'],
+        [/FOR UPDATE/, '删除前必须先锁读候选行（FOR UPDATE，挡住并发新增子记录），否则引用竞态会漏判'],
         WRITE_TX,
         AUDIT_TX,
       ],
@@ -109,7 +109,7 @@ const REGISTRY = [
       ],
       batchStatus: [WRITE_TX, AUDIT_TX],
       batchDelete: [
-        [/FOR NO KEY UPDATE/, '删除前必须先锁读候选行（FOR NO KEY UPDATE），否则并发双删的计数对不上'],
+        [/FOR UPDATE/, '删除前必须先锁读候选行（FOR UPDATE，挡住并发新增子记录），否则引用竞态会漏判'],
         WRITE_TX,
         AUDIT_TX,
       ],

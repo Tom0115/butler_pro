@@ -425,18 +425,29 @@ export class CustomerService {
         async (tx) => {
           const idList = Prisma.join(deletable.map((id) => Prisma.sql`${id}::bigint`));
           const locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
-            SELECT id, name FROM customers WHERE id IN (${idList}) ORDER BY id FOR NO KEY UPDATE
+            SELECT id, name FROM customers WHERE id IN (${idList}) ORDER BY id FOR UPDATE
           `;
           const alive = new Set(locked.map((r) => String(r.id)));
           const vanished = deletable.filter((id) => !alive.has(String(id)));
+          const refMap = locked.length
+            ? await this.referenceReasons(
+                locked.map((r) => Number(r.id)),
+                tx,
+              )
+            : new Map<string, string>();
+          const removable = locked.filter((r) => !refMap.has(String(r.id)));
+          const refSkipped = locked
+            .filter((r) => refMap.has(String(r.id)))
+            .map((r) => ({ id: Number(r.id), name: r.name, reason: refMap.get(String(r.id)) as string }));
           const allSkipped = [
             ...skipped,
             ...vanished.map((id) => ({ id: Number(id), name: `#${id}`, reason: '不存在或已被删除' })),
+            ...refSkipped,
           ];
           let count = 0;
-          if (locked.length > 0) {
+          if (removable.length > 0) {
             const result = await tx.customer.deleteMany({
-              where: { id: { in: locked.map((r) => r.id) } },
+              where: { id: { in: removable.map((r) => r.id) } },
             });
             count = result.count;
           }
@@ -451,7 +462,7 @@ export class CustomerService {
               detail: {
                 attempted,
                 deleted: count,
-                candidates: locked.map((r) => ({ id: Number(r.id), name: r.name })),
+                candidates: removable.map((r) => ({ id: Number(r.id), name: r.name })),
                 skipped: allSkipped,
               },
               ip,

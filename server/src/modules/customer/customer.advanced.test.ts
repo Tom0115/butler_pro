@@ -239,6 +239,8 @@ describe('batchDelete', () => {
     const tx = {
       $queryRaw: async () => [{ id: 1n, name: '可删客户' }],
       customer,
+      salesOrder: { findMany: async () => [] },
+      saleReturnOrder: { findMany: async () => [] },
     };
     const prisma = {
       customer,
@@ -277,7 +279,11 @@ describe('batchDelete', () => {
       findMany: async () => [{ id: 2n, name: '在用客户' }],
       deleteMany: async () => ({ count: 0 }),
     };
-    const tx = { customer };
+    const tx = {
+      customer,
+      salesOrder: { findMany: async () => [] },
+      saleReturnOrder: { findMany: async () => [] },
+    };
     const prisma = {
       customer,
       salesOrder: { findMany: async () => [{ customerId: 2n }] },
@@ -311,7 +317,12 @@ describe('batchDelete', () => {
       ],
       deleteMany: async () => ({ count: 1 }),
     };
-    const tx = { $queryRaw: async () => [{ id: 1n, name: 'A' }], customer };
+    const tx = {
+      $queryRaw: async () => [{ id: 1n, name: 'A' }],
+      customer,
+      salesOrder: { findMany: async () => [] },
+      saleReturnOrder: { findMany: async () => [] },
+    };
     const prisma = {
       customer,
       salesOrder: { findMany: async () => [] },
@@ -346,7 +357,12 @@ describe('batchDelete', () => {
         return { count: 0 };
       },
     };
-    const tx = { $queryRaw: async () => [], customer };
+    const tx = {
+      $queryRaw: async () => [],
+      customer,
+      salesOrder: { findMany: async () => [] },
+      saleReturnOrder: { findMany: async () => [] },
+    };
     const prisma = {
       customer,
       salesOrder: { findMany: async () => [] },
@@ -374,7 +390,12 @@ describe('batchDelete', () => {
         throw new Prisma.PrismaClientKnownRequestError('fk', { code: 'P2003', clientVersion: 'test' });
       },
     };
-    const tx = { $queryRaw: async () => [{ id: 1n, name: 'A' }], customer };
+    const tx = {
+      $queryRaw: async () => [{ id: 1n, name: 'A' }],
+      customer,
+      salesOrder: { findMany: async () => [] },
+      saleReturnOrder: { findMany: async () => [] },
+    };
     const prisma = {
       customer,
       salesOrder: { findMany: async () => [] },
