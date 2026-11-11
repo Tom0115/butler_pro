@@ -254,7 +254,7 @@ describe('update', () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service, logs } = stubService({
       captured,
-      findResults: [{ name: '件', status: 'enabled' }],
+      findResults: [{ name: '件', status: 'enabled', version: 2 }],
     });
     const r = await service.update({ id: 7, name: '箱', version: 2 } as never, operator, IP);
     assert.deepEqual(captured.updateWhere, { id: 7n, version: 2 });
@@ -315,7 +315,7 @@ describe('update', () => {
 
   it('count=0 且行已删 → UNIT_NOT_FOUND（不是版本冲突）', async () => {
     const { service } = stubService({
-      findResults: [{ name: '件', status: 'enabled' }, null],
+      findResults: [{ name: '件', status: 'enabled', version: 1 }, null],
       updateRows: [],
     });
     await assert.rejects(
@@ -347,7 +347,7 @@ describe('update', () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service, logs } = stubService({
       captured,
-      findResults: [{ name: '件', status: 'enabled' }],
+      findResults: [{ name: '件', status: 'enabled', version: 3 }],
       updateThrows: p2002(),
       dupHits: [{ id: 9n, name: '箱', status: 'enabled' }],
     });
@@ -369,7 +369,7 @@ describe('update', () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service, logs } = stubService({
       captured,
-      findResults: [{ name: '件', status: 'enabled' }],
+      findResults: [{ name: '件', status: 'enabled', version: 3 }],
       updateThrows: p2002(),
       dupHits: [{ id: 9n, name: '箱', status: 'disabled' }],
     });

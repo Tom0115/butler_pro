@@ -144,6 +144,7 @@ export class MasterDataBrandService {
           if (!before) {
             throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
           }
+          assertCasVersion(before, BRAND_CAS, dto.version);
 
           const patch = {
             ...(dto.name !== undefined && dto.name !== before.name
@@ -164,7 +165,6 @@ export class MasterDataBrandService {
           const statusChanged = 'status' in patch;
           const remarkChanged = 'remark' in patch;
           if (!nameChanged && !statusChanged && !remarkChanged) {
-            assertCasVersion(before, BRAND_CAS, dto.version);
             return this.toDto(before);
           }
 

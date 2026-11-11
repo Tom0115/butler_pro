@@ -151,6 +151,7 @@ export class MasterDataCategoryService {
           if (!before) {
             throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
           }
+          assertCasVersion(before, CATEGORY_CAS, dto.version);
 
           const targetParentId = parentProvided
             ? dto.parentId != null
@@ -161,11 +162,9 @@ export class MasterDataCategoryService {
           const parentChanged = targetParentId !== before.parentId;
 
           if (!nameChanged && !parentChanged) {
-            assertCasVersion(before, CATEGORY_CAS, dto.version);
             return this.toNode(before);
           }
 
-          assertCasVersion(before, CATEGORY_CAS, dto.version);
           if (parentChanged && targetParentId != null) {
             const target = rows.find((r) => r.id === targetParentId);
             if (!target) {

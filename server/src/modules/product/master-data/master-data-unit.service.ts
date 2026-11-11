@@ -110,6 +110,7 @@ export class MasterDataUnitService {
           if (!before) {
             throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
           }
+          assertCasVersion(before, UNIT_CAS, dto.version);
 
           const patch = {
             ...(dto.name !== undefined && dto.name !== before.name
@@ -122,7 +123,6 @@ export class MasterDataUnitService {
           const nameChanged = 'name' in patch;
           const statusChanged = 'status' in patch;
           if (!nameChanged && !statusChanged) {
-            assertCasVersion(before, UNIT_CAS, dto.version);
             return this.toDto(before);
           }
 

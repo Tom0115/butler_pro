@@ -461,12 +461,12 @@ describe('update', () => {
       existsAfter: true,
     });
     await assert.rejects(
-      () => service.update({ id: 1, name: '正泰电工', version: 1 } as never, operator, IP),
+      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
 
-        assert.deepEqual(e.bizDetails, { currentVersion: 7, expectedVersion: 1 });
+        assert.deepEqual(e.bizDetails, { currentVersion: 7, expectedVersion: 3 });
         return true;
       },
     );
@@ -540,7 +540,7 @@ describe('update', () => {
       existsAfter: false,
     });
     await assert.rejects(
-      () => service.update({ id: 1, name: '正泰电工', version: 1 } as never, operator, IP),
+      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
     );
   });
