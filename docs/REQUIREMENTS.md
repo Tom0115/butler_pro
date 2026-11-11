@@ -159,7 +159,6 @@
 - **sales_order_items**：`product_id`(null=自定义行)、身份快照 `product_name/unit_name/spec/brand_name/product_code`（行创建时点定格）、`search_text`(行级聚合快照，trgm GIN)、`qty`、`list_price`(档案售价快照)、`unit_price`、`amount`(不含税)、`tax_rate`、`tax_amount`(=round2(amount×rate/100) 计入应收)、`remark`。
 - **sale_return_orders**：`return_no`(TH…)、`sales_order_id`(可空)、`customer_id`、`return_amount`(=Σ行(金额+税额))、`settlement`、`return_date`、`printed`、`status` completed/cancelled、作废信息、`operator_id`。
 - **sale_return_items**：`product_id`(**可空**=自定义行只退钱不动库存，FK Restrict)、身份快照（同销售，回退当前档案值展示）、`qty`、`unit_price`(折后退回单价)、`discount_rate`(默认100)、`amount`、`tax_rate`(继承原行)、`tax_amount`。
-- **sale_holds**（POS 挂单，购物车快照非单据）：`name`、`payload`(明细 JSON)、`item_count`、`amount_text`、`creator_id`。无单号、不占库存、不记应收；共享池全员可见、上限 20；删除记操作日志。
 
 ### 5.2 库存相关
 
