@@ -98,21 +98,25 @@ export class SaleHoldService {
     const payloads = rows.map((r) => ({ row: r, payload: parsePayload(r.payload) }));
     const names = await this.customerNamesOf(payloads.map((p) => p.payload.customerId));
     return {
-      list: payloads.map(({ row, payload }) => ({
-        id: Number(row.id),
-        name: row.name,
-        itemCount: row.itemCount,
-        amountText: row.amountText,
-        customerName: payload.customerId != null ? names.get(payload.customerId) ?? '散客' : '散客',
-        creatorName: row.creator.name,
-        createdAt: formatDateTime(row.createdAt),
-        customerId: payload.customerId,
-        saleDate: payload.saleDate,
-        remark: payload.remark,
-        discountAmount: payload.discountAmount,
-        settlement: payload.settlement,
-        items: payload.items,
-      })),
+      list: payloads.map(({ row, payload }) => {
+        const customerId =
+          payload.customerId != null && names.has(payload.customerId) ? payload.customerId : null;
+        return {
+          id: Number(row.id),
+          name: row.name,
+          itemCount: row.itemCount,
+          amountText: row.amountText,
+          customerName: customerId != null ? (names.get(customerId) ?? '散客') : '散客',
+          creatorName: row.creator.name,
+          createdAt: formatDateTime(row.createdAt),
+          customerId,
+          saleDate: payload.saleDate,
+          remark: payload.remark,
+          discountAmount: payload.discountAmount,
+          settlement: payload.settlement,
+          items: payload.items,
+        };
+      }),
     };
   }
 
@@ -126,12 +130,16 @@ export class SaleHoldService {
     if (gone.count === 0) throw new BizException(ERR.ORDER.HOLD_GONE, '挂单已被取单或已删除');
     const payload = parsePayload(r.payload);
     let customerName = '散客';
+    let customerId: number | null = null;
     if (payload.customerId != null) {
       const c = await this.prisma.customer.findUnique({
         where: { id: BigInt(payload.customerId) },
         select: { name: true },
       });
-      customerName = c?.name ?? '散客';
+      if (c) {
+        customerName = c.name;
+        customerId = payload.customerId;
+      }
     }
     return {
       id: Number(r.id),
@@ -141,6 +149,7 @@ export class SaleHoldService {
       creatorName: r.creator.name,
       createdAt: formatDateTime(r.createdAt),
       ...payload,
+      customerId,
     };
   }
 
