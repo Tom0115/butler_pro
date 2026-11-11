@@ -1,0 +1,132 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PrismaClient } from '../src/generated/prisma-client/client.js';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
+import { deleteProductsCore } from '../src/modules/product/item/product-db.js';
+import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
+import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
+
+function resolveConnectionString(): string {
+  if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
+  const envFile = readFileSync(join(process.cwd(), '.env'), 'utf-8');
+  const line = envFile.split('\n').find((l) => l.startsWith('DATABASE_URL='));
+  const url = line?.slice('DATABASE_URL='.length).trim().replace(/^["']|["']$/g, '');
+  if (!url?.startsWith('postgresql://')) throw new Error('DATABASE_URL 未配置');
+  return url;
+}
+
+const TAG = '__probe:deadlock__';
+const fail = (msg: string): never => {
+  console.error(`probe:deadlock FAIL — ${msg}`);
+  process.exit(1);
+};
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function isDeadlock(e: unknown): boolean {
+  const err = e as { code?: string; message?: string; meta?: { code?: string } };
+  if (err?.code === 'P2034') return true;
+  if (err?.meta?.code === '40P01') return true;
+  const text = `${err?.message ?? ''}`.toLowerCase();
+  return text.includes('deadlock') || text.includes('40p01');
+}
+
+async function purgeProbes(db: PrismaClient) {
+  const rows = await db.$queryRaw<Array<{ id: bigint }>>`
+    SELECT id FROM products WHERE name = ${TAG}`;
+  for (const r of rows) {
+    await db.$executeRaw`DELETE FROM inventory_records WHERE product_id = ${r.id}`;
+    await db.$executeRaw`DELETE FROM inventories WHERE product_id = ${r.id}`;
+    await db.$executeRaw`DELETE FROM products WHERE id = ${r.id}`;
+  }
+}
+
+async function main() {
+  const connectionString = resolveConnectionString();
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  const holderConn = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  const inventory = new InventoryService(db as unknown as PrismaService);
+
+  try {
+    await purgeProbes(db);
+
+    const unit = await db.unit.findFirst({ select: { id: true } });
+    if (!unit) fail('没有可用单位，无法建测试商品');
+    const product = await db.product.create({
+      data: {
+        code: `${TAG}-${Date.now()}`.slice(0, 32),
+        name: TAG,
+        unitId: unit.id,
+        salePrice: '1.00',
+        status: 'enabled',
+        searchText: 'probe deadlock',
+        dupKey: dupKeyOf(TAG, null, null),
+      },
+      select: { id: true },
+    });
+    const pid = product.id;
+    await db.$executeRaw`
+      INSERT INTO inventories (product_id, qty, updated_at) VALUES (${pid}, 0, now())
+      ON CONFLICT (product_id) DO NOTHING`;
+
+    let holderReady!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      holderReady = resolve;
+    });
+
+    const holderJob = holderConn.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM products WHERE id = ${pid} FOR KEY SHARE`;
+        holderReady();
+        await sleep(600);
+        await tx.$queryRaw`SELECT product_id FROM inventories WHERE product_id = ${pid} FOR UPDATE`;
+      },
+      { maxWait: 5_000, timeout: 15_000 },
+    );
+
+    await ready;
+    await sleep(80);
+
+    const deleterJob = db.$transaction(
+      async (tx) => deleteProductsCore(tx, inventory, [pid]),
+      { maxWait: 5_000, timeout: 15_000 },
+    );
+
+    const settled = await Promise.allSettled([holderJob, deleterJob]);
+    const deadlocks = settled.filter(
+      (s): s is PromiseRejectedResult => s.status === 'rejected' && isDeadlock(s.reason),
+    );
+    const otherErrors = settled.filter(
+      (s): s is PromiseRejectedResult => s.status === 'rejected' && !isDeadlock(s.reason),
+    );
+
+    if (otherErrors.length > 0) {
+      fail(
+        `出现非死锁错误：${otherErrors
+          .map((r) => (r.reason as { code?: string; message?: string })?.code ?? String(r.reason))
+          .join(', ')}`,
+      );
+    }
+    if (deadlocks.length > 0) {
+      fail(
+        `复现死锁 40P01（删除侧与开单侧 FK KEY SHARE 互相等待）。旧锁序在此必挂，修复后应通过`,
+      );
+    }
+
+    const left = await db.$queryRaw<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM products WHERE id = ${pid}`;
+    if (left[0]!.n !== 0) fail('未发生死锁但商品未被删除，锁序未生效');
+
+    await purgeProbes(db);
+    console.log('  ok  删除(先锁商品行)与开单(先 KEY SHARE 再锁库存)并发：无 40P01，删除顺利完成');
+    console.log('probe:deadlock PASS — 商品/库存锁序不再成环');
+  } finally {
+    await Promise.all([db, holderConn].map((c) => c.$disconnect().catch(() => undefined)));
+  }
+}
+
+main().catch((err) => {
+  console.error('probe:deadlock FAIL —', err instanceof Error ? err.message : err);
+  process.exit(1);
+});

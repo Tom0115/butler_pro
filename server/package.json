@@ -25,6 +25,7 @@
     "probe:ratelimit": "node --import tsx scripts/rate-limit-probe.ts",
     "probe:statement-budget": "node --import tsx scripts/statement-budget-probe.ts",
     "probe:inventory": "node --import tsx scripts/inventory-concurrency-probe.ts",
+    "probe:deadlock": "node --import tsx scripts/deadlock-probe.ts",
     "drill:backup": "node --import tsx scripts/backup-restore-drill.ts",
     "reconcile": "node --import tsx scripts/money-reconcile.ts",
     "reconcile:emit": "node --import tsx scripts/money-reconcile.ts --emit --write",
