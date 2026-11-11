@@ -553,11 +553,11 @@ describe('category delete', () => {
     );
   });
 
-  it('并发窗口内已被删（count=0）→ CATEGORY_NOT_FOUND（防御分支不吞成成功）', async () => {
+  it('删除未生效（count=0 但行仍在、版本未变）→ DATA_CONFLICT（不吞成 NOT_FOUND 或成功）', async () => {
     const { service } = stubService({ rows: [row(1, null)], deleteCount: 0 });
     await assert.rejects(
       () => service.delete({ id: 1, version: 0 }, operator, IP),
-      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /不存在或已被删除/),
+      isBizError(ERR.SYSTEM.DATA_CONFLICT, /删除未生效/),
     );
   });
 

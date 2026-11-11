@@ -29,7 +29,7 @@ import {
 } from '../../../common/utils/category-descendants.js';
 import { businessTxOptions } from '../../../common/db/statement-budget.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { assertCasVersion, requireCasRow, type CasDomain } from '../../../common/crud/cas.js';
+import { assertCasVersion, requireCasRow, throwVersionConflict, type CasDomain } from '../../../common/crud/cas.js';
 
 const CATEGORY_STRUCTURE_LOCK = 83001n;
 
@@ -373,10 +373,28 @@ export class MasterDataCategoryService {
             );
           }
 
-          const result = await tx.category.deleteMany({ where: { id: categoryId } });
+          const result = await tx.category.deleteMany({
+            where: { id: categoryId, version: dto.version },
+          });
 
           if (result.count === 0) {
-            throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
+            const still = await tx.category.findUnique({
+              where: { id: categoryId },
+              select: { version: true },
+            });
+            if (!still) {
+              throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
+            }
+            if (still.version === dto.version) {
+              throw new BizException(ERR.SYSTEM.DATA_CONFLICT, '删除未生效，请稍后重试');
+            }
+            throwVersionConflict({
+              domain: CATEGORY_CAS.domain,
+              code: CATEGORY_CAS.conflict.code,
+              message: CATEGORY_CAS.conflict.message,
+              currentVersion: still.version,
+              expectedVersion: dto.version,
+            });
           }
 
           await this.opLog.log(
