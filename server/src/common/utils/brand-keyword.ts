@@ -20,13 +20,14 @@ export async function resolveKeywordBrandIds(
   const result = new Map<string, bigint[]>(unique.map((w) => [w, []]));
   if (unique.length === 0) return result;
   const rows = await db.brand.findMany({
-    where: { OR: unique.map((w) => ({ searchToken: { contains: escapeLikePattern(w) } })) },
+    where: { OR: unique.map((w) => ({ searchToken: { contains: escapeLikePattern(w), mode: 'insensitive' } })) },
     select: { id: true, searchToken: true },
   });
   for (const w of unique) {
     const bucket = result.get(w)!;
+    const needle = w.toLowerCase();
     for (const r of rows) {
-      if (r.searchToken.includes(w)) bucket.push(r.id);
+      if (r.searchToken.includes(needle)) bucket.push(r.id);
     }
   }
   return result;
