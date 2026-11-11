@@ -76,8 +76,6 @@ export async function deleteProductsCore(
   const targets = [...new Set(ids)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   if (targets.length === 0) return { rows: [], vanished: [], purged: 0, deleted: 0 };
 
-  await inventory.lockStockRows(tx, targets);
-
   const idList = Prisma.join(targets.map((id) => Prisma.sql`${id}::bigint`));
   const locked = await tx.$queryRaw<LockedProductRow[]>`
     SELECT id, version, code, name, spec, aliases,
@@ -93,8 +91,10 @@ export async function deleteProductsCore(
     FROM products
     WHERE id IN (${idList})
     ORDER BY id
-    FOR NO KEY UPDATE
+    FOR UPDATE
   `;
+
+  await inventory.lockStockRows(tx, targets);
 
   const alive = new Set(locked.map((r) => r.id.toString()));
   const vanished = targets.filter((id) => !alive.has(id.toString()));

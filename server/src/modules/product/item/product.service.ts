@@ -327,13 +327,13 @@ export class ProductService {
         }
 
         if (unitChanged) {
-          const { qty } = await this.inventory.lockStockRow(tx, BigInt(dto.id), { ensure: false });
           const lockedRow = await tx.$queryRaw<Array<{ id: bigint }>>`
             SELECT id FROM products WHERE id = ${BigInt(dto.id)} FOR UPDATE
           `;
           if (lockedRow.length === 0) {
             throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
           }
+          const { qty } = await this.inventory.lockStockRow(tx, BigInt(dto.id), { ensure: false });
           const records = await tx.inventoryRecord.count({
             where: { productId: BigInt(dto.id) },
           });
@@ -442,7 +442,7 @@ export class ProductService {
           Array<{ sale_price: string; purchase_price: string | null }>
         >`
           SELECT sale_price::text AS sale_price, purchase_price::text AS purchase_price
-          FROM products WHERE id = ${id} FOR UPDATE
+          FROM products WHERE id = ${id} FOR NO KEY UPDATE
         `;
         const current = locked[0];
         if (!current) {

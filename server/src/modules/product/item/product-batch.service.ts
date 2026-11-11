@@ -186,11 +186,11 @@ export class ProductBatchService {
         let locked: Array<{ id: bigint; name: string }> = [];
 
         if (targets.length > 0) {
-          await this.inventory.lockStockRows(tx, targets);
           const idList = Prisma.join(targets.map((id) => Prisma.sql`${id}::bigint`));
           locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
             SELECT id, name FROM products WHERE id IN (${idList}) ORDER BY id FOR UPDATE
           `;
+          await this.inventory.lockStockRows(tx, targets);
           const alive = new Set(locked.map((r) => String(r.id)));
           for (const id of targets) {
             if (!alive.has(String(id))) {
