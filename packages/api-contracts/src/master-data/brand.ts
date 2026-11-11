@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { nullableTextAreaField, requiredTextField, searchKeyword } from '../core/text-field.js';
+import { TEXT_LIMITS } from '../core/text-limits.js';
 import {
   idField,
   idListField,
@@ -32,7 +33,7 @@ export const BRAND_STATUS_NAMES: Record<BrandStatus, string> = {
 const brandStatusSchema = z.enum([BRAND_STATUS.ENABLED, BRAND_STATUS.DISABLED]);
 
 // 品牌名输入规则只此一份：保存与联想随手建共用（名域工厂：剥不可见字符 + trim 防重档；大小写变体的重档由服务层忽略大小写预检拦截）；上限导出给前端输入框用（maxlength），别再在页面里抄字面量
-export const BRAND_NAME_MAX = 50;
+export const BRAND_NAME_MAX = TEXT_LIMITS.brandName;
 
 const brandNameSchema = requiredTextField('品牌名称', BRAND_NAME_MAX);
 

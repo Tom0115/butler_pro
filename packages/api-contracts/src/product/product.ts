@@ -14,6 +14,7 @@ import {
   stripInvisible,
 } from '../core/text-field.js';
 import { countField, idField, idListField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
+import { TEXT_LIMITS } from '../core/text-limits.js';
 import {
   BatchStatusResultSchema,
   type BatchStatusResult,
@@ -191,13 +192,13 @@ const optionalCodeField = codeText
 const ProductSaveBaseSchema = z.object({
   /** 编码任意字符组合；新建留空 = 服务端分配 P + 顺序号，手填不得占用 P+数字保留段 */
   code: requiredCodeField,
-  name: requiredTextField('商品名称', 100),
+  name: requiredTextField('商品名称', TEXT_LIMITS.productName),
   /** 别名数组；单项不允许逗号（DB 逗号分隔存储） */
   aliases: aliasesSchema.default([]),
   /** 未分类（null）：REQUIREMENTS 5.6 放开必选后允许无分类商品 */
   categoryId: nullableIdField().optional(),
   brandId: nullableIdField().default(null),
-  spec: nullableTextField('规格', 50).default(null),
+  spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
   unitId: idField().int({ message: '请选择单位' }),
   // 金额/数量字段统一 moneySchema 工厂（string 模式）：拒绝超过两位小数的输入 + 位宽护栏（backend.md 钱相关设计）
   salePrice: moneySchema('请输入销售价'),
@@ -253,12 +254,12 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
     // 乐观锁令牌（必填）：装载详情时拿到的 version 原样回传，服务端按 where {id, version} CAS 写并自增，陈旧 → PRODUCT_VERSION_CONFLICT；必填而非 optional——可选等于给「忘记回传」留一条静默关掉防护的路（坑 74 口径）
     version: versionField(),
     // 四大业务字段也改成可选（真差量的关键）：不传 = 不动，服务端就不会用旧值把别人刚改的覆盖掉
-    name: requiredTextField('商品名称', 100).optional(),
+    name: requiredTextField('商品名称', TEXT_LIMITS.productName).optional(),
     unitId: idField().int({ message: '请选择单位' }).optional(),
     salePrice: moneySchema('请输入销售价').optional(),
     aliases: aliasesSchema.optional(),
     brandId: nullableIdField().optional(),
-    spec: nullableTextField('规格', 50).optional(),
+    spec: nullableTextField('规格', TEXT_LIMITS.spec).optional(),
     minStock: moneySchema('库存下限须为数字').nullable().optional(),
     maxStock: moneySchema('库存上限须为数字').nullable().optional(),
     status: productStatusSchema.optional(),

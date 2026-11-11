@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { requiredTextField } from '../core/text-field.js';
+import { TEXT_LIMITS } from '../core/text-limits.js';
 import { idField, nullableIdField, versionField } from '../core/number-field.js';
 
 // 商品分类（REQUIREMENTS 5.6）：多级树、5 级封顶，同父级下归一后名称唯一（nameNorm = normalizeForDup，DB 以部分唯一索引强制）；深度/防环由服务端在建档与移动时强校验，契约不表达层级；文件内段序（backend.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
@@ -27,7 +28,7 @@ const categorySortOrderSchema = z
 export const CategoryNodeSchema = z.object({
   id: idField(),
   parentId: nullableIdField(),
-  name: z.string().min(1, '分类名称不能为空').max(50, '分类名称最长 50 个字符'),
+  name: z.string().min(1, '分类名称不能为空').max(TEXT_LIMITS.categoryName, `分类名称最长 ${TEXT_LIMITS.categoryName} 个字符`),
   sortOrder: categorySortOrderSchema,
   // 乐观锁版本号（与品牌/单位同口径）：编辑时随请求回传，服务端在结构锁内比对后自增，防并发编辑后保存者静默覆盖前者（A 改名 → B 的旧表单只改上级却把 name 一起写回）；只管「身份 + 命名 + 归属」（name/parentId），sortOrder 是组内相对位置、由排序端点整组重写，不进这把行级令牌——否则别人拖一次序，你开着的改名弹窗就报「已被他人修改」
   version: versionField(),
@@ -52,7 +53,7 @@ export type CategoryTreeQuery = z.infer<typeof CategoryTreeQuerySchema>;
 // ---------------- 保存 ----------------
 
 export const CategorySaveSchema = z.object({
-  name: requiredTextField('分类名称', 50),
+  name: requiredTextField('分类名称', TEXT_LIMITS.categoryName),
   // null = 一级分类；必须是「可空但必填」（nullable 而非 optional）——本 schema 被 CategoryUpdateSchema 复用，放宽成 optional 后编辑时省略 parentId 会被当成 null、静默把分类移到一级（比 422 难查得多），要放宽只能另建新建专用 schema
   parentId: nullableIdField(),
   // 新建时的初始位置，缺省 = 追加同级末位（服务端同级 max+1）；只属于新建、编辑不收（见 CategoryUpdateSchema）——已有行的位置只由排序端点改写，一列一个写入口，否则「旧快照 + 带 sortOrder 的 update」能把整组顺序静默改回去
@@ -69,7 +70,7 @@ export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;
 // - 不再复用 CategorySaveSchema：它的 parentId 是「可空但必填」，在上面放宽成 optional 会污染新建语义（省略=移级）；另建一份终端 schema，跨字段校验落在这里。
 export const CategoryUpdateSchema = z
   .object({
-    name: requiredTextField('分类名称', 50).optional(),
+    name: requiredTextField('分类名称', TEXT_LIMITS.categoryName).optional(),
     parentId: nullableIdField().optional(),
     id: idField(),
     version: versionField(),

@@ -12,6 +12,7 @@ import { settlementSchema } from './settlement.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
 import { nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from '../core/text-field.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
+import { TEXT_LIMITS } from '../core/text-limits.js';
 
 // 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）：开单即出库（C1 两态化）——提交 = 出库扣库存，一个时刻；结算分现结/赊账（settlement，见 fund.ts）：销售只记应收金额，无实收/付款状态/支付方式字段，赊账进客户往来余额；明细改价不设下限（低于进货价软警示不拦截）；unit_price = 折后成交单价（不含税口径），discount_rate 百分比存档（100 = 无折扣）；整单优惠：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），折前合计 = totalAmount + discountAmount，服务端钳制 0 ≤ 优惠 ≤ 折前价税合计；价税口径（价外税计入应收）：成交价为不含税单价，行级 taxRate 存档 + taxAmount = round2(amount × rate/100) 服务端算落库，应收 = totalAmount = Σ(金额 + 税额) − 优惠，税额合计 taxTotal 单头存档；系统不判断税率合法性、不自动加价——税率填几客户就多付几；开票记录（C8）单头仅一个开票标记（内部复用 invoice_type 列存储），状态推导不落库，与金额链解耦、标记零冲正，开票清单服务端组文本供复制发会计。
 
@@ -164,9 +165,9 @@ export const SalesItemInputSchema = z.object({
   /** 折后成交单价 */
   unitPrice: amount('单价必须是数字'),
   /** 自定义行单位（可选，如 个/台/米；标准行由商品档案带出，此字段忽略） */
-  unit: nullableTextField('单位', 20).default(null),
+  unit: nullableTextField('单位', TEXT_LIMITS.unitName).default(null),
   /** 自定义行规格型号（可选；标准行忽略此字段——服务端从商品档案定格快照） */
-  spec: nullableTextField('规格', 50).default(null),
+  spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
   /** 折扣率存档（100 = 无折扣），0.01–100 */
   discountRate: discountRateSchema().default(100),
   /** 行级税率（自由输入 0–100 两位小数，默认 0 = 不加收；常用候选见 TAX_RATE_OPTIONS）；价外税计入应收——填几客户多付几；退回行由原单行继承 */
@@ -198,10 +199,10 @@ export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
 export const SaleHoldItemSchema = z.object({
   productId: nullableIdField().default(null),
   name: nullableTextField('名称', 100).default(null),
-  code: nullableTextField('编码', 32).default(null),
-  brand: nullableTextField('品牌', 50).default(null),
-  spec: nullableTextField('规格', 50).default(null),
-  unit: nullableTextField('单位', 20).default(null),
+  code: nullableTextField('编码', TEXT_LIMITS.productCode).default(null),
+  brand: nullableTextField('品牌', TEXT_LIMITS.brandName).default(null),
+  spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
+  unit: nullableTextField('单位', TEXT_LIMITS.unitName).default(null),
   /** 档案售价快照（折扣基准），null = 未定 */
   listPrice: z.string().nullable().default(null),
   /** 档案售价/进货价快照（单价格下拉参考行数据源），可空 */

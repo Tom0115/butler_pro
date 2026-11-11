@@ -11,6 +11,7 @@ import {
 import { settlementSchema } from './settlement.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
 import { nullableTextAreaField, nullableTextField, searchKeyword } from '../core/text-field.js';
+import { TEXT_LIMITS } from '../core/text-limits.js';
 // 退货单的 id 形态与销售单一致（都是 { id } 信封），复用而不复制——两处各定义一份会在某天只改一处时静默漂移（坑 94）；方向单一，不构成循环。
 import { SalesIdSchema } from './sales.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
@@ -126,9 +127,9 @@ export const SaleReturnItemInputSchema = z.object({
   /** 折扣率存档（0.01–100，默认 100 = 无折扣；面价×折扣率=折后 的计算器结构对齐销售明细） */
   discountRate: discountRateSchema().default(100),
   /** 自定义行单位（可选；标准行忽略） */
-  unit: nullableTextField('单位', 20).default(null),
+  unit: nullableTextField('单位', TEXT_LIMITS.unitName).default(null),
   /** 自定义行规格型号（可选；标准行忽略） */
-  spec: nullableTextField('规格', 50).default(null),
+  spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
   /** 行级税率（自由输入 0–100 两位小数；原单带入的行继承原行；手选/自定义行默认 0 = 不加收） */
   taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
   /** 行备注（对齐销售明细行备注，可空） */

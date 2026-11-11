@@ -2,18 +2,19 @@ import { z } from 'zod';
 import { moneySchema, quantitySchema } from '../../core/money.js';
 import { countField } from '../../core/number-field.js';
 import { importColumn, requiredTextField } from '../../core/text-field.js';
+import { TEXT_LIMITS } from '../../core/text-limits.js';
 
 // 导入行（人工可读的名称，模板列序）：服务层逐行 safeParse，一行坏只坏一行；编码字符集/保留段在服务层用 assertCodeShape 判。
 
 export const ProductImportRowSchema = z.object({
   row: countField('行号').positive('行号须为正整数').optional(),
-  code: importColumn('编码', 32).default(''),
-  name: requiredTextField('商品名称', 100),
+  code: importColumn('编码', TEXT_LIMITS.productCode).default(''),
+  name: requiredTextField('商品名称', TEXT_LIMITS.productName),
   aliases: importColumn('别名', 500).default(''),
   categoryPath: importColumn('分类', 120).default(''),
-  brandName: importColumn('品牌', 50).default(''),
-  spec: importColumn('规格', 50).default(''),
-  unitName: requiredTextField('单位名称', 20),
+  brandName: importColumn('品牌', TEXT_LIMITS.brandName).default(''),
+  spec: importColumn('规格', TEXT_LIMITS.spec).default(''),
+  unitName: requiredTextField('单位名称', TEXT_LIMITS.unitName),
   purchasePrice: moneySchema('进货价须为数字').optional(),
   salePrice: moneySchema('销售价不能为空且须为数字'),
   initialQty: quantitySchema('期初库存须为数字')
