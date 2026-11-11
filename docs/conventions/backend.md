@@ -127,6 +127,7 @@
 - 对象级 `.refine` 只许落在终端 schema；共用 DTO 加字段要核对全部引用端点。
 - `message` 给人看、`details` 给程序用；错误码一律取 `ERR.*`，不散写字符串。
 - **两种 conflict 的 details 形状统一，别只给文案**：版本冲突带 `{ currentVersion, expectedVersion }`（前端才能「只换令牌、内容不动再点一次」，update 与 delete 都必须带）；重名/停用撞档带 `{ reason: 'archive_disabled_conflict' | 'archive_name_taken', existing: { id, name, status } | null }`（`ArchiveNameConflictDetails`，create/update/ensure 共用）。
+- **客户域例外（有意为之）**：`customer` 的 `refineNameConflict` 恒返回 `existing: null`——即便能回查到停用重复档案也不下发其 id，冲突文案直接引导用户去客户管理「取消隐藏停用」后手动查找并启用。这是刻意设计，非遗漏；前端不要依赖客户冲突详情里的 `existing` 做深链（品牌/单位/分类仍按下发 `existing` 的通用口径）。
 - **编辑契约是差量**：`undefined` = 不改、`null` = 清空；前端按 `loadFor()` 基线 diff 出用户真动过的键、只发这些键（程序化回填与格式化不算改动），后端三态合并，禁 `?? null` 折平（坑 163）；diff 出的键集合写进审计 `detail`，审计才答得了「改了哪几个字段」。
 - 差量落地样板（品牌，2026-11-05）：`BrandUpdateSchema` 的 `name` 改为 `.optional()`，三字段全缺省由对象级 `.refine` 拒；带 refine 后它是终端 schema（只许 `.extend` 新键），登记在契约包 `tests/schema-tail-safety.test.ts` 的 SEALED 清单，别再往 SPLITTABLE 放。
 - **create 必须声明去重键**（编码/单号/业务唯一组合）：它是并发双插的防线；声明不出去重键的实体，不许承诺「可安全重跑」。
