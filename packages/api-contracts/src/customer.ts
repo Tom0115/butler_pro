@@ -48,6 +48,8 @@ export const CustomerDtoSchema = z.object({
 
 export type CustomerDto = z.infer<typeof CustomerDtoSchema>;
 
+const customerScopeSchema = z.enum(['manage', 'picker']);
+
 export const CustomerListQuerySchema = PageQuerySchema.extend({
   keyword: searchKeyword(100),
   /** 状态筛选：开单候选下拉等"新引用"场景传 enabled；缺省 = 全部（含停用，档案管理视角） */
@@ -56,9 +58,9 @@ export const CustomerListQuerySchema = PageQuerySchema.extend({
    * 检索范围：manage=列表管理，名称/联系人/电话/备注（召回优先，缺省）；
    * picker=开单候选，名称/联系人/电话（精度优先，不搜备注以免噪声）
    */
-  searchScope: z.enum(['manage', 'picker']).optional(),
+  searchScope: customerScopeSchema.optional(),
   /** 选择面（backend.md §14 档案启停可见性）：manage=管理列表（缺省，含停用）；picker=开单候选，默认只给启用 */
-  surface: z.enum(['manage', 'picker']).optional(),
+  surface: customerScopeSchema.optional(),
   /** picker 覆盖默认：true 时 picker 也返回停用项（收款登记等存量往来需选到已停用客户） */
   includeDisabled: z.boolean().optional(),
   /** 回填：这些 id 即使停用也一并返回（编辑存量单据的表单不被误清） */
