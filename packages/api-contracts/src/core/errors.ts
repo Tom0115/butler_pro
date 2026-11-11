@@ -86,6 +86,8 @@ export const ERR = {
     CATEGORY_VERSION_CONFLICT: 'PRODUCT_CATEGORY_VERSION_CONFLICT',
     // 分类排序时「结构已变化」（少发同级 / 混入异父 id / 行被并发删除）：此前一律复用 CATEGORY_NOT_FOUND，日志与监控会把「前端视图过期」计成「分类不存在」；分开后仍是可重试语义（200 + 中文提示），排障能一眼看出是哪一类。
     CATEGORY_STRUCTURE_CHANGED: 'PRODUCT_CATEGORY_STRUCTURE_CHANGED',
+    // 分类容量硬上限（2026-11-11）：结构写（新增/移动）在结构锁内读全表做层级/防环/重名校验，行数超过上限就拒，避免持锁时间与内存随行数无限增长；删除不受限（要能减容）。
+    CATEGORY_CAPACITY_EXCEEDED: 'PRODUCT_CATEGORY_CAPACITY_EXCEEDED',
     // 商品 Excel 导入 v2 行级错误（validate/commit 逐行反馈）
     IMPORT_DUP_IN_FILE: 'PRODUCT_IMPORT_DUP_IN_FILE',
     IMPORT_MIN_GT_MAX: 'PRODUCT_IMPORT_MIN_GT_MAX',

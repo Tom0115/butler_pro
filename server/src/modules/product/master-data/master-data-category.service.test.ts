@@ -136,7 +136,10 @@ function stubService(opts: {
       },
       count: async (args?: { where?: { parentId?: bigint | null } }) => {
         mark('category.count');
-        return rows.filter((r) => r.parentId === (args?.where?.parentId ?? null)).length;
+        if (args?.where && 'parentId' in args.where) {
+          return rows.filter((r) => r.parentId === (args.where!.parentId ?? null)).length;
+        }
+        return rows.length;
       },
       create: async (args: { data: Record<string, unknown> }) => {
         mark('category.create');
@@ -259,7 +262,10 @@ describe('category create', () => {
     const { service, state } = stubService({ rows: CHAIN });
     await service.create({ name: '插座', parentId: 4 }, operator, IP);
     assert.equal(state.lockCalls, 1);
-    assert.deepEqual(state.ops[0], { op: 'category.findMany', locked: true });
+    assert.deepEqual(state.ops.slice(0, 2), [
+      { op: 'category.count', locked: true },
+      { op: 'category.findMany', locked: true },
+    ]);
     assert.deepEqual(
       state.ops.filter((o) => !o.locked),
       [],
@@ -847,7 +853,10 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     const { service, state } = stubService({ rows: CHAIN });
     await service.update({ id: 4, name: 'C4x', parentId: 3, version: 0 }, operator, IP);
     assert.equal(state.lockCalls, 1);
-    assert.deepEqual(state.ops[0], { op: 'category.findMany', locked: true });
+    assert.deepEqual(state.ops.slice(0, 2), [
+      { op: 'category.count', locked: true },
+      { op: 'category.findMany', locked: true },
+    ]);
     const outside = state.ops.filter((o) => !o.locked).map((o) => o.op);
     assert.deepEqual(outside, [], `锁外执行了：${outside.join(',')}`);
   });
@@ -1057,5 +1066,14 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
 
     assert.equal(calls.length, 1);
     assert.deepEqual(calls[0].ctx, { rows: 2001, threshold: 2000 });
+  });
+
+  it('全表行数超过硬上限 → 拒绝新增/移动（CATEGORY_CAPACITY_EXCEEDED）', async () => {
+    const huge = Array.from({ length: 5001 }, (_, i) => row(i + 1, null, `N${i + 1}`));
+    const { service } = stubService({ rows: huge });
+    await assert.rejects(
+      () => service.create({ name: '溢出', parentId: null }, operator, IP),
+      (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED,
+    );
   });
 });

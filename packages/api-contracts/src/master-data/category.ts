@@ -8,8 +8,8 @@ import { idField, nullableIdField, versionField } from '../core/number-field.js'
 // 分类树最大深度（1~5 级）：一级=1，最深五级
 export const CATEGORY_MAX_LEVEL = 5;
 
-// 同级拖拽排序单次提交的 id 上限（实测后定为 1000）：排序是「该父级下全量同级 id 一起发」的整表操作，数组无 max 就等于允许单请求塞任意长列表；旧值 100 与「必须发齐全整组同级」组合出死区——同级 >100 的组发全量被本上限拒、发 100 个被齐全性校验拒，该组永远排不了序（真库复现：120 个同级的组，101 个 → VALIDATION_FAILED，100 个 → 结构已变化）；现在写入是单条 `UPDATE ... FROM (VALUES ...)`（2000 行 121ms、1000 行 112ms），上限按业务可能性定，而不是按事务超时定。
-export const CATEGORY_SORT_IDS_MAX = 1000;
+// 同级拖拽排序单次提交的 id 上限：排序是「该父级下全量同级 id 一起发」的整表操作，数组无 max 就等于允许单请求塞任意长列表；上限必须 ≥ 分类总数硬上限（服务端 CATEGORY_ROWS_MAX=5000），否则会出现「同级 > 上限的组发全量被拒、发截断被齐全性校验拒」的死区（历史值 100、1000 都踩过：真库 120 个同级、1001 个同级各复现一次）。总数已被 5000 硬约束，故这里取同一上限 5000。写入是单条 `UPDATE ... FROM (VALUES ...)`，5000 行也在几十毫秒级。
+export const CATEGORY_SORT_IDS_MAX = 5000;
 
 // 排序号上界（分两步收）：① 先排除 ID_MAX（2^53-1）——列是 `sort_order integer`，2^31 以上的值过校验后 PG 报 integer out of range，那不是 prisma 错误码，guardDb 映射不到，用户看到 500「系统繁忙」；② 再从 int4 顶收到 100 万——新建分类的缺省序号取「同级 max + 1」，上界留在 2^31-1 就等于允许某行写到顶，从而让该父级下的下一条新建必然溢出（P2020，同样映射不到 → 500）；而拖一次排序就会把序号重排回 1..N，业务上没有任何理由需要 21 亿。
 export const CATEGORY_SORT_ORDER_MAX = 1_000_000;

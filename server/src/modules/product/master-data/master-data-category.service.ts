@@ -49,6 +49,7 @@ type CategoryRow = {
 };
 
 const CATEGORY_ROWS_WARN = 2_000;
+const CATEGORY_ROWS_MAX = 5_000;
 let categoryRowsWarned = false;
 
 const CATEGORY_CAS: CasDomain = {
@@ -453,6 +454,13 @@ export class MasterDataCategoryService {
   }
 
   private async loadRows(tx: Prisma.TransactionClient): Promise<CategoryRow[]> {
+    const total = await tx.category.count();
+    if (total > CATEGORY_ROWS_MAX) {
+      throw new BizException(
+        ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED,
+        `分类总数超过 ${CATEGORY_ROWS_MAX}，暂不支持新增/移动分类；请先删除无用分类后再试`,
+      );
+    }
     const rows = await tx.category.findMany({
       select: { id: true, parentId: true, name: true, sortOrder: true, version: true },
     });
