@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
   BRAND_STATUS,
-  CATEGORY_MAX_LEVEL,
   ERR,
   ProductImportRowSchema,
   UNIT_STATUS,
@@ -19,6 +18,8 @@ import { assertCodeShape, dupKeyOf } from '../item/product-shared.js';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { disabledMessage } from '../master-data/master-data-shared.js';
 import {
+  categoryPathShapeIssue,
+  detectFileCodeDuplicates,
   excelRowOf,
   fileDupKeyOf,
   isMinGreaterThanMax,
@@ -132,14 +133,9 @@ export class ProductImportValidateService {
       }
 
       const segs = splitCategoryPath(data.categoryPath);
-      if (segs.length > CATEGORY_MAX_LEVEL) {
-        addIssue(
-          result,
-          'error',
-          '分类',
-          ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
-          `分类路径最多 ${CATEGORY_MAX_LEVEL} 级`,
-        );
+      const categoryShapeIssue = categoryPathShapeIssue(segs);
+      if (categoryShapeIssue) {
+        addIssue(result, 'error', '分类', categoryShapeIssue.code, categoryShapeIssue.message);
       } else if (segs.length) {
         let parentId: bigint | null = null;
         let missingAt = 0;
@@ -247,14 +243,16 @@ export class ProductImportValidateService {
       for (const row of existing) existingDupKeys.add(row.dup_key);
     }
 
-    const codeSeen = new Map<string, number>();
-    for (const w of works) {
+    const fileCodeDup = detectFileCodeDuplicates(
+      works.map((w) => ({ row: w.result.row, codeNorm: w.codeNorm, codeInvalid: w.codeInvalid })),
+    );
+    works.forEach((w, workIndex) => {
       if (w.codeNorm && !w.codeInvalid) {
         const lower = w.codeNorm.toLowerCase();
         if (usedCodes.has(lower)) {
           addIssue(w.result, 'error', '编码', ERR.PRODUCT.CODE_EXISTS, `编码"${w.codeNorm}"已存在`);
         }
-        const prevRow = codeSeen.get(lower);
+        const prevRow = fileCodeDup.get(workIndex);
         if (prevRow != null) {
           addIssue(
             w.result,
@@ -263,8 +261,6 @@ export class ProductImportValidateService {
             ERR.PRODUCT.CODE_EXISTS,
             `与文件内第 ${prevRow} 行编码重复`,
           );
-        } else {
-          codeSeen.set(lower, w.result.row);
         }
       }
 
@@ -287,7 +283,7 @@ export class ProductImportValidateService {
           );
         }
       }
-    }
+    });
 
     for (const w of works) {
       const hasError = w.result.issues.some((i) => i.severity === 'error');

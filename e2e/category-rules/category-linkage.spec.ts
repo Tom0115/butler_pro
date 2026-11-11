@@ -239,7 +239,7 @@ test('G4 导入：不存在的路径与超过 5 级都按行报中文错误', as
   expect(missing.code).toBe('OK');
   expect(JSON.stringify(missing.data)).toContain('不存在');
 
-  // 分段名要短：categoryPath 契约上限 120 字符，超了会先在管道里被判 VALIDATION_FAILED
+  // 分段名要短：categoryPath 契约上限 CATEGORY_PATH_MAX（=5×50+4×3=262 字符），超了会先在管道里被判 VALIDATION_FAILED
   const tooDeep = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6'].map((t) => `d${t}`).join('/');
   const deep = await importRows(page, [
     { code: '', name: name('IMPD'), categoryPath: tooDeep, unitName: '个', salePrice: '1.00' },

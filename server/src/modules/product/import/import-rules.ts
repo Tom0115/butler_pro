@@ -1,4 +1,4 @@
-import { ERR, type ImportIssue } from '@butler/api-contracts';
+import { ERR, CATEGORY_MAX_LEVEL, CATEGORY_NAME_MAX, type ImportIssue } from '@butler/api-contracts';
 import type { z } from 'zod';
 import { dec } from '../../../common/utils/money.js';
 import { normalizeForDup } from '../item/product-shared.js';
@@ -78,4 +78,42 @@ export function isMinGreaterThanMax(
 ): boolean {
   if (min == null || max == null) return false;
   return dec(min).gt(dec(max));
+}
+
+export function detectFileCodeDuplicates(
+  entries: ReadonlyArray<{ row: number; codeNorm: string; codeInvalid: boolean }>,
+): Map<number, number> {
+  const seen = new Map<string, number>();
+  const dups = new Map<number, number>();
+  entries.forEach((entry, index) => {
+    if (!entry.codeNorm || entry.codeInvalid) return;
+    const key = entry.codeNorm.toLowerCase();
+    const prevRow = seen.get(key);
+    if (prevRow != null) {
+      dups.set(index, prevRow);
+    } else {
+      seen.set(key, entry.row);
+    }
+  });
+  return dups;
+}
+
+export function categoryPathShapeIssue(
+  segs: readonly string[],
+): { code: string; message: string } | null {
+  if (segs.length > CATEGORY_MAX_LEVEL) {
+    return {
+      code: ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
+      message: `分类路径最多 ${CATEGORY_MAX_LEVEL} 级`,
+    };
+  }
+  for (let s = 0; s < segs.length; s += 1) {
+    if (segs[s].length > CATEGORY_NAME_MAX) {
+      return {
+        code: ERR.PRODUCT.CATEGORY_NAME_TOO_LONG,
+        message: `第 ${s + 1} 级「${segs[s]}」名称过长（最多 ${CATEGORY_NAME_MAX} 个字符）`,
+      };
+    }
+  }
+  return null;
 }

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ProductImportRowSchema } from '@butler/api-contracts';
 import {
+  categoryPathShapeIssue,
+  detectFileCodeDuplicates,
   excelRowOf,
   fileDupKeyOf,
   isMinGreaterThanMax,
@@ -47,4 +49,33 @@ test('mapZodIssues 转行级 issue 并映射中文列名与字段错误码', () 
   const columns = issues.map((i) => i.column);
   assert.ok(columns.includes('商品名称'));
   assert.ok(columns.includes('销售价'));
+});
+
+test('detectFileCodeDuplicates 排除空码与非法形态码，按 lower 归一并指向首个同码行', () => {
+  const dups = detectFileCodeDuplicates([
+    { row: 2, codeNorm: 'ABC', codeInvalid: false },
+    { row: 3, codeNorm: 'abc', codeInvalid: false },
+    { row: 4, codeNorm: '', codeInvalid: false },
+    { row: 5, codeNorm: 'bad code', codeInvalid: true },
+    { row: 6, codeNorm: 'BAD CODE', codeInvalid: true },
+    { row: 7, codeNorm: 'Abc', codeInvalid: false },
+  ]);
+  assert.equal(dups.size, 2);
+  assert.equal(dups.get(1), 2);
+  assert.equal(dups.get(5), 2);
+  assert.equal(dups.has(2), false);
+  assert.equal(dups.has(3), false);
+  assert.equal(dups.has(4), false);
+});
+
+test('categoryPathShapeIssue 校验级数与单级名称长度上限', () => {
+  assert.equal(categoryPathShapeIssue(['A', 'B', 'C', 'D', 'E']), null);
+  assert.equal(
+    categoryPathShapeIssue(['A', 'B', 'C', 'D', 'E', 'F'])?.code,
+    'PRODUCT_CATEGORY_LEVEL_EXCEEDED',
+  );
+  assert.equal(categoryPathShapeIssue(['x'.repeat(50)]), null);
+  const tooLong = categoryPathShapeIssue(['A', 'x'.repeat(51)]);
+  assert.equal(tooLong?.code, 'PRODUCT_CATEGORY_NAME_TOO_LONG');
+  assert.ok(tooLong?.message.includes('第 2 级'));
 });

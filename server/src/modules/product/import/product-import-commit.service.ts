@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
   BRAND_STATUS,
-  CATEGORY_MAX_LEVEL,
   ERR,
   IDEMPOTENCY_SCOPE,
   LOG_ACTIONS,
@@ -29,6 +28,8 @@ import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request
 import { logger } from '../../../common/logger/index.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import {
+  categoryPathShapeIssue,
+  detectFileCodeDuplicates,
   excelRowOf,
   fileDupKeyOf,
   isMinGreaterThanMax,
@@ -144,7 +145,6 @@ export class ProductImportCommitService {
         });
 
         this.markFileDuplicates(states, policy);
-        this.markFileCodeDuplicates(states);
 
         const categories = await tx.category.findMany({
           select: { id: true, name: true, parentId: true },
@@ -166,6 +166,8 @@ export class ProductImportCommitService {
           if (!state.data) continue;
           this.resolveReferences(state, unitByKey, brandByKey, categoryIndex);
         }
+
+        this.markFileCodeDuplicates(states);
 
         const codeValues = Array.from(
           new Set(
@@ -392,22 +394,21 @@ export class ProductImportCommitService {
   }
 
   private markFileCodeDuplicates(states: RowState[]): void {
-    const seen = new Map<string, number>();
-    for (const state of states) {
-      if (!state.data || !state.codeNorm || state.codeInvalid) continue;
-      const lower = state.codeNorm.toLowerCase();
-      const prev = seen.get(lower);
-      if (prev != null) {
-        state.issues.push({
-          severity: 'error',
-          column: '编码',
-          code: ERR.PRODUCT.CODE_EXISTS,
-          message: `与文件内第 ${prev} 行编码重复`,
-        });
-      } else {
-        seen.set(lower, state.row);
-      }
-    }
+    const dups = detectFileCodeDuplicates(
+      states.map((state) => ({
+        row: state.row,
+        codeNorm: state.data ? state.codeNorm : '',
+        codeInvalid: state.codeInvalid,
+      })),
+    );
+    dups.forEach((prevRow, index) => {
+      states[index].issues.push({
+        severity: 'error',
+        column: '编码',
+        code: ERR.PRODUCT.CODE_EXISTS,
+        message: `与文件内第 ${prevRow} 行编码重复`,
+      });
+    });
   }
 
   private resolveReferences(
@@ -428,12 +429,13 @@ export class ProductImportCommitService {
     }
 
     const segs = splitCategoryPath(data.categoryPath);
-    if (segs.length > CATEGORY_MAX_LEVEL) {
+    const categoryShapeIssue = categoryPathShapeIssue(segs);
+    if (categoryShapeIssue) {
       state.issues.push({
         severity: 'error',
         column: '分类',
-        code: ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
-        message: `分类路径最多 ${CATEGORY_MAX_LEVEL} 级`,
+        code: categoryShapeIssue.code,
+        message: categoryShapeIssue.message,
       });
     } else if (segs.length) {
       let parentId: bigint | null = null;
