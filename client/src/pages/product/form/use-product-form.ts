@@ -97,11 +97,11 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   // 增删改后 invalidateQueries(['master-data'])，本表单选项随之刷新（单位被删后不再残留旧选项）
   const { data: unitList, isFetching: unitsLoading } = useQuery({
     queryKey: ['master-data', 'unit', 'options'],
-    queryFn: () => masterDataApi.unitOptions(),
+    queryFn: () => masterDataApi.unitOptions({ includeDisabled: true }),
   });
   const { data: brandList, isFetching: brandsLoading } = useQuery({
     queryKey: ['master-data', 'brand', 'options'],
-    queryFn: () => masterDataApi.brandOptions({}),
+    queryFn: () => masterDataApi.brandOptions({ includeDisabled: true }),
   });
   // 停用单位不参与新选择：灰显（disabled 禁选）+ 标「（已停用）」，排到末尾——
   // 与品牌口径一致：保留显示便于用户发现"还在、只是停用"，watcher 按 API 全量判存在性不会误清。

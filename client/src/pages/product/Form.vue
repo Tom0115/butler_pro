@@ -120,7 +120,7 @@ async function createUnit(name: string) {
     // 并发窗口：别人刚好建了同名单位（本页选项还没刷到）。回查一次全量选项，命中就复用；
     // 查不到（网络也在抖）就把原错误抛给上层，交给请求层的统一 toast
     const hit = await masterDataApi
-      .unitOptions()
+      .unitOptions({})
       .then(({ list }) =>
         list.find((u) => u.status !== UNIT_STATUS.DISABLED && u.name.trim().toLowerCase() === key),
       )

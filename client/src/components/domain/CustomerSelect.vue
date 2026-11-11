@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { NSelect } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import { CUSTOMER_STATUS } from '@butler/api-contracts';
 import { customerApi } from '@/api/customer';
 import { useDebounced } from '@/composables/use-debounced';
 import { toastError, toastSuccess } from '@/api/toast';
@@ -43,14 +42,22 @@ const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword, 300);
 
 const { data, isFetching } = useQuery({
-  queryKey: computed(() => ['customer', 'options', props.includeDisabled, debouncedKeyword.value]),
+  queryKey: computed(() => [
+    'customer',
+    'options',
+    props.includeDisabled,
+    props.value ?? null,
+    debouncedKeyword.value,
+  ]),
   queryFn: () =>
     customerApi.customerList({
       page: 1,
       pageSize: 50,
       keyword: debouncedKeyword.value.trim() || undefined,
       searchScope: 'picker',
-      ...(props.includeDisabled ? {} : { status: CUSTOMER_STATUS.ENABLED }),
+      surface: 'picker',
+      includeDisabled: props.includeDisabled,
+      selectedIds: props.value != null ? [props.value] : undefined,
     }),
   enabled: computed(() => props.enabled),
 });

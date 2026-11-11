@@ -53,7 +53,7 @@ export function useProductListFilters(resetPage: () => void) {
 
   const { data: brandList, isFetching: brandsLoading } = useQuery({
     queryKey: ['master-data', 'brand', 'options'],
-    queryFn: () => masterDataApi.brandOptions({}),
+    queryFn: () => masterDataApi.brandOptions({ includeDisabled: true }),
   });
   const brandOptions = computed(() => [
     { label: '全部', value: ALL_BRAND },

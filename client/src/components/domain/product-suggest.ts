@@ -1,5 +1,4 @@
 import type { ProductDto } from '@butler/api-contracts';
-import { PRODUCT_STATUS } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
 import { defineSuggest } from '@/components/ui/pro-table';
 import { money } from '@/utils/format';
@@ -39,7 +38,7 @@ export function productSuggest(options: ProductSuggestOptions = {}) {
       const res = await productApi.productList({
         page: 1,
         pageSize: options.limit ?? 20,
-        status: PRODUCT_STATUS.ENABLED,
+        surface: 'picker',
         keywords: keyword,
       });
       return res.list;
