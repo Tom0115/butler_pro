@@ -25,6 +25,7 @@ import {
   ProductInsertService,
   dupConflictError,
   lockProductBrand,
+  lockProductCategory,
   lockProductUnit,
   productUniqueGuard,
 } from './product-insert.service.js';
@@ -304,10 +305,18 @@ export class ProductService {
           return toProductDto(intact);
         }
 
+        const categoryChanged =
+          dto.categoryId !== undefined &&
+          (dto.categoryId == null
+            ? before.categoryId != null
+            : before.categoryId == null || BigInt(dto.categoryId) !== before.categoryId);
+        if (categoryChanged && dto.categoryId != null) {
+          await lockProductCategory(tx, dto.categoryId);
+        }
+
         if (brandIdFinal != null) {
           await lockProductBrand(tx, brandIdFinal, BigInt(brandIdFinal) === before.brandId);
         }
-
         if (unitChanged) {
           await lockProductUnit(tx, dto.unitId as number);
         }

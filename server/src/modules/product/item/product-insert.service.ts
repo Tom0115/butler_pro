@@ -137,6 +137,18 @@ export async function lockProductUnit(
   return assertUnitUsable(unit, { retained }).name;
 }
 
+export async function lockProductCategory(
+  db: CategoryLockDb,
+  categoryId: number | bigint,
+): Promise<void> {
+  const rows = await db.$queryRaw<Array<{ id: bigint }>>`
+    SELECT id FROM categories WHERE id = ${BigInt(categoryId)} FOR SHARE
+  `;
+  if (rows.length === 0) {
+    throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '所选分类不存在或已被删除，请重新选择');
+  }
+}
+
 export const PRODUCT_FK_GUARD = {
   fkByField: (field: string) => {
     if (field.includes('category')) {
@@ -173,6 +185,8 @@ export class ProductInsertService {
     if (initialQty?.isNegative()) {
       throw new BizException(ERR.VALIDATION.FAILED, '期初库存不能为负');
     }
+
+    if (input.categoryId != null) await lockProductCategory(tx, input.categoryId);
 
     if (input.brandId != null) await lockProductBrand(tx, input.brandId);
 
@@ -253,7 +267,7 @@ export class ProductInsertService {
 }
 
 export type BrandLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
-
+export type CategoryLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
 export type BrandRefRow = { name: string; status: string };
 
 export function brandRefQuery(brandId: bigint): Prisma.Sql {
