@@ -61,7 +61,7 @@ const REGISTRY = [
       batchStatus: [WRITE_TX, AUDIT_TX],
       ensure: [WRITE_TX, AUDIT_TX],
       batchDelete: [
-        [/FOR UPDATE/, '删除前必须先锁读候选行（FOR UPDATE，挡住并发新增子记录），否则引用竞态会漏判'],
+        [/lockRecheckDeleteGuarded\(/, '删除前必须先锁读候选行（走 lockRecheckDeleteGuarded：FOR UPDATE + 升序 + 锁内复核），否则引用竞态会漏判'],
         WRITE_TX,
         AUDIT_TX,
       ],
@@ -85,7 +85,7 @@ const REGISTRY = [
       batchStatus: [WRITE_TX, AUDIT_TX],
       ensure: [WRITE_TX, AUDIT_TX],
       batchDelete: [
-        [/FOR UPDATE/, '删除前必须先锁读候选行（FOR UPDATE，挡住并发新增子记录），否则引用竞态会漏判'],
+        [/lockRecheckDeleteGuarded\(/, '删除前必须先锁读候选行（走 lockRecheckDeleteGuarded：FOR UPDATE + 升序 + 锁内复核），否则引用竞态会漏判'],
         WRITE_TX,
         AUDIT_TX,
       ],
@@ -109,7 +109,7 @@ const REGISTRY = [
       ],
       batchStatus: [WRITE_TX, AUDIT_TX],
       batchDelete: [
-        [/FOR UPDATE/, '删除前必须先锁读候选行（FOR UPDATE，挡住并发新增子记录），否则引用竞态会漏判'],
+        [/lockRecheckDeleteGuarded\(/, '删除前必须先锁读候选行（走 lockRecheckDeleteGuarded：FOR UPDATE + 升序 + 锁内复核），否则引用竞态会漏判'],
         WRITE_TX,
         AUDIT_TX,
       ],
@@ -196,6 +196,14 @@ const REGISTRY = [
       batchStatus: [WRITE_TX, AUDIT_TX],
       batchDelete: [WRITE_TX, AUDIT_TX],
     },
+  },
+  {
+    file: 'server/src/common/crud/batch-delete-guarded.ts',
+    fileRules: [
+      [/ORDER BY id FOR UPDATE/, '批量删除的候选行锁必须是 ORDER BY id FOR UPDATE（按 id 升序锁，挡住并发新增子记录）'],
+      [/refCheck\(/, '锁后必须做引用复核（锁内权威判定，跳过语义才准）'],
+    ],
+    methods: {},
   },
 ];
 

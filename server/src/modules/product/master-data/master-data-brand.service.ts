@@ -21,6 +21,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { lockRecheckDeleteGuarded } from '../../../common/crud/batch-delete-guarded.js';
 import { assertCasVersion, requireCasRow, throwVersionConflict, type CasDomain } from '../../../common/crud/cas.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../../common/prisma/prisma-codes.js';
 import { formatDateTime } from '../../../common/utils/date.js';
@@ -396,35 +397,22 @@ export class MasterDataBrandService {
           context: 'brandBatchDelete',
         },
         async (tx) => {
-            const idList = Prisma.join(deletable.map((id) => Prisma.sql`${id}::bigint`));
-            const locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
-              SELECT id, name FROM brands WHERE id IN (${idList}) ORDER BY id FOR UPDATE
-            `;
-            const alive = new Set(locked.map((r) => String(r.id)));
-            const vanished = deletable.filter((id) => !alive.has(String(id)));
-            const lockedIds = locked.map((r) => r.id);
-            const refRows = lockedIds.length
-              ? await tx.product.groupBy({
+            const guard = await lockRecheckDeleteGuarded(tx, {
+              table: 'brands',
+              ids: deletable,
+              refCheck: async (tx, aliveIds) => {
+                const rows = await tx.product.groupBy({
                   by: ['brandId'],
-                  where: { brandId: { in: lockedIds } },
+                  where: { brandId: { in: aliveIds } },
                   _count: { _all: true },
-                })
-              : [];
-            const refSet = new Set(refRows.map((r) => String(r.brandId)));
-            const removable = locked.filter((r) => !refSet.has(String(r.id)));
-            const refSkipped = locked
-              .filter((r) => refSet.has(String(r.id)))
-              .map((r) => ({ id: toWireId(r.id), name: r.name, reason: '已被商品引用' }));
-            const allSkipped = [
-              ...skipped,
-              ...vanished.map((id) => ({ id: Number(id), name: `#${id}`, reason: '不存在或已被删除' })),
-              ...refSkipped,
-            ];
-            let count = 0;
-            if (removable.length > 0) {
-              const result = await tx.brand.deleteMany({ where: { id: { in: removable.map((r) => r.id) } } });
-              count = result.count;
-            }
+                });
+                return new Map(rows.map((r) => [String(r.brandId), '已被商品引用']));
+              },
+              deleteRows: async (tx, ids) =>
+                (await tx.brand.deleteMany({ where: { id: { in: ids } } })).count,
+            });
+            const allSkipped = [...skipped, ...guard.recheckSkipped];
+            const count = guard.count;
 
             await this.opLog.log(
               {
@@ -436,7 +424,7 @@ export class MasterDataBrandService {
                 detail: {
                   attempted,
                   deleted: count,
-                  candidates: removable.map((r) => ({ id: toWireId(r.id), name: r.name })),
+                  candidates: guard.candidates,
                   skipped: allSkipped,
                 },
                 ip,

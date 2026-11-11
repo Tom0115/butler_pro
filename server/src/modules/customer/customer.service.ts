@@ -29,6 +29,7 @@ import { formatDateTime } from '../../common/utils/date.js';
 import { buildCustomerSearchText, parseKeywordQuery, unitNeedles, type KeywordUnit } from '../../common/utils/search-text.js';
 import { escapeLikePattern } from '../../common/utils/like-escape.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
+import { lockRecheckDeleteGuarded } from '../../common/crud/batch-delete-guarded.js';
 import { assertCasVersion, requireCasRow, throwVersionConflict, type CasDomain } from '../../common/crud/cas.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -433,34 +434,19 @@ export class CustomerService {
           context: 'customerBatchDelete',
         },
         async (tx) => {
-          const idList = Prisma.join(deletable.map((id) => Prisma.sql`${id}::bigint`));
-          const locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
-            SELECT id, name FROM customers WHERE id IN (${idList}) ORDER BY id FOR UPDATE
-          `;
-          const alive = new Set(locked.map((r) => String(r.id)));
-          const vanished = deletable.filter((id) => !alive.has(String(id)));
-          const refMap = locked.length
-            ? await this.referenceReasons(
-                locked.map((r) => toWireId(r.id)),
+          const guard = await lockRecheckDeleteGuarded(tx, {
+            table: 'customers',
+            ids: deletable,
+            refCheck: async (tx, aliveIds) =>
+              this.referenceReasons(
+                aliveIds.map((id) => toWireId(id)),
                 tx,
-              )
-            : new Map<string, string>();
-          const removable = locked.filter((r) => !refMap.has(String(r.id)));
-          const refSkipped = locked
-            .filter((r) => refMap.has(String(r.id)))
-            .map((r) => ({ id: toWireId(r.id), name: r.name, reason: refMap.get(String(r.id)) as string }));
-          const allSkipped = [
-            ...skipped,
-            ...vanished.map((id) => ({ id: Number(id), name: `#${id}`, reason: '不存在或已被删除' })),
-            ...refSkipped,
-          ];
-          let count = 0;
-          if (removable.length > 0) {
-            const result = await tx.customer.deleteMany({
-              where: { id: { in: removable.map((r) => r.id) } },
-            });
-            count = result.count;
-          }
+              ),
+            deleteRows: async (tx, ids) =>
+              (await tx.customer.deleteMany({ where: { id: { in: ids } } })).count,
+          });
+          const allSkipped = [...skipped, ...guard.recheckSkipped];
+          const count = guard.count;
 
           await this.opLog.log(
             {
@@ -472,7 +458,7 @@ export class CustomerService {
               detail: {
                 attempted,
                 deleted: count,
-                candidates: removable.map((r) => ({ id: toWireId(r.id), name: r.name })),
+                candidates: guard.candidates,
                 skipped: allSkipped,
               },
               ip,

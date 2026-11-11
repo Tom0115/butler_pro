@@ -24,6 +24,7 @@ import { refineNameConflict } from './master-data-shared.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { lockRecheckDeleteGuarded } from '../../../common/crud/batch-delete-guarded.js';
 import { assertCasVersion, requireCasRow, throwVersionConflict, type CasDomain } from '../../../common/crud/cas.js';
 
 const UNIT_CAS: CasDomain = {
@@ -349,35 +350,22 @@ export class MasterDataUnitService {
           context: 'unitBatchDelete',
         },
         async (tx) => {
-            const idList = Prisma.join(deletable.map((id) => Prisma.sql`${id}::bigint`));
-            const locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
-              SELECT id, name FROM units WHERE id IN (${idList}) ORDER BY id FOR UPDATE
-            `;
-            const alive = new Set(locked.map((r) => String(r.id)));
-            const vanished = deletable.filter((id) => !alive.has(String(id)));
-            const lockedIds = locked.map((r) => r.id);
-            const refRows = lockedIds.length
-              ? await tx.product.groupBy({
+            const guard = await lockRecheckDeleteGuarded(tx, {
+              table: 'units',
+              ids: deletable,
+              refCheck: async (tx, aliveIds) => {
+                const rows = await tx.product.groupBy({
                   by: ['unitId'],
-                  where: { unitId: { in: lockedIds } },
+                  where: { unitId: { in: aliveIds } },
                   _count: { _all: true },
-                })
-              : [];
-            const refSet = new Set(refRows.map((r) => String(r.unitId)));
-            const removable = locked.filter((r) => !refSet.has(String(r.id)));
-            const refSkipped = locked
-              .filter((r) => refSet.has(String(r.id)))
-              .map((r) => ({ id: toWireId(r.id), name: r.name, reason: '已被商品引用' }));
-            const allSkipped = [
-              ...skipped,
-              ...vanished.map((id) => ({ id: Number(id), name: `#${id}`, reason: '不存在或已被删除' })),
-              ...refSkipped,
-            ];
-            let count = 0;
-            if (removable.length > 0) {
-              const result = await tx.unit.deleteMany({ where: { id: { in: removable.map((r) => r.id) } } });
-              count = result.count;
-            }
+                });
+                return new Map(rows.map((r) => [String(r.unitId), '已被商品引用']));
+              },
+              deleteRows: async (tx, ids) =>
+                (await tx.unit.deleteMany({ where: { id: { in: ids } } })).count,
+            });
+            const allSkipped = [...skipped, ...guard.recheckSkipped];
+            const count = guard.count;
 
             await this.opLog.log(
               {
@@ -389,7 +377,7 @@ export class MasterDataUnitService {
                 detail: {
                   attempted,
                   deleted: count,
-                  candidates: removable.map((r) => ({ id: toWireId(r.id), name: r.name })),
+                  candidates: guard.candidates,
                   skipped: allSkipped,
                 },
                 ip,
