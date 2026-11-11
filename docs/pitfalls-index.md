@@ -64,9 +64,10 @@
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 ## 后端与工程
+- 177 商品域跨表锁序方向写反：文档原写 `inventories→products` + 商品行 `FOR NO KEY UPDATE`，经 `probe:deadlock` 真库实测仍稳定 40P01（先锁库存再回锁商品，与开单「先 FK KEY SHARE 商品再 changeStock 锁库存」反向成环）→ 改 **products→inventories**（删除/批删/换单位先 `SELECT … FOR UPDATE` 锁商品行再 `lockStockRows`），并给写事务加 40P01/40001 自动重试（`runWithConcurrencyRetry` 接入 `withWriteTx`/`withIdempotency`/sale 裸事务）→ 判据 `pnpm probe:deadlock`（复现旧序、验证新序）+ `tx-retry.test.ts`
 - 176 OR 的一条分支没索引 → 整条查询用不上另一条的 trgm GIN（BitmapOr 要求每条分支都有索引路径），品牌检索白建索引仍全表扫 → 兜底分支也要 trgm，判据是 EXPLAIN 出现 `BitmapOr` + 两个索引名（`probe:brand-search`）
 - 175 金额内核（core/money-core）的 `--dts` 生成物把类型退化成 any（`engine.ts` 默认导入 + `rules.ts` 命名导入 → `Decimal$1` 别名错位，`skipLibCheck` 吞掉）→ 全仓金额类型假绿，重建后才暴露 fund-ledger 15 处真错 → 统一改命名导入 `import { Decimal } from 'decimal.js'`，判据是两次构建 d.ts 哈希相等 + 全包 typecheck 全绿
-- 173 商品批删先锁 products 再清 inventories（与单删/换单位编辑反向 = ABBA），且 `FOR UPDATE` 与 FK 的 `FOR KEY SHARE` 互斥 → POS 开单撞 40P01 → 锁序统一 inventories→products（`lockStockRows` 在前）、商品行降 `FOR NO KEY UPDATE`、两入口共用 `product-db.ts` → 判据两个删除单测的 lock 调用顺序
+- 173 商品批删先锁 products 再清 inventories（与单删/换单位编辑反向 = ABBA），且 `FOR UPDATE` 与 FK 的 `FOR KEY SHARE` 互斥 → POS 开单撞 40P01 → **2026-11-11 由坑 177 更正**：正确口径是 products→inventories（先 `SELECT … FOR UPDATE` 锁商品行再 `lockStockRows`），旧「inventories→products + FOR NO KEY UPDATE」仍复现 40P01 → 判据 `pnpm probe:deadlock`
 - 172 Prisma `findMany({distinct})` 不是 SQL DISTINCT（实证：全量取回 + 内存去重，还多取 id 列）→ 200 商品批删时把该商品全部明细搬进 Node、单删峰值 7 条池连接 → 四表改 `groupBy` 串行取计数、单删先判流水短路 → 判据 `product-reference.test.ts`（桩里没有 findMany）
 - 170 批量删除用「事务内普通读 + deleteMany」算差集：并发双删时差集恒为空、`deleted + skipped` 小于入参 → 事务内改 raw `SELECT … ORDER BY id FOR NO KEY UPDATE` 锁读（锁不到的行落 vanished，锁到手的行 count 必中）；保留 deleteMany 以留住 `guardDb` 的 P2003 映射；别名必须 `AS "unitId"` 对齐 TS 字段（漏了得 undefined→NaN，`$queryRaw<T>` 不校验）→ 判据 `product-batch.service.test.ts`
 - 171 删除审计复用「成本不进快照」的公共口径 + 价格史 `ON DELETE CASCADE` → 成本价永久无痕；批量 `candidates` 只有 `{id,name}` → 单删换删除专用 `productDeleteSnapshot`（12 字段 + purchasePrice）、批量扩成 7 字段 + `attempted`；审计与删除同事务（`opLog.log(entry,{tx})` 不吞错）、快照取事务内锁读，`detail` 体量靠列表裁剪（`LOG_DETAIL_PREVIEW_MAX`）→ 判据 `product-audit.test.ts` + 两个删除单测

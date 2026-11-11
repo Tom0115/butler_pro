@@ -235,7 +235,7 @@ async commit(chunkRows, options, idempotencyKey, operator, ip):
 3. **写库单点复用** `ProductInsertService.insert`：唯一性（`code`/`dup_key` 唯一索引）、FK 守卫、`initStock`、`recordPriceHistory` 全走既有实现。
 4. **幂等**：同 `idempotencyKey` 重试直接回放本次分片结果。
 5. **防御重校验**：validate 与 commit 之间存在时间窗，提交时再查一次，如实失败给明确原因。
-6. **锁序**：`inventories → products`，与全仓一致。
+6. **锁序**：`products → inventories`，与全仓一致。
 
 ## 5. 行级错误码（复用为主，少量新增）
 
