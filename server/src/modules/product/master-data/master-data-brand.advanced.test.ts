@@ -19,25 +19,16 @@ function makeService(prisma: Record<string, unknown>, logs: LogEntry[]) {
   );
 }
 
-describe('list 分页同快照', () => {
-  it('rows/total 走同一只读快照事务，status 透传 where，行与 DTO 同形（无 productCount）', async () => {
-    const captured: { where?: Record<string, unknown> } = {};
-    const txCalls: { opCount: number; opts?: { isolationLevel?: string } }[] = [];
+describe('list 单条窗口查询', () => {
+  it('rows+total 由一条 count(*) OVER() 返回，status 参数化，行与 DTO 同形（无 productCount）', async () => {
+    const calls: Array<{ text: string; values: unknown[] }> = [];
     const prisma = {
-      brand: {
-        findMany: async (args: { where?: Record<string, unknown> }) => {
-          captured.where = args.where;
-          return [
-            { id: 1n, name: '正泰', status: 'enabled', remark: null, createdAt: new Date(), version: 0 },
-            { id: 2n, name: '德力西', status: 'disabled', remark: null, createdAt: new Date(), version: 0 },
-          ];
-        },
-        count: async () => 2,
-      },
-
-      $transaction: async (ops: Promise<unknown>[], opts?: { isolationLevel?: string }) => {
-        txCalls.push({ opCount: ops.length, opts });
-        return Promise.all(ops);
+      $queryRaw: async (q: { strings: string[]; values: unknown[] }) => {
+        calls.push({ text: q.strings.join('?'), values: q.values });
+        return [
+          { id: 1n, name: '正泰', status: 'enabled', remark: null, createdAt: new Date(), version: 0, total_count: 2n },
+          { id: 2n, name: '德力西', status: 'disabled', remark: null, createdAt: new Date(), version: 0, total_count: 2n },
+        ];
       },
     };
     const service = makeService(prisma, []);
@@ -49,36 +40,26 @@ describe('list 分页同快照', () => {
     });
     assert.equal(r.total, 2);
     assert.deepEqual(Object.keys(r.list[0]!).sort(), ['createdAt', 'id', 'name', 'remark', 'status', 'version']);
-    assert.deepEqual(captured.where, { status: BRAND_STATUS.DISABLED });
-
-    assert.equal(txCalls.length, 1);
-    assert.equal(txCalls[0]!.opCount, 2);
-    assert.equal(txCalls[0]!.opts?.isolationLevel, 'RepeatableRead');
+    assert.ok(calls[0]!.text.includes('count(*) OVER()'));
+    assert.ok(calls[0]!.text.includes('status::text ='));
+    assert.deepEqual(calls[0]!.values.slice(-2), [20, 0]);
   });
 });
 
 describe('品牌关键字走 searchToken', () => {
-  it('list 的 keyword 同时匹配 searchToken 与 name（兜底旧行）', async () => {
-    const captured: { where?: Record<string, unknown> } = {};
+  it('list 的 keyword 同时 LIKE search_token 与 name（insensitive），通配符转义', async () => {
+    const calls: Array<{ text: string; values: unknown[] }> = [];
     const prisma = {
-      brand: {
-        findMany: async (args: { where?: Record<string, unknown> }) => {
-          captured.where = args.where;
-          return [];
-        },
-        count: async () => 0,
+      $queryRaw: async (q: { strings: string[]; values: unknown[] }) => {
+        calls.push({ text: q.strings.join('?'), values: q.values });
+        return [];
       },
-      product: { groupBy: async () => [] },
-      $transaction: async (ops: Promise<unknown>[]) => Promise.all(ops),
     };
     const service = makeService(prisma, []);
     await service.list({ keyword: 'GONGNIU', page: 1, pageSize: 20 });
-    assert.deepEqual(captured.where, {
-      OR: [
-        { searchToken: { contains: 'gongniu' } },
-        { name: { contains: 'gongniu', mode: 'insensitive' } },
-      ],
-    });
+    assert.ok(calls[0]!.text.includes('search_token LIKE'));
+    assert.ok(calls[0]!.text.includes('name ILIKE'));
+    assert.ok(calls[0]!.values.includes('%gongniu%'));
   });
 
   it('options 按 token 过滤，并把 searchToken 回传给前端本地 filter', async () => {

@@ -17,7 +17,8 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { archiveKeywordWhere, refineNameConflict } from './master-data-shared.js';
+import { escapeLikePattern } from '../../../common/utils/like-escape.js';
+import { refineNameConflict } from './master-data-shared.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
@@ -29,6 +30,15 @@ const UNIT_CAS: CasDomain = {
   conflict: { code: ERR.PRODUCT.UNIT_VERSION_CONFLICT, message: '该单位已被他人修改，请刷新后重试' },
 };
 
+type UnitPageRow = {
+  id: bigint;
+  name: string;
+  status: string;
+  version: number;
+  createdAt: Date;
+  total_count: bigint | number;
+};
+
 @Injectable()
 export class MasterDataUnitService {
   constructor(
@@ -37,30 +47,27 @@ export class MasterDataUnitService {
   ) {}
 
   async list(query: UnitListQuery) {
-
-    const where = {
-      ...archiveKeywordWhere(query.keyword),
-      ...(query.status ? { status: query.status } : {}),
-    };
-
-    const [rows, total] = await this.prisma.$transaction(
-      [
-        this.prisma.unit.findMany({
-          where,
-          orderBy: { id: 'asc' },
-          skip: (query.page - 1) * query.pageSize,
-          take: query.pageSize,
-
-          select: { id: true, name: true, status: true, version: true, createdAt: true },
-        }),
-        this.prisma.unit.count({ where }),
-      ],
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    const conds: Prisma.Sql[] = [];
+    if (query.status) conds.push(Prisma.sql`status::text = ${query.status}`);
+    if (query.keyword) {
+      const pattern = `%${escapeLikePattern(query.keyword)}%`;
+      conds.push(Prisma.sql`name ILIKE ${pattern}`);
+    }
+    const whereSql =
+      conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
+    const skip = (query.page - 1) * query.pageSize;
+    const rows = await this.prisma.$queryRaw<UnitPageRow[]>(Prisma.sql`
+      SELECT id, name, status::text AS status, version, created_at AS "createdAt",
+             count(*) OVER() AS total_count
+      FROM units ${whereSql} ORDER BY id ASC LIMIT ${query.pageSize} OFFSET ${skip}
+    `);
+    if (rows.length > 0) {
+      return { list: rows.map((r) => this.toDto(r)), total: Number(rows[0]!.total_count) };
+    }
+    const counted = await this.prisma.$queryRaw<Array<{ total: bigint | number }>>(
+      Prisma.sql`SELECT count(*) AS total FROM units ${whereSql}`,
     );
-    return {
-      list: rows.map((r) => this.toDto(r)),
-      total,
-    };
+    return { list: [], total: Number(counted[0]?.total ?? 0) };
   }
 
   async detail(query: UnitDetailDto): Promise<UnitDto> {

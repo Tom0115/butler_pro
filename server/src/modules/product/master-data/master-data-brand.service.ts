@@ -51,6 +51,16 @@ const BRAND_CAS: CasDomain = {
   conflict: { code: ERR.PRODUCT.BRAND_VERSION_CONFLICT, message: '该品牌已被他人修改，请刷新后重试' },
 };
 
+type BrandPageRow = {
+  id: bigint;
+  name: string;
+  status: string;
+  remark: string | null;
+  createdAt: Date;
+  version: number;
+  total_count: bigint | number;
+};
+
 @Injectable()
 export class MasterDataBrandService {
   constructor(
@@ -59,29 +69,27 @@ export class MasterDataBrandService {
   ) {}
 
   async list(query: BrandListQuery) {
-    const where = {
-      ...brandKeywordWhere(query.keyword),
-      ...(query.status ? { status: query.status } : {}),
-    };
-
-    const [rows, total] = await this.prisma.$transaction(
-      [
-        this.prisma.brand.findMany({
-          where,
-          orderBy: { id: 'asc' },
-          skip: (query.page - 1) * query.pageSize,
-          take: query.pageSize,
-
-          select: { id: true, name: true, status: true, remark: true, createdAt: true, version: true },
-        }),
-        this.prisma.brand.count({ where }),
-      ],
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    const conds: Prisma.Sql[] = [];
+    if (query.status) conds.push(Prisma.sql`status::text = ${query.status}`);
+    if (query.keyword) {
+      const pattern = `%${escapeLikePattern(query.keyword.toLowerCase())}%`;
+      conds.push(Prisma.sql`(search_token LIKE ${pattern} OR name ILIKE ${pattern})`);
+    }
+    const whereSql =
+      conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
+    const skip = (query.page - 1) * query.pageSize;
+    const rows = await this.prisma.$queryRaw<BrandPageRow[]>(Prisma.sql`
+      SELECT id, name, status::text AS status, remark, created_at AS "createdAt", version,
+             count(*) OVER() AS total_count
+      FROM brands ${whereSql} ORDER BY id ASC LIMIT ${query.pageSize} OFFSET ${skip}
+    `);
+    if (rows.length > 0) {
+      return { list: rows.map((r) => this.toDto(r)), total: Number(rows[0]!.total_count) };
+    }
+    const counted = await this.prisma.$queryRaw<Array<{ total: bigint | number }>>(
+      Prisma.sql`SELECT count(*) AS total FROM brands ${whereSql}`,
     );
-    return {
-      list: rows.map((r) => this.toDto(r)),
-      total,
-    };
+    return { list: [], total: Number(counted[0]?.total ?? 0) };
   }
 
   async detail(query: BrandDetailDto): Promise<BrandDto> {

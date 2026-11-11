@@ -23,6 +23,8 @@ interface Captured {
   listWhere?: Record<string, unknown>;
   listCountWhere?: Record<string, unknown>;
   listSelect?: Record<string, unknown>;
+  listSql?: string;
+  listValues?: unknown[];
   groupByArgs?: Record<string, unknown>;
   updateWhere?: Record<string, unknown>;
   updateData?: Record<string, unknown>;
@@ -131,8 +133,21 @@ function stubService(opts: StubOpts) {
       },
     },
 
-    $queryRaw: async () => {
+    $queryRaw: async (q?: { strings?: string[]; values?: unknown[] }) => {
       if (opts.captured) opts.captured.rawCalls = (opts.captured.rawCalls ?? 0) + 1;
+      const text = q?.strings ? q.strings.join('?') : '';
+      if (opts.captured && text.includes('count(*) OVER()')) {
+        opts.captured.listSql = text;
+        opts.captured.listValues = q?.values;
+      }
+      if (text.includes('count(*) OVER()')) {
+        const rows = opts.listRows ?? [];
+        const total = opts.total ?? rows.length;
+        return rows.map((r) => ({ ...r, total_count: total }));
+      }
+      if (text.includes('SELECT count(*) AS total FROM units')) {
+        return [{ total: opts.total ?? 0 }];
+      }
       return opts.dupHits ?? [];
     },
     $transaction: async (
@@ -186,18 +201,17 @@ describe('list', () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service } = stubService({ listRows: [ROW], captured });
     await service.list({ keyword: '%' } as never);
-    assert.deepEqual(captured.listWhere, {
-      name: { contains: '\\%', mode: 'insensitive' },
-    });
+    assert.ok(captured.listSql?.includes('name ILIKE'));
+    assert.ok(captured.listValues?.includes('%\\%%'));
   });
 
-  it('关键字缺省 → 不加 name 条件；select 带 version', async () => {
+  it('关键字缺省 → 不加 name 条件；单条窗口查询', async () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service } = stubService({ listRows: [ROW], captured });
     const r = await service.list({} as never);
-    assert.deepEqual(captured.listWhere, {});
-    assert.equal(captured.listSelect?.version, true);
-    assert.equal(r.list[0]?.version, 3);
+    assert.ok(captured.listSql?.includes('count(*) OVER()'));
+    assert.equal(captured.listSql?.includes('ILIKE'), false);
+    assert.equal(r.total, 1);
   });
 });
 
@@ -497,7 +511,7 @@ describe('delete', () => {
 });
 
 describe('list 分页', () => {
-  it('total 透传 + 行与 DTO 同形（无 productCount）+ rows/total 走同一只读快照事务', async () => {
+  it('total 透传 + 行与 DTO 同形（无 productCount）+ 单条窗口查询取 rows+total', async () => {
     const captured: Captured = {};
     const { service } = stubService({
       listRows: [ROW, { ...ROW, id: 8n, name: '箱' }],
@@ -507,18 +521,17 @@ describe('list 分页', () => {
     const r = await service.list({ page: 2, pageSize: 20 } as never);
     assert.equal(r.total, 42);
     assert.deepEqual(Object.keys(r.list[0]!).sort(), ['createdAt', 'id', 'name', 'status', 'version']);
-
-    assert.equal(captured.groupByArgs, undefined);
+    assert.ok(captured.listSql?.includes('count(*) OVER()'));
+    assert.deepEqual(captured.listValues?.slice(-2), [20, 20]);
   });
 
-  it('status 与关键字同时并入 where（隐藏停用 = status:enabled）', async () => {
+  it('status 与关键字同时并入 WHERE（隐藏停用 = status:enabled）', async () => {
     const captured: Captured = {};
     const { service } = stubService({ listRows: [], captured });
     await service.list({ page: 1, pageSize: 20, keyword: '件', status: 'enabled' } as never);
-    assert.deepEqual(captured.listWhere, {
-      name: { contains: '件', mode: 'insensitive' },
-      status: 'enabled',
-    });
+    assert.ok(captured.listSql?.includes('status::text ='));
+    assert.ok(captured.listSql?.includes('name ILIKE'));
+    assert.ok(captured.listValues?.includes('%件%'));
   });
 
   it('空页返回 {list:[], total:0}', async () => {
