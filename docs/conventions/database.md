@@ -338,6 +338,12 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 | 11 | `roles_name_lower_key` UNIQUE(lower(name)) | expr-index | 同上 | 角色名大小写变体可并存（`Admin` / `admin`），权限分配挂到不同角色 |
 | 12 | `users_username_lower_key` UNIQUE(lower(username)) | expr-index | 同上 | 用户名大小写变体可并存；登录按 lower 比对后同一个账号出现两条候选，`findFirst` 结果不确定 |
 
+### 20261111000049_idempotency_keys_grants — 补齐幂等键表的应用角色授权
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 3-4 | `GRANT SELECT/INSERT/UPDATE/DELETE ON idempotency_keys` + `GRANT USAGE/SELECT ON idempotency_keys_id_seq TO butler_app` | acl | 该表由后加的迁移用超级用户直接 CREATE、ACL 空（未 `SET ROLE butler_migrate`，坑 61d） | 应用以 `butler_app` 连接时读写幂等键 permission denied → 幂等端点（含销售/采购建单）生产环境 500 |
+
 ---
 
 ### 附：不算手写（容易误判，别标记）
@@ -381,7 +387,6 @@ check sales_order_items_amounts_non_negative
 check sales_order_items_qty_positive
 check sales_order_items_rates_in_range
 check sales_orders_amounts_non_negative
-check stocktaking_items_actual_qty_non_negative
 extension pg_trgm
 role butler_migrate
 role butler_app

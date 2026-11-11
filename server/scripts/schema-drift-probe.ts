@@ -168,7 +168,6 @@ async function main(): Promise<void> {
     const PRODUCT_FK_POLICY: Record<string, 'r' | 'c'> = {
       inventories: 'r',
       inventory_records: 'r',
-      stocktaking_items: 'r',
       purchase_items: 'r',
       sales_order_items: 'r',
       sale_return_items: 'r',
