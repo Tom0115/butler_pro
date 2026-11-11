@@ -34,6 +34,7 @@ import { type JwtUserPayload } from '../../auth/auth.decorators.js';
 import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
+import { runWithConcurrencyRetry } from '../../../common/db/tx-retry.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -129,7 +130,7 @@ export class SaleService {
     }
 
     let reversedCount = 0;
-    await this.prisma.$transaction(async (tx) => {
+    await runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       const locked = await this.lockOrder(tx, dto.id);
       if (locked.status !== 'completed') {
@@ -188,7 +189,7 @@ export class SaleService {
       );
 
       await this.outboundSvc.outbound(tx, BigInt(dto.id), lines, BigInt(operator.sub));
-    });
+    }));
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -203,7 +204,7 @@ export class SaleService {
   }
 
   async cancel(dto: SalesCancelDto, operator: JwtUserPayload, ip: string) {
-    await this.prisma.$transaction(async (tx) => {
+    await runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       const locked = await this.lockOrder(tx, dto.id);
       if (locked.status !== 'completed') {
@@ -257,7 +258,7 @@ export class SaleService {
           notFound: { code: ERR.ORDER.NOT_CANCELLABLE, message: '单据已被他人修改，请刷新后重试' },
         },
       );
-    });
+    }));
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -272,7 +273,7 @@ export class SaleService {
   }
 
   async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: JwtUserPayload, ip: string) {
-    await this.prisma.$transaction(async (tx) => {
+    await runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       const locked = await this.lockOrder(tx, dto.id);
       if (locked.status === 'cancelled') {
@@ -297,7 +298,7 @@ export class SaleService {
           notFound: { code: ERR.ORDER.NOT_EDITABLE, message: '单据已被他人修改，请刷新后重试' },
         },
       );
-    });
+    }));
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,

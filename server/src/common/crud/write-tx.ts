@@ -5,6 +5,7 @@ import {
   type TransactionRunner,
 } from '../db/statement-budget.js';
 import { guardDb, type DbGuardMap } from '../prisma/guard-db.js';
+import { runWithConcurrencyRetry } from '../db/tx-retry.js';
 
 export type WriteTxOptions = DbGuardMap & {
   context: string;
@@ -18,10 +19,12 @@ export async function withWriteTx<T>(
 ): Promise<T> {
   return guardDb(
     () =>
-      db.$transaction(async (tx) => {
-        await applyStatementBudget(tx);
-        return work(tx);
-      }, opts.txOptions ?? businessTxOptions()),
+      runWithConcurrencyRetry(() =>
+        db.$transaction(async (tx) => {
+          await applyStatementBudget(tx);
+          return work(tx);
+        }, opts.txOptions ?? businessTxOptions()),
+      ),
     opts,
   );
 }

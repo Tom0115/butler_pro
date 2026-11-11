@@ -29,6 +29,7 @@ import { SaleReturnQueryService } from './sale-return-query.service.js';
 import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
+import { runWithConcurrencyRetry } from '../../../common/db/tx-retry.js';
 
 interface ReturnLine {
 
@@ -307,7 +308,7 @@ export class SaleReturnService {
     }
 
     let reversedCount = 0;
-    await this.prisma.$transaction(async (tx) => {
+    await runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       const order = await tx.saleReturnOrder.findUnique({
         where: { id: BigInt(dto.id) },
@@ -415,7 +416,7 @@ export class SaleReturnService {
           operatorId: BigInt(operator.sub),
         });
       }
-    });
+    }));
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -476,7 +477,7 @@ export class SaleReturnService {
   }
 
   async cancel(dto: SaleReturnCancelDto, operator: JwtUserPayload, ip: string) {
-    await this.prisma.$transaction(async (tx) => {
+    await runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       const rows = await tx.$queryRaw<Array<{ id: bigint; status: string; version: number }>>`
         SELECT id, status::text AS status, version FROM sale_return_orders WHERE id = ${BigInt(dto.id)} FOR UPDATE
@@ -521,7 +522,7 @@ export class SaleReturnService {
           },
         },
       );
-    });
+    }));
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
