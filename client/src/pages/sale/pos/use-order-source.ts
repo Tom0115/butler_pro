@@ -25,7 +25,7 @@ export function dtoToLine(it: SalesOrderItemDto): PosLine {
     unit: it.unitName,
     listPrice: it.listPrice,
     // 档案价快照：price 是单价格下拉"零售价"行的读取位（选品写入的同一个键），
-    // salePrice 随挂单往返；两个都不回填的话，编辑/复制旧单时参考行全是 0.00
+    // salePrice 随快照往返；两个都不回填的话，编辑/复制旧单时参考行全是 0.00
     price: it.listPrice ?? undefined,
     salePrice: it.listPrice ?? undefined,
     purchasePrice: it.purchasePrice ?? undefined,

@@ -29,7 +29,6 @@ import {
   ProductCreateSchema,
   ProductUpdateSchema,
 } from '../product/product.js';
-import { SaleHoldSaveSchema } from '../sales/sales.js';
 
 // 可拆基座：被其他 schema `.extend`/`.merge`/拼装，且没有跨字段校验
 const SPLITTABLE = {
@@ -45,7 +44,6 @@ const SPLITTABLE = {
   BrandSaveSchema,
   CategorySaveSchema,
   CustomerSaveSchema,
-  SaleHoldSaveSchema,
 } as const;
 
 // 封口 schema：跨字段校验的最终归宿，禁止拆键重组

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SalesItemInputSchema, SaleHoldItemSchema } from '../sales/sales.js';
+import { SalesItemInputSchema } from '../sales/sales.js';
 import { SaleReturnItemInputSchema } from '../sales/sale-return.js';
 import { ProductImportRowSchema } from '../product/import/row.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
@@ -9,8 +9,8 @@ import { CATEGORY_PATH_MAX } from '../master-data/category.js';
 const unitAtLimit = 'u'.repeat(TEXT_LIMITS.unitName);
 const unitOverLimit = 'u'.repeat(TEXT_LIMITS.unitName + 1);
 
-test('销售/退货/挂单自定义行单位名上限 = TEXT_LIMITS.unitName', () => {
-  for (const schema of [SalesItemInputSchema, SaleReturnItemInputSchema, SaleHoldItemSchema]) {
+test('销售/退货自定义行单位名上限 = TEXT_LIMITS.unitName', () => {
+  for (const schema of [SalesItemInputSchema, SaleReturnItemInputSchema]) {
     assert.equal(schema.safeParse({ qty: '1', unitPrice: '1', unit: unitAtLimit }).success, true);
     assert.equal(schema.safeParse({ qty: '1', unitPrice: '1', unit: unitOverLimit }).success, false);
   }

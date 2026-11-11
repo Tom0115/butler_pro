@@ -2,7 +2,7 @@
 
 // ---------------- 容量上限 ----------------
 
-// 单据明细行数上限（销售/退货/进货/挂单共用）：不是业务规定，而是补「无上限」的洞——此前数组只有 .min(1)，2MB body 允许塞几千行，服务端逐行 insert + 逐商品取库存行锁最终撞 statement_timeout(30s) 或请求超时(45s) 整单回滚，用户只看到「系统繁忙」；500 的依据：正常单据 <20 行、留两个数量级余量，千行级属 Excel 导入场景。
+// 单据明细行数上限（销售/退货/进货共用）：不是业务规定，而是补「无上限」的洞——此前数组只有 .min(1)，2MB body 允许塞几千行，服务端逐行 insert + 逐商品取库存行锁最终撞 statement_timeout(30s) 或请求超时(45s) 整单回滚，用户只看到「系统繁忙」；500 的依据：正常单据 <20 行、留两个数量级余量，千行级属 Excel 导入场景。
 export const ORDER_ITEMS_MAX = 500;
 
 // ---------------- 幂等 scope ----------------
@@ -100,7 +100,6 @@ export const LOG_ACTIONS = {
   SALES_CREATE: 'sales_create',
   SALES_UPDATE: 'sales_update',
   SALES_CANCEL: 'sales_cancel',
-  SALE_HOLD_DELETE: 'sale_hold_delete',
   SALES_RETURN_CREATE: 'sale_return_create',
   SALES_RETURN_UPDATE: 'sale_return_update',
   SALES_RETURN_CANCEL: 'sale_return_cancel',
@@ -152,7 +151,6 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   sales_create: '新增销售单',
   sales_update: '编辑销售单',
   sales_cancel: '作废销售单',
-  sale_hold_delete: '删除挂单',
   sale_return_create: '新增销售退换货',
   sale_return_update: '编辑销售退货单',
   sale_return_cancel: '作废销售退换货',

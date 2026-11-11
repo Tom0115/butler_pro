@@ -147,17 +147,3 @@ model SaleReturnItem {
   @@index([productId])
   @@map("sale_return_items")
 }
-
-model SaleHold {
-  id         BigInt   @id @default(autoincrement())
-  name       String   @db.VarChar(60)
-  payload    String   @db.Text
-  itemCount  Int      @map("item_count")
-  amountText String   @map("amount_text") @db.VarChar(20)
-  creatorId  BigInt   @map("creator_id")
-  creator    User     @relation(fields: [creatorId], references: [id])
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-
-  @@map("sale_holds")
-}

@@ -23,7 +23,6 @@ import {
   PurchaseUpdateSchema,
 } from '../purchase.js';
 import {
-  SaleHoldSaveSchema,
   SaleLastPriceQuerySchema,
   SalesCreateSchema,
   SalesUpdateSchema,
@@ -145,7 +144,7 @@ test('用户名：过短与过长都给明确中文', () => {
   assert.equal(messageAt(tooLong, ['username']), '用户名最长 50 位');
 });
 
-test('单据明细行数上限：销售/挂单/退货/进货七处同口径', () => {
+test('单据明细行数上限：销售/退货/进货六处同口径', () => {
   // 2026-10-26：明细数组此前只有 .min(1)——2MB body 等于允许单请求塞几千行，
   // 服务端逐行 insert + 逐商品取行锁会撞超时整单回滚，用户只看到"系统繁忙"。
   const tooMany = Array.from({ length: ORDER_ITEMS_MAX + 1 }, () => ({
@@ -156,7 +155,6 @@ test('单据明细行数上限：销售/挂单/退货/进货七处同口径', ()
   const cases: Array<[string, z.ZodType, Record<string, unknown>]> = [
     ['销售单', SalesCreateSchema, { saleDate: '2026-10-01' }],
     ['销售单编辑', SalesUpdateSchema, { id: 1, saleDate: '2026-10-01', expectedVersion: 0 }],
-    ['挂单', SaleHoldSaveSchema, { name: '挂单A', saleDate: '2026-10-01' }],
     ['退货单', SaleReturnCreateSchema, { returnDate: '2026-10-01' }],
     ['退货单编辑', SaleReturnUpdateSchema, { id: 1, returnDate: '2026-10-01', expectedVersion: 0 }],
     ['进货单', PurchaseCreateSchema, { purchaseDate: '2026-10-01' }],

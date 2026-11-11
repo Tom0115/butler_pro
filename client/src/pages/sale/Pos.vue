@@ -7,10 +7,9 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProCellError } from '@/components/ui/pro-table';
 import { toastSuccess, toastWarning, dialog } from '@/api/toast';
 import { registerTabGuard } from '@/composables/tab-guard';
-import type { SaleHoldDetailDto } from '@butler/api-contracts';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { markSalePrinted } from '@/utils/print/mark-printed';
-import { isEffectiveLine, normTax, saleCellMarks, saleItemsOf, useSaleLines } from './line/use-sale-lines';
+import { isEffectiveLine, saleCellMarks, saleItemsOf, useSaleLines } from './line/use-sale-lines';
 import { posLineColumns } from './pos/pos-line-columns';
 import { useSaleSuggests } from './line/sale-suggests';
 import { orderBackfill } from './pos/use-order-source';
@@ -18,7 +17,6 @@ import BatchRateHeader from './line/BatchRateHeader.vue';
 import PosHeader from './pos/PosHeader.vue';
 import PosSettlement from './pos/PosSettlement.vue';
 import PosActions from './pos/PosActions.vue';
-import PosHoldDrawer from './pos/PosHoldDrawer.vue';
 import { usePosCheckout } from './pos/use-pos-checkout';
 
 defineOptions({ name: 'SalePos' });
@@ -68,7 +66,6 @@ const {
   copyLineAbove,
   removeLine,
   resetLines,
-  loadHoldLines,
   batchSetDiscountRate,
   batchSetTaxRate,
 } = useSaleLines();
@@ -129,13 +126,6 @@ const columns = computed(() =>
     ? allColumns
     : allColumns.filter((c) => c.key !== 'taxRate' && c.key !== 'taxAmount'),
 );
-
-// ---------------- 挂单（共享暂存池）----------------
-const holdDrawer = ref(false);
-const holdDetails = ref<SaleHoldDetailDto[]>([]);
-const holdDetailsLoading = ref(false);
-const holdSaving = ref(false);
-const holdCount = ref(0);
 
 const queryClient = useQueryClient();
 const continueAfterSave = ref(localStorage.getItem('butler-pos-continue-save') === '1');
@@ -340,125 +330,6 @@ function onRemark(v: string) {
 function onContinueAfterSave(v: boolean) {
   continueAfterSave.value = v;
 }
-
-// ---------------- 挂单 ----------------
-function holdItemsOf() {
-  return filled.value.map((l) => ({
-    productId: l.productId ?? null,
-    name: l.name ?? null,
-    code: l.code ?? null,
-    brand: l.brand ?? null,
-    spec: l.spec ?? null,
-    unit: l.unit ?? null,
-    listPrice: l.listPrice,
-    salePrice: l.salePrice ?? null,
-    purchasePrice: l.purchasePrice ?? null,
-    qty: l.qty!,
-    unitPrice: l.unitPrice!,
-    discountRate: Number(l.discountRate),
-    taxRate: normTax(l.taxRate),
-    remark: l.remark ?? null,
-  }));
-}
-
-async function refreshHolds() {
-  try {
-    const r = await salesApi.saleHoldList();
-    holdCount.value = r.list.length;
-  } catch {
-    // 错误已由拦截器统一 toast
-  }
-}
-void refreshHolds();
-
-function onHoldButton() {
-  if (filled.value.length > 0) void onHold();
-  else void openHoldDrawer();
-}
-
-async function onHold() {
-  if (holdSaving.value || filled.value.length === 0) return;
-  holdSaving.value = true;
-  try {
-    await salesApi.saleHoldCreate({
-      name: dayjs().format('MM-DD HH:mm'),
-      customerId: pay.customerId ?? null,
-      saleDate: saleDate.value,
-      remark: remark.value.trim() || null,
-      items: holdItemsOf(),
-      discountAmount: discountValue.value,
-      settlement: pay.customerId == null ? 'cash' : settlement.value,
-    });
-    toastSuccess('已挂单');
-    resetScene();
-    void refreshHolds();
-  } catch {
-    // 上限等错误已由拦截器统一 toast
-  } finally {
-    holdSaving.value = false;
-  }
-}
-
-async function openHoldDrawer() {
-  holdDrawer.value = true;
-  holdDetailsLoading.value = true;
-  try {
-    const r = await salesApi.saleHoldList();
-    holdDetails.value = r.list;
-    holdCount.value = r.list.length;
-  } catch {
-    // 错误已由拦截器统一 toast
-  } finally {
-    holdDetailsLoading.value = false;
-  }
-}
-
-async function onTakeHold(d: SaleHoldDetailDto) {
-  const load = (taken: SaleHoldDetailDto) => {
-    pay.customerId = taken.customerId;
-    pay.discountAmount = taken.discountAmount === '0' ? null : taken.discountAmount;
-    remark.value = taken.remark ?? '';
-    saleDate.value = taken.saleDate;
-    settlement.value = taken.customerId == null ? 'cash' : taken.settlement;
-    cellErrors.value = {};
-    loadHoldLines(taken.items);
-    holdDrawer.value = false;
-    holdDetails.value = holdDetails.value.filter((x) => x.id !== taken.id);
-    holdCount.value = holdDetails.value.length;
-  };
-  if (hasDraft()) {
-    dialog.warning({
-      title: '取单',
-      content: `取回「${d.name}」将替换当前未保存的开单内容`,
-      positiveText: '替换并取单',
-      negativeText: '取消',
-      onPositiveClick: async () => {
-        try {
-          load(await salesApi.saleHoldTake({ id: d.id }));
-        } catch {
-          // 已被取单等错误由拦截器统一 toast
-        }
-      },
-    });
-  } else {
-    try {
-      load(await salesApi.saleHoldTake({ id: d.id }));
-    } catch {
-      // 已被取单等错误由拦截器统一 toast
-    }
-  }
-}
-
-async function onDeleteHold(id: number) {
-  try {
-    await salesApi.saleHoldDelete({ id });
-    holdDetails.value = holdDetails.value.filter((d) => d.id !== id);
-    holdCount.value = holdDetails.value.length;
-    toastSuccess('挂单已删除');
-  } catch {
-    // 已被取单等错误由拦截器统一 toast
-  }
-}
 </script>
 
 <template>
@@ -545,23 +416,12 @@ async function onDeleteHold(id: number) {
         :submitting="submitting"
         :print-mode="printMode"
         :continue-after-save="continueAfterSave"
-        :hold-count="holdCount"
-        :hold-saving="holdSaving"
         :filled-count="filled.length"
         @update:continue-after-save="onContinueAfterSave"
-        @hold="onHoldButton"
         @clear="clearAll"
         @print="submitAndPrint"
         @save="submit"
       />
     </template>
-    <pos-hold-drawer
-      v-model:show="holdDrawer"
-      :details="holdDetails"
-      :loading="holdDetailsLoading"
-      :count="holdCount"
-      @take="onTakeHold"
-      @delete="onDeleteHold"
-    />
   </doc-shell>
 </template>

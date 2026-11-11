@@ -1,4 +1,4 @@
-import type { ProductDto, SaleHoldItemDto } from '@butler/api-contracts';
+import type { ProductDto } from '@butler/api-contracts';
 import { ERR } from '@butler/api-contracts';
 import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
@@ -29,7 +29,7 @@ export interface PosLine extends ProRow {
   unit?: string | null;
   /** 商品档案售价（折扣基准，canonical 文本）；null = 新空行未定 */
   listPrice: string | null;
-  /** 档案售价快照（选品时带出，改价不影响；随挂单保存往返） */
+  /** 档案售价快照（选品时带出，改价不影响） */
   salePrice?: string | null;
   /** 单价格下拉"零售价"参考行读的就是这个键（productSuggest 的选品写入位）：选品时有值，
    *  回填既有单时也必须写（dtoToLine 取行快照 listPrice），否则编辑旧单里该行永远 0.00 */
@@ -179,29 +179,6 @@ export function useSaleLines(options?: { initialRows?: number }) {
     lines.value = Array.from({ length: INITIAL_ROWS }, emptyLine);
   }
 
-  /** 挂单取回回填（2026-10-16）：快照行 → PosLine（新 key；档案价/参考价快照原样带回，
-   *  折扣基准与单价格下拉数据源不丢） */
-  function loadHoldLines(items: SaleHoldItemDto[]) {
-    lines.value = items.map((i) => ({
-      key: lineKeySeq++,
-      productId: i.productId ?? undefined,
-      name: i.name ?? undefined,
-      code: i.code ?? undefined,
-      brand: i.brand ?? undefined,
-      spec: i.spec ?? undefined,
-      unit: i.unit ?? undefined,
-      listPrice: i.listPrice,
-      salePrice: i.salePrice ?? undefined,
-      purchasePrice: i.purchasePrice ?? undefined,
-      qty: i.qty,
-      unitPrice: i.unitPrice,
-      discountRate: i.discountRate,
-      taxRate: i.taxRate,
-      remark: i.remark ?? undefined,
-    }));
-    if (lines.value.length === 0) lines.value = Array.from({ length: INITIAL_ROWS }, emptyLine);
-  }
-
   // 批量涂刷输入归一：空串显式拒绝（Number('') === 0 坑 55，先判串再 Number）、非数拒绝；
   // 两位小数四舍五入对齐契约 discountRateSchema/taxRateSchema 精度——格内路径越精度由
   // 服务端拒，批量路径落格前一次到位，涂出来的值必能提交。
@@ -284,7 +261,6 @@ export function useSaleLines(options?: { initialRows?: number }) {
     copyLineAbove,
     removeLine,
     resetLines,
-    loadHoldLines,
     batchSetDiscountRate,
     batchSetTaxRate,
   };

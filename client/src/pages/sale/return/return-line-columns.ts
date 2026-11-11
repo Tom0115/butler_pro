@@ -9,7 +9,7 @@ import { isEffectiveLine, normTaxRate, type ReturnLine } from './use-return-line
  *  结构与销售开单完全对称（改单价/折扣率联动折后，直改折后反推率）。
  *  税率/税额恒显（退货税率继承原单，无开票开关——退多少税是事实回滚不是本单意图）。
  *  自定义行：名称/规格/单位格只锁绑定行（productId 判据），折扣率无基准价恒 100。
- *  单价价格参考（该客户上次价/零售价面板）挂单价格 */
+ *  单价价格参考（该客户上次价/零售价面板） */
 export function returnLineColumns(fns: {
   suggest: ProSuggest;
   taxRateSuggest: ProSuggest;

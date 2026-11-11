@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NBadge, NButton, NCheckbox, NPopconfirm } from 'naive-ui';
+import { NButton, NCheckbox, NPopconfirm } from 'naive-ui';
 
 defineOptions({ name: 'PosActions' });
 
@@ -8,14 +8,11 @@ defineProps<{
   submitting: boolean;
   printMode: boolean;
   continueAfterSave: boolean;
-  holdCount: number;
-  holdSaving: boolean;
   filledCount: number;
 }>();
 
 const emit = defineEmits<{
   'update:continueAfterSave': [value: boolean];
-  hold: [];
   clear: [];
   print: [];
   save: [];
@@ -35,22 +32,6 @@ const emit = defineEmits<{
     />
     保存后继续开单
   </label>
-  <!-- 挂单/取单：单按钮按现场状态分派 -->
-  <n-badge
-    v-if="sourceMode !== 'edit'"
-    :value="holdCount"
-    :max="99"
-    :show="holdCount > 0"
-    type="info"
-  >
-    <n-button
-      :loading="holdSaving && filledCount > 0"
-      :disabled="submitting"
-      @click="emit('hold')"
-    >
-      {{ filledCount > 0 ? '挂单' : `取单${holdCount ? `（${holdCount}）` : ''}` }}
-    </n-button>
-  </n-badge>
   <n-popconfirm
     v-if="sourceMode !== 'edit' && filledCount > 0"
     @positive-click="emit('clear')"

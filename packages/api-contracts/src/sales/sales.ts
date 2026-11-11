@@ -10,7 +10,7 @@ import {
 } from '../core/money.js';
 import { settlementSchema } from './settlement.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
-import { nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from '../core/text-field.js';
+import { nullableTextAreaField, nullableTextField, searchKeyword } from '../core/text-field.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
 
@@ -194,61 +194,6 @@ export const SalesCreateSchema = z.object({
 
 export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
 
-// 挂单：未提交开单现场的共享暂存——是购物车不是单据，无单号、不占库存、不记应收，独立于 sales_orders 两态模型；共享池 sale.pos 全员可见（老板挂、员工取），上限 20 张服务端拒挂，取回提交那一刻才走创建流程出库记账；快照含档案价（listPrice 折扣基准）等行展示字段
-
-export const SaleHoldItemSchema = z.object({
-  productId: nullableIdField().default(null),
-  name: nullableTextField('名称', 100).default(null),
-  code: nullableTextField('编码', TEXT_LIMITS.productCode).default(null),
-  brand: nullableTextField('品牌', TEXT_LIMITS.brandName).default(null),
-  spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
-  unit: nullableTextField('单位', TEXT_LIMITS.unitName).default(null),
-  /** 档案售价快照（折扣基准），null = 未定 */
-  listPrice: z.string().nullable().default(null),
-  /** 档案售价/进货价快照（单价格下拉参考行数据源），可空 */
-  salePrice: z.string().nullable().default(null),
-  purchasePrice: z.string().nullable().default(null),
-  qty: amount('数量必须是数字'),
-  unitPrice: amount('单价必须是数字'),
-  discountRate: discountRateSchema().default(100),
-  taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
-  remark: nullableTextField('备注', 200).default(null),
-});
-export type SaleHoldItemDto = z.infer<typeof SaleHoldItemSchema>;
-
-export const SaleHoldSaveSchema = z.object({
-  /** 传 id = 更新该挂单（取回后重挂回原槽），缺省 = 新挂一张 */
-  id: optionalIdField(),
-  name: requiredTextField('挂单名称', 60),
-  customerId: nullableIdField().default(null),
-  saleDate: dateString,
-  remark: nullableTextAreaField('备注', 500).default(null),
-  items: z
-    .array(SaleHoldItemSchema)
-    .min(1, '至少一条销售明细')
-    .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
-  discountAmount: amount('整单优惠必须是数字').default('0'),
-  settlement: settlementSchema().default('cash'),
-});
-export type SaleHoldSaveDto = z.infer<typeof SaleHoldSaveSchema>;
-
-/** 挂单完整行（list/take 共用）：Save 全字段 + 元数据 */
-export const SaleHoldDetailSchema = SaleHoldSaveSchema.extend({
-  id: idField(),
-  amountText: z.string(),
-  /** 客户名（快照 customerId 反查；null = 散客），抽屉卡片展示 */
-  customerName: z.string(),
-  creatorName: z.string(),
-  createdAt: z.string(),
-});
-export type SaleHoldDetailDto = z.infer<typeof SaleHoldDetailSchema>;
-
-export const SaleHoldRowSchema = SaleHoldDetailSchema;
-export type SaleHoldRowDto = z.infer<typeof SaleHoldRowSchema>;
-
-export const SaleHoldIdSchema = z.object({ id: idField() });
-export type SaleHoldIdDto = z.infer<typeof SaleHoldIdSchema>;
-
 // 编辑：completed 自动冲正重出，乐观锁 = version CAS（B3）；文本字段 .optional() 是差量语义（坑 109）：undefined = 不改动、显式 null = 清空
 export const SalesUpdateSchema = z.object({
   id: idField(),
@@ -328,23 +273,6 @@ export const salesContracts = {
   salesCreate: defineEndpoint('POST', '/sale/create', {
     body: SalesCreateSchema,
     response: SalesOrderDtoSchema,
-  }),
-  /** 挂单四径（2026-10-16）：共享池，权限 sale.pos；创建上限 20 张服务端拒挂 */
-  saleHoldCreate: defineEndpoint('POST', '/sale/hold/create', {
-    body: SaleHoldSaveSchema,
-    response: z.object({ id: idField() }),
-  }),
-  saleHoldList: defineEndpoint('POST', '/sale/hold/list', {
-    response: z.object({ list: z.array(SaleHoldRowSchema) }),
-  }),
-  // 取单 = 原子消费：删除并返回快照（取单即消费，badge 立减）；并发取单先到先得，后者报 ORDER_HOLD_GONE
-  saleHoldTake: defineEndpoint('POST', '/sale/hold/take', {
-    body: SaleHoldIdSchema,
-    response: SaleHoldDetailSchema,
-  }),
-  saleHoldDelete: defineEndpoint('POST', '/sale/hold/delete', {
-    body: SaleHoldIdSchema,
-    response: z.object({ success: z.literal(true) }),
   }),
   salesUpdate: defineEndpoint('POST', '/sale/update', {
     body: SalesUpdateSchema,

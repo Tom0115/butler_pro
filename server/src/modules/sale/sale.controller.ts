@@ -1,8 +1,6 @@
 import { Body, Controller, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
-  SaleHoldIdSchema,
-  SaleHoldSaveSchema,
   SaleReturnCancelSchema,
   SaleReturnCreateSchema,
   SaleReturnListQuerySchema,
@@ -14,8 +12,6 @@ import {
   SalesListQuerySchema,
   SalesUpdateSchema,
   SaleLastPriceQuerySchema,
-  type SaleHoldIdDto,
-  type SaleHoldSaveDto,
   type SaleLastPriceQuery,
   type SaleReturnCancelDto,
   type SaleReturnCreateDto,
@@ -33,7 +29,6 @@ import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { SaleService } from './order/sale.service.js';
 import { SaleQueryService } from './order/sale-query.service.js';
-import { SaleHoldService } from './order/sale-hold.service.js';
 import { SaleReturnService } from './return/sale-return.service.js';
 import { SaleReturnQueryService } from './return/sale-return-query.service.js';
 
@@ -42,7 +37,6 @@ export class SaleController {
   constructor(
     private readonly sale: SaleService,
     private readonly saleQuery: SaleQueryService,
-    private readonly hold: SaleHoldService,
     private readonly saleReturn: SaleReturnService,
     private readonly saleReturnQuery: SaleReturnQueryService,
   ) {}
@@ -76,33 +70,6 @@ export class SaleController {
     @Req() req: Request,
   ) {
     return this.sale.create(dto, operator, req.ip ?? '');
-  }
-
-  @Post('hold/create')
-  holdCreate(
-    @Body(new ZodValidationPipe(SaleHoldSaveSchema)) dto: SaleHoldSaveDto,
-    @CurrentUser() operator: JwtUserPayload,
-  ) {
-    return this.hold.save(dto, operator);
-  }
-
-  @Post('hold/list')
-  holdList() {
-    return this.hold.list();
-  }
-
-  @Post('hold/take')
-  holdTake(@Body(new ZodValidationPipe(SaleHoldIdSchema)) dto: SaleHoldIdDto) {
-    return this.hold.take(dto.id);
-  }
-
-  @Post('hold/delete')
-  holdDelete(
-    @Body(new ZodValidationPipe(SaleHoldIdSchema)) dto: SaleHoldIdDto,
-    @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
-  ) {
-    return this.hold.remove(dto.id, operator, req.ip ?? '');
   }
 
   @Post('update')
