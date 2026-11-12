@@ -14,6 +14,7 @@ import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { relevanceOrderSql } from './product-shared.js';
 import { toProductDto, type ProductListRow } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
+import { resolveArchiveSurface } from '../../../common/crud/archive-surface.js';
 
 type FilterStatus = NonNullable<ProductListQuery['status']>;
 
@@ -71,9 +72,10 @@ export class ProductQueryService {
     categoryIds: bigint[] | undefined,
   ): ProductFilterCond[] {
     const conds: ProductFilterCond[] = [];
+    const surface = resolveArchiveSurface(query);
     const effectiveStatus =
       query.status ??
-      (query.surface === 'picker' && query.includeDisabled !== true ? PRODUCT_STATUS.ENABLED : undefined);
+      (surface === 'picker' && query.includeDisabled !== true ? PRODUCT_STATUS.ENABLED : undefined);
     const selectedIds = (query.selectedIds ?? []).map((v) => BigInt(v));
     if (effectiveStatus) {
       if (selectedIds.length > 0) {
