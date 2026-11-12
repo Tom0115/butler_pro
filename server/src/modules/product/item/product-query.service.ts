@@ -201,9 +201,11 @@ export class ProductQueryService {
 
     if (phrases.length > 0) {
       const needles = [...new Set(phrases.flatMap((p) => [p.raw, p.compact]).filter(Boolean))];
-      const brandIdsByNeedle = await resolveKeywordBrandIds(this.prisma, needles);
       const precise = await this.runIdQuery(
-        (categoryIds) => this.buildPreciseWhere(query, categoryIds, phrases, brandIdsByNeedle),
+        async (tx, categoryIds) => {
+          const brandIdsByNeedle = await resolveKeywordBrandIds(tx, needles);
+          return this.buildPreciseWhere(query, categoryIds, phrases, brandIdsByNeedle);
+        },
         relevanceOrderSql(q, words, rankExtra),
         query,
       );
@@ -212,23 +214,28 @@ export class ProductQueryService {
       if (words.length === 0) return precise;
     }
 
-    const brandIdsByWord = await resolveKeywordBrandIds(this.prisma, words);
     return this.runIdQuery(
-      (categoryIds) => this.buildKeywordsWhere(query, categoryIds, brandIdsByWord),
+      async (tx, categoryIds) => {
+        const brandIdsByWord = await resolveKeywordBrandIds(tx, words);
+        return this.buildKeywordsWhere(query, categoryIds, brandIdsByWord);
+      },
       relevanceOrderSql(q, words, rankExtra),
       query,
     );
   }
 
   private async runIdQuery(
-    buildWhere: (categoryIds: bigint[] | undefined) => Prisma.Sql,
+    buildWhere: (
+      tx: Prisma.TransactionClient,
+      categoryIds: bigint[] | undefined,
+    ) => Prisma.Sql | Promise<Prisma.Sql>,
     orderSql: Prisma.Sql,
     query: ProductListQuery,
   ) {
     return this.prisma.$transaction(
       async (tx) => {
         const categoryIds = await this.resolveCategoryIds(query, tx);
-        const whereSql = buildWhere(categoryIds);
+        const whereSql = await buildWhere(tx, categoryIds);
         const idRows = await tx.$queryRaw<Array<{ id: bigint }>>`
           SELECT id FROM products
           WHERE ${whereSql}
@@ -328,12 +335,15 @@ export class ProductQueryService {
 
   async saleAvg(id: number) {
     const { start, end } = saleAvgWindow(new Date());
-    const [product, salesAgg, returnAgg] = await this.prisma.$transaction(
+    const product = await this.prisma.product.findUnique({
+      where: { id: BigInt(id) },
+      select: { salePrice: true },
+    });
+    if (!product) {
+      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+    }
+    const [salesAgg, returnAgg] = await this.prisma.$transaction(
       [
-        this.prisma.product.findUnique({
-          where: { id: BigInt(id) },
-          select: { salePrice: true },
-        }),
         this.prisma.salesOrderItem.aggregate({
           _sum: { qty: true, amount: true },
           where: {
@@ -351,9 +361,6 @@ export class ProductQueryService {
       ],
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
-    if (!product) {
-      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
-    }
     const salesQty = dec((salesAgg._sum.qty ?? 0).toString());
     const salesAmount = dec((salesAgg._sum.amount ?? 0).toString());
     const returnQty = dec((returnAgg._sum.qty ?? 0).toString());
