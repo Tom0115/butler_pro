@@ -379,7 +379,7 @@ async function main() {
     const churn = (async () => {
       for (let round = 1; churning && round <= 300; round += 1) {
         const nm = `${name}_pg_tmp_${round}`;
-        const rowC = await prisma.customer.create({ data: { name: nm, creatorId: user.id }, select: { id: true } });
+        const rowC = await prisma.customer.create({ data: { name: nm, nameNorm: normalizeForDup(nm), creatorId: user.id }, select: { id: true } });
         await prisma.customer.delete({ where: { id: rowC.id } });
       }
     })();

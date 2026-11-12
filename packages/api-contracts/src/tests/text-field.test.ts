@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {
   importColumn,
   hasSearchableChar,
-  toCompareKey,
   nullableTextAreaField,
   nullableTextField,
   nullableTightTextField,
@@ -56,19 +55,6 @@ test('toSingleLine：制表/换行转空格、连续空白折叠、保留 ZWJ/ZW
   assert.equal(toSingleLine(undefined), '');
 });
 
-test('toCompareKey：档案按名匹配归一键——剥不可见 + 折叠空白 + trim + 小写（2026-10-28 加空白折叠）', () => {
-  assert.equal(toCompareKey(' 农\u200B心 '), toCompareKey('农心'));
-  assert.equal(toCompareKey('Chint'), toCompareKey('chint'));
-  assert.equal(toCompareKey(null), '');
-  assert.notEqual(toCompareKey('农心'), toCompareKey('正泰'));
-  // 空白变体归一到同一键（预检/查档与写入口 requiredTextField 同口径）
-  assert.equal(toCompareKey('正        泰'), toCompareKey('正 泰'));
-  assert.equal(toCompareKey('正　泰'), toCompareKey('正 泰')); // 全角空格 U+3000
-  assert.equal(toCompareKey('Chint  Electric'), toCompareKey('chint electric'));
-  // 单个空格是词形的一部分，不能被删掉
-  assert.notEqual(toCompareKey('正 泰'), toCompareKey('正泰'));
-});
-
 test('requiredTextField：名称内部连续空白折叠为单个半角空格（2026-10-28）', () => {
   const brandName = requiredTextField('品牌名称', 50);
   assert.equal(brandName.parse('正        泰'), '正 泰');
@@ -81,7 +67,6 @@ test('requiredTextField：名称内部连续空白折叠为单个半角空格（
   // 制表/换行先转单个空格再折叠（不再与前后词粘连）；NUL 等其余控制符照删
   assert.equal(brandName.parse('A\x00B\nC\tD'), 'AB C D');
   assert.equal(brandName.parse('正\t泰'), '正 泰');
-  assert.equal(toCompareKey('正\t泰'), toCompareKey('正 泰'));
 });
 
 test('searchKeyword：剥不可见 + trim，缺省 undefined，max 可选（2026-10-25 P5）', () => {
@@ -266,9 +251,6 @@ test('L0/L1：全角字母数字转半角，全角标点与全角空格不转（
   // 空白压缩保留（2026-11-01 用户拍定）
   assert.equal(brandName.parse('正　　泰'), '正 泰');
   assert.equal(brandName.parse('正\t泰'), '正 泰');
-  // 判重键（派生数据）仍宽松：全角括号、大小写都算同一个名字
-  assert.equal(toCompareKey('正泰Ａ'), toCompareKey('正泰a'));
-  assert.equal(toCompareKey('可乐（大瓶）'), toCompareKey('可乐(大瓶)'));
 });
 
 test('tightTextField：去全部空白（含全角空格/制表），必填与长度护栏保留', () => {
