@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   CATEGORY_MAX_LEVEL,
+  CATEGORY_SORT_ORDER_MAX,
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
@@ -95,7 +96,7 @@ export class MasterDataCategoryService {
           }
           this.assertSiblingNameAvailable(rows, dto.name, parentId);
 
-          const sortOrder = this.nextSiblingSortOrder(rows, parentId);
+          const { sortOrder, renumbered } = await this.nextSiblingSortOrder(tx, rows, parentId);
           const created = await tx.category.create({
             data: { name: dto.name, nameNorm: normalizeForDup(dto.name), parentId, sortOrder },
           });
@@ -113,6 +114,7 @@ export class MasterDataCategoryService {
                 parentId: parentId != null ? Number(parentId) : null,
                 parentName: parent?.name ?? null,
                 sortOrder: created.sortOrder,
+                ...(renumbered > 0 ? { renumbered } : {}),
               },
               ip,
             },
@@ -182,7 +184,11 @@ export class MasterDataCategoryService {
           const resultingName = nameChanged ? (dto.name as string) : before.name;
           this.assertSiblingNameAvailable(rows, resultingName, targetParentId, id);
 
-          const sortOrder = parentChanged ? this.nextSiblingSortOrder(rows, targetParentId) : undefined;
+          let sortOrder: number | undefined;
+          let renumbered = 0;
+          if (parentChanged) {
+            ({ sortOrder, renumbered } = await this.nextSiblingSortOrder(tx, rows, targetParentId));
+          }
 
           const updated = await tx.category.updateManyAndReturn({
             where: { id, version: dto.version },
@@ -225,6 +231,7 @@ export class MasterDataCategoryService {
                 ...(sortOrder != null && sortOrder !== before.sortOrder
                   ? { sortOrderFrom: before.sortOrder, sortOrderTo: sortOrder }
                   : {}),
+                ...(renumbered > 0 ? { renumbered } : {}),
               },
               ip,
             },
@@ -381,11 +388,51 @@ export class MasterDataCategoryService {
     return rows;
   }
 
-  private nextSiblingSortOrder(
+  private async nextSiblingSortOrder(
+    tx: Prisma.TransactionClient,
     rows: readonly CategoryRow[],
     parentId: bigint | null,
-  ): number {
-    return (maxSiblingSortOrder(rows, parentId) ?? 0) + 1;
+  ): Promise<{ sortOrder: number; renumbered: number }> {
+    const next = (maxSiblingSortOrder(rows, parentId) ?? 0) + 1;
+    if (next <= CATEGORY_SORT_ORDER_MAX) {
+      return { sortOrder: next, renumbered: 0 };
+    }
+    const siblings = rows
+      .filter((r) => r.parentId === parentId)
+      .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : 1));
+    const affected = await this.renumberSiblings(tx, parentId, siblings.map((r) => r.id));
+    if (affected !== siblings.length) {
+      throw new BizException(
+        ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
+        '分类结构已变化，请刷新后重试',
+      );
+    }
+    return { sortOrder: siblings.length + 1, renumbered: siblings.length };
+  }
+
+  private async renumberSiblings(
+    tx: Prisma.TransactionClient,
+    parentId: bigint | null,
+    ids: bigint[],
+  ): Promise<number> {
+    if (ids.length === 0) {
+      throw new BizException(
+        ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
+        '分类结构已变化，请刷新后重试',
+      );
+    }
+    const tempValues = Prisma.join(
+      ids.map((id, index) => Prisma.sql`(${id}::bigint, ${-(index + 1)}::int)`),
+    );
+    const finalValues = Prisma.join(
+      ids.map((id, index) => Prisma.sql`(${id}::bigint, ${index + 1}::int)`),
+    );
+    await tx.$executeRaw(
+      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord FROM (VALUES ${tempValues}) AS v(id, ord) WHERE c."id" = v.id AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`,
+    );
+    return tx.$executeRaw(
+      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord FROM (VALUES ${finalValues}) AS v(id, ord) WHERE c."id" = v.id AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`,
+    );
   }
 
   private assertSiblingNameAvailable(

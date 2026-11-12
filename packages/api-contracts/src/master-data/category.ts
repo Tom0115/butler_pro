@@ -14,7 +14,7 @@ export const CATEGORY_NAME_MAX = TEXT_LIMITS.categoryName;
 export const CATEGORY_PATH_MAX =
   CATEGORY_MAX_LEVEL * CATEGORY_NAME_MAX + (CATEGORY_MAX_LEVEL - 1) * 3;
 
-// 排序号上界：列是 integer，新建取「同级 max+1」（append-only 不再重排），故收到 100 万即足以远离 int4 溢出（溢出是 P2020、guardDb 映射不到 → 500）
+// 排序号上界：列是 integer，正常新建/换父取「同级 max+1」（append-only 不重排）；到 100 万先同级归一 1..n 再落 n+1，远离 int4 溢出（溢出是 P2020、guardDb 映射不到 → 500）
 export const CATEGORY_SORT_ORDER_MAX = 1_000_000;
 
 // 同级显示排序号：非负整数、不超列类型范围（DTO 出参与保存入参共用同一实例）

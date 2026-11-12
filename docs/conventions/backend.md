@@ -94,7 +94,7 @@
 ### 4. 并发与锁
 
 - 令牌只用整型 `version`，禁 `updated_at`；**所有**改状态的写（含作废、批量启停）都推进 version。
-- 位置类字段（sortOrder）不进令牌：编辑契约 omit，sortOrder 仅服务端在建档/移动时 append=同级 max+1 维护（无独立排序端点，坑 138）。
+- 位置类字段（sortOrder）不进令牌：编辑契约 omit，sortOrder 仅服务端在建档/移动时 append=同级 max+1 维护（无独立排序端点，坑 138）；同级 max+1 达 `CATEGORY_SORT_ORDER_MAX`（100 万）时先把该父级两阶段归一为 1..n 再落 n+1（审计记 renumbered，删除不重排）。
 - 唯一性交 DB 唯一索引 + `guardDb`；check-then-act 只作快路径与文案，不作正确性保证。
 - 锁序全仓一个方向：**products → inventories**（管理操作先锁商品行再锁库存；开单插明细经 FK 取 `FOR KEY SHARE` 也先于 `changeStock` 锁库存）；同类资源按主键升序加锁；同一事务要加第二把锁前，先查它会不会与并发事务成环（坑 173，2026-11-11 由 `probe:deadlock` 修正方向）。
 - 唯一键要声明作用域：停用/软删行是否仍占用键，只能靠 partial unique index（`WHERE deleted_at IS NULL`）表达；改硬删或改状态前先回答这个问题（§12）。
