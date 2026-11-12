@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
   CATEGORY_MAX_LEVEL,
-  CATEGORY_SORT_ORDER_MAX,
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
@@ -12,7 +11,6 @@ import type {
   CategoryIdDto,
   CategoryNode,
   CategorySaveDto,
-  CategorySortDto,
   CategoryUpdateDto,
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
@@ -97,7 +95,7 @@ export class MasterDataCategoryService {
           }
           this.assertSiblingNameAvailable(rows, dto.name, parentId);
 
-          const { sortOrder, renumbered } = await this.nextSiblingSortOrder(tx, rows, parentId);
+          const sortOrder = this.nextSiblingSortOrder(rows, parentId);
           const created = await tx.category.create({
             data: { name: dto.name, nameNorm: normalizeForDup(dto.name), parentId, sortOrder },
           });
@@ -115,7 +113,6 @@ export class MasterDataCategoryService {
                 parentId: parentId != null ? Number(parentId) : null,
                 parentName: parent?.name ?? null,
                 sortOrder: created.sortOrder,
-                ...(renumbered > 0 ? { renumbered } : {}),
               },
               ip,
             },
@@ -185,11 +182,7 @@ export class MasterDataCategoryService {
           const resultingName = nameChanged ? (dto.name as string) : before.name;
           this.assertSiblingNameAvailable(rows, resultingName, targetParentId, id);
 
-          let sortOrder: number | undefined;
-          let renumbered = 0;
-          if (parentChanged) {
-            ({ sortOrder, renumbered } = await this.nextSiblingSortOrder(tx, rows, targetParentId));
-          }
+          const sortOrder = parentChanged ? this.nextSiblingSortOrder(rows, targetParentId) : undefined;
 
           const updated = await tx.category.updateManyAndReturn({
             where: { id, version: dto.version },
@@ -232,7 +225,6 @@ export class MasterDataCategoryService {
                 ...(sortOrder != null && sortOrder !== before.sortOrder
                   ? { sortOrderFrom: before.sortOrder, sortOrderTo: sortOrder }
                   : {}),
-                ...(renumbered > 0 ? { renumbered } : {}),
               },
               ip,
             },
@@ -250,87 +242,6 @@ export class MasterDataCategoryService {
       },
     );
     return node;
-  }
-
-  async sort(dto: CategorySortDto, operator: JwtUserPayload, ip: string) {
-    const ids = dto.ids.map((n) => BigInt(n));
-    const expectedParent = dto.parentId == null ? null : BigInt(dto.parentId);
-    const sameParent = (p: bigint | null) => (p == null ? expectedParent === null : p === expectedParent);
-
-    const result = await guardDb(
-      () =>
-        this.withStructureLock(async (tx) => {
-
-          const rows = await tx.category.findMany({
-            where: { id: { in: ids } },
-            select: { id: true, parentId: true, name: true },
-          });
-
-          const parent =
-            expectedParent == null
-              ? null
-              : await tx.category.findUnique({
-                  where: { id: expectedParent },
-                  select: { name: true },
-                });
-
-          const total = await tx.category.count({ where: { parentId: expectedParent } });
-
-          if (rows.some((r) => !sameParent(r.parentId))) {
-            throw new BizException(
-              ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
-              '排序列表包含其他上级的分类，请刷新后重试',
-            );
-          }
-          if (rows.length !== ids.length || total !== ids.length) {
-            throw new BizException(
-              ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
-              '分类结构已变化，请刷新后重试',
-            );
-          }
-          const nameById = new Map(rows.map((r) => [r.id, r.name]));
-
-          const affected = await this.writeSortOrders(tx, expectedParent, ids);
-
-          if (affected !== ids.length) {
-            throw new BizException(
-              ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
-              '分类结构已变化，请刷新后重试',
-            );
-          }
-          const items = ids.map((id) => ({ id: Number(id), name: nameById.get(id) ?? '' }));
-
-          await this.opLog.log(
-            {
-              userId: BigInt(operator.sub),
-              username: operator.username,
-              module: LOG_MODULES.PRODUCT,
-              action: LOG_ACTIONS.CATEGORY_SORT,
-
-              targetId: expectedParent,
-
-              targetDesc:
-                parent?.name == null
-                  ? `一级分类排序（${ids.length} 项）`
-                  : `分类排序（${parent.name}，${ids.length} 项）`,
-
-              detail: { parentId: dto.parentId, parentName: parent?.name ?? null, items },
-              ip,
-            },
-            { tx },
-          );
-          return { success: true as const };
-        }),
-      {
-
-        notFound: {
-          code: ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
-          message: '分类结构已变化，请刷新后重试',
-        },
-        context: 'categorySort',
-      },
-    );
-    return result;
   }
 
   async delete(dto: CategoryIdDto, operator: JwtUserPayload, ip: string) {
@@ -470,47 +381,11 @@ export class MasterDataCategoryService {
     return rows;
   }
 
-  private async nextSiblingSortOrder(
-    tx: Prisma.TransactionClient,
+  private nextSiblingSortOrder(
     rows: readonly CategoryRow[],
     parentId: bigint | null,
-  ): Promise<{ sortOrder: number; renumbered: number }> {
-    const next = (maxSiblingSortOrder(rows, parentId) ?? 0) + 1;
-    if (next <= CATEGORY_SORT_ORDER_MAX) return { sortOrder: next, renumbered: 0 };
-    const siblings = rows
-      .filter((r) => r.parentId === parentId)
-      .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : 1));
-    const affected = await this.writeSortOrders(
-      tx,
-      parentId,
-      siblings.map((r) => r.id),
-    );
-    if (affected !== siblings.length) {
-      throw new BizException(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED, '分类结构已变化，请刷新后重试');
-    }
-    return { sortOrder: siblings.length + 1, renumbered: siblings.length };
-  }
-
-  private async writeSortOrders(
-    tx: Prisma.TransactionClient,
-    parentId: bigint | null,
-    ids: bigint[],
-  ): Promise<number> {
-
-    if (ids.length === 0) {
-      throw new BizException(
-        ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
-        '排序列表不能为空，请刷新后重试',
-      );
-    }
-    const tempValues = Prisma.join(ids.map((id, i) => Prisma.sql`(${id}::bigint, ${-(i + 1)}::int)`));
-    const finalValues = Prisma.join(ids.map((id, i) => Prisma.sql`(${id}::bigint, ${i + 1}::int)`));
-    await tx.$executeRaw(
-      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord FROM (VALUES ${tempValues}) AS v(id, ord) WHERE c."id" = v.id AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`,
-    );
-    return tx.$executeRaw(
-      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord FROM (VALUES ${finalValues}) AS v(id, ord) WHERE c."id" = v.id AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`,
-    );
+  ): number {
+    return (maxSiblingSortOrder(rows, parentId) ?? 0) + 1;
   }
 
   private assertSiblingNameAvailable(
