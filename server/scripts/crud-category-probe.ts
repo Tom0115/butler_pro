@@ -20,7 +20,12 @@ async function main() {
     if (!user) throw new Error('库里没有用户，无法写审计（先 pnpm db:seed）');
     const operator = makeOperator(user);
 
-    const mk = async (name: string, parentId: bigint | null = null, sortOrder = 1) => {
+    const maxSiblingSortOrder = async (parentId: bigint | null): Promise<number> => {
+      const row = await prisma.category.aggregate({ where: { parentId }, _max: { sortOrder: true } });
+      return row._max.sortOrder ?? 0;
+    };
+    const mk = async (name: string, parentId: bigint | null = null) => {
+      const sortOrder = (await maxSiblingSortOrder(parentId)) + 1;
       const r = await prisma.category.create({
         data: { name, nameNorm: normalizeForDup(name), parentId, sortOrder },
         select: { id: true },
