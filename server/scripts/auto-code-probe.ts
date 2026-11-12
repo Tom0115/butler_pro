@@ -112,8 +112,9 @@ async function main(): Promise<void> {
     if (max0 > 1000) {
       await admin.$executeRaw`UPDATE product_code_counters SET seq = ${max0 - 1} WHERE scope = 'product'`;
       let attempts = 0;
-      const code = await withProductCode(admin, {
-        auto: true,
+      const code = await admin.$transaction((tx) =>
+        withProductCode(tx, {
+          auto: true,
         write: async (issued) => {
           attempts += 1;
 
@@ -124,7 +125,8 @@ async function main(): Promise<void> {
           }
           return issued;
         },
-      });
+        }),
+      );
       check('撞号后自愈重试（第二次取到空号）', attempts === 2, `实际尝试 ${attempts} 次`);
       check('自愈后拿到的号库内不存在', !(await codeExists(admin, code)), code);
       check(

@@ -45,6 +45,7 @@
     "db:backfill:product-spec-norm": "node --import tsx scripts/backfill-product-spec-norm.ts",
     "probe:dup-key": "node --import tsx scripts/dup-key-probe.ts",
     "probe:auto-code": "node --import tsx scripts/auto-code-probe.ts",
+    "probe:create-atomic": "node --import tsx scripts/create-atomic-probe.ts",
     "probe:idempotency-lite": "node --import tsx scripts/idempotency-lite-probe.ts"
   },
   "dependencies": {
