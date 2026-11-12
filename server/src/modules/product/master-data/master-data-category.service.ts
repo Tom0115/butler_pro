@@ -97,13 +97,7 @@ export class MasterDataCategoryService {
           }
           this.assertSiblingNameAvailable(rows, dto.name, parentId);
 
-          let sortOrder: number;
-          let renumbered = 0;
-          if (dto.sortOrder != null) {
-            sortOrder = dto.sortOrder;
-          } else {
-            ({ sortOrder, renumbered } = await this.nextSiblingSortOrder(tx, rows, parentId));
-          }
+          const { sortOrder, renumbered } = await this.nextSiblingSortOrder(tx, rows, parentId);
           const created = await tx.category.create({
             data: { name: dto.name, nameNorm: normalizeForDup(dto.name), parentId, sortOrder },
           });
@@ -509,9 +503,13 @@ export class MasterDataCategoryService {
         '排序列表不能为空，请刷新后重试',
       );
     }
-    const values = Prisma.join(ids.map((id, i) => Prisma.sql`(${id}::bigint, ${i + 1}::int)`));
+    const tempValues = Prisma.join(ids.map((id, i) => Prisma.sql`(${id}::bigint, ${-(i + 1)}::int)`));
+    const finalValues = Prisma.join(ids.map((id, i) => Prisma.sql`(${id}::bigint, ${i + 1}::int)`));
+    await tx.$executeRaw(
+      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord FROM (VALUES ${tempValues}) AS v(id, ord) WHERE c."id" = v.id AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`,
+    );
     return tx.$executeRaw(
-      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord FROM (VALUES ${values}) AS v(id, ord) WHERE c."id" = v.id AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`,
+      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord FROM (VALUES ${finalValues}) AS v(id, ord) WHERE c."id" = v.id AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`,
     );
   }
 

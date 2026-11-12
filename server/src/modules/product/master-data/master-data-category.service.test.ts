@@ -104,14 +104,16 @@ function stubService(opts: {
         state.locked = true;
         return 1;
       }
-      mark('category.bulkSort');
       if (opts.updateThrows) throw opts.updateThrows;
       const values = (isTemplate ? rest : ((first as { values?: unknown[] })?.values ?? [])) as unknown[];
       const pairs: { id: bigint; sortOrder: number }[] = [];
       for (let i = 0; i + 1 < values.length; i += 2) {
         pairs.push({ id: values[i] as bigint, sortOrder: Number(values[i + 1]) });
       }
-      if (opts.captured?.sortOrders) opts.captured.sortOrders.push(...pairs);
+      const finalPairs = pairs.filter((p) => p.sortOrder >= 0);
+      if (finalPairs.length === 0) return pairs.length;
+      mark('category.bulkSort');
+      if (opts.captured?.sortOrders) opts.captured.sortOrders.push(...finalPairs);
       if (opts.captured) {
         opts.captured.sortParams = values;
         opts.captured.sortSql = sql;
@@ -272,20 +274,6 @@ describe('category create', () => {
       [],
       '任何一次读写跑在锁外都会让"同级 max+1 / 重名预检"失效',
     );
-  });
-
-  it('显式 sortOrder = 0 原样落库（0 是合法序号，不能被 || 或 ?? 逻辑吞掉）', async () => {
-    const captured: { create?: Record<string, unknown> } = {};
-    const { service } = stubService({ rows: CHAIN, captured });
-    await service.create({ name: '插座', parentId: 4, sortOrder: 0 }, operator, IP);
-    assert.equal(captured.create?.sortOrder, 0);
-  });
-
-  it('显式 sortOrder 不被"同级末位"覆盖', async () => {
-    const captured: { create?: Record<string, unknown> } = {};
-    const { service } = stubService({ rows: CHAIN, captured });
-    await service.create({ name: '插座', parentId: 4, sortOrder: 42 }, operator, IP);
-    assert.equal(captured.create?.sortOrder, 42);
   });
 
   it('DB 唯一索引兜底（P2002）→ NAME_DUPLICATED，不裸抛 500', async () => {
@@ -1010,7 +998,7 @@ describe('withStructureLock 事务预算（P2-2）', () => {
   it('四个结构写共用同一份预算（新建也走 withStructureLock，不各自为政）', async () => {
     const captured: { txOptions?: unknown } = {};
     const { service } = stubService({ rows: [row(1, null, '家电')], captured });
-    await service.create({ name: '插座', parentId: 1, sortOrder: 1 }, operator, IP);
+    await service.create({ name: '插座', parentId: 1 }, operator, IP);
     assert.deepEqual(captured.txOptions, { timeout: 10_000, maxWait: 3_000 });
   });
 });

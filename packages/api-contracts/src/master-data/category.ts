@@ -61,8 +61,6 @@ export const CategorySaveSchema = z.object({
   name: requiredTextField('分类名称', TEXT_LIMITS.categoryName),
   // null = 一级分类；必须是「可空但必填」（nullable 而非 optional）——本 schema 被 CategoryUpdateSchema 复用，放宽成 optional 后编辑时省略 parentId 会被当成 null、静默把分类移到一级（比 422 难查得多），要放宽只能另建新建专用 schema
   parentId: nullableIdField(),
-  // 新建时的初始位置，缺省 = 追加同级末位（服务端同级 max+1）；只属于新建、编辑不收（见 CategoryUpdateSchema）——已有行的位置只由排序端点改写，一列一个写入口，否则「旧快照 + 带 sortOrder 的 update」能把整组顺序静默改回去
-  sortOrder: categorySortOrderSchema.optional(),
 });
 
 export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;
