@@ -322,6 +322,28 @@ export async function nextAutoCode(
   return `${AUTO_CODE_PREFIX}${String(seq)}`;
 }
 
+export async function reserveAutoCodes(
+  db: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  count: number,
+): Promise<string[]> {
+  if (count <= 0) return [];
+  const rows = await db.$queryRaw<Array<{ seq: bigint }>>`
+    INSERT INTO "product_code_counters" ("scope", "seq") VALUES (${COUNTER_SCOPE}, (${1000 + count})::bigint)
+    ON CONFLICT ("scope") DO UPDATE SET "seq" = "product_code_counters"."seq" + (${count})::bigint
+    RETURNING "seq"
+  `;
+  const end = rows[0]?.seq;
+  if (end == null) {
+    throw new Error(`商品编码计数器未返回序号（scope=${COUNTER_SCOPE}）`);
+  }
+  const endSeq = Number(end);
+  const codes: string[] = [];
+  for (let offset = count - 1; offset >= 0; offset -= 1) {
+    codes.push(`${AUTO_CODE_PREFIX}${String(endSeq - offset)}`);
+  }
+  return codes;
+}
+
 export async function resyncAutoCodeCounter(db: CodeDb): Promise<void> {
   await db.$executeRaw`
     INSERT INTO "product_code_counters" ("scope", "seq")

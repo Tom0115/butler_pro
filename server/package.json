@@ -35,6 +35,7 @@
     "probe:brand-search": "node --import tsx scripts/brand-search-explain-probe.ts",
     "probe:search": "node --import tsx scripts/search-two-phase-probe.ts",
     "probe:import-v2": "node --import tsx scripts/product-import-v2-probe.ts",
+    "probe:import-counter-lock": "node --import tsx scripts/import-counter-lock-probe.ts",
     "db:backfill:brand-token": "node --import tsx scripts/backfill-brand-search-token.ts",
     "db:backfill:customer-token": "node --import tsx scripts/backfill-customer-search-token.ts",
     "db:backfill:product-search": "node --import tsx scripts/backfill-product-search-text.ts",
