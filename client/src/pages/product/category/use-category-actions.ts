@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import type { CategorySortDto } from '@butler/api-contracts';
 import { masterDataApi } from '@/api/master-data';
 import type { FailurePresenter } from '@/api/failure';
 
@@ -16,7 +15,7 @@ export interface CategorySavePayload {
 
 /**
  * 分类服务端状态收口：树查询（key 与 CategoryCascader 共享，增删改后全站级联刷新）
- * + 新建/更新/排序/删除。面板/树/弹窗都不直接碰 masterDataApi，
+ * + 新建/更新/删除。面板/树/弹窗都不直接碰 masterDataApi，
  * 改分类的服务端行为只有这一个入口。
  */
 export function useCategoryActions() {
@@ -75,11 +74,6 @@ export function useCategoryActions() {
     onSuccess: invalidate,
   });
 
-  const { mutate: sort } = useMutation({
-    mutationFn: (dto: CategorySortDto) => masterDataApi.categorySort(dto),
-    onSuccess: invalidate,
-  });
-
   // version 随删除一起走：服务端据此拒绝"树已被他人改名/移动"的陈旧快照（不改就退化成照删）
   const { mutate: remove } = useMutation({
     mutationFn: (dto: { id: number; version: number }) =>
@@ -87,5 +81,5 @@ export function useCategoryActions() {
     onSuccess: invalidate,
   });
 
-  return { treeData, save, saving, sort, remove, loadNode };
+  return { treeData, save, saving, remove, loadNode };
 }

@@ -6,7 +6,7 @@ export const ALL_CATEGORY = 0;
 /** 虚拟节点"未分类"：categoryId 为空的商品 */
 export const UNCATEGORIZED = -1;
 
-/** 树选项携带的业务字段（parentId：编辑回显与拖拽同层判定；depth：控制"加子类"显隐） */
+/** 树选项携带的业务字段（parentId：编辑回显；depth：控制"加子类"显隐） */
 export interface CategoryTreeOption extends TreeOption {
   parentId: number | null;
   sortOrder: number;

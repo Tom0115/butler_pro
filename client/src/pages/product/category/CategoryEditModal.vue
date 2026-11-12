@@ -5,7 +5,7 @@ import type { CategorySavePayload } from './use-category-actions';
 import { PARENT_NONE, type CategoryParentTreeNode } from './category-tree-options';
 defineOptions({ name: 'CategoryEditModal' });
 
-/** 编辑态载荷（null = 弹窗关闭）；id = 0 表示新建。排序由树内拖拽维护，表单不设排序字段 */
+/** 编辑态载荷（null = 弹窗关闭）；id = 0 表示新建。排序由服务端 append-only 维护，表单不设排序字段 */
 export type CategoryEditing = Omit<CategorySavePayload, never> | null;
 
 const props = withDefaults(

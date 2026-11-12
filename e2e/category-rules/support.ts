@@ -57,16 +57,6 @@ export function nodeByName(page: Page, n: string) {
   return page.locator(`.n-tree-node:has(.n-tree-node-content__text:text-is("${n}"))`);
 }
 
-/** 节点的可拖拽体（naive 把 draggable 放在内容 span 上，不在 .n-tree-node 上） */
-export function dragHandleOf(page: Page, n: string) {
-  return nodeByName(page, n).locator('.n-tree-node-content');
-}
-
-/** 点节点名字选中它（选中后 footer 出现上移/下移，商品列表按该分类过滤） */
-export async function selectNode(page: Page, n: string): Promise<void> {
-  await nodeByName(page, n).locator('.n-tree-node-content__text').click();
-}
-
 /** 悬停节点让行尾操作显形后，点其中某个按钮 */
 export async function hoverAction(page: Page, nodeName: string, title: string): Promise<void> {
   const node = nodeByName(page, nodeName);
@@ -105,41 +95,6 @@ function escapeRegExp(text: string): string {
 }
 
 /** 弹窗体（分类表单/批量移至分类等，按关键字段定位到具体那个） */
-/**
- * 用真实鼠标拖拽把 src 行拖到 dst 行的上缘（before）或下缘（after）。
- *
- * 为什么不用 locator.dragTo：naive 的树是虚拟滚动，dragTo 会为"源"和"目标"反复滚动到可视区，
- * 长列表时两边互相把对方滚出渲染窗口，命中检查一直失败直到超时。
- */
-export async function dragRow(page: Page, src: string, dst: string, where: 'before' | 'after' = 'before'): Promise<void> {
-  const srcNode = nodeByName(page, src);
-  // 虚拟滚动：新分类在底部时可能根本不在 DOM 里，先滚到底再找
-  if ((await srcNode.count()) === 0) await scrollTreeToBottom(page);
-  await srcNode.scrollIntoViewIfNeeded();
-  const s = await srcNode.locator('.n-tree-node-content').boundingBox();
-  const d = await nodeByName(page, dst).locator('.n-tree-node-content').boundingBox();
-  if (!s || !d) throw new Error(`dragRow: 节点不可见（${src} / ${dst}）`);
-  const y = where === 'before' ? d.y + 6 : d.y + d.height - 6;
-  await page.mouse.move(s.x + 20, s.y + 12);
-  await page.mouse.down();
-  await page.mouse.move(s.x + 34, s.y + 16, { steps: 4 });
-  await page.mouse.move(d.x + 20, y, { steps: 12 });
-  await page.mouse.move(d.x + 22, y, { steps: 2 });
-  await page.mouse.up();
-}
-
-/** 把分类树滚到底：虚拟滚动只渲染可视行，测试后段新建的分类在底部，不滚就根本不在 DOM 里 */
-export async function scrollTreeToBottom(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const start = document.querySelector('.n-tree') as HTMLElement | null;
-    let el: HTMLElement | null = start;
-    while (el && el.scrollHeight <= el.clientHeight) el = el.parentElement;
-    const box = el ?? start;
-    if (box) box.scrollTop = box.scrollHeight;
-  });
-  await page.waitForTimeout(300);
-}
-
 export function modalOf(page: Page, marker: string) {
   return page.locator('.n-modal').filter({ hasText: marker });
 }

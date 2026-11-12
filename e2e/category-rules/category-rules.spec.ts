@@ -8,9 +8,6 @@ import {
   createProduct,
   deleteCategory,
   deleteCategoriesDeepestFirst,
-  dragHandleOf,
-  dragRow,
-  scrollTreeToBottom,
   enterEdit,
   expectToast,
   exitEdit,
@@ -21,7 +18,6 @@ import {
   openList,
   pickParentOption,
   searchProducts,
-  selectNode,
   treeOf,
   unitIdOf,
   updateCategory,
@@ -163,7 +159,7 @@ test('A3 查看态无行尾按钮、编辑态才出现', async () => {
   expect(await actionVisible(R1.name, '删除')).toBe(true);
 });
 
-test('A4 搜索过滤隐藏未命中节点、过滤态禁拖、清空后恢复', async () => {
+test('A4 搜索过滤隐藏未命中节点、清空后恢复', async () => {
   await openList(page);
   await enterEdit(page);
   await page.locator('[title="搜索分类"]').click();
@@ -176,18 +172,15 @@ test('A4 搜索过滤隐藏未命中节点、过滤态禁拖、清空后恢复',
   await expect.poll(async () => nodeByName(page, R3.name).count(), { timeout: 15_000 }).toBe(0);
   // 虚拟节点恒在
   await expect(nodeByName(page, '全部')).toBeVisible();
-  // 过滤态禁拖：命中的是子集，拖拽会改写未显示同级的顺序
-  await expect(dragHandleOf(page, R1.name)).toHaveCount(0);
 
   // 关闭搜索即解除 pattern（比清空输入框更可靠：naive 的过滤态要等输入事件才刷新）
   // 开着搜索时按钮 title 会变成「收起搜索」
   await page.locator('[title="收起搜索"]').click();
   await expect.poll(async () => nodeByName(page, R1.name).count(), { timeout: 15_000 }).toBe(1);
-  await expect(dragHandleOf(page, R1.name)).toHaveAttribute('draggable', 'true');
   await expect(nodeByName(page, R3.name)).toBeVisible();
 });
 
-test('A5 虚拟节点不可编辑/拖（全部只有新建一级、未分类无动作）', async () => {
+test('A5 虚拟节点不可编辑（全部只有新建一级、未分类无动作）', async () => {
   await openList(page);
   await enterEdit(page);
 
@@ -200,20 +193,6 @@ test('A5 虚拟节点不可编辑/拖（全部只有新建一级、未分类无�
   const uncategorized = nodeByName(page, '未分类');
   await uncategorized.hover();
   await expect(uncategorized.locator('button')).toHaveCount(0);
-
-  // 虚拟节点不可拖：naive 给所有内容 span 都标 draggable，所以判据看行为——把「未分类」拖到真实
-  // 一级分类上，既不能发出排序请求，也不能真的改到顺序（handleDrop 里 isVirtualKey 直接忽略）
-  const sortRequests: string[] = [];
-  const spy = (req: { url: () => string }) => {
-    if (req.url().includes('category/sort')) sortRequests.push(req.url());
-  };
-  page.on('request', spy as never);
-  const before = (await treeOf(page)).filter((n) => n.parentId === null).map((n) => n.name);
-  await dragHandleOf(page, '未分类').dragTo(dragHandleOf(page, R1.name), { targetPosition: { x: 40, y: 6 } });
-  await page.waitForTimeout(1200);
-  page.off('request', spy as never);
-  expect(sortRequests).toHaveLength(0);
-  expect((await treeOf(page)).filter((n) => n.parentId === null).map((n) => n.name)).toEqual(before);
 });
 
 // =========================== B 新建 ===========================
@@ -588,177 +567,6 @@ test('D6 删除确认提前给出子分类数（商品数提示已下线，不�
   const confirm = page.locator('.n-popconfirm');
   await expect(confirm).toContainText('无子分类');
   await expect(confirm).not.toContainText('个商品');
-});
-
-// =========================== E 排序 ===========================
-/** 建一个只含自建子级的父级（一级组里还有既有真实分类，不能拿根组断言 1..n） */
-async function sortableGroup(tag: string, count: number): Promise<{ parent: CategoryNode; kids: CategoryNode[] }> {
-  const parent = await createCategory(page, name(tag));
-  createdCats.push(parent.id);
-  const kids: CategoryNode[] = [];
-  for (let i = 1; i <= count; i += 1) {
-    const k = await createCategory(page, name(`${tag}${i}`), parent.id);
-    createdCats.push(k.id);
-    kids.push(k);
-  }
-  return { parent, kids };
-}
-
-async function kidsOf(parentId: number): Promise<CategoryNode[]> {
-  return (await treeOf(page)).filter((n) => n.parentId === parentId).sort((a, b) => a.sortOrder - b.sortOrder);
-}
-
-test('E1 同级拖拽重排：落库顺序正确、version 不动、刷新后保持', async () => {
-  const { parent, kids } = await sortableGroup('Sort', 3);
-  await page.reload();
-  await page.waitForLoadState('networkidle');
-  await enterEdit(page);
-
-  await dragRow(page, kids[2].name, kids[0].name);
-
-  await expect.poll(async () => (await kidsOf(parent.id)).map((n) => n.id), { timeout: 15_000 }).toEqual([
-    kids[2].id,
-    kids[0].id,
-    kids[1].id,
-  ]);
-  const ordered = await kidsOf(parent.id);
-  expect(ordered.map((n) => n.sortOrder)).toEqual([1, 2, 3]);
-  // 位置是同一父级下的组内相对顺序，不进行级乐观锁（2026-11-01）：拖一次序不该把
-  // 别人开着的改名弹窗顶成「已被他人修改」——旧快照打不回旧顺序靠的是 update 不收 sortOrder
-  for (const n of ordered) expect(n.version).toBe(0);
-
-  await page.reload();
-  await page.waitForLoadState('networkidle');
-  const texts = await page
-    .locator(`.n-tree-node:has-text("${kids[2].name}")`)
-    .first()
-    .innerText()
-    .catch(() => '');
-  expect(texts.length).toBeGreaterThan(0);
-  expect((await kidsOf(parent.id)).map((n) => n.id)).toEqual([kids[2].id, kids[0].id, kids[1].id]);
-});
-
-test('E2 跨父拖拽被忽略：不发请求、顺序不变', async () => {
-  const { parent, kids } = await sortableGroup('Cross', 2);
-  await page.reload();
-  await page.waitForLoadState('networkidle');
-  await enterEdit(page);
-
-  const before = (await kidsOf(parent.id)).map((n) => n.id);
-  await dragHandleOf(page, kids[0].name).dragTo(dragHandleOf(page, R1.name), {
-    targetPosition: { x: 30, y: 6 },
-  });
-  await page.waitForTimeout(500);
-  expect((await kidsOf(parent.id)).map((n) => n.id)).toEqual(before);
-  expect((await byName(page, kids[0].name))?.parentId).toBe(parent.id);
-});
-
-test('E3 排序时结构已变化 → 中文可重试提示且库未改', async () => {
-  const { parent, kids } = await sortableGroup('Stale', 3);
-  await page.reload();
-  await page.waitForLoadState('networkidle');
-  await enterEdit(page);
-
-  // 页面视图之后，别人又加了一个同级 → 本次提交的列表不完整
-  const extra = await createCategory(page, name('StaleExtra'), parent.id);
-  createdCats.push(extra.id);
-
-  const before = (await kidsOf(parent.id)).map((n) => n.id);
-  await dragRow(page, kids[2].name, kids[0].name);
-  await expectToast(page, /请刷新后重试/);
-  expect((await kidsOf(parent.id)).map((n) => n.id)).toEqual(before);
-});
-
-test('E4 排序请求提交的是整组同级 id（契约要求全量），刷新后顺序与接口一致', async () => {
-  const { parent, kids } = await sortableGroup('Order', 4);
-  await page.reload();
-  await page.waitForLoadState('networkidle');
-  await scrollTreeToBottom(page);
-  await enterEdit(page);
-
-  // 抓请求体：契约要求 ids 是"该上级下全部同级"的有序列表，少发一个服务端会判结构已变化
-  let payload: { parentId: number | null; ids: number[] } | null = null;
-  const onRequest = (r: { url(): string; postData(): string | null }) => {
-    if (!r.url().includes('category/sort')) return;
-    payload = JSON.parse(r.postData() ?? '{}');
-  };
-  page.on('request', onRequest);
-  await dragRow(page, kids[3].name, kids[0].name);
-  await expect.poll(async () => (await kidsOf(parent.id)).map((n) => n.id), { timeout: 15_000 }).toEqual([
-    kids[3].id,
-    kids[0].id,
-    kids[1].id,
-    kids[2].id,
-  ]);
-  page.off('request', onRequest);
-
-  expect(payload).not.toBeNull();
-  expect(payload!.parentId).toBe(parent.id);
-  expect(payload!.ids).toEqual([kids[3].id, kids[0].id, kids[1].id, kids[2].id]);
-
-  await page.reload();
-  await page.waitForLoadState('networkidle');
-  await scrollTreeToBottom(page);
-  const ordered = await kidsOf(parent.id);
-  const visible = await page.locator('.n-tree-node-content__text').allInnerTexts();
-  expect(visible.filter((t) => ordered.some((n) => n.name === t))).toEqual(ordered.map((n) => n.name));
-});
-
-test('E5 拖排序后旧 version 仍可改名：排序不再顶掉别人开着的编辑弹窗', async () => {
-  const { parent, kids } = await sortableGroup('Keep', 3);
-  await page.reload();
-  await page.waitForLoadState('networkidle');
-  await scrollTreeToBottom(page);
-  await enterEdit(page);
-
-  // 模拟"别人开着的弹窗"：先记下拖拽前的 version 快照
-  const staleVersion = kids[0].version;
-  await dragRow(page, kids[2].name, kids[0].name);
-  await expect
-    .poll(async () => (await kidsOf(parent.id))[0].id, { timeout: 15_000 })
-    .toBe(kids[2].id);
-
-  // 排序不涨 version → 拿着旧快照改名应当成功（此前会报「该分类已被他人修改」）
-  const renamed = name('KeepRenamed');
-  const r = await updateCategory(page, {
-    id: kids[0].id,
-    name: renamed,
-    parentId: parent.id,
-    version: staleVersion,
-  });
-  expect(r.code, `改名失败：${r.code} ${r.message}`).toBe('OK');
-  // 改名本身仍走乐观锁：成功即自增一格
-  expect((await byName(page, renamed))?.version).toBe(staleVersion + 1);
-  // 而且没把位置写回旧值——顺序仍是拖拽后的那套
-  expect((await kidsOf(parent.id)).map((n) => n.id)).toEqual([kids[2].id, kids[0].id, kids[1].id]);
-});
-
-test('E6 footer 上移/下移：不拖拽也能改顺序，落库并保持', async () => {
-  const { parent, kids } = await sortableGroup('MoveBtn', 3);
-  await page.reload();
-  await page.waitForLoadState('networkidle');
-  await scrollTreeToBottom(page);
-  await enterEdit(page);
-
-  // 选中真实分类后 footer 才出现这两个按钮；首位没有"上移"（禁用而不是消失，边界规则不用记）
-  await selectNode(page, kids[0].name);
-  await expect(page.locator(`button[title="上移「${kids[0].name}」"]`)).toBeDisabled();
-  await expect(page.locator(`button[title="下移「${kids[0].name}」"]`)).toBeEnabled();
-
-  // 末位上移一位：k1、k3、k2
-  await selectNode(page, kids[2].name);
-  await page.locator(`button[title="上移「${kids[2].name}」"]`).click();
-  await expect.poll(async () => (await kidsOf(parent.id)).map((n) => n.id), { timeout: 15_000 }).toEqual([
-    kids[0].id,
-    kids[2].id,
-    kids[1].id,
-  ]);
-  // 整组重写后序号仍是 1..n（按钮通路与拖拽共用同一个排序端点，不该出现重号）
-  expect((await kidsOf(parent.id)).map((n) => n.sortOrder)).toEqual([1, 2, 3]);
-
-  await page.reload();
-  await page.waitForLoadState('networkidle');
-  expect((await kidsOf(parent.id)).map((n) => n.id)).toEqual([kids[0].id, kids[2].id, kids[1].id]);
 });
 
 /** 关键字筛选后等总数落定（避免读到上一轮的 total） */async function expectTotalSafe(marker: string): Promise<void> {

@@ -34,7 +34,7 @@ const searchOpen = ref(false);
 const searchText = ref('');
 const editable = computed(() => mode.value === 'edit');
 
-const { treeData, save, saving, sort, remove, loadNode } = useCategoryActions();
+const { treeData, save, saving, remove, loadNode } = useCategoryActions();
 const tree = computed(() => treeData.value?.list ?? []);
 const treeOptions = computed(() => toCategoryTreeOptions(tree.value));
 
@@ -63,38 +63,6 @@ const deleteHints = computed<Record<number, string>>(() => {
     hints[n.id] = kids > 0 ? `含 ${kids} 个子分类，要先删子分类` : '无子分类';
   }
   return hints;
-});
-
-/** 上移/下移一位：排序契约要的是整组齐全序列，所以换位后仍整组提交 */
-function handleMove(id: number, direction: -1 | 1) {
-  const node = tree.value.find((n) => n.id === id);
-  if (!node) return;
-  const siblings = tree.value
-    .filter((n) => n.parentId === node.parentId)
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
-    .map((n) => n.id);
-  const from = siblings.indexOf(id);
-  const to = from + direction;
-  if (from < 0 || to < 0 || to >= siblings.length) return;
-  const ids = [...siblings];
-  ids.splice(from, 1);
-  ids.splice(to, 0, id);
-  sort({ parentId: node.parentId, ids });
-}
-
-/**
- * footer 的上移/下移：只在选中真实分类 + 编辑态出现。面板最窄 220px，行尾放不下第五个图标
- * （垃圾桶会被右缘裁掉），所以排序的第二条通路挪到 footer，一次只作用于当前选中项。
- */
-const moveState = computed(() => {
-  if (!editable.value || props.selected <= ALL_CATEGORY) return null;
-  const node = tree.value.find((n) => n.id === props.selected);
-  if (!node) return null;
-  const siblings = tree.value
-    .filter((n) => n.parentId === node.parentId)
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-  const at = siblings.findIndex((n) => n.id === node.id);
-  return { name: node.name, canUp: at > 0, canDown: at >= 0 && at < siblings.length - 1 };
 });
 
 function onSelect(id: number) {
@@ -232,9 +200,6 @@ function handleRemove(id: number, version: number) {
     },
   });
 }
-function handleSort(parentId: number | null, ids: number[]) {
-  sort({ parentId, ids });
-}
 </script>
 
 <template>
@@ -328,49 +293,13 @@ function handleSort(parentId: number | null, ids: number[]) {
             @create="openCreate"
             @edit="openEdit"
             @remove="handleRemove"
-            @sort="handleSort"
           />
         </div>
 
-        <!-- footer：左边分类数；选中真实分类时右边换成上移/下移（拖拽之外的排序通路，
-             触控板/远程桌面拖不准），否则仍提示拖边调宽 -->
+        <!-- footer：左边分类数；右侧提示拖边调宽 -->
         <div class="flex flex-none items-center justify-between gap-2 border-t border-line-weak px-2.5 py-1 text-xs text-faint">
           <span class="truncate">{{ tree.length }} 个分类</span>
-          <div
-            v-if="moveState"
-            class="flex flex-none items-center gap-0.5"
-          >
-            <n-button
-              text
-              size="tiny"
-              :title="`上移「${moveState.name}」`"
-              :disabled="!moveState.canUp"
-              @click="handleMove(selected, -1)"
-            >
-              <template #icon>
-                <ui-icon
-                  name="arrow-up"
-                  :size="13"
-                />
-              </template>
-            </n-button>
-            <n-button
-              text
-              size="tiny"
-              :title="`下移「${moveState.name}」`"
-              :disabled="!moveState.canDown"
-              @click="handleMove(selected, 1)"
-            >
-              <template #icon>
-                <ui-icon
-                  name="arrow-down"
-                  :size="13"
-                />
-              </template>
-            </n-button>
-          </div>
           <span
-            v-else
             class="flex-none"
           >拖右缘调宽</span>
         </div>

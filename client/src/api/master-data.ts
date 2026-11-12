@@ -24,6 +24,5 @@ export const masterDataApi = {
   categoryTree: defineApi(masterDataContracts.categoryTree),
   categoryCreate: defineApi(masterDataContracts.categoryCreate),
   categoryUpdate: defineApi(masterDataContracts.categoryUpdate),
-  categorySort: defineApi(masterDataContracts.categorySort),
   categoryDelete: defineApi(masterDataContracts.categoryDelete),
 };
