@@ -93,7 +93,7 @@ export const ProductListQuerySchema = PageQuerySchema.extend({
   /** 未分类（category_id 为空）；与 categoryId 互斥，同时给时以 uncategorized 优先 */
   uncategorized: z.boolean().optional(),
   brandId: optionalIdField(),
-  /** 库存过滤：in = 有库存（qty > 0），zero = 零库存（无库存记录或 qty ≤ 0） */
+  /** 库存过滤：in = 有库存（qty > 0）；zero = 零库存（无库存记录或 qty = 0，不含负库存）；negative = 负库存（qty < 0） */
   stock: z.enum(['in', 'zero', 'negative']).optional(),
   status: productStatusSchema.optional(),
   /** 选择面（backend.md §14 档案启停可见性）：manage=管理列表（缺省，含停用）；picker=开单候选，默认只给启用 */
