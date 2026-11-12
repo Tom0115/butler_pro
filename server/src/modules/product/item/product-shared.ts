@@ -8,6 +8,7 @@ import {
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { runInSavepoint } from '../../../common/db/savepoint.js';
 import { logger } from '../../../common/logger/index.js';
 import { moneyText, qtyText } from '../../../common/utils/money.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
@@ -307,19 +308,27 @@ export async function resyncAutoCodeCounter(db: CodeDb): Promise<void> {
 }
 
 export async function withProductCode<T>(
-  db: CodeDb,
+  db: Prisma.TransactionClient,
   args: { auto: boolean; manualCode?: string | null; write: (code: string) => Promise<T> },
 ): Promise<T> {
+  let isBaseClient = false;
+  try {
+    isBaseClient = typeof (db as unknown as { $connect?: unknown }).$connect === 'function';
+  } catch {
+    isBaseClient = false;
+  }
+  if (isBaseClient) {
+    throw new Error('withProductCode 必须传入事务客户端（禁止传基础 PrismaClient）');
+  }
   const manual = args.manualCode ?? null;
   if (!args.auto) {
-
     if (manual == null) throw new BizException(ERR.PRODUCT.CODE_INVALID, '编码不能为空');
-    return args.write(manual);
+    return runInSavepoint(db, 'code_manual', () => args.write(manual));
   }
   for (let attempt = 0; ; attempt += 1) {
     const code = await nextAutoCode(db);
     try {
-      return await args.write(code);
+      return await runInSavepoint(db, `code_auto_${attempt}`, () => args.write(code));
     } catch (e) {
       const drift = attempt === 0 && isAutoCodeConflict(e);
       if (!drift) throw e;

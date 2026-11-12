@@ -67,22 +67,6 @@ function hasError(issues: ImportIssue[]): boolean {
   return issues.some((i) => i.severity === 'error');
 }
 
-async function runInSavepoint<T>(
-  tx: Prisma.TransactionClient,
-  name: string,
-  fn: () => Promise<T>,
-): Promise<T> {
-  const sp = `sp_import_${name}`;
-  await tx.$executeRawUnsafe(`SAVEPOINT ${sp}`);
-  try {
-    const value = await fn();
-    await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${sp}`);
-    return value;
-  } catch (e) {
-    await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${sp}`);
-    throw e;
-  }
-}
 
 @Injectable()
 export class ProductImportCommitService {
@@ -275,10 +259,7 @@ export class ProductImportCommitService {
             const written = await withProductCode(tx, {
               auto: codeGenerated,
               manualCode: codeGenerated ? null : state.codeNorm,
-              write: (code) =>
-                runInSavepoint(tx, String(i), () =>
-                  this.inserter.insert(tx, buildInput(code), { codeGenerated }, operator),
-                ),
+              write: (code) => this.inserter.insert(tx, buildInput(code), { codeGenerated }, operator),
             });
             results.push({
               row: state.row,

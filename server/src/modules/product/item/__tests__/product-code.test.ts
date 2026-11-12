@@ -157,6 +157,7 @@ describe('withProductCode', () => {
         sql.push(`${strings.join('?')} :: ${values.map(String).join(',')}`);
         return Promise.resolve(1);
       },
+      $executeRawUnsafe: () => Promise.resolve(1),
     } as unknown as Parameters<typeof withProductCode>[0];
     return { db, sql, issued: () => next };
   }
@@ -267,5 +268,16 @@ describe('withProductCode', () => {
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED,
     );
     assert.equal(issued(), 1);
+  });
+
+  it('必须传事务客户端：基础 client（有 $connect）直接拒绝', async () => {
+    const base = {
+      $connect: () => Promise.resolve(),
+      $transaction: () => undefined,
+    } as unknown as Parameters<typeof withProductCode>[0];
+    await assert.rejects(
+      () => withProductCode(base, { auto: true, write: async (code) => code }),
+      /事务客户端/,
+    );
   });
 });

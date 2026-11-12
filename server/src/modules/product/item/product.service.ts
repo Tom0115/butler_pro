@@ -80,22 +80,6 @@ export class ProductService {
   ): Promise<ProductDto> {
     const assignCode = dto.code == null;
 
-    if (assignCode) await this.assertUnitExists(dto.unitId);
-
-    return withProductCode(this.prisma, {
-      auto: assignCode,
-      manualCode: dto.code,
-      write: (code) => this.writeProduct(dto, code, assignCode, operator, ip),
-    });
-  }
-
-  private async writeProduct(
-    dto: ProductCreateDto,
-    code: string,
-    codeGenerated: boolean,
-    operator: JwtUserPayload,
-    ip: string,
-  ): Promise<ProductDto> {
     return withWriteTx(
       this.prisma,
       {
@@ -107,57 +91,73 @@ export class ProductService {
         context: 'productCreate',
       },
       async (tx) => {
-        const row = await this.inserter.insert(
-          tx,
-          {
-            code,
-            name: dto.name,
-            aliases: dto.aliases,
-            spec: dto.spec,
-            categoryId: dto.categoryId ?? null,
-            brandId: dto.brandId ?? null,
-            unitId: dto.unitId,
-            salePrice: dto.salePrice,
-            purchasePrice: dto.purchasePrice,
-            minStock: dto.minStock ?? null,
-            maxStock: dto.maxStock ?? null,
-            status: PRODUCT_STATUS.ENABLED,
-            remark: dto.remark,
-            initialQty: dto.initialQty ?? null,
-            creatorId: BigInt(operator.sub),
-          },
-          { codeGenerated },
-          operator,
-        );
-
-        const detail = await loadProductDetailRow(tx, row.id);
-
-        await this.opLog.log(
-          {
-            userId: BigInt(operator.sub),
-            username: operator.username,
-            module: LOG_MODULES.PRODUCT,
-            action: LOG_ACTIONS.PRODUCT_CREATE,
-            targetId: detail.id,
-            targetDesc: `商品 ${detail.name}（${detail.code}）`,
-            detail: {
-              ...(dto.initialQty != null ? { initialQty: qtyText(dto.initialQty) } : {}),
-              ...(codeGenerated ? { codeAutoAssigned: true } : {}),
-              after: productAuditSnapshot(detail),
-            },
-            ip,
-          },
-          { tx },
-        );
-        return toProductDto(detail);
+        if (assignCode) await this.assertUnitExists(dto.unitId, false, tx);
+        return withProductCode(tx, {
+          auto: assignCode,
+          manualCode: dto.code,
+          write: (code) => this.insertProduct(tx, dto, code, assignCode, operator, ip),
+        });
       },
     ).catch(async (e: unknown) => {
-        if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
-          const dupKey = (e.bizDetails as { dupKey?: string } | undefined)?.dupKey;
-          if (dupKey != null) throw await dupConflictError(this.prisma, dupKey);
-        }
-        throw e;
-      });
+      if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
+        const dupKey = (e.bizDetails as { dupKey?: string } | undefined)?.dupKey;
+        if (dupKey != null) throw await dupConflictError(this.prisma, dupKey);
+      }
+      throw e;
+    });
+  }
+
+  private async insertProduct(
+    tx: Prisma.TransactionClient,
+    dto: ProductCreateDto,
+    code: string,
+    codeGenerated: boolean,
+    operator: JwtUserPayload,
+    ip: string,
+  ): Promise<ProductDto> {
+    const row = await this.inserter.insert(
+      tx,
+      {
+        code,
+        name: dto.name,
+        aliases: dto.aliases,
+        spec: dto.spec,
+        categoryId: dto.categoryId ?? null,
+        brandId: dto.brandId ?? null,
+        unitId: dto.unitId,
+        salePrice: dto.salePrice,
+        purchasePrice: dto.purchasePrice,
+        minStock: dto.minStock ?? null,
+        maxStock: dto.maxStock ?? null,
+        status: PRODUCT_STATUS.ENABLED,
+        remark: dto.remark,
+        initialQty: dto.initialQty ?? null,
+        creatorId: BigInt(operator.sub),
+      },
+      { codeGenerated },
+      operator,
+    );
+
+    const detail = await loadProductDetailRow(tx, row.id);
+
+    await this.opLog.log(
+      {
+        userId: BigInt(operator.sub),
+        username: operator.username,
+        module: LOG_MODULES.PRODUCT,
+        action: LOG_ACTIONS.PRODUCT_CREATE,
+        targetId: detail.id,
+        targetDesc: `商品 ${detail.name}（${detail.code}）`,
+        detail: {
+          ...(dto.initialQty != null ? { initialQty: qtyText(dto.initialQty) } : {}),
+          ...(codeGenerated ? { codeAutoAssigned: true } : {}),
+          after: productAuditSnapshot(detail),
+        },
+        ip,
+      },
+      { tx },
+    );
+    return toProductDto(detail);
   }
 
   async update(

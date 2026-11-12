@@ -74,7 +74,18 @@ const operator: JwtUserPayload = { sub: '1', username: '测试员', name: '测�
 const build = (captured: Captured, seq = 1037n): ProductService => {
 
   let written: ProductDetailRow | undefined;
-  const tx = { product: { findUnique: async () => written ?? row } };
+  const tx = {
+    product: { findUnique: async () => written ?? row },
+    unit: {
+      findUnique: async () => {
+        captured.unitQueries += 1;
+        return { id: 1n, name: '箱', status: UNIT_STATUS.ENABLED };
+      },
+    },
+    $queryRaw: async () => [{ seq }],
+    $executeRaw: async () => 0,
+    $executeRawUnsafe: async () => 0,
+  };
 
   const prisma = {
     unit: {
