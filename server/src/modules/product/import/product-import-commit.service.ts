@@ -19,7 +19,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { assertCodeShape, dupKeyOf, reserveAutoCodes, withProductCode } from '../item/product-shared.js';
+import { assertCodeShape, dupKeyOf, withProductCode } from '../item/product-shared.js';
 import { ProductInsertService } from '../item/product-insert.service.js';
 import { disabledMessage } from '../master-data/master-data-shared.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -92,32 +92,6 @@ export class ProductImportCommitService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  private async reserveAutoCodesFor(
-    dto: ImportCommitRequest,
-    operator: JwtUserPayload,
-  ): Promise<string[]> {
-    const autoCount = dto.rows.reduce((count, raw) => {
-      const parsed = ProductImportRowSchema.safeParse(raw);
-      return parsed.success && normalizeCodeInput(parsed.data.code) === '' ? count + 1 : count;
-    }, 0);
-    if (autoCount === 0) return [];
-    const existing = await this.prisma.idempotencyKey.findUnique({
-      where: {
-        userId_scope_key: {
-          userId: BigInt(operator.sub),
-          scope: IDEMPOTENCY_SCOPE.PRODUCT_IMPORT_COMMIT,
-          key: dto.idempotencyKey,
-        },
-      },
-      select: { id: true },
-    });
-    if (existing) return [];
-    return this.prisma.$transaction((tx) => reserveAutoCodes(tx, autoCount), {
-      maxWait: 2000,
-      timeout: 5000,
-    });
-  }
-
   async commit(
     dto: ImportCommitRequest,
     operator: JwtUserPayload,
@@ -125,7 +99,6 @@ export class ProductImportCommitService {
   ): Promise<ImportCommitResult> {
     const policy = dto.options.duplicatePolicy ?? 'error';
     const requestHash = hashIdempotencyRequest(dto);
-    const reservedCodes = await this.reserveAutoCodesFor(dto, operator);
 
     return withIdempotency(
       this.prisma,
@@ -247,7 +220,6 @@ export class ProductImportCommitService {
         }
 
         const results: ImportRowCommitResult[] = [];
-        let autoCursor = 0;
         for (let i = 0; i < states.length; i += 1) {
           const state = states[i];
           if (!state.data || hasError(state.issues)) {
@@ -300,21 +272,14 @@ export class ProductImportCommitService {
             creatorId: BigInt(operator.sub),
           });
           try {
-            const reserved = codeGenerated ? reservedCodes[autoCursor] : undefined;
-            if (codeGenerated) autoCursor += 1;
-            const written =
-              reserved != null
-                ? await runInSavepoint(tx, String(i), () =>
-                    this.inserter.insert(tx, buildInput(reserved), { codeGenerated: true }, operator),
-                  )
-                : await withProductCode(tx, {
-                    auto: codeGenerated,
-                    manualCode: codeGenerated ? null : state.codeNorm,
-                    write: (code) =>
-                      runInSavepoint(tx, String(i), () =>
-                        this.inserter.insert(tx, buildInput(code), { codeGenerated }, operator),
-                      ),
-                  });
+            const written = await withProductCode(tx, {
+              auto: codeGenerated,
+              manualCode: codeGenerated ? null : state.codeNorm,
+              write: (code) =>
+                runInSavepoint(tx, String(i), () =>
+                  this.inserter.insert(tx, buildInput(code), { codeGenerated }, operator),
+                ),
+            });
             results.push({
               row: state.row,
               status: 'imported',
