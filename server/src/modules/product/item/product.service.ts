@@ -37,6 +37,7 @@ import { withProductCode } from './product-shared.js';
 import { toProductDto } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 import { findReferencedProductIds } from './product-db.js';
+import { classifyProductDeleteBlock } from './product-delete-eligibility.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
@@ -341,18 +342,32 @@ export class ProductService {
           const records = await tx.inventoryRecord.count({
             where: { productId: BigInt(dto.id) },
           });
-          if (!dec(qty).isZero() || records > 0) {
-            throw new BizException(
-              ERR.PRODUCT.HAS_STOCK,
-              '商品已有库存或出入库流水，单位不可修改；请先清零库存走调整，或新建商品',
-            );
-          }
           const refs =
             (await findReferencedProductIds(tx, [BigInt(dto.id)])).get(BigInt(dto.id)) ?? 0;
-          if (refs > 0) {
+          const block = classifyProductDeleteBlock({
+            hasStock: !dec(qty).isZero(),
+            recordCount: records,
+            refCount: refs,
+          });
+          if (block === 'referenced') {
             throw new BizException(
               ERR.PRODUCT.IN_USE,
               `商品已被 ${refs} 条单据明细引用（含草稿/未完成的销售、采购、退货单），单位不可修改；请先处理相关单据，或新建商品`,
+              { qty, recordCount: records, refCount: refs },
+            );
+          }
+          if (block === 'has_stock') {
+            throw new BizException(
+              ERR.PRODUCT.HAS_STOCK,
+              `商品仍有库存（${qty}），单位不可修改；请先将库存调整清零，或新建商品`,
+              { qty, recordCount: records, refCount: refs },
+            );
+          }
+          if (block === 'has_records') {
+            throw new BizException(
+              ERR.PRODUCT.HAS_RECORDS,
+              `商品无库存但有 ${records} 条出入库流水，单位不可修改；请新建商品`,
+              { qty, recordCount: records, refCount: refs },
             );
           }
         }
@@ -569,28 +584,35 @@ export class ProductService {
         });
         assertCasVersion(before, PRODUCT_CAS, dto.version);
 
-        const recordCount = await tx.inventoryRecord.count({ where: { productId } });
-        if (recordCount > 0) {
-          throw new BizException(
-            ERR.PRODUCT.IN_USE,
-            `商品已有 ${recordCount} 条出入库流水，不可删除；可停用`,
-          );
-        }
         const refCount =
           (await findReferencedProductIds(tx, [productId])).get(productId) ?? 0;
-        if (refCount > 0) {
-          throw new BizException(
-            ERR.PRODUCT.IN_USE,
-            `商品已被 ${refCount} 条单据明细引用（销售/进货/退货），不可删除；可停用`,
-          );
-        }
         const inv = await tx.inventory.findUnique({
           where: { productId },
           select: { qty: true },
         });
-
-        if (inv && !dec(inv.qty).isZero()) {
-          throw new BizException(ERR.PRODUCT.HAS_STOCK, '商品仍有库存，不可删除；可停用');
+        const hasStock = inv != null && !dec(inv.qty).isZero();
+        const recordCount = await tx.inventoryRecord.count({ where: { productId } });
+        const block = classifyProductDeleteBlock({ hasStock, recordCount, refCount });
+        if (block === 'referenced') {
+          throw new BizException(
+            ERR.PRODUCT.IN_USE,
+            `商品已被 ${refCount} 条单据明细引用（销售/进货/退货），不可删除；可停用`,
+            { qty: inv ? String(inv.qty) : null, recordCount, refCount },
+          );
+        }
+        if (block === 'has_stock') {
+          throw new BizException(
+            ERR.PRODUCT.HAS_STOCK,
+            `商品仍有库存（${inv ? String(inv.qty) : '0'}），不可删除；请先将库存调整清零；清零后若仍有历史流水，请改用「停用」`,
+            { qty: inv ? String(inv.qty) : null, recordCount, refCount },
+          );
+        }
+        if (block === 'has_records') {
+          throw new BizException(
+            ERR.PRODUCT.HAS_RECORDS,
+            `商品无库存但有 ${recordCount} 条出入库流水，不可删除；如需停售请改用「停用」`,
+            { qty: inv ? String(inv.qty) : null, recordCount, refCount },
+          );
         }
 
         const outcome = await deleteProductsCore(tx, this.inventory, [productId], {

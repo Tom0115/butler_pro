@@ -315,7 +315,15 @@ export type ProductBatchStatusResult = BatchStatusResult;
 export const ProductBatchCategoryResultSchema = BatchStatusResultSchema;
 export type ProductBatchCategoryResult = BatchStatusResult;
 
-/** 批量删除结果：有流水/库存的商品按删除保护规则（D2，与单个删除同口径）跳过并回报原因 */
+export const PRODUCT_BATCH_DELETE_SKIP_REASONS = [
+  'missing',
+  'referenced',
+  'has_stock',
+  'has_records',
+] as const;
+export type ProductBatchDeleteSkipReason = (typeof PRODUCT_BATCH_DELETE_SKIP_REASONS)[number];
+
+/** 批量删除结果：与单个删除同口径跳过并回报原因。reason 保留人读文本，reasonCode 供前端分支/分组（加法字段，向后兼容） */
 export const ProductBatchDeleteResultSchema = z.object({
   deleted: countField('删除行数'),
   skipped: z.array(
@@ -323,6 +331,7 @@ export const ProductBatchDeleteResultSchema = z.object({
       id: idField(),
       name: z.string(),
       reason: z.string(),
+      reasonCode: z.enum(PRODUCT_BATCH_DELETE_SKIP_REASONS).optional(),
     }),
   ),
 });

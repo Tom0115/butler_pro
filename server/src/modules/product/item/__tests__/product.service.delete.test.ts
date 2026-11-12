@@ -219,14 +219,37 @@ describe('ProductService.delete · 引用与库存预检', () => {
     assert.equal(state.deleted, 0);
   });
 
-  it('有库存流水 → 拒绝，且不再查单据明细（短路：常见拒绝路径不该白跑三表）', async () => {
+  it('零库存但有历史流水、无引用 → 拒 HAS_RECORDS', async () => {
     const { service, state } = build({ recordCount: 7, qty: null });
     await expectBiz(
       () => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'),
-      ERR.PRODUCT.IN_USE,
+      ERR.PRODUCT.HAS_RECORDS,
       '7 条出入库流水',
     );
-    assert.equal(state.refGroupByCalls, 0, '流水数命中后必须短路，引用预检一次都不发');
+    assert.ok(state.refGroupByCalls > 0, '判定需先查单据引用（引用优先级最高）');
+  });
+
+  it('有库存且有历史流水 → 拒 HAS_STOCK（库存优先于流水）', async () => {
+    const { service, state } = build({ recordCount: 5, qty: new Prisma.Decimal('2.00') });
+    await expectBiz(
+      () => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'),
+      ERR.PRODUCT.HAS_STOCK,
+      '仍有库存',
+    );
+    assert.equal(state.deleted, 0);
+  });
+
+  it('被引用且有流水 → 拒 IN_USE（引用优先级最高）', async () => {
+    const { service } = build({
+      recordCount: 9,
+      qty: new Prisma.Decimal('2.00'),
+      refs: { sales: [{ productId: 42n, _count: { _all: 1 } }] },
+    });
+    await expectBiz(
+      () => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'),
+      ERR.PRODUCT.IN_USE,
+      '单据明细引用',
+    );
   });
 
   it('零库存、无流水、无单据引用 → 清库存行并删除，操作日志留痕', async () => {

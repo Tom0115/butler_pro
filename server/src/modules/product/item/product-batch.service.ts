@@ -16,6 +16,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { findReferencedProductIds } from './product-db.js';
+import { classifyProductDeleteBlock } from './product-delete-eligibility.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 
 @Injectable()
@@ -194,7 +195,12 @@ export class ProductBatchService {
           const alive = new Set(locked.map((r) => String(r.id)));
           for (const id of targets) {
             if (!alive.has(String(id))) {
-              skipped.push({ id: Number(id), name: `#${id}`, reason: '不存在或已被删除' });
+              skipped.push({
+                id: Number(id),
+                name: `#${id}`,
+                reason: '不存在或已被删除',
+                reasonCode: 'missing',
+              });
             }
           }
 
@@ -224,20 +230,32 @@ export class ProductBatchService {
           const key = String(r.id);
           const records = recordCount.get(key) ?? 0;
           const refs = refCounts.get(r.id) ?? 0;
-          if (records > 0) {
-            skipped.push({
-              id: toWireId(r.id),
-              name: r.name,
-              reason: `已有 ${records} 条出入库流水或单据记录`,
-            });
-          } else if (refs > 0) {
+          const block = classifyProductDeleteBlock({
+            hasStock: stocked.has(key),
+            recordCount: records,
+            refCount: refs,
+          });
+          if (block === 'referenced') {
             skipped.push({
               id: toWireId(r.id),
               name: r.name,
               reason: `已被 ${refs} 条单据明细引用（销售/进货/退货）`,
+              reasonCode: 'referenced',
             });
-          } else if (stocked.has(key)) {
-            skipped.push({ id: toWireId(r.id), name: r.name, reason: '仍有库存' });
+          } else if (block === 'has_stock') {
+            skipped.push({
+              id: toWireId(r.id),
+              name: r.name,
+              reason: '仍有库存',
+              reasonCode: 'has_stock',
+            });
+          } else if (block === 'has_records') {
+            skipped.push({
+              id: toWireId(r.id),
+              name: r.name,
+              reason: `有 ${records} 条历史流水`,
+              reasonCode: 'has_records',
+            });
           } else {
             deletable.push(r.id);
             candidates.push({ id: toWireId(r.id), name: r.name });

@@ -131,10 +131,20 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
           .map((s) => s.name)
           .join('、');
         const more = r.skipped.length > 3 ? ` 等 ${r.skipped.length} 个商品` : '';
-        // 跳过原因以服务端为准（F3 起会出现「不存在或已被删除」这类与流水/库存无关的原因），
-        // 前端别再写死一种文案把并发双删说成「有流水」
-        const reasons = [...new Set(r.skipped.map((s) => s.reason))].join('；');
-        toastWarning(`${names}${more}未删除：${reasons}`);
+        const label: Record<string, string> = {
+          referenced: '被单据引用',
+          has_stock: '仍有库存',
+          has_records: '有历史流水',
+          missing: '已不存在',
+        };
+        const counts = new Map<string, number>();
+        for (const s of r.skipped) {
+          const key = s.reasonCode ?? 'other';
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+        const parts = [...counts.entries()].map(([k, n]) => `${label[k] ?? '其他原因'} ${n} 个`);
+        const tail = (counts.get('has_records') ?? 0) > 0 ? '；有历史流水的商品可改用「停用」' : '';
+        toastWarning(`${names}${more}未删除：${parts.join('，')}${tail}`);
       }
       afterBatch();
     },
@@ -143,7 +153,7 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
   function confirmBatchDelete(ids: number[]) {
     dialog.warning({
       title: '批量删除商品',
-      content: `确定删除已选的 ${ids.length} 个商品？有出入库流水或库存的商品会被跳过。`,
+      content: `确定删除已选的 ${ids.length} 个商品？仍有库存、有出入库流水、或被单据引用的商品会被跳过。`,
       positiveText: '删除',
       negativeText: '取消',
       onPositiveClick: () => batchDeleteMutate({ ids }),

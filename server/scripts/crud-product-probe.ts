@@ -168,6 +168,89 @@ async function main() {
     );
     check('被删的行确实没了', (await prisma.product.count({ where: { id: BigInt(victim.id) } })) === 0);
 
+    const stocked = await service.create(
+      {
+        name: `zqstock${sfx}`,
+        unitId: Number(unitId),
+        salePrice: '10.00',
+        purchasePrice: '6.00',
+        initialQty: '2.00',
+        aliases: [],
+        spec: null,
+        brandId: null,
+        categoryId: null,
+        minStock: null,
+        maxStock: null,
+        status: 'enabled',
+        remark: null,
+      } as never,
+      operator,
+      IP,
+    );
+    createdIds.push(BigInt(stocked.id));
+    const stockFail = await service
+      .delete({ id: stocked.id, version: stocked.version } as never, operator, IP)
+      .then(
+        () => null,
+        (e: unknown) => e as { bizCode?: string; bizDetails?: { qty?: string; recordCount?: number } },
+      );
+    check(
+      '有库存商品删除被拒且码为 HAS_STOCK',
+      stockFail?.bizCode === ERR.PRODUCT.HAS_STOCK,
+      String(stockFail?.bizCode),
+    );
+    check(
+      'HAS_STOCK details 带 qty / recordCount',
+      stockFail?.bizDetails?.recordCount === 1 && String(stockFail?.bizDetails?.qty) === '2',
+      JSON.stringify(stockFail?.bizDetails),
+    );
+
+    const zeroed = await service.create(
+      {
+        name: `zqzero${sfx}`,
+        unitId: Number(unitId),
+        salePrice: '10.00',
+        purchasePrice: '6.00',
+        initialQty: '1.00',
+        aliases: [],
+        spec: null,
+        brandId: null,
+        categoryId: null,
+        minStock: null,
+        maxStock: null,
+        status: 'enabled',
+        remark: null,
+      } as never,
+      operator,
+      IP,
+    );
+    createdIds.push(BigInt(zeroed.id));
+    await prisma.$transaction((tx) =>
+      inventory.changeStock(tx as never, {
+        productId: BigInt(zeroed.id),
+        changeQty: '-1.00',
+        bizType: INVENTORY_BIZ_TYPES.ADJUST,
+        operatorId: BigInt(operator.sub),
+        remark: 'probe 清零',
+      }),
+    );
+    const recFail = await service
+      .delete({ id: zeroed.id, version: zeroed.version } as never, operator, IP)
+      .then(
+        () => null,
+        (e: unknown) => e as { bizCode?: string; bizDetails?: { recordCount?: number } },
+      );
+    check(
+      '零库存但留过账的商品删除被拒且码为 HAS_RECORDS',
+      recFail?.bizCode === ERR.PRODUCT.HAS_RECORDS,
+      String(recFail?.bizCode),
+    );
+    check(
+      'HAS_RECORDS details 带 recordCount≥1',
+      (recFail?.bizDetails?.recordCount ?? 0) >= 1,
+      JSON.stringify(recFail?.bizDetails),
+    );
+
     check('批量启停 skipped 语义由单测覆盖', true);
 
     const initResults = await Promise.allSettled(

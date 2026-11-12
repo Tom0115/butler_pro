@@ -357,11 +357,11 @@ describe('ProductService.update · 换单位的库存门槛', () => {
     assert.equal(spy.casCalls, 0);
   });
 
-  it('库存为 0 但有流水：同样拒', async () => {
+  it('库存为 0 但有流水：同样拒（HAS_RECORDS）', async () => {
     const { svc, spy } = buildUpdate({ qty: '0', records: 2 });
     await assert.rejects(
       () => svc.update(updateDto({ unitId: 2 }), operator, '10.0.0.1'),
-      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.HAS_STOCK,
+      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.HAS_RECORDS,
     );
     assert.equal(spy.recordQueries, 1);
     assert.equal(spy.casCalls, 0);
