@@ -11,7 +11,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { logger } from '../../../common/logger/index.js';
 import { dec, moneyText, qtyText, round2 } from '../../../common/utils/money.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
-import { buildSearchText } from '../../../common/utils/search-text.js';
+import { buildSearchText, compactKey } from '../../../common/utils/search-text.js';
 import { addDays, formatDate, formatDateTime, parseDate } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 
@@ -55,6 +55,7 @@ export function toProductData(dto: ProductEditableInput) {
     }),
 
     nameNorm: normalizeForDup(dto.name),
+    specNorm: compactKey(dto.spec ?? ''),
     dupKey: dupKeyOf(dto.name, dto.spec, dto.brandId),
     categoryId: dto.categoryId ?? null,
     brandId: dto.brandId ?? null,
@@ -215,6 +216,10 @@ export function relevanceOrderSql(
 ): Prisma.Sql {
   const nameNorm = normalizeForDup(q);
   const nameNormPrefix = `${escapeLikePattern(nameNorm)}%`;
+  const specNorm = compactKey(q);
+  const specNormPrefix = `${escapeLikePattern(specNorm)}%`;
+  const specExact = specNorm ? Prisma.sql`WHEN spec_norm = ${specNorm} THEN 0` : Prisma.empty;
+  const specPrefix = specNorm ? Prisma.sql`WHEN spec_norm LIKE ${specNormPrefix} THEN 1` : Prisma.empty;
 
   const txt = Prisma.sql`lower(name || ' ' || coalesce(spec, ''))`;
   const first = words[0];
@@ -248,9 +253,9 @@ export function relevanceOrderSql(
   }
   const head = tier ? Prisma.sql`${tier}, ` : Prisma.empty;
   return Prisma.sql`
-    ${head}CASE WHEN name_norm = ${nameNorm} THEN 0
+    ${head}CASE WHEN name_norm = ${nameNorm} THEN 0 ${specExact}
          WHEN name_norm LIKE ${nameNormPrefix} ESCAPE '\\' THEN 1
-         ELSE 2 END,
+         ${specPrefix} ELSE 2 END,
     ${position},
     ${hits} DESC,
     name ASC, id ASC

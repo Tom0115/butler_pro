@@ -41,6 +41,7 @@
     "db:backfill:product-dup-key": "node --import tsx scripts/backfill-product-dup-key.ts",
     "db:backfill:name-norm": "node --import tsx scripts/backfill-name-norm.ts",
     "db:backfill:product-name-norm": "node --import tsx scripts/backfill-product-name-norm.ts",
+    "db:backfill:product-spec-norm": "node --import tsx scripts/backfill-product-spec-norm.ts",
     "probe:dup-key": "node --import tsx scripts/dup-key-probe.ts",
     "probe:auto-code": "node --import tsx scripts/auto-code-probe.ts",
     "probe:idempotency-lite": "node --import tsx scripts/idempotency-lite-probe.ts"

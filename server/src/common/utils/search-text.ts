@@ -22,6 +22,10 @@ function toCompactForm(raw: string): string {
   return raw.replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
 }
 
+export function compactKey(value: string): string {
+  return toCompactForm(toRawForm(value));
+}
+
 export function buildSearchForms(value: string, pinyinMode: 'full' | 'initials' = 'full'): SearchForms {
   if (!value) return { raw: '', compact: '', words: [] };
   const raw = toRawForm(value);

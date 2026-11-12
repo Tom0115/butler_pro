@@ -72,6 +72,7 @@ model Product {
   aliases          String?     @db.VarChar(500)
   searchText       String      @map("search_text")
   nameNorm         String      @default("") @map("name_norm") @db.Text
+  specNorm         String      @default("") @map("spec_norm") @db.Text
 
   categoryId       BigInt?     @map("category_id")
   category         Category?   @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
@@ -106,6 +107,7 @@ model Product {
   @@index([unitId])
   @@index([creatorId])
   @@index([nameNorm])
+  @@index([specNorm])
 
   @@index([status, id])
   @@map("products")

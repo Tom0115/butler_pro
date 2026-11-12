@@ -34,4 +34,10 @@ describe('relevanceOrderSql', () => {
     assert.ok(!text.includes('replace('));
     assert.ok(values.every((v) => v !== undefined), '空词不产生 undefined 参数位');
   });
+
+  it('规格档：支持 spec_norm 精确与前缀优先（compact 归一）', () => {
+    const { text } = parts(relevanceOrderSql('nxb-63 2p c63', ['nxb-63', '2p', 'c63']));
+    assert.ok(text.includes('spec_norm ='), '规格整串精确档存在');
+    assert.ok(text.includes('spec_norm LIKE'), '规格前缀档存在');
+  });
 });

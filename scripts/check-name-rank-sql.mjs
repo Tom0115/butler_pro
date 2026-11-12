@@ -12,6 +12,10 @@ const patterns = [
     re: /CASE WHEN name\s*(?:=|LIKE)\s/i,
     msg: '禁止对原始 name 列做精确/前缀比较（应比较 name_norm 列）',
   },
+  {
+    re: /CASE WHEN spec\s*(?:=|LIKE)\s/i,
+    msg: '禁止对原始 spec 列做精确/前缀比较（应比较 spec_norm 列）',
+  },
 ];
 
 const violations = [];
