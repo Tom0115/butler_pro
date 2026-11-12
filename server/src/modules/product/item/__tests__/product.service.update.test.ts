@@ -320,6 +320,43 @@ describe('ProductService.update · 真差量 & 假价格历史回归（2026-11-0
     assert.deepEqual(spy.logs, []);
   });
 
+  it('只有派生列差异：走正常更新补齐，版本递增，审计不展示派生列', async () => {
+    const base = toProductData({
+      code: 'T2001',
+      name: '得力 A4 复印纸',
+      aliases: [],
+      spec: null,
+      categoryId: null,
+      brandId: null,
+      unitId: 1,
+      salePrice: '19.90',
+      minStock: null,
+      maxStock: null,
+      status: PRODUCT_STATUS.ENABLED,
+      remark: null,
+    });
+    const { svc, spy } = buildUpdate({
+      before: {
+        ...beforeRow(),
+        searchText: 'stale-search',
+        dupKey: 'stale-dup',
+        nameNorm: 'stale-name',
+        specNorm: 'stale-spec',
+      },
+    });
+
+    await svc.update(updateDto(), operator, '10.0.0.1');
+
+    assert.equal(spy.casCalls, 1);
+    assert.equal(spy.wrote?.searchText, base.searchText);
+    assert.equal(spy.wrote?.dupKey, base.dupKey);
+    assert.equal(spy.wrote?.nameNorm, base.nameNorm);
+    assert.equal(spy.wrote?.specNorm, base.specNorm);
+    assert.deepEqual(spy.wrote?.version, { increment: 1 });
+    const log = spy.logs.at(-1) as { detail?: { changed?: unknown } };
+    assert.deepEqual(log.detail?.changed, []);
+  });
+
   it('真 no-op 但令牌陈旧 → 仍报 VERSION_CONFLICT（P2-1：空改动不绕过乐观锁）', async () => {
     const base = toProductData({
       code: 'T2001',
