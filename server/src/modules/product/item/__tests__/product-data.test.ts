@@ -49,6 +49,7 @@ describe('toProductData', () => {
     assert.equal(d.aliases, null);
     assert.equal(d.categoryId, null);
     assert.equal(d.brandId, null);
+    assert.equal(toProductData({ ...baseInput, spec: null }).specNorm, null);
   });
 
   it('不含建档-only 字段（期初归档/creatorId/成本四件套）', () => {

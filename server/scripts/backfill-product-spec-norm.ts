@@ -27,7 +27,7 @@ async function main(): Promise<void> {
       if (rows.length === 0) break;
       for (const row of rows) {
         await pool.query('UPDATE "products" SET spec_norm = $1 WHERE id = $2::bigint', [
-          compactKey(row.spec ?? ''),
+          row.spec == null ? null : compactKey(row.spec),
           row.id,
         ]);
       }

@@ -55,7 +55,7 @@ export function toProductData(dto: ProductEditableInput) {
     }),
 
     nameNorm: normalizeForDup(dto.name),
-    specNorm: compactKey(dto.spec ?? ''),
+    specNorm: dto.spec ? compactKey(dto.spec) : null,
     dupKey: dupKeyOf(dto.name, dto.spec, dto.brandId),
     categoryId: dto.categoryId ?? null,
     brandId: dto.brandId ?? null,
