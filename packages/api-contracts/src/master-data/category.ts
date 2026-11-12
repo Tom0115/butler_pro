@@ -14,10 +14,7 @@ export const CATEGORY_NAME_MAX = TEXT_LIMITS.categoryName;
 export const CATEGORY_PATH_MAX =
   CATEGORY_MAX_LEVEL * CATEGORY_NAME_MAX + (CATEGORY_MAX_LEVEL - 1) * 3;
 
-// 同级拖拽排序单次提交的 id 上限：排序是「该父级下全量同级 id 一起发」的整表操作，数组无 max 就等于允许单请求塞任意长列表；上限必须 ≥ 分类总数硬上限（服务端 CATEGORY_ROWS_MAX=5000），否则会出现「同级 > 上限的组发全量被拒、发截断被齐全性校验拒」的死区（历史值 100、1000 都踩过：真库 120 个同级、1001 个同级各复现一次）。总数已被 5000 硬约束，故这里取同一上限 5000。写入是单条 `UPDATE ... FROM (VALUES ...)`，5000 行也在几十毫秒级。
-export const CATEGORY_SORT_IDS_MAX = 5000;
-
-// 排序号上界（分两步收）：① 先排除 ID_MAX（2^53-1）——列是 `sort_order integer`，2^31 以上的值过校验后 PG 报 integer out of range，那不是 prisma 错误码，guardDb 映射不到，用户看到 500「系统繁忙」；② 再从 int4 顶收到 100 万——新建分类的缺省序号取「同级 max + 1」，上界留在 2^31-1 就等于允许某行写到顶，从而让该父级下的下一条新建必然溢出（P2020，同样映射不到 → 500）；而拖一次排序就会把序号重排回 1..N，业务上没有任何理由需要 21 亿。
+// 排序号上界：列是 integer，新建取「同级 max+1」（append-only 不再重排），故收到 100 万即足以远离 int4 溢出（溢出是 P2020、guardDb 映射不到 → 500）
 export const CATEGORY_SORT_ORDER_MAX = 1_000_000;
 
 // 同级显示排序号：非负整数、不超列类型范围（DTO 出参与保存入参共用同一实例）
@@ -35,7 +32,7 @@ export const CategoryNodeSchema = z.object({
   parentId: nullableIdField(),
   name: z.string().min(1, '分类名称不能为空').max(TEXT_LIMITS.categoryName, `分类名称最长 ${TEXT_LIMITS.categoryName} 个字符`),
   sortOrder: categorySortOrderSchema,
-  // 乐观锁版本号（与品牌/单位同口径）：编辑时随请求回传，服务端在结构锁内比对后自增，防并发编辑后保存者静默覆盖前者（A 改名 → B 的旧表单只改上级却把 name 一起写回）；只管「身份 + 命名 + 归属」（name/parentId），sortOrder 是组内相对位置、由排序端点整组重写，不进这把行级令牌——否则别人拖一次序，你开着的改名弹窗就报「已被他人修改」
+  // 乐观锁版本号（与品牌/单位同口径）：编辑时随请求回传，服务端在结构锁内比对后自增，防并发编辑后保存者静默覆盖前者（A 改名 → B 的旧表单只改上级却把 name 一起写回）；只管「身份 + 命名 + 归属」（name/parentId），sortOrder 是组内相对位置、由服务端在建档/移动时 append=max+1 维护，不进这把行级令牌
   version: versionField(),
 });
 
@@ -69,7 +66,7 @@ export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;
 // - name 改 optional：只挪上级时不该被迫回传 name——否则「冲突 → 重取版本 → 重发」会把别人改过的名字盖回去（全量回写 = 合法覆盖）。
 // - parentId 用「可空 + 可缺省」三态（与 nullableTextField().optional() 同一套约定）：undefined = 不改，null = 移到一级，数字 = 换父。
 //   服务层必须显式区分 undefined 与 null（`dto.parentId !== undefined ? 转换 : before.parentId`），`?? null` 会让省略被当成「移到一级」。
-// - 不收 sortOrder：位置是组内相对顺序、只由排序端点整组重写；行级令牌守它必然误报，且只要编辑还能写 sortOrder，拖拽后就不能停 version 自增（旧弹窗能把整组顺序打回旧值）——两条成对，缺一失效。
+// - 不收 sortOrder：位置是组内相对顺序、由服务端在建档/移动时 append=max+1 维护；行级令牌只守身份+命名+归属。
 // - 不再复用 CategorySaveSchema：它的 parentId 是「可空但必填」，在上面放宽成 optional 会污染新建语义（省略=移级）；另建一份终端 schema，跨字段校验落在这里。
 export const CategoryUpdateSchema = z
   .object({
@@ -85,25 +82,6 @@ export const CategoryUpdateSchema = z
 
 export type CategoryUpdateDto = z.infer<typeof CategoryUpdateSchema>;
 
-// 同级拖拽排序：ids = 该父级下排序后的全量同级 id（按新顺序）；已去重——重复 id 会让同一行被 update 两次（sortOrder 停在后一个下标），且服务端「收到的行数 = 提交数」这项齐全性校验会被重复项填满而形同虚设
-export const CategorySortSchema = z
-  .object({
-    parentId: nullableIdField(),
-    ids: z
-      .array(idField())
-      .min(1, '排序列表不能为空')
-      .max(
-        CATEGORY_SORT_IDS_MAX,
-        `一次最多排序 ${CATEGORY_SORT_IDS_MAX} 个分类，超过请改用编辑逐个调整`,
-      ),
-  })
-  .refine((v) => new Set(v.ids).size === v.ids.length, {
-    message: '排序列表存在重复分类',
-    path: ['ids'],
-  });
-
-export type CategorySortDto = z.infer<typeof CategorySortSchema>;
-
 // ---------------- 端点 ----------------
 
 export const categoryContracts = {
@@ -118,10 +96,6 @@ export const categoryContracts = {
   categoryUpdate: defineEndpoint('POST', '/product/category/update', {
     body: CategoryUpdateSchema,
     response: CategoryNodeSchema,
-  }),
-  categorySort: defineEndpoint('POST', '/product/category/sort', {
-    body: CategorySortSchema,
-    response: z.object({ success: z.literal(true) }),
   }),
   categoryDelete: defineEndpoint('POST', '/product/category/delete', {
     body: CategoryIdSchema,

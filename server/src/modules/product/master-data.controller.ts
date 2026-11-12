@@ -25,7 +25,6 @@ import {
   CategoryIdSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
-  CategorySortSchema,
   CategoryTreeQuerySchema,
   UnitBatchIdsSchema,
   UnitBatchStatusSchema,
@@ -38,7 +37,6 @@ import {
   type CategoryNode,
   type CategorySaveDto,
   type CategoryUpdateDto,
-  type CategorySortDto,
   type CategoryTreeQuery,
   type UnitBatchDeleteResult,
   type UnitBatchIdsDto,
@@ -216,15 +214,6 @@ export class MasterDataController {
     @Req() req: Request,
   ): Promise<CategoryNode> {
     return this.category.update(dto, operator, req.ip ?? '');
-  }
-
-  @Post('category/sort')
-  categorySort(
-    @Body(new ZodValidationPipe(CategorySortSchema)) dto: CategorySortDto,
-    @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
-  ) {
-    return this.category.sort(dto, operator, req.ip ?? '');
   }
 
   @Post('category/delete')
