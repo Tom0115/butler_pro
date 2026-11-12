@@ -1,5 +1,5 @@
 -- 修正 butler_name_norm：先把换行/制表、Unicode 空白折成空格再折叠，避免控制符被当作"不可见删除"而把词粘死。
--- 对齐 toCompareKey：toSingleLine 先把 \t\n\r\v\f 变空格、再 cleanText 剥其余不可见、再压空白。
+-- 注意（2026-11-12）：butler_name_norm 已在 000045 删除；现行 name_norm 列由 normalizeForDup 填充（删全部空白），本 SQL 仅存历史，旧"对齐 toCompareKey"表述作废。
 CREATE OR REPLACE FUNCTION butler_name_norm(raw text)
 RETURNS text
 LANGUAGE sql

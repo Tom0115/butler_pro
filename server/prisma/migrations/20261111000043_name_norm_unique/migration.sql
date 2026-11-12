@@ -1,7 +1,7 @@
 -- MD-1：档案名称「归一后唯一」以 DB 为唯一事实来源。
--- 与 packages/api-contracts/src/core/text-field.ts 的 toCompareKey 对齐：
---   剥不可见（控制符/零宽族，保留 ZWJ/ZWNJ）→ NFC → 全角 FF01-FF5E/全角空格 折半角
---   → 空白折叠为单空格 → trim → lower。
+-- 注意（2026-11-12）：本迁移建的 butler_name_norm 表达式索引已被 20261111000045（DROP 函数/索引）+ 000046（name_norm 列）取代；
+--   现行 name_norm 列由应用 normalizeForDup（剥不可见 + 全角换半角 + 删掉全部空白 + 小写）填充，不再"空白折叠为单空格"。
+--   下方 SQL 仅存历史，注释更新不改语义（旧版曾声称"与 toCompareKey 对齐"）。
 -- 用表达式唯一索引，所有写入路径（service/脚本/seed/旁路 prisma）都受同一约束，无应用侧维护成本。
 CREATE OR REPLACE FUNCTION butler_name_norm(raw text)
 RETURNS text

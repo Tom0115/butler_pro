@@ -48,9 +48,9 @@ POST /api/product/import/commit     （分片 ≤500，带 idempotencyKey）
 | `name` | `requiredTextField('商品名称',100)` | **是** | `toSingleLine` |
 | `aliases` | `importColumn('别名',500)` | 否 | 落库前按 `[,，、]` 拆 |
 | `categoryPath` | `importColumn('分类',120)` | 否 | 按 `/` 逐级解析 |
-| `brandName` | `importColumn('品牌',50)` | 否 | 按 `toCompareKey` 匹配 |
+| `brandName` | `importColumn('品牌',50)` | 否 | 按 `normalizeForDup` 匹配 |
 | `spec` | `importColumn('规格',50)` | 否 | |
-| `unitName` | `requiredTextField('单位名称',20)` | **是** | 按 `toCompareKey` 匹配 |
+| `unitName` | `requiredTextField('单位名称',20)` | **是** | 按 `normalizeForDup` 匹配 |
 | `purchasePrice` | `moneySchema.optional()` | 否 | 字符串两位小数 |
 | `salePrice` | `moneySchema` | **是** | |
 | `initialQty` | `quantitySchema` + `>=0` refine `.optional()` | 否 | 默认 0 |
@@ -155,7 +155,7 @@ async validate(rawRows, options, operator):
                          `与文件内第 ${g.others.join(',')} 行重复`)
 
   # 3.3 批量预取主数据（每类一次查询，不做逐行）
-  catTree   = loadCategoryTree()          # parentId -> children(toCompareKey)
+  catTree   = loadCategoryTree()          # parentId -> children(normalizeForDup)
   unitsByKey= loadUnitsByCompareKey()
   brandsByKey = loadBrandsByCompareKey()
   usedCodes = prequeryExistingCodes(parsed.valid.codes)   # lower(code)
@@ -165,12 +165,12 @@ async validate(rawRows, options, operator):
   missing = { brands:[], units:[], categories:[] }
   for r in parsed.valid:
      - if minStock && maxStock && min > max → 'PRODUCT_IMPORT_MIN_GT_MAX'
-     - categoryPath: split('/') 逐级 by parent+toCompareKey 走树；
+     - categoryPath: split('/') 逐级 by parent+normalizeForDup 走树；
         任一缺失 → 'PRODUCT_CATEGORY_NOT_FOUND'(column=分类) + 记 missing.categories
-     - unit: unitsByKey[toCompareKey(unitName)]；
+     - unit: unitsByKey[normalizeForDup(unitName)]；
         缺失 → 'PRODUCT_UNIT_NOT_FOUND' + missing.units；
         status=disabled → 'PRODUCT_UNIT_DISABLED'
-     - brand(非空): brandsByKey[toCompareKey(brandName)]；
+     - brand(非空): brandsByKey[normalizeForDup(brandName)]；
         缺失 → 'PRODUCT_BRAND_NOT_FOUND' + missing.brands   # 严格模式=错误
      - code(非空): assertCodeShape → 'PRODUCT_CODE_INVALID'
         或 usedCodes 命中 / 文件内重复 → 'PRODUCT_CODE_EXISTS'(column=编码)
@@ -184,7 +184,7 @@ async validate(rawRows, options, operator):
            summary: count(results) + count(missing) }
 ```
 
-要点：**全程只读**；不建品牌/分类/单位；`missing` 用 `toCompareKey` 判命中（避免"我建了却说缺"）；文件内重复一并在此拦掉。
+要点：**全程只读**；不建品牌/分类/单位；`missing` 用 `normalizeForDup` 判命中（避免"我建了却说缺"）；文件内重复一并在此拦掉。
 
 ## 4. 提交（commit）伪代码
 
