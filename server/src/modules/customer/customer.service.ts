@@ -28,6 +28,7 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { buildCustomerSearchText, parseKeywordQuery, unitNeedles, type KeywordUnit } from '../../common/utils/search-text.js';
 import { escapeLikePattern } from '../../common/utils/like-escape.js';
+import { resolveArchiveSurface } from '../../common/crud/archive-surface.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { lockRecheckDeleteGuarded } from '../../common/crud/batch-delete-guarded.js';
 import { assertCasVersion, requireCasRow, throwVersionConflict, type CasDomain } from '../../common/crud/cas.js';
@@ -97,9 +98,9 @@ export class CustomerService {
   }
 
   private async queryPage(query: CustomerListQuery, units: KeywordUnit[], keyword: string) {
-    const includeRemark = query.searchScope !== 'picker';
+    const surface = resolveArchiveSurface(query);
+    const includeRemark = surface !== 'picker';
     const conds: Prisma.Sql[] = [];
-    const surface = query.surface ?? (query.searchScope === 'picker' ? 'picker' : undefined);
     const effectiveStatus =
       query.status ??
       (surface === 'picker' && query.includeDisabled !== true ? CUSTOMER_STATUS.ENABLED : undefined);

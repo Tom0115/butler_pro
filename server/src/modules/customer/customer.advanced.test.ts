@@ -138,6 +138,32 @@ describe('关键字多字段包含匹配', () => {
     assert.ok(!text.includes('contact ILIKE'));
   });
 
+  it('只传 surface=picker 不搜备注且只给启用', async () => {
+    const { prisma, calls } = captureRaw(() => []);
+    const service = makeService(prisma, []);
+    await service.list({ keyword: '甲', surface: 'picker', page: 1, pageSize: 20 });
+    const text = calls[0]!.text;
+    assert.ok(!text.includes('remark ILIKE'));
+    assert.ok(text.includes('status::text ='));
+    assert.ok(calls[0]!.values.includes(CUSTOMER_STATUS.ENABLED));
+  });
+
+  it('surface=manage 与 searchScope=picker 冲突时以 surface 为准（仍搜备注）', async () => {
+    const { prisma, calls } = captureRaw(() => []);
+    const service = makeService(prisma, []);
+    await service.list({ keyword: '甲', surface: 'manage', searchScope: 'picker', page: 1, pageSize: 20 });
+    assert.ok(calls[0]!.text.includes('remark ILIKE'));
+    assert.ok(!calls[0]!.text.includes('status::text ='));
+  });
+
+  it('surface=picker 与 searchScope=manage 冲突时以 surface 为准（不搜备注、只给启用）', async () => {
+    const { prisma, calls } = captureRaw(() => []);
+    const service = makeService(prisma, []);
+    await service.list({ keyword: '甲', surface: 'picker', searchScope: 'manage', page: 1, pageSize: 20 });
+    assert.ok(!calls[0]!.text.includes('remark ILIKE'));
+    assert.ok(calls[0]!.text.includes('status::text ='));
+  });
+
   it('只传 searchScope=picker（漏 surface）也按 picker 口径只给启用', async () => {
     const { prisma, calls } = captureRaw(() => []);
     const service = makeService(prisma, []);

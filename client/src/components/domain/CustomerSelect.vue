@@ -54,7 +54,6 @@ const { data, isFetching } = useQuery({
       page: 1,
       pageSize: 50,
       keyword: debouncedKeyword.value.trim() || undefined,
-      searchScope: 'picker',
       surface: 'picker',
       includeDisabled: props.includeDisabled,
       selectedIds: props.value != null ? [props.value] : undefined,
