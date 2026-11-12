@@ -5,7 +5,7 @@ import { PRODUCT_IMPORT_COMMIT_CHUNK } from './constants.js';
 import { ImportIssueSchema } from './error.js';
 import { ImportOptionsSchema } from './options.js';
 
-// 提交（幂等分片）：每片 ≤500 行，带 idempotencyKey；返回每行 imported/failed/skipped 与 productId/code。
+// 提交（幂等分片）：每片 ≤200 行，带 idempotencyKey；返回每行 imported/failed/skipped 与 productId/code。
 
 export const ImportCommitRequestSchema = z.object({
   rows: z

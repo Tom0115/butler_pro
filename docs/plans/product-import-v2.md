@@ -11,7 +11,7 @@
 | 重复商品 | 默认 `error`，可选 `skip`；不做 upsert |
 | 主数据 | 严格模式：全不自动建，预检返回缺失清单，用户建完再导入 |
 | 模板 | 13 列（含备注，无状态），名称打头 |
-| 上限 | 单文件 ≤ 2000 行；提交分片 ≤ 500 行/片 |
+| 上限 | 单文件 ≤ 2000 行；提交分片 ≤ 200 行/片 |
 
 ## 1. 端点与数据流
 
@@ -125,7 +125,7 @@ CommitResult = {
 
 ```
 PRODUCT_IMPORT_ROWS_MAX        = 2000
-PRODUCT_IMPORT_COMMIT_CHUNK    = 500
+PRODUCT_IMPORT_COMMIT_CHUNK    = 200
 PRODUCT_IMPORT_FILE_MAX_BYTES  = 10 * 1024 * 1024   // 前端提示用
 PRODUCT_IMPORT_TEMPLATE_VERSION = 'v2'
 // IDEMPOTENCY_SCOPE 追加
@@ -294,7 +294,7 @@ pages/product/import/
 | 场景 | 目标 | 手段 |
 |---|---|---|
 | validate 2000 行 | < 2s | 主数据每类一次 groupBy 预取；纯内存比对 |
-| commit 500 行/片 | P95 < 8s | 单事务 + savepoint；批量取号；chunk 可配 |
+| commit 200 行/片 | P95 < 8s | 单事务 + savepoint；批量取号（独立短事务预留号段，主事务不碰计数器）；chunk 可配 |
 | body | ≤ 2MB | 2000 行约 < 1MB；超限提示拆文件 |
 
 ## 9. 与现有代码的关系（零迁移）
