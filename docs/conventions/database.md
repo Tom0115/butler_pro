@@ -243,7 +243,9 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 | 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
 |---|---|---|---|---|
 | 12 | `categories_name_parent_norm_key` UNIQUE(name_norm, parent_id) WHERE parent_id IS NOT NULL | partial-index | Prisma 无部分索引语法 | 同一父级下归一后重名的分类可并存（移动/改名漏检时静默产生重复） |
+| 13 | `categories_parent_sort_uidx` UNIQUE(parent_id, sort_order) WHERE parent_id IS NOT NULL | partial-index | Prisma 无部分索引语法 | 同一父级下 sort_order 可重复（建档/移动并发时同级并列，只能靠 id 兜底排序） |
 | 14 | `categories_name_root_norm_key` UNIQUE(name_norm) WHERE parent_id IS NULL | partial-index | 无部分索引 | 一级分类归一后重名可并存 |
+| 15 | `categories_root_sort_uidx` UNIQUE(sort_order) WHERE parent_id IS NULL | partial-index | 无部分索引 | 一级分类 sort_order 可重复 |
 
 ### 20261105000031_brand_search_token_trgm — 品牌检索索引
 
@@ -369,6 +371,8 @@ index brands_search_token_trgm_idx
 index brands_name_trgm_idx
 index categories_name_parent_norm_key
 index categories_name_root_norm_key
+index categories_parent_sort_uidx
+index categories_root_sort_uidx
 index products_search_text_trgm_idx
 index products_code_lower_key
 index roles_name_lower_key
