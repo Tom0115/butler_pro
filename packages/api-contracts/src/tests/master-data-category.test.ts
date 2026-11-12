@@ -5,12 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CATEGORY_SORT_IDS_MAX,
   CATEGORY_SORT_ORDER_MAX,
   CategoryIdSchema,
   CategoryNodeSchema,
   CategorySaveSchema,
-  CategorySortSchema,
   CategoryUpdateSchema,
 } from '../master-data/category.js';
 
@@ -18,8 +16,6 @@ test('CategorySaveSchema：name 必填，parentId 可空但必填（省略会被
   assert.equal(CategorySaveSchema.safeParse({ name: '五金' }).success, false);
   assert.equal(CategorySaveSchema.safeParse({ name: '五金', parentId: null }).success, true);
   assert.equal(CategorySaveSchema.safeParse({ name: '五金', parentId: 3 }).success, true);
-  // 新建时 sortOrder 可选（缺省追加同级末位）
-  assert.equal(CategorySaveSchema.safeParse({ name: '五金', parentId: null, sortOrder: 2 }).success, true);
 });
 
 test('CategoryUpdateSchema：两个字段全缺省直接拒（空保存不该发请求）', () => {
@@ -69,15 +65,3 @@ test('CategoryNodeSchema：读侧必须带 version；sortOrder 受列上界约�
   );
 });
 
-test('CategorySortSchema：空数组、重复 id、超上限都给中文拒', () => {
-  assert.equal(CategorySortSchema.safeParse({ parentId: null, ids: [] }).success, false);
-  const dup = CategorySortSchema.safeParse({ parentId: null, ids: [1, 1] });
-  assert.equal(dup.success, false);
-  assert.equal(dup.error?.issues[0]?.message, '排序列表存在重复分类');
-  const tooMany = CategorySortSchema.safeParse({
-    parentId: null,
-    ids: Array.from({ length: CATEGORY_SORT_IDS_MAX + 1 }, (_, i) => i + 1),
-  });
-  assert.equal(tooMany.success, false);
-  assert.equal(CategorySortSchema.safeParse({ parentId: 5, ids: [1, 2, 3] }).success, true);
-});

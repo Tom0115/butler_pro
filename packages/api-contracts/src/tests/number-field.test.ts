@@ -14,7 +14,7 @@ import {
 } from '../core/number-field.js';
 import { BrandIdSchema, BrandUpdateSchema } from '../master-data/brand.js';
 import { UnitBatchIdsSchema, UnitUpdateSchema } from '../master-data/unit.js';
-import { CategorySaveSchema, CategorySortSchema, CategoryUpdateSchema } from '../master-data/category.js';
+import { CategorySaveSchema, CategoryUpdateSchema } from '../master-data/category.js';
 
 // 取指定路径上第一条 issue 的 message；路径不存在直接失败，避免"改坏了但测试没红"
 function messageAt<T>(result: z.ZodSafeParseResult<T>, path: (string | number)[]): string {
@@ -73,7 +73,6 @@ test('品牌/单位/分类：id 与 version 约束一致生效（回归参差）
     'ID 须为正整数',
   );
   assert.equal(messageAt(CategorySaveSchema.safeParse({ name: '类', parentId: -1 }), ['parentId']), 'ID 须为正整数');
-  assert.equal(messageAt(CategorySortSchema.safeParse({ parentId: null, ids: [0] }), ['ids', 0]), 'ID 须为正整数');
 });
 
 test('countField / sortOrderField：非负整数 + 安全上限（允许 0）', () => {

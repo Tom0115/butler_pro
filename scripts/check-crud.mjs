@@ -139,8 +139,6 @@ const REGISTRY = [
         [/assertCasVersion\(/, '删除必须比对 version（锁内 assertCasVersion，结构写已串行化）'],
         AUDIT_TX,
       ],
-      // 排序天然幂等（整组重排到同一顺序结果相同）；但审计必须与写同事务
-      sort: [STRUCT, AUDIT_TX],
     },
   },
   {

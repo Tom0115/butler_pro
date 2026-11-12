@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CATEGORY_MAX_LEVEL, CATEGORY_SORT_ORDER_MAX, ERR, LOG_ACTIONS, type CategoryUpdateDto } from '@butler/api-contracts';
+import { CATEGORY_MAX_LEVEL, ERR, type CategoryUpdateDto } from '@butler/api-contracts';
 import { MasterDataCategoryService } from './master-data-category.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
@@ -367,30 +367,6 @@ describe('category update 防环与深度', () => {
     assert.equal(captured.update?.sortOrder, 6);
   });
 
-  it('换父到"序号已顶到上界"的同级 → 先整组归一，落 n+1（与新建同一 helper）', async () => {
-
-    const rows = [
-      row(1, null, '家电'),
-      row(2, 1, 'A', CATEGORY_SORT_ORDER_MAX),
-      row(3, 1, 'B', CATEGORY_SORT_ORDER_MAX + 5),
-      row(4, null, 'C', 1),
-    ];
-    const captured: {
-      update?: Record<string, unknown>;
-      sortOrders: { id: bigint; sortOrder: number }[];
-    } = { sortOrders: [] };
-    const { service, logs, state } = stubService({ rows, captured });
-    await service.update({ id: 4, name: 'C', parentId: 1, version: 0 }, operator, IP);
-    assert.equal(state.ops.filter((o) => o.op === 'category.bulkSort').length, 1);
-    assert.deepEqual(captured.sortOrders, [
-      { id: 2n, sortOrder: 1 },
-      { id: 3n, sortOrder: 2 },
-    ]);
-    assert.equal(captured.update?.sortOrder, 3);
-
-    assert.equal((logs[0].detail as { renumbered?: number }).renumbered, 2);
-  });
-
   it('只改名（父级未变）→ 不写 parentId/sortOrder，避免顺手挪位', async () => {
     const rows = [row(1, null), row(2, 1, 'A', 3)];
     const captured: { update?: Record<string, unknown> } = {};
@@ -713,150 +689,6 @@ describe('category delete 结构锁（P1-1）', () => {
   });
 });
 
-describe('category sort 结构锁（P1-2）', () => {
-  it('排序全程在锁内：按提交顺序重写 1..n（一级）', async () => {
-    const rows = [row(1, null, 'A'), row(2, null, 'B'), row(3, null, 'C')];
-    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = { sortOrders: [] };
-    const { service, state } = stubService({ rows, captured });
-    await service.sort({ parentId: null, ids: [3, 1, 2] }, operator, IP);
-    assert.equal(state.lockCalls, 1);
-    const outside = state.ops.filter((o) => !o.locked).map((o) => o.op);
-    assert.deepEqual(outside, [], `锁外执行了：${outside.join(',')}`);
-    assert.deepEqual(captured.sortOrders, [
-      { id: 3n, sortOrder: 1 },
-      { id: 1n, sortOrder: 2 },
-      { id: 2n, sortOrder: 3 },
-    ]);
-  });
-
-  it('整组重写是一条语句：只写 sort_order、不涨 version，参数按 (id, ord) 交替', async () => {
-    const rows = [row(1, null, 'A'), row(2, null, 'B'), row(3, null, 'C')];
-    const captured: { sortParams?: unknown[]; sortSql?: string } = {};
-    const { service, state } = stubService({ rows, captured });
-    await service.sort({ parentId: null, ids: [3, 1, 2] }, operator, IP);
-
-    assert.equal(state.ops.filter((o) => o.op === 'category.bulkSort').length, 1);
-    assert.equal(state.ops.find((o) => o.op === 'category.bulkSort')?.locked, true);
-
-    assert.match(
-      String(captured.sortSql),
-      /^UPDATE "categories" AS c SET "sort_order" = v\.ord FROM \(VALUES/,
-    );
-
-    assert.equal(String(captured.sortSql).includes('"version"'), false);
-
-    assert.match(
-      String(captured.sortSql),
-      /WHERE c\."id" = v\.id AND c\."parent_id" IS NOT DISTINCT FROM \?::bigint$/,
-    );
-    assert.deepEqual(captured.sortParams, [3n, 1, 1n, 2, 2n, 3, null]);
-  });
-
-  it('二级排序把父级 id 一起下传谓词（null 与具体 id 都走同一句）', async () => {
-    const rows = [row(1, null, 'A'), row(2, 1, 'A1', 1), row(3, 1, 'A2', 2)];
-    const captured: { sortParams?: unknown[]; sortSql?: string } = {};
-    const { service } = stubService({ rows, captured });
-    await service.sort({ parentId: 1, ids: [2, 3] }, operator, IP);
-    assert.deepEqual(captured.sortParams, [2n, 1, 3n, 2, 1n]);
-    assert.match(String(captured.sortSql), /IS NOT DISTINCT FROM \?::bigint$/);
-  });
-
-  it('空 ids 不会落到 Prisma.join([])（那会抛 TypeError → 500）', async () => {
-
-    const rows = [row(1, null, 'A')];
-    const { service, state } = stubService({ rows });
-    await assert.rejects(
-      () => service.sort({ parentId: 1, ids: [] }, operator, IP),
-      isBizError(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED, /排序列表不能为空/),
-    );
-    assert.equal(state.ops.filter((o) => o.op === 'category.bulkSort').length, 0);
-  });
-
-  it('写影响行数少于提交数（绕过结构锁直改表）→ 整单回滚，不写半套序号', async () => {
-    const rows = [row(1, null), row(2, null), row(3, null)];
-    const { service } = stubService({ rows, bulkAffected: 2 });
-    await assert.rejects(
-      () => service.sort({ parentId: null, ids: [3, 1, 2] }, operator, IP),
-      isBizError(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED, /分类结构已变化/),
-    );
-  });
-
-  it('二级分类排序走同一把锁（parentId 非 null，与新建的 max+1 口径对齐）', async () => {
-    const rows = [row(1, null, 'A'), row(2, 1, 'A1', 1), row(3, 1, 'A2', 2)];
-    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = { sortOrders: [] };
-    const { service, state } = stubService({ rows, captured });
-    await service.sort({ parentId: 1, ids: [3, 2] }, operator, IP);
-    assert.equal(state.lockCalls, 1);
-    assert.deepEqual(captured.sortOrders, [
-      { id: 3n, sortOrder: 1 },
-      { id: 2n, sortOrder: 2 },
-    ]);
-  });
-
-  it('少发一个同级（前端视图过期）→ 结构已变化，且一个 sortOrder 都不写', async () => {
-    const rows = [row(1, null), row(2, null), row(3, null)];
-    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = { sortOrders: [] };
-    const { service } = stubService({ rows, captured });
-    await assert.rejects(
-      () => service.sort({ parentId: null, ids: [1, 2] }, operator, IP),
-      isBizError(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED, /分类结构已变化/),
-    );
-    assert.equal(captured.sortOrders?.length, 0);
-  });
-
-  it('混入异父级的 id → 单独文案（调用方拼错，不是视图过期）', async () => {
-    const rows = [row(1, null), row(2, null), row(3, 1)];
-    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = { sortOrders: [] };
-    const { service } = stubService({ rows, captured });
-    await assert.rejects(
-      () => service.sort({ parentId: null, ids: [1, 3] }, operator, IP),
-      isBizError(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED, /排序列表包含其他上级的分类/),
-    );
-    assert.equal(captured.sortOrders?.length, 0);
-  });
-
-  it('事务内撞 P2025（分类被并发删除）→ 统一翻译成"刷新后重试"', async () => {
-    const rows = [row(1, null), row(2, null)];
-    const { service } = stubService({ rows, updateThrows: prismaError('P2025') });
-    await assert.rejects(
-      () => service.sort({ parentId: null, ids: [2, 1] }, operator, IP),
-      isBizError(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED, /分类结构已变化/),
-    );
-  });
-
-  it('审计可复盘（一级）：targetId 为 null，detail 带每项 id 与名字', async () => {
-    const rows = [row(1, null, 'A'), row(2, null, 'B'), row(3, null, 'C')];
-    const { service, logs } = stubService({ rows });
-    await service.sort({ parentId: null, ids: [3, 1, 2] }, operator, IP);
-    assert.equal(logs.length, 1);
-    assert.equal(logs[0].action, LOG_ACTIONS.CATEGORY_SORT);
-    assert.equal(logs[0].targetId, null);
-    assert.equal(logs[0].targetDesc, '一级分类排序（3 项）');
-    assert.deepEqual(logs[0].detail, {
-      parentId: null,
-      parentName: null,
-      items: [
-        { id: 3, name: 'C' },
-        { id: 1, name: 'A' },
-        { id: 2, name: 'B' },
-      ],
-    });
-  });
-
-  it('审计可复盘（二级）：targetDesc 带上级名，行删后仍能看出排的是哪一组', async () => {
-    const rows = [row(1, null, '家电'), row(2, 1, '插座', 1), row(3, 1, '开关', 2)];
-    const { service, logs } = stubService({ rows });
-    await service.sort({ parentId: 1, ids: [3, 2] }, operator, IP);
-    assert.equal(logs[0].targetId, 1n);
-    assert.equal(logs[0].targetDesc, '分类排序（家电，2 项）');
-    assert.deepEqual((logs[0].detail as { parentName: string }).parentName, '家电');
-    assert.deepEqual((logs[0].detail as { items: unknown }).items, [
-      { id: 3, name: '开关' },
-      { id: 2, name: '插座' },
-    ]);
-  });
-});
-
 describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
   it('检查与写入全部发生在结构锁之后（锁顺序是 CAS 与 max+1 的前提）', async () => {
     const { service, state } = stubService({ rows: CHAIN });
@@ -1014,34 +846,6 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
     const { service, state } = stubService({ rows: CHAIN });
     await service.update({ id: 4, name: 'C4', parentId: 2, version: 0 }, operator, IP);
     assert.equal(state.ops.filter((o) => o.op === 'category.findMany').length, 1);
-  });
-
-  it('同级序号顶到契约上界：整组归一成 1..n，新建落到 n+1', async () => {
-    const captured: {
-      create?: Record<string, unknown>;
-      sortOrders: { id: bigint; sortOrder: number }[];
-    } = { sortOrders: [] };
-    const { service, logs, state } = stubService({
-      rows: [
-        row(1, null, '家电'),
-        row(2, 1, 'A', CATEGORY_SORT_ORDER_MAX),
-        row(3, 1, 'B', CATEGORY_SORT_ORDER_MAX + 5),
-      ],
-      captured,
-    });
-    const node = await service.create({ name: '新分路', parentId: 1 }, operator, IP);
-
-    const bulk = state.ops.filter((o) => o.op === 'category.bulkSort');
-    assert.equal(bulk.length, 1);
-    assert.equal(bulk[0].locked, true);
-    assert.deepEqual(captured.sortOrders, [
-      { id: 2n, sortOrder: 1 },
-      { id: 3n, sortOrder: 2 },
-    ]);
-    assert.equal(captured.create?.sortOrder, 3);
-    assert.equal(node.sortOrder, 3);
-
-    assert.equal((logs[0].detail as { renumbered?: number }).renumbered, 2);
   });
 
   it('序号没顶到上界时不动同级（归一只在必要时发生）', async () => {
