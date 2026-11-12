@@ -49,6 +49,13 @@ const PRODUCT_CAS: CasDomain = {
   conflict: { code: ERR.PRODUCT.VERSION_CONFLICT, message: '该商品已被他人修改，请刷新后重试' },
 };
 
+const PRODUCT_DERIVED_COLUMNS = new Set<string>([
+  'searchText',
+  'dupKey',
+  'nameNorm',
+  'specNorm',
+]);
+
 function moneyEquals(a: unknown, b: unknown): boolean {
   const an = a == null ? null : String(a);
   const bn = b == null ? null : String(b);
@@ -300,10 +307,22 @@ export class ProductService {
         if ('purchasePrice' in w) {
           keep('purchasePrice', moneyEquals(w.purchasePrice, before.purchasePrice));
         }
-        if (w.searchText !== before.searchText) data.searchText = w.searchText;
-        if (w.dupKey !== before.dupKey) data.dupKey = w.dupKey;
-        if (w.nameNorm !== before.nameNorm) data.nameNorm = w.nameNorm;
-        if (w.specNorm !== before.specNorm) data.specNorm = w.specNorm;
+        if (w.searchText !== before.searchText) {
+          data.searchText = w.searchText;
+          changed.push('searchText');
+        }
+        if (w.dupKey !== before.dupKey) {
+          data.dupKey = w.dupKey;
+          changed.push('dupKey');
+        }
+        if (w.nameNorm !== before.nameNorm) {
+          data.nameNorm = w.nameNorm;
+          changed.push('nameNorm');
+        }
+        if (w.specNorm !== before.specNorm) {
+          data.specNorm = w.specNorm;
+          changed.push('specNorm');
+        }
 
         if (changed.length === 0) {
           const intact = await loadProductDetailRow(tx, BigInt(dto.id));
@@ -423,7 +442,7 @@ export class ProductService {
             detail: {
               before: productAuditSnapshot(before),
               after: productAuditSnapshot(updated),
-              changed,
+              changed: changed.filter((key) => !PRODUCT_DERIVED_COLUMNS.has(key)),
             },
             ip,
           },
