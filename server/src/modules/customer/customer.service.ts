@@ -127,7 +127,7 @@ export class CustomerService {
     if (keyword) {
       const exact = normalizeForDup(keyword);
       const prefix = `${escapeLikePattern(exact)}%`;
-      orderSql = Prisma.sql`ORDER BY (CASE WHEN regexp_replace(lower(name), '[[:space:]]+', '', 'g') = ${exact} THEN 0 WHEN regexp_replace(lower(name), '[[:space:]]+', '', 'g') LIKE ${prefix} THEN 1 ELSE 2 END), id DESC`;
+      orderSql = Prisma.sql`ORDER BY (CASE WHEN name_norm = ${exact} THEN 0 WHEN name_norm LIKE ${prefix} THEN 1 ELSE 2 END), id DESC`;
     }
 
     const skip = (query.page - 1) * query.pageSize;
