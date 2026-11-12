@@ -1,6 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CATEGORY_MAX_LEVEL, ERR, type CategoryUpdateDto } from '@butler/api-contracts';
+import {
+  CATEGORY_MAX_LEVEL,
+  CATEGORY_SORT_ORDER_MAX,
+  ERR,
+  type CategoryUpdateDto,
+} from '@butler/api-contracts';
 import { MasterDataCategoryService } from './master-data-category.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
@@ -889,5 +894,93 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
       () => service.create({ name: '溢出', parentId: null }, operator, IP),
       (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED,
     );
+  });
+
+  it('同级序号顶到上界：归档到 1..n，新节点落 n+1，审计记 renumbered', async () => {
+    const logs: LogEntry[] = [];
+    const captured: {
+      create?: Record<string, unknown>;
+      sortOrders?: { id: bigint; sortOrder: number }[];
+    } = { sortOrders: [] };
+    const { service } = stubService({
+      rows: [row(1, null, '家电'), row(2, 1, 'A', CATEGORY_SORT_ORDER_MAX), row(3, 1, 'B', 1)],
+      logs,
+      captured,
+    });
+    const node = await service.create({ name: 'C', parentId: 1 }, operator, IP);
+    assert.deepEqual(captured.sortOrders, [
+      { id: 3n, sortOrder: 1 },
+      { id: 2n, sortOrder: 2 },
+    ]);
+    assert.equal(node.sortOrder, 3);
+    assert.equal((logs[0]?.detail as Record<string, unknown>).renumbered, 2);
+  });
+
+  it('同级 max=上界-1 时仍 append 到上界，不触发归一', async () => {
+    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = {};
+    const { service, state } = stubService({
+      rows: [row(1, null, '家电'), row(2, 1, 'A', CATEGORY_SORT_ORDER_MAX - 1)],
+      captured,
+    });
+    const node = await service.create({ name: 'B', parentId: 1 }, operator, IP);
+    assert.equal(node.sortOrder, CATEGORY_SORT_ORDER_MAX);
+    assert.equal(state.ops.filter((o) => o.op === 'category.bulkSort').length, 0);
+    assert.equal(captured.sortOrders, undefined);
+  });
+
+  it('换父到已顶到上界的同级：归档兄弟后落末位，审计记 renumbered', async () => {
+    const logs: LogEntry[] = [];
+    const captured: {
+      update?: Record<string, unknown>;
+      sortOrders?: { id: bigint; sortOrder: number }[];
+    } = { sortOrders: [] };
+    const { service } = stubService({
+      rows: [
+        row(1, null, '家电'),
+        row(2, null, '五金'),
+        row(3, 2, 'A', CATEGORY_SORT_ORDER_MAX),
+        row(4, 2, 'B', 1),
+        row(5, null, 'M'),
+      ],
+      logs,
+      captured,
+    });
+    await service.update({ id: 5, parentId: 2, version: 0 }, operator, IP);
+    assert.equal(captured.update?.parentId, 2n);
+    assert.equal(captured.update?.sortOrder, 3);
+    assert.deepEqual(captured.sortOrders, [
+      { id: 4n, sortOrder: 1 },
+      { id: 3n, sortOrder: 2 },
+    ]);
+    assert.equal((logs[0]?.detail as Record<string, unknown>).renumbered, 2);
+    assert.equal((logs[0]?.detail as Record<string, unknown>).sortOrderTo, 3);
+  });
+
+  it('一级分类顶到上界同样触发归档（parentId null 走 IS NOT DISTINCT FROM）', async () => {
+    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = { sortOrders: [] };
+    const { service } = stubService({
+      rows: [row(1, null, 'A', CATEGORY_SORT_ORDER_MAX), row(2, null, 'B', 5)],
+      captured,
+    });
+    const node = await service.create({ name: 'C', parentId: null }, operator, IP);
+    assert.deepEqual(captured.sortOrders, [
+      { id: 2n, sortOrder: 1 },
+      { id: 1n, sortOrder: 2 },
+    ]);
+    assert.equal(node.sortOrder, 3);
+  });
+
+  it('归档影响行数不符 → CATEGORY_STRUCTURE_CHANGED，且不落新行', async () => {
+    const captured: { create?: Record<string, unknown> } = {};
+    const { service } = stubService({
+      rows: [row(1, null, '家电'), row(2, 1, 'A', CATEGORY_SORT_ORDER_MAX), row(3, 1, 'B', 1)],
+      bulkAffected: 1,
+      captured,
+    });
+    await assert.rejects(
+      () => service.create({ name: 'C', parentId: 1 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED),
+    );
+    assert.equal(captured.create, undefined);
   });
 });

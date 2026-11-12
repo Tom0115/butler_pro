@@ -1,5 +1,5 @@
 
-import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
+import { CATEGORY_SORT_ORDER_MAX, ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { MasterDataCategoryService } from '../src/modules/product/master-data/master-data-category.service.js';
@@ -187,8 +187,72 @@ async function main() {
       `${staleErr?.bizCode} ${JSON.stringify(staleDetails)}`,
     );
 
+    const overflowParent = await mk(`${base}_of`);
+    const mkAt = async (name: string, parentId: bigint, sortOrder: number) => {
+      const row = await prisma.category.create({
+        data: { name, nameNorm: normalizeForDup(name), parentId, sortOrder },
+        select: { id: true },
+      });
+      created.push(row.id);
+      return row.id;
+    };
+    await mkAt(`${base}_hi`, overflowParent, CATEGORY_SORT_ORDER_MAX);
+    const lowId = await mkAt(`${base}_lo`, overflowParent, 1);
+    const normalizedNode = await service.create(
+      { name: `${base}_new`, parentId: Number(overflowParent) } as never,
+      operator,
+      '127.0.0.1',
+    );
+    created.push(BigInt(normalizedNode.id));
+    const afterNormalize = await prisma.category.findMany({
+      where: { parentId: overflowParent },
+      select: { id: true, sortOrder: true, name: true },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    });
+    check(
+      '序号顶到上界：建档触发同级归档成 1..n',
+      JSON.stringify(afterNormalize.map((r) => r.sortOrder)) === JSON.stringify([1, 2, 3]),
+      JSON.stringify(afterNormalize.map((r) => r.sortOrder)),
+    );
+    check('上界归档后新节点落末位', normalizedNode.sortOrder === 3, `sortOrder=${normalizedNode.sortOrder}`);
+    const createAudit = await prisma.operationLog.findFirst({
+      where: { targetId: BigInt(normalizedNode.id), action: LOG_ACTIONS.CATEGORY_CREATE },
+      select: { detail: true },
+    });
+    check(
+      '建档审计记 renumbered',
+      (createAudit?.detail as { renumbered?: number } | null)?.renumbered === 2,
+      JSON.stringify(createAudit?.detail),
+    );
+
+    await prisma.category.update({
+      where: { id: lowId },
+      data: { sortOrder: CATEGORY_SORT_ORDER_MAX },
+    });
+    const moveId = await mk(`${base}_mv`);
+    await service.update(
+      { id: Number(moveId), parentId: Number(overflowParent), version: 0 } as never,
+      operator,
+      '127.0.0.1',
+    );
+    const afterBoundMove = await prisma.category.findMany({
+      where: { parentId: overflowParent },
+      select: { id: true, sortOrder: true },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    });
+    check(
+      '换父到上界同级：同样触发归档成 1..n',
+      JSON.stringify(afterBoundMove.map((r) => r.sortOrder)) === JSON.stringify([1, 2, 3, 4]),
+      JSON.stringify(afterBoundMove.map((r) => r.sortOrder)),
+    );
+    check(
+      '换父后的分类落末位',
+      afterBoundMove[afterBoundMove.length - 1]?.id === moveId && afterBoundMove[afterBoundMove.length - 1]?.sortOrder === 4,
+      JSON.stringify({ id: afterBoundMove[afterBoundMove.length - 1]?.id.toString(), sortOrder: afterBoundMove[afterBoundMove.length - 1]?.sortOrder }),
+    );
+
     console.log(
-      'probe:crud-category PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / 差量不碰 name / 反向移动防环 / 同级同名只建一行 / 删父建子无孤儿 / 陈旧令牌带 details 全部成立',
+      'probe:crud-category PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / 差量不碰 name / 反向移动防环 / 同级同名只建一行 / 删父建子无孤儿 / 陈旧令牌带 details / 序号上界归档全部成立',
     );
   } finally {
     if (created.length) {
