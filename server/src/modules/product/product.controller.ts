@@ -126,11 +126,6 @@ export class ProductController {
     return this.query.priceHistory(dto.id);
   }
 
-  @Post('sale-avg')
-  saleAvg(@Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto) {
-    return this.query.saleAvg(dto.id);
-  }
-
   @Post('unit/options')
   unitOptions(
     @Body(new ZodValidationPipe(UnitOptionsQuerySchema)) query: UnitOptionsQuery,

@@ -17,7 +17,6 @@ export const productApi = {
   productBatchDelete: defineApi(productContracts.productBatchDelete),
   productUpdatePrice: defineApi(productContracts.productUpdatePrice),
   productPriceHistory: defineApi(productContracts.productPriceHistory),
-  productSaleAvg: defineApi(productContracts.productSaleAvg),
   productImportValidate: defineApi(productImportValidateContract),
   productImportCommit: defineApi(productImportCommitContract),
 };

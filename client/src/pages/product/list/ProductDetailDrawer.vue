@@ -39,30 +39,9 @@ const { data: history } = useQuery({
   enabled: computed(() => props.productId != null),
 });
 
-const { data: saleAvg } = useQuery({
-  queryKey: computed(() => ['product', 'sale-avg', props.productId]),
-  queryFn: () => productApi.productSaleAvg({ id: props.productId! }),
-  enabled: computed(() => props.productId != null),
-});
-
 function dash(v: string | null | undefined): string {
   return v || '—';
 }
-
-const deviationText = computed(() => {
-  const avg = saleAvg.value?.avgUnitPrice;
-  if (avg == null) return null;
-  const pct = Number(saleAvg.value?.deviationPct ?? 0);
-  if (pct === 0) return '持平';
-  return pct < 0 ? `低 ${Math.abs(pct)}%` : `高 ${pct}%`;
-});
-
-const returnText = computed(() => {
-  const qty = Number(saleAvg.value?.returnQty ?? 0);
-  if (!qty) return null;
-  const rate = Number(saleAvg.value?.returnRate ?? 0);
-  return `退货 ${qty}（退货率 ${rate}%）`;
-});
 
 function openRecords() {
   if (!detail.value) return;
@@ -153,19 +132,6 @@ function openSales() {
             </n-descriptions-item>
             <n-descriptions-item label="进货价">
               {{ money(detail.purchasePrice) }}
-            </n-descriptions-item>
-            <n-descriptions-item label="近30天成交">
-              <template v-if="saleAvg?.avgUnitPrice != null && deviationText">
-                <span class="tabular-nums">{{ money(saleAvg.avgUnitPrice) }}</span>
-                <span class="ml-1.5 text-weak">（{{ deviationText }} · {{ Number(saleAvg.qty) }} {{ detail.unitName }}）</span>
-                <span
-                  v-if="returnText"
-                  class="ml-1.5 text-weak"
-                >{{ returnText }}</span>
-              </template>
-              <template v-else>
-                <span class="text-weak">近 30 天无成交</span>
-              </template>
             </n-descriptions-item>
           </n-descriptions>
 

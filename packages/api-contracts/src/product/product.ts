@@ -396,26 +396,6 @@ export const ProductPriceHistoryResultSchema = z.object({
 
 export type ProductPriceHistoryResult = z.infer<typeof ProductPriceHistoryResultSchema>;
 
-// ---------------- 成交偏差分析（价格闭环第 3 层，2026-09-24） ----------------
-
-// 近 30 天成交统计：数量加权的折后成交均价 vs 零售价（标价实价两张皮的纠偏信号）；口径 = 净销售（Σ已完成销售 − Σ已完成退货，销售按 sale_date、退货按 return_date 各归 30 天窗口）、加权 = round2(净金额 ÷ 净数量)（10 件里 9 件 9 块 → 均价 9.1 而非 (10+9)/2=9.5）；净量为 0/负不出均价、另回带 returnQty/returnRate；纯展示不自动改价，avgUnitPrice 是售价口径（非成本，不涉 product.cost）
-export const ProductSaleAvgSchema = z.object({
-  /** 近 30 天成交均价（canonical 两位）；null = 期间无成交 */
-  avgUnitPrice: moneyDtoSchema().nullable(),
-  /** 期间成交量（canonical 两位非负文本，服务端 moneyText 产出） */
-  qty: moneyDtoSchema(),
-  /** 对照零售价（档案 salePrice，canonical 两位） */
-  salePrice: moneyDtoSchema(),
-  // 偏差百分比 = (均价 − 零售价) ÷ 零售价 × 100，canonical 两位带符号（-4.80 / +8.00 / 0.00）；均价 null 时恒 0.00（前端按无成交分支展示）
-  deviationPct: z.string(),
-  /** 期间退货量（canonical 两位，可选；净额口径的补充信息） */
-  returnQty: moneyDtoSchema().optional(),
-  /** 期间退货率 = 退货量 ÷ 销售总量 × 100（canonical 两位，可选） */
-  returnRate: z.string().optional(),
-});
-
-export type ProductSaleAvgDto = z.infer<typeof ProductSaleAvgSchema>;
-
 // ---------------- 端点 ----------------
 
 export const productContracts = {
@@ -462,10 +442,5 @@ export const productContracts = {
   productPriceHistory: defineEndpoint('POST', '/product/price-history', {
     body: ProductIdSchema,
     response: ProductPriceHistoryResultSchema,
-  }),
-  /** 近 30 天成交统计（成交偏差分析）：口径见 ProductSaleAvgSchema 头注释 */
-  productSaleAvg: defineEndpoint('POST', '/product/sale-avg', {
-    body: ProductIdSchema,
-    response: ProductSaleAvgSchema,
   }),
 };

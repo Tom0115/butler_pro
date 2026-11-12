@@ -1,18 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { ERR, PRODUCT_PRICE_HISTORY_LIMIT, PRODUCT_STATUS, SALE_RETURN_STATUS, SALES_ORDER_STATUS } from '@butler/api-contracts';
+import { ERR, PRODUCT_PRICE_HISTORY_LIMIT, PRODUCT_STATUS } from '@butler/api-contracts';
 import type { ProductDto, ProductListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../../../common/utils/category-subtree.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { dec, moneyText } from '../../../common/utils/money.js';
+import { moneyText } from '../../../common/utils/money.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
 import { parseKeywordQuery, splitKeywords, type KeywordPhrase } from '../../../common/utils/search-text.js';
 import { phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { relevanceOrderSql } from './product-shared.js';
-import { computeSaleAvg, saleAvgWindow } from './product-shared.js';
 import { toProductDto, type ProductListRow } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 
@@ -333,50 +332,4 @@ export class ProductQueryService {
     };
   }
 
-  async saleAvg(id: number) {
-    const { start, end } = saleAvgWindow(new Date());
-    const product = await this.prisma.product.findUnique({
-      where: { id: BigInt(id) },
-      select: { salePrice: true },
-    });
-    if (!product) {
-      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
-    }
-    const [salesAgg, returnAgg] = await this.prisma.$transaction(
-      [
-        this.prisma.salesOrderItem.aggregate({
-          _sum: { qty: true, amount: true },
-          where: {
-            productId: BigInt(id),
-            salesOrder: { status: SALES_ORDER_STATUS.COMPLETED, saleDate: { gte: start, lte: end } },
-          },
-        }),
-        this.prisma.saleReturnItem.aggregate({
-          _sum: { qty: true, amount: true },
-          where: {
-            productId: BigInt(id),
-            returnOrder: { status: SALE_RETURN_STATUS.COMPLETED, returnDate: { gte: start, lte: end } },
-          },
-        }),
-      ],
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
-    const salesQty = dec((salesAgg._sum.qty ?? 0).toString());
-    const salesAmount = dec((salesAgg._sum.amount ?? 0).toString());
-    const returnQty = dec((returnAgg._sum.qty ?? 0).toString());
-    const returnAmount = dec((returnAgg._sum.amount ?? 0).toString());
-    const netQty = salesQty.minus(returnQty);
-    const netAmount = salesAmount.minus(returnAmount);
-    const returnRate = salesQty.gt(0) ? returnQty.div(salesQty).times(100).toDecimalPlaces(2) : dec('0');
-    return {
-      ...computeSaleAvg({
-        totalAmount: netAmount.toString(),
-        totalQty: netQty.toString(),
-        salePrice: product.salePrice.toString(),
-      }),
-      salePrice: moneyText(product.salePrice.toString()),
-      returnQty: moneyText(returnQty.toString()),
-      returnRate: returnRate.isZero() ? '0.00' : returnRate.toFixed(2),
-    };
-  }
 }
