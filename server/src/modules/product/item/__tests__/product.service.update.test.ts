@@ -18,6 +18,7 @@ const detail = (over: Partial<ProductDetailRow> = {}): ProductDetailRow => ({
   id: 42n,
   code: 'T2001',
   name: '得力 A4 复印纸',
+  nameNorm: '得力a4复印纸',
   aliases: null,
   categoryId: null,
   category: null,
@@ -307,7 +308,7 @@ describe('ProductService.update · 真差量 & 假价格历史回归（2026-11-0
       remark: null,
     });
     const { svc, spy } = buildUpdate({
-      before: { ...beforeRow(), searchText: base.searchText, dupKey: base.dupKey },
+      before: { ...beforeRow(), searchText: base.searchText, dupKey: base.dupKey, nameNorm: base.nameNorm },
     });
 
     await svc.update(updateDto(), operator, '10.0.0.1');
@@ -333,7 +334,7 @@ describe('ProductService.update · 真差量 & 假价格历史回归（2026-11-0
       remark: null,
     });
     const { svc, spy } = buildUpdate({
-      before: { ...beforeRow(), searchText: base.searchText, dupKey: base.dupKey },
+      before: { ...beforeRow(), searchText: base.searchText, dupKey: base.dupKey, nameNorm: base.nameNorm },
     });
     await assert.rejects(
       () => svc.update(updateDto({ version: 2 }), operator, '10.0.0.1'),

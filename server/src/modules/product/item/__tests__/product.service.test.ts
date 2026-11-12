@@ -23,6 +23,7 @@ const row: ProductDetailRow = {
   id: 42n,
   code: 'T2001',
   name: '得力 A4 复印纸',
+  nameNorm: '得力a4复印纸',
   aliases: null,
   categoryId: null,
   category: null,

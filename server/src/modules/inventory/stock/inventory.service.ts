@@ -10,7 +10,6 @@ import { add, dec, moneyText, qtyText, type DecInput } from '../../../common/uti
 import { toWireId } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
 import { splitKeywords, planKeyword, unitNeedles, type KeywordUnit } from '../../../common/utils/search-text.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import {
   phraseMatchSql,
   resolveKeywordBrandIds,
@@ -332,10 +331,8 @@ export class InventoryService {
     const whereSql = Prisma.join(conditions, ' AND ');
     const words = splitKeywords(keyword);
 
-    const likePattern = keyword ? `${escapeLikePattern(keyword)}%` : '';
-
     const orderSql = words.length
-      ? relevanceOrderSql(keyword, likePattern, words)
+      ? relevanceOrderSql(keyword, words)
       : query.warning
         ? Prisma.sql`COALESCE(i.qty, 0) ASC, products.id`
         : Prisma.sql`id`;

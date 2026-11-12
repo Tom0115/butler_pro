@@ -190,7 +190,6 @@ export class ProductQueryService {
 
   private async searchWithOrder(query: ProductListQuery & { keywords: string }) {
     const q = query.keywords.trim();
-    const likePattern = `${escapeLikePattern(q)}%`;
     const words = splitKeywords(query.keywords);
     const phrases = parseKeywordQuery(q);
     const first = phrases[0];
@@ -205,7 +204,7 @@ export class ProductQueryService {
       const brandIdsByNeedle = await resolveKeywordBrandIds(this.prisma, needles);
       const precise = await this.runIdQuery(
         (categoryIds) => this.buildPreciseWhere(query, categoryIds, phrases, brandIdsByNeedle),
-        relevanceOrderSql(q, likePattern, words, rankExtra),
+        relevanceOrderSql(q, words, rankExtra),
         query,
       );
       if (precise.total > 0) return precise;
@@ -216,7 +215,7 @@ export class ProductQueryService {
     const brandIdsByWord = await resolveKeywordBrandIds(this.prisma, words);
     return this.runIdQuery(
       (categoryIds) => this.buildKeywordsWhere(query, categoryIds, brandIdsByWord),
-      relevanceOrderSql(q, likePattern, words, rankExtra),
+      relevanceOrderSql(q, words, rankExtra),
       query,
     );
   }

@@ -33,6 +33,7 @@ describe('toProductData', () => {
     assert.equal(data.maxStock, null);
     assert.equal(data.status, 'enabled');
     assert.equal(data.remark, '备注');
+    assert.equal(data.nameNorm, '烟测商品');
   });
 
   it('searchText 随映射重算：名称/别名拼音形态进入聚合字段（品牌不进，方案 A）', () => {

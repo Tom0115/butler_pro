@@ -54,6 +54,7 @@ export function toProductData(dto: ProductEditableInput) {
       aliases: dto.aliases,
     }),
 
+    nameNorm: normalizeForDup(dto.name),
     dupKey: dupKeyOf(dto.name, dto.spec, dto.brandId),
     categoryId: dto.categoryId ?? null,
     brandId: dto.brandId ?? null,
@@ -209,10 +210,11 @@ const ZERO_SQL = Prisma.raw('CAST(0 AS int)');
 
 export function relevanceOrderSql(
   q: string,
-  likePattern: string,
   words: string[],
   exact?: { phrase: string; compact: string; codePrefixPattern: string },
 ): Prisma.Sql {
+  const nameNorm = normalizeForDup(q);
+  const nameNormPrefix = `${escapeLikePattern(nameNorm)}%`;
 
   const txt = Prisma.sql`lower(name || ' ' || coalesce(spec, ''))`;
   const first = words[0];
@@ -246,8 +248,8 @@ export function relevanceOrderSql(
   }
   const head = tier ? Prisma.sql`${tier}, ` : Prisma.empty;
   return Prisma.sql`
-    ${head}CASE WHEN name = ${q} THEN 0
-         WHEN name LIKE ${likePattern} ESCAPE '\\' THEN 1
+    ${head}CASE WHEN name_norm = ${nameNorm} THEN 0
+         WHEN name_norm LIKE ${nameNormPrefix} ESCAPE '\\' THEN 1
          ELSE 2 END,
     ${position},
     ${hits} DESC,

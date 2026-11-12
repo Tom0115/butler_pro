@@ -191,6 +191,7 @@ export class ProductService {
             remark: true,
             searchText: true,
             dupKey: true,
+            nameNorm: true,
             version: true,
             brand: { select: { name: true } },
           },
@@ -299,6 +300,7 @@ export class ProductService {
         }
         if (w.searchText !== before.searchText) data.searchText = w.searchText;
         if (w.dupKey !== before.dupKey) data.dupKey = w.dupKey;
+        if (w.nameNorm !== before.nameNorm) data.nameNorm = w.nameNorm;
 
         if (changed.length === 0) {
           const intact = await loadProductDetailRow(tx, BigInt(dto.id));
