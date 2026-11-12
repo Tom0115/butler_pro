@@ -6,6 +6,10 @@ export interface FieldError {
   message: string;
 }
 
+export interface ProductNotFoundDetails {
+  missingProductIds: number[];
+}
+
 export interface ApiResponse<T> {
   code: string;
   message: string;

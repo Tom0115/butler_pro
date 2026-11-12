@@ -17,7 +17,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
-import { assertProductsExist, PRODUCT_DELETED_ON_WRITE } from '../../../common/utils/product-assert.js';
+import { assertProductsPresent, PRODUCT_DELETED_ON_WRITE } from '../../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
 import { nextOrderNo } from '../../../common/utils/order-no.js';
 import { add, lineAmount, taxOf, neg, dec, moneyText, qtyText } from '../../../common/utils/money.js';
@@ -71,8 +71,6 @@ export class SaleReturnService {
         ]);
       }
     });
-    await assertProductsExist(this.prisma, items.map((i) => i.productId));
-
     const stdIds = items.map((i) => i.productId).filter((v): v is number => v != null);
     const products = await this.prisma.product.findMany({
       where: { id: { in: stdIds.map((v) => BigInt(v)) } },
@@ -86,6 +84,10 @@ export class SaleReturnService {
         unit: { select: { name: true } },
       },
     });
+    assertProductsPresent(
+      stdIds,
+      products.map((p) => p.id),
+    );
     const byId = new Map(products.map((p) => [p.id, p]));
     return items.map((i) => {
       const amount = moneyText(lineAmount(i.unitPrice, i.qty));

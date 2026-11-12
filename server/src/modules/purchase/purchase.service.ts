@@ -21,7 +21,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/stock/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
-import { assertProductsExist } from '../../common/utils/product-assert.js';
+import { assertProductsPresent } from '../../common/utils/product-assert.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, lineAmount, moneyText, neg, qtyText } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
@@ -122,7 +122,6 @@ export class PurchaseService {
   }
 
   private async buildLines(items: PurchaseItemInput[]): Promise<PurchaseLine[]> {
-    await assertProductsExist(this.prisma, items.map((i) => i.productId));
     const products = await this.prisma.product.findMany({
       where: { id: { in: items.map((i) => BigInt(i.productId)) } },
       select: {
@@ -134,6 +133,10 @@ export class PurchaseService {
         unit: { select: { name: true } },
       },
     });
+    assertProductsPresent(
+      items.map((i) => i.productId),
+      products.map((p) => p.id),
+    );
     const byId = new Map(products.map((p) => [p.id, p]));
     return items.map((i) => {
       const p = byId.get(BigInt(i.productId));

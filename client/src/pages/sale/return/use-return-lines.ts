@@ -2,6 +2,7 @@ import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
 import { ERR } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
+import { productMissingMarks } from '../line/product-missing-marks';
 import {
   cmpMoney,
   lineAmountText,
@@ -111,6 +112,8 @@ export function returnCellMarks(
   lines: ReturnLine[],
   filled: ReturnLine[],
 ): { marks: Record<string, string>; first: { row: number; key: string } | null } | null {
+  const missing = productMissingMarks(err, lines);
+  if (missing) return missing;
   const e = err as RequestError;
   if (e.code !== ERR.VALIDATION.FAILED || !Array.isArray(e.details)) return null;
   const marks: Record<string, string> = {};

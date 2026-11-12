@@ -22,7 +22,7 @@ import { nextOrderNo } from '../../../common/utils/order-no.js';
 import { lineAmount, taxOf, moneyText } from '../../../common/utils/money.js';
 import { parseDate } from '../../../common/utils/date.js';
 import { assertNoDuplicateProductIds } from '../../../common/utils/order-items.js';
-import { assertProductsExist, PRODUCT_DELETED_ON_WRITE } from '../../../common/utils/product-assert.js';
+import { assertProductsPresent, PRODUCT_DELETED_ON_WRITE } from '../../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
@@ -50,12 +50,8 @@ export class SaleService {
   ) {}
 
   async create(dto: SalesCreateDto, operator: JwtUserPayload, ip: string) {
-    await assertProductsExist(
-      this.prisma,
-      dto.items.filter((i) => i.productId != null).map((i) => i.productId as number),
-    );
-    if (dto.customerId != null) await this.assertCustomerUsable(dto.customerId);
     const lines = await this.buildLines(dto.items);
+    if (dto.customerId != null) await this.assertCustomerUsable(dto.customerId);
 
     const { gross, taxTotal } = computeSaleTotals(lines);
     const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
@@ -412,6 +408,10 @@ export class SaleService {
         unit: { select: { name: true } },
       },
     });
+    assertProductsPresent(
+      standard.map((i) => i.productId as number),
+      products.map((p) => p.id),
+    );
     const byId = new Map(products.map((p) => [p.id, p]));
     return items.map((i) => {
       const amount = lineAmount(i.unitPrice, i.qty);
