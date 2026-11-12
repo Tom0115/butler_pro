@@ -1,9 +1,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import bcrypt from 'bcryptjs';
-
-const seedNameNorm = (s: string): string =>
-  s.normalize('NFC').replace(/\s+/g, '').toLowerCase();
+import { normalizeForDup } from '@butler/api-contracts';
 
 async function main() {
   const adapter = new PrismaPg({
@@ -49,7 +47,7 @@ async function main() {
       await prisma.unit.upsert({
         where: { name },
         update: {},
-        create: { name, nameNorm: seedNameNorm(name) },
+        create: { name, nameNorm: normalizeForDup(name) },
       });
     }
 

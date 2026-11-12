@@ -1,11 +1,5 @@
-import { foldFullwidth, stripInvisible } from '@butler/api-contracts';
+import { normalizeForDup } from '@butler/api-contracts';
 
-export function normalizeForDup(s: string | null | undefined): string {
-  if (!s) return '';
-
-  return foldFullwidth(stripInvisible(s))
-    .replace(/\s+/g, '')
-    .toLowerCase();
-}
+export { normalizeForDup };
 
 export const nameNormOf = (s: string): string => normalizeForDup(s);
