@@ -9,7 +9,7 @@ import {
   nextAutoCode,
   resyncAutoCodeCounter,
   withProductCode,
-} from '../src/modules/product/item/write/product-code.js';
+} from '../src/modules/product/item/product-shared.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
