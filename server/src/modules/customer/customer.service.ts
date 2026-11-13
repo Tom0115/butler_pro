@@ -31,7 +31,7 @@ import { escapeLikePattern } from '../../common/utils/like-escape.js';
 import { resolveArchiveSurface } from '../../common/crud/archive-surface.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { lockRecheckDeleteGuarded } from '../../common/crud/batch-delete-guarded.js';
-import { assertCasVersion, throwVersionConflict, type CasDomain } from '../../common/crud/cas.js';
+import { assertCasVersion, casDelete, type CasDomain } from '../../common/crud/cas.js';
 import { updateWithCas } from '../../common/crud/update-with-cas.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -312,23 +312,12 @@ export class CustomerService {
       },
     );
 
-    if (result.count === 0) {
-      const still = await this.prisma.customer.findUnique({
-        where: { id: BigInt(dto.id) },
-        select: { version: true },
-      });
-      if (!still) throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
-      if (still.version === dto.version) {
-        throw new BizException(ERR.SYSTEM.DATA_CONFLICT, '删除未生效，请稍后重试');
-      }
-      throwVersionConflict({
-        domain: CUSTOMER_CAS.domain,
-        code: CUSTOMER_CAS.conflict.code,
-        message: CUSTOMER_CAS.conflict.message,
-        currentVersion: still.version,
-        expectedVersion: dto.version,
-      });
-    }
+    await casDelete({
+      count: result.count,
+      domain: CUSTOMER_CAS,
+      expectedVersion: dto.version,
+      reload: () => this.prisma.customer.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+    });
     return { success: true as const };
   }
 

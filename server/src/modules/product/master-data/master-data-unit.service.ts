@@ -25,7 +25,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { lockRecheckDeleteGuarded } from '../../../common/crud/batch-delete-guarded.js';
-import { assertCasVersion, throwVersionConflict, type CasDomain } from '../../../common/crud/cas.js';
+import { assertCasVersion, casDelete, type CasDomain } from '../../../common/crud/cas.js';
 import { updateWithCas } from '../../../common/crud/update-with-cas.js';
 
 const UNIT_CAS: CasDomain = {
@@ -209,23 +209,12 @@ export class MasterDataUnitService {
           return { count: deleted.count };
       },
     );
-    if (result.count === 0) {
-      const still = await this.prisma.unit.findUnique({
-        where: { id: BigInt(dto.id) },
-        select: { version: true },
-      });
-      if (!still) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
-      if (still.version === dto.version) {
-        throw new BizException(ERR.SYSTEM.DATA_CONFLICT, '删除未生效，请稍后重试');
-      }
-      throwVersionConflict({
-        domain: UNIT_CAS.domain,
-        code: UNIT_CAS.conflict.code,
-        message: UNIT_CAS.conflict.message,
-        currentVersion: still.version,
-        expectedVersion: dto.version,
-      });
-    }
+    await casDelete({
+      count: result.count,
+      domain: UNIT_CAS,
+      expectedVersion: dto.version,
+      reload: () => this.prisma.unit.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+    });
     return { success: true as const };
   }
 

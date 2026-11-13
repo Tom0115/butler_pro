@@ -1,4 +1,4 @@
-import type { ErrorCode } from '@butler/api-contracts';
+import { ERR, type ErrorCode } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { metrics } from '../metrics/metrics.js';
 
@@ -64,5 +64,26 @@ export function throwVersionConflict(spec: VersionConflictSpec): never {
   throw new BizException(spec.code, spec.message, {
     currentVersion: spec.currentVersion,
     expectedVersion: spec.expectedVersion,
+  });
+}
+
+export async function casDelete(args: {
+  count: number;
+  domain: CasDomain;
+  expectedVersion: number;
+  reload: () => Promise<{ version: number } | null>;
+}): Promise<void> {
+  if (args.count > 0) return;
+  const still = await args.reload();
+  if (!still) throw new BizException(args.domain.notFound.code, args.domain.notFound.message);
+  if (still.version === args.expectedVersion) {
+    throw new BizException(ERR.SYSTEM.DATA_CONFLICT, '删除未生效，请稍后重试');
+  }
+  throwVersionConflict({
+    domain: args.domain.domain,
+    code: args.domain.conflict.code,
+    message: args.domain.conflict.message,
+    currentVersion: still.version,
+    expectedVersion: args.expectedVersion,
   });
 }

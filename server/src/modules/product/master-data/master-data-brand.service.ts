@@ -22,7 +22,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { lockRecheckDeleteGuarded } from '../../../common/crud/batch-delete-guarded.js';
-import { assertCasVersion, throwVersionConflict, type CasDomain } from '../../../common/crud/cas.js';
+import { assertCasVersion, casDelete, type CasDomain } from '../../../common/crud/cas.js';
 import { updateWithCas } from '../../../common/crud/update-with-cas.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../../common/prisma/prisma-codes.js';
 import { formatDateTime } from '../../../common/utils/date.js';
@@ -251,23 +251,12 @@ export class MasterDataBrandService {
           return { count: deleted.count };
       },
     );
-    if (result.count === 0) {
-      const still = await this.prisma.brand.findUnique({
-        where: { id: BigInt(dto.id) },
-        select: { version: true },
-      });
-      if (!still) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
-      if (still.version === dto.version) {
-        throw new BizException(ERR.SYSTEM.DATA_CONFLICT, '删除未生效，请稍后重试');
-      }
-      throwVersionConflict({
-        domain: BRAND_CAS.domain,
-        code: BRAND_CAS.conflict.code,
-        message: BRAND_CAS.conflict.message,
-        currentVersion: still.version,
-        expectedVersion: dto.version,
-      });
-    }
+    await casDelete({
+      count: result.count,
+      domain: BRAND_CAS,
+      expectedVersion: dto.version,
+      reload: () => this.prisma.brand.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+    });
     return { success: true as const };
   }
 
