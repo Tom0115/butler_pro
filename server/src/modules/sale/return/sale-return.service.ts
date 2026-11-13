@@ -371,6 +371,7 @@ export class SaleReturnService {
               },
             }),
           {
+            ...SALE_RETURN_FK_GUARD,
             context: 'saleReturnUpdate',
             notFound: {
               code: ERR.ORDER.NOT_EDITABLE,
