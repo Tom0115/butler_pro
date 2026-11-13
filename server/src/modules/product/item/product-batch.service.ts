@@ -11,11 +11,11 @@ import type {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { findReferencedProductIds } from './product-db.js';
+import { lockProductCategory } from './product-insert.service.js';
 import { classifyProductDeleteBlock } from './product-delete-eligibility.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 
@@ -46,13 +46,7 @@ export class ProductBatchService {
       },
       async (tx) => {
         if (dto.categoryId != null) {
-          const category = await tx.category.findUnique({
-            where: { id: BigInt(dto.categoryId) },
-            select: { id: true },
-          });
-          if (!category) {
-            throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '目标分类不存在或已被删除');
-          }
+          await lockProductCategory(tx, dto.categoryId);
         }
         const result = await tx.product.updateManyAndReturn({
 

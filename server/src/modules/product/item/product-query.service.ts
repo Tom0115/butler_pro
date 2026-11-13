@@ -308,30 +308,38 @@ export class ProductQueryService {
   async priceHistory(id: number) {
     const productId = BigInt(id);
 
-    const rows = await this.prisma.productPriceHistory.findMany({
-      where: { productId },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: PRODUCT_PRICE_HISTORY_LIMIT + 1,
-    });
+    return this.prisma.$transaction(
+      async (tx) => {
+        const rows = await tx.productPriceHistory.findMany({
+          where: { productId },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: PRODUCT_PRICE_HISTORY_LIMIT + 1,
+        });
 
-    if (!rows.length) {
-      const exists = await this.prisma.product.findUnique({ where: { id: productId }, select: { id: true } });
-      if (!exists) {
-        throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
-      }
-    }
-    return {
-      list: rows.slice(0, PRODUCT_PRICE_HISTORY_LIMIT).map((r) => ({
-        id: toWireId(r.id),
-        target: r.target,
-        fromPrice: r.fromPrice != null ? moneyText(r.fromPrice.toString()) : null,
+        if (!rows.length) {
+          const exists = await tx.product.findUnique({
+            where: { id: productId },
+            select: { id: true },
+          });
+          if (!exists) {
+            throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+          }
+        }
+        return {
+          list: rows.slice(0, PRODUCT_PRICE_HISTORY_LIMIT).map((r) => ({
+            id: toWireId(r.id),
+            target: r.target,
+            fromPrice: r.fromPrice != null ? moneyText(r.fromPrice.toString()) : null,
 
-        toPrice: r.toPrice != null ? moneyText(r.toPrice.toString()) : null,
-        username: r.username,
-        createdAt: formatDateTime(r.createdAt),
-      })),
-      hasMore: rows.length > PRODUCT_PRICE_HISTORY_LIMIT,
-    };
+            toPrice: r.toPrice != null ? moneyText(r.toPrice.toString()) : null,
+            username: r.username,
+            createdAt: formatDateTime(r.createdAt),
+          })),
+          hasMore: rows.length > PRODUCT_PRICE_HISTORY_LIMIT,
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
   }
 
 }

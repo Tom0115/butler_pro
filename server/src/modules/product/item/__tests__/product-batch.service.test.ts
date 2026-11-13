@@ -19,6 +19,7 @@ function makeService(opts: {
   const calls: Array<Record<string, unknown>> = [];
   const tx = {
     category: { findUnique: async () => opts.category ?? null },
+    $queryRaw: async () => (opts.category ? [{ id: opts.category.id }] : []),
     product: {
       updateManyAndReturn: async (args: Record<string, unknown>) => {
         calls.push(args);
