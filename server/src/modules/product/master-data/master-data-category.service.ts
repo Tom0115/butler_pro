@@ -7,7 +7,7 @@ import {
   LOG_MODULES,
 } from '@butler/api-contracts';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
-import { toWireId } from '../../../common/utils/wire-id.js';
+import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import type {
   CategoryIdDto,
   CategoryNode,
@@ -111,7 +111,7 @@ export class MasterDataCategoryService {
               targetDesc: `分类 ${created.name}${parentId != null ? `（上级：${parent?.name ?? ''}）` : '（一级）'}`,
 
               detail: {
-                parentId: parentId != null ? Number(parentId) : null,
+                parentId: toWireIdOrNull(parentId),
                 parentName: parent?.name ?? null,
                 sortOrder: created.sortOrder,
                 ...(renumbered > 0 ? { renumbered } : {}),
@@ -223,8 +223,8 @@ export class MasterDataCategoryService {
                 ...(parentChanged
                   ? {
                       parentMoved: true,
-                      parentIdFrom: before.parentId != null ? Number(before.parentId) : null,
-                      parentIdTo: targetParentId != null ? Number(targetParentId) : null,
+                      parentIdFrom: toWireIdOrNull(before.parentId),
+                      parentIdTo: toWireIdOrNull(targetParentId),
                     }
                   : {}),
 
@@ -308,7 +308,7 @@ export class MasterDataCategoryService {
               targetDesc: `分类 ${before.name}${before.parent?.name == null ? '（一级）' : `（上级：${before.parent.name}）`}`,
 
               detail: {
-                parentId: before.parentId == null ? null : Number(before.parentId),
+                parentId: toWireIdOrNull(before.parentId),
                 parentName: before.parent?.name ?? null,
               },
               ip,
@@ -443,7 +443,7 @@ export class MasterDataCategoryService {
   private toNode(r: CategoryRow): CategoryNode {
     return {
       id: toWireId(r.id),
-      parentId: r.parentId != null ? Number(r.parentId) : null,
+      parentId: toWireIdOrNull(r.parentId),
       name: r.name,
       sortOrder: r.sortOrder,
       version: r.version,

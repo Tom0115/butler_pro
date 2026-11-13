@@ -198,7 +198,7 @@ export class UserService {
       id: toWireId(user.id),
       username: user.username,
       name: user.name,
-      roleId: Number(user.roleId),
+      roleId: toWireId(user.roleId),
       roleName: user.role.name,
       status: user.status,
       mustChangePassword: user.mustChangePassword,

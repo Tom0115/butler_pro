@@ -409,7 +409,7 @@ describe('ProductService.update · 换单位的库存门槛', () => {
     await svc.update(updateDto({ unitId: 2 }), operator, '10.0.0.1');
 
     assert.deepEqual(spy.lockCalls, [42n]);
-    assert.equal(spy.wrote?.unitId, 2);
+    assert.equal(spy.wrote?.unitId, 2n);
     assert.equal(spy.casCalls, 1);
   });
 

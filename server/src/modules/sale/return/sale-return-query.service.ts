@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 import { ERR, type SaleReturnListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -135,6 +136,6 @@ export class SaleReturnQueryService {
       select: { operator: { select: { id: true, name: true } } },
       orderBy: { operatorId: 'asc' },
     });
-    return { list: rows.map((r) => ({ id: Number(r.operator.id), name: r.operator.name })) };
+    return { list: rows.map((r) => ({ id: toWireId(r.operator.id), name: r.operator.name })) };
   }
 }

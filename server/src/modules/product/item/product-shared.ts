@@ -10,7 +10,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { logger } from '../../../common/logger/index.js';
 import { moneyText, qtyText } from '../../../common/utils/money.js';
-import { toWireId } from '../../../common/utils/wire-id.js';
+import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import { buildSearchText, compactKey } from '../../../common/utils/search-text.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
@@ -128,12 +128,12 @@ export function toProductDto(r: ProductListRow | ProductDetailRow): ProductDto {
     code: r.code,
     name: r.name,
     aliases: splitAliasColumn(r.aliases),
-    categoryId: r.categoryId != null ? Number(r.categoryId) : null,
+    categoryId: toWireIdOrNull(r.categoryId),
     categoryName: r.category?.name ?? null,
-    brandId: r.brandId != null ? Number(r.brandId) : null,
+    brandId: toWireIdOrNull(r.brandId),
     brandName: r.brand?.name ?? null,
     spec: r.spec,
-    unitId: Number(r.unitId),
+    unitId: toWireId(r.unitId),
     unitName: r.unit?.name ?? '',
     salePrice: moneyText(r.salePrice),
     minStock: r.minStock != null ? moneyText(r.minStock) : null,
@@ -173,9 +173,9 @@ export function productAuditSnapshot(r: ProductAuditRow) {
     name: r.name,
     spec: r.spec,
     aliases: r.aliases,
-    categoryId: r.categoryId != null ? Number(r.categoryId) : null,
-    brandId: r.brandId != null ? Number(r.brandId) : null,
-    unitId: Number(r.unitId),
+    categoryId: toWireIdOrNull(r.categoryId),
+    brandId: toWireIdOrNull(r.brandId),
+    unitId: toWireId(r.unitId),
     minStock: r.minStock != null ? r.minStock.toString() : null,
     maxStock: r.maxStock != null ? r.maxStock.toString() : null,
     salePrice: r.salePrice.toString(),
@@ -210,7 +210,7 @@ export function productDeleteLine(r: ProductDeleteLineRow) {
     code: r.code,
     name: r.name,
     spec: r.spec,
-    unitId: Number(r.unitId),
+    unitId: toWireId(r.unitId),
     salePrice: priceText(r.salePrice),
     purchasePrice: priceText(r.purchasePrice),
   };

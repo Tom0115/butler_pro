@@ -190,7 +190,7 @@ export class ProductBatchService {
           for (const id of targets) {
             if (!alive.has(String(id))) {
               skipped.push({
-                id: Number(id),
+                id: toWireId(id),
                 name: `#${id}`,
                 reason: '不存在或已被删除',
                 reasonCode: 'missing',

@@ -7,7 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { add, dec, moneyText, qtyText, type DecInput } from '../../../common/utils/money.js';
-import { toWireId } from '../../../common/utils/wire-id.js';
+import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
 import { splitKeywords, planKeyword, unitNeedles, type KeywordUnit } from '../../../common/utils/search-text.js';
 import {
@@ -541,7 +541,7 @@ export class InventoryService {
       afterQty: qtyText(r.afterQty),
       bizType: r.bizType,
       bizTypeName: INVENTORY_BIZ_TYPE_NAMES[r.bizType as keyof typeof INVENTORY_BIZ_TYPE_NAMES] ?? r.bizType,
-      bizId: r.bizId != null ? Number(r.bizId) : null,
+      bizId: toWireIdOrNull(r.bizId),
       orderNo: sale?.orderNo ?? returnOrder?.returnNo ?? purchase?.orderNo ?? null,
       customerName: sale?.customer?.name ?? returnOrder?.customer?.name ?? null,
       remark: r.remark,

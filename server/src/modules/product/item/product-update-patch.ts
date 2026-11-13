@@ -63,17 +63,17 @@ function mergeProductInput(
     spec: dto.spec !== undefined ? dto.spec : before.spec,
     categoryId:
       dto.categoryId !== undefined
-        ? dto.categoryId
-        : before.categoryId != null
-          ? Number(before.categoryId)
-          : null,
+        ? dto.categoryId == null
+          ? null
+          : BigInt(dto.categoryId)
+        : before.categoryId,
     brandId:
       dto.brandId !== undefined
-        ? dto.brandId
-        : before.brandId != null
-          ? Number(before.brandId)
-          : null,
-    unitId: dto.unitId !== undefined ? dto.unitId : Number(before.unitId),
+        ? dto.brandId == null
+          ? null
+          : BigInt(dto.brandId)
+        : before.brandId,
+    unitId: dto.unitId !== undefined ? BigInt(dto.unitId) : before.unitId,
     salePrice: dto.salePrice !== undefined ? dto.salePrice : before.salePrice.toString(),
     minStock:
       dto.minStock !== undefined
@@ -117,7 +117,7 @@ function collectProductChanges(
     canonicalAliases(splitAliasColumn(w.aliases as string | null)).join('\u0001') ===
       canonicalAliases(splitAliasColumn(b.aliases as string | null)).join('\u0001'),
   );
-  for (const key of ID_KEYS) keep(key, idEquals(w[key], b[key]));
+  for (const key of ID_KEYS) keep(key, w[key] === b[key]);
   for (const key of MONEY_KEYS) keep(key, moneyEquals(w[key], b[key]));
   if ('purchasePrice' in w) keep('purchasePrice', moneyEquals(w.purchasePrice, before.purchasePrice));
   for (const key of DERIVED_KEYS) {

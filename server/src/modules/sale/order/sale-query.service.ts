@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 import { ERR, type SaleLastPriceQuery, type SalesListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -137,7 +138,7 @@ export class SaleQueryService {
       select: { creator: { select: { id: true, name: true } } },
       orderBy: { creatorId: 'asc' },
     });
-    return { list: rows.map((r) => ({ id: Number(r.creator.id), name: r.creator.name })) };
+    return { list: rows.map((r) => ({ id: toWireId(r.creator.id), name: r.creator.name })) };
   }
 
   async detail(id: bigint, db: Prisma.TransactionClient | PrismaService = this.prisma) {
@@ -200,7 +201,7 @@ export class SaleQueryService {
     >(lastPriceRowsSql(query.customerId, query.productIds));
     return {
       list: rows.map((r) => ({
-        productId: Number(r.product_id),
+        productId: toWireId(r.product_id),
         unitPrice: moneyText(r.unit_price.toString()),
         qty: qtyText(r.qty.toString()),
         saleDate: formatDate(r.sale_date),

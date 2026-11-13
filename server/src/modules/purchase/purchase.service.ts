@@ -482,7 +482,7 @@ export class PurchaseService {
     >(lastPurchasePriceRowsSql(query.productIds));
     return {
       list: rows.map((r) => ({
-        productId: Number(r.product_id),
+        productId: toWireId(r.product_id),
         unitPrice: moneyText(r.unit_price),
         qty: qtyText(r.qty),
         purchaseDate: formatDate(r.purchase_date),
@@ -514,7 +514,7 @@ export class PurchaseService {
       canCancel: row.status === PURCHASE_STATUS.COMPLETED,
       items: row.items.map((i) => ({
         id: toWireId(i.id),
-        productId: Number(i.productId),
+        productId: toWireId(i.productId),
         productName: i.productName,
         productCode: i.productCode,
         brandName: i.brandName,

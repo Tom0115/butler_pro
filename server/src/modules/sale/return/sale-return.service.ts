@@ -13,6 +13,7 @@ import type {
   SaleReturnUpdateDto,
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -276,7 +277,7 @@ export class SaleReturnService {
           },
           { tx },
         );
-        return { response: { returnNo, id: Number(createdId), settlement } };
+        return { response: { returnNo, id: toWireId(createdId), settlement } };
       },
       () => nextOrderNo(this.prisma, 'sale_return_orders'),
     );

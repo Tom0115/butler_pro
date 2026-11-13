@@ -1,4 +1,5 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
+import { toWireId } from '../utils/wire-id.js';
 
 export type BatchDeleteTable = 'brands' | 'units' | 'customers';
 
@@ -35,7 +36,7 @@ export async function lockRecheckDeleteGuarded(
   const alive = new Set(locked.map((r) => String(r.id)));
   const vanished: BatchDeleteSkipEntry[] = spec.ids
     .filter((id) => !alive.has(String(id)))
-    .map((id) => ({ id: Number(id), name: `#${id}`, reason: '不存在或已被删除' }));
+    .map((id) => ({ id: toWireId(id), name: `#${id}`, reason: '不存在或已被删除' }));
   const aliveIds = locked.map((r) => r.id);
   const refMap = aliveIds.length
     ? await spec.refCheck(tx, aliveIds)
@@ -43,14 +44,14 @@ export async function lockRecheckDeleteGuarded(
   const removable = locked.filter((r) => !refMap.has(String(r.id)));
   const refSkipped: BatchDeleteSkipEntry[] = locked
     .filter((r) => refMap.has(String(r.id)))
-    .map((r) => ({ id: Number(r.id), name: r.name, reason: refMap.get(String(r.id)) as string }));
+    .map((r) => ({ id: toWireId(r.id), name: r.name, reason: refMap.get(String(r.id)) as string }));
   let count = 0;
   if (removable.length > 0) {
     count = await spec.deleteRows(tx, removable.map((r) => r.id));
   }
   return {
     count,
-    candidates: removable.map((r) => ({ id: Number(r.id), name: r.name })),
+    candidates: removable.map((r) => ({ id: toWireId(r.id), name: r.name })),
     recheckSkipped: [...vanished, ...refSkipped],
   };
 }

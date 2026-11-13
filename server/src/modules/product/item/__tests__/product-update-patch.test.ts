@@ -16,7 +16,7 @@ const baseInput = (over: Partial<ProductEditableInput> = {}): ProductEditableInp
   spec: null,
   categoryId: null,
   brandId: null,
-  unitId: 1,
+  unitId: 1n,
   salePrice: '19.90',
   minStock: null,
   maxStock: null,
@@ -68,7 +68,7 @@ describe('buildProductUpdatePatch · 三态合并', () => {
   it('显式 null 覆盖 before 的非空值（清空）', () => {
     const out = patch({ brandId: 7n, categoryId: 3n }, { brandId: null });
     assert.equal(out.input.brandId, null);
-    assert.equal(out.input.categoryId, 3);
+    assert.equal(out.input.categoryId, 3n);
   });
 
   it('aliases 传空数组就是清空（不是「不改」）', () => {
@@ -160,7 +160,7 @@ describe('buildProductUpdatePatch · 差量判定', () => {
     assert.deepEqual(equal.changed, []);
 
     const change = patch({ categoryId: 5n }, { categoryId: 6 });
-    assert.deepEqual(change.data, { categoryId: 6 });
+    assert.deepEqual(change.data, { categoryId: 6n });
     assert.deepEqual(change.changed, ['categoryId']);
   });
 
