@@ -33,7 +33,7 @@ import { assertUnitUsable } from '../master-data/master-data-shared.js';
 import { productAuditSnapshot, productDeleteSnapshot } from './product-shared.js';
 import { deleteProductsCore } from './product-db.js';
 import { recordPriceHistory, type PriceChange } from './product-insert.service.js';
-import { withProductCode } from './product-shared.js';
+import { isAutoCodeConflict, nextAutoCode, resyncAutoCodeCounter } from './product-shared.js';
 import { toProductDto } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 import { findReferencedProductIds } from './product-db.js';
@@ -77,31 +77,39 @@ export class ProductService {
   ): Promise<ProductDto> {
     const assignCode = dto.code == null;
 
-    return withWriteTx(
-      this.prisma,
-      {
-        unique: {
-          code: ERR.PRODUCT.NAME_DUPLICATED,
-          message: '商品已存在（编码或名称冲突），请刷新后重试',
+    const persist = (code: string): Promise<ProductDto> =>
+      withWriteTx(
+        this.prisma,
+        {
+          unique: {
+            code: ERR.PRODUCT.NAME_DUPLICATED,
+            message: '商品已存在（编码或名称冲突），请刷新后重试',
+          },
+          ...PRODUCT_FK_GUARD,
+          context: 'productCreate',
         },
-        ...PRODUCT_FK_GUARD,
-        context: 'productCreate',
-      },
-      async (tx) => {
-        if (assignCode) await this.assertUnitExists(dto.unitId, false, tx);
-        return withProductCode(tx, {
-          auto: assignCode,
-          manualCode: dto.code,
-          write: (code) => this.insertProduct(tx, dto, code, assignCode, operator, ip),
-        });
-      },
-    ).catch(async (e: unknown) => {
-      if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
-        const dupKey = (e.bizDetails as { dupKey?: string } | undefined)?.dupKey;
-        if (dupKey != null) throw await dupConflictError(this.prisma, dupKey);
-      }
-      throw e;
-    });
+        async (tx) => {
+          if (assignCode) await this.assertUnitExists(dto.unitId, false, tx);
+          return this.insertProduct(tx, dto, code, assignCode, operator, ip);
+        },
+      ).catch(async (e: unknown) => {
+        if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
+          const dupKey = (e.bizDetails as { dupKey?: string } | undefined)?.dupKey;
+          if (dupKey != null) throw await dupConflictError(this.prisma, dupKey);
+        }
+        throw e;
+      });
+
+    if (!assignCode) return persist(dto.code as string);
+
+    const firstCode = await nextAutoCode(this.prisma);
+    try {
+      return await persist(firstCode);
+    } catch (e) {
+      if (!isAutoCodeConflict(e)) throw e;
+      await resyncAutoCodeCounter(this.prisma);
+      return persist(await nextAutoCode(this.prisma));
+    }
   }
 
   private async insertProduct(

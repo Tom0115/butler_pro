@@ -19,13 +19,14 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { assertCodeShape, dupKeyOf, withProductCode } from '../item/product-shared.js';
+import { assertCodeShape, dupKeyOf, reserveAutoCodes } from '../item/product-shared.js';
 import { ProductInsertService } from '../item/product-insert.service.js';
 import { disabledMessage } from '../master-data/master-data-shared.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
 import { logger } from '../../../common/logger/index.js';
+import { runInSavepoint } from '../../../common/db/savepoint.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import {
   categoryPathShapeIssue,
@@ -92,7 +93,7 @@ export class ProductImportCommitService {
         key: dto.idempotencyKey,
         requestHash,
       },
-      async (tx) => {
+      async (tx, reservedCodes) => {
         const states: RowState[] = [];
         dto.rows.forEach((raw, i) => {
           const row = excelRowOf(raw, i);
@@ -204,6 +205,7 @@ export class ProductImportCommitService {
         }
 
         const results: ImportRowCommitResult[] = [];
+        let autoCursor = 0;
         for (let i = 0; i < states.length; i += 1) {
           const state = states[i];
           if (!state.data || hasError(state.issues)) {
@@ -238,6 +240,7 @@ export class ProductImportCommitService {
 
           const data = state.data;
           const codeGenerated = state.codeNorm === '';
+          const code = codeGenerated ? reservedCodes[autoCursor++] : state.codeNorm;
           const buildInput = (code: string) => ({
             code,
             name: data.name,
@@ -256,11 +259,9 @@ export class ProductImportCommitService {
             creatorId: BigInt(operator.sub),
           });
           try {
-            const written = await withProductCode(tx, {
-              auto: codeGenerated,
-              manualCode: codeGenerated ? null : state.codeNorm,
-              write: (code) => this.inserter.insert(tx, buildInput(code), { codeGenerated }, operator),
-            });
+            const written = await runInSavepoint(tx, String(i), () =>
+              this.inserter.insert(tx, buildInput(code), { codeGenerated }, operator),
+            );
             results.push({
               row: state.row,
               status: 'imported',
@@ -337,6 +338,19 @@ export class ProductImportCommitService {
           },
         };
       },
+      () => this.reserveImportCodes(dto),
+    );
+  }
+
+  private async reserveImportCodes(dto: ImportCommitRequest): Promise<string[]> {
+    const autoCount = dto.rows.reduce((count, raw) => {
+      const parsed = ProductImportRowSchema.safeParse(raw);
+      return parsed.success && normalizeCodeInput(parsed.data.code) === '' ? count + 1 : count;
+    }, 0);
+    if (autoCount === 0) return [];
+    return this.prisma.$transaction(
+      async (tx) => reserveAutoCodes(tx, autoCount),
+      { maxWait: 2000, timeout: 5000 },
     );
   }
 

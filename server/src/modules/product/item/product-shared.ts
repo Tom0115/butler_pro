@@ -8,7 +8,6 @@ import {
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { runInSavepoint } from '../../../common/db/savepoint.js';
 import { logger } from '../../../common/logger/index.js';
 import { moneyText, qtyText } from '../../../common/utils/money.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
@@ -280,9 +279,9 @@ export function assertCodeShape(code: string, opts: { generated?: boolean } = {}
   }
 }
 
-export async function nextAutoCode(
-  db: Pick<Prisma.TransactionClient, '$queryRaw'>,
-): Promise<string> {
+type CodeQueryDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
+
+export async function nextAutoCode(db: CodeQueryDb): Promise<string> {
   const rows = await db.$queryRaw<Array<{ seq: bigint }>>`
     INSERT INTO "product_code_counters" ("scope", "seq") VALUES (${COUNTER_SCOPE}, 1001)
     ON CONFLICT ("scope") DO UPDATE SET "seq" = "product_code_counters"."seq" + 1
@@ -307,37 +306,29 @@ export async function resyncAutoCodeCounter(db: CodeDb): Promise<void> {
   `;
 }
 
-export async function withProductCode<T>(
-  db: Prisma.TransactionClient,
-  args: { auto: boolean; manualCode?: string | null; write: (code: string) => Promise<T> },
-): Promise<T> {
-  let isBaseClient = false;
-  try {
-    isBaseClient = typeof (db as unknown as { $connect?: unknown }).$connect === 'function';
-  } catch {
-    isBaseClient = false;
+export async function reserveAutoCodes(db: CodeDb, count: number): Promise<string[]> {
+  if (count <= 0) return [];
+  await resyncAutoCodeCounter(db);
+  const rows = await db.$queryRaw<Array<{ seq: bigint }>>`
+    INSERT INTO "product_code_counters" ("scope", "seq")
+    VALUES (${COUNTER_SCOPE}, ${1000 + count})
+    ON CONFLICT ("scope") DO UPDATE
+       SET "seq" = "product_code_counters"."seq" + ${count}
+    RETURNING "seq"
+  `;
+  const end = rows[0]?.seq;
+  if (end == null) {
+    throw new Error(`商品编码计数器未返回序号（scope=${COUNTER_SCOPE}）`);
   }
-  if (isBaseClient) {
-    throw new Error('withProductCode 必须传入事务客户端（禁止传基础 PrismaClient）');
+  const endSeq = Number(end);
+  const codes: string[] = [];
+  for (let offset = count - 1; offset >= 0; offset -= 1) {
+    codes.push(`${AUTO_CODE_PREFIX}${String(endSeq - offset)}`);
   }
-  const manual = args.manualCode ?? null;
-  if (!args.auto) {
-    if (manual == null) throw new BizException(ERR.PRODUCT.CODE_INVALID, '编码不能为空');
-    return runInSavepoint(db, 'code_manual', () => args.write(manual));
-  }
-  for (let attempt = 0; ; attempt += 1) {
-    const code = await nextAutoCode(db);
-    try {
-      return await runInSavepoint(db, `code_auto_${attempt}`, () => args.write(code));
-    } catch (e) {
-      const drift = attempt === 0 && isAutoCodeConflict(e);
-      if (!drift) throw e;
-      await resyncAutoCodeCounter(db);
-    }
-  }
+  return codes;
 }
 
-function isAutoCodeConflict(e: unknown): boolean {
+export function isAutoCodeConflict(e: unknown): boolean {
   if (!(e instanceof BizException) || e.bizCode !== ERR.PRODUCT.CODE_EXISTS) return false;
   const field = (e.bizDetails as { uniqueField?: string } | undefined)?.uniqueField;
   if (field === 'code') return true;

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
+import { ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import type { ProductCreateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
@@ -11,12 +11,14 @@ import { productAuditSnapshot } from '../product-shared.js';
 import type { ProductDetailRow } from '../product-shared.js';
 import type { ProductInsertService } from '../product-insert.service.js';
 import { ProductService } from '../product.service.js';
+import { BizException } from '../../../../common/exceptions/biz.exception.js';
 
 interface Captured {
   logs: Array<Record<string, unknown>>;
   inserts: Array<{ code: string; generated: boolean }>;
 
   unitQueries: number;
+  events: string[];
 }
 
 const row: ProductDetailRow = {
@@ -71,9 +73,22 @@ const dto = (over: Partial<ProductCreateDto> = {}): ProductCreateDto =>
 
 const operator: JwtUserPayload = { sub: '1', username: '测试员', name: '测试员', tokenVersion: 0 };
 
-const build = (captured: Captured, seq = 1037n): ProductService => {
+interface BuildOptions {
+  failCodeOnce?: boolean;
+  failWith?: unknown;
+}
+
+const build = (
+  captured: Captured,
+  seq: bigint | bigint[] = 1037n,
+  options: BuildOptions = {},
+): ProductService => {
+  let seqIndex = 0;
+  const nextSeq = (): bigint =>
+    Array.isArray(seq) ? seq[Math.min(seqIndex++, seq.length - 1)] : seq;
 
   let written: ProductDetailRow | undefined;
+  let attempts = 0;
   const tx = {
     product: { findUnique: async () => written ?? row },
     unit: {
@@ -82,7 +97,7 @@ const build = (captured: Captured, seq = 1037n): ProductService => {
         return { id: 1n, name: '箱', status: UNIT_STATUS.ENABLED };
       },
     },
-    $queryRaw: async () => [{ seq }],
+    $queryRaw: async () => [{ seq: nextSeq() }],
     $executeRaw: async () => 0,
     $executeRawUnsafe: async () => 0,
   };
@@ -95,14 +110,31 @@ const build = (captured: Captured, seq = 1037n): ProductService => {
       },
     },
 
-    $queryRaw: async () => [{ seq }],
-    $executeRaw: async () => 0,
-    $transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb(tx),
+    $queryRaw: async () => {
+      captured.events.push('orderNo');
+      return [{ seq: nextSeq() }];
+    },
+    $executeRaw: async () => {
+      captured.events.push('resync');
+      return 0;
+    },
+    $transaction: async (cb: (tx: unknown) => Promise<unknown>) => {
+      captured.events.push('transaction');
+      return cb(tx);
+    },
   } as unknown as PrismaService;
 
   const inserter = {
     insert: async (_tx: unknown, input: { code: string }, opts: { codeGenerated?: boolean }) => {
+      attempts += 1;
+      captured.events.push('insert:' + input.code);
       captured.inserts.push({ code: input.code, generated: opts.codeGenerated === true });
+      if (options.failWith !== undefined) throw options.failWith;
+      if (options.failCodeOnce && attempts === 1) {
+        throw new BizException(ERR.PRODUCT.CODE_EXISTS, '商品编码"' + input.code + '"已存在', {
+          uniqueField: 'code',
+        });
+      }
       written = { ...row, code: input.code };
       return written;
     },
@@ -117,12 +149,64 @@ const build = (captured: Captured, seq = 1037n): ProductService => {
   return new ProductService(prisma, {} as InventoryService, opLog, inserter);
 };
 
+describe('ProductService.create · 自动编码取号', () => {
+  it('自动编码先取号、再开业务事务（取号不在事务内）', async () => {
+    const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
+    await build(captured, 1037n).create(dto({ code: undefined }), operator, '10.0.0.1');
+    assert.deepEqual(captured.events.slice(0, 3), ['orderNo', 'transaction', 'insert:P1037']);
+    assert.equal(captured.inserts[0]?.code, 'P1037');
+  });
+
+  it('手填编码不取号、不碰计数器', async () => {
+    const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
+    await build(captured).create(dto({ code: 'T2001' }), operator, '10.0.0.1');
+    assert.ok(!captured.events.includes('orderNo'));
+    assert.ok(!captured.events.includes('resync'));
+    assert.deepEqual(captured.events, ['transaction', 'insert:T2001']);
+  });
+
+  it('首次撞码：抬水位后重取一次并重开事务', async () => {
+    const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
+    await build(captured, [1001n, 2000n], { failCodeOnce: true }).create(
+      dto({ code: undefined }),
+      operator,
+      '10.0.0.1',
+    );
+    assert.deepEqual(captured.events, [
+      'orderNo',
+      'transaction',
+      'insert:P1001',
+      'resync',
+      'orderNo',
+      'transaction',
+      'insert:P2000',
+    ]);
+    assert.deepEqual(
+      captured.inserts.map((x) => x.code),
+      ['P1001', 'P2000'],
+    );
+  });
+
+  it('非编码冲突不重试、不抬水位', async () => {
+    const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
+    await assert.rejects(
+      () =>
+        build(captured, 1001n, {
+          failWith: new BizException(ERR.PRODUCT.NAME_DUPLICATED, '已存在同名同规格的商品'),
+        }).create(dto({ code: undefined }), operator, '10.0.0.1'),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED,
+    );
+    assert.equal(captured.inserts.length, 1);
+    assert.ok(!captured.events.includes('resync'));
+  });
+});
+
 const detailOf = (captured: Captured): Record<string, unknown> =>
   captured.logs[0]?.detail as Record<string, unknown>;
 
 describe('ProductService.create · 审计日志', () => {
   it('手填编码：after 是落库快照，且不出现 codeAutoAssigned', async () => {
-    const captured: Captured = { logs: [], inserts: [], unitQueries: 0 };
+    const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
     const dtoIn = dto({ code: 'T2001', initialQty: '3' });
     await build(captured).create(dtoIn, operator, '10.0.0.1');
 
@@ -137,7 +221,7 @@ describe('ProductService.create · 审计日志', () => {
   });
 
   it('自动编码：after.code 取计数器号并标记 codeAutoAssigned（保留「系统分配」的唯一痕迹）', async () => {
-    const captured: Captured = { logs: [], inserts: [], unitQueries: 0 };
+    const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
     await build(captured, 1037n).create(dto({ code: undefined }), operator, '10.0.0.1');
 
     const detail = detailOf(captured);
@@ -151,7 +235,7 @@ describe('ProductService.create · 审计日志', () => {
   });
 
   it('日志的 targetDesc 带名称与编码，响应在事务内读全（不再另起一次回读）', async () => {
-    const captured: Captured = { logs: [], inserts: [], unitQueries: 0 };
+    const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
     const out = await build(captured).create(dto(), operator, '10.0.0.1');
     assert.equal(captured.logs[0]?.targetDesc, '商品 得力 A4 复印纸（T2001）');
 

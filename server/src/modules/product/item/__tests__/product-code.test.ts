@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { AUTO_CODE_PREFIX, AUTO_CODE_RESERVED_PATTERN, ERR } from '@butler/api-contracts';
 import {
   assertCodeShape,
+  isAutoCodeConflict,
   nextAutoCode,
+  reserveAutoCodes,
   resyncAutoCodeCounter,
-  withProductCode,
 } from '../product-shared.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 
@@ -99,12 +100,6 @@ function fakeExecDb(): { db: ResyncDb; sql: string[] } {
   return { db, sql };
 }
 
-const CODE_EXISTS = (code: string): BizException =>
-  new BizException(ERR.PRODUCT.CODE_EXISTS, `商品编码"${code}"已存在`, { uniqueField: 'code' });
-
-const CODE_EXISTS_UNTAGGED = (code: string): BizException =>
-  new BizException(ERR.PRODUCT.CODE_EXISTS, `商品编码"${code}"已存在`);
-
 describe('resyncAutoCodeCounter', () => {
   it('一条语句把水位抬到「现存 P 码最大序号」，用 GREATEST 只增不退', async () => {
     const { db, sql } = fakeExecDb();
@@ -135,149 +130,66 @@ describe('resyncAutoCodeCounter', () => {
   });
 });
 
-describe('withProductCode', () => {
+type ReserveDb = Parameters<typeof reserveAutoCodes>[0];
 
-  function fakeCodeDb(
-    seqs: bigint[],
-  ): { db: Parameters<typeof withProductCode>[0]; sql: string[]; issued: () => number } {
-    let next = 0;
-    const sql: string[] = [];
-    const db = {
-      $queryRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
-        const text = strings.join('?');
-        sql.push(`${text} :: ${values.map(String).join(',')}`);
-        if (/INSERT INTO "product_code_counters"/.test(text)) {
-          const seq = seqs[Math.min(next, seqs.length - 1)];
-          next += 1;
-          return Promise.resolve([{ seq }]);
-        }
-        return Promise.resolve([]);
-      },
-      $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
-        sql.push(`${strings.join('?')} :: ${values.map(String).join(',')}`);
-        return Promise.resolve(1);
-      },
-      $executeRawUnsafe: () => Promise.resolve(1),
-    } as unknown as Parameters<typeof withProductCode>[0];
-    return { db, sql, issued: () => next };
-  }
+function fakeReserveDb(end: bigint): { db: ReserveDb; sql: string[] } {
+  const sql: string[] = [];
+  const db = {
+    $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
+      sql.push(`${strings.join('?')} :: ${values.map(String).join(',')}`);
+      return Promise.resolve(1);
+    },
+    $queryRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
+      sql.push(`${strings.join('?')} :: ${values.map(String).join(',')}`);
+      return Promise.resolve([{ seq: end }]);
+    },
+  } as unknown as ReserveDb;
+  return { db, sql };
+}
 
-  it('自动号一次成功：只发一条取号语句，不触发自愈', async () => {
-    const { db, sql } = fakeCodeDb([1001n]);
-    const out = await withProductCode(db, { auto: true, write: async (code) => `wrote ${code}` });
-    assert.equal(out, 'wrote P1001');
-    assert.equal(sql.length, 1, '正常路径只发取号这一条');
-    assert.match(sql[0], /INSERT INTO "product_code_counters"/);
-  });
-
-  it('自动号撞 CODE_EXISTS：先把水位抬回，再重取一次就成功', async () => {
-    const { db, sql, issued } = fakeCodeDb([1001n, 2000n]);
-    const out = await withProductCode(db, {
-      auto: true,
-      write: async (code) => {
-        if (code === 'P1001') throw CODE_EXISTS(code);
-        return code;
-      },
-    });
-    assert.equal(out, 'P2000');
-    assert.equal(issued(), 2, '重取一次');
-    assert.equal(
-      sql.filter((s) => /INSERT INTO "product_code_counters"/.test(s) && !/SELECT/.test(s)).length,
-      2,
-      '取号两次',
-    );
-    assert.equal(sql.filter((s) => /GREATEST/.test(s)).length, 1, '自愈只发一条回填语句');
-  });
-
-  it('手填码撞 CODE_EXISTS：只写一次、不重试、不碰计数器', async () => {
-    const { db, sql } = fakeCodeDb([1001n]);
-    let writes = 0;
-    await assert.rejects(
-      () =>
-        withProductCode(db, {
-          auto: false,
-          manualCode: 'A-1',
-          write: async (code) => {
-            writes += 1;
-            throw CODE_EXISTS(code);
-          },
-        }),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.CODE_EXISTS,
-    );
-    assert.equal(writes, 1);
-    assert.equal(sql.length, 0, '手填路径根本不取号');
-  });
-
-  it('手填却没给码：显式失败，不悄悄发一个自动号', async () => {
-    const { db, sql } = fakeCodeDb([1001n]);
-    await assert.rejects(
-      () => withProductCode(db, { auto: false, write: async (code) => code }),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.CODE_INVALID,
-    );
+describe('reserveAutoCodes', () => {
+  it('count 为 0 时不取号、不发任何 SQL', async () => {
+    const { db, sql } = fakeReserveDb(1003n);
+    assert.deepEqual(await reserveAutoCodes(db, 0), []);
     assert.equal(sql.length, 0);
   });
 
-  it('只重试一次：第二次仍撞就原样抛出（不掩盖真实脏数据）', async () => {
-    const { db, issued } = fakeCodeDb([1001n, 1002n, 1003n]);
-    await assert.rejects(
-      () =>
-        withProductCode(db, {
-          auto: true,
-          write: async (code) => {
-            throw CODE_EXISTS(code);
-          },
-        }),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.CODE_EXISTS,
-    );
-    assert.equal(issued(), 2);
+  it('先抬水位、再一条语句预分配连续号段，并倒推出全部编码', async () => {
+    const { db, sql } = fakeReserveDb(1003n);
+    assert.deepEqual(await reserveAutoCodes(db, 3), ['P1001', 'P1002', 'P1003']);
+    assert.equal(sql.length, 2);
+    assert.match(sql[0], /GREATEST/, '先 resync 防计数器落后');
+    assert.match(sql[1], /INSERT INTO "product_code_counters"/);
+    assert.match(sql[1], /"seq" = "product_code_counters"\."seq" \+ \?/);
+    assert.match(sql[1], /RETURNING "seq"/);
   });
 
-  it('无 uniqueField（约束名未识别）：不许重试、不许动水位、也不再回查', async () => {
-    const { db, sql, issued } = fakeCodeDb([1001n, 1002n]);
-    await assert.rejects(
-      () =>
-        withProductCode(db, {
-          auto: true,
-          write: async (code) => {
-            throw CODE_EXISTS_UNTAGGED(code);
-          },
-        }),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.CODE_EXISTS,
-    );
-    assert.equal(issued(), 1, '没确认是撞码就不重取号');
-    assert.ok(
-      !sql.some((s) => /GREATEST/.test(s)),
-      '更不许抬水位：抬了就是白烧一个号，还把真因掩成「编码已存在」',
-    );
-    assert.ok(
-      !sql.some((s) => /SELECT 1 AS one/.test(s)),
-      '不再用「回查码是否被占」来猜冲突类型（判定只认 uniqueField）',
-    );
+  it('计数器没回结束序号就显式失败', async () => {
+    const db = {
+      $executeRaw: () => Promise.resolve(1),
+      $queryRaw: () => Promise.resolve([{}]),
+    } as unknown as ReserveDb;
+    await assert.rejects(() => reserveAutoCodes(db, 2), /商品编码计数器未返回序号/);
   });
+});
 
-  it('别的错误不触发自愈（重名和取号水位无关，重试只会掩盖问题）', async () => {
-    const { db, issued } = fakeCodeDb([1001n, 1002n]);
-    await assert.rejects(
-      () =>
-        withProductCode(db, {
-          auto: true,
-          write: async () => {
-            throw new BizException(ERR.PRODUCT.NAME_DUPLICATED, '已存在同名同规格的商品');
-          },
-        }),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED,
+describe('isAutoCodeConflict', () => {
+  it('只有 CODE_EXISTS 且 uniqueField=code 才算撞码', () => {
+    assert.equal(
+      isAutoCodeConflict(
+        new BizException(ERR.PRODUCT.CODE_EXISTS, '编码已存在', { uniqueField: 'code' }),
+      ),
+      true,
     );
-    assert.equal(issued(), 1);
-  });
-
-  it('必须传事务客户端：基础 client（有 $connect）直接拒绝', async () => {
-    const base = {
-      $connect: () => Promise.resolve(),
-      $transaction: () => undefined,
-    } as unknown as Parameters<typeof withProductCode>[0];
-    await assert.rejects(
-      () => withProductCode(base, { auto: true, write: async (code) => code }),
-      /事务客户端/,
+    assert.equal(
+      isAutoCodeConflict(new BizException(ERR.PRODUCT.CODE_EXISTS, '编码已存在')),
+      false,
+    );
+    assert.equal(
+      isAutoCodeConflict(
+        new BizException(ERR.PRODUCT.NAME_DUPLICATED, '重名', { uniqueField: 'dup_key' }),
+      ),
+      false,
     );
   });
 });
