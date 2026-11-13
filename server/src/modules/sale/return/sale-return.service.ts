@@ -13,6 +13,7 @@ import type {
   SaleReturnItemInput,
   SaleReturnUpdateDto,
 } from '@butler/api-contracts';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -63,7 +64,10 @@ export class SaleReturnService {
     private readonly querySvc: SaleReturnQueryService,
   ) {}
 
-  private async buildReturnLines(items: SaleReturnItemInput[]): Promise<ReturnLine[]> {
+  private async buildReturnLines(
+    items: SaleReturnItemInput[],
+    db: Pick<Prisma.TransactionClient, 'product'> = this.prisma,
+  ): Promise<ReturnLine[]> {
     items.forEach((i, idx) => {
       if (i.productId == null && (i.name ?? '').trim() === '') {
         throw new BizException(ERR.VALIDATION.FAILED, `第 ${idx + 1} 行自定义商品名称必填`, [
@@ -72,7 +76,7 @@ export class SaleReturnService {
       }
     });
     const stdIds = items.map((i) => i.productId).filter((v): v is number => v != null);
-    const products = await this.prisma.product.findMany({
+    const products = await db.product.findMany({
       where: { id: { in: stdIds.map((v) => BigInt(v)) } },
       select: {
         id: true,
@@ -181,6 +185,10 @@ export class SaleReturnService {
         requestHash: hashIdempotencyRequest(dto),
       },
       async (tx) => {
+        const lockIds = new Set<bigint>();
+        for (const l of lines) if (l.productId != null) lockIds.add(BigInt(l.productId));
+        await lockProductsForEdit(tx, lockIds);
+        const writeLines = await this.buildReturnLines(dto.items, tx);
         const returnNo = await nextOrderNo(tx, 'sale_return_orders');
         const { createdId, settlement } = await guardDb(
           async () => {
@@ -223,7 +231,7 @@ export class SaleReturnService {
                 remark: dto.remark,
                 operatorId: BigInt(operator.sub),
                 items: {
-                  create: lines.map((l) => ({
+                  create: writeLines.map((l) => ({
                     productId: l.productId,
                     productName: l.productName,
                     productCode: l.productCode,
@@ -357,6 +365,7 @@ export class SaleReturnService {
       for (const i of oldItems) if (i.productId != null) lockIds.add(i.productId);
       for (const l of lines) if (l.productId != null) lockIds.add(BigInt(l.productId));
       await lockProductsForEdit(tx, lockIds);
+      const writeLines = await this.buildReturnLines(dto.items, tx);
 
       for (const i of oldItems) {
         if (i.productId == null) continue;
@@ -387,7 +396,7 @@ export class SaleReturnService {
               printed: false,
               version: { increment: 1 },
               items: {
-                create: lines.map((l) => ({
+                create: writeLines.map((l) => ({
                   productId: l.productId,
                   productName: l.productName,
                   productCode: l.productCode,
