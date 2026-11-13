@@ -22,7 +22,8 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { lockRecheckDeleteGuarded } from '../../../common/crud/batch-delete-guarded.js';
-import { assertCasVersion, requireCasRow, throwVersionConflict, type CasDomain } from '../../../common/crud/cas.js';
+import { assertCasVersion, throwVersionConflict, type CasDomain } from '../../../common/crud/cas.js';
+import { updateWithCas } from '../../../common/crud/update-with-cas.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../../common/prisma/prisma-codes.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
@@ -141,89 +142,66 @@ export class MasterDataBrandService {
       this.prisma,
       { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'brandUpdate' },
       async (tx) => {
-          const before = await tx.brand.findUnique({
-            where: { id: BigInt(dto.id) },
-            select: {
-              id: true,
-              name: true,
-              status: true,
-              remark: true,
-              version: true,
-              createdAt: true,
-            },
-          });
-          if (!before) {
-            throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
-          }
-          assertCasVersion(before, BRAND_CAS, dto.version);
-
-          const patch = {
-            ...(dto.name !== undefined && dto.name !== before.name
+        const { before, row, patch, changed } = await updateWithCas({
+          domain: BRAND_CAS,
+          id: BigInt(dto.id),
+          expectedVersion: dto.version,
+          loadBefore: () =>
+            tx.brand.findUnique({
+              where: { id: BigInt(dto.id) },
+              select: {
+                id: true,
+                name: true,
+                status: true,
+                remark: true,
+                version: true,
+                createdAt: true,
+              },
+            }),
+          buildPatch: (b) => ({
+            ...(dto.name !== undefined && dto.name !== b.name
               ? {
                   name: dto.name,
                   nameNorm: normalizeForDup(dto.name),
                   searchToken: buildBrandSearchText(dto.name),
                 }
               : {}),
-            ...(dto.status !== undefined && dto.status !== before.status
-              ? { status: dto.status }
-              : {}),
-            ...(dto.remark !== undefined && dto.remark !== before.remark
-              ? { remark: dto.remark }
-              : {}),
-          };
-          const nameChanged = 'name' in patch;
-          const statusChanged = 'status' in patch;
-          const remarkChanged = 'remark' in patch;
-          if (!nameChanged && !statusChanged && !remarkChanged) {
-            return this.toDto(before);
-          }
-
-          const rows = await tx.brand.updateManyAndReturn({
-            where: { id: BigInt(dto.id), version: dto.version },
-            data: { ...patch, version: { increment: 1 } },
-          });
-
-          const row = await requireCasRow(
-            rows[0] ?? null,
-            () => tx.brand.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
-            BRAND_CAS,
-            dto.version,
-          );
-
-          await this.opLog.log(
-            {
-              userId: BigInt(operator.sub),
-              username: operator.username,
-              module: LOG_MODULES.PRODUCT,
-              action: LOG_ACTIONS.BRAND_UPDATE,
-              targetId: row.id,
-              targetDesc: `品牌 ${row.name}`,
-              detail: {
-
-                ...(nameChanged ? { before: before.name, after: row.name } : {}),
-                ...(statusChanged
-                  ? { statusBefore: before.status, statusAfter: row.status }
-                  : {}),
-
-                ...(remarkChanged
-                  ? { remarkBefore: before.remark, remarkAfter: row.remark }
-                  : {}),
-              },
-              ip,
+            ...(dto.status !== undefined && dto.status !== b.status ? { status: dto.status } : {}),
+            ...(dto.remark !== undefined && dto.remark !== b.remark ? { remark: dto.remark } : {}),
+          }),
+          update: (where, data) =>
+            tx.brand.updateManyAndReturn({
+              where,
+              data: data as Prisma.BrandUpdateManyMutationInput,
+            }),
+          reload: () =>
+            tx.brand.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+        });
+        if (!changed) return this.toDto(row);
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.PRODUCT,
+            action: LOG_ACTIONS.BRAND_UPDATE,
+            targetId: row.id,
+            targetDesc: `品牌 ${row.name}`,
+            detail: {
+              ...('name' in patch ? { before: before.name, after: row.name } : {}),
+              ...('status' in patch ? { statusBefore: before.status, statusAfter: row.status } : {}),
+              ...('remark' in patch ? { remarkBefore: before.remark, remarkAfter: row.remark } : {}),
             },
-            { tx },
-          );
-          const updated = this.toDto(row);
-          return updated;
+            ip,
+          },
+          { tx },
+        );
+        return this.toDto(row);
       },
     ).catch((e) => {
-
       if (dto.name === undefined) throw e;
       return refineNameConflict(this.prisma, 'brand', '品牌', dto.name, e, BigInt(dto.id));
     });
   }
-
   async delete(dto: BrandIdDto, operator: JwtUserPayload, ip: string) {
 
     const result = await withWriteTx(

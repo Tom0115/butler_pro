@@ -31,7 +31,8 @@ import { escapeLikePattern } from '../../common/utils/like-escape.js';
 import { resolveArchiveSurface } from '../../common/crud/archive-surface.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { lockRecheckDeleteGuarded } from '../../common/crud/batch-delete-guarded.js';
-import { assertCasVersion, requireCasRow, throwVersionConflict, type CasDomain } from '../../common/crud/cas.js';
+import { assertCasVersion, throwVersionConflict, type CasDomain } from '../../common/crud/cas.js';
+import { updateWithCas } from '../../common/crud/update-with-cas.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
@@ -196,56 +197,49 @@ export class CustomerService {
   }
 
   async update(dto: CustomerUpdateDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
+    let changedFields: (typeof CUSTOMER_UPDATE_FIELDS)[number][] = [];
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.CUSTOMER.EXISTS, message: '客户名称已存在' }, context: 'customerUpdate' },
       async (tx) => {
-        const before = await tx.customer.findUnique({
-          where: { id: BigInt(dto.id) },
-          select: CUSTOMER_SELECT,
+        const { before, row, changed } = await updateWithCas({
+          domain: CUSTOMER_CAS,
+          id: BigInt(dto.id),
+          expectedVersion: dto.version,
+          loadBefore: () => tx.customer.findUnique({ where: { id: BigInt(dto.id) }, select: CUSTOMER_SELECT }),
+          buildPatch: (b) => {
+            changedFields = CUSTOMER_UPDATE_FIELDS.filter(
+              (key) => dto[key] !== undefined && dto[key] !== b[key],
+            );
+            if (changedFields.length === 0) return {};
+            const next: Record<string, unknown> = {};
+            for (const key of changedFields) {
+              Object.assign(next, { [key]: dto[key] });
+            }
+            if (changedFields.includes('name')) {
+              next.nameNorm = normalizeForDup(dto.name ?? b.name);
+            }
+            if (changedFields.includes('name') || changedFields.includes('contact')) {
+              next.searchToken = buildCustomerSearchText({
+                name: dto.name ?? b.name,
+                contact: changedFields.includes('contact') ? (dto.contact ?? null) : b.contact,
+              });
+            }
+            return next;
+          },
+          update: (where, data) =>
+            tx.customer.updateManyAndReturn({
+              where,
+              data: data as Prisma.CustomerUpdateManyMutationInput,
+              select: CUSTOMER_SELECT,
+            }),
+          reload: () => tx.customer.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
         });
-        if (!before) {
-          throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
-        }
-        assertCasVersion(before, CUSTOMER_CAS, dto.version);
-
-        const changed = CUSTOMER_UPDATE_FIELDS.filter(
-          (key) => dto[key] !== undefined && dto[key] !== before[key],
-        );
-        if (changed.length === 0) {
-          return this.toDto(before);
-        }
-
-        const patch: Prisma.CustomerUpdateManyMutationInput = {};
-        for (const key of changed) {
-          Object.assign(patch, { [key]: dto[key] });
-        }
-        if (changed.includes('name')) {
-          patch.nameNorm = normalizeForDup(dto.name ?? before.name);
-        }
-        if (changed.includes('name') || changed.includes('contact')) {
-          patch.searchToken = buildCustomerSearchText({
-            name: dto.name ?? before.name,
-            contact: changed.includes('contact') ? (dto.contact ?? null) : before.contact,
-          });
-        }
-
-        const rows = await tx.customer.updateManyAndReturn({
-          where: { id: BigInt(dto.id), version: dto.version },
-          data: { ...patch, version: { increment: 1 } },
-          select: CUSTOMER_SELECT,
-        });
-
-        const row = await requireCasRow(
-          rows[0] ?? null,
-          () => tx.customer.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
-          CUSTOMER_CAS,
-          dto.version,
-        );
+        if (!changed) return this.toDto(row);
 
         const beforeSnap: Record<string, unknown> = {};
         const afterSnap: Record<string, unknown> = {};
-        for (const key of changed) {
+        for (const key of changedFields) {
           beforeSnap[key] = (before as unknown as Record<string, unknown>)[key];
           afterSnap[key] = (row as unknown as Record<string, unknown>)[key];
         }
@@ -258,7 +252,7 @@ export class CustomerService {
             action: LOG_ACTIONS.CUSTOMER_UPDATE,
             targetId: row.id,
             targetDesc: `客户 ${row.name}`,
-            detail: { changed, before: beforeSnap, after: afterSnap },
+            detail: { changed: changedFields, before: beforeSnap, after: afterSnap },
             ip,
           },
           { tx },
@@ -270,7 +264,6 @@ export class CustomerService {
       return this.refineNameConflict('客户', dto.name, e, BigInt(dto.id));
     });
   }
-
   async delete(dto: CustomerDeleteDto, operator: JwtUserPayload, ip: string) {
     const result = await withWriteTx(
       this.prisma,

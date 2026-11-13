@@ -25,7 +25,8 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { lockRecheckDeleteGuarded } from '../../../common/crud/batch-delete-guarded.js';
-import { assertCasVersion, requireCasRow, throwVersionConflict, type CasDomain } from '../../../common/crud/cas.js';
+import { assertCasVersion, throwVersionConflict, type CasDomain } from '../../../common/crud/cas.js';
+import { updateWithCas } from '../../../common/crud/update-with-cas.js';
 
 const UNIT_CAS: CasDomain = {
   domain: 'unit',
@@ -108,75 +109,56 @@ export class MasterDataUnitService {
   }
 
   async update(dto: UnitUpdateDto, operator: JwtUserPayload, ip: string) {
-
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在' }, context: 'unitUpdate' },
       async (tx) => {
-          const before = await tx.unit.findUnique({
-            where: { id: BigInt(dto.id) },
-            select: { id: true, name: true, status: true, version: true, createdAt: true },
-          });
-          if (!before) {
-            throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
-          }
-          assertCasVersion(before, UNIT_CAS, dto.version);
-
-          const patch = {
-            ...(dto.name !== undefined && dto.name !== before.name
+        const { before, row, patch, changed } = await updateWithCas({
+          domain: UNIT_CAS,
+          id: BigInt(dto.id),
+          expectedVersion: dto.version,
+          loadBefore: () =>
+            tx.unit.findUnique({
+              where: { id: BigInt(dto.id) },
+              select: { id: true, name: true, status: true, version: true, createdAt: true },
+            }),
+          buildPatch: (b) => ({
+            ...(dto.name !== undefined && dto.name !== b.name
               ? { name: dto.name, nameNorm: normalizeForDup(dto.name) }
               : {}),
-            ...(dto.status !== undefined && dto.status !== before.status
-              ? { status: dto.status }
-              : {}),
-          };
-          const nameChanged = 'name' in patch;
-          const statusChanged = 'status' in patch;
-          if (!nameChanged && !statusChanged) {
-            return this.toDto(before);
-          }
-
-          const rows = await tx.unit.updateManyAndReturn({
-            where: { id: BigInt(dto.id), version: dto.version },
-            data: { ...patch, version: { increment: 1 } },
-          });
-
-          const row = await requireCasRow(
-            rows[0] ?? null,
-            () => tx.unit.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
-            UNIT_CAS,
-            dto.version,
-          );
-
-          await this.opLog.log(
-            {
-              userId: BigInt(operator.sub),
-              username: operator.username,
-              module: LOG_MODULES.PRODUCT,
-              action: LOG_ACTIONS.UNIT_UPDATE,
-              targetId: row.id,
-              targetDesc: `单位 ${row.name}`,
-              detail: {
-
-                ...(nameChanged ? { before: before.name, after: row.name } : {}),
-                ...(statusChanged
-                  ? { statusBefore: before.status, statusAfter: row.status }
-                  : {}),
-              },
-              ip,
+            ...(dto.status !== undefined && dto.status !== b.status ? { status: dto.status } : {}),
+          }),
+          update: (where, data) =>
+            tx.unit.updateManyAndReturn({
+              where,
+              data: data as Prisma.UnitUpdateManyMutationInput,
+            }),
+          reload: () => tx.unit.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+        });
+        if (!changed) return this.toDto(row);
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.PRODUCT,
+            action: LOG_ACTIONS.UNIT_UPDATE,
+            targetId: row.id,
+            targetDesc: `单位 ${row.name}`,
+            detail: {
+              ...('name' in patch ? { before: before.name, after: row.name } : {}),
+              ...('status' in patch ? { statusBefore: before.status, statusAfter: row.status } : {}),
             },
-            { tx },
-          );
-          const updated = this.toDto(row);
-          return updated;
+            ip,
+          },
+          { tx },
+        );
+        return this.toDto(row);
       },
     ).catch((e) => {
-
       if (dto.name === undefined) throw e;
       return refineNameConflict(this.prisma, 'unit', '单位', dto.name, e, BigInt(dto.id));
     });
   }
-
   async delete(dto: UnitIdDto, operator: JwtUserPayload, ip: string) {
 
     const result = await withWriteTx(

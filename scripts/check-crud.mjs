@@ -44,12 +44,22 @@ const REGISTRY = [
     methods: {},
   },
   {
+    file: 'server/src/common/crud/update-with-cas.ts',
+    fileRules: [
+      [/assertCasVersion\(/, '更新前必须比对 version（assertCasVersion：不存在→NOT_FOUND，不符→VERSION_CONFLICT）'],
+      [/id: args\.id, version: args\.expectedVersion/, 'CAS 的 where 必须同时带 id 与 version'],
+      [/version: \{ increment: 1 \}/, '写入必须自增 version，旧令牌随即失效'],
+      [/requireCasRow\(/, '空数组必须走 requireCasRow（区分已删/被并发改，带 currentVersion）'],
+    ],
+    methods: {},
+  },
+  {
     file: 'server/src/modules/product/master-data/master-data-brand.service.ts',
     methods: {
       create: [WRITE_TX, AUDIT_TX],
       update: [
         WRITE_TX,
-        [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
+        [/updateWithCas\(/, '写命令必须走 updateWithCas（内核统一钉住 CAS where、version 递增、空数组回查）'],
         AUDIT_TX,
       ],
       delete: [
@@ -73,7 +83,7 @@ const REGISTRY = [
       create: [WRITE_TX, AUDIT_TX],
       update: [
         WRITE_TX,
-        [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
+        [/updateWithCas\(/, '写命令必须走 updateWithCas（内核统一钉住 CAS where、version 递增、空数组回查）'],
         AUDIT_TX,
       ],
       delete: [
@@ -98,7 +108,7 @@ const REGISTRY = [
       create: [WRITE_TX, AUDIT_TX],
       update: [
         WRITE_TX,
-        [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
+        [/updateWithCas\(/, '写命令必须走 updateWithCas（内核统一钉住 CAS where、version 递增、空数组回查）'],
         AUDIT_TX,
       ],
       delete: [
