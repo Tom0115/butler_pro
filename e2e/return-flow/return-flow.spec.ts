@@ -98,35 +98,21 @@ test.describe.serial('退货流程业务契约', () => {
     await expect(stockOf(page)).resolves.toBe('75.00');
   });
 
-  test('c3 超退两段式：首提被拒（文案含原售/已退/本次退）→ 确认后放行', async ({ page }) => {
+  test('c3 超退不阻断：超原售余量直接放行（库存 +40）', async ({ page }) => {
     await page.goto('/sale/list');
     await page.waitForLoadState('networkidle');
-    // 原售 30，已退（关联单）0 → 退 40 超余量；首提拒 + 文案明细
-    const first = await api(page, saleReturnContracts.saleReturnCreate, {
+    // 原售 30，已退（关联单）0 → 退 40 超余量；服务端不校验余量、直接放行（前端仅提示）
+    const created = await api(page, saleReturnContracts.saleReturnCreate, {
       salesOrderId: saleOrderId,
       customerId: null,
       returnDate: new Date().toISOString().slice(0, 10),
       idempotencyKey: crypto.randomUUID(),
-      remark: 'e2e 超退首提',
+      remark: 'e2e 超退直接放行',
       confirmOverReturn: false,
       items: [{ productId, name: null, unit: null, spec: null, qty: '40', unitPrice: UNIT_PRICE, taxRate: 0 }],
     });
-    expect(first.code).toBe('ORDER_RETURN_QTY_EXCEEDED');
-    expect(first.message).toContain('原售 30.00');
-    expect(first.message).toContain('已退 0.00');
-    expect(first.message).toContain('本次退 40.00');
-    // 确认放行：库存 75 + 40 = 115
-    const confirmed = await api(page, saleReturnContracts.saleReturnCreate, {
-      salesOrderId: saleOrderId,
-      customerId: null,
-      returnDate: new Date().toISOString().slice(0, 10),
-      idempotencyKey: crypto.randomUUID(),
-      remark: 'e2e 超退确认放行',
-      confirmOverReturn: true,
-      items: [{ productId, name: null, unit: null, spec: null, qty: '40', unitPrice: UNIT_PRICE, taxRate: 0 }],
-    });
-    expect(confirmed.code).toBe('OK');
-    returnIds.push(confirmed.data.id);
+    expect(created.code).toBe('OK');
+    returnIds.push(created.data.id);
     await expect(stockOf(page)).resolves.toBe('115.00');
   });
 
@@ -146,7 +132,7 @@ test.describe.serial('退货流程业务契约', () => {
       customerId: null,
       returnDate: d.data.returnDate,
       remark: 'e2e 编辑冲正 40→10',
-      confirmOverReturn: true, // 余量按最新账面算，编辑自己被剔除后 40 仍超 30 → 直接确认态
+      confirmOverReturn: false, // 兼容字段：服务端不校验余量、不参与判定
       expectedVersion: d.data.version,
       // 计算器结构：unitPrice 提交折后价（10）、折扣率 80 仅存档（服务端金额 = qty × 折后）
       items: [{ productId, name: null, unit: null, spec: null, qty: '10', unitPrice: '10', discountRate: 80, taxRate: 0 }],
@@ -219,7 +205,7 @@ test.describe.serial('退货流程业务契约', () => {
   test('c7 作废防线：原单挂有效退货单禁止作废（库存不动）', async ({ page }) => {
     await page.goto('/sale/list');
     await page.waitForLoadState('networkidle');
-    // 原单挂着 c3 确认放行的退货单（completed，退 40 已回增库存）——作废若放行会把
+    // 原单挂着 c3 直接放行的退货单（completed，退 40 已回增库存）——作废若放行会把
     // 已退部分二次回增（账实漂移）；拦截文案带退货单号，引导先作废退货单
     const blocked = await api(page, salesContracts.salesCancel, { id: saleOrderId, cancelReason: 'e2e 作废防线' });
     expect(blocked.code).toBe('ORDER_NOT_CANCELLABLE');

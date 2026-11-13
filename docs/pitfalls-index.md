@@ -64,6 +64,7 @@
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 ## 后端与工程
+- 182 退货单强关联原销售单：create/update 读原单状态并强制客户/结算一致（原单 FOR UPDATE 拦截），原单作废/并发下退货被拒且无法独立 → 改为独立单据：sales_order_id 仅 nullable 软引用，不读原单、不继承客户/结算、不硬拦超退；create/update/cancel 只锁退货单自身/商品/库存，锁序 sale_return_orders→products→inventories；判据 `sale-return.service.test.ts` + `probe:sale-return-standalone`
 - 181 开单/改单只锁库存不锁商品行：sale/purchase/sale-return 的 create/update 读商品快照前未锁 products 行（buildLines 还在事务外），与并发「换单位」（商品行 FOR UPDATE）交错时可能落单用旧单位（qty 不坏、单位快照与商品单位不一致）→ 6 条单据写路径统一「事务内先 `lockProductsForEdit(tx, 明细∪旧明细 productIds)`（按 id 升序 FOR NO KEY UPDATE）→ 再读商品快照落单/冲正 → `changeStock` 锁库存」，锁序仍 products→inventories；create 补锁、update 把 buildLines 移入事务；判据 `sale/purchase/sale-return.service.test.ts`（SQL 顺序 lock<snapshot<insert/changeStock）+ `probe:unit-create-race`
 - 180 同一「商品已被删除」按入口返回两种码（销售/退货/进货预检式 assertProductsExist 抛 VALIDATION_FAILED，update/inventory 及预检后删除抛 PRODUCT_NOT_FOUND），前端按码分支失效 → 统一 `PRODUCT_NOT_FOUND` + `details.missingProductIds`；buildLines 复用已查商品做存在性判定，不再二次预检
 - 179 商品删除失败一律说成「被单据引用」、零库存有流水的商品给不出「可改停用」指引；删除判定散在单删/批删/换单位三处各写一套 → 收口为 `server/src/modules/product/item/product-delete-eligibility.ts` 的 `classifyProductDeleteBlock`（引用→库存→流水优先级单一判据），错误码三分 `PRODUCT.IN_USE`/`PRODUCT.HAS_STOCK`/新增 `PRODUCT.HAS_RECORDS`（`bizDetails` 带 qty/recordCount/refCount），批删 `skipped` 加 `reasonCode` 枚举（reason 保留人读句）；可删集合不变、零迁移 → 判据 `product.service.delete.test.ts` + `product-batch.service.test.ts` + `probe:crud-product`
