@@ -175,15 +175,13 @@ export class PurchaseService {
         key: dto.idempotencyKey,
         requestHash: hashIdempotencyRequest(dto),
       },
-      async (tx) => {
+      async (tx, orderNo) => {
         const lockIds = new Set<bigint>();
         for (const i of dto.items) lockIds.add(BigInt(i.productId));
         await lockProductsForEdit(tx, lockIds);
 
         const lines = await this.buildLines(dto.items, tx);
         const total = this.totalOf(lines);
-
-        const orderNo = await nextOrderNo(tx, 'purchase_orders');
 
         const created = await tx.purchaseOrder.create({
           data: {
@@ -248,6 +246,7 @@ export class PurchaseService {
         const response = this.toDto(row);
         return { response };
       },
+      () => nextOrderNo(this.prisma, 'purchase_orders'),
     );
   }
 

@@ -39,6 +39,20 @@ import { lockProductsForEdit } from '../../../common/db/lock-products.js';
 
 type Tx = Prisma.TransactionClient;
 
+const SALE_ORDER_FK_GUARD = {
+  fkByField: (field: string) => {
+    if (field.includes('product')) return PRODUCT_DELETED_ON_WRITE;
+    if (field.includes('customer')) {
+      return { code: ERR.CUSTOMER.NOT_FOUND, message: '客户不存在或已被删除，请重新选择' };
+    }
+    if (field.includes('creator') || field.includes('user')) {
+      return { code: ERR.SYSTEM.USER_NOT_FOUND, message: '操作账号不存在，请重新登录' };
+    }
+    return undefined;
+  },
+  fk: PRODUCT_DELETED_ON_WRITE,
+};
+
 @Injectable()
 export class SaleService {
   constructor(
@@ -50,8 +64,6 @@ export class SaleService {
   ) {}
 
   async create(dto: SalesCreateDto, operator: JwtUserPayload, ip: string) {
-    if (dto.customerId != null) await this.assertCustomerUsable(dto.customerId);
-
     return withIdempotency(
       this.prisma,
       {
@@ -60,7 +72,10 @@ export class SaleService {
         key: dto.idempotencyKey,
         requestHash: hashIdempotencyRequest(dto),
       },
-      async (tx) => {
+      async (tx, orderNo) => {
+        const customer = dto.customerId != null ? await this.lockCustomer(tx, dto.customerId) : null;
+        if (customer) this.assertCustomerEnabled(customer);
+
         const lockIds = new Set<bigint>();
         for (const i of dto.items) if (i.productId != null) lockIds.add(BigInt(i.productId));
         await lockProductsForEdit(tx, lockIds);
@@ -70,7 +85,6 @@ export class SaleService {
         const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
         const totalAmount = net;
 
-        const orderNo = await nextOrderNo(tx, 'sales_orders');
         const created = await guardDb(
           () =>
             tx.salesOrder.create({
@@ -92,7 +106,7 @@ export class SaleService {
                 },
               },
             }),
-          { fk: PRODUCT_DELETED_ON_WRITE, context: 'salesCreate' },
+          { ...SALE_ORDER_FK_GUARD, context: 'salesCreate' },
         );
         await this.outboundSvc.outbound(tx, created.id, lines, BigInt(operator.sub));
         await this.opLog.log(
@@ -111,19 +125,11 @@ export class SaleService {
         const response = await this.querySvc.detail(created.id, tx);
         return { response };
       },
+      () => nextOrderNo(this.prisma, 'sales_orders'),
     );
   }
 
   async update(dto: SalesUpdateDto, operator: JwtUserPayload, ip: string) {
-    if (dto.customerId != null) {
-      const before = await this.prisma.salesOrder.findUnique({
-        where: { id: BigInt(dto.id) },
-        select: { customerId: true },
-      });
-      const retained = before != null && before.customerId === BigInt(dto.customerId);
-      await this.assertCustomerUsable(dto.customerId, retained);
-    }
-
     const requestedProductIds = dto.items
       .map((i) => i.productId)
       .filter((v): v is number => v != null);
@@ -140,7 +146,12 @@ export class SaleService {
 
     return runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
+      const customer = dto.customerId != null ? await this.lockCustomer(tx, dto.customerId) : null;
       const locked = await this.lockOrder(tx, dto.id);
+      if (customer) {
+        const retained = locked.customerId === BigInt(dto.customerId as number);
+        this.assertCustomerEnabled(customer, retained);
+      }
       if (locked.status !== 'completed') {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已出库的销售单可编辑');
       }
@@ -202,6 +213,7 @@ export class SaleService {
             },
           }),
         {
+          ...SALE_ORDER_FK_GUARD,
           context: 'salesUpdate',
           notFound: { code: ERR.ORDER.NOT_EDITABLE, message: '单据已被他人修改，请刷新后重试' },
         },
@@ -371,15 +383,25 @@ export class SaleService {
     });
   }
 
-  private async assertCustomerUsable(customerId: number, retained = false): Promise<void> {
-    const c = await this.prisma.customer.findUnique({
-      where: { id: BigInt(customerId) },
-      select: { id: true, status: true },
-    });
-    if (!c) {
+  private async lockCustomer(
+    tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
+    customerId: number,
+  ): Promise<{ id: bigint; status: string }> {
+    const rows = await tx.$queryRaw<Array<{ id: bigint; status: string }>>`
+      SELECT id, status::text AS status FROM customers WHERE id = ${BigInt(customerId)} FOR SHARE
+    `;
+    const customer = rows[0];
+    if (!customer) {
       throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除，请重新选择');
     }
-    if (c.status === CUSTOMER_STATUS.DISABLED && !retained) {
+    return customer;
+  }
+
+  private assertCustomerEnabled(
+    customer: { status: string },
+    retained = false,
+  ): void {
+    if (customer.status === CUSTOMER_STATUS.DISABLED && !retained) {
       throw new BizException(ERR.CUSTOMER.DISABLED, '该客户已停用，请启用后再开单');
     }
   }

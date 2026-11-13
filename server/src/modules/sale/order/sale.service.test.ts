@@ -1,8 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { SaleService } from './sale.service.js';
+import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
 
 const operator = { sub: '1', username: 't', name: 't', tokenVersion: 0 } as JwtUserPayload;
 
@@ -10,7 +13,7 @@ const items = [
   { productId: 1, name: null, unit: null, spec: null, qty: '2', unitPrice: '10.00', discountRate: 0, taxRate: 0, remark: null },
 ];
 
-function makeHarness() {
+function makeHarness(options: { existing?: unknown; customerStatus?: string } = {}) {
   const events: string[] = [];
   const auditTx: boolean[] = [];
   const detailTx: boolean[] = [];
@@ -34,6 +37,10 @@ function makeHarness() {
     $queryRaw: async (strings: TemplateStringsArray) => {
       const text = strings.join('?');
       if (text.includes('order_no_counters')) return [{ seq: 1 }];
+      if (text.includes('FROM customers')) {
+        events.push('customerLock');
+        return [{ id: 5n, status: options.customerStatus ?? 'enabled' }];
+      }
       if (text.includes('FOR NO KEY UPDATE')) {
         events.push('lock');
         return [];
@@ -85,8 +92,12 @@ function makeHarness() {
   };
 
   const prisma = {
-    idempotencyKey: { findUnique: async () => null },
+    idempotencyKey: { findUnique: async () => options.existing ?? null },
     $transaction: async (cb: (t: unknown) => Promise<unknown>) => cb(tx),
+    $queryRaw: async () => {
+      events.push('orderNo');
+      return [{ seq: 1 }];
+    },
     salesOrder: { findUnique: async () => ({ customerId: null }) },
     product: { findMany: async () => products },
   };
@@ -146,14 +157,99 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
       operator,
       '127.0.0.1',
     );
+    const iOrderNo = firstIndex(events, 'orderNo');
     const iLock = firstIndex(events, 'lock');
     const iSnap = firstIndex(events, 'snapshot');
     const iInsert = firstIndex(events, 'insert');
+    assert.ok(iOrderNo >= 0 && iOrderNo < iLock, `取号必须在业务事务（锁商品）之前，事件=${events.join(',')}`);
     assert.ok(iLock >= 0, `缺少锁 products 行，事件=${events.join(',')}`);
     assert.ok(iSnap > iLock, `快照读必须先于锁？锁=${iLock} 快照=${iSnap} 事件=${events.join(',')}`);
     assert.ok(iInsert > iSnap, `落单必须在读快照之后，事件=${events.join(',')}`);
     assert.equal(auditTx.at(-1), true, '建单审计必须在事务内');
     assert.equal(detailTx.at(-1), true, '建单响应必须在事务内读取');
+  });
+
+  it('create：客户行 FOR SHARE 早于商品锁，停用客户拒绝且不进入商品环节', async () => {
+    const enabled = makeHarness();
+    await enabled.service.create(
+      {
+        items,
+        customerId: 5,
+        settlement: 'credit',
+        discountAmount: '0',
+        saleDate: '2026-11-13 10:00:00',
+        remark: null,
+        idempotencyKey: 'k-customer',
+      } as never,
+      operator,
+      '127.0.0.1',
+    );
+    assert.ok(
+      firstIndex(enabled.events, 'customerLock') >= 0 &&
+        firstIndex(enabled.events, 'customerLock') < firstIndex(enabled.events, 'lock'),
+      `客户行必须先于商品行锁定，事件=${enabled.events.join(',')}`,
+    );
+
+    const disabled = makeHarness({ customerStatus: 'disabled' });
+    await assert.rejects(
+      () =>
+        disabled.service.create(
+          {
+            items,
+            customerId: 5,
+            settlement: 'credit',
+            discountAmount: '0',
+            saleDate: '2026-11-13 10:00:00',
+            remark: null,
+            idempotencyKey: 'k-disabled',
+          } as never,
+          operator,
+          '127.0.0.1',
+        ),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.CUSTOMER.DISABLED,
+    );
+    assert.ok(disabled.events.includes('customerLock'));
+    assert.ok(!disabled.events.includes('lock'), `停用客户不应锁商品，事件=${disabled.events.join(',')}`);
+    assert.ok(!disabled.events.includes('insert'), `停用客户不应落单，事件=${disabled.events.join(',')}`);
+  });
+
+  it('create：同一幂等键重放不执行取号与客户校验', async () => {
+    const dto = {
+      items,
+      customerId: 5,
+      settlement: 'credit',
+      discountAmount: '0',
+      saleDate: '2026-11-13 10:00:00',
+      remark: null,
+      idempotencyKey: 'k-replay',
+    };
+    const { service, events } = makeHarness({
+      existing: { requestHash: hashIdempotencyRequest(dto), responseJson: { id: 88 } },
+    });
+    const result = await service.create(dto as never, operator, '127.0.0.1');
+    assert.deepEqual(result, { id: 88 });
+    assert.deepEqual(events, [], `幂等重放不应进入业务事务，事件=${events.join(',')}`);
+  });
+
+  it('update：客户行 FOR SHARE 早于销售单单头锁', async () => {
+    const { service, events } = makeHarness();
+    await service.update(
+      {
+        id: '1',
+        items,
+        customerId: 5,
+        settlement: 'credit',
+        discountAmount: '0',
+        saleDate: '2026-11-13 10:00:00',
+        remark: null,
+        expectedVersion: 1,
+      } as never,
+      operator,
+      '127.0.0.1',
+    );
+    const iCustomer = firstIndex(events, 'customerLock');
+    const iOrder = firstIndex(events, 'lock-order');
+    assert.ok(iCustomer >= 0 && iOrder > iCustomer, `客户锁必须先于单头锁，事件=${events.join(',')}`);
   });
 
   it('update：锁 products 早于重算快照读，且早于冲正扣库', async () => {

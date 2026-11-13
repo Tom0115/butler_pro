@@ -98,6 +98,32 @@ describe('withIdempotency', () => {
     assert.equal(fake.workCalls, 1);
   });
 
+  it('prepare 只在首次执行，重放命中不调用 prepare', async () => {
+    const fake = new FakePrisma();
+    let prepareCalls = 0;
+    const first = await withIdempotency(
+      asPrisma(fake),
+      ctx,
+      async (_tx, prepared: string) => ({ response: { no: prepared } }),
+      async () => {
+        prepareCalls += 1;
+        return 'NO-1';
+      },
+    );
+    assert.deepEqual(first, { no: 'NO-1' });
+    const replay = await withIdempotency(
+      asPrisma(fake),
+      ctx,
+      async (_tx, prepared: string) => ({ response: { no: prepared } }),
+      async () => {
+        prepareCalls += 1;
+        return 'NO-2';
+      },
+    );
+    assert.deepEqual(replay, { no: 'NO-1' });
+    assert.equal(prepareCalls, 1);
+  });
+
   it('同键不同内容：抛 IDEMPOTENCY_KEY_REUSED', async () => {
     const fake = new FakePrisma();
     await withIdempotency(asPrisma(fake), ctx, async () => ({ response: { id: 1 } }));

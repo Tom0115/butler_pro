@@ -18,10 +18,11 @@ export interface IdempotentWorkResult<T> {
   httpStatus?: number;
 }
 
-export async function withIdempotency<T>(
+export async function withIdempotency<T, P = undefined>(
   prisma: PrismaClient,
   ctx: IdempotencyContext,
-  work: (tx: Prisma.TransactionClient) => Promise<IdempotentWorkResult<T>>,
+  work: (tx: Prisma.TransactionClient, prepared: P) => Promise<IdempotentWorkResult<T>>,
+  prepare?: () => Promise<P>,
 ): Promise<T> {
   const { userId, scope, key, requestHash } = ctx;
   const tag = `[idempotency:${scope}]`;
@@ -41,11 +42,13 @@ export async function withIdempotency<T>(
     );
   }
 
+  const prepared = prepare ? await prepare() : (undefined as P);
+
   try {
     const response = await runWithConcurrencyRetry(() =>
       prisma.$transaction(async (tx) => {
         await applyStatementBudget(tx);
-        const result = await work(tx);
+        const result = await work(tx, prepared);
         await tx.idempotencyKey.create({
           data: {
             userId,

@@ -93,6 +93,54 @@ describe('guardDb', () => {
     );
   });
 
+  it('P2003 + fkByField 按约束字段分流，不把客户外键误报成商品', async () => {
+    const err = new Prisma.PrismaClientKnownRequestError('fk violation', {
+      code: PRISMA_CODES.FK,
+      clientVersion: '0.0.0-test',
+      meta: { field_name: 'sales_orders_customer_id_fkey' },
+    });
+    await assert.rejects(
+      guardDb(async () => {
+        throw err;
+      }, {
+        fkByField: (field) =>
+          field.includes('customer')
+            ? { code: ERR.CUSTOMER.NOT_FOUND, message: '客户不存在或已被删除' }
+            : undefined,
+        fk: { code: ERR.PRODUCT.NOT_FOUND, message: '商品在提交瞬间被删除' },
+      }),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.CUSTOMER.NOT_FOUND);
+        return true;
+      },
+    );
+  });
+
+  it('P2003 + fkByField 未命中字段时回退 fk 映射', async () => {
+    const err = new Prisma.PrismaClientKnownRequestError('fk violation', {
+      code: PRISMA_CODES.FK,
+      clientVersion: '0.0.0-test',
+      meta: { field_name: 'sales_order_items_product_id_fkey' },
+    });
+    await assert.rejects(
+      guardDb(async () => {
+        throw err;
+      }, {
+        fkByField: (field) =>
+          field.includes('customer')
+            ? { code: ERR.CUSTOMER.NOT_FOUND, message: '客户不存在或已被删除' }
+            : undefined,
+        fk: { code: ERR.PRODUCT.NOT_FOUND, message: '商品在提交瞬间被删除' },
+      }),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.NOT_FOUND);
+        return true;
+      },
+    );
+  });
+
   it('未注册对应映射：原错误原样直通（漏到全局过滤器而非错译）', async () => {
     const err = prismaError(PRISMA_CODES.UNIQUE);
     await assert.rejects(

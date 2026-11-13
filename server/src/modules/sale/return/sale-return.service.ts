@@ -32,6 +32,26 @@ import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request
 import { runWithConcurrencyRetry } from '../../../common/db/tx-retry.js';
 import { lockProductsForEdit } from '../../../common/db/lock-products.js';
 
+const SALE_RETURN_FK_GUARD = {
+  fkByField: (field: string) => {
+    if (field.includes('product')) return PRODUCT_DELETED_ON_WRITE;
+    if (field.includes('customer')) {
+      return { code: ERR.CUSTOMER.NOT_FOUND, message: '客户不存在或已被删除，请重新选择' };
+    }
+    if (field.includes('operator') || field.includes('user')) {
+      return { code: ERR.SYSTEM.USER_NOT_FOUND, message: '操作账号不存在，请重新登录' };
+    }
+    if (field.includes('sales_order')) {
+      return {
+        code: ERR.ORDER.NOT_EDITABLE,
+        message: '原销售单不存在或已被删除；原单仅为可选带数，可直接不关联原单重新提交',
+      };
+    }
+    return undefined;
+  },
+  fk: PRODUCT_DELETED_ON_WRITE,
+};
+
 interface ReturnLine {
 
   productId: number | null;
@@ -179,14 +199,13 @@ export class SaleReturnService {
         key: dto.idempotencyKey,
         requestHash: hashIdempotencyRequest(dto),
       },
-      async (tx) => {
+      async (tx, returnNo) => {
         const lockIds = new Set<bigint>();
         for (const i of dto.items) if (i.productId != null) lockIds.add(BigInt(i.productId));
         await lockProductsForEdit(tx, lockIds);
         const writeLines = await this.buildReturnLines(dto.items, tx);
         const requested = this.mergeQtyByProduct(writeLines);
         const returnAmount = add(...writeLines.map((l) => add(l.amount, l.taxAmount)));
-        const returnNo = await nextOrderNo(tx, 'sale_return_orders');
         const { createdId, settlement } = await guardDb(
           async () => {
             const settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
@@ -236,7 +255,7 @@ export class SaleReturnService {
             }
             return { createdId: created.id, settlement };
           },
-          { fk: PRODUCT_DELETED_ON_WRITE, context: 'saleReturnCreate' },
+          { ...SALE_RETURN_FK_GUARD, context: 'saleReturnCreate' },
         );
         await this.opLog.log(
           {
@@ -259,6 +278,7 @@ export class SaleReturnService {
         );
         return { response: { returnNo, id: Number(createdId), settlement } };
       },
+      () => nextOrderNo(this.prisma, 'sale_return_orders'),
     );
   }
 

@@ -97,6 +97,10 @@ function makeHarness() {
   const prisma = {
     idempotencyKey: { findUnique: async () => null },
     $transaction: async (cb: (t: unknown) => Promise<unknown>) => cb(tx),
+    $queryRaw: async () => {
+      events.push('orderNo');
+      return [{ seq: 1 }];
+    },
     purchaseOrder: { findUnique: async () => ({ version: 1 }) },
     product: { findMany: async () => products },
   };
@@ -135,9 +139,11 @@ describe('PurchaseService 建单/改单：先锁 products 行，再读商品快�
       operator,
       '127.0.0.1',
     );
+    const iOrderNo = idx(events, 'orderNo');
     const iLock = idx(events, 'lock');
     const iSnap = idx(events, 'snapshot');
     const iInsert = idx(events, 'insert');
+    assert.ok(iOrderNo >= 0 && iOrderNo < iLock, `取号必须在业务事务（锁商品）之前，事件=${events.join(',')}`);
     assert.ok(iLock >= 0, `缺少锁 products 行，事件=${events.join(',')}`);
     assert.ok(iSnap > iLock, `快照读必须晚于锁，事件=${events.join(',')}`);
     assert.ok(iInsert > iSnap, `落单必须晚于快照读，事件=${events.join(',')}`);
