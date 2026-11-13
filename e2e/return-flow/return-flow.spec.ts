@@ -2,8 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { masterDataContracts, productContracts, saleReturnContracts, salesContracts } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 
-// 退货流程业务契约护栏（2026-10-10）：锁灵活退货模型的端到端不变量（含 2026-10-13
-// 原单作废被有效退货单拦截）。锚点商品/单据
+// 退货流程业务契约护栏（2026-10-10）：锁灵活退货模型的端到端不变量（退货单独立于原销售单）。锚点商品/单据
 // 自建自清（收尾作废全部单据，库存复原 = 期初恒等式收口），token 每轮唯一防残留串数。
 // 断言以 API + 库存数量为准（业务契约层），页面交互已由开发期 GUI 走查覆盖。
 
@@ -202,31 +201,24 @@ test.describe.serial('退货流程业务契约', () => {
     expect(zero.data.total).toBe(0);
   });
 
-  test('c7 作废防线：原单挂有效退货单禁止作废（库存不动）', async ({ page }) => {
+  test('c7 独立退货：原单挂有效退货单也可作废（库存 +30）', async ({ page }) => {
     await page.goto('/sale/list');
     await page.waitForLoadState('networkidle');
-    // 原单挂着 c3 直接放行的退货单（completed，退 40 已回增库存）——作废若放行会把
-    // 已退部分二次回增（账实漂移）；拦截文案带退货单号，引导先作废退货单
-    const blocked = await api(page, salesContracts.salesCancel, { id: saleOrderId, cancelReason: 'e2e 作废防线' });
-    expect(blocked.code).toBe('ORDER_NOT_CANCELLABLE');
-    const linked = await api(page, saleReturnContracts.saleReturnDetail, { id: returnIds[1] });
-    expect(blocked.message).toContain(linked.data.returnNo);
-    await expect(stockOf(page)).resolves.toBe('85.00'); // 库存纹丝不动
+    // 退货单是独立业务单据，原销售单作废不再被有效退货单拦截；作废销售单只回滚本单 30
+    const canceled = await api(page, salesContracts.salesCancel, { id: saleOrderId, cancelReason: 'e2e 独立退货' });
+    expect(canceled.code).toBe('OK');
+    await expect(stockOf(page)).resolves.toBe('115.00'); // 85 + 30
   });
 
   test('c8 收尾：作废全部锚点单，库存复原 = 期初（恒等式收口）', async ({ page }) => {
     await page.goto('/sale/list');
     await page.waitForLoadState('networkidle');
-    // 先作废退货单（作废防线解除）再作废原单——放行路径的正断言
+    // c7 已作废原销售单（+30）；这里只作废退货单，冲减 5（c2）+ 10（c3，c4 已改成 10）
     for (const id of returnIds) {
       const r = await api(page, saleReturnContracts.saleReturnCancel, { id, cancelReason: 'e2e 退货流程锚点清理' });
       expect(r.code).toBe('OK');
     }
-    // 退货全作废后：85 − 5（c2）− 10（c3）= 70；自定义行（c5）作废不动库存
-    await expect(stockOf(page)).resolves.toBe('70.00');
-    const s = await api(page, salesContracts.salesCancel, { id: saleOrderId, cancelReason: 'e2e 退货流程锚点清理' });
-    expect(s.code).toBe('OK');
-    // 销售单作废回滚 +30 → 期初 100
+    // 115 − 15 = 100；自定义行（c5）作废不动库存
     await expect(stockOf(page)).resolves.toBe('100.00');
   });
 });
