@@ -96,7 +96,7 @@
 - 令牌只用整型 `version`，禁 `updated_at`；**所有**改状态的写（含作废、批量启停）都推进 version。
 - 位置类字段（sortOrder）不进令牌：编辑契约 omit，sortOrder 仅服务端在建档/移动时 append=同级 max+1 维护（无独立排序端点，坑 138）；同级 max+1 达 `CATEGORY_SORT_ORDER_MAX`（100 万）时先把该父级两阶段归一为 1..n 再落 n+1（审计记 renumbered，删除不重排）。
 - 唯一性交 DB 唯一索引 + `guardDb`；check-then-act 只作快路径与文案，不作正确性保证。
-- 锁序全仓一个方向：**products → inventories**（管理操作先锁商品行再锁库存；开单插明细经 FK 取 `FOR KEY SHARE` 也先于 `changeStock` 锁库存）；同类资源按主键升序加锁；同一事务要加第二把锁前，先查它会不会与并发事务成环（坑 173，2026-11-11 由 `probe:deadlock` 修正方向）。
+- 锁序全仓一个方向：**products → inventories**（管理操作先锁商品行再锁库存；6 条单据写路径 sale/purchase/sale-return×create/update 一律在事务内先 `lockProductsForEdit(tx, 明细∪旧明细 productIds)` 按 id 升序 `FOR NO KEY UPDATE` 锁商品行、再读商品快照落单/冲正、最后 `changeStock` 锁库存——`FOR NO KEY UPDATE` 与换单位 `FOR UPDATE` 互斥，保证单据单位快照与商品单位一致，坑 181）；同类资源按主键升序加锁；同一事务要加第二把锁前，先查它会不会与并发事务成环（坑 173，2026-11-11 由 `probe:deadlock` 修正方向）。
 - 唯一键要声明作用域：停用/软删行是否仍占用键，只能靠 partial unique index（`WHERE deleted_at IS NULL`）表达；改硬删或改状态前先回答这个问题（§12）。
 - 隔离级别就用默认 READ COMMITTED，不升 SERIALIZABLE；需要跨行一致判定时显式串行化——`pg_advisory_xact_lock`、把判定折进单条 SQL 的 `WHERE`（如 `UPDATE ... WHERE 启用账号数 > 1`）、或让唯一索引裁决。
 - 锁强度：删除/批删/换单位在锁序**最前**对商品行用 `FOR UPDATE`（独占挡改/删；因先于库存锁，开单在商品行排队不成环）；`updatePrice` 这类不在 I/P 环内的单锁用 `FOR NO KEY UPDATE`；库存行 `FOR UPDATE`；树结构写用 `pg_advisory_xact_lock`；「查不到就建」先 `INSERT ... ON CONFLICT DO NOTHING` 再 `FOR UPDATE`（坑 92）；档案域（品牌/单位/客户）批量删除：候选父行 `ORDER BY id FOR UPDATE`（升序独占挡住并发子记录插入）→ 锁内复核引用 → 只删无引用行，统一封装于 `common/crud/batch-delete-guarded.ts` 的 `lockRecheckDeleteGuarded`（禁止降级 `FOR NO KEY UPDATE`——复核后到 `deleteMany` 间若被塞入子记录会撞 FK 致整批回滚）。
