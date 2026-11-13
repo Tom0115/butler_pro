@@ -66,6 +66,7 @@ export const ImportValidateResultSchema = z.object({
   rows: z.array(ImportRowValidationSchema),
   missing: ImportMissingMasterDataSchema,
   summary: ImportValidateSummarySchema,
+  validatedAt: z.string().optional(),
 });
 export type ImportValidateResult = z.infer<typeof ImportValidateResultSchema>;
 

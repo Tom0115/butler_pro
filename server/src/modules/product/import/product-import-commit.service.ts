@@ -1,43 +1,28 @@
 import { Injectable } from '@nestjs/common';
 import {
-  BRAND_STATUS,
   ERR,
   IDEMPOTENCY_SCOPE,
   LOG_ACTIONS,
   LOG_MODULES,
   PRODUCT_STATUS,
   ProductImportRowSchema,
-  UNIT_STATUS,
   normalizeCodeInput,
   type ImportCommitRequest,
   type ImportCommitResult,
-  type ImportIssue,
   type ImportRowCommitResult,
-  type ProductImportRowDto,
 } from '@butler/api-contracts';
-import { Prisma } from '../../../generated/prisma-client/client.js';
-import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { assertCodeShape, dupKeyOf, reserveAutoCodes } from '../item/product-shared.js';
+import { reserveAutoCodes } from '../item/product-shared.js';
 import { ProductInsertService } from '../item/product-insert.service.js';
-import { disabledMessage } from '../master-data/master-data-shared.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
 import { logger } from '../../../common/logger/index.js';
 import { runInSavepoint } from '../../../common/db/savepoint.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import {
-  categoryPathShapeIssue,
-  detectFileDuplicates,
-  excelRowOf,
-  fileDupKeyOf,
-  isMinGreaterThanMax,
-  mapZodIssues,
-  splitCategoryPath,
-  splitImportAliases,
-} from './import-rules.js';
+import { splitImportAliases } from './import-rules.js';
+import { analyzeImportRows, importRowHasError } from './product-import-analysis.js';
 
 const COLUMN_BY_CODE: Record<string, string> = {
   [ERR.PRODUCT.CODE_EXISTS]: '编码',
@@ -49,25 +34,6 @@ const COLUMN_BY_CODE: Record<string, string> = {
   [ERR.PRODUCT.BRAND_DISABLED]: '品牌',
   [ERR.PRODUCT.CATEGORY_NOT_FOUND]: '分类',
 };
-
-interface RowState {
-  row: number;
-  data: ProductImportRowDto;
-  issues: ImportIssue[];
-  duplicate: boolean;
-  codeNorm: string;
-  codeInvalid: boolean;
-  brandOk: boolean;
-  brandId: bigint | null;
-  categoryId: bigint | null;
-  unitId: bigint | null;
-  dupKey: string | null;
-}
-
-function hasError(issues: ImportIssue[]): boolean {
-  return issues.some((i) => i.severity === 'error');
-}
-
 
 @Injectable()
 export class ProductImportCommitService {
@@ -94,119 +60,14 @@ export class ProductImportCommitService {
         requestHash,
       },
       async (tx, reservedCodes) => {
-        const states: RowState[] = [];
-        dto.rows.forEach((raw, i) => {
-          const row = excelRowOf(raw, i);
-          const parsed = ProductImportRowSchema.safeParse(raw);
-          if (!parsed.success) {
-            states.push({
-              row,
-              data: null as unknown as ProductImportRowDto,
-              issues: mapZodIssues(parsed.error),
-              duplicate: false,
-              codeNorm: '',
-              codeInvalid: false,
-              brandOk: false,
-              brandId: null,
-              categoryId: null,
-              unitId: null,
-              dupKey: null,
-            });
-            return;
-          }
-          states.push({
-            row,
-            data: parsed.data,
-            issues: [],
-            duplicate: false,
-            codeNorm: normalizeCodeInput(parsed.data.code),
-            codeInvalid: false,
-            brandOk: true,
-            brandId: null,
-            categoryId: null,
-            unitId: null,
-            dupKey: null,
-          });
-        });
-
-        const categories = await tx.category.findMany({
-          select: { id: true, name: true, parentId: true },
-        });
-        const units = await tx.unit.findMany({
-          select: { id: true, name: true, status: true },
-        });
-        const brands = await tx.brand.findMany({
-          select: { id: true, name: true, status: true },
-        });
-        const unitByKey = new Map(units.map((u) => [normalizeForDup(u.name), u]));
-        const brandByKey = new Map(brands.map((b) => [normalizeForDup(b.name), b]));
-        const categoryIndex = new Map<string, bigint>();
-        for (const c of categories) {
-          categoryIndex.set(`${c.parentId ?? 0n}\u0001${normalizeForDup(c.name)}`, c.id);
-        }
-
-        for (const state of states) {
-          if (!state.data) continue;
-          this.resolveReferences(state, unitByKey, brandByKey, categoryIndex);
-        }
-
-        const codeValues = Array.from(
-          new Set(
-            states
-              .filter((s) => s.data && s.codeNorm && !s.codeInvalid)
-              .map((s) => s.codeNorm.toLowerCase()),
-          ),
-        );
-        const usedCodes = new Set<string>();
-        if (codeValues.length > 0) {
-          const existing = await tx.$queryRaw<Array<{ code: string }>>(
-            Prisma.sql`SELECT "code" FROM "products" WHERE lower("code") IN (${Prisma.join(codeValues)})`,
-          );
-          for (const row of existing) usedCodes.add(row.code.toLowerCase());
-        }
-
-        const dupKeyValues = Array.from(
-          new Set(states.filter((s) => s.data && s.dupKey != null).map((s) => s.dupKey as string)),
-        );
-        const existingDupKeys = new Set<string>();
-        if (dupKeyValues.length > 0) {
-          const existing = await tx.$queryRaw<Array<{ dup_key: string }>>(
-            Prisma.sql`SELECT "dup_key" FROM "products" WHERE "dup_key" IN (${Prisma.join(dupKeyValues)})`,
-          );
-          for (const row of existing) existingDupKeys.add(row.dup_key);
-        }
-
-        for (const state of states) {
-          if (!state.data) continue;
-          if (state.codeNorm && !state.codeInvalid && usedCodes.has(state.codeNorm.toLowerCase())) {
-            state.issues.push({
-              severity: 'error',
-              column: '编码',
-              code: ERR.PRODUCT.CODE_EXISTS,
-              message: `编码"${state.codeNorm}"已存在`,
-            });
-          }
-          if (state.dupKey != null && existingDupKeys.has(state.dupKey)) {
-            state.issues.push({
-              severity: policy === 'skip' ? 'warning' : 'error',
-              column: '商品名称',
-              code: ERR.PRODUCT.NAME_DUPLICATED,
-              message:
-                policy === 'skip'
-                  ? '已存在同名同规格商品，已跳过该行'
-                  : '已存在同名同规格商品，请修改规格/品牌，或改用跳过策略',
-            });
-            state.duplicate = true;
-          }
-        }
-
-        this.markFileDuplicates(states, policy);
+        const { rows: states } = await analyzeImportRows(tx, dto.rows, policy);
 
         const results: ImportRowCommitResult[] = [];
         let autoCursor = 0;
         for (let i = 0; i < states.length; i += 1) {
           const state = states[i];
-          if (!state.data || hasError(state.issues)) {
+          const data = state.data;
+          if (!data || importRowHasError(state.issues)) {
             results.push({
               row: state.row,
               status: 'failed',
@@ -236,7 +97,6 @@ export class ProductImportCommitService {
             continue;
           }
 
-          const data = state.data;
           const codeGenerated = state.codeNorm === '';
           const code = codeGenerated ? reservedCodes[autoCursor++] : state.codeNorm;
           const buildInput = (code: string) => ({
@@ -352,161 +212,4 @@ export class ProductImportCommitService {
     );
   }
 
-  private markFileDuplicates(states: RowState[], policy: 'error' | 'skip'): void {
-    const dups = detectFileDuplicates(
-      states.map((state) => ({
-        row: state.row,
-        nameKey: state.data
-          ? fileDupKeyOf(state.data.name, state.data.spec, state.data.brandName)
-          : '',
-        codeKey:
-          state.data && state.codeNorm && !state.codeInvalid
-            ? state.codeNorm.toLowerCase()
-            : null,
-        eligible: state.data != null && !hasError(state.issues) && !state.duplicate,
-      })),
-    );
-    dups.nameGroups.forEach((group) => {
-      group.forEach((index, position) => {
-        if (policy === 'skip' && position === 0) return;
-        const state = states[index];
-        const others = group
-          .filter((other) => other !== index)
-          .map((other) => states[other].row)
-          .sort((a, b) => a - b);
-        state.duplicate = true;
-        state.issues.push({
-          severity: policy === 'skip' ? 'warning' : 'error',
-          column: '商品名称',
-          code: ERR.PRODUCT.IMPORT_DUP_IN_FILE,
-          message: `与文件内第 ${others.join('、')} 行重名（同名同规格同品牌）${
-            policy === 'skip' ? '，已跳过' : '，请合并或修正'
-          }`,
-        });
-      });
-    });
-    dups.codeRows.forEach((prevRow, index) => {
-      const state = states[index];
-      state.duplicate = true;
-      state.issues.push({
-        severity: 'error',
-        column: '编码',
-        code: ERR.PRODUCT.CODE_EXISTS,
-        message: `与文件内第 ${prevRow} 行编码重复`,
-      });
-    });
-  }
-
-  private resolveReferences(
-    state: RowState,
-    unitByKey: Map<string, { id: bigint; name: string; status: string }>,
-    brandByKey: Map<string, { id: bigint; name: string; status: string }>,
-    categoryIndex: Map<string, bigint>,
-  ): void {
-    const data = state.data;
-
-    if (isMinGreaterThanMax(data.minStock, data.maxStock)) {
-      state.issues.push({
-        severity: 'error',
-        column: '库存下限',
-        code: ERR.PRODUCT.IMPORT_MIN_GT_MAX,
-        message: '库存下限不能大于上限',
-      });
-    }
-
-    const segs = splitCategoryPath(data.categoryPath);
-    const categoryShapeIssue = categoryPathShapeIssue(segs);
-    if (categoryShapeIssue) {
-      state.issues.push({
-        severity: 'error',
-        column: '分类',
-        code: categoryShapeIssue.code,
-        message: categoryShapeIssue.message,
-      });
-    } else if (segs.length) {
-      let parentId: bigint | null = null;
-      let missingAt = 0;
-      let missingName = '';
-      for (let s = 0; s < segs.length; s += 1) {
-        const found = categoryIndex.get(`${parentId ?? 0n}\u0001${normalizeForDup(segs[s])}`);
-        if (found === undefined) {
-          missingAt = s + 1;
-          missingName = segs[s];
-          break;
-        }
-        parentId = found;
-      }
-      if (missingAt > 0) {
-        state.issues.push({
-          severity: 'error',
-          column: '分类',
-          code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
-          message: `分类路径"${data.categoryPath}"不存在（第 ${missingAt} 级「${missingName}」缺失）`,
-        });
-      } else {
-        state.categoryId = parentId;
-      }
-    }
-
-    const unit = unitByKey.get(normalizeForDup(data.unitName));
-    if (!unit) {
-      state.issues.push({
-        severity: 'error',
-        column: '单位名称',
-        code: ERR.PRODUCT.UNIT_NOT_FOUND,
-        message: `单位"${data.unitName}"不存在，请先在单位管理中添加`,
-      });
-    } else if (unit.status === UNIT_STATUS.DISABLED) {
-      state.issues.push({
-        severity: 'error',
-        column: '单位名称',
-        code: ERR.PRODUCT.UNIT_DISABLED,
-        message: disabledMessage('单位', data.unitName),
-      });
-    } else {
-      state.unitId = unit.id;
-    }
-
-    const brandName = data.brandName.trim();
-    if (brandName) {
-      const brand = brandByKey.get(normalizeForDup(brandName));
-      if (!brand) {
-        state.brandOk = false;
-        state.issues.push({
-          severity: 'error',
-          column: '品牌',
-          code: ERR.PRODUCT.BRAND_NOT_FOUND,
-          message: `品牌"${brandName}"不存在，请先在品牌管理中添加`,
-        });
-      } else if (brand.status === BRAND_STATUS.DISABLED) {
-        state.brandOk = false;
-        state.issues.push({
-          severity: 'error',
-          column: '品牌',
-          code: ERR.PRODUCT.BRAND_DISABLED,
-          message: disabledMessage('品牌', brandName),
-        });
-      } else {
-        state.brandId = brand.id;
-      }
-    }
-
-    if (state.codeNorm && !state.codeInvalid) {
-      try {
-        assertCodeShape(state.codeNorm);
-      } catch (e) {
-        state.codeInvalid = true;
-        state.issues.push({
-          severity: 'error',
-          column: '编码',
-          code: ERR.PRODUCT.CODE_INVALID,
-          message: e instanceof BizException ? e.bizMessage : '编码不合法',
-        });
-      }
-    }
-
-    state.dupKey = state.brandOk
-      ? dupKeyOf(data.name, data.spec.trim() || null, state.brandId)
-      : null;
-  }
 }

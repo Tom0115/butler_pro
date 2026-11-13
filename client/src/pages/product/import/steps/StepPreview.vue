@@ -46,6 +46,13 @@ const rows = computed<RowIssueRow[]>(() =>
 
     <missing-master-data-panel :missing="result.missing" />
 
+    <n-alert
+      v-if="result.validatedAt"
+      type="info"
+    >
+      预检结果生成于 {{ result.validatedAt }}，仅作提交前参考；主数据或库存可能已变化，提交时会再次校验并以提交结果为准。
+    </n-alert>
+
     <div class="flex flex-wrap items-center gap-3">
       <span class="text-sm text-[var(--text-color-3)]">重复商品处理：</span>
       <n-radio-group
