@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { ProductImportRowSchema } from '@butler/api-contracts';
 import {
   categoryPathShapeIssue,
-  detectFileCodeDuplicates,
+  detectFileDuplicates,
   excelRowOf,
   fileDupKeyOf,
   isMinGreaterThanMax,
@@ -51,21 +51,24 @@ test('mapZodIssues 转行级 issue 并映射中文列名与字段错误码', () 
   assert.ok(columns.includes('销售价'));
 });
 
-test('detectFileCodeDuplicates 排除空码与非法形态码，按 lower 归一并指向首个同码行', () => {
-  const dups = detectFileCodeDuplicates([
-    { row: 2, codeNorm: 'ABC', codeInvalid: false },
-    { row: 3, codeNorm: 'abc', codeInvalid: false },
-    { row: 4, codeNorm: '', codeInvalid: false },
-    { row: 5, codeNorm: 'bad code', codeInvalid: true },
-    { row: 6, codeNorm: 'BAD CODE', codeInvalid: true },
-    { row: 7, codeNorm: 'Abc', codeInvalid: false },
+test('detectFileDuplicates 按行序分组，非法/已跳过行不占位，名称与编码互相独立', () => {
+  const result = detectFileDuplicates([
+    { row: 2, nameKey: 'n1', codeKey: 'abc', eligible: true },
+    { row: 3, nameKey: 'n2', codeKey: 'abc', eligible: true },
+    { row: 4, nameKey: 'n1', codeKey: null, eligible: true },
+    { row: 5, nameKey: 'n3', codeKey: 'bad', eligible: false },
+    { row: 6, nameKey: 'n3', codeKey: 'def', eligible: true },
+    { row: 7, nameKey: 'n4', codeKey: 'def', eligible: true },
+    { row: 8, nameKey: 'n4', codeKey: 'ghi', eligible: true },
   ]);
-  assert.equal(dups.size, 2);
-  assert.equal(dups.get(1), 2);
-  assert.equal(dups.get(5), 2);
-  assert.equal(dups.has(2), false);
-  assert.equal(dups.has(3), false);
-  assert.equal(dups.has(4), false);
+  assert.deepEqual(result.nameGroups, [
+    [0, 2],
+    [5, 6],
+  ]);
+  assert.deepEqual([...result.codeRows.entries()], [
+    [1, 2],
+    [5, 6],
+  ]);
 });
 
 test('categoryPathShapeIssue 校验级数与单级名称长度上限', () => {

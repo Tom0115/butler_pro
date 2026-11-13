@@ -30,7 +30,7 @@ import { runInSavepoint } from '../../../common/db/savepoint.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import {
   categoryPathShapeIssue,
-  detectFileCodeDuplicates,
+  detectFileDuplicates,
   excelRowOf,
   fileDupKeyOf,
   isMinGreaterThanMax,
@@ -129,8 +129,6 @@ export class ProductImportCommitService {
           });
         });
 
-        this.markFileDuplicates(states, policy);
-
         const categories = await tx.category.findMany({
           select: { id: true, name: true, parentId: true },
         });
@@ -151,8 +149,6 @@ export class ProductImportCommitService {
           if (!state.data) continue;
           this.resolveReferences(state, unitByKey, brandByKey, categoryIndex);
         }
-
-        this.markFileCodeDuplicates(states);
 
         const codeValues = Array.from(
           new Set(
@@ -203,6 +199,8 @@ export class ProductImportCommitService {
             state.duplicate = true;
           }
         }
+
+        this.markFileDuplicates(states, policy);
 
         const results: ImportRowCommitResult[] = [];
         let autoCursor = 0;
@@ -355,23 +353,28 @@ export class ProductImportCommitService {
   }
 
   private markFileDuplicates(states: RowState[], policy: 'error' | 'skip'): void {
-    const groups = new Map<string, RowState[]>();
-    for (const state of states) {
-      if (!state.data) continue;
-      const key = fileDupKeyOf(state.data.name, state.data.spec, state.data.brandName);
-      const arr = groups.get(key);
-      if (arr) arr.push(state);
-      else groups.set(key, [state]);
-    }
-    for (const group of groups.values()) {
-      if (group.length < 2) continue;
-      group.forEach((state, index) => {
-        if (policy === 'skip' && index === 0) return;
-        state.duplicate = true;
+    const dups = detectFileDuplicates(
+      states.map((state) => ({
+        row: state.row,
+        nameKey: state.data
+          ? fileDupKeyOf(state.data.name, state.data.spec, state.data.brandName)
+          : '',
+        codeKey:
+          state.data && state.codeNorm && !state.codeInvalid
+            ? state.codeNorm.toLowerCase()
+            : null,
+        eligible: state.data != null && !hasError(state.issues) && !state.duplicate,
+      })),
+    );
+    dups.nameGroups.forEach((group) => {
+      group.forEach((index, position) => {
+        if (policy === 'skip' && position === 0) return;
+        const state = states[index];
         const others = group
-          .filter((x) => x !== state)
-          .map((x) => x.row)
+          .filter((other) => other !== index)
+          .map((other) => states[other].row)
           .sort((a, b) => a - b);
+        state.duplicate = true;
         state.issues.push({
           severity: policy === 'skip' ? 'warning' : 'error',
           column: '商品名称',
@@ -381,19 +384,11 @@ export class ProductImportCommitService {
           }`,
         });
       });
-    }
-  }
-
-  private markFileCodeDuplicates(states: RowState[]): void {
-    const dups = detectFileCodeDuplicates(
-      states.map((state) => ({
-        row: state.row,
-        codeNorm: state.data ? state.codeNorm : '',
-        codeInvalid: state.codeInvalid,
-      })),
-    );
-    dups.forEach((prevRow, index) => {
-      states[index].issues.push({
+    });
+    dups.codeRows.forEach((prevRow, index) => {
+      const state = states[index];
+      state.duplicate = true;
+      state.issues.push({
         severity: 'error',
         column: '编码',
         code: ERR.PRODUCT.CODE_EXISTS,

@@ -85,8 +85,8 @@ function build(existing?: { requestHash: string; responseJson: unknown }): Harne
   };
 }
 
-const row = (code: string, name: string) => ({
-  row: 1,
+const row = (code: string, name: string, rowNo = 1) => ({
+  row: rowNo,
   code,
   name,
   aliases: '',
@@ -145,6 +145,72 @@ describe('ProductImportCommitService · 自动编码预分配', () => {
     assert.deepEqual(res, snapshot);
     assert.equal(h.txCount(), 0);
     assert.ok(!h.events.some((e) => e.startsWith('counter:')));
+  });
+});
+
+describe('ProductImportCommitService · 文件内重复判定不连坐', () => {
+  it('同名前一行引用无效时，后一行仍可导入', async () => {
+    const h = build();
+    const res = await h.service.commit(
+      {
+        rows: [
+          { ...row('', '同名导入品', 2), unitName: '不存在的单位' },
+          row('', '同名导入品', 3),
+        ],
+        options: { duplicatePolicy: 'error' },
+        idempotencyKey: 'k4',
+      },
+      operator as never,
+      '127.0.0.1',
+    );
+
+    assert.equal(res.summary.imported, 1);
+    assert.equal(res.summary.failed, 1);
+    const okRow = res.results.find((r) => r.row === 3);
+    assert.equal(okRow?.status, 'imported');
+    assert.ok(!okRow?.issues.some((i) => i.code === 'PRODUCT_IMPORT_DUP_IN_FILE'));
+  });
+
+  it('同编码前一行引用无效时，后一行仍可导入', async () => {
+    const h = build();
+    const res = await h.service.commit(
+      {
+        rows: [
+          { ...row('A-1', '编码导入甲', 2), unitName: '不存在的单位' },
+          row('A-1', '编码导入乙', 3),
+        ],
+        options: { duplicatePolicy: 'error' },
+        idempotencyKey: 'k5',
+      },
+      operator as never,
+      '127.0.0.1',
+    );
+
+    assert.equal(res.summary.imported, 1);
+    assert.equal(res.summary.failed, 1);
+    const okRow = res.results.find((r) => r.row === 3);
+    assert.equal(okRow?.status, 'imported');
+    assert.ok(!okRow?.issues.some((i) => i.code === 'PRODUCT_CODE_EXISTS'));
+  });
+
+  it('两行均有效时首行导入、跳过策略下后续同名前缀行跳过', async () => {
+    const h = build();
+    const res = await h.service.commit(
+      {
+        rows: [row('', '重复导入品', 2), row('', '重复导入品', 3)],
+        options: { duplicatePolicy: 'skip' },
+        idempotencyKey: 'k6',
+      },
+      operator as never,
+      '127.0.0.1',
+    );
+
+    assert.equal(res.summary.imported, 1);
+    assert.equal(res.summary.skipped, 1);
+    assert.equal(res.results.find((r) => r.row === 2)?.status, 'imported');
+    const skipped = res.results.find((r) => r.row === 3);
+    assert.equal(skipped?.status, 'skipped');
+    assert.ok(skipped?.issues.some((i) => i.code === 'PRODUCT_IMPORT_DUP_IN_FILE' && i.severity === 'warning'));
   });
 });
 

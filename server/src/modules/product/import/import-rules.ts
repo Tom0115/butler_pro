@@ -80,22 +80,41 @@ export function isMinGreaterThanMax(
   return dec(min).gt(dec(max));
 }
 
-export function detectFileCodeDuplicates(
-  entries: ReadonlyArray<{ row: number; codeNorm: string; codeInvalid: boolean }>,
-): Map<number, number> {
-  const seen = new Map<string, number>();
-  const dups = new Map<number, number>();
+export interface FileDuplicateEntry {
+  row: number;
+  nameKey: string;
+  codeKey: string | null;
+  eligible: boolean;
+}
+
+export interface FileDuplicateResult {
+  nameGroups: number[][];
+  codeRows: Map<number, number>;
+}
+
+export function detectFileDuplicates(
+  entries: ReadonlyArray<FileDuplicateEntry>,
+): FileDuplicateResult {
+  const nameMap = new Map<string, number[]>();
+  const codeSeen = new Map<string, number>();
+  const codeRows = new Map<number, number>();
   entries.forEach((entry, index) => {
-    if (!entry.codeNorm || entry.codeInvalid) return;
-    const key = entry.codeNorm.toLowerCase();
-    const prevRow = seen.get(key);
-    if (prevRow != null) {
-      dups.set(index, prevRow);
-    } else {
-      seen.set(key, entry.row);
+    if (!entry.eligible) return;
+    if (entry.nameKey) {
+      const group = nameMap.get(entry.nameKey);
+      if (group) group.push(index);
+      else nameMap.set(entry.nameKey, [index]);
+    }
+    if (entry.codeKey) {
+      const prevRow = codeSeen.get(entry.codeKey);
+      if (prevRow != null) codeRows.set(index, prevRow);
+      else codeSeen.set(entry.codeKey, entry.row);
     }
   });
-  return dups;
+  const nameGroups = Array.from(nameMap.values())
+    .filter((group) => group.length > 1)
+    .map((group) => group.sort((a, b) => entries[a].row - entries[b].row));
+  return { nameGroups, codeRows };
 }
 
 export function categoryPathShapeIssue(

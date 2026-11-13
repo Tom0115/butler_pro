@@ -19,7 +19,7 @@ import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { disabledMessage } from '../master-data/master-data-shared.js';
 import {
   categoryPathShapeIssue,
-  detectFileCodeDuplicates,
+  detectFileDuplicates,
   excelRowOf,
   fileDupKeyOf,
   isMinGreaterThanMax,
@@ -98,8 +98,6 @@ export class ProductImportValidateService {
       rows.push(result);
       items.push({ data, result });
     });
-
-    this.markFileDuplicates(items, policy);
 
     const [categories, units, brands] = await Promise.all([
       this.prisma.category.findMany({ select: { id: true, name: true, parentId: true } }),
@@ -243,24 +241,11 @@ export class ProductImportValidateService {
       for (const row of existing) existingDupKeys.add(row.dup_key);
     }
 
-    const fileCodeDup = detectFileCodeDuplicates(
-      works.map((w) => ({ row: w.result.row, codeNorm: w.codeNorm, codeInvalid: w.codeInvalid })),
-    );
-    works.forEach((w, workIndex) => {
+    works.forEach((w) => {
       if (w.codeNorm && !w.codeInvalid) {
         const lower = w.codeNorm.toLowerCase();
         if (usedCodes.has(lower)) {
           addIssue(w.result, 'error', '编码', ERR.PRODUCT.CODE_EXISTS, `编码"${w.codeNorm}"已存在`);
-        }
-        const prevRow = fileCodeDup.get(workIndex);
-        if (prevRow != null) {
-          addIssue(
-            w.result,
-            'error',
-            '编码',
-            ERR.PRODUCT.CODE_EXISTS,
-            `与文件内第 ${prevRow} 行编码重复`,
-          );
         }
       }
 
@@ -283,6 +268,44 @@ export class ProductImportValidateService {
           );
         }
       }
+    });
+
+    const fileDups = detectFileDuplicates(
+      works.map((w) => ({
+        row: w.result.row,
+        nameKey: fileDupKeyOf(w.data.name, w.data.spec, w.data.brandName),
+        codeKey: w.codeNorm && !w.codeInvalid ? w.codeNorm.toLowerCase() : null,
+        eligible:
+          !w.result.issues.some((i) => i.severity === 'error') &&
+          !w.result.issues.some((i) => i.severity === 'warning'),
+      })),
+    );
+    fileDups.nameGroups.forEach((group) => {
+      group.forEach((index, position) => {
+        if (policy === 'skip' && position === 0) return;
+        const others = group
+          .filter((other) => other !== index)
+          .map((other) => works[other].result.row)
+          .sort((a, b) => a - b);
+        addIssue(
+          works[index].result,
+          policy === 'skip' ? 'warning' : 'error',
+          '商品名称',
+          ERR.PRODUCT.IMPORT_DUP_IN_FILE,
+          `与文件内第 ${others.join('、')} 行重名（同名同规格同品牌）${
+            policy === 'skip' ? '，已跳过' : '，请合并或修正'
+          }`,
+        );
+      });
+    });
+    fileDups.codeRows.forEach((prevRow, index) => {
+      addIssue(
+        works[index].result,
+        'error',
+        '编码',
+        ERR.PRODUCT.CODE_EXISTS,
+        `与文件内第 ${prevRow} 行编码重复`,
+      );
     });
 
     for (const w of works) {
@@ -316,33 +339,4 @@ export class ProductImportValidateService {
     };
   }
 
-  private markFileDuplicates(
-    items: Array<{ data: ProductImportRowDto; result: ImportRowValidation }>,
-    policy: 'error' | 'skip',
-  ): void {
-    const groups = new Map<string, ImportRowValidation[]>();
-    for (const it of items) {
-      const key = fileDupKeyOf(it.data.name, it.data.spec, it.data.brandName);
-      const arr = groups.get(key);
-      if (arr) arr.push(it.result);
-      else groups.set(key, [it.result]);
-    }
-    for (const group of groups.values()) {
-      if (group.length < 2) continue;
-      group.forEach((result, index) => {
-        if (policy === 'skip' && index === 0) return;
-        const others = group
-          .filter((x) => x !== result)
-          .map((x) => x.row)
-          .sort((a, b) => a - b);
-        addIssue(
-          result,
-          policy === 'skip' ? 'warning' : 'error',
-          '商品名称',
-          ERR.PRODUCT.IMPORT_DUP_IN_FILE,
-          `与文件内第 ${others.join('、')} 行重名（同名同规格同品牌）${policy === 'skip' ? '，已跳过' : '，请合并或修正'}`,
-        );
-      });
-    }
-  }
 }
