@@ -111,6 +111,7 @@
 - 事务内单条查询的 `include` 不超过 2 个——Prisma 7 + `@prisma/adapter-pg` 会在同一事务连接上并发发各关系子查询，≥3 个即触发 pg「client already executing a query」弃用警告（pg@9 会硬报错）；需要更多关联时拆成多条顺序查询（同事务内**串行** await，不要 `Promise.all`）再在内存装配。读端点在只读 `RepeatableRead` 事务里同样适用。
 - 审计同事务、不吞错：日志写不进去就整笔回滚；异常明细进 ctx 不进 msg，bigint 先 `String()`（坑 154）。
 - **哪些审计必须与业务同事务（2026-11-08 定稿）**：默认全部写命令——凡写业务表且留痕，`opLog.log(entry, { tx })` 与写在同一 `withWriteTx` 内、失败即整笔回滚。范围 = `scripts/check-crud.mjs` REGISTRY 登记的每个写方法：商品/品牌/单位/分类/客户的增删改与批量、`sales_*`、`sale_return_*`、`purchase_*`、`adjust_create`、`product_update_price`、各 `*_delete`/`*_batch_delete`、`user_*`/`change_password`、`brand_ensure`（find-or-create 的建档与审计同事务）。判据：把任一审计挪出事务，`check-crud` 立刻报「缺少审计必须与写同事务」。
+- **单据写路径一条命令一个事务（2026-11-13 收口）**：销售/退货/进货的 update/cancel/invoice/markPrinted 全部把「锁单头 FOR UPDATE → 校验状态/version → 读旧明细 → 锁商品 → 库存冲正/重出 → `update where version` → `opLog.log(entry,{tx})` → 事务内 `detail(id,tx)`」放在同一个事务里；`markPrinted` 用条件 `updateMany({ where: { id, status:'completed', printed:false } })` 命中才留审计，count=0 重读区分 missing/cancelled；销售单作废不再检查有效退货单（退货单独立，锁序 orders→products→inventories）。
 - **多事务命令的审计归属**：`product_import` 这类「逐行独立事务（一行坏只坏一行，坑 146）」的命令，审计并不进逐行业务事务，统一写在**最后那笔 `withWriteTx`**；残余 = 收尾审计写失败时商品已建而接口报错，是「审计同事务」与「逐行独立」两条硬约束的取舍，已知并接受。
 - **哪些不需要（也不应）与业务同事务**：① 纯读（不写业务、不留痕）；② 认证事件 `login` / `login_failed`——与业务数据无绑定，独立写、失败只计数不阻断登录（审计故障不能把登录挡在门外），故在 `withWriteTx` 之外。除此两类外没有「可异步」的审计：`operation_logs` 只增不改、不分表、不归档。
 - 批量写先算「N 取契约上限时事务跑多久」；锁全量一条 SQL + `UPDATE ... FROM (VALUES)` + `INSERT ... VALUES`，语句数与行数无关（坑 125）。
