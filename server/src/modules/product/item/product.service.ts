@@ -19,7 +19,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec, moneyText, qtyText } from '../../../common/utils/money.js';
-import { toProductData, purchasePriceInput, splitAliasColumn } from './product-shared.js';
+import { toProductData, purchasePriceInput } from './product-shared.js';
 import {
   PRODUCT_FK_GUARD,
   ProductInsertService,
@@ -42,6 +42,11 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { assertCasVersion, requireCasRow, type CasDomain } from '../../../common/crud/cas.js';
+import {
+  collectProductChanges,
+  idEquals,
+  mergeProductPatch,
+} from './product-update-patch.js';
 
 const PRODUCT_CAS: CasDomain = {
   domain: 'product',
@@ -55,21 +60,6 @@ const PRODUCT_DERIVED_COLUMNS = new Set<string>([
   'nameNorm',
   'specNorm',
 ]);
-
-function moneyEquals(a: unknown, b: unknown): boolean {
-  const an = a == null ? null : String(a);
-  const bn = b == null ? null : String(b);
-  if (an === null || bn === null) return an === null && bn === null;
-  return dec(an).equals(dec(bn));
-}
-
-function idEquals(
-  a: number | bigint | null | undefined,
-  b: number | bigint | null | undefined,
-): boolean {
-  if (a == null || b == null) return a == null && b == null;
-  return BigInt(a) === BigInt(b);
-}
 
 @Injectable()
 export class ProductService {
@@ -214,115 +204,28 @@ export class ProductService {
           throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
         }
 
-        let brandIdFinal: number | null = null;
-        if (before.brandId != null) brandIdFinal = Number(before.brandId);
-        if (dto.brandId !== undefined) brandIdFinal = dto.brandId;
+        const input = mergeProductPatch(before, dto);
 
-        const unitChanged = dto.unitId !== undefined && BigInt(dto.unitId) !== before.unitId;
+        const unitChanged = dto.unitId !== undefined && !idEquals(dto.unitId, before.unitId);
         if (dto.unitId !== undefined) {
           await this.assertUnitExists(dto.unitId, !unitChanged, tx);
         }
 
-        let aliasesFinal = splitAliasColumn(before.aliases);
-        if (dto.aliases !== undefined) aliasesFinal = dto.aliases;
-
-        let minStockFinal: string | null = null;
-        if (before.minStock != null) minStockFinal = before.minStock.toString();
-        if (dto.minStock !== undefined) minStockFinal = dto.minStock;
-
-        let maxStockFinal: string | null = null;
-        if (before.maxStock != null) maxStockFinal = before.maxStock.toString();
-        if (dto.maxStock !== undefined) maxStockFinal = dto.maxStock;
-
         if (
-          minStockFinal != null &&
-          maxStockFinal != null &&
-          dec(minStockFinal).gt(dec(maxStockFinal))
+          input.minStock != null &&
+          input.maxStock != null &&
+          dec(input.minStock).gt(dec(input.maxStock))
         ) {
           throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
         }
 
-        let specFinal = before.spec;
-        if (dto.spec !== undefined) specFinal = dto.spec;
-
-        let categoryIdFinal: number | null = null;
-        if (before.categoryId != null) categoryIdFinal = Number(before.categoryId);
-        if (dto.categoryId !== undefined) categoryIdFinal = dto.categoryId;
-
-        let unitIdFinal = Number(before.unitId);
-        if (dto.unitId !== undefined) unitIdFinal = dto.unitId;
-
-        let salePriceFinal = before.salePrice.toString();
-        if (dto.salePrice !== undefined) salePriceFinal = dto.salePrice;
-
-        let statusFinal = before.status;
-        if (dto.status !== undefined) statusFinal = dto.status;
-
-        let remarkFinal = before.remark;
-        if (dto.remark !== undefined) remarkFinal = dto.remark;
-
-        const purchase = purchasePriceInput(dto.purchasePrice);
-
         const writeData = {
-          ...toProductData({
-            code: dto.code ?? before.code,
-            name: dto.name ?? before.name,
-            aliases: aliasesFinal,
-            spec: specFinal,
-            categoryId: categoryIdFinal,
-            brandId: brandIdFinal,
-            unitId: unitIdFinal,
-            salePrice: salePriceFinal,
-            minStock: minStockFinal,
-            maxStock: maxStockFinal,
-            status: statusFinal,
-            remark: remarkFinal,
-          }),
-          ...purchase,
+          ...toProductData(input),
+          ...purchasePriceInput(dto.purchasePrice),
         };
         dupKeyForConflict = writeData.dupKey;
 
-        const data: Record<string, unknown> = {};
-        const changed: string[] = [];
-        const w = writeData as Record<string, unknown>;
-        const b = before as unknown as Record<string, unknown>;
-        const keep = (key: string, same: boolean) => {
-          if (!same) {
-            data[key] = w[key];
-            changed.push(key);
-          }
-        };
-        keep('code', w.code === b.code);
-        keep('name', w.name === b.name);
-        keep('aliases', w.aliases === b.aliases);
-        keep('spec', w.spec === b.spec);
-        keep('status', w.status === b.status);
-        keep('remark', w.remark === b.remark);
-        keep('categoryId', idEquals(w.categoryId as number | null, before.categoryId));
-        keep('brandId', idEquals(w.brandId as number | null, before.brandId));
-        keep('unitId', idEquals(w.unitId as number, before.unitId));
-        keep('salePrice', moneyEquals(w.salePrice, before.salePrice));
-        keep('minStock', moneyEquals(w.minStock, before.minStock));
-        keep('maxStock', moneyEquals(w.maxStock, before.maxStock));
-        if ('purchasePrice' in w) {
-          keep('purchasePrice', moneyEquals(w.purchasePrice, before.purchasePrice));
-        }
-        if (w.searchText !== before.searchText) {
-          data.searchText = w.searchText;
-          changed.push('searchText');
-        }
-        if (w.dupKey !== before.dupKey) {
-          data.dupKey = w.dupKey;
-          changed.push('dupKey');
-        }
-        if (w.nameNorm !== before.nameNorm) {
-          data.nameNorm = w.nameNorm;
-          changed.push('nameNorm');
-        }
-        if (w.specNorm !== before.specNorm) {
-          data.specNorm = w.specNorm;
-          changed.push('specNorm');
-        }
+        const { data, changed } = collectProductChanges(writeData, before);
 
         if (changed.length === 0) {
           const intact = await loadProductDetailRow(tx, BigInt(dto.id));
@@ -330,21 +233,14 @@ export class ProductService {
         }
 
         const categoryChanged =
-          dto.categoryId !== undefined &&
-          (dto.categoryId == null
-            ? before.categoryId != null
-            : before.categoryId == null || BigInt(dto.categoryId) !== before.categoryId);
+          dto.categoryId !== undefined && !idEquals(dto.categoryId, before.categoryId);
         if (categoryChanged && dto.categoryId != null) {
           await lockProductCategory(tx, dto.categoryId);
         }
 
-        const brandChanged =
-          dto.brandId !== undefined &&
-          (dto.brandId == null
-            ? before.brandId != null
-            : before.brandId == null || BigInt(dto.brandId) !== before.brandId);
-        if (brandChanged && brandIdFinal != null) {
-          await lockProductBrand(tx, brandIdFinal, false);
+        const brandChanged = dto.brandId !== undefined && !idEquals(dto.brandId, before.brandId);
+        if (brandChanged && input.brandId != null) {
+          await lockProductBrand(tx, input.brandId, false);
         }
         if (unitChanged) {
           await lockProductUnit(tx, dto.unitId as number);
