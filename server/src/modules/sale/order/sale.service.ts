@@ -50,12 +50,7 @@ export class SaleService {
   ) {}
 
   async create(dto: SalesCreateDto, operator: JwtUserPayload, ip: string) {
-    const lines = await this.buildLines(dto.items);
     if (dto.customerId != null) await this.assertCustomerUsable(dto.customerId);
-
-    const { gross, taxTotal } = computeSaleTotals(lines);
-    const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
-    const totalAmount = net;
 
     return withIdempotency(
       this.prisma,
@@ -66,6 +61,15 @@ export class SaleService {
         requestHash: hashIdempotencyRequest(dto),
       },
       async (tx) => {
+        const lockIds = new Set<bigint>();
+        for (const i of dto.items) if (i.productId != null) lockIds.add(BigInt(i.productId));
+        await lockProductsForEdit(tx, lockIds);
+
+        const lines = await this.buildLines(dto.items, tx);
+        const { gross, taxTotal } = computeSaleTotals(lines);
+        const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
+        const totalAmount = net;
+
         const orderNo = await nextOrderNo(tx, 'sales_orders');
         const created = await guardDb(
           () =>
@@ -111,12 +115,6 @@ export class SaleService {
   }
 
   async update(dto: SalesUpdateDto, operator: JwtUserPayload, ip: string) {
-    const lines = await this.buildLines(dto.items);
-
-    const { gross, taxTotal } = computeSaleTotals(lines);
-    const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
-    const totalAmount = net;
-
     if (dto.customerId != null) {
       const before = await this.prisma.salesOrder.findUnique({
         where: { id: BigInt(dto.id) },
@@ -127,6 +125,8 @@ export class SaleService {
     }
 
     let reversedCount = 0;
+    let lineCount = 0;
+    let totalAmount = '0';
     await runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       const locked = await this.lockOrder(tx, dto.id);
@@ -145,8 +145,14 @@ export class SaleService {
 
       const lockIds = new Set<bigint>();
       for (const i of items) if (i.productId != null) lockIds.add(i.productId);
-      for (const l of lines) if (l.productId != null) lockIds.add(BigInt(l.productId));
+      for (const i of dto.items) if (i.productId != null) lockIds.add(BigInt(i.productId));
       await lockProductsForEdit(tx, lockIds);
+
+      const lines = await this.buildLines(dto.items, tx);
+      const { gross, taxTotal } = computeSaleTotals(lines);
+      const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
+      totalAmount = net;
+      lineCount = lines.length;
 
       for (const i of items) {
 
@@ -200,7 +206,7 @@ export class SaleService {
       action: LOG_ACTIONS.SALES_UPDATE,
       targetId: BigInt(dto.id),
       targetDesc: `销售单 ${dto.id}`,
-      detail: { totalAmount, lines: lines.length, reversedLines: reversedCount },
+      detail: { totalAmount, lines: lineCount, reversedLines: reversedCount },
       ip,
     });
     return this.querySvc.detail(BigInt(dto.id));
@@ -391,10 +397,11 @@ export class SaleService {
       taxRate: number;
       remark: string | null;
     }>,
+    db: Pick<Prisma.TransactionClient, 'product'> = this.prisma,
   ): Promise<SaleOutboundLine[]> {
     const standard = items.filter((i) => i.productId != null);
     assertNoDuplicateProductIds(standard.map((i) => i.productId as number));
-    const products = await this.prisma.product.findMany({
+    const products = await db.product.findMany({
       where: { id: { in: standard.map((i) => BigInt(i.productId as number)) } },
       select: {
         id: true,
