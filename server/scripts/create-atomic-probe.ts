@@ -79,7 +79,7 @@ async function main(): Promise<void> {
     }
     const seqAfterFail = await counterSeq(admin);
     check('重名建档被拒', failed);
-    check('失败不留号（计数器未前进）', seqBeforeFail === seqAfterFail, `${seqBeforeFail} -> ${seqAfterFail}`);
+    check('失败允许跳号（取号在业务事务外，失败前进 1）', seqAfterFail === seqBeforeFail + 1, `${seqBeforeFail} -> ${seqAfterFail}`);
 
     const seqBeforeOk = await counterSeq(admin);
     const created = await Promise.all(

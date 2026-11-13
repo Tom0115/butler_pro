@@ -8,7 +8,7 @@ import { ProductImportCommitService } from '../src/modules/product/import/produc
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import { withProductCode } from '../src/modules/product/item/product-shared.js';
+import { nextAutoCode } from '../src/modules/product/item/product-shared.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
 
 function fail(msg: string): never {
@@ -42,6 +42,18 @@ const NAME_PREFIX = '探针锁导入';
 const sfx = Math.random().toString(36).slice(2, 8);
 const ROW_COUNT = 200;
 
+async function counterLockCount(): Promise<number> {
+  const rows = await prisma.$queryRaw<Array<{ n: number }>>`
+    SELECT count(*)::int AS n
+      FROM pg_locks l
+      JOIN pg_class c ON c.oid = l.relation
+     WHERE c.relname = 'product_code_counters'
+       AND l.mode = 'RowExclusiveLock'
+       AND l.granted
+       AND l.pid <> pg_backend_pid()`;
+  return rows[0].n;
+}
+
 async function main(): Promise<void> {
   const unit = await prisma.unit.findFirst({
     where: { status: 'enabled' },
@@ -65,35 +77,35 @@ async function main(): Promise<void> {
       .commit({ rows, options: { duplicatePolicy: 'error' }, idempotencyKey: key }, OPERATOR, '127.0.0.1')
       .then((r) => ({ r, ms: performance.now() - importStarted }));
 
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const locked = await counterLockCount();
+    expect(locked === 0, `导入主事务期间未持有商品计数器行锁（当前 ${locked}）`);
+
     const singleStarted = performance.now();
+    const code = await nextAutoCode(prisma);
     const single = await prisma.$transaction((tx) =>
-      withProductCode(tx, {
-        auto: true,
-        manualCode: null,
-        write: (code) =>
-          inserter.insert(
-            tx,
-            {
-              code,
-              name: `${NAME_PREFIX}单人${sfx}`,
-              aliases: [],
-              spec: null,
-              categoryId: null,
-              brandId: null,
-              unitId: unit.id,
-              salePrice: '1',
-              purchasePrice: null,
-              minStock: null,
-              maxStock: null,
-              status: PRODUCT_STATUS.ENABLED,
-              remark: null,
-              initialQty: null,
-              creatorId: 1n,
-            },
-            { codeGenerated: true },
-            OPERATOR,
-          ),
-      }),
+      inserter.insert(
+        tx,
+        {
+          code,
+          name: `${NAME_PREFIX}单人${sfx}`,
+          aliases: [],
+          spec: null,
+          categoryId: null,
+          brandId: null,
+          unitId: unit.id,
+          salePrice: '1',
+          purchasePrice: null,
+          minStock: null,
+          maxStock: null,
+          status: PRODUCT_STATUS.ENABLED,
+          remark: null,
+          initialQty: null,
+          creatorId: 1n,
+        },
+        { codeGenerated: true },
+        OPERATOR,
+      ),
     );
     const singleMs = performance.now() - singleStarted;
 

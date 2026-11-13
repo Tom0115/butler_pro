@@ -5,11 +5,7 @@ import { Prisma, PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
-import {
-  nextAutoCode,
-  resyncAutoCodeCounter,
-  withProductCode,
-} from '../src/modules/product/item/product-shared.js';
+import { nextAutoCode, resyncAutoCodeCounter } from '../src/modules/product/item/product-shared.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
@@ -112,21 +108,21 @@ async function main(): Promise<void> {
     if (max0 > 1000) {
       await admin.$executeRaw`UPDATE product_code_counters SET seq = ${max0 - 1} WHERE scope = 'product'`;
       let attempts = 0;
-      const code = await admin.$transaction((tx) =>
-        withProductCode(tx, {
-          auto: true,
-        write: async (issued) => {
-          attempts += 1;
-
-          if (await codeExists(admin, issued)) {
-            throw new BizException(ERR.PRODUCT.CODE_EXISTS, `商品编码"${issued}"已存在`, {
-              uniqueField: 'code',
-            });
-          }
-          return issued;
-        },
-        }),
-      );
+      let code = '';
+      for (;;) {
+        const issued = await nextAutoCode(admin);
+        attempts += 1;
+        if (!(await codeExists(admin, issued))) {
+          code = issued;
+          break;
+        }
+        if (attempts >= 2) {
+          throw new BizException(ERR.PRODUCT.CODE_EXISTS, `商品编码"${issued}"已存在`, {
+            uniqueField: 'code',
+          });
+        }
+        await resyncAutoCodeCounter(admin);
+      }
       check('撞号后自愈重试（第二次取到空号）', attempts === 2, `实际尝试 ${attempts} 次`);
       check('自愈后拿到的号库内不存在', !(await codeExists(admin, code)), code);
       check(

@@ -150,6 +150,7 @@
 - 作废 = 反向冲正 + 留痕（铁律 10）；作废也要推进 version，否则编辑方看不见。
 - 单号用计数器表原子取号，取号在业务事务外，允许跳号（坑 83）。幂等的 create 把取号放进 `withIdempotency` 的 `prepare` 钩子（第四参，在幂等命中判断之后、业务事务之前执行）：重放命中直接返回快照、不取号也不做客户校验，首次才取号。
 - 参考实现：`server/src/modules/purchase/purchase.service.ts` 的 `create`/`update`/`cancel` —— 单号事务外取、写与审计同事务、响应在同一事务内读全（`purchaseInclude`）、版本冲突走 `throwVersionConflict` 带 `currentVersion`、`list` 三查询走 RepeatableRead 同快照；并发证据 `pnpm probe:crud-purchase`。
+- 商品自动编码走独立的 `product_code_counters` 单行计数器，但同守「业务事务外取号」：单品 create 先 `nextAutoCode(this.prisma)` 取号再开 `withWriteTx`（仅首次撞编码唯一索引时 `resyncAutoCodeCounter(this.prisma)` 后重取一次）；商品导入在 `withIdempotency` 第 4 参 `prepare` 用独立短事务 `reserveAutoCodes(tx,autoCount)` 预分配号段（重放命中不执行 prepare），主业务事务用 `reservedCodes[autoCursor++]`、不再碰计数器，行级 savepoint 保留；失败允许跳号（坑 185）。
 
 ### 9. 前端镜像
 

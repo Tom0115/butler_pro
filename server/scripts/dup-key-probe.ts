@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
-import { dupKeyOf } from '../src/modules/product/item/shared/product-duplicate.js';
+import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
 
 function fail(msg: string): never {
   console.error(`probe:dup-key FAIL — ${msg}`);
