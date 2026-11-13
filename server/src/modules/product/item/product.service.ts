@@ -37,7 +37,7 @@ import { withProductCode } from './product-shared.js';
 import { toProductDto } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 import { findReferencedProductIds } from './product-db.js';
-import { classifyProductDeleteBlock } from './product-delete-eligibility.js';
+import { assertProductNotBlocked, classifyProductDeleteBlock } from './product-delete-eligibility.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
@@ -192,7 +192,6 @@ export class ProductService {
             nameNorm: true,
             specNorm: true,
             version: true,
-            brand: { select: { name: true } },
           },
         });
         if (!before) {
@@ -264,27 +263,7 @@ export class ProductService {
             recordCount: records,
             refCount: refs,
           });
-          if (block === 'referenced') {
-            throw new BizException(
-              ERR.PRODUCT.IN_USE,
-              `商品已被 ${refs} 条单据明细引用（含草稿/未完成的销售、采购、退货单），单位不可修改；请先处理相关单据，或新建商品`,
-              { qty, recordCount: records, refCount: refs },
-            );
-          }
-          if (block === 'has_stock') {
-            throw new BizException(
-              ERR.PRODUCT.HAS_STOCK,
-              `商品仍有库存（${qty}），单位不可修改；请先将库存调整清零，或新建商品`,
-              { qty, recordCount: records, refCount: refs },
-            );
-          }
-          if (block === 'has_records') {
-            throw new BizException(
-              ERR.PRODUCT.HAS_RECORDS,
-              `商品无库存但有 ${records} 条出入库流水，单位不可修改；请新建商品`,
-              { qty, recordCount: records, refCount: refs },
-            );
-          }
+          assertProductNotBlocked(block, { qty, recordCount: records, refCount: refs }, 'unit');
         }
 
         const rows = await tx.product.updateManyAndReturn({
@@ -508,27 +487,11 @@ export class ProductService {
         const hasStock = inv != null && !dec(inv.qty).isZero();
         const recordCount = await tx.inventoryRecord.count({ where: { productId } });
         const block = classifyProductDeleteBlock({ hasStock, recordCount, refCount });
-        if (block === 'referenced') {
-          throw new BizException(
-            ERR.PRODUCT.IN_USE,
-            `商品已被 ${refCount} 条单据明细引用（销售/进货/退货），不可删除；可停用`,
-            { qty: inv ? String(inv.qty) : null, recordCount, refCount },
-          );
-        }
-        if (block === 'has_stock') {
-          throw new BizException(
-            ERR.PRODUCT.HAS_STOCK,
-            `商品仍有库存（${inv ? String(inv.qty) : '0'}），不可删除；请先将库存调整清零；清零后若仍有历史流水，请改用「停用」`,
-            { qty: inv ? String(inv.qty) : null, recordCount, refCount },
-          );
-        }
-        if (block === 'has_records') {
-          throw new BizException(
-            ERR.PRODUCT.HAS_RECORDS,
-            `商品无库存但有 ${recordCount} 条出入库流水，不可删除；如需停售请改用「停用」`,
-            { qty: inv ? String(inv.qty) : null, recordCount, refCount },
-          );
-        }
+        assertProductNotBlocked(
+          block,
+          { qty: inv ? String(inv.qty) : null, recordCount, refCount },
+          'delete',
+        );
 
         const outcome = await deleteProductsCore(tx, this.inventory, [productId], {
           id: productId,
