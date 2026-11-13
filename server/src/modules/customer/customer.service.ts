@@ -508,15 +508,13 @@ export class CustomerService {
   ): Promise<Map<string, string>> {
     const bigIds = ids.map((v) => BigInt(v));
     const [sales, returns] = await Promise.all([
-      db.salesOrder.findMany({
+      db.salesOrder.groupBy({
+        by: ['customerId'],
         where: { customerId: { in: bigIds } },
-        distinct: ['customerId'],
-        select: { customerId: true },
       }),
-      db.saleReturnOrder.findMany({
+      db.saleReturnOrder.groupBy({
+        by: ['customerId'],
         where: { customerId: { in: bigIds } },
-        distinct: ['customerId'],
-        select: { customerId: true },
       }),
     ]);
     const out = new Map<string, string>();

@@ -245,13 +245,13 @@ describe('batchDelete', () => {
     const tx = {
       $queryRaw: async () => [{ id: 1n, name: '可删客户' }],
       customer,
-      salesOrder: { findMany: async () => [] },
-      saleReturnOrder: { findMany: async () => [] },
+      salesOrder: { groupBy: async () => [] },
+      saleReturnOrder: { groupBy: async () => [] },
     };
     const prisma = {
       customer,
-      salesOrder: { findMany: async () => [{ customerId: 2n }] },
-      saleReturnOrder: { findMany: async () => [] },
+      salesOrder: { groupBy: async () => [{ customerId: 2n }] },
+      saleReturnOrder: { groupBy: async () => [] },
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
@@ -287,13 +287,13 @@ describe('batchDelete', () => {
     };
     const tx = {
       customer,
-      salesOrder: { findMany: async () => [] },
-      saleReturnOrder: { findMany: async () => [] },
+      salesOrder: { groupBy: async () => [] },
+      saleReturnOrder: { groupBy: async () => [] },
     };
     const prisma = {
       customer,
-      salesOrder: { findMany: async () => [{ customerId: 2n }] },
-      saleReturnOrder: { findMany: async () => [] },
+      salesOrder: { groupBy: async () => [{ customerId: 2n }] },
+      saleReturnOrder: { groupBy: async () => [] },
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
@@ -326,13 +326,13 @@ describe('batchDelete', () => {
     const tx = {
       $queryRaw: async () => [{ id: 1n, name: 'A' }],
       customer,
-      salesOrder: { findMany: async () => [] },
-      saleReturnOrder: { findMany: async () => [] },
+      salesOrder: { groupBy: async () => [] },
+      saleReturnOrder: { groupBy: async () => [] },
     };
     const prisma = {
       customer,
-      salesOrder: { findMany: async () => [] },
-      saleReturnOrder: { findMany: async () => [] },
+      salesOrder: { groupBy: async () => [] },
+      saleReturnOrder: { groupBy: async () => [] },
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
@@ -366,13 +366,13 @@ describe('batchDelete', () => {
     const tx = {
       $queryRaw: async () => [],
       customer,
-      salesOrder: { findMany: async () => [] },
-      saleReturnOrder: { findMany: async () => [] },
+      salesOrder: { groupBy: async () => [] },
+      saleReturnOrder: { groupBy: async () => [] },
     };
     const prisma = {
       customer,
-      salesOrder: { findMany: async () => [] },
-      saleReturnOrder: { findMany: async () => [] },
+      salesOrder: { groupBy: async () => [] },
+      saleReturnOrder: { groupBy: async () => [] },
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
@@ -399,13 +399,13 @@ describe('batchDelete', () => {
     const tx = {
       $queryRaw: async () => [{ id: 1n, name: 'A' }],
       customer,
-      salesOrder: { findMany: async () => [] },
-      saleReturnOrder: { findMany: async () => [] },
+      salesOrder: { groupBy: async () => [] },
+      saleReturnOrder: { groupBy: async () => [] },
     };
     const prisma = {
       customer,
-      salesOrder: { findMany: async () => [] },
-      saleReturnOrder: { findMany: async () => [] },
+      salesOrder: { groupBy: async () => [] },
+      saleReturnOrder: { groupBy: async () => [] },
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
@@ -543,8 +543,8 @@ describe('delete 边界', () => {
     };
     const tx = {
       customer,
-      salesOrder: { findMany: async () => [] },
-      saleReturnOrder: { findMany: async () => [] },
+      salesOrder: { groupBy: async () => [] },
+      saleReturnOrder: { groupBy: async () => [] },
     };
     const prisma = {
       customer,
