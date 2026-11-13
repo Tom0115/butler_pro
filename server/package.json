@@ -21,6 +21,7 @@
     "probe:category-lock": "node --import tsx scripts/category-lock-probe.ts",
     "probe:price-lock": "node --import tsx scripts/price-lock-probe.ts",
     "probe:unit-create-race": "node --import tsx scripts/unit-create-race-probe.ts",
+    "probe:sale-return-standalone": "node --import tsx scripts/sale-return-standalone-probe.ts",
     "probe:time": "node --import tsx scripts/timestamp-order-probe.ts",
     "probe:orderno": "node --import tsx scripts/order-no-probe.ts",
     "probe:ratelimit": "node --import tsx scripts/rate-limit-probe.ts",
