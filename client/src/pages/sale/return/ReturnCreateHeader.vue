@@ -20,6 +20,7 @@ const emit = defineEmits<{
   'update:salesOrderId': [value: number | null];
   'update:customerId': [value: number | null];
   'update:returnDate': [value: string];
+  'update:settlement': [value: 'cash' | 'credit'];
   search: [keyword: string];
   select: [id: number];
   clear: [];
@@ -34,13 +35,13 @@ function onOrderValue(v: number | null) {
 
 <template>
   <div class="flex flex-none flex-wrap items-center gap-x-4 gap-y-2">
-    <field-row label="原销售单">
+    <field-row label="原销售单（可选）">
       <n-select
         :value="salesOrderId"
         filterable
         remote
         clearable
-        placeholder="搜单号 / 客户 / 商品"
+        placeholder="可选：搜单号 / 客户 / 商品带数"
         style="width: 280px"
         :options="orderOptions"
         :loading="orderSearching"
@@ -69,13 +70,16 @@ function onOrderValue(v: number | null) {
       />
     </field-row>
     <field-row label="结算">
-      <span
-        class="inline-flex items-center rounded-xs px-2 py-0.5 text-xs"
-        :class="settlement === 'credit' ? 'bg-warning/10 text-warning' : 'bg-surface-muted text-muted'"
-        title="赊账退货（关联原单自动继承）"
-      >
-        {{ settlement === 'credit' ? '赊账' : '现结' }}
-      </span>
+      <n-select
+        :value="settlement"
+        :disabled="customerId == null"
+        :options="[
+          { label: '现结', value: 'cash' },
+          { label: '赊账', value: 'credit' },
+        ]"
+        style="width: 100px"
+        @update:value="(v: 'cash' | 'credit') => emit('update:settlement', v)"
+      />
     </field-row>
     <!-- 编辑横幅（对齐 POS 编辑态）：单号徽标 + 修单语义提示 -->
     <span

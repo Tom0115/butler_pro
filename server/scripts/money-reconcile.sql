@@ -100,13 +100,12 @@ SELECT 'purchase', i.id, i.qty, i.unit_price, i.amount, 0, 0,
 FROM purchase_items i
 WHERE i.amount <> ROUND(i.qty * i.unit_price, 2);
 
--- ⑧ 退货归属：客户与结算须与原单一致
-SELECT r.return_no, r.customer_id AS return_customer, o.customer_id AS sale_customer,
-       r.settlement::text AS return_settlement, o.settlement::text AS sale_settlement
+-- ⑧ 退货单至少一行明细
+SELECT r.return_no
 FROM sale_return_orders r
-JOIN sales_orders o ON o.id = r.sales_order_id
-WHERE r.customer_id IS DISTINCT FROM o.customer_id
-   OR r.settlement <> o.settlement;
+LEFT JOIN sale_return_items i ON i.return_order_id = r.id
+GROUP BY r.id, r.return_no
+HAVING COUNT(i.id) = 0;
 
 -- ⑨ 表头金额符号：应收/税额/优惠/退款/进货均非负
 SELECT 'sales' AS src, order_no AS doc_no, total_amount AS amt FROM sales_orders WHERE total_amount < 0
@@ -162,10 +161,10 @@ BEGIN
     failed := failed || ('⑦ 行级公式：amount=round2(qty×price)、tax=round2(amount×rate/100) → ' || n || ' 行差异');
     RAISE WARNING '% % 存在 % 行差异', '⑦', '行级公式：amount=round2(qty×price)、tax=round2(amount×rate/100)', n;
   END IF;
-  SELECT count(*) INTO n FROM (SELECT r.return_no, r.customer_id AS return_customer, o.customer_id AS sale_customer, r.settlement::text AS return_settlement, o.settlement::text AS sale_settlement FROM sale_return_orders r JOIN sales_orders o ON o.id = r.sales_order_id WHERE r.customer_id IS DISTINCT FROM o.customer_id OR r.settlement <> o.settlement) diff;
+  SELECT count(*) INTO n FROM (SELECT r.return_no FROM sale_return_orders r LEFT JOIN sale_return_items i ON i.return_order_id = r.id GROUP BY r.id, r.return_no HAVING COUNT(i.id) = 0) diff;
   IF n <> 0 THEN
-    failed := failed || ('⑧ 退货归属：客户与结算须与原单一致 → ' || n || ' 行差异');
-    RAISE WARNING '% % 存在 % 行差异', '⑧', '退货归属：客户与结算须与原单一致', n;
+    failed := failed || ('⑧ 退货单至少一行明细 → ' || n || ' 行差异');
+    RAISE WARNING '% % 存在 % 行差异', '⑧', '退货单至少一行明细', n;
   END IF;
   SELECT count(*) INTO n FROM (SELECT 'sales' AS src, order_no AS doc_no, total_amount AS amt FROM sales_orders WHERE total_amount < 0 UNION ALL SELECT 'sales_tax', order_no, tax_total FROM sales_orders WHERE tax_total < 0 UNION ALL SELECT 'sales_discount', order_no, discount_amount FROM sales_orders WHERE discount_amount < 0 UNION ALL SELECT 'return', return_no, return_amount FROM sale_return_orders WHERE return_amount < 0 UNION ALL SELECT 'purchase', order_no, total_amount FROM purchase_orders WHERE total_amount < 0) diff;
   IF n <> 0 THEN

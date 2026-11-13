@@ -3,9 +3,7 @@ import type { ComputedRef, Ref } from 'vue';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { useRoute, useRouter } from 'vue-router';
 import dayjs from 'dayjs';
-import { ERR } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
-import type { RequestError } from '@/api/client';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { dialog, toastInfo, toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
@@ -234,12 +232,11 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
   }
 
   const submitMut = useMutation({
-    mutationFn: (vars: { print: boolean; confirmOverReturn: boolean }) => {
+    mutationFn: (_vars: { print: boolean }) => {
       const common = {
         customerId: customerId.value,
         returnDate: returnDate.value,
         remark: remark.value.trim() || null,
-        confirmOverReturn: vars.confirmOverReturn,
         items: returnItemsOf(filled.value),
         settlement: customerId.value == null ? 'cash' : settlement.value,
       };
@@ -292,16 +289,6 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     },
     onError: (err) => {
       closePrintWindow();
-      if ((err as RequestError).code === ERR.ORDER.RETURN_QTY_EXCEEDED) {
-        dialog.warning({
-          title: '超出可退余量',
-          content: (err as RequestError).message,
-          positiveText: '仍要退货',
-          negativeText: '取消',
-          onPositiveClick: () => submitMut.mutate({ print: false, confirmOverReturn: true }),
-        });
-        return;
-      }
       const r = returnCellMarks(err, lines.value, filled.value);
       if (!r) return;
       cellErrors.value = r.marks;
@@ -314,7 +301,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
       toastWarning('请先录入退货商品');
       return;
     }
-    submitMut.mutate({ print: false, confirmOverReturn: false });
+    submitMut.mutate({ print: false });
   }
 
   function submitAndPrint() {
@@ -323,7 +310,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
       return;
     }
     if (!clodopAvailable()) openPrintWindow();
-    submitMut.mutate({ print: true, confirmOverReturn: false });
+    submitMut.mutate({ print: true });
   }
 
   const submitting = computed(() => submitMut.isPending.value);

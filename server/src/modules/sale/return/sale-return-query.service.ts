@@ -117,8 +117,11 @@ export class SaleReturnQueryService {
     };
   }
 
-  async detail(id: bigint) {
-    const row = await this.prisma.saleReturnOrder.findUnique({
+  async detail(
+    id: bigint,
+    db: Pick<Prisma.TransactionClient, 'saleReturnOrder'> = this.prisma,
+  ) {
+    const row = await db.saleReturnOrder.findUnique({
       where: { id },
       include: returnInclude,
     });

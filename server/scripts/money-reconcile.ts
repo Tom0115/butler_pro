@@ -115,13 +115,12 @@ WHERE i.amount <> ROUND(i.qty * i.unit_price, 2)`,
   },
   {
     id: '⑧',
-    name: '退货归属：客户与结算须与原单一致',
-    detailSql: `SELECT r.return_no, r.customer_id AS return_customer, o.customer_id AS sale_customer,
-       r.settlement::text AS return_settlement, o.settlement::text AS sale_settlement
+    name: '退货单至少一行明细',
+    detailSql: `SELECT r.return_no
 FROM sale_return_orders r
-JOIN sales_orders o ON o.id = r.sales_order_id
-WHERE r.customer_id IS DISTINCT FROM o.customer_id
-   OR r.settlement <> o.settlement`,
+LEFT JOIN sale_return_items i ON i.return_order_id = r.id
+GROUP BY r.id, r.return_no
+HAVING COUNT(i.id) = 0`,
   },
   {
     id: '⑨',

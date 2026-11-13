@@ -31,7 +31,7 @@ export const SALE_RETURN_STATUS_NAMES: Record<SaleReturnStatus, string> = {
   cancelled: '已作废',
 };
 
-// 销售退货（3.2 / 5.2 / C5；灵活退货模型）：退货单是完全独立单据，原单关联纯辅助（带数快捷方式，带出后行可删改增）——原售/已退余量不再是硬拦截，超出时服务端返回 RETURN_QTY_EXCEEDED 业务码、前端确认后带 confirmOverReturn 重提，放行 + 操作日志留痕「超额退货」（库存/钱两条守恒律不依赖原单：退了就是事实，账跟着事实走）；明细支持自定义行（productId 空 + 手打名称）：只退钱、不产生库存流水，与销售自定义行对称；无单退货不再限管理员（sale.pos 即开）；单事务：标准行回库存（sale_return 流水），原单不改状态，原单已作废仍硬拦（无业务语义）；金额口径（价税合计）：退款金额 = Σ行(金额 + 税额)——客户付过税退回一并退，退回行税率继承原销售行（手选/自定义行默认 0）。
+// 销售退货（3.2 / 5.2 / C5；灵活退货模型）：退货单是完全独立单据，原单关联纯辅助（salesOrderId 可空软引用，仅作带数快捷方式/追溯，带出后行可删改增）——不校验原单状态、不继承客户/结算、不做超退硬拦截（库存/钱两条守恒律不依赖原单：退了就是事实，账跟着事实走）；明细支持自定义行（productId 空 + 手打名称）：只退钱、不产生库存流水，与销售自定义行对称；无单退货不再限管理员（sale.pos 即开）；单事务：标准行回库存（sale_return 流水），原单不改状态；金额口径（价税合计）：退款金额 = Σ行(金额 + 税额)——客户付过税退回一并退（手选/自定义行默认 0）。
 
 export const SaleReturnItemDtoSchema = z.object({
   id: idField(),
@@ -140,7 +140,7 @@ export type SaleReturnItemInput = z.infer<typeof SaleReturnItemInputSchema>;
 export const SaleReturnCreateSchema = z.object({
   /** 幂等键（客户端每次“提交意图”一个 UUID，重试复用、成功后换新；轻量幂等去重） */
   idempotencyKey: z.string().uuid('缺少幂等键'),
-  salesOrderId: nullableIdField().default(null), // 可空 = 无关联退货（与关联退货同一形态，原单仅是带数快捷方式）
+  salesOrderId: nullableIdField().default(null), // 可空软引用 = 无关联退货；仅作带数快捷方式/追溯，不参与状态校验、不继承客户/结算、不作超退硬拦截
   customerId: nullableIdField().default(null), // 散客退货可为空
   /** 退货日期（业务日期，可补录昨天退的单；开单页默认今天） */
   returnDate: dateString,
@@ -149,9 +149,9 @@ export const SaleReturnCreateSchema = z.object({
     .array(SaleReturnItemInputSchema)
     .min(1, '至少一条退货明细')
     .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
-  // 超退确认：关联原单且超出「可退余量 = 原售量 − 已退量」时首提被 RETURN_QTY_EXCEEDED 拒回，前端确认后置 true 重提放行（操作日志留痕「超额退货」）
+  // 兼容保留：独立退货不做服务端超退拦截，仅作日志留痕
   confirmOverReturn: z.boolean().default(false),
-  // 结算方式：关联原单时前端带出原单结算（服务端兜底继承），无关联默认现结；赊账退货冲减客户往来余额
+  // 结算方式：取本单 DTO（散客默认现结）；赊账退货冲减客户往来余额
   settlement: settlementSchema().default('cash'),
 });
 export type SaleReturnCreateDto = z.infer<typeof SaleReturnCreateSchema>;
@@ -163,7 +163,7 @@ export const SaleReturnCancelSchema = z.object({
 });
 export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
 
-// 编辑（对齐销售单）：未作废随时可改，保存 = 冲正重出——原标准行 reverse 扣回 → 新明细 sale_return 回增 → 重算退款金额，printed 复位，乐观锁 = version CAS（B3）；超退确认同 create（编辑时已退量要剔除本单自身旧明细，避免「改自己」被旧数量误判超退）
+// 编辑（对齐销售单）：未作废随时可改，保存 = 冲正重出——原标准行 reverse 扣回 → 新明细 sale_return 回增 → 重算退款金额，printed 复位，乐观锁 = version CAS（B3）；退货单独立，原单不参与，无超退硬拦截
 export const SaleReturnUpdateSchema = z.object({
   id: idField(),
   customerId: nullableIdField().default(null),
@@ -175,7 +175,7 @@ export const SaleReturnUpdateSchema = z.object({
     .min(1, '至少一条退货明细')
     .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   confirmOverReturn: z.boolean().default(false),
-  /** 结算方式（资金往来回归）：编辑可纠错，缺省保持现结（服务端保留已有值优先） */
+  /** 结算方式（资金往来回归）：编辑可纠错，缺省现结 */
   settlement: settlementSchema().default('cash'),
   /** 并发令牌（2026-10-21）：详情读到的 version 原样回传 */
   expectedVersion: versionField({ minMessage: '缺少版本信息' }),

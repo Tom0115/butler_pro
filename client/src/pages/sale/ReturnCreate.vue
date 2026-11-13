@@ -144,7 +144,7 @@ const totals = computed(() => [
         v-model:sales-order-id="salesOrderId"
         v-model:customer-id="customerId"
         v-model:return-date="returnDate"
-        :settlement="settlement"
+        v-model:settlement="settlement"
         :source-mode="sourceMode"
         :edit-target="editTarget"
         :order-options="orderOptions"
