@@ -19,7 +19,6 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec, moneyText, qtyText } from '../../../common/utils/money.js';
-import { toProductData, purchasePriceInput } from './product-shared.js';
 import {
   PRODUCT_FK_GUARD,
   ProductInsertService,
@@ -42,11 +41,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { assertCasVersion, requireCasRow, type CasDomain } from '../../../common/crud/cas.js';
-import {
-  collectProductChanges,
-  idEquals,
-  mergeProductPatch,
-} from './product-update-patch.js';
+import { buildProductUpdatePatch, idEquals } from './product-update-patch.js';
 
 const PRODUCT_CAS: CasDomain = {
   domain: 'product',
@@ -211,7 +206,7 @@ export class ProductService {
           throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
         }
 
-        const input = mergeProductPatch(before, dto);
+        const { input, data, changed, dupKey } = buildProductUpdatePatch(before, dto);
 
         const unitChanged = dto.unitId !== undefined && !idEquals(dto.unitId, before.unitId);
         if (dto.unitId !== undefined) {
@@ -226,13 +221,7 @@ export class ProductService {
           throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
         }
 
-        const writeData = {
-          ...toProductData(input),
-          ...purchasePriceInput(dto.purchasePrice),
-        };
-        dupKeyForConflict = writeData.dupKey;
-
-        const { data, changed } = collectProductChanges(writeData, before);
+        dupKeyForConflict = dupKey;
 
         if (changed.length === 0) {
           const intact = await loadProductDetailRow(tx, BigInt(dto.id));

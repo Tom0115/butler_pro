@@ -5,7 +5,9 @@ import { buildSearchText } from '../../../common/utils/search-text.js';
 import {
   canonicalAliases,
   canonicalSearchText,
+  purchasePriceInput,
   splitAliasColumn,
+  toProductData,
   type ProductEditableInput,
 } from './product-shared.js';
 
@@ -29,24 +31,13 @@ export interface ProductUpdateBefore {
   specNorm: string | null;
 }
 
-export interface ProductWriteData {
-  code: string;
-  name: string;
-  aliases: string | null;
-  searchText: string;
-  nameNorm: string;
-  specNorm: string | null;
+type ProductWriteData = ReturnType<typeof toProductData> & { purchasePrice?: string | null };
+
+export interface ProductUpdatePatch {
+  input: ProductEditableInput;
+  data: Record<string, unknown>;
+  changed: string[];
   dupKey: string;
-  categoryId: number | bigint | null;
-  brandId: number | bigint | null;
-  spec: string | null;
-  unitId: number | bigint;
-  salePrice: string;
-  minStock: string | null;
-  maxStock: string | null;
-  status: ProductStatus;
-  remark: string | null;
-  purchasePrice?: string | null;
 }
 
 export function idEquals(a: unknown, b: unknown): boolean {
@@ -61,7 +52,7 @@ export function moneyEquals(a: unknown, b: unknown): boolean {
   return dec(an).equals(dec(bn));
 }
 
-export function mergeProductPatch(
+function mergeProductInput(
   before: ProductUpdateBefore,
   dto: ProductUpdateDto,
 ): ProductEditableInput {
@@ -106,7 +97,7 @@ const ID_KEYS = ['categoryId', 'brandId', 'unitId'] as const;
 const MONEY_KEYS = ['salePrice', 'minStock', 'maxStock'] as const;
 const DERIVED_KEYS = ['searchText', 'dupKey', 'nameNorm', 'specNorm'] as const;
 
-export function collectProductChanges(
+function collectProductChanges(
   write: ProductWriteData,
   before: ProductUpdateBefore,
 ): { data: Record<string, unknown>; changed: string[] } {
@@ -159,4 +150,17 @@ export function collectProductChanges(
     }
   }
   return { data, changed };
+}
+
+export function buildProductUpdatePatch(
+  before: ProductUpdateBefore,
+  dto: ProductUpdateDto,
+): ProductUpdatePatch {
+  const input = mergeProductInput(before, dto);
+  const write: ProductWriteData = {
+    ...toProductData(input),
+    ...purchasePriceInput(dto.purchasePrice),
+  };
+  const { data, changed } = collectProductChanges(write, before);
+  return { input, data, changed, dupKey: write.dupKey };
 }

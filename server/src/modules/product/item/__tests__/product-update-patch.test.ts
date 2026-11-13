@@ -5,10 +5,8 @@ import type { ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { toProductData, type ProductEditableInput } from '../product-shared.js';
 import {
-  collectProductChanges,
-  mergeProductPatch,
+  buildProductUpdatePatch,
   type ProductUpdateBefore,
-  type ProductWriteData,
 } from '../product-update-patch.js';
 
 const baseInput = (over: Partial<ProductEditableInput> = {}): ProductEditableInput => ({
@@ -26,9 +24,6 @@ const baseInput = (over: Partial<ProductEditableInput> = {}): ProductEditableInp
   remark: null,
   ...over,
 });
-
-const baseWrite = (over: Partial<ProductEditableInput> = {}): ProductWriteData =>
-  toProductData(baseInput(over)) as ProductWriteData;
 
 const beforeRow = (over: Partial<ProductUpdateBefore> = {}): ProductUpdateBefore => {
   const aliases = over.aliases ? over.aliases.split(',') : [];
@@ -58,116 +53,129 @@ const beforeRow = (over: Partial<ProductUpdateBefore> = {}): ProductUpdateBefore
 const dto = (over: Partial<ProductUpdateDto> = {}): ProductUpdateDto =>
   ({ id: '42', version: 3, ...over }) as ProductUpdateDto;
 
-describe('mergeProductPatch · 三态合并', () => {
-  it('全部缺省：逐字段保留 before（aliases 由逗号串拆回数组）', () => {
-    const out = mergeProductPatch(beforeRow(), dto());
-    assert.deepEqual(out, { ...baseInput(), salePrice: '19.9' });
+const patch = (b: Partial<ProductUpdateBefore> = {}, d: Partial<ProductUpdateDto> = {}) =>
+  buildProductUpdatePatch(beforeRow(b), dto(d));
+
+describe('buildProductUpdatePatch · 三态合并', () => {
+  it('全部缺省：逐字段保留 before（aliases 由逗号串拆回数组），且无变更', () => {
+    const out = patch();
+    assert.deepEqual(out.input, { ...baseInput(), salePrice: '19.9' });
+    assert.deepEqual(out.data, {});
+    assert.deepEqual(out.changed, []);
+    assert.equal(out.dupKey, toProductData(baseInput()).dupKey);
   });
 
   it('显式 null 覆盖 before 的非空值（清空）', () => {
-    const out = mergeProductPatch(beforeRow({ brandId: 7n, categoryId: 3n }), dto({ brandId: null }));
-    assert.equal(out.brandId, null);
-    assert.equal(out.categoryId, 3);
+    const out = patch({ brandId: 7n, categoryId: 3n }, { brandId: null });
+    assert.equal(out.input.brandId, null);
+    assert.equal(out.input.categoryId, 3);
   });
 
   it('aliases 传空数组就是清空（不是「不改」）', () => {
-    const out = mergeProductPatch(beforeRow({ aliases: '甲,乙' }), dto({ aliases: [] }));
-    assert.deepEqual(out.aliases, []);
+    const out = patch({ aliases: '甲,乙' }, { aliases: [] });
+    assert.deepEqual(out.input.aliases, []);
   });
 
   it('before 里的 Decimal 金额被转成字符串，且 dto 值优先', () => {
-    const out = mergeProductPatch(
-      beforeRow({ minStock: new Prisma.Decimal('5.00'), salePrice: new Prisma.Decimal('19.90') }),
-      dto({ minStock: '8' }),
+    const out = patch(
+      { minStock: new Prisma.Decimal('5.00'), salePrice: new Prisma.Decimal('19.90') },
+      { minStock: '8' },
     );
-    assert.equal(out.minStock, '8');
-    assert.equal(out.salePrice, '19.9');
+    assert.equal(out.input.minStock, '8');
+    assert.equal(out.input.salePrice, '19.9');
+  });
+
+  it('spec 显式 null 清空 before 的值（undefined 才是不改）', () => {
+    const withSpec = toProductData(baseInput({ spec: 'A4' }));
+    const beforeSpec: Partial<ProductUpdateBefore> = {
+      spec: 'A4',
+      searchText: withSpec.searchText,
+      dupKey: withSpec.dupKey,
+      specNorm: withSpec.specNorm,
+    };
+
+    const kept = patch(beforeSpec, {});
+    assert.equal(kept.input.spec, 'A4');
+    assert.deepEqual(kept.changed, []);
+
+    const cleared = patch(beforeSpec, { spec: null });
+    assert.equal(cleared.input.spec, null);
+    assert.deepEqual(cleared.changed, ['spec', 'searchText', 'dupKey', 'specNorm']);
   });
 });
 
-describe('collectProductChanges · 差量判定', () => {
+describe('buildProductUpdatePatch · 差量判定', () => {
   it('完全一致 → 不写库、changed 为空', () => {
-    const { data, changed } = collectProductChanges(baseWrite(), beforeRow());
+    const { data, changed } = patch();
     assert.deepEqual(data, {});
     assert.deepEqual(changed, []);
   });
 
   it('金额数值相等（19.90 vs 19.9）不算变更', () => {
-    const { changed } = collectProductChanges(
-      baseWrite({ salePrice: '19.90' }),
-      beforeRow({ salePrice: new Prisma.Decimal('19.9') }),
-    );
-    assert.deepEqual(changed, []);
+    const out = patch({ salePrice: new Prisma.Decimal('19.9') }, { salePrice: '19.90' });
+    assert.deepEqual(out.changed, []);
   });
 
   it('售价真变：data 与 changed 只含 salePrice', () => {
-    const { data, changed } = collectProductChanges(baseWrite({ salePrice: '21' }), beforeRow());
+    const { data, changed } = patch({}, { salePrice: '21' });
     assert.deepEqual(data, { salePrice: '21.00' });
     assert.deepEqual(changed, ['salePrice']);
   });
 
   it('purchasePrice 缺省：永不参与比较', () => {
-    const { changed } = collectProductChanges(baseWrite(), beforeRow());
+    const { data, changed } = patch();
+    assert.ok(!('purchasePrice' in data));
     assert.ok(!changed.includes('purchasePrice'));
   });
 
   it('purchasePrice 显式 null 且 before 有值：记为 purchasePrice 变更', () => {
-    const write = { ...baseWrite(), purchasePrice: null };
-    const { data, changed } = collectProductChanges(write, beforeRow());
+    const { data, changed } = patch({}, { purchasePrice: null });
     assert.deepEqual(data, { purchasePrice: null });
     assert.deepEqual(changed, ['purchasePrice']);
   });
 
-  it('别名仅顺序不同不算变更，集合变化才算', () => {
-    const write = baseWrite({ aliases: ['乙', '甲'] });
-    const { data, changed } = collectProductChanges(write, beforeRow({ aliases: '甲,乙' }));
-    assert.deepEqual(changed, []);
-    assert.ok(!('aliases' in data));
+  it('purchasePrice 显式新值与 before 不同：写规范化金额', () => {
+    const { data, changed } = patch({}, { purchasePrice: '15' });
+    assert.deepEqual(data, { purchasePrice: '15.00' });
+    assert.deepEqual(changed, ['purchasePrice']);
+  });
 
-    const change = collectProductChanges(
-      baseWrite({ aliases: ['甲', '丙'] }),
-      beforeRow({ aliases: '甲,乙' }),
-    );
+  it('purchasePrice 两边都为 null：不记为变更', () => {
+    const { changed } = patch({ purchasePrice: null }, { purchasePrice: null });
+    assert.deepEqual(changed, []);
+  });
+
+  it('别名仅顺序不同不算变更，集合变化才算（并带上派生 searchText）', () => {
+    const same = patch({ aliases: '甲,乙' }, { aliases: ['乙', '甲'] });
+    assert.deepEqual(same.changed, []);
+    assert.ok(!('aliases' in same.data));
+
+    const change = patch({ aliases: '甲,乙' }, { aliases: ['甲', '丙'] });
     assert.ok(change.changed.includes('aliases'));
     assert.ok(change.changed.includes('searchText'));
   });
 
-  it('purchasePrice 两边都为 null：不记为变更', () => {
-    const write = { ...baseWrite(), purchasePrice: null };
-    const { changed } = collectProductChanges(write, beforeRow({ purchasePrice: null }));
-    assert.deepEqual(changed, []);
-  });
+  it('id 用 BigInt 比较：5 与 5n 相等；真不同才记变更', () => {
+    const equal = patch({ categoryId: 5n }, { categoryId: 5 });
+    assert.deepEqual(equal.changed, []);
 
-  it('id 用 BigInt 比较：5 与 5n 相等，不比字符串', () => {
-    const { changed } = collectProductChanges(
-      baseWrite({ categoryId: 5 }),
-      beforeRow({ categoryId: 5n }),
-    );
-    assert.deepEqual(changed, []);
-  });
-
-  it('id 真不同：记 categoryId 变更', () => {
-    const { data, changed } = collectProductChanges(
-      baseWrite({ categoryId: 6 }),
-      beforeRow({ categoryId: 5n }),
-    );
-    assert.deepEqual(data, { categoryId: 6 });
-    assert.deepEqual(changed, ['categoryId']);
+    const change = patch({ categoryId: 5n }, { categoryId: 6 });
+    assert.deepEqual(change.data, { categoryId: 6 });
+    assert.deepEqual(change.changed, ['categoryId']);
   });
 
   it('只有派生列差异：changed 依次为 searchText/dupKey/nameNorm/specNorm', () => {
-    const stale = beforeRow({
+    const { changed, data } = patch({
       searchText: 'stale-s',
       dupKey: 'stale-d',
       nameNorm: 'stale-n',
       specNorm: 'stale-p',
     });
-    const { changed, data } = collectProductChanges(baseWrite(), stale);
     assert.deepEqual(changed, ['searchText', 'dupKey', 'nameNorm', 'specNorm']);
     assert.deepEqual(Object.keys(data), ['searchText', 'dupKey', 'nameNorm', 'specNorm']);
   });
 
-  it('changed 顺序契约：文本 → id → 金额 → purchasePrice（派生列已对齐，不出现）', () => {
+  it('changed 顺序契约：文本 → id → 金额 → purchasePrice（派生列已对齐时不出现）', () => {
     const target = baseInput({ name: '得力 A4 复印纸 80g' });
     const w = toProductData(target);
     const before = beforeRow({
@@ -177,8 +185,7 @@ describe('collectProductChanges · 差量判定', () => {
       specNorm: w.specNorm,
       categoryId: 5n,
     });
-    const write: ProductWriteData = { ...w, categoryId: 6, salePrice: '21.00', purchasePrice: null };
-    const { changed } = collectProductChanges(write, before);
-    assert.deepEqual(changed, ['name', 'categoryId', 'salePrice', 'purchasePrice']);
+    const out = buildProductUpdatePatch(before, dto({ name: target.name, categoryId: 6, salePrice: '21', purchasePrice: null }));
+    assert.deepEqual(out.changed, ['name', 'categoryId', 'salePrice', 'purchasePrice']);
   });
 });
