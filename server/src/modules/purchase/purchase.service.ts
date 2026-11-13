@@ -251,6 +251,15 @@ export class PurchaseService {
     );
   }
 
+  private async lockPurchaseOrder(tx: Prisma.TransactionClient, id: number): Promise<{ status: string; version: number; orderNo: string }> {
+    const rows = await tx.$queryRaw<Array<{ status: string; version: number; orderNo: string }>>`
+      SELECT status::text AS status, version, order_no AS "orderNo" FROM purchase_orders WHERE id = ${BigInt(id)} FOR UPDATE
+    `;
+    const row = rows[0];
+    if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '进货单不存在或已被删除');
+    return row;
+  }
+
   async update(dto: PurchaseUpdateDto, operator: JwtUserPayload, ip: string) {
     const requestedProductIds = dto.items.map((i) => i.productId);
     if (requestedProductIds.length > 0) {
@@ -272,11 +281,7 @@ export class PurchaseService {
         context: 'purchaseUpdate',
       },
       async (tx) => {
-      const order = await tx.purchaseOrder.findUnique({
-        where: { id: BigInt(dto.id) },
-        select: { status: true, version: true, orderNo: true },
-      });
-      if (!order) throw new BizException(ERR.ORDER.NOT_EDITABLE, '进货单不存在或已被删除');
+      const order = await this.lockPurchaseOrder(tx, dto.id);
       if (order.status !== PURCHASE_STATUS.COMPLETED) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已入库的进货单可编辑');
       }
@@ -409,11 +414,7 @@ export class PurchaseService {
         context: 'purchaseCancel',
       },
       async (tx) => {
-      const order = await tx.purchaseOrder.findUnique({
-        where: { id: BigInt(dto.id) },
-        select: { status: true, version: true, orderNo: true },
-      });
-      if (!order) throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '进货单不存在或已被删除');
+      const order = await this.lockPurchaseOrder(tx, dto.id);
       if (order.status !== PURCHASE_STATUS.COMPLETED) {
         throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该进货单已作废');
       }

@@ -48,6 +48,10 @@ function makeHarness() {
     $queryRaw: async (strings: TemplateStringsArray) => {
       const text = strings.join('?');
       if (text.includes('order_no_counters')) return [{ seq: 1 }];
+      if (text.includes('FROM purchase_orders')) {
+        events.push('headerLock');
+        return [{ status: 'completed', version: 1, orderNo: 'CG-1' }];
+      }
       if (text.includes('FOR NO KEY UPDATE')) {
         events.push('lock');
         return [];
@@ -153,11 +157,24 @@ describe('PurchaseService 建单/改单：先锁 products 行，再读商品快�
       operator,
       '127.0.0.1',
     );
+    const iHeader = idx(events, 'headerLock');
     const iLock = idx(events, 'lock');
     const iSnap = idx(events, 'snapshot');
     const iStock = idx(events, 'changeStock');
+    assert.ok(iHeader >= 0 && iLock > iHeader, `必须先锁进货单头再锁商品，事件=${events.join(',')}`);
     assert.ok(iLock >= 0, `缺少锁 products 行，事件=${events.join(',')}`);
     assert.ok(iSnap > iLock, `快照读必须晚于锁，事件=${events.join(',')}`);
     assert.ok(iStock > iSnap, `冲正扣库必须晚于快照读，事件=${events.join(',')}`);
+  });
+
+  it('cancel：先锁进货单头，再回滚库存/作废留痕', async () => {
+    const { service, events } = makeHarness();
+    await service.cancel({ id: '1', cancelReason: 'x' } as never, operator, '127.0.0.1');
+    const iHeader = idx(events, 'headerLock');
+    const iStock = idx(events, 'changeStock');
+    const iUpdate = idx(events, 'update');
+    const iLog = idx(events, 'log');
+    assert.ok(iHeader >= 0 && iStock > iHeader, `先锁头后回滚库存，事件=${events.join(',')}`);
+    assert.ok(iUpdate > iStock && iLog > iUpdate, `先作废后审计，事件=${events.join(',')}`);
   });
 });

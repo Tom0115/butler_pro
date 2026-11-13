@@ -105,8 +105,12 @@ export class SaleController {
   }
 
   @Post('mark-printed')
-  salesMarkPrinted(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
-    return this.sale.markPrinted(dto.id);
+  salesMarkPrinted(
+    @Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ) {
+    return this.sale.markPrinted(dto.id, operator, req.ip ?? '');
   }
 
   @Post('return/list')
@@ -154,7 +158,11 @@ export class SaleController {
   }
 
   @Post('return/mark-printed')
-  saleReturnMarkPrinted(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
-    return this.saleReturn.markPrinted(dto.id);
+  saleReturnMarkPrinted(
+    @Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ) {
+    return this.saleReturn.markPrinted(dto.id, operator, req.ip ?? '');
   }
 }

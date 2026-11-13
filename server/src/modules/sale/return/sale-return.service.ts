@@ -263,6 +263,20 @@ export class SaleReturnService {
   }
 
   async update(dto: SaleReturnUpdateDto, operator: JwtUserPayload, ip: string) {
+    const requestedProductIds = dto.items
+      .map((i) => i.productId)
+      .filter((v): v is number => v != null);
+    if (requestedProductIds.length > 0) {
+      const foundProducts = await this.prisma.product.findMany({
+        where: { id: { in: requestedProductIds.map((id) => BigInt(id)) } },
+        select: { id: true },
+      });
+      assertProductsPresent(
+        requestedProductIds,
+        foundProducts.map((p) => p.id),
+      );
+    }
+
     return runWithConcurrencyRetry(() =>
       this.prisma.$transaction(async (tx) => {
         await applyStatementBudget(tx);
@@ -356,22 +370,25 @@ export class SaleReturnService {
           });
         }
 
-        await this.opLog.log({
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.SALE,
-          action: LOG_ACTIONS.SALES_RETURN_UPDATE,
-          targetId: BigInt(dto.id),
-          targetDesc: `退货单 ${dto.id}`,
-          detail: {
-            returnAmount,
-            returnDate: dto.returnDate,
-            lines: writeLines.length,
-            reversedLines: reversedCount,
-            confirmOverReturn: dto.confirmOverReturn || undefined,
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.SALE,
+            action: LOG_ACTIONS.SALES_RETURN_UPDATE,
+            targetId: BigInt(dto.id),
+            targetDesc: `退货单 ${dto.id}`,
+            detail: {
+              returnAmount,
+              returnDate: dto.returnDate,
+              lines: writeLines.length,
+              reversedLines: reversedCount,
+              confirmOverReturn: dto.confirmOverReturn || undefined,
+            },
+            ip,
           },
-          ip,
-        });
+          { tx },
+        );
         return this.querySvc.detail(BigInt(dto.id), tx);
       }),
     );
@@ -422,37 +439,66 @@ export class SaleReturnService {
           },
         );
 
-        await this.opLog.log({
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.SALE,
-          action: LOG_ACTIONS.SALES_RETURN_CANCEL,
-          targetId: BigInt(dto.id),
-          targetDesc: `退货单 ${dto.id}`,
-          detail: { cancelReason: dto.cancelReason },
-          ip,
-        });
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.SALE,
+            action: LOG_ACTIONS.SALES_RETURN_CANCEL,
+            targetId: BigInt(dto.id),
+            targetDesc: '退货单 ' + dto.id,
+            detail: { cancelReason: dto.cancelReason },
+            ip,
+          },
+          { tx },
+        );
         return { success: true as const };
       }),
     );
   }
 
-  async markPrinted(id: number) {
-    const row = await this.prisma.saleReturnOrder.findUnique({
-      where: { id: BigInt(id) },
-      include: returnInclude,
-    });
-    if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
-    if (row.status === 'cancelled') {
-      throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的退货单不可标记打印');
-    }
-    if (!row.printed) {
-      await this.prisma.saleReturnOrder.update({
+  async markPrinted(id: number, operator: JwtUserPayload, ip: string) {
+    return this.prisma.$transaction(async (tx) => {
+      let row = await tx.saleReturnOrder.findUnique({
         where: { id: BigInt(id) },
-        data: { printed: true },
+        include: returnInclude,
       });
-    }
-    return saleReturnToDto({ ...row, printed: true });
+      if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
+      if (row.status === 'cancelled') {
+        throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的退货单不可标记打印');
+      }
+      if (!row.printed) {
+        const updated = await tx.saleReturnOrder.updateMany({
+          where: { id: BigInt(id), status: 'completed', printed: false },
+          data: { printed: true },
+        });
+        if (updated.count === 0) {
+          row = await tx.saleReturnOrder.findUnique({
+            where: { id: BigInt(id) },
+            include: returnInclude,
+          });
+          if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
+          if (row.status === 'cancelled') {
+            throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的退货单不可标记打印');
+          }
+        } else {
+          await this.opLog.log(
+            {
+              userId: BigInt(operator.sub),
+              username: operator.username,
+              module: LOG_MODULES.SALE,
+              action: LOG_ACTIONS.SALES_RETURN_PRINT,
+              targetId: BigInt(id),
+              targetDesc: '退货单 ' + row.returnNo,
+              detail: { printed: true },
+              ip,
+            },
+            { tx },
+          );
+        }
+      }
+      return saleReturnToDto({ ...row, printed: true });
+    });
   }
 
 }

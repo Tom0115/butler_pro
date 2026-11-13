@@ -138,10 +138,7 @@ export class SaleService {
       );
     }
 
-    let reversedCount = 0;
-    let lineCount = 0;
-    let totalAmount = '0';
-    await runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
+    return runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       const locked = await this.lockOrder(tx, dto.id);
       if (locked.status !== 'completed') {
@@ -165,8 +162,7 @@ export class SaleService {
       const lines = await this.buildLines(dto.items, tx);
       const { gross, taxTotal } = computeSaleTotals(lines);
       const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
-      totalAmount = net;
-      lineCount = lines.length;
+      const totalAmount = net;
 
       for (const i of items) {
 
@@ -180,7 +176,7 @@ export class SaleService {
           remark: '单据修改冲正重出',
         });
       }
-      reversedCount = items.length;
+      const reversedCount = items.length;
 
       await tx.salesOrderItem.deleteMany({ where: { salesOrderId: BigInt(dto.id) } });
 
@@ -212,41 +208,31 @@ export class SaleService {
       );
 
       await this.outboundSvc.outbound(tx, BigInt(dto.id), lines, BigInt(operator.sub));
+      await this.opLog.log(
+        {
+          userId: BigInt(operator.sub),
+          username: operator.username,
+          module: LOG_MODULES.SALE,
+          action: LOG_ACTIONS.SALES_UPDATE,
+          targetId: BigInt(dto.id),
+          targetDesc: '销售单 ' + dto.id,
+          detail: { totalAmount, lines: lines.length, reversedLines: reversedCount },
+          ip,
+        },
+        { tx },
+      );
+      return this.querySvc.detail(BigInt(dto.id), tx);
     }));
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.SALE,
-      action: LOG_ACTIONS.SALES_UPDATE,
-      targetId: BigInt(dto.id),
-      targetDesc: `销售单 ${dto.id}`,
-      detail: { totalAmount, lines: lineCount, reversedLines: reversedCount },
-      ip,
-    });
-    return this.querySvc.detail(BigInt(dto.id));
   }
 
   async cancel(dto: SalesCancelDto, operator: JwtUserPayload, ip: string) {
-    await runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
+    return runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       const locked = await this.lockOrder(tx, dto.id);
       if (locked.status !== 'completed') {
         throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该销售单已作废');
       }
 
-      const linkedReturns = await tx.saleReturnOrder.findMany({
-        where: { salesOrderId: BigInt(dto.id), status: 'completed' },
-        select: { returnNo: true },
-        orderBy: { id: 'asc' },
-      });
-      if (linkedReturns.length > 0) {
-        const heads = linkedReturns.map((r) => r.returnNo).slice(0, 3).join('、');
-        const more = linkedReturns.length > 3 ? ` 等 ${linkedReturns.length} 张` : '';
-        throw new BizException(
-          ERR.ORDER.NOT_CANCELLABLE,
-          `该销售单已有有效退货单（${heads}${more}），请先作废退货单`,
-        );
-      }
       const items = await tx.salesOrderItem.findMany({
         where: { salesOrderId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
@@ -281,22 +267,25 @@ export class SaleService {
           notFound: { code: ERR.ORDER.NOT_CANCELLABLE, message: '单据已被他人修改，请刷新后重试' },
         },
       );
+      await this.opLog.log(
+        {
+          userId: BigInt(operator.sub),
+          username: operator.username,
+          module: LOG_MODULES.SALE,
+          action: LOG_ACTIONS.SALES_CANCEL,
+          targetId: BigInt(dto.id),
+          targetDesc: '销售单 ' + dto.id,
+          detail: { cancelReason: dto.cancelReason },
+          ip,
+        },
+        { tx },
+      );
+      return { success: true as const };
     }));
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.SALE,
-      action: LOG_ACTIONS.SALES_CANCEL,
-      targetId: BigInt(dto.id),
-      targetDesc: `销售单 ${dto.id}`,
-      detail: { cancelReason: dto.cancelReason },
-      ip,
-    });
-    return { success: true as const };
   }
 
   async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: JwtUserPayload, ip: string) {
-    await runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
+    return runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       const locked = await this.lockOrder(tx, dto.id);
       if (locked.status === 'cancelled') {
@@ -321,36 +310,65 @@ export class SaleService {
           notFound: { code: ERR.ORDER.NOT_EDITABLE, message: '单据已被他人修改，请刷新后重试' },
         },
       );
+      await this.opLog.log(
+        {
+          userId: BigInt(operator.sub),
+          username: operator.username,
+          module: LOG_MODULES.SALE,
+          action: LOG_ACTIONS.SALES_UPDATE,
+          targetId: BigInt(dto.id),
+          targetDesc: '销售单 ' + dto.id + (dto.invoiced ? ' 标记已开票' : ' 取消开票标记'),
+          detail: { invoiced: dto.invoiced },
+          ip,
+        },
+        { tx },
+      );
+      return this.querySvc.detail(BigInt(dto.id), tx);
     }));
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.SALE,
-      action: LOG_ACTIONS.SALES_UPDATE,
-      targetId: BigInt(dto.id),
-      targetDesc: `销售单 ${dto.id} ${dto.invoiced ? '标记已开票' : '取消开票标记'}`,
-      detail: { invoiced: dto.invoiced },
-      ip,
-    });
-    return this.querySvc.detail(BigInt(dto.id));
   }
 
-  async markPrinted(id: number) {
-    const row = await this.prisma.salesOrder.findUnique({
-      where: { id: BigInt(id) },
-      include: { customer: { select: { name: true } }, creator: { select: { name: true } } },
-    });
-    if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
-    if (row.status === 'cancelled') {
-      throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可标记打印');
-    }
-    if (!row.printed) {
-      await this.prisma.salesOrder.update({
+  async markPrinted(id: number, operator: JwtUserPayload, ip: string) {
+    return this.prisma.$transaction(async (tx) => {
+      let row = await tx.salesOrder.findUnique({
         where: { id: BigInt(id) },
-        data: { printed: true },
+        include: { customer: { select: { name: true } }, creator: { select: { name: true } } },
       });
-    }
-    return saleHeadDto({ ...row, printed: true });
+      if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
+      if (row.status === 'cancelled') {
+        throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可标记打印');
+      }
+      if (!row.printed) {
+        const updated = await tx.salesOrder.updateMany({
+          where: { id: BigInt(id), status: 'completed', printed: false },
+          data: { printed: true },
+        });
+        if (updated.count === 0) {
+          row = await tx.salesOrder.findUnique({
+            where: { id: BigInt(id) },
+            include: { customer: { select: { name: true } }, creator: { select: { name: true } } },
+          });
+          if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
+          if (row.status === 'cancelled') {
+            throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可标记打印');
+          }
+        } else {
+          await this.opLog.log(
+            {
+              userId: BigInt(operator.sub),
+              username: operator.username,
+              module: LOG_MODULES.SALE,
+              action: LOG_ACTIONS.SALES_PRINT,
+              targetId: BigInt(id),
+              targetDesc: '销售单 ' + row.orderNo,
+              detail: { printed: true },
+              ip,
+            },
+            { tx },
+          );
+        }
+      }
+      return saleHeadDto({ ...row, printed: true });
+    });
   }
 
   private async assertCustomerUsable(customerId: number, retained = false): Promise<void> {

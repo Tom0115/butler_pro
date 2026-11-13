@@ -1,18 +1,22 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { ERR } from '@butler/api-contracts';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { SaleReturnService } from './sale-return.service.js';
 
 const operator = { sub: '1', username: 't', name: 't', tokenVersion: 0 } as JwtUserPayload;
 
 const items = [{ productId: 1, qty: '2', unitPrice: '10.00', taxRate: 0, discountRate: 0 }];
 
-function makeHarness() {
+function makeHarness(options: { products?: unknown[] } = {}) {
   const events: string[] = [];
-  const products = [
+  const products: unknown[] = options.products ?? [
     { id: 1n, name: '商品A', code: 'C1', spec: null, aliases: null, brand: null, unit: { name: '箱' } },
   ];
 
+  const auditTx: boolean[] = [];
+  const detailTx: boolean[] = [];
   let createData: { salesOrderId?: unknown; customerId?: unknown; settlement?: unknown } | null = null;
   const tx = {
     $executeRaw: async () => 0,
@@ -64,6 +68,7 @@ function makeHarness() {
   };
 
   const prisma = {
+    product: { findMany: async () => products },
     idempotencyKey: { findUnique: async () => null },
     $transaction: async (cb: (t: unknown) => Promise<unknown>) => cb(tx),
   };
@@ -75,14 +80,20 @@ function makeHarness() {
     },
   };
   const opLog = {
-    log: async () => {
+    log: async (_args: unknown, opts?: { tx?: unknown }) => {
       events.push('log');
+      auditTx.push(opts?.tx === tx);
     },
   };
-  const querySvc = { detail: async () => ({ id: 1 }) };
+  const querySvc = {
+    detail: async (_id: unknown, db?: unknown) => {
+      detailTx.push(db === tx);
+      return { id: 1 };
+    },
+  };
 
   const service = new SaleReturnService(prisma as never, inventory as never, opLog as never, querySvc as never);
-  return { service, events, createData: () => createData };
+  return { service, events, createData: () => createData, auditTx, detailTx };
 }
 
 function idx(events: string[], name: string): number {
@@ -91,7 +102,7 @@ function idx(events: string[], name: string): number {
 
 describe('SaleReturnService 建单/改单：先锁 products 行，再读商品快照', () => {
   it('create：锁 products 早于事务内 buildReturnLines 快照读，且早于落单', async () => {
-    const { service, events } = makeHarness();
+    const { service, events, auditTx } = makeHarness();
     await service.create(
       {
         items,
@@ -108,6 +119,7 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
     assert.ok(iLock >= 0, `缺少锁 products 行，事件=${events.join(',')}`);
     assert.ok(iSnap > iLock, `快照读必须晚于锁，事件=${events.join(',')}`);
     assert.ok(iInsert > iSnap, `落单必须晚于快照读，事件=${events.join(',')}`);
+    assert.equal(auditTx.at(-1), true, '建单审计必须在事务内');
   });
 
   it('create：原销售单只作软引用，不读取原单/不继承客户与结算', async () => {
@@ -132,7 +144,7 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
   });
 
   it('update：锁 products 早于重算快照读，且早于落单/扣库', async () => {
-    const { service, events } = makeHarness();
+    const { service, events, auditTx, detailTx } = makeHarness();
     await service.update(
       {
         id: '1',
@@ -152,10 +164,32 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
     assert.ok(iLock > iHeader, `退货单头锁必须先于商品锁，事件=${events.join(',')}`);
     assert.ok(iSnap > iLock, `快照读必须晚于锁，事件=${events.join(',')}`);
     assert.ok(iStock > iSnap, `扣库必须晚于快照读，事件=${events.join(',')}`);
+    assert.equal(auditTx.at(-1), true, '改单审计必须在事务内');
+    assert.equal(detailTx.at(-1), true, '改单响应必须在事务内读取');
+  });
+
+  it('update：商品不存在先报 PRODUCT_NOT_FOUND，不进事务/不锁单头', async () => {
+    const { service, events } = makeHarness({ products: [] });
+    await assert.rejects(
+      () =>
+        service.update(
+          {
+            id: '1',
+            items,
+            returnDate: '2026-11-13',
+            remark: null,
+            expectedVersion: 1,
+          } as never,
+          operator,
+          '127.0.0.1',
+        ),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.NOT_FOUND,
+    );
+    assert.equal(events.length, 0, `不应进入事务，事件=${events.join(',')}`);
   });
 
   it('cancel：先锁退货单头，再读明细/回滚库存/作废留痕', async () => {
-    const { service, events } = makeHarness();
+    const { service, events, auditTx } = makeHarness();
     await service.cancel({ id: '1', cancelReason: 'x' } as never, operator, '127.0.0.1');
     const iHeader = idx(events, 'headerLock');
     const iItems = idx(events, 'items');
@@ -165,5 +199,6 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
     assert.ok(iHeader >= 0 && iItems > iHeader, `先锁头后读明细，事件=${events.join(',')}`);
     assert.ok(iStock > iItems && iUpdate > iStock, `先回滚库存后作废，事件=${events.join(',')}`);
     assert.ok(iLog > iUpdate, `作废审计必须在事务内且晚于状态更新，事件=${events.join(',')}`);
+    assert.equal(auditTx.at(-1), true, '作废审计必须在事务内');
   });
 });
