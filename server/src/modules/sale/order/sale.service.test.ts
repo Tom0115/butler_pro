@@ -86,6 +86,7 @@ function makeHarness() {
     idempotencyKey: { findUnique: async () => null },
     $transaction: async (cb: (t: unknown) => Promise<unknown>) => cb(tx),
     salesOrder: { findUnique: async () => ({ customerId: null }) },
+    product: { findMany: async () => products },
   };
 
   const inventory = {

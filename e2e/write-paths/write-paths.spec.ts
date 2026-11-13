@@ -100,15 +100,14 @@ test.describe.serial('写路径业务契约', () => {
     expect(casUpdate.code).toBe('OK');
     expect(casUpdate.data.version).toBe(1);
     expect(casUpdate.data.status).toBe('disabled');
-    // 陈旧令牌但内容一个字没改（2026-11-06 起）：按幂等 no-op 返回成功——不写库、不涨版本。
-    // 「令牌过期」只在真的想改东西时才该拦；内容没变却报冲突，会让前端白弹一次弹窗。
+    // 陈旧令牌即使内容没改也拒（2026-11-11 起：空改动不绕过乐观锁——先 CAS 再算差量）。
+    // 令牌过期一律拦，避免前端拿旧令牌静默续命。
     const staleUpdate = await api(page, masterDataContracts.unitUpdate, {
       id: casUnit.data.id,
       name: 'wp-e2e-cas',
       version: 0,
     });
-    expect(staleUpdate.code).toBe('OK');
-    expect(staleUpdate.data.version).toBe(1);
+    expect(staleUpdate.code).toBe('PRODUCT_UNIT_VERSION_CONFLICT');
     const staleDelete = await api(page, masterDataContracts.unitDelete, {
       id: casUnit.data.id,
       version: 0,
@@ -421,9 +420,9 @@ test.describe.serial('写路径业务契约', () => {
   });
 
   // 换单位的库存门槛（2026-11-04）：单位是库存的度量衡，换掉等于让存量数量的语义静默漂移，
-  // 所以「有库存或有流水」一律拒（要清零走库存调整，不是改档案）。锚点品在 w4 之后必然是
-  // 「库存 0、流水 2 条」——正好是「qty 为 0 但流水在」这条最容易漏判的分支。
-  test('w4b 换单位：有流水的商品被拒（PRODUCT_HAS_STOCK），事务整体回滚', async ({ page }) => {
+  // 所以「被单据引用、有库存或有流水」一律拒（要清零走库存调整，不是改档案）。锚点品在 w4 之后
+  // 库存 0、流水 2 条且有采购单明细引用——按引用优先拒绝（IN_USE）。
+  test('w4b 换单位：有单据引用/流水的商品被拒（PRODUCT_IN_USE），事务整体回滚', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     // 前置（不是可选项）：没有流水的话下面这次写会真的把锚点品单位换掉——那正是本用例不该发生的事
@@ -458,7 +457,9 @@ test.describe.serial('写路径业务契约', () => {
         unitId: swapId,
         salePrice: '12',
       });
-      expect(r.code).toBe('PRODUCT_HAS_STOCK');
+      // 2026-11-13 同步：前序 w4 的采购单明细已引用锚点品，改单位按引用优先拒绝（IN_USE），
+      // 不再落到「无引用但 qty=0 有流水」的 HAS_RECORDS 分支。
+      expect(r.code).toBe('PRODUCT_IN_USE');
       expect(r.message).toContain('单位不可修改');
     } finally {
       // 清理不放 expect：失败会掩盖上面的真正断言；批量删除对已不存在是 skipped（幂等）

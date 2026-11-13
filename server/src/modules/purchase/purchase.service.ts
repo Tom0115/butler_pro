@@ -252,6 +252,18 @@ export class PurchaseService {
   }
 
   async update(dto: PurchaseUpdateDto, operator: JwtUserPayload, ip: string) {
+    const requestedProductIds = dto.items.map((i) => i.productId);
+    if (requestedProductIds.length > 0) {
+      const foundProducts = await this.prisma.product.findMany({
+        where: { id: { in: requestedProductIds.map((id) => BigInt(id)) } },
+        select: { id: true },
+      });
+      assertProductsPresent(
+        requestedProductIds,
+        foundProducts.map((p) => p.id),
+      );
+    }
+
     let reversedCount = 0;
     const updated = await withWriteTx(
       this.prisma,

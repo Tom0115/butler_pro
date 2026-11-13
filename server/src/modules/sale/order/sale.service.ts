@@ -124,6 +124,20 @@ export class SaleService {
       await this.assertCustomerUsable(dto.customerId, retained);
     }
 
+    const requestedProductIds = dto.items
+      .map((i) => i.productId)
+      .filter((v): v is number => v != null);
+    if (requestedProductIds.length > 0) {
+      const foundProducts = await this.prisma.product.findMany({
+        where: { id: { in: requestedProductIds.map((id) => BigInt(id)) } },
+        select: { id: true },
+      });
+      assertProductsPresent(
+        requestedProductIds,
+        foundProducts.map((p) => p.id),
+      );
+    }
+
     let reversedCount = 0;
     let lineCount = 0;
     let totalAmount = '0';
