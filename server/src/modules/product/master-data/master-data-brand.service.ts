@@ -24,18 +24,15 @@ import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { lockRecheckDeleteGuarded } from '../../../common/crud/batch-delete-guarded.js';
 import { assertCasVersion, casDelete, type CasDomain } from '../../../common/crud/cas.js';
 import { updateWithCas } from '../../../common/crud/update-with-cas.js';
+import { applyBatchStatus } from '../../../common/crud/batch-status.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../../common/prisma/prisma-codes.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import {
-  disabledMessage,
-  findMasterDataByName,
-  refineNameConflict,
-} from './master-data-shared.js';
-import type { ArchiveNameConflictDetails } from './master-data-shared.js';
+import { findMasterDataByName, refineNameConflict } from './master-data-shared.js';
+import { assertArchiveEnabled } from '../../../common/crud/archive-name.js';
 
 export function brandKeywordWhere(keyword?: string) {
   const term = keyword?.trim().toLowerCase();
@@ -266,51 +263,33 @@ export class MasterDataBrandService {
     ip: string,
   ): Promise<BrandBatchStatusResult> {
     const ids = dto.ids.map((n) => BigInt(n));
-
     return withWriteTx(this.prisma, { context: 'brandBatchStatus' }, async (tx) => {
-
-          const rows = await tx.brand.updateManyAndReturn({
+      const { updated, skipped, changedIds } = await applyBatchStatus({
+        ids: dto.ids,
+        markChanged: () =>
+          tx.brand.updateManyAndReturn({
             where: { id: { in: ids }, status: { not: dto.status } },
             data: { status: dto.status, version: { increment: 1 } },
             select: { id: true },
-          });
-          const changedIds = rows.map((r) => toWireId(r.id));
-          const changedSet = new Set(changedIds);
-
-          const rest = dto.ids.filter((id) => !changedSet.has(id));
-          const existing =
-            rest.length > 0
-              ? await tx.brand.findMany({
-                  where: { id: { in: rest.map((n) => BigInt(n)) } },
-                  select: { id: true },
-                })
-              : [];
-          const existingSet = new Set(existing.map((r) => toWireId(r.id)));
-          const skipped: BrandBatchStatusResult['skipped'] = rest.map((id) => ({
-            id,
-            reason: existingSet.has(id) ? 'already' : 'missing',
-          }));
-          await this.opLog.log(
-            {
-              userId: BigInt(operator.sub),
-              username: operator.username,
-              module: LOG_MODULES.PRODUCT,
-              action: LOG_ACTIONS.BRAND_BATCH_STATUS,
-              targetDesc: `品牌批量${BRAND_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
-              detail: {
-                count: changedIds.length,
-                status: dto.status,
-                ids: changedIds,
-                skipped: skipped.length,
-              },
-              ip,
-            },
-            { tx },
-          );
-          const result: BrandBatchStatusResult = { updated: changedIds.length, skipped };
-          return result;
-      },
-    );
+          }),
+        findExisting: (rest) =>
+          tx.brand.findMany({ where: { id: { in: rest } }, select: { id: true } }),
+      });
+      await this.opLog.log(
+        {
+          userId: BigInt(operator.sub),
+          username: operator.username,
+          module: LOG_MODULES.PRODUCT,
+          action: LOG_ACTIONS.BRAND_BATCH_STATUS,
+          targetDesc: `品牌批量${BRAND_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
+          detail: { count: updated, status: dto.status, ids: changedIds, skipped: skipped.length },
+          ip,
+        },
+        { tx },
+      );
+      const result: BrandBatchStatusResult = { updated, skipped };
+      return result;
+    });
   }
 
   async batchDelete(
@@ -499,13 +478,11 @@ export class MasterDataBrandService {
   }
 
   private assertEnabled(row: { id: bigint; name: string; status: string }) {
-    if (row.status === BRAND_STATUS.DISABLED) {
-      const details: ArchiveNameConflictDetails = {
-        reason: 'archive_disabled_conflict',
-        existing: { id: toWireId(row.id), name: row.name, status: row.status },
-      };
-      throw new BizException(ERR.PRODUCT.BRAND_DISABLED, disabledMessage('品牌', row.name), details);
-    }
+    assertArchiveEnabled(row, {
+      disabledStatus: BRAND_STATUS.DISABLED,
+      code: ERR.PRODUCT.BRAND_DISABLED,
+      label: '品牌',
+    });
   }
 
   private toDto(r: {

@@ -5,7 +5,7 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
-import { toWireId } from '../../../common/utils/wire-id.js';
+import { refineArchiveNameConflict } from '../../../common/crud/archive-name.js';
 
 export type MasterDataRow = { id: bigint; name: string; status: string };
 
@@ -51,15 +51,10 @@ export function disabledMessage(label: string, name: string): string {
   return `${label}「${name}」已停用，请先在${label}管理中启用后再使用`;
 }
 
-export function disabledNameConflictMessage(label: string, name: string): string {
-  return `${label}「${name}」已存在但处于停用状态：在${label}管理中取消勾选「隐藏停用${label}」即可看到并启用它（启用后就是这条档案），或换一个名称`;
-}
-
-export type ArchiveNameConflictDetails = {
-  reason: 'archive_disabled_conflict' | 'archive_name_taken';
-
-  existing: { id: number; name: string; status: string } | null;
-};
+export {
+  disabledNameConflictMessage,
+  type ArchiveNameConflictDetails,
+} from '../../../common/crud/archive-name.js';
 
 const MASTER_DATA_EXISTS = { brand: ERR.PRODUCT.BRAND_EXISTS, unit: ERR.PRODUCT.UNIT_EXISTS };
 
@@ -72,20 +67,13 @@ export async function refineNameConflict(
   excludeId?: bigint,
 ): Promise<never> {
 
-  if (err instanceof BizException && err.bizCode === MASTER_DATA_EXISTS[model]) {
-    const dup = await findMasterDataByName(db, model, name, excludeId);
-    const disabledDup = dup?.status === MASTER_DATA_DISABLED[model] ? dup : null;
-    const details: ArchiveNameConflictDetails = {
-      reason: disabledDup ? 'archive_disabled_conflict' : 'archive_name_taken',
-      existing: dup ? { id: toWireId(dup.id), name: dup.name, status: dup.status } : null,
-    };
-    throw new BizException(
-      MASTER_DATA_EXISTS[model],
-      disabledDup ? disabledNameConflictMessage(label, disabledDup.name) : `${label}名称已存在`,
-      details,
-    );
-  }
-  throw err;
+  return refineArchiveNameConflict({
+    err,
+    existsCode: MASTER_DATA_EXISTS[model],
+    label,
+    findByName: () => findMasterDataByName(db, model, name, excludeId),
+    isDisabled: (row) => row.status === MASTER_DATA_DISABLED[model],
+  });
 }
 
 export type UnitLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };

@@ -33,14 +33,11 @@ import { withWriteTx } from '../../common/crud/write-tx.js';
 import { lockRecheckDeleteGuarded } from '../../common/crud/batch-delete-guarded.js';
 import { assertCasVersion, casDelete, type CasDomain } from '../../common/crud/cas.js';
 import { updateWithCas } from '../../common/crud/update-with-cas.js';
+import { applyBatchStatus } from '../../common/crud/batch-status.js';
+import { assertArchiveEnabled, refineArchiveNameConflict } from '../../common/crud/archive-name.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
-
-type ArchiveNameConflictDetails = {
-  reason: 'archive_disabled_conflict' | 'archive_name_taken';
-  existing: { id: number; name: string; status: string } | null;
-};
 
 type CustomerNameRow = { id: bigint; name: string; status: string };
 
@@ -327,30 +324,18 @@ export class CustomerService {
     ip: string,
   ): Promise<CustomerBatchStatusResult> {
     const ids = dto.ids.map((n) => BigInt(n));
-
     return withWriteTx(this.prisma, { context: 'customerBatchStatus' }, async (tx) => {
-      const rows = await tx.customer.updateManyAndReturn({
-        where: { id: { in: ids }, status: { not: dto.status } },
-        data: { status: dto.status, version: { increment: 1 } },
-        select: { id: true },
+      const { updated, skipped, changedIds } = await applyBatchStatus({
+        ids: dto.ids,
+        markChanged: () =>
+          tx.customer.updateManyAndReturn({
+            where: { id: { in: ids }, status: { not: dto.status } },
+            data: { status: dto.status, version: { increment: 1 } },
+            select: { id: true },
+          }),
+        findExisting: (rest) =>
+          tx.customer.findMany({ where: { id: { in: rest } }, select: { id: true } }),
       });
-      const changedIds = rows.map((r) => toWireId(r.id));
-      const changedSet = new Set(changedIds);
-
-      const rest = dto.ids.filter((id) => !changedSet.has(id));
-      const existing =
-        rest.length > 0
-          ? await tx.customer.findMany({
-              where: { id: { in: rest.map((n) => BigInt(n)) } },
-              select: { id: true },
-            })
-          : [];
-      const existingSet = new Set(existing.map((r) => toWireId(r.id)));
-      const skipped: CustomerBatchStatusResult['skipped'] = rest.map((id) => ({
-        id,
-        reason: existingSet.has(id) ? 'already' : 'missing',
-      }));
-
       await this.opLog.log(
         {
           userId: BigInt(operator.sub),
@@ -358,17 +343,12 @@ export class CustomerService {
           module: LOG_MODULES.CUSTOMER,
           action: LOG_ACTIONS.CUSTOMER_BATCH_STATUS,
           targetDesc: `客户批量${CUSTOMER_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
-          detail: {
-            count: changedIds.length,
-            status: dto.status,
-            ids: changedIds,
-            skipped: skipped.length,
-          },
+          detail: { count: updated, status: dto.status, ids: changedIds, skipped: skipped.length },
           ip,
         },
         { tx },
       );
-      const result: CustomerBatchStatusResult = { updated: changedIds.length, skipped };
+      const result: CustomerBatchStatusResult = { updated, skipped };
       return result;
     });
   }
@@ -572,36 +552,21 @@ export class CustomerService {
     err: unknown,
     excludeId?: bigint,
   ): Promise<never> {
-    if (err instanceof BizException && err.bizCode === ERR.CUSTOMER.EXISTS) {
-      const dup = await this.findCustomerByName(name, excludeId);
-      const disabledDup = dup?.status === CUSTOMER_STATUS.DISABLED ? dup : null;
-      const details: ArchiveNameConflictDetails = {
-        reason: disabledDup ? 'archive_disabled_conflict' : 'archive_name_taken',
-        existing: null,
-      };
-      throw new BizException(
-        ERR.CUSTOMER.EXISTS,
-        disabledDup
-          ? `${label}名称已存在，且该档案处于停用状态：请在${label}管理中取消勾选「隐藏停用${label}」找到并启用它（启用后就是这条档案），或换一个名称`
-          : `${label}名称已存在`,
-        details,
-      );
-    }
-    throw err;
+    return refineArchiveNameConflict({
+      err,
+      existsCode: ERR.CUSTOMER.EXISTS,
+      label,
+      findByName: () => this.findCustomerByName(name, excludeId),
+      isDisabled: (row) => row.status === CUSTOMER_STATUS.DISABLED,
+    });
   }
 
   private assertEnabled(row: CustomerNameRow) {
-    if (row.status === CUSTOMER_STATUS.DISABLED) {
-      const details: ArchiveNameConflictDetails = {
-        reason: 'archive_disabled_conflict',
-        existing: { id: toWireId(row.id), name: row.name, status: row.status },
-      };
-      throw new BizException(
-        ERR.CUSTOMER.DISABLED,
-        `客户「${row.name}」已停用，请先在客户管理中启用后再使用`,
-        details,
-      );
-    }
+    assertArchiveEnabled(row, {
+      disabledStatus: CUSTOMER_STATUS.DISABLED,
+      code: ERR.CUSTOMER.DISABLED,
+      label: '客户',
+    });
   }
 
   private toData(dto: CustomerSaveDto) {

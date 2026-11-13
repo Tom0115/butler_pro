@@ -27,6 +27,7 @@ import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { lockRecheckDeleteGuarded } from '../../../common/crud/batch-delete-guarded.js';
 import { assertCasVersion, casDelete, type CasDomain } from '../../../common/crud/cas.js';
 import { updateWithCas } from '../../../common/crud/update-with-cas.js';
+import { applyBatchStatus } from '../../../common/crud/batch-status.js';
 
 const UNIT_CAS: CasDomain = {
   domain: 'unit',
@@ -225,49 +226,32 @@ export class MasterDataUnitService {
   ): Promise<UnitBatchStatusResult> {
     const ids = dto.ids.map((n) => BigInt(n));
     return withWriteTx(this.prisma, { context: 'unitBatchStatus' }, async (tx) => {
-
-          const rows = await tx.unit.updateManyAndReturn({
+      const { updated, skipped, changedIds } = await applyBatchStatus({
+        ids: dto.ids,
+        markChanged: () =>
+          tx.unit.updateManyAndReturn({
             where: { id: { in: ids }, status: { not: dto.status } },
             data: { status: dto.status, version: { increment: 1 } },
             select: { id: true },
-          });
-          const changedIds = rows.map((r) => toWireId(r.id));
-          const changedSet = new Set(changedIds);
-
-          const rest = dto.ids.filter((id) => !changedSet.has(id));
-          const existing =
-            rest.length > 0
-              ? await tx.unit.findMany({
-                  where: { id: { in: rest.map((n) => BigInt(n)) } },
-                  select: { id: true },
-                })
-              : [];
-          const existingSet = new Set(existing.map((r) => toWireId(r.id)));
-          const skipped: UnitBatchStatusResult['skipped'] = rest.map((id) => ({
-            id,
-            reason: existingSet.has(id) ? 'already' : 'missing',
-          }));
-          await this.opLog.log(
-            {
-              userId: BigInt(operator.sub),
-              username: operator.username,
-              module: LOG_MODULES.PRODUCT,
-              action: LOG_ACTIONS.UNIT_BATCH_STATUS,
-              targetDesc: `单位批量${UNIT_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
-              detail: {
-                count: changedIds.length,
-                status: dto.status,
-                ids: changedIds,
-                skipped: skipped.length,
-              },
-              ip,
-            },
-            { tx },
-          );
-          const result: UnitBatchStatusResult = { updated: changedIds.length, skipped };
-          return result;
-      },
-    );
+          }),
+        findExisting: (rest) =>
+          tx.unit.findMany({ where: { id: { in: rest } }, select: { id: true } }),
+      });
+      await this.opLog.log(
+        {
+          userId: BigInt(operator.sub),
+          username: operator.username,
+          module: LOG_MODULES.PRODUCT,
+          action: LOG_ACTIONS.UNIT_BATCH_STATUS,
+          targetDesc: `单位批量${UNIT_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
+          detail: { count: updated, status: dto.status, ids: changedIds, skipped: skipped.length },
+          ip,
+        },
+        { tx },
+      );
+      const result: UnitBatchStatusResult = { updated, skipped };
+      return result;
+    });
   }
 
   async batchDelete(
