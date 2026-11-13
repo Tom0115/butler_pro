@@ -20,6 +20,7 @@ const row = (over: Partial<ProductAuditRow> = {}): ProductAuditRow => ({
   minStock: new Prisma.Decimal('1.00'),
   maxStock: null,
   salePrice: new Prisma.Decimal('2.00'),
+  purchasePrice: new Prisma.Decimal('12.00'),
   status: 'enabled',
   remark: '整箱 24 瓶',
   ...over,
@@ -38,6 +39,7 @@ describe('productAuditSnapshot', () => {
       minStock: '1',
       maxStock: null,
       salePrice: '2',
+      purchasePrice: '12',
       status: 'enabled',
       remark: '整箱 24 瓶',
     });
@@ -53,8 +55,8 @@ describe('productAuditSnapshot', () => {
     }
   });
 
-  it('进货价不在快照内（成本变动由价格历史单独成史）', () => {
-    assert.ok(!('purchasePrice' in productAuditSnapshot(row())));
+  it('进货价纳入快照（更新与前后的成本差异可追溯）', () => {
+    assert.equal(productAuditSnapshot(row()).purchasePrice, '12');
   });
 });
 
@@ -67,7 +69,7 @@ describe('productDeleteSnapshot', () => {
     ...over,
   });
 
-  it('比审计快照多一个 purchasePrice，其余字段逐一相同', () => {
+  it('与审计快照字段一致，可被删除快照直接复用', () => {
     const snap = productDeleteSnapshot(del());
     assert.deepEqual(snap, { ...productAuditSnapshot(row()), purchasePrice: '8.8' });
   });

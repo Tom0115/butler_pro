@@ -31,7 +31,8 @@ const baseWrite = (over: Partial<ProductEditableInput> = {}): ProductWriteData =
   toProductData(baseInput(over)) as ProductWriteData;
 
 const beforeRow = (over: Partial<ProductUpdateBefore> = {}): ProductUpdateBefore => {
-  const w = toProductData(baseInput());
+  const aliases = over.aliases ? over.aliases.split(',') : [];
+  const w = toProductData(baseInput({ aliases }));
   return {
     code: w.code,
     name: w.name,
@@ -115,6 +116,20 @@ describe('collectProductChanges · 差量判定', () => {
     const { data, changed } = collectProductChanges(write, beforeRow());
     assert.deepEqual(data, { purchasePrice: null });
     assert.deepEqual(changed, ['purchasePrice']);
+  });
+
+  it('别名仅顺序不同不算变更，集合变化才算', () => {
+    const write = baseWrite({ aliases: ['乙', '甲'] });
+    const { data, changed } = collectProductChanges(write, beforeRow({ aliases: '甲,乙' }));
+    assert.deepEqual(changed, []);
+    assert.ok(!('aliases' in data));
+
+    const change = collectProductChanges(
+      baseWrite({ aliases: ['甲', '丙'] }),
+      beforeRow({ aliases: '甲,乙' }),
+    );
+    assert.ok(change.changed.includes('aliases'));
+    assert.ok(change.changed.includes('searchText'));
   });
 
   it('purchasePrice 两边都为 null：不记为变更', () => {

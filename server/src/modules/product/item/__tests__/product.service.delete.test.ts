@@ -170,7 +170,7 @@ const expectBiz = async (fn: () => Promise<unknown>, code: string, messagePart: 
 };
 
 describe('ProductService.delete · 引用与库存预检', () => {
-  it('被销售明细引用（无库存流水）→ 拒绝，且不进入删除事务', async () => {
+  it('被销售明细引用（无库存流水）→ 锁行复核后拒绝', async () => {
     const { service, state } = build({
       recordCount: 0,
       qty: new Prisma.Decimal('0.00'),
@@ -184,7 +184,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
     assert.equal(state.deleted, 0);
     assert.equal(state.purged, 0);
     assert.equal(state.logs.length, 0);
-    assert.equal(state.lockCalls, 0, '预检被拒时不该进事务、更不该锁库存行');
+    assert.equal(state.lockCalls, 1, '锁后再复核，拒绝时也不删不写审计');
   });
 
   it('被进货 / 退货明细引用同样拒绝（三表口径一致）', async () => {
@@ -314,8 +314,8 @@ describe('ProductService.delete · 引用与库存预检', () => {
     );
   });
 
-  it('商品不存在 → NOT_FOUND，不进入删除事务', async () => {
-    const { service, state } = build({ exists: false, recordCount: 0, qty: null });
+  it('商品不存在 → NOT_FOUND，不写日志', async () => {
+    const { service, state } = build({ exists: false, locked: [], recordCount: 0, qty: null });
     await expectBiz(
       () => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'),
       ERR.PRODUCT.NOT_FOUND,
@@ -325,7 +325,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
     assert.equal(state.lockCalls, 0);
   });
 
-  it('预检后、事务内已被另一路删掉（锁读 0 行）→ NOT_FOUND，且不写日志', async () => {
+  it('锁读时已被另一路删掉（锁读 0 行）→ NOT_FOUND，且不写日志', async () => {
 
     const { service, state } = build({
       recordCount: 0,

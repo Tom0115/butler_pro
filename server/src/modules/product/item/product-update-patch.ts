@@ -1,7 +1,13 @@
 import type { ProductStatus, ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { dec } from '../../../common/utils/money.js';
-import { splitAliasColumn, type ProductEditableInput } from './product-shared.js';
+import { buildSearchText } from '../../../common/utils/search-text.js';
+import {
+  canonicalAliases,
+  canonicalSearchText,
+  splitAliasColumn,
+  type ProductEditableInput,
+} from './product-shared.js';
 
 export interface ProductUpdateBefore {
   code: string;
@@ -95,7 +101,7 @@ export function mergeProductPatch(
   };
 }
 
-const TEXT_KEYS = ['code', 'name', 'aliases', 'spec', 'status', 'remark'] as const;
+const TEXT_KEYS = ['code', 'name', 'spec', 'status', 'remark'] as const;
 const ID_KEYS = ['categoryId', 'brandId', 'unitId'] as const;
 const MONEY_KEYS = ['salePrice', 'minStock', 'maxStock'] as const;
 const DERIVED_KEYS = ['searchText', 'dupKey', 'nameNorm', 'specNorm'] as const;
@@ -115,10 +121,38 @@ export function collectProductChanges(
     }
   };
   for (const key of TEXT_KEYS) keep(key, w[key] === b[key]);
+  keep(
+    'aliases',
+    canonicalAliases(splitAliasColumn(w.aliases as string | null)).join('\u0001') ===
+      canonicalAliases(splitAliasColumn(b.aliases as string | null)).join('\u0001'),
+  );
   for (const key of ID_KEYS) keep(key, idEquals(w[key], b[key]));
   for (const key of MONEY_KEYS) keep(key, moneyEquals(w[key], b[key]));
   if ('purchasePrice' in w) keep('purchasePrice', moneyEquals(w.purchasePrice, before.purchasePrice));
   for (const key of DERIVED_KEYS) {
+    if (key === 'searchText') {
+      const beforeAliases = splitAliasColumn(before.aliases);
+      const beforeAsStored = buildSearchText({
+        name: before.name,
+        code: before.code,
+        spec: before.spec,
+        aliases: beforeAliases,
+      });
+      const expected =
+        before.searchText === beforeAsStored
+          ? canonicalSearchText({
+              name: before.name,
+              code: before.code,
+              spec: before.spec,
+              aliases: beforeAliases,
+            })
+          : before.searchText;
+      if (w.searchText !== expected) {
+        data.searchText = w.searchText;
+        changed.push('searchText');
+      }
+      continue;
+    }
     if (w[key] !== b[key]) {
       data[key] = w[key];
       changed.push(key);

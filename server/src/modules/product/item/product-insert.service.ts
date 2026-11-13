@@ -233,6 +233,7 @@ export class ProductInsertService {
               minStock: true,
               maxStock: true,
               salePrice: true,
+              purchasePrice: true,
               status: true,
               remark: true,
             },

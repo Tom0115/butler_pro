@@ -42,16 +42,26 @@ export interface ProductEditableInput {
   remark: string | null;
 }
 
+export function canonicalAliases(aliases: readonly string[]): string[] {
+  const unique = new Set<string>();
+  aliases.forEach((alias) => {
+    const trimmed = alias.trim();
+    if (trimmed) unique.add(trimmed);
+  });
+  return [...unique].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
 export function toProductData(dto: ProductEditableInput) {
+  const aliases = canonicalAliases(dto.aliases);
   return {
     code: dto.code,
     name: dto.name,
-    aliases: dto.aliases.length ? dto.aliases.join(',') : null,
-    searchText: buildSearchText({
+    aliases: aliases.length ? aliases.join(',') : null,
+    searchText: canonicalSearchText({
       name: dto.name,
       code: dto.code,
       spec: dto.spec,
-      aliases: dto.aliases,
+      aliases,
     }),
 
     nameNorm: normalizeForDup(dto.name),
@@ -71,6 +81,15 @@ export function toProductData(dto: ProductEditableInput) {
 
 export function splitAliasColumn(raw: string | null | undefined): string[] {
   return raw ? raw.split(',').filter(Boolean) : [];
+}
+
+export function canonicalSearchText(parts: {
+  name: string;
+  code: string;
+  spec: string | null | undefined;
+  aliases: readonly string[];
+}): string {
+  return buildSearchText({ ...parts, aliases: canonicalAliases(parts.aliases) });
 }
 
 export function purchasePriceInput(value: string | null | undefined): { purchasePrice?: string | null } {
@@ -143,6 +162,7 @@ export interface ProductAuditRow {
   minStock: Prisma.Decimal | null;
   maxStock: Prisma.Decimal | null;
   salePrice: Prisma.Decimal;
+  purchasePrice: Prisma.Decimal | null;
   status: string;
   remark: string | null;
 }
@@ -159,6 +179,7 @@ export function productAuditSnapshot(r: ProductAuditRow) {
     minStock: r.minStock != null ? r.minStock.toString() : null,
     maxStock: r.maxStock != null ? r.maxStock.toString() : null,
     salePrice: r.salePrice.toString(),
+    purchasePrice: priceText(r.purchasePrice),
     status: r.status,
     remark: r.remark,
   };
@@ -166,14 +187,10 @@ export function productAuditSnapshot(r: ProductAuditRow) {
 
 export interface ProductDeleteRow extends ProductAuditRow {
   id: bigint;
-  purchasePrice: Prisma.Decimal | null;
 }
 
 export function productDeleteSnapshot(r: ProductDeleteRow) {
-  return {
-    ...productAuditSnapshot(r),
-    purchasePrice: priceText(r.purchasePrice),
-  };
+  return productAuditSnapshot(r);
 }
 
 export interface ProductDeleteLineRow {

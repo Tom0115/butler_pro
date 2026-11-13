@@ -486,25 +486,34 @@ export class ProductService {
         });
         assertCasVersion(before, PRODUCT_CAS, dto.version);
 
-        const refCount =
-          (await findReferencedProductIds(tx, [productId])).get(productId) ?? 0;
-        const inv = await tx.inventory.findUnique({
-          where: { productId },
-          select: { qty: true },
-        });
-        const hasStock = inv != null && !dec(inv.qty).isZero();
-        const recordCount = await tx.inventoryRecord.count({ where: { productId } });
-        const block = classifyProductDeleteBlock({ hasStock, recordCount, refCount });
-        assertProductNotBlocked(
-          block,
-          { qty: inv ? String(inv.qty) : null, recordCount, refCount },
-          'delete',
-        );
+        const assertEligible = async (
+          lockedRows: readonly { id: bigint; name: string; code: string }[],
+        ): Promise<void> => {
+          const locked = lockedRows[0];
+          if (!locked) return;
+          const refCount =
+            (await findReferencedProductIds(tx, [locked.id])).get(locked.id) ?? 0;
+          const inv = await tx.inventory.findUnique({
+            where: { productId: locked.id },
+            select: { qty: true },
+          });
+          const hasStock = inv != null && !dec(inv.qty).isZero();
+          const recordCount = await tx.inventoryRecord.count({ where: { productId: locked.id } });
+          const block = classifyProductDeleteBlock({ hasStock, recordCount, refCount });
+          assertProductNotBlocked(
+            block,
+            { qty: inv ? String(inv.qty) : null, recordCount, refCount },
+            'delete',
+          );
+        };
 
-        const outcome = await deleteProductsCore(tx, this.inventory, [productId], {
-          id: productId,
-          version: dto.version,
-        });
+        const outcome = await deleteProductsCore(
+          tx,
+          this.inventory,
+          [productId],
+          { id: productId, version: dto.version },
+          assertEligible,
+        );
         const locked = outcome.rows[0];
         if (!locked) {
 
