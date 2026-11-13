@@ -108,6 +108,7 @@
 
 - 事务形状只有一种：写方法一律 `withWriteTx(prisma, map, async tx => …)`（`common/crud/write-tx.ts` 把事务 + `businessTxOptions()` + `applyStatementBudget(tx)` + `guardDb` 四件合一）；直接手写 `$transaction(fn)` 等于把 5s 硬编码回去（坑 169）。判据：方法体里出现 `$transaction(async (tx)` 反而不是模板。
 - CAS 空数组的回查、`version_conflict_total` 计数与 `details{currentVersion,expectedVersion}` 统一走 `requireCasRow` / `throwVersionConflict`（`common/crud/cas.ts`），四个域不再各写一遍。
+- **简单编辑骨架统一走 `updateWithCas`（2026-11-13）**：品牌/单位/客户的 `update` 用 `common/crud/update-with-cas.ts` 的 `updateWithCas`（内部 `assertCasVersion` → buildPatch → `updateManyAndReturn` 的 WHERE 带 `{id,version}` 且 `version:{increment:1}` → `requireCasRow`；空改动不写库、不涨版本，但陈旧令牌仍报冲突）；商品/分类/单据（销售/退货/进货）的 `update` **保持显式**——它们与库存冲正、加锁顺序、状态机、分类树移动耦合，塞进通用 helper 只增间接层、不减规则。`check-crud` 对已接入域钉 `updateWithCas(`，对保留显式域仍钉手写 `where { id, version }` 字面量。
 - 事务内不调持 `this.prisma` 的 service 方法（另开池连接，持锁等连接 → P2024）；被调用方一律收 `tx` 参数。
 - 事务内单条查询的 `include` 不超过 2 个——Prisma 7 + `@prisma/adapter-pg` 会在同一事务连接上并发发各关系子查询，≥3 个即触发 pg「client already executing a query」弃用警告（pg@9 会硬报错）；需要更多关联时拆成多条顺序查询（同事务内**串行** await，不要 `Promise.all`）再在内存装配。读端点在只读 `RepeatableRead` 事务里同样适用。
 - 审计同事务、不吞错：日志写不进去就整笔回滚；异常明细进 ctx 不进 msg，bigint 先 `String()`（坑 154）。
