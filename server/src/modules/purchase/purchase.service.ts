@@ -121,8 +121,11 @@ export class PurchaseService {
     return this.toDto(row);
   }
 
-  private async buildLines(items: PurchaseItemInput[]): Promise<PurchaseLine[]> {
-    const products = await this.prisma.product.findMany({
+  private async buildLines(
+    items: PurchaseItemInput[],
+    db: Pick<Prisma.TransactionClient, 'product'> = this.prisma,
+  ): Promise<PurchaseLine[]> {
+    const products = await db.product.findMany({
       where: { id: { in: items.map((i) => BigInt(i.productId)) } },
       select: {
         id: true,
@@ -164,9 +167,6 @@ export class PurchaseService {
   }
 
   async create(dto: PurchaseCreateDto, operator: JwtUserPayload, ip: string) {
-    const lines = await this.buildLines(dto.items);
-    const total = this.totalOf(lines);
-
     return withIdempotency(
       this.prisma,
       {
@@ -176,6 +176,13 @@ export class PurchaseService {
         requestHash: hashIdempotencyRequest(dto),
       },
       async (tx) => {
+        const lockIds = new Set<bigint>();
+        for (const i of dto.items) lockIds.add(BigInt(i.productId));
+        await lockProductsForEdit(tx, lockIds);
+
+        const lines = await this.buildLines(dto.items, tx);
+        const total = this.totalOf(lines);
+
         const orderNo = await nextOrderNo(tx, 'purchase_orders');
 
         const created = await tx.purchaseOrder.create({
@@ -245,9 +252,6 @@ export class PurchaseService {
   }
 
   async update(dto: PurchaseUpdateDto, operator: JwtUserPayload, ip: string) {
-    const lines = await this.buildLines(dto.items);
-    const total = this.totalOf(lines);
-
     let reversedCount = 0;
     const updated = await withWriteTx(
       this.prisma,
@@ -274,8 +278,11 @@ export class PurchaseService {
 
       const lockIds = new Set<bigint>();
       for (const i of oldItems) lockIds.add(i.productId);
-      for (const l of lines) lockIds.add(BigInt(l.productId));
+      for (const i of dto.items) lockIds.add(BigInt(i.productId));
       await lockProductsForEdit(tx, lockIds);
+
+      const lines = await this.buildLines(dto.items, tx);
+      const total = this.totalOf(lines);
 
       for (const i of oldItems) {
         await this.inventory.changeStock(tx, {
