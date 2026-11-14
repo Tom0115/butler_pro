@@ -35,25 +35,11 @@ export class ProductQueryService {
       return this.searchWithOrder({ ...query, keywords: query.keywords });
     }
 
-    return this.prisma.$transaction(
-      async (tx) => {
-        const categoryIds = await this.resolveCategoryIds(query, tx);
-        const where = this.buildFilterWhere(query, categoryIds);
-        const rows = await tx.product.findMany({
-          where,
-          include: {
-            category: { select: { name: true } },
-            brand: { select: { name: true } },
-          },
-          orderBy: { id: 'desc' },
-          skip: (query.page - 1) * query.pageSize,
-          take: query.pageSize,
-        });
-        const total = await tx.product.count({ where });
-        const assembled = await this.attachRefs(tx, rows);
-        return { list: assembled.map((r) => toProductDto(r)), total };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    return this.runIdQuery(
+      (_tx, categoryIds) =>
+        Prisma.join(this.filterSqlConditions(query, categoryIds), ' AND '),
+      Prisma.sql`id DESC`,
+      query,
     );
   }
 
@@ -91,35 +77,6 @@ export class ProductQueryService {
     if (query.uncategorized) conds.push({ kind: 'uncategorized' });
     else if (categoryIds) conds.push({ kind: 'categoryIn', categoryIds });
     return conds;
-  }
-
-  private buildFilterWhere(
-    query: Omit<ProductListQuery, 'page' | 'pageSize' | 'keywords'>,
-    categoryIds: bigint[] | undefined,
-  ): Prisma.ProductWhereInput {
-    const and = this.buildFilterConds(query, categoryIds).map((c) => this.toPrismaWhereCond(c));
-    return and.length > 0 ? { AND: and } : {};
-  }
-
-  private toPrismaWhereCond(c: ProductFilterCond): Prisma.ProductWhereInput {
-    switch (c.kind) {
-      case 'status':
-        return { status: c.status };
-      case 'statusOrIds':
-        return { OR: [{ status: c.status }, { id: { in: c.ids } }] };
-      case 'brand':
-        return { brandId: c.brandId };
-      case 'stock':
-        if (c.mode === 'in') return { inventory: { qty: { gt: 0 } } };
-        if (c.mode === 'zero') return { OR: [{ inventory: null }, { inventory: { qty: { equals: 0 } } }] };
-        return { inventory: { qty: { lt: 0 } } };
-      case 'uncategorized':
-        return { categoryId: null };
-      case 'categoryIn':
-        return { categoryId: { in: c.categoryIds } };
-      default:
-        return {};
-    }
   }
 
   private filterSqlConditions(
@@ -237,15 +194,19 @@ export class ProductQueryService {
       async (tx) => {
         const categoryIds = await this.resolveCategoryIds(query, tx);
         const whereSql = await buildWhere(tx, categoryIds);
-        const idRows = await tx.$queryRaw<Array<{ id: bigint }>>`
-          SELECT id FROM products
+        const idRows = await tx.$queryRaw<Array<{ id: bigint; total_count: bigint | number }>>`
+          SELECT id, count(*) OVER() AS total_count FROM products
           WHERE ${whereSql}
           ORDER BY ${orderSql}
           LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
         `;
-        const countRows = await tx.$queryRaw<Array<{ count: bigint }>>`
-          SELECT COUNT(*)::bigint AS count FROM products WHERE ${whereSql}
-        `;
+        let total = idRows.length > 0 ? Number(idRows[0]!.total_count) : 0;
+        if (idRows.length === 0) {
+          const countRows = await tx.$queryRaw<Array<{ count: bigint }>>`
+            SELECT COUNT(*)::bigint AS count FROM products WHERE ${whereSql}
+          `;
+          total = Number(countRows[0]?.count ?? 0);
+        }
 
         const ids = idRows.map((r) => r.id);
         const rows = ids.length
@@ -266,7 +227,7 @@ export class ProductQueryService {
             .map((id) => byId.get(id))
             .filter((r) => r != null)
             .map((r) => toProductDto(r)),
-          total: Number(countRows[0]?.count ?? 0),
+          total,
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
