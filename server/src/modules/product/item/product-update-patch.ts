@@ -1,10 +1,10 @@
 import type { ProductStatus, ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { dec } from '../../../common/utils/money.js';
 import { buildSearchText } from '../../../common/utils/search-text.js';
 import {
   canonicalAliases,
   canonicalSearchText,
+  moneyEquals,
   purchasePriceInput,
   splitAliasColumn,
   toProductData,
@@ -43,13 +43,6 @@ interface ProductUpdatePatch {
 export function idEquals(a: unknown, b: unknown): boolean {
   if (a == null || b == null) return a == null && b == null;
   return BigInt(a as number | bigint) === BigInt(b as number | bigint);
-}
-
-function moneyEquals(a: unknown, b: unknown): boolean {
-  const an = a == null ? null : String(a);
-  const bn = b == null ? null : String(b);
-  if (an === null || bn === null) return an === null && bn === null;
-  return dec(an).equals(dec(bn));
 }
 
 function mergeProductInput(

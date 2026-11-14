@@ -1,7 +1,7 @@
 import type { InventoryBizType, ProductDto, ProductStatus } from '@butler/api-contracts';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { moneyText, qtyText } from '../../../common/utils/money.js';
+import { dec, moneyText, qtyText } from '../../../common/utils/money.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import { buildSearchText, compactKey } from '../../../common/utils/search-text.js';
 import { formatDateTime } from '../../../common/utils/date.js';
@@ -72,6 +72,13 @@ export function toProductData(dto: ProductEditableInput) {
 
 export function splitAliasColumn(raw: string | null | undefined): string[] {
   return raw ? raw.split(',').filter(Boolean) : [];
+}
+
+export function moneyEquals(a: unknown, b: unknown): boolean {
+  const an = a == null ? null : String(a);
+  const bn = b == null ? null : String(b);
+  if (an === null || bn === null) return an === null && bn === null;
+  return dec(an).equals(dec(bn));
 }
 
 export function canonicalSearchText(parts: {

@@ -176,13 +176,12 @@ const REGISTRY = [
     },
   },
   {
-    // 商品域：updatePrice/delete 两个写入口（create/update 已迁到 ProductCreateService / ProductUpdateService）
+    // 商品域：只剩 delete（create/update/updatePrice 已迁到独立 service）
     file: 'server/src/modules/product/item/product.service.ts',
     fileRules: [
       [/withWriteTx\(/, '写事务必须走 withWriteTx（事务参数、预算下推、整段 guardDb 都在里面）'],
     ],
     methods: {
-      updatePrice: [WRITE_TX, AUDIT_TX],
       delete: [
         WRITE_TX,
         // 删除的预检（存在性 / 引用 / 库存）必须搬进事务，且版本先判：错误先报版本冲突，不再烧引用查询
@@ -211,6 +210,17 @@ const REGISTRY = [
     ],
     methods: {
       update: [[/this\.persistUpdate\(/, 'update 必须走 persistUpdate（事务体）']],
+    },
+  },
+  {
+    file: 'server/src/modules/product/item/product-price.service.ts',
+    fileRules: [
+      WRITE_TX,
+      [/FOR NO KEY UPDATE/, '改价必须先锁商品行（FOR NO KEY UPDATE，锁内读-比-写）'],
+      AUDIT_TX,
+    ],
+    methods: {
+      updatePrice: [[/this\.assertExpectedPrices\(/, 'updatePrice 必须先校验期望价']],
     },
   },
   {

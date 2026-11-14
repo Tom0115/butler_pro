@@ -4,8 +4,7 @@ import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
-import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
-import { ProductService } from '../src/modules/product/item/product.service.js';
+import { ProductPriceService } from '../src/modules/product/item/product-price.service.js';
 import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
 import { businessTxOptions } from '../src/common/db/statement-budget.js';
 import type { OperationLogService } from '../src/modules/system/operation-log.service.js';
@@ -41,7 +40,7 @@ async function main() {
   const holder = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
   const opLogStub = { log: async () => {} } as unknown as OperationLogService;
-  const svc = new ProductService(prisma, new InventoryService(prisma), opLogStub);
+  const svc = new ProductPriceService(prisma, opLogStub);
 
   let pid: bigint | null = null;
 

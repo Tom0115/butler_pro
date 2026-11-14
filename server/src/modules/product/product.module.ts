@@ -5,6 +5,7 @@ import { MasterDataCategoryService } from './master-data/master-data-category.se
 import { ProductService } from './item/product.service.js';
 import { ProductCreateService } from './item/product-create.service.js';
 import { ProductUpdateService } from './item/product-update.service.js';
+import { ProductPriceService } from './item/product-price.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
 import { ProductInsertService } from './item/product-insert.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
@@ -26,6 +27,7 @@ import { InventoryModule } from '../inventory/inventory.module.js';
     ProductInsertService,
     ProductCreateService,
     ProductUpdateService,
+    ProductPriceService,
     ProductService,
     ProductBatchService,
     ProductImportValidateService,

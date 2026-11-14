@@ -30,6 +30,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ProductService } from './item/product.service.js';
 import { ProductCreateService } from './item/product-create.service.js';
 import { ProductUpdateService } from './item/product-update.service.js';
+import { ProductPriceService } from './item/product-price.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
 
@@ -40,6 +41,7 @@ export class ProductController {
     private readonly product: ProductService,
     private readonly createSvc: ProductCreateService,
     private readonly updateSvc: ProductUpdateService,
+    private readonly priceSvc: ProductPriceService,
     private readonly batch: ProductBatchService,
   ) {}
 
@@ -115,7 +117,7 @@ export class ProductController {
     @CurrentUser() operator: JwtUserPayload,
 
   ): Promise<ProductDto> {
-    return this.product.updatePrice(dto, operator);
+    return this.priceSvc.updatePrice(dto, operator);
   }
 
   @Post('price-history')

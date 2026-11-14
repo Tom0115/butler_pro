@@ -8,8 +8,8 @@ import type { InventoryService } from '../../../inventory/stock/inventory.servic
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import type { ProductDetailRow } from '../product-shared.js';
-import { ProductService } from '../product.service.js';
 import { ProductUpdateService } from '../product-update.service.js';
+import { ProductPriceService } from '../product-price.service.js';
 import { toProductData } from '../product-shared.js';
 
 const operator: JwtUserPayload = { sub: '1', username: '测试员', name: '测试员', tokenVersion: 0 };
@@ -237,7 +237,7 @@ const buildPrice = (opts: PriceOpts = {}) => {
     },
   } as unknown as OperationLogService;
 
-  const svc = new ProductService(prisma, {} as InventoryService, opLog);
+  const svc = new ProductPriceService(prisma, opLog);
   return { svc, spy };
 };
 
@@ -489,7 +489,7 @@ describe('ProductUpdateService.update · 编辑的保留段语义', () => {
   });
 });
 
-describe('ProductUpdateService.updatePrice · 行内改价', () => {
+describe('ProductPriceService.updatePrice · 行内改价', () => {
   it('数值相同（19.9 vs 19.90）：不写库、不涨版本、不落历史、不记日志', async () => {
     const { svc, spy } = buildPrice();
     const out = await svc.updatePrice(
@@ -596,7 +596,7 @@ describe('ProductUpdateService.updatePrice · 行内改价', () => {
   });
 });
 
-describe('ProductUpdateService.updatePrice · 清空进货价（三态）', () => {
+describe('ProductPriceService.updatePrice · 清空进货价（三态）', () => {
   it('显式 null（=清空）：写库为 null，历史落一条 to=null（不能用 ?? 收口，否则清空无痕）', async () => {
     const { svc, spy } = buildPrice();
     await svc.updatePrice(

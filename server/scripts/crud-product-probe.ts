@@ -6,6 +6,7 @@ import { OperationLogService } from '../src/modules/system/operation-log.service
 import { ProductService } from '../src/modules/product/item/product.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
 import { ProductUpdateService } from '../src/modules/product/item/product-update.service.js';
+import { ProductPriceService } from '../src/modules/product/item/product-price.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
@@ -19,6 +20,7 @@ async function main() {
   const opLog = new OperationLogService(prisma);
   const createService = new ProductCreateService(prisma, opLog, new ProductInsertService(inventory));
   const updateService = new ProductUpdateService(prisma, inventory, opLog);
+  const priceService = new ProductPriceService(prisma, opLog);
   const service = new ProductService(prisma, inventory, opLog);
   const query = new ProductQueryService(prisma);
 
@@ -115,7 +117,7 @@ async function main() {
     });
     const priceResults = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, (_, i) =>
-        service.updatePrice(
+        priceService.updatePrice(
           {
             id: base.id,
             expectedSalePrice: String(priceRow.salePrice),
