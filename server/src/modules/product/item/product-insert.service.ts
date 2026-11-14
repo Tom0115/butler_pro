@@ -8,7 +8,8 @@ import { dec } from '../../../common/utils/money.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { PRODUCT_FK_GUARD, lockProductBrand, lockProductCategory, lockProductUnit, productUniqueGuard } from './product-reference.js';
-import { assertCodeShape, purchasePriceInput, toProductData, type ProductEditableInput } from './product-shared.js';
+import { assertCodeShape } from './product-code.js';
+import { purchasePriceInput, toProductData, type ProductEditableInput } from './product-shared.js';
 import { recordPriceHistory } from './product-price-history.js';
 
 export interface InsertProductSource {

@@ -15,7 +15,7 @@ import {
   resolveKeywordBrandIds,
 } from '../../../common/utils/brand-keyword.js';
 
-import { relevanceOrderSql } from '../../product/item/product-shared.js';
+import { relevanceOrderSql } from '../../product/item/product-rank-sql.js';
 
 type Tx = Prisma.TransactionClient;
 

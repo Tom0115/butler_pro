@@ -1,19 +1,10 @@
 import type { InventoryBizType, ProductDto, ProductStatus } from '@butler/api-contracts';
-import {
-  AUTO_CODE_PREFIX,
-  codeIssue,
-  ERR,
-  isReservedAutoCode,
-} from '@butler/api-contracts';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { logger } from '../../../common/logger/index.js';
 import { moneyText, qtyText } from '../../../common/utils/money.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import { buildSearchText, compactKey } from '../../../common/utils/search-text.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 
 export { normalizeForDup };
 
@@ -57,7 +48,7 @@ export function toProductData(dto: ProductEditableInput) {
     code: dto.code,
     name: dto.name,
     aliases: aliases.length ? aliases.join(',') : null,
-    searchText: canonicalSearchText({
+    searchText: buildSearchText({
       name: dto.name,
       code: dto.code,
       spec: dto.spec,
@@ -192,138 +183,4 @@ export interface ProductDeleteRow extends ProductAuditRow {
 function priceText(v: Prisma.Decimal | string | null): string | null {
   if (v == null) return null;
   return new Prisma.Decimal(v.toString()).toString();
-}
-
-const UNMATCHED_POSITION = 2147483647;
-
-const UNMATCHED_POSITION_SQL = Prisma.raw(`CAST(${UNMATCHED_POSITION} AS int)`);
-const ZERO_SQL = Prisma.raw('CAST(0 AS int)');
-
-export function relevanceOrderSql(
-  q: string,
-  words: string[],
-  exact?: { phrase: string; compact: string; codePrefixPattern: string },
-): Prisma.Sql {
-  const nameNorm = normalizeForDup(q);
-  const nameNormPrefix = `${escapeLikePattern(nameNorm)}%`;
-  const specNorm = compactKey(q);
-  const specNormPrefix = `${escapeLikePattern(specNorm)}%`;
-  const specExact = specNorm ? Prisma.sql`WHEN spec_norm = ${specNorm} THEN 0` : Prisma.empty;
-  const specPrefix = specNorm ? Prisma.sql`WHEN spec_norm LIKE ${specNormPrefix} THEN 1` : Prisma.empty;
-
-  const txt = Prisma.sql`lower(name || ' ' || coalesce(spec, ''))`;
-  const first = words[0];
-  const position = first
-    ? Prisma.sql`COALESCE(NULLIF(position(${first} in ${txt}), 0), ${UNMATCHED_POSITION_SQL})`
-    : Prisma.sql`${UNMATCHED_POSITION_SQL}`;
-  const hits = words.length
-    ? Prisma.sql`(${Prisma.join(
-        words.map(
-          (w) =>
-            Prisma.sql`(length(${txt}) - length(replace(${txt}, ${w}, ''))) / ${Prisma.raw(
-              String(w.length),
-            )}`,
-        ),
-        ' + ',
-      )})`
-    : Prisma.sql`${ZERO_SQL}`;
-
-  let tier: Prisma.Sql | null = null;
-  if (exact) {
-    let t: Prisma.Sql = Prisma.raw('CAST(4 AS int)');
-    if (exact.compact) {
-      t = Prisma.sql`CASE WHEN search_text LIKE ${`%${escapeLikePattern(exact.compact)}%`} THEN 3 ELSE ${t} END`;
-    }
-    if (exact.phrase) {
-      t = Prisma.sql`CASE WHEN search_text LIKE ${`%${escapeLikePattern(exact.phrase)}%`} THEN 2 ELSE ${t} END`;
-    }
-    t = Prisma.sql`CASE WHEN lower(code) LIKE ${exact.codePrefixPattern} THEN 1 ELSE ${t} END`;
-    t = Prisma.sql`CASE WHEN lower(code) = ${exact.phrase} THEN 0 ELSE ${t} END`;
-    tier = t;
-  }
-  const head = tier ? Prisma.sql`${tier}, ` : Prisma.empty;
-  return Prisma.sql`
-    ${head}CASE WHEN name_norm = ${nameNorm} THEN 0 ${specExact}
-         WHEN name_norm LIKE ${nameNormPrefix} ESCAPE '\\' THEN 1
-         ${specPrefix} ELSE 2 END,
-    ${position},
-    ${hits} DESC,
-    name ASC, id ASC
-  `;
-}
-
-const COUNTER_SCOPE = 'product';
-
-type CodeDb = Pick<Prisma.TransactionClient, '$executeRaw' | '$queryRaw'>;
-
-const AUTO_CODE_PATTERN = `^${AUTO_CODE_PREFIX}[0-9]{1,18}$`;
-
-export function assertCodeShape(code: string, opts: { generated?: boolean } = {}): void {
-  const issue = codeIssue(code);
-  if (issue) throw new BizException(ERR.PRODUCT.CODE_INVALID, `编码"${code}"${issue}`);
-  if (opts.generated !== true && isReservedAutoCode(code)) {
-    throw new BizException(
-      ERR.PRODUCT.CODE_INVALID,
-      `编码"${code}"是系统自动编码保留段（P+数字），请换一个`,
-    );
-  }
-}
-
-type CodeQueryDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
-
-export async function nextAutoCode(db: CodeQueryDb): Promise<string> {
-  const rows = await db.$queryRaw<Array<{ seq: bigint }>>`
-    INSERT INTO "product_code_counters" ("scope", "seq") VALUES (${COUNTER_SCOPE}, 1001)
-    ON CONFLICT ("scope") DO UPDATE SET "seq" = "product_code_counters"."seq" + 1
-    RETURNING "seq"
-  `;
-  const seq = rows[0]?.seq;
-  if (seq == null) {
-
-    throw new Error(`商品编码计数器未返回序号（scope=${COUNTER_SCOPE}）`);
-  }
-  return `${AUTO_CODE_PREFIX}${String(seq)}`;
-}
-
-export async function resyncAutoCodeCounter(db: CodeDb): Promise<void> {
-  await db.$executeRaw`
-    INSERT INTO "product_code_counters" ("scope", "seq")
-    SELECT ${COUNTER_SCOPE}, COALESCE(MAX(substring("code" from 2)::bigint), 1000)
-      FROM "products"
-     WHERE "code" ~* ${AUTO_CODE_PATTERN}
-    ON CONFLICT ("scope") DO UPDATE
-       SET "seq" = GREATEST("product_code_counters"."seq", EXCLUDED."seq")
-  `;
-}
-
-export async function reserveAutoCodes(db: CodeDb, count: number): Promise<string[]> {
-  if (count <= 0) return [];
-  await resyncAutoCodeCounter(db);
-  const rows = await db.$queryRaw<Array<{ seq: bigint }>>`
-    INSERT INTO "product_code_counters" ("scope", "seq")
-    VALUES (${COUNTER_SCOPE}, ${1000 + count})
-    ON CONFLICT ("scope") DO UPDATE
-       SET "seq" = "product_code_counters"."seq" + ${count}
-    RETURNING "seq"
-  `;
-  const end = rows[0]?.seq;
-  if (end == null) {
-    throw new Error(`商品编码计数器未返回序号（scope=${COUNTER_SCOPE}）`);
-  }
-  const endSeq = Number(end);
-  const codes: string[] = [];
-  for (let offset = count - 1; offset >= 0; offset -= 1) {
-    codes.push(`${AUTO_CODE_PREFIX}${String(endSeq - offset)}`);
-  }
-  return codes;
-}
-
-export function isAutoCodeConflict(e: unknown): boolean {
-  if (!(e instanceof BizException) || e.bizCode !== ERR.PRODUCT.CODE_EXISTS) return false;
-  const field = (e.bizDetails as { uniqueField?: string } | undefined)?.uniqueField;
-  if (field === 'code') return true;
-  if (field == null) {
-    logger.warn('自动编码：唯一冲突未带 uniqueField（约束名未识别），按非编码冲突处理、不重试');
-  }
-  return false;
 }

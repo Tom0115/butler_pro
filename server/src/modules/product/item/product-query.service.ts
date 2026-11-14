@@ -11,7 +11,7 @@ import { toWireId } from '../../../common/utils/wire-id.js';
 import { parseKeywordQuery, splitKeywords, type KeywordPhrase } from '../../../common/utils/search-text.js';
 import { phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
-import { relevanceOrderSql } from './product-shared.js';
+import { relevanceOrderSql } from './product-rank-sql.js';
 import { toProductDto, type ProductListRow } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 import { resolveArchiveSurface } from '../../../common/crud/archive-surface.js';

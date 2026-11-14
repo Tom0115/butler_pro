@@ -12,7 +12,7 @@ import { PRODUCT_FK_GUARD } from './product-reference.js';
 import { assertUnitExists } from './product-reference.js';
 import { loadProductDetailRow } from './product-db.js';
 import { productAuditSnapshot, toProductDto } from './product-shared.js';
-import { isAutoCodeConflict, nextAutoCode, resyncAutoCodeCounter } from './product-shared.js';
+import { isAutoCodeConflict, nextAutoCode, resyncAutoCodeCounter } from './product-code.js';
 
 @Injectable()
 export class ProductCreateService {
