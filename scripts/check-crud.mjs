@@ -176,18 +176,12 @@ const REGISTRY = [
     },
   },
   {
-    // 商品域：update/updatePrice/delete 三个写入口（create 已迁到 ProductCreateService）
+    // 商品域：updatePrice/delete 两个写入口（create/update 已迁到 ProductCreateService / ProductUpdateService）
     file: 'server/src/modules/product/item/product.service.ts',
     fileRules: [
       [/withWriteTx\(/, '写事务必须走 withWriteTx（事务参数、预算下推、整段 guardDb 都在里面）'],
     ],
     methods: {
-      update: [
-        WRITE_TX,
-        [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
-        [/requireCasRow\(/, '空数组必须走 requireCasRow（区分不存在/版本冲突并带 currentVersion）'],
-        AUDIT_TX,
-      ],
       updatePrice: [WRITE_TX, AUDIT_TX],
       delete: [
         WRITE_TX,
@@ -205,6 +199,18 @@ const REGISTRY = [
     ],
     methods: {
       create: [[/this\.createWithCode\(/, 'create 必须走 createWithCode（事务体）']],
+    },
+  },
+  {
+    file: 'server/src/modules/product/item/product-update.service.ts',
+    fileRules: [
+      WRITE_TX,
+      [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
+      [/requireCasRow\(/, '空数组必须走 requireCasRow（区分不存在/版本冲突并带 currentVersion）'],
+      AUDIT_TX,
+    ],
+    methods: {
+      update: [[/this\.persistUpdate\(/, 'update 必须走 persistUpdate（事务体）']],
     },
   },
   {

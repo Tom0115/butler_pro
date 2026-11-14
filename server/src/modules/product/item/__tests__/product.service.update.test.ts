@@ -9,6 +9,7 @@ import type { OperationLogService } from '../../../system/operation-log.service.
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import type { ProductDetailRow } from '../product-shared.js';
 import { ProductService } from '../product.service.js';
+import { ProductUpdateService } from '../product-update.service.js';
 import { toProductData } from '../product-shared.js';
 
 const operator: JwtUserPayload = { sub: '1', username: '测试员', name: '测试员', tokenVersion: 0 };
@@ -179,7 +180,7 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
     },
   } as unknown as OperationLogService;
 
-  const svc = new ProductService(prisma, inventory, opLog);
+  const svc = new ProductUpdateService(prisma, inventory, opLog);
   return { svc, spy, rawSql };
 };
 
@@ -242,7 +243,7 @@ const buildPrice = (opts: PriceOpts = {}) => {
 
 const bizCodeOf = (e: unknown): string | undefined => (e as { bizCode?: string }).bizCode;
 
-describe('ProductService.update · 价格历史', () => {
+describe('ProductUpdateService.update · 价格历史', () => {
   it('省略 purchasePrice（=不改）：只记真的变了的售价，不再伪造「进货价 12.00 → 空」', async () => {
     const { svc, spy } = buildUpdate();
     await svc.update(updateDto({ salePrice: '21.00' }), operator);
@@ -271,7 +272,7 @@ describe('ProductService.update · 价格历史', () => {
   });
 });
 
-describe('ProductService.update · 真差量 & 假价格历史回归（2026-11-07）', () => {
+describe('ProductUpdateService.update · 真差量 & 假价格历史回归（2026-11-07）', () => {
 
   it('只改名、未提交 salePrice 且售价带尾零（19.90）：不落任何价格历史，也不写 salePrice', async () => {
     const { svc, spy } = buildUpdate();
@@ -376,7 +377,7 @@ describe('ProductService.update · 真差量 & 假价格历史回归（2026-11-0
   });
 });
 
-describe('ProductService.update · 换单位的库存门槛', () => {
+describe('ProductUpdateService.update · 换单位的库存门槛', () => {
   it('有库存：拒（PRODUCT_HAS_STOCK），锁在事务内拿，且一行都不写', async () => {
     const { svc, spy } = buildUpdate({ qty: '5.00' });
     await assert.rejects(
@@ -457,7 +458,7 @@ describe('ProductService.update · 换单位的库存门槛', () => {
   });
 });
 
-describe('ProductService.update · 编辑的保留段语义', () => {
+describe('ProductUpdateService.update · 编辑的保留段语义', () => {
   it('原码就是系统自动号（P1001）且没改：放行，CAS 照常命中', async () => {
     const { svc, spy } = buildUpdate({ before: { ...beforeRow(), code: 'P1001' } });
     await svc.update(updateDto({ code: 'P1001', name: '改名但不动码' }), operator);
@@ -488,7 +489,7 @@ describe('ProductService.update · 编辑的保留段语义', () => {
   });
 });
 
-describe('ProductService.updatePrice · 行内改价', () => {
+describe('ProductUpdateService.updatePrice · 行内改价', () => {
   it('数值相同（19.9 vs 19.90）：不写库、不涨版本、不落历史、不记日志', async () => {
     const { svc, spy } = buildPrice();
     const out = await svc.updatePrice(priceDto({ salePrice: '19.9' }), operator);
@@ -570,7 +571,7 @@ describe('ProductService.updatePrice · 行内改价', () => {
   });
 });
 
-describe('ProductService.updatePrice · 清空进货价（三态）', () => {
+describe('ProductUpdateService.updatePrice · 清空进货价（三态）', () => {
   it('显式 null（=清空）：写库为 null，历史落一条 to=null（不能用 ?? 收口，否则清空无痕）', async () => {
     const { svc, spy } = buildPrice();
     await svc.updatePrice(priceDto({ purchasePrice: null }), operator);

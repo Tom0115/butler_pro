@@ -5,6 +5,7 @@ import { InventoryService } from '../src/modules/inventory/stock/inventory.servi
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { ProductService } from '../src/modules/product/item/product.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
+import { ProductUpdateService } from '../src/modules/product/item/product-update.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
@@ -17,6 +18,7 @@ async function main() {
   const inventory = new InventoryService(prisma);
   const opLog = new OperationLogService(prisma);
   const createService = new ProductCreateService(prisma, opLog, new ProductInsertService(inventory));
+  const updateService = new ProductUpdateService(prisma, inventory, opLog);
   const service = new ProductService(prisma, inventory, opLog);
   const query = new ProductQueryService(prisma);
 
@@ -57,7 +59,7 @@ async function main() {
     createdIds.push(BigInt(base.id));
     const results = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, (_, i) =>
-        service.update(
+        updateService.update(
           { id: base.id, version: base.version, name: `zqp${sfx}_${i}` } as never,
           operator,
         ),
@@ -90,7 +92,7 @@ async function main() {
       where: { id: BigInt(base.id) },
       select: { name: true, salePrice: true, version: true },
     });
-    await service.update(
+    await updateService.update(
       { id: base.id, version: beforeDiff.version, status: 'disabled' } as never,
       operator,
     );

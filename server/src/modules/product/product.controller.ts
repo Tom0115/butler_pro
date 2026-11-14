@@ -29,6 +29,7 @@ import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ProductService } from './item/product.service.js';
 import { ProductCreateService } from './item/product-create.service.js';
+import { ProductUpdateService } from './item/product-update.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
 
@@ -38,6 +39,7 @@ export class ProductController {
     private readonly query: ProductQueryService,
     private readonly product: ProductService,
     private readonly createSvc: ProductCreateService,
+    private readonly updateSvc: ProductUpdateService,
     private readonly batch: ProductBatchService,
   ) {}
 
@@ -68,7 +70,7 @@ export class ProductController {
     @CurrentUser() operator: JwtUserPayload,
 
   ): Promise<ProductDto> {
-    return this.product.update(dto, operator);
+    return this.updateSvc.update(dto, operator);
   }
 
   @Post('delete')

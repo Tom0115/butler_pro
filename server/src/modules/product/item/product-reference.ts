@@ -1,4 +1,5 @@
 import { BRAND_STATUS, ERR } from '@butler/api-contracts';
+import type { CasDomain } from '../../../common/crud/cas.js';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import type { DbGuardMap } from '../../../common/prisma/guard-db.js';
@@ -9,6 +10,12 @@ import {
   lockArchiveReference,
   type ArchiveLockDb,
 } from '../master-data/master-data-shared.js';
+
+export const PRODUCT_CAS: CasDomain = {
+  domain: 'product',
+  notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
+  conflict: { code: ERR.PRODUCT.VERSION_CONFLICT, message: '该商品已被他人修改，请刷新后重试' },
+};
 
 export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByField'> {
   return {

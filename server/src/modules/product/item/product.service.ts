@@ -1,32 +1,18 @@
 import { Injectable } from '@nestjs/common';
-import {
-  AUTO_CODE_RESERVED_MESSAGE,
-  ERR,
-  LOG_ACTIONS,
-  LOG_MODULES,
-  isReservedAutoCode,
-} from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type {
   ProductDeleteDto,
   ProductDto,
-  ProductUpdateDto,
   ProductUpdatePriceDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec, moneyText } from '../../../common/utils/money.js';
-import {
-  PRODUCT_FK_GUARD,
-  assertUnitExists,
-  lockProductBrand,
-  lockProductCategory,
-  lockProductUnit,
-  productUniqueGuard,
-} from './product-reference.js';
+import { PRODUCT_CAS } from './product-reference.js';
 import { productAuditSnapshot } from './product-shared.js';
 import { deleteProductsCore } from './product-db.js';
-import { recordPriceHistory, type PriceChange } from './product-price-history.js';
+import { recordPriceHistory } from './product-price-history.js';
 import { toProductDto } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 import { findReferencedProductIds } from './product-db.js';
@@ -34,21 +20,7 @@ import { assertProductNotBlocked, classifyProductDeleteBlock } from './product-d
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { assertCasVersion, requireCasRow, type CasDomain } from '../../../common/crud/cas.js';
-import { buildProductUpdatePatch, idEquals } from './product-update-patch.js';
-
-const PRODUCT_CAS: CasDomain = {
-  domain: 'product',
-  notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
-  conflict: { code: ERR.PRODUCT.VERSION_CONFLICT, message: '该商品已被他人修改，请刷新后重试' },
-};
-
-const PRODUCT_DERIVED_COLUMNS = new Set<string>([
-  'searchText',
-  'dupKey',
-  'nameNorm',
-  'specNorm',
-]);
+import { assertCasVersion } from '../../../common/crud/cas.js';
 
 @Injectable()
 export class ProductService {
@@ -58,165 +30,6 @@ export class ProductService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  async update(
-    dto: ProductUpdateDto,
-    operator: JwtUserPayload,
-  ): Promise<ProductDto> {
-    return withWriteTx(
-      this.prisma,
-      {
-        ...productUniqueGuard(dto.code ?? ''),
-        ...PRODUCT_FK_GUARD,
-        context: 'productUpdate',
-      },
-      async (tx) => {
-        const before = await tx.product.findUnique({
-          where: { id: BigInt(dto.id) },
-          select: {
-            code: true,
-            name: true,
-            salePrice: true,
-            purchasePrice: true,
-            status: true,
-            unitId: true,
-            brandId: true,
-            spec: true,
-            aliases: true,
-            categoryId: true,
-            minStock: true,
-            maxStock: true,
-            remark: true,
-            searchText: true,
-            dupKey: true,
-            nameNorm: true,
-            specNorm: true,
-            version: true,
-          },
-        });
-        if (!before) {
-          throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
-        }
-        assertCasVersion(before, PRODUCT_CAS, dto.version);
-
-        if (dto.code !== undefined && dto.code !== before.code && isReservedAutoCode(dto.code)) {
-          throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
-        }
-
-        const { input, data, changed } = buildProductUpdatePatch(before, dto);
-
-        const unitChanged = dto.unitId !== undefined && !idEquals(dto.unitId, before.unitId);
-        if (dto.unitId !== undefined) {
-          await assertUnitExists(tx, dto.unitId, !unitChanged);
-        }
-
-        if (
-          input.minStock != null &&
-          input.maxStock != null &&
-          dec(input.minStock).gt(dec(input.maxStock))
-        ) {
-          throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
-        }
-
-        if (changed.length === 0) {
-          const intact = await loadProductDetailRow(tx, BigInt(dto.id));
-          return toProductDto(intact);
-        }
-
-        const categoryChanged =
-          dto.categoryId !== undefined && !idEquals(dto.categoryId, before.categoryId);
-        if (categoryChanged && dto.categoryId != null) {
-          await lockProductCategory(tx, dto.categoryId);
-        }
-
-        const brandChanged = dto.brandId !== undefined && !idEquals(dto.brandId, before.brandId);
-        if (brandChanged && input.brandId != null) {
-          await lockProductBrand(tx, input.brandId, false);
-        }
-        if (unitChanged) {
-          await lockProductUnit(tx, dto.unitId as number);
-        }
-
-        if (unitChanged) {
-          const lockedRow = await tx.$queryRaw<Array<{ id: bigint }>>`
-            SELECT id FROM products WHERE id = ${BigInt(dto.id)} FOR UPDATE
-          `;
-          if (lockedRow.length === 0) {
-            throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
-          }
-          const { qty } = await this.inventory.lockStockRow(tx, BigInt(dto.id), { ensure: false });
-          const records = await tx.inventoryRecord.count({
-            where: { productId: BigInt(dto.id) },
-          });
-          const refs =
-            (await findReferencedProductIds(tx, [BigInt(dto.id)])).get(BigInt(dto.id)) ?? 0;
-          const block = classifyProductDeleteBlock({
-            hasStock: !dec(qty).isZero(),
-            recordCount: records,
-            refCount: refs,
-          });
-          assertProductNotBlocked(block, { qty, recordCount: records, refCount: refs }, 'unit');
-        }
-
-        const rows = await tx.product.updateManyAndReturn({
-          where: { id: BigInt(dto.id), version: dto.version },
-          data: { ...data, version: { increment: 1 } },
-        });
-
-        const updated = await requireCasRow(
-          rows[0] ?? null,
-          () =>
-            tx.product.findUnique({
-              where: { id: BigInt(dto.id) },
-              select: { version: true },
-            }),
-          PRODUCT_CAS,
-          dto.version,
-        );
-
-        const priceChanges: PriceChange[] = [];
-
-        if (dto.salePrice !== undefined && 'salePrice' in data) {
-          priceChanges.push({
-            target: 'sale',
-            from: before.salePrice.toString(),
-            to: dto.salePrice,
-          });
-        }
-        if ('purchasePrice' in data) {
-          let purchaseFromBefore: string | null = null;
-          if (before.purchasePrice != null) purchaseFromBefore = before.purchasePrice.toString();
-          priceChanges.push({
-            target: 'purchase',
-            from: purchaseFromBefore,
-            to: dto.purchasePrice ?? null,
-          });
-        }
-        if (priceChanges.length > 0) {
-          await recordPriceHistory(tx, updated.id, operator.username, priceChanges);
-        }
-
-        const detailRow = await loadProductDetailRow(tx, updated.id);
-
-        await this.opLog.log(
-          {
-            userId: BigInt(operator.sub),
-            username: operator.username,
-            module: LOG_MODULES.PRODUCT,
-            action: LOG_ACTIONS.PRODUCT_UPDATE,
-            targetId: updated.id,
-            targetDesc: `商品 ${updated.name}（${updated.code}）`,
-            detail: {
-              before: productAuditSnapshot(before),
-              after: productAuditSnapshot(updated),
-              changed: changed.filter((key) => !PRODUCT_DERIVED_COLUMNS.has(key)),
-            },
-          },
-          { tx },
-        );
-        return toProductDto(detailRow);
-      },
-    );
-  }
 
   async updatePrice(
     dto: ProductUpdatePriceDto,
