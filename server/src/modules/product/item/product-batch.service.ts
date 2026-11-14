@@ -63,19 +63,7 @@ export class ProductBatchService {
           select: { id: true },
         });
         const changedIds = result.map((r) => toWireId(r.id));
-        const changedSet = new Set(changedIds);
-        const rest = dto.ids.filter((id) => !changedSet.has(id));
-        const existing = rest.length
-          ? await tx.product.findMany({
-              where: { id: { in: rest.map((id) => BigInt(id)) } },
-              select: { id: true },
-            })
-          : [];
-        const existingSet = new Set(existing.map((r) => toWireId(r.id)));
-        const skipped = rest.map((id) => ({
-          id,
-          reason: (existingSet.has(id) ? 'already' : 'missing') as 'already' | 'missing',
-        }));
+        const skipped = await this.resolveBatchSkips(tx, dto.ids, changedIds);
         await this.opLog.log(
           {
             userId: BigInt(operator.sub),
@@ -115,19 +103,7 @@ export class ProductBatchService {
           select: { id: true },
         });
         const changedIds = changed.map((r) => toWireId(r.id));
-        const changedSet = new Set(changedIds);
-        const rest = dto.ids.filter((id) => !changedSet.has(id));
-        const existing = rest.length
-          ? await tx.product.findMany({
-              where: { id: { in: rest.map((id) => BigInt(id)) } },
-              select: { id: true },
-            })
-          : [];
-        const existingSet = new Set(existing.map((r) => toWireId(r.id)));
-        const skipped = rest.map((id) => ({
-          id,
-          reason: (existingSet.has(id) ? 'already' : 'missing') as 'already' | 'missing',
-        }));
+        const skipped = await this.resolveBatchSkips(tx, dto.ids, changedIds);
         await this.opLog.log(
           {
             userId: BigInt(operator.sub),
@@ -147,6 +123,25 @@ export class ProductBatchService {
         return { updated: changedIds.length, skipped };
       },
     );
+  }
+
+  private async resolveBatchSkips(
+    tx: Prisma.TransactionClient,
+    requestedIds: number[],
+    changedIds: number[],
+  ): Promise<Array<{ id: number; reason: 'already' | 'missing' }>> {
+    const changedSet = new Set(changedIds);
+    const rest = requestedIds.filter((id) => !changedSet.has(id));
+    if (rest.length === 0) return [];
+    const existing = await tx.product.findMany({
+      where: { id: { in: rest.map((id) => BigInt(id)) } },
+      select: { id: true },
+    });
+    const existingSet = new Set(existing.map((r) => toWireId(r.id)));
+    return rest.map((id) => ({
+      id,
+      reason: existingSet.has(id) ? 'already' : 'missing',
+    }));
   }
 
   async batchDelete(
