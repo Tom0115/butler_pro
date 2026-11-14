@@ -17,6 +17,30 @@ import { loadProductDetailRow } from './product-db.js';
 
 type QueryDb = Prisma.TransactionClient | PrismaService;
 
+type PageRow = {
+  id: bigint | null;
+  code: string | null;
+  name: string | null;
+  aliases: string | null;
+  categoryId: bigint | null;
+  brandId: bigint | null;
+  spec: string | null;
+  unitId: bigint | null;
+  salePrice: string | null;
+  minStock: string | null;
+  maxStock: string | null;
+  status: string | null;
+  version: number | null;
+  remark: string | null;
+  purchasePrice: string | null;
+  createdAt: Date | null;
+  categoryName: string | null;
+  brandName: string | null;
+  unitName: string | null;
+  qty: string | null;
+  totalCount: bigint | number;
+};
+
 type FilterStatus = NonNullable<ProductListQuery['status']>;
 
 type ProductFilterCond =
@@ -181,65 +205,74 @@ export class ProductQueryService {
   ) {
     const categoryIds = await this.resolveCategoryIds(query, this.prisma);
     const whereSql = await buildWhere(this.prisma, categoryIds);
-    const idRows = await this.prisma.$queryRaw<Array<{ id: bigint; total_count: bigint | number }>>`
-      SELECT id, count(*) OVER() AS total_count FROM products
-      WHERE ${whereSql}
-      ORDER BY ${orderSql}
-      LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+    const offset = (query.page - 1) * query.pageSize;
+    const rows = await this.prisma.$queryRaw<PageRow[]>`
+      WITH matched AS (
+        SELECT * FROM products WHERE ${whereSql}
+      ),
+      page AS (
+        SELECT id, row_number() OVER (ORDER BY ${orderSql}) AS rn
+        FROM matched
+        ORDER BY ${orderSql}
+        LIMIT ${query.pageSize} OFFSET ${offset}
+      ),
+      total AS (
+        SELECT count(*)::bigint AS total FROM matched
+      )
+      SELECT p.id, p.code, p.name, p.aliases,
+             p.category_id AS "categoryId",
+             p.brand_id AS "brandId",
+             p.spec,
+             p.unit_id AS "unitId",
+             p.sale_price::text AS "salePrice",
+             p.min_stock::text AS "minStock",
+             p.max_stock::text AS "maxStock",
+             p.status::text AS "status",
+             p.version,
+             p.remark,
+             p.purchase_price::text AS "purchasePrice",
+             p.created_at AS "createdAt",
+             c.name AS "categoryName",
+             b.name AS "brandName",
+             u.name AS "unitName",
+             i.qty::text AS "qty",
+             t.total AS "totalCount"
+      FROM total t
+      LEFT JOIN page ON TRUE
+      LEFT JOIN products p ON p.id = page.id
+      LEFT JOIN categories c ON c.id = p.category_id
+      LEFT JOIN brands b ON b.id = p.brand_id
+      LEFT JOIN units u ON u.id = p.unit_id
+      LEFT JOIN inventories i ON i.product_id = p.id
+      ORDER BY page.rn
     `;
-    let total = idRows.length > 0 ? Number(idRows[0]!.total_count) : 0;
-    if (idRows.length === 0) {
-      const countRows = await this.prisma.$queryRaw<Array<{ count: bigint }>>`
-        SELECT COUNT(*)::bigint AS count FROM products WHERE ${whereSql}
-      `;
-      total = Number(countRows[0]?.count ?? 0);
-    }
-
-    const ids = idRows.map((r) => r.id);
-    const rows = ids.length
-      ? await this.attachRefs(
-          this.prisma,
-          await this.prisma.product.findMany({
-            where: { id: { in: ids } },
-            include: {
-              category: { select: { name: true } },
-              brand: { select: { name: true } },
-            },
-          }),
-        )
-      : [];
-    const byId = new Map(rows.map((r) => [r.id, r]));
-    return {
-      list: ids
-        .map((id) => byId.get(id))
-        .filter((r) => r != null)
-        .map((r) => toProductDto(r)),
-      total,
-    };
-  }
-
-  private async attachRefs(
-    db: QueryDb,
-    rows: Array<{ id: bigint; unitId: bigint }>,
-  ): Promise<ProductListRow[]> {
-    if (rows.length === 0) return [];
-    const unitIds = [...new Set(rows.map((r) => r.unitId))];
-    const ids = rows.map((r) => r.id);
-    const units = await db.unit.findMany({
-      where: { id: { in: unitIds } },
-      select: { id: true, name: true },
-    });
-    const invs = await db.inventory.findMany({
-      where: { productId: { in: ids } },
-      select: { productId: true, qty: true },
-    });
-    const unitById = new Map(units.map((u) => [u.id.toString(), u.name]));
-    const qtyById = new Map(invs.map((i) => [i.productId.toString(), i.qty]));
-    return rows.map((r) => ({
-      ...r,
-      unit: { name: unitById.get(r.unitId.toString()) ?? '' },
-      inventory: qtyById.has(r.id.toString()) ? { qty: qtyById.get(r.id.toString())! } : null,
-    })) as unknown as ProductListRow[];
+    const total = Number(rows[0]?.totalCount ?? 0);
+    const list = rows
+      .filter((row): row is PageRow & { id: bigint } => row.id != null)
+      .map((row) => ({
+        id: row.id,
+        code: row.code,
+        name: row.name,
+        aliases: row.aliases,
+        categoryId: row.categoryId,
+        brandId: row.brandId,
+        spec: row.spec,
+        unitId: row.unitId,
+        salePrice: row.salePrice,
+        minStock: row.minStock,
+        maxStock: row.maxStock,
+        status: row.status,
+        version: row.version,
+        remark: row.remark,
+        purchasePrice: row.purchasePrice,
+        createdAt: row.createdAt,
+        category: row.categoryName == null ? null : { name: row.categoryName },
+        brand: row.brandName == null ? null : { name: row.brandName },
+        unit: { name: row.unitName ?? '' },
+        inventory: row.qty == null ? null : { qty: row.qty },
+      } as unknown as ProductListRow))
+      .map((row) => toProductDto(row));
+    return { list, total };
   }
 
   async detail(id: bigint): Promise<ProductDto> {
