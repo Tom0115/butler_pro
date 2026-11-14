@@ -127,6 +127,7 @@ function makeDeleteService(opts: {
   refCounts?: Array<{ productId: bigint; count: number }>;
 
   recordCounts?: Array<{ productId: bigint; count: number }>;
+  stockQty?: Array<{ productId: bigint; qty: string }>;
   logs: LogEntry[];
 }) {
   const row = (id: bigint): LockedRow => ({
@@ -207,7 +208,9 @@ function makeDeleteService(opts: {
   const inventory = {
     lockStockRows: async () => {
       state.lockCalls += 1;
-      return new Map<string, string>();
+      const qty = new Map<string, string>();
+      for (const row of opts.stockQty ?? []) qty.set(String(row.productId), row.qty);
+      return qty;
     },
     purgeZeroStock: async (_tx: unknown, ids: bigint[]) => {
       state.purged.push(...ids);
@@ -299,6 +302,22 @@ describe('batchDelete 并发双删的一致性', () => {
     };
     assert.equal(detail.attempted, 1);
     assert.deepEqual(detail.candidates, [], '一行都没删时不该有快照');
+  });
+
+  it('库存非 0 进 skipped（has_stock），复用 lockStockRows 的库存 Map', async () => {
+    const logs: LogEntry[] = [];
+    const { service, state } = makeDeleteService({
+      products: [{ id: 1n, name: '铅笔' }],
+      locked: [1n],
+      stockQty: [{ productId: 1n, qty: '3.00' }],
+      logs,
+    });
+    const r = await service.batchDelete({ ids: [1] }, operator);
+    assert.equal(r.deleted, 0);
+    assert.deepEqual(r.skipped, [
+      { id: 1, name: '铅笔', reason: '仍有库存', reasonCode: 'has_stock' },
+    ]);
+    assert.deepEqual(state.purged, [], '有库存的行不能清库存');
   });
 
   it('删除事务带 businessTxOptions（第二参）', async () => {

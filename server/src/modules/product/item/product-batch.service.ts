@@ -9,6 +9,7 @@ import type {
   ProductBatchStatusResult,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { dec } from '../../../common/utils/money.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -144,6 +145,61 @@ export class ProductBatchService {
     }));
   }
 
+  private async loadBatchDeleteFacts(
+    tx: Prisma.TransactionClient,
+    targets: bigint[],
+  ): Promise<{
+    locked: Array<{ id: bigint; name: string }>;
+    skipped: ProductBatchDeleteResult['skipped'];
+    recordCount: Map<string, number>;
+    stockQty: Map<string, string>;
+    refCounts: Map<bigint, number>;
+  }> {
+    const skipped: ProductBatchDeleteResult['skipped'] = [];
+    const recordCount = new Map<string, number>();
+    const stockQty = new Map<string, string>();
+    const refCounts = new Map<bigint, number>();
+    let locked: Array<{ id: bigint; name: string }> = [];
+
+    if (targets.length === 0) {
+      return { locked, skipped, recordCount, stockQty, refCounts };
+    }
+
+    const idList = Prisma.join(targets.map((id) => Prisma.sql`${id}::bigint`));
+    locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
+      SELECT id, name FROM products WHERE id IN (${idList}) ORDER BY id FOR UPDATE
+    `;
+    const lockedQty = await this.inventory.lockStockRows(tx, targets);
+    for (const [id, qty] of lockedQty) stockQty.set(id, qty);
+
+    const alive = new Set(locked.map((r) => String(r.id)));
+    for (const id of targets) {
+      if (!alive.has(String(id))) {
+        skipped.push({
+          id: toWireId(id),
+          name: `#${id}`,
+          reason: '不存在或已被删除',
+          reasonCode: 'missing',
+        });
+      }
+    }
+
+    const aliveIds = locked.map((r) => r.id);
+    if (aliveIds.length > 0) {
+      const recorded = await tx.inventoryRecord.groupBy({
+        by: ['productId'],
+        where: { productId: { in: aliveIds } },
+        _count: { _all: true },
+      });
+      for (const r of recorded) recordCount.set(r.productId.toString(), r._count._all);
+
+      const refed = await findReferencedProductIds(tx, aliveIds);
+      for (const [id, count] of refed) refCounts.set(id, count);
+    }
+
+    return { locked, skipped, recordCount, stockQty, refCounts };
+  }
+
   async batchDelete(
     dto: ProductBatchIdsDto,
     operator: JwtUserPayload,
@@ -163,50 +219,9 @@ export class ProductBatchService {
         context: 'productBatchDelete',
       },
       async (tx) => {
-        const skipped: ProductBatchDeleteResult['skipped'] = [];
         const attempted = dto.ids.length;
-        const recordCount = new Map<string, number>();
-        const stocked = new Set<string>();
-        const refCounts = new Map<bigint, number>();
-        let locked: Array<{ id: bigint; name: string }> = [];
-
-        if (targets.length > 0) {
-          const idList = Prisma.join(targets.map((id) => Prisma.sql`${id}::bigint`));
-          locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
-            SELECT id, name FROM products WHERE id IN (${idList}) ORDER BY id FOR UPDATE
-          `;
-          await this.inventory.lockStockRows(tx, targets);
-          const alive = new Set(locked.map((r) => String(r.id)));
-          for (const id of targets) {
-            if (!alive.has(String(id))) {
-              skipped.push({
-                id: toWireId(id),
-                name: `#${id}`,
-                reason: '不存在或已被删除',
-                reasonCode: 'missing',
-              });
-            }
-          }
-
-          const aliveIds = locked.map((r) => r.id);
-          if (aliveIds.length > 0) {
-            const recorded = await tx.inventoryRecord.groupBy({
-              by: ['productId'],
-              where: { productId: { in: aliveIds } },
-              _count: { _all: true },
-            });
-            for (const r of recorded) recordCount.set(r.productId.toString(), r._count._all);
-
-            const stockRows = await tx.inventory.findMany({
-              where: { productId: { in: aliveIds }, qty: { not: 0 } },
-              select: { productId: true },
-            });
-            for (const r of stockRows) stocked.add(r.productId.toString());
-
-            const refed = await findReferencedProductIds(tx, aliveIds);
-            for (const [id, count] of refed) refCounts.set(id, count);
-          }
-        }
+        const { locked, skipped, recordCount, stockQty, refCounts } =
+          await this.loadBatchDeleteFacts(tx, targets);
 
         const deletable: bigint[] = [];
         const candidates: Array<{ id: number; name: string }> = [];
@@ -214,8 +229,9 @@ export class ProductBatchService {
           const key = String(r.id);
           const records = recordCount.get(key) ?? 0;
           const refs = refCounts.get(r.id) ?? 0;
+          const qty = stockQty.get(key) ?? null;
           const block = classifyProductDeleteBlock({
-            hasStock: stocked.has(key),
+            hasStock: qty != null && !dec(qty).isZero(),
             recordCount: records,
             refCount: refs,
           });
