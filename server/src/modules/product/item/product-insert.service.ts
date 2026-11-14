@@ -31,14 +31,14 @@ interface InsertProductResult extends ProductAuditRow {
   id: bigint;
 }
 
-export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByField'> {
+export function productUniqueGuard(code: string, dupKey?: string): Pick<DbGuardMap, 'uniqueByField'> {
   return {
     uniqueByField: (target) => {
       if (target.includes('dup_key')) {
         return {
           code: ERR.PRODUCT.NAME_DUPLICATED,
           message: '已存在同名同规格的商品，请改规格或品牌以区分',
-          details: { uniqueField: 'dup_key' },
+          details: { uniqueField: 'dup_key', ...(dupKey !== undefined ? { dupKey } : {}) },
         };
       }
       if (target.includes('code')) {
@@ -188,42 +188,30 @@ export class ProductInsertService {
       creatorId: input.creatorId,
     };
 
-    let created: InsertProductResult;
-    try {
-      created = await guardDb(
-        () =>
+    const created: InsertProductResult = await guardDb(
+      () =>
 
-          tx.product.create({
-            data,
-            select: {
-              id: true,
-              code: true,
-              name: true,
-              spec: true,
-              aliases: true,
-              categoryId: true,
-              brandId: true,
-              unitId: true,
-              minStock: true,
-              maxStock: true,
-              salePrice: true,
-              purchasePrice: true,
-              status: true,
-              remark: true,
-            },
-          }),
-        { ...productUniqueGuard(input.code), ...PRODUCT_FK_GUARD },
-      );
-    } catch (e) {
-
-      if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
-        throw new BizException(ERR.PRODUCT.NAME_DUPLICATED, e.bizMessage, {
-          uniqueField: 'dup_key',
-          dupKey: data.dupKey,
-        });
-      }
-      throw e;
-    }
+        tx.product.create({
+          data,
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            spec: true,
+            aliases: true,
+            categoryId: true,
+            brandId: true,
+            unitId: true,
+            minStock: true,
+            maxStock: true,
+            salePrice: true,
+            purchasePrice: true,
+            status: true,
+            remark: true,
+          },
+        }),
+      { ...productUniqueGuard(input.code, data.dupKey), ...PRODUCT_FK_GUARD },
+    );
 
     if (initialQty?.gt(0)) {
       await this.inventory.initStock(tx, {
