@@ -349,15 +349,22 @@ export const ProductUpdatePriceSchema = z
     // purchasePriceInput 同口径（坑 163）；此前只有 optional()，于是「8.00 清不掉」——表单里置空就 VLIDATION_FAILED，
     // 用户只能绕着走。售价不可清空（列 NOT NULL，0.00 才是「赠品价」的正确表达）
     purchasePrice: moneySchema('进货价须为数字').nullable().optional(),
-    // 期望值（2026-11-04）：只给「只许在我看到的值还成立时才写」的调用方（行内改价的撤销）。省略 = 不校验、后写者胜；
-    // 给了就在锁内比对，不符回 PRODUCT_PRICE_CHANGED 并把当前价放进 details。撤销是「再改一次」而非原子回滚——
-    // 中间若有人改了价，无条件重写会把别人的新价盖掉，而历史链里看不出这是一次「撤销」
+    // 期望值（2026-11-04，2026-11-14 收紧）：改价一律 compare-and-set，不再后写者胜。
+    // 提交哪个价格字段，就必须提交该字段的期望值；锁内不符回 PRODUCT_PRICE_CHANGED 并带当前价。
     expectedSalePrice: moneySchema('期望售价须为数字').optional(),
     expectedPurchasePrice: moneySchema('期望进货价须为数字').nullable().optional(),
   })
   .refine((v) => v.salePrice != null || v.purchasePrice !== undefined, {
     message: '请填写新价格',
     path: ['salePrice'],
+  })
+  .superRefine((v, ctx) => {
+    if (v.salePrice !== undefined && v.expectedSalePrice === undefined) {
+      ctx.addIssue({ code: 'custom', message: '改价必须携带期望售价', path: ['expectedSalePrice'] });
+    }
+    if (v.purchasePrice !== undefined && v.expectedPurchasePrice === undefined) {
+      ctx.addIssue({ code: 'custom', message: '改价必须携带期望进货价', path: ['expectedPurchasePrice'] });
+    }
   });
 
 export type ProductUpdatePriceDto = z.infer<typeof ProductUpdatePriceSchema>;

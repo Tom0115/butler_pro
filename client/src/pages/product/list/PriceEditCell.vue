@@ -10,7 +10,7 @@ defineOptions({ name: 'PriceEditCell' });
 // 全选（直接打字即覆盖）；Enter/失焦提交、Esc 取消；与现值数值相同 = 无改动，静默退出不请求；
 // 空值语义按字段分档（2026-11-04）：进货价（clearable）空值 = 清空并落一条"清空"历史，
 // 售价空值 = 提示后退出（必填）。submit reject 保持编辑态不丢输入（错误提示由 axios 拦截器统一
-// toast，误改兜底靠调用方 toast 上的撤销按钮）。语义移植自 data-table 域的 inline-edit-cell
+// toast；改价不提供撤销）。语义移植自 data-table 域的 inline-edit-cell
 const props = defineProps<{
   // 展示文本（空串按 emptyText 显示）
   display: string;

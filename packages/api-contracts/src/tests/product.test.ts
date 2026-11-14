@@ -233,14 +233,18 @@ test('商品域收尾卫生（2026-10-25 P1）：编码/备注/别名条目三�
 // 0 是合法售价（赠品/清仓/待定价）：改价与建档/编辑表单同一下界，负价才非法（2026-11-02 统一）
 test('改价：零值各形态通过（与建档表单同下界）', () => {
   for (const v of ['0', '0.0', '0.00']) {
-    const r = parse({ id: 1, salePrice: v });
+    const r = parse({ id: 1, salePrice: v, expectedSalePrice: '1.00' });
     assert.equal(r.success, true, `${v} 应通过`);
   }
 });
 
 test('改价：正数文本通过', () => {
   for (const v of ['0.01', '5', '12.3', '9999999999.99']) {
-    assert.equal(parse({ id: 1, salePrice: v }).success, true, `${v} 应通过`);
+    assert.equal(
+      parse({ id: 1, salePrice: v, expectedSalePrice: '1.00' }).success,
+      true,
+      `${v} 应通过`,
+    );
   }
 });
 

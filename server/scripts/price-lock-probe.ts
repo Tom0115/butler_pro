@@ -6,10 +6,9 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { ProductService } from '../src/modules/product/item/product.service.js';
-import { dupKeyOf } from '../src/modules/product/item/shared/product-duplicate.js';
+import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
 import { businessTxOptions } from '../src/common/db/statement-budget.js';
 import type { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import type { ProductInsertService } from '../src/modules/product/item/write/product-insert.service.js';
 import type { JwtUserPayload } from '../src/auth/auth.decorators.js';
 
 const TAG = '__probe:price-lock__';
@@ -42,12 +41,7 @@ async function main() {
   const holder = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
   const opLogStub = { log: async () => {} } as unknown as OperationLogService;
-  const svc = new ProductService(
-    prisma,
-    new InventoryService(prisma),
-    opLogStub,
-    {} as unknown as ProductInsertService,
-  );
+  const svc = new ProductService(prisma, new InventoryService(prisma), opLogStub);
 
   let pid: bigint | null = null;
 
@@ -98,27 +92,47 @@ async function main() {
     });
     await sleep(100);
     const startedAt = Date.now();
-    const first = svc.updatePrice({ id: Number(pid), salePrice: '12' }, OPERATOR);
+    const first = svc.updatePrice(
+      { id: Number(pid), salePrice: '12', expectedSalePrice: '10.00' },
+      OPERATOR,
+    );
     await sleep(50);
-    const second = svc.updatePrice({ id: Number(pid), salePrice: '13' }, OPERATOR);
+    const second = svc.updatePrice(
+      { id: Number(pid), salePrice: '13', expectedSalePrice: '10.00' },
+      OPERATOR,
+    );
     await lockHeld;
-    const [r1, r2] = await Promise.all([first, second]);
+    const [r1, r2] = await Promise.allSettled([first, second]);
     const waited = Date.now() - startedAt;
     check('改价请求确实在等行锁（不是读完旧值直接写）', waited >= 400, `${waited}ms`);
-    check('两次改价都成功（返回值即提交后的新状态）', r1.salePrice === '12.00' && r2.salePrice === '13.00', `${r1.salePrice}/${r2.salePrice}`);
+    const fulfilled = [r1, r2].filter(
+      (r): r is PromiseFulfilledResult<{ salePrice: string }> => r.status === 'fulfilled',
+    );
+    const rejected = [r1, r2].filter(
+      (r): r is PromiseRejectedResult => r.status === 'rejected',
+    );
+    check('并发同 expected：恰好 1 个成功', fulfilled.length === 1, `成功 ${fulfilled.length} 个`);
+    check(
+      '另一个是 PRICE_CHANGED（不再后写者胜）',
+      rejected.length === 1 &&
+        (rejected[0]!.reason as { bizCode?: string }).bizCode === 'PRODUCT_PRICE_CHANGED',
+      rejected.map((r) => (r.reason as { bizCode?: string }).bizCode).join(','),
+    );
     const afterFirst = await price();
-    check('最终价为后写者 13.00', afterFirst.sale_price === '13.00', afterFirst.sale_price);
+    const currentSale = afterFirst.sale_price;
+    const winnerSale = fulfilled[0]!.value.salePrice;
+    check(
+      '最终价等于成功者写入值（不是最后提交的 13）',
+      currentSale === winnerSale && (winnerSale === '12.00' || winnerSale === '13.00'),
+      `${currentSale} / ${winnerSale}`,
+    );
     const h1 = await history();
     check(
-      '两行历史 from 取锁内值（10.00→12.00、12.00→13.00，没有 10.00→13.00 那种丢中间态）',
-      h1.length === 2 &&
-        h1[0]!.from_price === '10.00' &&
-        h1[0]!.to_price === '12.00' &&
-        h1[1]!.from_price === '12.00' &&
-        h1[1]!.to_price === '13.00',
+      '并发只落一条历史，from 是锁内旧值 10.00',
+      h1.length === 1 && h1[0]!.from_price === '10.00' && h1[0]!.to_price === currentSale,
       JSON.stringify(h1),
     );
-    check('version 自增两次', afterFirst.version === 2, String(afterFirst.version));
+    check('version 只前进 1', afterFirst.version === 1, String(afterFirst.version));
 
     let bizCode = '';
     let details: unknown = null;
@@ -136,14 +150,17 @@ async function main() {
     check('期望价不符时回 PRODUCT_PRICE_CHANGED', bizCode === 'PRODUCT_PRICE_CHANGED', bizCode);
     check(
       'details 带出当前价（前端据此刷新而不是盲目重试）',
-      (details as { salePrice?: string } | null)?.salePrice === '13.00',
+      (details as { salePrice?: string } | null)?.salePrice === currentSale,
       JSON.stringify(details),
     );
-    check('被拒的请求不落价', afterCas.sale_price === '13.00', afterCas.sale_price);
-    check('被拒的请求不写历史', (await historyCount()) === 2, String(await historyCount()));
-    check('被拒的请求不涨 version', afterCas.version === 2, String(afterCas.version));
+    check('被拒的请求不落价', afterCas.sale_price === currentSale, afterCas.sale_price);
+    check('被拒的请求不写历史', (await historyCount()) === 1, String(await historyCount()));
+    check('被拒的请求不涨 version', afterCas.version === 1, String(afterCas.version));
 
-    await svc.updatePrice({ id: Number(pid), purchasePrice: '5' }, OPERATOR);
+    await svc.updatePrice(
+      { id: Number(pid), purchasePrice: '5', expectedPurchasePrice: null },
+      OPERATOR,
+    );
     const rClear = await svc.updatePrice(
       { id: Number(pid), purchasePrice: null, expectedPurchasePrice: '5.00' },
       OPERATOR,
@@ -161,19 +178,27 @@ async function main() {
 
     const before = await price();
     const beforeCount = await historyCount();
-    const noop = await svc.updatePrice({ id: Number(pid), salePrice: '13.00' }, OPERATOR);
+    const noop = await svc.updatePrice(
+      { id: Number(pid), salePrice: currentSale, expectedSalePrice: currentSale },
+      OPERATOR,
+    );
     const afterNoop = await price();
-    check('同值改价原样返回当前价', noop.salePrice === '13.00', noop.salePrice);
+    check('同值改价原样返回当前价', noop.salePrice === currentSale, noop.salePrice);
     check('同值不涨 version', afterNoop.version === before.version, `${before.version}→${afterNoop.version}`);
     check('同值不落历史', (await historyCount()) === beforeCount);
 
     const beforeBurst = await price();
     const beforeBurstCount = await historyCount();
-    await Promise.all(
+    const burst = await Promise.allSettled(
       Array.from({ length: 3 }, () =>
-        svc.updatePrice({ id: Number(pid), salePrice: '99' }, OPERATOR),
+        svc.updatePrice(
+          { id: Number(pid), salePrice: '99', expectedSalePrice: currentSale },
+          OPERATOR,
+        ),
       ),
     );
+    const burstOk = burst.filter((r) => r.status === 'fulfilled').length;
+    check('并发同值只成一次', burstOk === 1, `成功 ${burstOk} 个`);
     const afterBurst = await price();
     check('并发同值最终价 99.00', afterBurst.sale_price === '99.00', afterBurst.sale_price);
     check(

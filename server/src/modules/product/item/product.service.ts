@@ -36,6 +36,12 @@ export class ProductService {
     operator: JwtUserPayload,
   ): Promise<ProductDto> {
     const id = BigInt(dto.id);
+    if (dto.salePrice !== undefined && dto.expectedSalePrice === undefined) {
+      throw new BizException(ERR.VALIDATION.FAILED, '改价必须携带期望售价');
+    }
+    if (dto.purchasePrice !== undefined && dto.expectedPurchasePrice === undefined) {
+      throw new BizException(ERR.VALIDATION.FAILED, '改价必须携带期望进货价');
+    }
 
     return withWriteTx(
       this.prisma,
