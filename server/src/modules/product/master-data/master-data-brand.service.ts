@@ -21,10 +21,8 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { lockRecheckDeleteGuarded } from '../../../common/crud/batch-delete-guarded.js';
-import { assertCasVersion, casDelete, type CasDomain } from '../../../common/crud/cas.js';
+import { type CasDomain } from '../../../common/crud/cas.js';
 import { updateWithCas } from '../../../common/crud/update-with-cas.js';
-import { applyBatchStatus } from '../../../common/crud/batch-status.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../../common/prisma/prisma-codes.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
@@ -33,6 +31,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { findMasterDataByName } from './master-data-shared.js';
 import { assertArchiveEnabled } from '../../../common/crud/archive-name.js';
+import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from './master-data-crud.js';
 
 function brandKeywordSql(keyword?: string): Prisma.Sql | null {
   const term = keyword?.trim().toLowerCase();
@@ -188,204 +187,94 @@ export class MasterDataBrandService {
     );
   }
   async delete(dto: BrandIdDto, operator: JwtUserPayload) {
-
-    const result = await withWriteTx(
-      this.prisma,
-      {
-
-        fk: {
-          code: ERR.PRODUCT.IN_USE,
-          message: '删除瞬间有商品挂上了该品牌，本次未删除，请刷新后重试',
-        },
-        context: 'brandDelete',
-      },
-      async (tx) => {
-          const before = await tx.brand.findUnique({
-            where: { id: BigInt(dto.id) },
-            select: { name: true, status: true, version: true },
-          });
-
-          assertCasVersion(before, BRAND_CAS, dto.version);
-
-          const referenced = await tx.product.findFirst({
-            where: { brandId: BigInt(dto.id) },
-            select: { id: true },
-          });
-          if (referenced) {
-            throw new BizException(ERR.PRODUCT.IN_USE, '该品牌已被商品引用，无法删除');
-          }
-
-          const deleted = await tx.brand.deleteMany({
-            where: { id: BigInt(dto.id), version: dto.version },
-          });
-          if (deleted.count === 0) return { count: 0 };
-          await this.opLog.log(
-            {
-              userId: BigInt(operator.sub),
-              username: operator.username,
-              module: LOG_MODULES.PRODUCT,
-              action: LOG_ACTIONS.BRAND_DELETE,
-              targetId: BigInt(dto.id),
-              targetDesc: `品牌 ${before.name}`,
-              detail: { name: before.name, status: before.status },
-            },
-            { tx },
-          );
-
-          return { count: deleted.count };
-      },
-    );
-    await casDelete({
-      count: result.count,
-      domain: BRAND_CAS,
-      expectedVersion: dto.version,
-      reload: () => this.prisma.brand.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+    return runArchiveDelete({
+      prisma: this.prisma,
+      opLog: this.opLog,
+      operator,
+      cas: BRAND_CAS,
+      id: dto.id,
+      version: dto.version,
+      context: 'brandDelete',
+      label: '品牌',
+      action: LOG_ACTIONS.BRAND_DELETE,
+      inUseRaceMessage: '删除瞬间有商品挂上了该品牌，本次未删除，请刷新后重试',
+      inUseMessage: '该品牌已被商品引用，无法删除',
+      loadBefore: (tx) =>
+        tx.brand.findUnique({
+          where: { id: BigInt(dto.id) },
+          select: { name: true, status: true, version: true },
+        }),
+      isReferenced: async (tx, id) =>
+        (await tx.product.findFirst({ where: { brandId: id }, select: { id: true } })) !== null,
+      deleteRow: async (tx, id, version) =>
+        (await tx.brand.deleteMany({ where: { id, version } })).count,
+      reloadVersion: () =>
+        this.prisma.brand.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
     });
-    return { success: true as const };
   }
-
   async batchStatus(
     dto: BrandBatchStatusDto,
     operator: JwtUserPayload,
   ): Promise<BrandBatchStatusResult> {
-    const ids = dto.ids.map((n) => BigInt(n));
-    return withWriteTx(this.prisma, { context: 'brandBatchStatus' }, async (tx) => {
-      const { updated, skipped, changedIds } = await applyBatchStatus({
-        ids: dto.ids,
-        markChanged: () =>
-          tx.brand.updateManyAndReturn({
-            where: { id: { in: ids }, status: { not: dto.status } },
-            data: { status: dto.status, version: { increment: 1 } },
-            select: { id: true },
-          }),
-        findExisting: (rest) =>
-          tx.brand.findMany({ where: { id: { in: rest } }, select: { id: true } }),
-      });
-      await this.opLog.log(
-        {
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.PRODUCT,
-          action: LOG_ACTIONS.BRAND_BATCH_STATUS,
-          targetDesc: `品牌批量${BRAND_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
-          detail: { count: updated, status: dto.status, ids: changedIds, skipped: skipped.length },
-        },
-        { tx },
-      );
-      const result: BrandBatchStatusResult = { updated, skipped };
-      return result;
+    return runArchiveBatchStatus({
+      prisma: this.prisma,
+      opLog: this.opLog,
+      operator,
+      ids: dto.ids,
+      status: dto.status,
+      statusLabel: BRAND_STATUS_NAMES[dto.status],
+      context: 'brandBatchStatus',
+      label: '品牌',
+      action: LOG_ACTIONS.BRAND_BATCH_STATUS,
+      markChanged: (tx, ids) =>
+        tx.brand.updateManyAndReturn({
+          where: { id: { in: ids }, status: { not: dto.status } },
+          data: { status: dto.status, version: { increment: 1 } },
+          select: { id: true },
+        }),
+      findExisting: (tx, rest) =>
+        tx.brand.findMany({ where: { id: { in: rest } }, select: { id: true } }),
     });
   }
-
   async batchDelete(
     dto: BrandBatchIdsDto,
     operator: JwtUserPayload,
   ): Promise<BrandBatchDeleteResult> {
-    const ids = dto.ids.map((id) => BigInt(id));
-    const brands = await this.prisma.brand.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, name: true },
+    return runArchiveBatchDelete({
+      prisma: this.prisma,
+      opLog: this.opLog,
+      operator,
+      ids: dto.ids,
+      context: 'brandBatchDelete',
+      label: '品牌',
+      action: LOG_ACTIONS.BRAND_BATCH_DELETE,
+      table: 'brands',
+      inUseRaceMessage: '删除瞬间有商品挂上了引用，本次未删除任何品牌，请刷新后重试',
+      listNames: (ids) =>
+        this.prisma.brand.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, name: true },
+        }),
+      findReferenced: async (ids) => {
+        const rows = await this.prisma.product.groupBy({
+          by: ['brandId'],
+          where: { brandId: { in: ids } },
+          _count: { _all: true },
+        });
+        return new Set(rows.map((r) => String(r.brandId)));
+      },
+      refCheck: async (tx, aliveIds) => {
+        const rows = await tx.product.groupBy({
+          by: ['brandId'],
+          where: { brandId: { in: aliveIds } },
+          _count: { _all: true },
+        });
+        return new Map(rows.map((r) => [String(r.brandId), '已被商品引用']));
+      },
+      deleteRows: async (tx, ids) =>
+        (await tx.brand.deleteMany({ where: { id: { in: ids } } })).count,
     });
-    const nameOf = new Map(brands.map((b) => [String(b.id), b.name]));
-
-    const referenced = await this.prisma.product.groupBy({
-      by: ['brandId'],
-      where: { brandId: { in: ids } },
-      _count: { _all: true },
-    });
-    const referencedIds = new Set(referenced.map((r) => String(r.brandId)));
-
-    const skipped: BrandBatchDeleteResult['skipped'] = [];
-    const deletable: bigint[] = [];
-    for (const id of dto.ids) {
-      const name = nameOf.get(String(id));
-      if (!name) {
-
-        skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
-        continue;
-      }
-      if (referencedIds.has(String(id))) {
-        skipped.push({ id, name, reason: '已被商品引用' });
-        continue;
-      }
-      deletable.push(BigInt(id));
-    }
-
-    const attempted = dto.ids.length;
-    let deleted = 0;
-    let finalSkipped = skipped;
-
-    if (deletable.length > 0) {
-
-      const outcome = await withWriteTx(
-        this.prisma,
-        {
-          fk: {
-            code: ERR.PRODUCT.IN_USE,
-            message: '删除瞬间有商品挂上了引用，本次未删除任何品牌，请刷新后重试',
-          },
-          context: 'brandBatchDelete',
-        },
-        async (tx) => {
-            const guard = await lockRecheckDeleteGuarded(tx, {
-              table: 'brands',
-              ids: deletable,
-              refCheck: async (tx, aliveIds) => {
-                const rows = await tx.product.groupBy({
-                  by: ['brandId'],
-                  where: { brandId: { in: aliveIds } },
-                  _count: { _all: true },
-                });
-                return new Map(rows.map((r) => [String(r.brandId), '已被商品引用']));
-              },
-              deleteRows: async (tx, ids) =>
-                (await tx.brand.deleteMany({ where: { id: { in: ids } } })).count,
-            });
-            const allSkipped = [...skipped, ...guard.recheckSkipped];
-            const count = guard.count;
-
-            await this.opLog.log(
-              {
-                userId: BigInt(operator.sub),
-                username: operator.username,
-                module: LOG_MODULES.PRODUCT,
-                action: LOG_ACTIONS.BRAND_BATCH_DELETE,
-                targetDesc: `品牌批量删除（${count} 个，跳过 ${allSkipped.length} 个）`,
-                detail: {
-                  attempted,
-                  deleted: count,
-                  candidates: guard.candidates,
-                  skipped: allSkipped,
-                },
-              },
-              { tx },
-            );
-
-            return { count, skipped: allSkipped };
-        },
-      );
-      deleted = outcome.count;
-      finalSkipped = outcome.skipped;
-    } else {
-
-      await withWriteTx(this.prisma, { context: 'brandBatchDeleteEmpty' }, async (tx) => {
-        await this.opLog.log(
-          {
-            userId: BigInt(operator.sub),
-            username: operator.username,
-            module: LOG_MODULES.PRODUCT,
-            action: LOG_ACTIONS.BRAND_BATCH_DELETE,
-            targetDesc: `品牌批量删除（0 个，跳过 ${skipped.length} 个）`,
-            detail: { attempted, deleted: 0, candidates: [], skipped },
-          },
-          { tx },
-        );
-      });
-    }
-
-    return { deleted, skipped: finalSkipped };
   }
-
   async options(query: BrandOptionsQuery) {
     const conds: Prisma.Sql[] = [];
     const keywordSql = brandKeywordSql(query.keyword);

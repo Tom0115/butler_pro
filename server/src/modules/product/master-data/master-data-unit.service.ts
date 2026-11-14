@@ -21,12 +21,11 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
+import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from './master-data-crud.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { lockRecheckDeleteGuarded } from '../../../common/crud/batch-delete-guarded.js';
-import { assertCasVersion, casDelete, type CasDomain } from '../../../common/crud/cas.js';
+import { type CasDomain } from '../../../common/crud/cas.js';
 import { updateWithCas } from '../../../common/crud/update-with-cas.js';
-import { applyBatchStatus } from '../../../common/crud/batch-status.js';
 
 const UNIT_CAS: CasDomain = {
   domain: 'unit',
@@ -155,205 +154,94 @@ export class MasterDataUnitService {
     );
   }
   async delete(dto: UnitIdDto, operator: JwtUserPayload) {
-
-    const result = await withWriteTx(
-      this.prisma,
-      {
-
-        fk: {
-          code: ERR.PRODUCT.IN_USE,
-          message: '删除瞬间有商品挂上了该单位，本次未删除，请刷新后重试',
-        },
-        context: 'unitDelete',
-      },
-      async (tx) => {
-          const before = await tx.unit.findUnique({
-            where: { id: BigInt(dto.id) },
-            select: { name: true, status: true, version: true },
-          });
-
-          assertCasVersion(before, UNIT_CAS, dto.version);
-
-          const referenced = await tx.product.findFirst({
-            where: { unitId: BigInt(dto.id) },
-            select: { id: true },
-          });
-          if (referenced) {
-            throw new BizException(ERR.PRODUCT.IN_USE, '该单位已被商品引用，无法删除');
-          }
-
-          const deleted = await tx.unit.deleteMany({
-            where: { id: BigInt(dto.id), version: dto.version },
-          });
-          if (deleted.count === 0) return { count: 0 };
-          await this.opLog.log(
-            {
-              userId: BigInt(operator.sub),
-              username: operator.username,
-              module: LOG_MODULES.PRODUCT,
-              action: LOG_ACTIONS.UNIT_DELETE,
-              targetId: BigInt(dto.id),
-              targetDesc: `单位 ${before.name}`,
-
-              detail: { name: before.name, status: before.status },
-            },
-            { tx },
-          );
-
-          return { count: deleted.count };
-      },
-    );
-    await casDelete({
-      count: result.count,
-      domain: UNIT_CAS,
-      expectedVersion: dto.version,
-      reload: () => this.prisma.unit.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+    return runArchiveDelete({
+      prisma: this.prisma,
+      opLog: this.opLog,
+      operator,
+      cas: UNIT_CAS,
+      id: dto.id,
+      version: dto.version,
+      context: 'unitDelete',
+      label: '单位',
+      action: LOG_ACTIONS.UNIT_DELETE,
+      inUseRaceMessage: '删除瞬间有商品挂上了该单位，本次未删除，请刷新后重试',
+      inUseMessage: '该单位已被商品引用，无法删除',
+      loadBefore: (tx) =>
+        tx.unit.findUnique({
+          where: { id: BigInt(dto.id) },
+          select: { name: true, status: true, version: true },
+        }),
+      isReferenced: async (tx, id) =>
+        (await tx.product.findFirst({ where: { unitId: id }, select: { id: true } })) !== null,
+      deleteRow: async (tx, id, version) =>
+        (await tx.unit.deleteMany({ where: { id, version } })).count,
+      reloadVersion: () =>
+        this.prisma.unit.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
     });
-    return { success: true as const };
   }
-
   async batchStatus(
     dto: UnitBatchStatusDto,
     operator: JwtUserPayload,
   ): Promise<UnitBatchStatusResult> {
-    const ids = dto.ids.map((n) => BigInt(n));
-    return withWriteTx(this.prisma, { context: 'unitBatchStatus' }, async (tx) => {
-      const { updated, skipped, changedIds } = await applyBatchStatus({
-        ids: dto.ids,
-        markChanged: () =>
-          tx.unit.updateManyAndReturn({
-            where: { id: { in: ids }, status: { not: dto.status } },
-            data: { status: dto.status, version: { increment: 1 } },
-            select: { id: true },
-          }),
-        findExisting: (rest) =>
-          tx.unit.findMany({ where: { id: { in: rest } }, select: { id: true } }),
-      });
-      await this.opLog.log(
-        {
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.PRODUCT,
-          action: LOG_ACTIONS.UNIT_BATCH_STATUS,
-          targetDesc: `单位批量${UNIT_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
-          detail: { count: updated, status: dto.status, ids: changedIds, skipped: skipped.length },
-        },
-        { tx },
-      );
-      const result: UnitBatchStatusResult = { updated, skipped };
-      return result;
+    return runArchiveBatchStatus({
+      prisma: this.prisma,
+      opLog: this.opLog,
+      operator,
+      ids: dto.ids,
+      status: dto.status,
+      statusLabel: UNIT_STATUS_NAMES[dto.status],
+      context: 'unitBatchStatus',
+      label: '单位',
+      action: LOG_ACTIONS.UNIT_BATCH_STATUS,
+      markChanged: (tx, ids) =>
+        tx.unit.updateManyAndReturn({
+          where: { id: { in: ids }, status: { not: dto.status } },
+          data: { status: dto.status, version: { increment: 1 } },
+          select: { id: true },
+        }),
+      findExisting: (tx, rest) =>
+        tx.unit.findMany({ where: { id: { in: rest } }, select: { id: true } }),
     });
   }
-
   async batchDelete(
     dto: UnitBatchIdsDto,
     operator: JwtUserPayload,
   ): Promise<UnitBatchDeleteResult> {
-    const ids = dto.ids.map((id) => BigInt(id));
-    const units = await this.prisma.unit.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, name: true },
+    return runArchiveBatchDelete({
+      prisma: this.prisma,
+      opLog: this.opLog,
+      operator,
+      ids: dto.ids,
+      context: 'unitBatchDelete',
+      label: '单位',
+      action: LOG_ACTIONS.UNIT_BATCH_DELETE,
+      table: 'units',
+      inUseRaceMessage: '删除瞬间有商品挂上了引用，本次未删除任何单位，请刷新后重试',
+      listNames: (ids) =>
+        this.prisma.unit.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, name: true },
+        }),
+      findReferenced: async (ids) => {
+        const rows = await this.prisma.product.groupBy({
+          by: ['unitId'],
+          where: { unitId: { in: ids } },
+          _count: { _all: true },
+        });
+        return new Set(rows.map((r) => String(r.unitId)));
+      },
+      refCheck: async (tx, aliveIds) => {
+        const rows = await tx.product.groupBy({
+          by: ['unitId'],
+          where: { unitId: { in: aliveIds } },
+          _count: { _all: true },
+        });
+        return new Map(rows.map((r) => [String(r.unitId), '已被商品引用']));
+      },
+      deleteRows: async (tx, ids) =>
+        (await tx.unit.deleteMany({ where: { id: { in: ids } } })).count,
     });
-    const nameOf = new Map(units.map((u) => [String(u.id), u.name]));
-
-    const referenced = await this.prisma.product.groupBy({
-      by: ['unitId'],
-      where: { unitId: { in: ids } },
-      _count: { _all: true },
-    });
-    const referencedIds = new Set(referenced.map((r) => String(r.unitId)));
-
-    const skipped: UnitBatchDeleteResult['skipped'] = [];
-    const deletable: bigint[] = [];
-    for (const id of dto.ids) {
-      const name = nameOf.get(String(id));
-      if (name === undefined) {
-
-        skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
-        continue;
-      }
-      if (referencedIds.has(String(id))) {
-        skipped.push({ id, name, reason: '已被商品引用' });
-        continue;
-      }
-      deletable.push(BigInt(id));
-    }
-
-    const attempted = dto.ids.length;
-    let deleted = 0;
-    let finalSkipped = skipped;
-
-    if (deletable.length > 0) {
-
-      const outcome = await withWriteTx(
-        this.prisma,
-        {
-          fk: {
-            code: ERR.PRODUCT.IN_USE,
-            message: '删除瞬间有商品挂上了引用，本次未删除任何单位，请刷新后重试',
-          },
-          context: 'unitBatchDelete',
-        },
-        async (tx) => {
-            const guard = await lockRecheckDeleteGuarded(tx, {
-              table: 'units',
-              ids: deletable,
-              refCheck: async (tx, aliveIds) => {
-                const rows = await tx.product.groupBy({
-                  by: ['unitId'],
-                  where: { unitId: { in: aliveIds } },
-                  _count: { _all: true },
-                });
-                return new Map(rows.map((r) => [String(r.unitId), '已被商品引用']));
-              },
-              deleteRows: async (tx, ids) =>
-                (await tx.unit.deleteMany({ where: { id: { in: ids } } })).count,
-            });
-            const allSkipped = [...skipped, ...guard.recheckSkipped];
-            const count = guard.count;
-
-            await this.opLog.log(
-              {
-                userId: BigInt(operator.sub),
-                username: operator.username,
-                module: LOG_MODULES.PRODUCT,
-                action: LOG_ACTIONS.UNIT_BATCH_DELETE,
-                targetDesc: `单位批量删除（${count} 个，跳过 ${allSkipped.length} 个）`,
-                detail: {
-                  attempted,
-                  deleted: count,
-                  candidates: guard.candidates,
-                  skipped: allSkipped,
-                },
-              },
-              { tx },
-            );
-            const result: UnitBatchDeleteResult = { deleted: count, skipped: allSkipped };
-            return result;
-        },
-      );
-      deleted = outcome.deleted;
-      finalSkipped = outcome.skipped;
-    } else {
-
-      await withWriteTx(this.prisma, { context: 'unitBatchDeleteEmpty' }, async (tx) => {
-        await this.opLog.log(
-          {
-            userId: BigInt(operator.sub),
-            username: operator.username,
-            module: LOG_MODULES.PRODUCT,
-            action: LOG_ACTIONS.UNIT_BATCH_DELETE,
-            targetDesc: `单位批量删除（0 个，跳过 ${skipped.length} 个）`,
-            detail: { attempted, deleted: 0, candidates: [], skipped },
-          },
-          { tx },
-        );
-      });
-    }
-
-    return { deleted, skipped: finalSkipped };
   }
-
   async options(query: UnitOptionsQuery) {
     const and: Prisma.UnitWhereInput[] = [];
     if (!query.includeDisabled) {
