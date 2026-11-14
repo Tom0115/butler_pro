@@ -12,8 +12,8 @@ import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import {
   assertUnitUsable,
   disabledMessage,
-  lockUnitReference,
-  type UnitLockDb,
+  lockArchiveReference,
+  type ArchiveLockDb,
 } from '../master-data/master-data-shared.js';
 import { assertCodeShape, purchasePriceInput, toProductData, type ProductAuditRow } from './product-shared.js';
 
@@ -117,11 +117,11 @@ export async function dupConflictError(
 }
 
 export async function lockProductBrand(
-  db: BrandLockDb,
+  db: ArchiveLockDb,
   brandId: number | bigint,
   retained = false,
 ): Promise<string | null> {
-  const brand = await lockBrandReference(db, BigInt(brandId));
+  const brand = await lockArchiveReference(db, 'brand', BigInt(brandId));
   if (!brand) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '所选品牌不存在');
   if (brand.status === BRAND_STATUS.DISABLED && !retained) {
     throw new BizException(ERR.PRODUCT.BRAND_DISABLED, disabledMessage('品牌', brand.name));
@@ -130,11 +130,11 @@ export async function lockProductBrand(
 }
 
 export async function lockProductUnit(
-  db: UnitLockDb,
+  db: ArchiveLockDb,
   unitId: number | bigint,
   retained = false,
 ): Promise<string> {
-  const unit = await lockUnitReference(db, BigInt(unitId));
+  const unit = await lockArchiveReference(db, 'unit', BigInt(unitId));
   return assertUnitUsable(unit, { retained }).name;
 }
 
@@ -268,23 +268,7 @@ export class ProductInsertService {
   }
 }
 
-export type BrandLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
 export type CategoryLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
-export type BrandRefRow = { name: string; status: string };
-
-export function brandRefQuery(brandId: bigint): Prisma.Sql {
-  return Prisma.sql`
-    SELECT name, status::text AS status FROM brands WHERE id = ${brandId} FOR SHARE
-  `;
-}
-
-export async function lockBrandReference(
-  db: BrandLockDb,
-  brandId: bigint,
-): Promise<BrandRefRow | null> {
-  const rows = await db.$queryRaw<BrandRefRow[]>(brandRefQuery(brandId));
-  return rows[0] ?? null;
-}
 
 export interface PriceChange {
   target: 'sale' | 'purchase';

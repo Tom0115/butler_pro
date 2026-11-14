@@ -23,8 +23,6 @@ import {
   type ProductPriceHistoryResult,
   type ProductUpdateDto,
   type ProductUpdatePriceDto,
-  UnitOptionsQuerySchema,
-  type UnitOptionsQuery,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
@@ -32,7 +30,6 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ProductService } from './item/product.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
-import { MasterDataUnitService } from './master-data/master-data-unit.service.js';
 
 @Controller('product')
 export class ProductController {
@@ -40,7 +37,6 @@ export class ProductController {
     private readonly query: ProductQueryService,
     private readonly product: ProductService,
     private readonly batch: ProductBatchService,
-    private readonly unit: MasterDataUnitService,
   ) {}
 
   @Post('list')
@@ -123,12 +119,5 @@ export class ProductController {
     @Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto,
   ): Promise<ProductPriceHistoryResult> {
     return this.query.priceHistory(dto.id);
-  }
-
-  @Post('unit/options')
-  unitOptions(
-    @Body(new ZodValidationPipe(UnitOptionsQuerySchema)) query: UnitOptionsQuery,
-  ) {
-    return this.unit.options(query);
   }
 }

@@ -7,33 +7,21 @@ import { normalizeForDup } from '../../../common/utils/name-dup.js';
 
 export type MasterDataRow = { id: bigint; name: string; status: string };
 
-const MASTER_DATA_TABLE = { brand: 'brands', unit: 'units' } as const;
+export type MasterDataDb = Pick<PrismaService, '$queryRaw'>;
 
-export type MasterDataDb = Pick<PrismaService, '$queryRaw'> & {
-  brand: Pick<PrismaService['brand'], 'findMany'>;
-  unit: Pick<PrismaService['unit'], 'findMany'>;
-};
-
-export function masterDataNameQuery(
-  model: 'brand' | 'unit',
-  name: string,
-  excludeId?: bigint,
-): Prisma.Sql {
+export function masterDataNameQuery(name: string): Prisma.Sql {
   return Prisma.sql`
-    SELECT id, name, status::text AS status FROM ${Prisma.raw(MASTER_DATA_TABLE[model])}
+    SELECT id, name, status::text AS status FROM brands
     WHERE name_norm = ${normalizeForDup(name)}
-    ${excludeId != null ? Prisma.sql`AND id <> ${excludeId}` : Prisma.empty}
     LIMIT 1
   `;
 }
 
 export async function findMasterDataByName(
   db: MasterDataDb,
-  model: 'brand' | 'unit',
   name: string,
-  excludeId?: bigint,
 ): Promise<MasterDataRow | null> {
-  const hits = await db.$queryRaw<MasterDataRow[]>(masterDataNameQuery(model, name, excludeId));
+  const hits = await db.$queryRaw<MasterDataRow[]>(masterDataNameQuery(name));
   return hits[0] ?? null;
 }
 
@@ -41,30 +29,35 @@ export function disabledMessage(label: string, name: string): string {
   return `${label}「${name}」已停用，请先在${label}管理中启用后再使用`;
 }
 
-export type UnitLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
+export type ArchiveLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
 
-export type UnitRefRow = { name: string; status: string };
+export type ArchiveRefRow = { name: string; status: string };
 
-export function unitRefQuery(unitId: bigint): Prisma.Sql {
+const REFERENCE_TABLE = { brand: 'brands', unit: 'units' } as const;
+
+export type ReferenceModel = keyof typeof REFERENCE_TABLE;
+
+export function archiveRefQuery(model: ReferenceModel, id: bigint): Prisma.Sql {
   return Prisma.sql`
-    SELECT name, status::text AS status FROM units WHERE id = ${unitId} FOR SHARE
+    SELECT name, status::text AS status FROM ${Prisma.raw(REFERENCE_TABLE[model])} WHERE id = ${id} FOR SHARE
   `;
 }
 
-export async function lockUnitReference(
-  db: UnitLockDb,
-  unitId: bigint,
-): Promise<UnitRefRow | null> {
-  const rows = await db.$queryRaw<UnitRefRow[]>(unitRefQuery(unitId));
+export async function lockArchiveReference(
+  db: ArchiveLockDb,
+  model: ReferenceModel,
+  id: bigint,
+): Promise<ArchiveRefRow | null> {
+  const rows = await db.$queryRaw<ArchiveRefRow[]>(archiveRefQuery(model, id));
   return rows[0] ?? null;
 }
 
 export const UNIT_REFERENCE_MISSING_MESSAGE = '所选单位不存在或已被删除，请重新选择';
 
 export function assertUnitUsable(
-  unit: UnitRefRow | null,
+  unit: ArchiveRefRow | null,
   opts: { retained?: boolean } = {},
-): UnitRefRow {
+): ArchiveRefRow {
   if (!unit) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, UNIT_REFERENCE_MISSING_MESSAGE);
   if (unit.status === UNIT_STATUS.DISABLED && opts.retained !== true) {
     throw new BizException(ERR.PRODUCT.UNIT_DISABLED, disabledMessage('单位', unit.name));

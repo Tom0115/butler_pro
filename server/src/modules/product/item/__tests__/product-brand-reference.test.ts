@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Prisma } from '../../../../generated/prisma-client/client.js';
-import { brandRefQuery, lockBrandReference, type BrandLockDb } from '../product-insert.service.js';
+import { archiveRefQuery, lockArchiveReference, type ArchiveLockDb } from '../../master-data/master-data-shared.js';
 
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   return {
@@ -10,15 +10,15 @@ function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   };
 }
 
-describe('brandRefQuery', () => {
+describe('archiveRefQuery（品牌）', () => {
   it('带 FOR SHARE（与改名的 FOR UPDATE 互斥，构成串行保证）', () => {
-    const { text } = parts(brandRefQuery(1n));
+    const { text } = parts(archiveRefQuery('brand', 1n));
     assert.ok(text.includes('FOR SHARE'), '必须是行级共享锁，普通 SELECT 不构成互斥');
     assert.ok(!text.includes('FOR UPDATE'), '商品写侧不取排他锁（会与并发建档互相串行）');
   });
 
   it('只查 brands 单行、显式列，不含宽范围扫描', () => {
-    const { text } = parts(brandRefQuery(3n));
+    const { text } = parts(archiveRefQuery('brand', 3n));
     assert.ok(text.includes('FROM brands'), '目标表');
     assert.ok(text.includes('WHERE id ='), '按主键定位单行');
     assert.ok(text.includes('SELECT name, status::text AS status'), '只取用到的两列且枚举 cast 成 text');
@@ -26,24 +26,24 @@ describe('brandRefQuery', () => {
   });
 
   it('brandId 只进参数位', () => {
-    const { text, values } = parts(brandRefQuery(42n));
+    const { text, values } = parts(archiveRefQuery('brand', 42n));
     assert.ok(!text.includes('42'), 'id 不得拼进 SQL 文本');
     assert.ok(values.includes(42n), 'id 以参数传递');
   });
 });
 
-describe('lockBrandReference', () => {
+describe('lockArchiveReference（品牌）', () => {
   it('命中返回品牌行（调用方取值改名/停用判定）', async () => {
-    const db: BrandLockDb = {
+    const db: ArchiveLockDb = {
       $queryRaw: async () => [{ name: 'Chint', status: 'enabled' }],
-    } as unknown as BrandLockDb;
-    const row = await lockBrandReference(db, 5n);
+    } as unknown as ArchiveLockDb;
+    const row = await lockArchiveReference(db, 'brand', 5n);
     assert.equal(row?.name, 'Chint');
     assert.equal(row?.status, 'enabled');
   });
 
   it('不存在返回 null（由调用方决定报 BRAND_NOT_FOUND 还是别的码）', async () => {
-    const db: BrandLockDb = { $queryRaw: async () => [] } as unknown as BrandLockDb;
-    assert.equal(await lockBrandReference(db, 404n), null);
+    const db: ArchiveLockDb = { $queryRaw: async () => [] } as unknown as ArchiveLockDb;
+    assert.equal(await lockArchiveReference(db, 'brand', 404n), null);
   });
 });

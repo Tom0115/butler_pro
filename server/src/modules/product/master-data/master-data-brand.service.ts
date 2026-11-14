@@ -34,16 +34,11 @@ import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { findMasterDataByName } from './master-data-shared.js';
 import { assertArchiveEnabled } from '../../../common/crud/archive-name.js';
 
-export function brandKeywordWhere(keyword?: string) {
+function brandKeywordSql(keyword?: string): Prisma.Sql | null {
   const term = keyword?.trim().toLowerCase();
-  if (!term) return {};
-  const escaped = escapeLikePattern(term);
-  return {
-    OR: [
-      { searchToken: { contains: escaped } },
-      { name: { contains: escaped, mode: 'insensitive' as const } },
-    ],
-  };
+  if (!term) return null;
+  const pattern = `%${escapeLikePattern(term)}%`;
+  return Prisma.sql`(search_token LIKE ${pattern} OR name ILIKE ${pattern})`;
 }
 
 const BRAND_CAS: CasDomain = {
@@ -72,10 +67,8 @@ export class MasterDataBrandService {
   async list(query: BrandListQuery) {
     const conds: Prisma.Sql[] = [];
     if (query.status) conds.push(Prisma.sql`status::text = ${query.status}`);
-    if (query.keyword) {
-      const pattern = `%${escapeLikePattern(query.keyword.toLowerCase())}%`;
-      conds.push(Prisma.sql`(search_token LIKE ${pattern} OR name ILIKE ${pattern})`);
-    }
+    const keywordSql = brandKeywordSql(query.keyword);
+    if (keywordSql) conds.push(keywordSql);
     const whereSql =
       conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
     const skip = (query.page - 1) * query.pageSize;
@@ -394,22 +387,25 @@ export class MasterDataBrandService {
   }
 
   async options(query: BrandOptionsQuery) {
-    const and: Prisma.BrandWhereInput[] = [];
-    const keywordWhere = brandKeywordWhere(query.keyword);
-    if (Object.keys(keywordWhere).length > 0) and.push(keywordWhere as Prisma.BrandWhereInput);
+    const conds: Prisma.Sql[] = [];
+    const keywordSql = brandKeywordSql(query.keyword);
+    if (keywordSql) conds.push(keywordSql);
     if (!query.includeDisabled) {
-      const statusOr: Prisma.BrandWhereInput[] = [{ status: BRAND_STATUS.ENABLED }];
       if (query.selectedIds?.length) {
-        statusOr.push({ id: { in: query.selectedIds.map((v) => BigInt(v)) } });
+        conds.push(
+          Prisma.sql`(status::text = ${BRAND_STATUS.ENABLED} OR id IN (${Prisma.join(query.selectedIds.map((v) => BigInt(v)))}))`,
+        );
+      } else {
+        conds.push(Prisma.sql`status::text = ${BRAND_STATUS.ENABLED}`);
       }
-      and.push({ OR: statusOr });
     }
-    const rows = await this.prisma.brand.findMany({
-      where: and.length > 0 ? { AND: and } : {},
-      orderBy: { id: 'asc' },
-      select: { id: true, name: true, status: true, searchToken: true },
-    });
-
+    const whereSql =
+      conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: bigint; name: string; status: string; searchToken: string }>
+    >(
+      Prisma.sql`SELECT id, name, status::text AS status, search_token AS "searchToken" FROM brands ${whereSql} ORDER BY id ASC`,
+    );
     return {
       list: rows.map((r) => ({
         id: toWireId(r.id),
@@ -421,7 +417,7 @@ export class MasterDataBrandService {
   }
 
   async ensure(dto: BrandEnsureDto, operator: JwtUserPayload): Promise<BrandEnsureResult> {
-    const existing = await findMasterDataByName(this.prisma, 'brand', dto.name);
+    const existing = await findMasterDataByName(this.prisma, dto.name);
     if (existing) {
       this.assertEnabled(existing);
       return { id: toWireId(existing.id), name: existing.name, created: false };
@@ -455,7 +451,7 @@ export class MasterDataBrandService {
     } catch (e) {
 
       if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
-        const row = await findMasterDataByName(this.prisma, 'brand', dto.name);
+        const row = await findMasterDataByName(this.prisma, dto.name);
         if (row) {
           this.assertEnabled(row);
           return { id: toWireId(row.id), name: row.name, created: false };

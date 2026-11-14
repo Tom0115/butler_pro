@@ -31,6 +31,7 @@ import {
   UnitDetailSchema,
   UnitIdSchema,
   UnitListQuerySchema,
+  UnitOptionsQuerySchema,
   UnitUpdateSchema,
   type CategoryIdDto,
   type CategoryNode,
@@ -46,6 +47,7 @@ import {
   type UnitDto,
   type UnitIdDto,
   type UnitListQuery,
+  type UnitOptionsQuery,
   type UnitUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
@@ -137,6 +139,13 @@ export class MasterDataController {
     @Body(new ZodValidationPipe(UnitListQuerySchema)) query: UnitListQuery,
   ) {
     return this.unit.list(query);
+  }
+
+  @Post('unit/options')
+  unitOptions(
+    @Body(new ZodValidationPipe(UnitOptionsQuerySchema)) query: UnitOptionsQuery,
+  ) {
+    return this.unit.options(query);
   }
 
   @Post('unit/create')
