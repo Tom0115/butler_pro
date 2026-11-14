@@ -376,7 +376,11 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     // 服务端「那条记录刚被并发删除」分支只带 uniqueField、不带 id：没有可跳转的目标就不能给「去编辑」
     // （否则页面会渲染「编码 undefined」并跳到 /product/edit/undefined）
     if (typeof d.id !== 'number' || !Number.isFinite(d.id)) {
-      toastWarning(`编码 ${d.code ?? ''}「${label}」刚被其他操作改动，请刷新页面后重试`);
+      if (typeof d.code === 'string' && d.code.length > 0) {
+        toastWarning(`编码 ${d.code}「${label}」刚被其他操作改动，请刷新页面后重试`);
+      } else {
+        toastWarning('已存在同名同规格的商品，请改规格或品牌以区分');
+      }
       return;
     }
     dialog.warning({

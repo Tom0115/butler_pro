@@ -165,7 +165,6 @@ export class ProductService {
     operator: JwtUserPayload,
     ip: string,
   ): Promise<ProductDto> {
-    let dupKeyForConflict: string | undefined;
     return withWriteTx(
       this.prisma,
       {
@@ -206,7 +205,7 @@ export class ProductService {
           throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
         }
 
-        const { input, data, changed, dupKey } = buildProductUpdatePatch(before, dto);
+        const { input, data, changed } = buildProductUpdatePatch(before, dto);
 
         const unitChanged = dto.unitId !== undefined && !idEquals(dto.unitId, before.unitId);
         if (dto.unitId !== undefined) {
@@ -220,8 +219,6 @@ export class ProductService {
         ) {
           throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
         }
-
-        dupKeyForConflict = dupKey;
 
         if (changed.length === 0) {
           const intact = await loadProductDetailRow(tx, BigInt(dto.id));
@@ -322,16 +319,7 @@ export class ProductService {
         );
         return toProductDto(detailRow);
       },
-    ).catch(async (e: unknown) => {
-      if (
-        e instanceof BizException &&
-        e.bizCode === ERR.PRODUCT.NAME_DUPLICATED &&
-        dupKeyForConflict != null
-      ) {
-        throw await dupConflictError(this.prisma, dupKeyForConflict);
-      }
-      throw e;
-    });
+    );
   }
 
   async updatePrice(
