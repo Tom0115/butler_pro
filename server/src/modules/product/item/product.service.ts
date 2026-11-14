@@ -55,6 +55,20 @@ const PRODUCT_DERIVED_COLUMNS = new Set<string>([
   'specNorm',
 ]);
 
+function buildInsertInput(dto: ProductCreateDto, code: string, userId: bigint) {
+  return {
+    ...dto,
+    code,
+    categoryId: dto.categoryId ?? null,
+    brandId: dto.brandId ?? null,
+    minStock: dto.minStock ?? null,
+    maxStock: dto.maxStock ?? null,
+    status: PRODUCT_STATUS.ENABLED,
+    initialQty: dto.initialQty ?? null,
+    creatorId: userId,
+  };
+}
+
 @Injectable()
 export class ProductService {
   constructor(
@@ -71,59 +85,55 @@ export class ProductService {
     const assignCode = dto.code == null;
     if (assignCode) await this.assertUnitExists(dto.unitId, false);
 
-    const persist = (code: string): Promise<ProductDto> =>
-      withWriteTx(
-        this.prisma,
-        {
-          ...PRODUCT_FK_GUARD,
-          context: 'productCreate',
-        },
-        async (tx) => {
-          return this.insertProduct(tx, dto, code, assignCode, operator);
-        },
-      );
-
-    if (!assignCode) return persist(dto.code as string);
+    if (!assignCode) return this.createWithCode(dto, dto.code as string, false, operator);
 
     const firstCode = await nextAutoCode(this.prisma);
     try {
-      return await persist(firstCode);
+      return await this.createWithCode(dto, firstCode, true, operator);
     } catch (e) {
       if (!isAutoCodeConflict(e)) throw e;
       await resyncAutoCodeCounter(this.prisma);
-      return persist(await nextAutoCode(this.prisma));
+      return this.createWithCode(dto, await nextAutoCode(this.prisma), true, operator);
     }
   }
 
-  private async insertProduct(
-    tx: Prisma.TransactionClient,
+  private async createWithCode(
     dto: ProductCreateDto,
     code: string,
     codeGenerated: boolean,
     operator: JwtUserPayload,
   ): Promise<ProductDto> {
-    const row = await this.inserter.insert(
-      tx,
+    return withWriteTx(
+      this.prisma,
       {
-        ...dto,
-        code,
-        categoryId: dto.categoryId ?? null,
-        brandId: dto.brandId ?? null,
-        minStock: dto.minStock ?? null,
-        maxStock: dto.maxStock ?? null,
-        status: PRODUCT_STATUS.ENABLED,
-        initialQty: dto.initialQty ?? null,
-        creatorId: BigInt(operator.sub),
+        ...PRODUCT_FK_GUARD,
+        context: 'productCreate',
       },
-      { codeGenerated },
-      operator,
+      async (tx) => {
+        const userId = BigInt(operator.sub);
+        const row = await this.inserter.insert(
+          tx,
+          buildInsertInput(dto, code, userId),
+          { codeGenerated },
+          operator,
+        );
+        return this.loadAndAuditCreated(tx, row, dto, codeGenerated, operator, userId);
+      },
     );
+  }
 
+  private async loadAndAuditCreated(
+    tx: Prisma.TransactionClient,
+    row: { id: bigint },
+    dto: ProductCreateDto,
+    codeGenerated: boolean,
+    operator: JwtUserPayload,
+    userId: bigint,
+  ): Promise<ProductDto> {
     const detail = await loadProductDetailRow(tx, row.id);
-
     await this.opLog.log(
       {
-        userId: BigInt(operator.sub),
+        userId,
         username: operator.username,
         module: LOG_MODULES.PRODUCT,
         action: LOG_ACTIONS.PRODUCT_CREATE,
