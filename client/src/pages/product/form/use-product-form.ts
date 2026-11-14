@@ -26,19 +26,6 @@ export interface ProductFormValues {
   remark: string;
 }
 
-/** 撞唯一键的错误体：details 指出占用这个「名称+规格+品牌」的是哪一条（服务端 dupConflictError 下发） */
-type DuplicateConflict = {
-  code?: string;
-  details?: {
-    id: number;
-    code: string;
-    name: string;
-    spec: string | null;
-    brandName: string | null;
-    status: string;
-  };
-};
-
 const emptyForm = (): ProductFormValues => ({
   code: '',
   name: '',
@@ -58,12 +45,10 @@ const emptyForm = (): ProductFormValues => ({
 
 /**
  * 商品表单逻辑（新建 / 编辑 / 复制三态）：装载（复制带值但编码留空、编辑拉详情）、
- * 校验规则、唯一性冲突引导（PRODUCT_NAME_DUPLICATED → 提示哪条已占用 + 一键去编辑它）、
- * 提交与"保存并新增"。品牌/单位 id 由表单下拉选择（新建走独立弹窗）。
+ * 校验规则、提交与"保存并新增"。品牌/单位 id 由表单下拉选择（新建走独立弹窗）。
  */
 export function useProductForm(opts: { onSavedToList: () => void }) {
   const route = useRoute();
-  const router = useRouter();
   const queryClient = useQueryClient();
 
   /** 编辑态 id（ref：tabKey 单实例下路由参数变化重装载，2026-10-09）；null = 新建 / 复制 */
@@ -363,40 +348,6 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   }
 
   /**
-   * 唯一性冲突引导（2026-11-02 改硬约束后）：同一「名称+规格+品牌」只能有一条档案，撞了不再给「确认后照样新建」的放行键，
-   * 默认动作改成「去编辑已有那条」——误点成本从「多一行库存」降到「多看一眼」。
-   */
-  function showDupConflict(err: DuplicateConflict) {
-    const d = err.details;
-    if (!d) {
-      toastWarning('已存在同名同规格的商品，请改规格或品牌以区分');
-      return;
-    }
-    const label = [d.name, d.spec, d.brandName].filter(Boolean).join(' / ');
-    // 服务端「那条记录刚被并发删除」分支只带 uniqueField、不带 id：没有可跳转的目标就不能给「去编辑」
-    // （否则页面会渲染「编码 undefined」并跳到 /product/edit/undefined）
-    if (typeof d.id !== 'number' || !Number.isFinite(d.id)) {
-      if (typeof d.code === 'string' && d.code.length > 0) {
-        toastWarning(`编码 ${d.code}「${label}」刚被其他操作改动，请刷新页面后重试`);
-      } else {
-        toastWarning('已存在同名同规格的商品，请改规格或品牌以区分');
-      }
-      return;
-    }
-    dialog.warning({
-      title: '已存在同名同规格的商品',
-      content: d.status === 'disabled'
-        ? `编码 ${d.code}「${label}」已存在，但它已被停用（停用商品同样占名）。请先去启用它，或改名以区分。`
-        : `编码 ${d.code}「${label}」已经占用了这个名称+规格+品牌。如果是同一件货，直接去编辑它。`,
-      positiveText: '去编辑已有商品',
-      negativeText: '改规格/品牌',
-      onPositiveClick: () => {
-        void router.push(`/product/edit/${d.id}`);
-      },
-    });
-  }
-
-  /**
    * 版本冲突引导（2026-11-04）：编辑保存是「装载时取到的 version」做 CAS 比对，期间有人改过就整单不写。
    * 两条出路都必须真的换状态，否则用户按同一份旧令牌再点保存只会再撞一次：
    * 「保留我的修改」只重取 version（表单内容一个字不动，下一次保存即生效）；
@@ -441,11 +392,6 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
    * 漏写分支的后果必须是「多一句提示」，绝不能是静默失败。
    */
   function presentSubmitFailure(err: RequestError): boolean {
-    // 唯一键冲突：弹「去编辑已有商品」引导
-    if (err.code === ERR.PRODUCT.NAME_DUPLICATED) {
-      showDupConflict(err as unknown as DuplicateConflict);
-      return true;
-    }
     // 乐观锁令牌陈旧（2026-11-04 审查）：走拦截器 toast 的话，令牌留在旧值上——再点保存必然撞同一个冲突，
     // 唯一出路是刷新页面（丢掉刚敲的内容）。这里必须换掉状态：要么只换令牌保住内容，要么放弃内容。
     if (err.code === ERR.PRODUCT.VERSION_CONFLICT) return showVersionConflict();
@@ -453,7 +399,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   }
 
   /**
-   * 提交：校验 → 保存（撞唯一键时引导去编辑已有商品）。
+   * 提交：校验 → 保存（唯一键冲突由请求层统一提示）。
    * mode = 'save'（跳回列表）| 'saveAndNew'（重置表单继续录入，仅新建态）。
    */
   async function submit(mode: 'save' | 'saveAndNew') {

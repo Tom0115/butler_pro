@@ -1,11 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { BRAND_STATUS, ERR, PRODUCT_STATUS } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb, type DbGuardMap } from '../../../common/prisma/guard-db.js';
-import type { PrismaService } from '../../prisma/prisma.service.js';
 import { dec, moneyText } from '../../../common/utils/money.js';
-import { toWireId } from '../../../common/utils/wire-id.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import {
@@ -31,14 +29,14 @@ interface InsertProductResult extends ProductAuditRow {
   id: bigint;
 }
 
-export function productUniqueGuard(code: string, dupKey?: string): Pick<DbGuardMap, 'uniqueByField'> {
+export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByField'> {
   return {
     uniqueByField: (target) => {
       if (target.includes('dup_key')) {
         return {
           code: ERR.PRODUCT.NAME_DUPLICATED,
-          message: '已存在同名同规格的商品，请改规格或品牌以区分',
-          details: { uniqueField: 'dup_key', ...(dupKey !== undefined ? { dupKey } : {}) },
+          message: '商品已存在（名称+规格+品牌相同）；若属已停用的商品，请在商品管理中取消「隐藏停用商品」后启用',
+          details: { uniqueField: 'dup_key' },
         };
       }
       if (target.includes('code')) {
@@ -55,52 +53,6 @@ export function productUniqueGuard(code: string, dupKey?: string): Pick<DbGuardM
       };
     },
   };
-}
-
-export async function dupConflictError(
-  db: Prisma.TransactionClient | PrismaService,
-  dupKey: string,
-): Promise<BizException> {
-  const conflict = await db.product.findUnique({
-    where: { dupKey },
-    select: {
-      id: true,
-      code: true,
-      name: true,
-      spec: true,
-      status: true,
-      brand: { select: { name: true } },
-    },
-  });
-  if (!conflict) {
-
-    return new BizException(
-      ERR.PRODUCT.NAME_DUPLICATED,
-      '已存在同名同规格的商品，但那条记录刚被删除，请刷新后重试',
-      { uniqueField: 'dup_key' },
-    );
-  }
-  const parts = [conflict.name, conflict.spec, conflict.brand?.name].filter(
-    (p): p is string => typeof p === 'string' && p.length > 0,
-  );
-  const disabledNote =
-    conflict.status === PRODUCT_STATUS.DISABLED
-      ? '（该商品已停用，请先启用它，或改名以区分）'
-      : '，如果是同一件货请直接编辑它';
-  return new BizException(
-    ERR.PRODUCT.NAME_DUPLICATED,
-    `已存在同名同规格商品：编码 ${conflict.code}「${parts.join(' / ')}」${disabledNote}`,
-    {
-      id: toWireId(conflict.id),
-      code: conflict.code,
-      name: conflict.name,
-      spec: conflict.spec,
-      brandName: conflict.brand?.name ?? null,
-      status: conflict.status,
-
-      uniqueField: 'dup_key',
-    },
-  );
 }
 
 export async function lockProductBrand(
@@ -210,7 +162,7 @@ export class ProductInsertService {
             remark: true,
           },
         }),
-      { ...productUniqueGuard(input.code, data.dupKey), ...PRODUCT_FK_GUARD },
+      { ...productUniqueGuard(input.code), ...PRODUCT_FK_GUARD },
     );
 
     if (initialQty?.gt(0)) {

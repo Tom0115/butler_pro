@@ -327,11 +327,11 @@ test.describe.serial('写路径业务契约', () => {
           salePrice: '12',
           ...body,
         });
-      // 改名+改规格撞靶品（名称+规格+品牌全同）→ 唯一索引拒绝，并把占用者的编码带出来
+      // 改名+改规格撞靶品（名称+规格+品牌全同）→ 唯一索引拒绝，返回静态提示（不返回占用者信息）
       const hit = await patch({ name: DUP_NAME, spec: '500g' });
       expect(hit.code).toBe('PRODUCT_NAME_DUPLICATED');
-      expect(hit.message).toContain('已存在同名同规格');
-      expect(hit.message).toContain('WP-E2E-D2');
+      expect(hit.message).toContain('商品已存在');
+      expect(hit.message).toContain('名称+规格+品牌相同');
       // 同名不同规格是合法常态：换个规格就放行（不再有 interrupted 式确认弹窗）
       const ok = await patch({ name: DUP_NAME, spec: '500g-2' });
       expect(ok.code).toBe('OK');

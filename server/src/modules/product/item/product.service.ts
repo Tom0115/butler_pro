@@ -22,7 +22,6 @@ import { dec, moneyText, qtyText } from '../../../common/utils/money.js';
 import {
   PRODUCT_FK_GUARD,
   ProductInsertService,
-  dupConflictError,
   lockProductBrand,
   lockProductCategory,
   lockProductUnit,
@@ -82,13 +81,7 @@ export class ProductService {
         async (tx) => {
           return this.insertProduct(tx, dto, code, assignCode, operator);
         },
-      ).catch(async (e: unknown) => {
-        if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
-          const dupKey = (e.bizDetails as { dupKey?: string } | undefined)?.dupKey;
-          if (dupKey != null) throw await dupConflictError(this.prisma, dupKey);
-        }
-        throw e;
-      });
+      );
 
     if (!assignCode) return persist(dto.code as string);
 

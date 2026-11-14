@@ -7,7 +7,6 @@ import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
 import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import {
   ProductInsertService,
-  dupConflictError,
   type InsertProductInput,
 } from '../product-insert.service.js';
 
@@ -192,7 +191,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
     assert.equal(captured.stocked, undefined);
   });
 
-  it('撞 dup_key 唯一索引：命令抛 NAME_DUPLICATED 并把 dupKey 带出去（事务已 aborted，命令内不许再查库）', async () => {
+  it('撞 dup_key 唯一索引：命令抛 NAME_DUPLICATED、只留静态文案（事务已 aborted，命令内不许再查库）', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
     await assert.rejects(
@@ -200,11 +199,10 @@ describe('ProductInsertService.insert（建档命令）', () => {
       (e: unknown) => {
         const err = e as {
           bizCode?: string;
-          bizDetails?: { dupKey?: string; uniqueField?: string };
+          bizDetails?: { uniqueField?: string };
         };
         assert.equal(err.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
         assert.equal(err.bizDetails?.uniqueField, 'dup_key');
-        assert.equal(err.bizDetails?.dupKey, '农夫山泉550ml\u0001550ml\u0001');
         return true;
       },
     );
@@ -223,9 +221,9 @@ describe('ProductInsertService.insert（建档命令）', () => {
           operator(),
         ),
       (e: unknown) => {
-        const err = e as { bizCode?: string; bizDetails?: { dupKey?: string } };
+        const err = e as { bizCode?: string; bizDetails?: { uniqueField?: string } };
         assert.equal(err.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
-        assert.equal(err.bizDetails?.dupKey, '农夫山泉550ml\u0001550ml\u0001');
+        assert.equal(err.bizDetails?.uniqueField, 'dup_key');
         return true;
       },
     );
@@ -312,60 +310,5 @@ describe('ProductInsertService.insert（建档命令）', () => {
       sql.includes('FROM brands') ? 'brand' : sql.includes('FROM units') ? 'unit' : 'other',
     );
     assert.deepEqual(order, ['brand', 'unit']);
-  });
-});
-
-describe('dupConflictError（事务外补「已有的是哪条」）', () => {
-  const db = (conflict: Record<string, unknown> | null) =>
-    ({ product: { findUnique: async () => conflict } }) as unknown as Parameters<
-      typeof dupConflictError
-    >[0];
-
-  it('带出编码/名称/规格/品牌，并给详情供前端跳转', async () => {
-    const e = await dupConflictError(
-      db({
-        id: 9n,
-        code: 'P1001',
-        name: '农夫山泉 550ml',
-        spec: '550ml',
-        status: PRODUCT_STATUS.ENABLED,
-        brand: { name: '农夫' },
-      }),
-      'k',
-    );
-    assert.match(e.bizMessage, /编码 P1001/);
-    assert.match(e.bizMessage, /农夫山泉 550ml \/ 550ml \/ 农夫/);
-    assert.deepEqual(e.bizDetails, {
-      id: 9,
-      code: 'P1001',
-      name: '农夫山泉 550ml',
-      spec: '550ml',
-      brandName: '农夫',
-      status: PRODUCT_STATUS.ENABLED,
-
-      uniqueField: 'dup_key',
-    });
-  });
-
-  it('占用者是停用商品：提示去启用它（停用也占名）', async () => {
-    const e = await dupConflictError(
-      db({
-        id: 9n,
-        code: 'P1001',
-        name: '螺丝',
-        spec: null,
-        status: PRODUCT_STATUS.DISABLED,
-        brand: null,
-      }),
-      'k',
-    );
-    assert.match(e.bizMessage, /已停用/);
-    assert.match(e.bizMessage, /先启用/);
-  });
-
-  it('查不到（并发删除）→ 退回通用文案，不抛第二次错', async () => {
-    const e = await dupConflictError(db(null), 'k');
-    assert.equal(e.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
-    assert.match(e.bizMessage, /已存在同名同规格/);
   });
 });
