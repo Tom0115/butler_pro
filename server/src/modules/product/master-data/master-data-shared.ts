@@ -1,6 +1,5 @@
 
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { ERR, UNIT_STATUS } from '@butler/api-contracts';
@@ -36,12 +35,6 @@ export async function findMasterDataByName(
 ): Promise<MasterDataRow | null> {
   const hits = await db.$queryRaw<MasterDataRow[]>(masterDataNameQuery(model, name, excludeId));
   return hits[0] ?? null;
-}
-
-export type ArchiveNameWhere = { name?: { contains: string; mode: 'insensitive' } };
-
-export function archiveKeywordWhere(keyword?: string): ArchiveNameWhere {
-  return keyword ? { name: { contains: escapeLikePattern(keyword), mode: 'insensitive' } } : {};
 }
 
 export function disabledMessage(label: string, name: string): string {

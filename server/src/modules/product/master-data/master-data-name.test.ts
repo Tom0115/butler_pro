@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import {
   masterDataNameQuery,
-  archiveKeywordWhere,
   disabledMessage,
   findMasterDataByName,
   type MasterDataDb,
@@ -100,28 +99,4 @@ describe('disabledMessage', () => {
     assert.equal(disabledMessage('单位', '个'), '单位「个」已停用，请先在单位管理中启用后再使用');
   });
 
-});
-
-describe('archiveKeywordWhere', () => {
-  it('关键字里的 LIKE 通配符全部转义（% / _ / 反斜杠）', () => {
-    assert.deepEqual(archiveKeywordWhere('%'), {
-      name: { contains: '\\%', mode: 'insensitive' },
-    });
-    assert.deepEqual(archiveKeywordWhere('a_b'), {
-      name: { contains: 'a\\_b', mode: 'insensitive' },
-    });
-
-    assert.equal(archiveKeywordWhere('\\').name?.contains, '\\\\');
-  });
-
-  it('关键字缺省/空串 → 空 where（不加 name 条件，列表照常全量）', () => {
-    assert.deepEqual(archiveKeywordWhere(undefined), {});
-    assert.deepEqual(archiveKeywordWhere(''), {});
-  });
-
-  it('中文与大小写：原样进 contains，忽略大小写交给 DB 的 mode', () => {
-    assert.deepEqual(archiveKeywordWhere('KG'), {
-      name: { contains: 'KG', mode: 'insensitive' },
-    });
-  });
 });

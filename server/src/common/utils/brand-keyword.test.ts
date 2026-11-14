@@ -1,33 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  resolveBrandIds,
   resolveKeywordBrandIds,
   phraseMatchSql,
   productBrandPhraseMatch,
   type BrandKeywordDb,
 } from './brand-keyword.js';
 import { planKeyword, unitNeedles } from './search-text.js';
-import { escapeLikePattern } from './like-escape.js';
-
-describe('resolveBrandIds', () => {
-  it('按 search_token contains 解析品牌 id，通配符经 escapeLikePattern 转义', async () => {
-    let captured: { where: { searchToken: { contains: string } }; select: unknown } | undefined;
-    const db = {
-      brand: {
-        findMany: async (args: typeof captured) => {
-          captured = args;
-          return [{ id: 7n }, { id: 9n }];
-        },
-      },
-    } as unknown as BrandKeywordDb;
-
-    const ids = await resolveBrandIds(db, 'a%b_c');
-    assert.deepEqual(ids, [7n, 9n]);
-    assert.equal(captured?.where.searchToken.contains, escapeLikePattern('a%b_c'));
-    assert.deepEqual(captured?.select, { id: true });
-  });
-});
 
 describe('resolveKeywordBrandIds', () => {
   it('单查询把每个词映射为 id 数组（按 search_token 切分，词序无关）', async () => {

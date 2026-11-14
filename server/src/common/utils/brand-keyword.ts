@@ -4,14 +4,6 @@ import { type KeywordPhrase, type KeywordUnit, unitNeedles } from './search-text
 
 export type BrandKeywordDb = Pick<Prisma.TransactionClient, 'brand'>;
 
-export async function resolveBrandIds(db: BrandKeywordDb, word: string): Promise<bigint[]> {
-  const rows = await db.brand.findMany({
-    where: { searchToken: { contains: escapeLikePattern(word) } },
-    select: { id: true },
-  });
-  return rows.map((r) => r.id);
-}
-
 export async function resolveKeywordBrandIds(
   db: BrandKeywordDb,
   words: readonly string[],

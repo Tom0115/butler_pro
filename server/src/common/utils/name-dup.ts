@@ -1,5 +1,1 @@
-import { normalizeForDup } from '@butler/api-contracts';
-
-export { normalizeForDup };
-
-export const nameNormOf = (s: string): string => normalizeForDup(s);
+export { normalizeForDup } from '@butler/api-contracts';
