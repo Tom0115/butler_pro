@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import {
-  CUSTOMER_STATUS,
   ERR,
   IDEMPOTENCY_SCOPE,
   INVENTORY_BIZ_TYPES,
@@ -36,6 +35,7 @@ import { withIdempotency } from '../../../common/idempotency-lite/with-idempoten
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
 import { runWithConcurrencyRetry } from '../../../common/db/tx-retry.js';
 import { lockProductsForEdit } from '../../../common/db/lock-products.js';
+import { assertCustomerEnabled, lockCustomerRow } from '../../../common/db/lock-customer.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -73,8 +73,8 @@ export class SaleService {
         requestHash: hashIdempotencyRequest(dto),
       },
       async (tx, orderNo) => {
-        const customer = dto.customerId != null ? await this.lockCustomer(tx, dto.customerId) : null;
-        if (customer) this.assertCustomerEnabled(customer);
+        const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
+        if (customer) assertCustomerEnabled(customer);
 
         const lockIds = new Set<bigint>();
         for (const i of dto.items) if (i.productId != null) lockIds.add(BigInt(i.productId));
@@ -145,11 +145,11 @@ export class SaleService {
 
     return runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
-      const customer = dto.customerId != null ? await this.lockCustomer(tx, dto.customerId) : null;
+      const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
       const locked = await this.lockOrder(tx, dto.id);
       if (customer) {
         const retained = locked.customerId === BigInt(dto.customerId as number);
-        this.assertCustomerEnabled(customer, retained);
+        assertCustomerEnabled(customer, retained);
       }
       if (locked.status !== 'completed') {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已出库的销售单可编辑');
@@ -376,29 +376,6 @@ export class SaleService {
       }
       return saleHeadDto({ ...row, printed: true });
     });
-  }
-
-  private async lockCustomer(
-    tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
-    customerId: number,
-  ): Promise<{ id: bigint; status: string }> {
-    const rows = await tx.$queryRaw<Array<{ id: bigint; status: string }>>`
-      SELECT id, status::text AS status FROM customers WHERE id = ${BigInt(customerId)} FOR SHARE
-    `;
-    const customer = rows[0];
-    if (!customer) {
-      throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除，请重新选择');
-    }
-    return customer;
-  }
-
-  private assertCustomerEnabled(
-    customer: { status: string },
-    retained = false,
-  ): void {
-    if (customer.status === CUSTOMER_STATUS.DISABLED && !retained) {
-      throw new BizException(ERR.CUSTOMER.DISABLED, '该客户已停用，请启用后再开单');
-    }
   }
 
   private async lockOrder(

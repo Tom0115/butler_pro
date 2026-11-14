@@ -32,6 +32,7 @@ import { withIdempotency } from '../../../common/idempotency-lite/with-idempoten
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
 import { runWithConcurrencyRetry } from '../../../common/db/tx-retry.js';
 import { lockProductsForEdit } from '../../../common/db/lock-products.js';
+import { assertCustomerEnabled, lockCustomerRow } from '../../../common/db/lock-customer.js';
 
 const SALE_RETURN_FK_GUARD = {
   fkByField: (field: string) => {
@@ -183,9 +184,11 @@ export class SaleReturnService {
   private async lockReturnOrder(
     tx: Prisma.TransactionClient,
     id: bigint,
-  ): Promise<{ status: string; version: number }> {
-    const rows = await tx.$queryRaw<Array<{ status: string; version: number }>>`
-      SELECT status::text AS status, version FROM sale_return_orders WHERE id = ${id} FOR UPDATE
+  ): Promise<{ status: string; version: number; customerId: bigint | null }> {
+    const rows = await tx.$queryRaw<
+      Array<{ status: string; version: number; customerId: bigint | null }>
+    >`
+      SELECT status::text AS status, version, customer_id AS "customerId" FROM sale_return_orders WHERE id = ${id} FOR UPDATE
     `;
     if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
     return rows[0];
@@ -201,6 +204,8 @@ export class SaleReturnService {
         requestHash: hashIdempotencyRequest(dto),
       },
       async (tx, returnNo) => {
+        const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
+        if (customer) assertCustomerEnabled(customer);
         const lockIds = new Set<bigint>();
         for (const i of dto.items) if (i.productId != null) lockIds.add(BigInt(i.productId));
         await lockProductsForEdit(tx, lockIds);
@@ -300,7 +305,10 @@ export class SaleReturnService {
     return runWithConcurrencyRetry(() =>
       this.prisma.$transaction(async (tx) => {
         await applyStatementBudget(tx);
+        const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
         const order = await this.lockReturnOrder(tx, BigInt(dto.id));
+        const retained = dto.customerId != null && order.customerId === BigInt(dto.customerId);
+        if (customer) assertCustomerEnabled(customer, retained);
         if (order.status !== 'completed') {
           throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已确认的退货单可编辑');
         }

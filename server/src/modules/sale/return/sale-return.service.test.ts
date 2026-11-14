@@ -9,7 +9,9 @@ const operator = { sub: '1', username: 't', name: 't', tokenVersion: 0 } as JwtU
 
 const items = [{ productId: 1, qty: '2', unitPrice: '10.00', taxRate: 0, discountRate: 0 }];
 
-function makeHarness(options: { products?: unknown[] } = {}) {
+function makeHarness(
+  options: { products?: unknown[]; customerStatus?: string; orderCustomerId?: bigint | null } = {},
+) {
   const events: string[] = [];
   const products: unknown[] = options.products ?? [
     { id: 1n, name: '商品A', code: 'C1', spec: null, aliases: null, brand: null, unit: { name: '箱' } },
@@ -23,9 +25,13 @@ function makeHarness(options: { products?: unknown[] } = {}) {
     $executeRawUnsafe: async () => 0,
     $queryRaw: async (strings: TemplateStringsArray) => {
       const text = strings.join('?');
+      if (text.includes('FROM customers')) {
+        events.push('customerLock');
+        return [{ id: 5n, status: options.customerStatus ?? 'enabled' }];
+      }
       if (text.includes('FROM sale_return_orders')) {
         events.push('headerLock');
-        return [{ status: 'completed', version: 1 }];
+        return [{ status: 'completed', version: 1, customerId: options.orderCustomerId ?? null }];
       }
       if (text.includes('order_no_counters')) return [{ seq: 1 }];
       if (text.includes('FOR NO KEY UPDATE')) {
@@ -188,6 +194,42 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.NOT_FOUND,
     );
     assert.equal(events.length, 0, `不应进入事务，事件=${events.join(',')}`);
+  });
+
+  it('create：停用客户 → CUSTOMER_DISABLED，不落单', async () => {
+    const { service, createData } = makeHarness({ customerStatus: 'disabled' });
+    await assert.rejects(
+      () =>
+        service.create(
+          {
+            items,
+            customerId: 5,
+            settlement: 'credit',
+            returnDate: '2026-11-13',
+            remark: null,
+            idempotencyKey: 'k3',
+          } as never,
+          operator,
+        ),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.CUSTOMER.DISABLED,
+    );
+    assert.equal(createData(), null, '停用客户不得落单');
+  });
+
+  it('update：历史单原客户已停用（retained）放行', async () => {
+    const { service } = makeHarness({ customerStatus: 'disabled', orderCustomerId: 5n });
+    await service.update(
+      {
+        id: '1',
+        items,
+        customerId: 5,
+        settlement: 'credit',
+        returnDate: '2026-11-13',
+        remark: null,
+        expectedVersion: 1,
+      } as never,
+      operator,
+    );
   });
 
   it('cancel：先锁退货单头，再读明细/回滚库存/作废留痕', async () => {

@@ -390,16 +390,14 @@ export class CustomerService {
     db: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<Map<string, string>> {
     const bigIds = ids.map((v) => BigInt(v));
-    const [sales, returns] = await Promise.all([
-      db.salesOrder.groupBy({
-        by: ['customerId'],
-        where: { customerId: { in: bigIds } },
-      }),
-      db.saleReturnOrder.groupBy({
-        by: ['customerId'],
-        where: { customerId: { in: bigIds } },
-      }),
-    ]);
+    const sales = await db.salesOrder.groupBy({
+      by: ['customerId'],
+      where: { customerId: { in: bigIds } },
+    });
+    const returns = await db.saleReturnOrder.groupBy({
+      by: ['customerId'],
+      where: { customerId: { in: bigIds } },
+    });
     const out = new Map<string, string>();
     const mark = (rows: Array<{ customerId: bigint | null }>, reason: string) => {
       for (const r of rows) {

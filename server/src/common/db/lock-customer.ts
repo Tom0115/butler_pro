@@ -1,0 +1,25 @@
+import type { Prisma } from '../../generated/prisma-client/client.js';
+import { CUSTOMER_STATUS, ERR } from '@butler/api-contracts';
+import { BizException } from '../exceptions/biz.exception.js';
+
+export type CustomerLockRow = { id: bigint; status: string };
+
+export async function lockCustomerRow(
+  tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  customerId: number,
+): Promise<CustomerLockRow> {
+  const rows = await tx.$queryRaw<CustomerLockRow[]>`
+    SELECT id, status::text AS status FROM customers WHERE id = ${BigInt(customerId)} FOR SHARE
+  `;
+  const customer = rows[0];
+  if (!customer) {
+    throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除，请重新选择');
+  }
+  return customer;
+}
+
+export function assertCustomerEnabled(customer: { status: string }, retained = false): void {
+  if (customer.status === CUSTOMER_STATUS.DISABLED && !retained) {
+    throw new BizException(ERR.CUSTOMER.DISABLED, '该客户已停用，请启用后再开单');
+  }
+}
