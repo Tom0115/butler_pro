@@ -255,18 +255,18 @@ export class InventoryService {
         ? { OR: [{ inventory: { qty: { gt: 0 } } }, { inventory: { qty: { lt: 0 } } }] }
         : {}),
     };
-    const [rows, total, qtyAgg] = await Promise.all([
-      this.prisma.product.findMany({
-        where,
-        include: stockInclude,
-        orderBy: { id: 'asc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-      this.prisma.product.count({ where }),
-
-      this.prisma.inventory.aggregate({ _sum: { qty: true }, where: { product: where } }),
-    ]);
+    const rows = await this.prisma.product.findMany({
+      where,
+      include: stockInclude,
+      orderBy: { id: 'asc' },
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+    });
+    const total = await this.prisma.product.count({ where });
+    const qtyAgg = await this.prisma.inventory.aggregate({
+      _sum: { qty: true },
+      where: { product: where },
+    });
     return {
       list: rows.map((p) => this.toStockItem(p)),
       total,
@@ -337,25 +337,23 @@ export class InventoryService {
         ? Prisma.sql`COALESCE(i.qty, 0) ASC, products.id`
         : Prisma.sql`id`;
 
-    const [idRows, countRows, sumRows] = await Promise.all([
-      this.prisma.$queryRaw<Array<{ id: bigint }>>`
-        SELECT products.id FROM products
-        LEFT JOIN inventories i ON i.product_id = products.id
-        WHERE ${whereSql}
-        ORDER BY ${orderSql}
-        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
-      `,
-      this.prisma.$queryRaw<Array<{ count: bigint }>>`
-        SELECT COUNT(*)::bigint AS count FROM products
-        LEFT JOIN inventories i ON i.product_id = products.id
-        WHERE ${whereSql}
-      `,
-      this.prisma.$queryRaw<Array<{ total: string | null }>>`
-        SELECT SUM(i.qty)::text AS total FROM inventories i
-        JOIN products ON products.id = i.product_id
-        WHERE ${whereSql}
-      `,
-    ]);
+    const idRows = await this.prisma.$queryRaw<Array<{ id: bigint }>>`
+      SELECT products.id FROM products
+      LEFT JOIN inventories i ON i.product_id = products.id
+      WHERE ${whereSql}
+      ORDER BY ${orderSql}
+      LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+    `;
+    const countRows = await this.prisma.$queryRaw<Array<{ count: bigint }>>`
+      SELECT COUNT(*)::bigint AS count FROM products
+      LEFT JOIN inventories i ON i.product_id = products.id
+      WHERE ${whereSql}
+    `;
+    const sumRows = await this.prisma.$queryRaw<Array<{ total: string | null }>>`
+      SELECT SUM(i.qty)::text AS total FROM inventories i
+      JOIN products ON products.id = i.product_id
+      WHERE ${whereSql}
+    `;
 
     const ids = idRows.map((r) => r.id);
     const rows = ids.length
@@ -432,29 +430,8 @@ export class InventoryService {
         product: { OR: [{ name: { contains: query.keyword } }, { code: { contains: query.keyword } }] },
         ...(query.bizType ? { bizType: query.bizType } : {}),
       };
-      const [rows, total] = await Promise.all([
-        this.prisma.inventoryRecord.findMany({
-          where: kwWhere,
-          include: {
-            product: { select: { code: true, name: true, spec: true } },
-            operator: { select: { name: true } },
-          },
-          orderBy: { id: 'desc' },
-          skip: (query.page - 1) * query.pageSize,
-          take: query.pageSize,
-        }),
-        this.prisma.inventoryRecord.count({ where: kwWhere }),
-      ]);
-      const sourceDocs = await this.enrichSourceDocs(rows);
-      return { list: rows.map((r) => this.toRecordDto(r, sourceDocs)), total };
-    }
-    const where = {
-      ...(query.productId != null ? { productId: BigInt(query.productId) } : {}),
-      ...(query.bizType ? { bizType: query.bizType } : {}),
-    };
-    const [rows, total] = await Promise.all([
-      this.prisma.inventoryRecord.findMany({
-        where,
+      const rows = await this.prisma.inventoryRecord.findMany({
+        where: kwWhere,
         include: {
           product: { select: { code: true, name: true, spec: true } },
           operator: { select: { name: true } },
@@ -462,9 +439,26 @@ export class InventoryService {
         orderBy: { id: 'desc' },
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
-      }),
-      this.prisma.inventoryRecord.count({ where }),
-    ]);
+      });
+      const total = await this.prisma.inventoryRecord.count({ where: kwWhere });
+      const sourceDocs = await this.enrichSourceDocs(rows);
+      return { list: rows.map((r) => this.toRecordDto(r, sourceDocs)), total };
+    }
+    const where = {
+      ...(query.productId != null ? { productId: BigInt(query.productId) } : {}),
+      ...(query.bizType ? { bizType: query.bizType } : {}),
+    };
+    const rows = await this.prisma.inventoryRecord.findMany({
+      where,
+      include: {
+        product: { select: { code: true, name: true, spec: true } },
+        operator: { select: { name: true } },
+      },
+      orderBy: { id: 'desc' },
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+    });
+    const total = await this.prisma.inventoryRecord.count({ where });
     const sourceDocs = await this.enrichSourceDocs(rows);
     return { list: rows.map((r) => this.toRecordDto(r, sourceDocs)), total };
   }
@@ -484,23 +478,24 @@ export class InventoryService {
       .filter((r) => purchaseTypes.includes(r.bizType) && r.bizId != null)
       .map((r) => r.bizId!);
 
-    const [sales, returns, purchases] = await Promise.all([
-      saleIds.length
-        ? this.prisma.salesOrder.findMany({
-            where: { id: { in: saleIds } },
-            select: { id: true, orderNo: true, customer: { select: { name: true } } },
-          })
-        : [],
-      returnIds.length
-        ? this.prisma.saleReturnOrder.findMany({
-            where: { id: { in: returnIds } },
-            select: { id: true, returnNo: true, customer: { select: { name: true } } },
-          })
-        : [],
-      purchaseIds.length
-        ? this.prisma.purchaseOrder.findMany({ where: { id: { in: purchaseIds } }, select: { id: true, orderNo: true } })
-        : [],
-    ]);
+    const sales = saleIds.length
+      ? await this.prisma.salesOrder.findMany({
+          where: { id: { in: saleIds } },
+          select: { id: true, orderNo: true, customer: { select: { name: true } } },
+        })
+      : [];
+    const returns = returnIds.length
+      ? await this.prisma.saleReturnOrder.findMany({
+          where: { id: { in: returnIds } },
+          select: { id: true, returnNo: true, customer: { select: { name: true } } },
+        })
+      : [];
+    const purchases = purchaseIds.length
+      ? await this.prisma.purchaseOrder.findMany({
+          where: { id: { in: purchaseIds } },
+          select: { id: true, orderNo: true },
+        })
+      : [];
 
     return {
       sales: new Map(sales.map((s) => [String(s.id), s])),

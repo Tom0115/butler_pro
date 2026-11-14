@@ -51,37 +51,35 @@ export class SaleReturnQueryService {
     if (units.length > 0) {
 
       const brandIdsByNeedle = await resolveKeywordBrandIds(this.prisma, units.flatMap(unitNeedles));
-      const perUnit = await Promise.all(
-        units.map(async (unit) => {
-          const brandIds = [...new Set(unitNeedles(unit).flatMap((n) => brandIdsByNeedle.get(n) ?? []))];
-          const headerArm: Prisma.SaleReturnOrderWhereInput = {
-            OR: [
-
-              { returnNo: { contains: unit.raw, mode: 'insensitive' } },
-              { customer: { name: { contains: unit.raw, mode: 'insensitive' } } },
-              { salesOrder: { orderNo: { contains: unit.raw, mode: 'insensitive' } } },
-            ],
-          };
-          const ids = await this.productReturnIds(unit, brandIds);
-          const itemArm: Prisma.SaleReturnOrderWhereInput =
-            ids === null ? this.productFallbackWhere(unit, brandIds) : { id: { in: ids } };
-          return { OR: [headerArm, itemArm] } satisfies Prisma.SaleReturnOrderWhereInput;
-        }),
-      );
+      const perUnit: Prisma.SaleReturnOrderWhereInput[] = [];
+      for (const unit of units) {
+        const brandIds = [...new Set(unitNeedles(unit).flatMap((n) => brandIdsByNeedle.get(n) ?? []))];
+        const headerArm: Prisma.SaleReturnOrderWhereInput = {
+          OR: [
+            { returnNo: { contains: unit.raw, mode: 'insensitive' } },
+            { customer: { name: { contains: unit.raw, mode: 'insensitive' } } },
+            { salesOrder: { orderNo: { contains: unit.raw, mode: 'insensitive' } } },
+          ],
+        };
+        const ids = await this.productReturnIds(unit, brandIds);
+        const itemArm: Prisma.SaleReturnOrderWhereInput =
+          ids === null ? this.productFallbackWhere(unit, brandIds) : { id: { in: ids } };
+        perUnit.push({ OR: [headerArm, itemArm] });
+      }
       where = { AND: [base, ...perUnit] };
     }
-    const [rows, total, agg] = await Promise.all([
-      this.prisma.saleReturnOrder.findMany({
-        where,
-        include: returnInclude,
-        orderBy: { id: 'desc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-      this.prisma.saleReturnOrder.count({ where }),
-
-      this.prisma.saleReturnOrder.aggregate({ where, _sum: { returnAmount: true } }),
-    ]);
+    const rows = await this.prisma.saleReturnOrder.findMany({
+      where,
+      include: returnInclude,
+      orderBy: { id: 'desc' },
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+    });
+    const total = await this.prisma.saleReturnOrder.count({ where });
+    const agg = await this.prisma.saleReturnOrder.aggregate({
+      where,
+      _sum: { returnAmount: true },
+    });
     return {
       list: rows.map((r) => saleReturnToDto(r)),
       total,

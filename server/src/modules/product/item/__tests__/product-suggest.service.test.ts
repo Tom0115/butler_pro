@@ -17,9 +17,7 @@ function makeService(ids: bigint[], rows: Array<Record<string, unknown>> = []) {
     },
     brand: { findMany: async () => [] },
   };
-  const prisma = {
-    $transaction: async (cb: (t: unknown) => unknown) => cb(tx),
-  };
+  const prisma = { $queryRaw: tx.$queryRaw, product: tx.product, brand: tx.brand };
   return { service: new ProductSuggestService(prisma as never), sql };
 }
 

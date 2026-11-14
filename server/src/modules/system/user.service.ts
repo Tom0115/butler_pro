@@ -31,16 +31,14 @@ export class UserService {
       name: query.name ? { contains: query.name } : undefined,
       status: query.status,
     };
-    const [rows, total] = await Promise.all([
-      this.prisma.user.findMany({
-        where,
-        include: { role: true },
-        orderBy: { id: 'asc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-      this.prisma.user.count({ where }),
-    ]);
+    const rows = await this.prisma.user.findMany({
+      where,
+      include: { role: true },
+      orderBy: { id: 'asc' },
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+    });
+    const total = await this.prisma.user.count({ where });
     return { list: rows.map((r) => this.toDto(r)), total };
   }
 

@@ -18,6 +18,8 @@ import { relevanceOrderSql } from './product-rank-sql.js';
 import { buildSuggestKeywordsWhere, buildSuggestPreciseWhere } from './product-suggest-sql.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
 
+type SuggestDb = Pick<Prisma.TransactionClient, '$queryRaw' | 'product' | 'brand'>;
+
 @Injectable()
 export class ProductSuggestService {
   constructor(private readonly prisma: PrismaService) {}
@@ -27,8 +29,14 @@ export class ProductSuggestService {
     const limit = query.limit ?? 20;
     if (!q) return { list: [], hasMore: false };
 
-    return this.prisma.$transaction(
-      async (tx) => {
+    return this.suggestWith(this.prisma, q, limit);
+  }
+
+  private async suggestWith(
+    db: SuggestDb,
+    q: string,
+    limit: number,
+  ): Promise<ProductSuggestResult> {
         const words = splitKeywords(q);
         const phrases = parseKeywordQuery(q);
         if (words.length === 0 && phrases.length === 0) return { list: [], hasMore: false };
@@ -39,16 +47,16 @@ export class ProductSuggestService {
           codePrefixPattern: `${escapeLikePattern(first?.raw ?? '')}%`,
         };
 
-        let ids = await this.queryIds(tx, q, words, phrases, limit, rankExtra);
+        let ids = await this.queryIds(db, q, words, phrases, limit, rankExtra);
 
         if (ids.length === 0 && phrases.length > 0 && words.length > 0) {
-          ids = await this.queryFallbackIds(tx, q, words, limit, rankExtra);
+          ids = await this.queryFallbackIds(db, q, words, limit, rankExtra);
         }
 
         const hasMore = ids.length > limit;
         const pageIds = ids.slice(0, limit);
         const rows = pageIds.length
-          ? await tx.product.findMany({
+          ? await db.product.findMany({
               where: { id: { in: pageIds } },
               select: {
                 id: true,
@@ -81,13 +89,10 @@ export class ProductSuggestService {
             status: row.status,
           }));
         return { list, hasMore };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
   }
 
   private async queryIds(
-    tx: Prisma.TransactionClient,
+    db: SuggestDb,
     q: string,
     words: string[],
     phrases: KeywordPhrase[],
@@ -97,12 +102,12 @@ export class ProductSuggestService {
     let whereSql: Prisma.Sql;
     if (phrases.length > 0) {
       const needles = [...new Set(phrases.flatMap((p) => [p.raw, p.compact]).filter(Boolean))];
-      const brandIdsByNeedle = await resolveKeywordBrandIds(tx, needles);
+      const brandIdsByNeedle = await resolveKeywordBrandIds(db, needles);
       whereSql = buildSuggestPreciseWhere(phrases, brandIdsByNeedle);
     } else {
       whereSql = buildSuggestKeywordsWhere(words, new Map());
     }
-    const rows = await tx.$queryRaw<Array<{ id: bigint }>>`
+    const rows = await db.$queryRaw<Array<{ id: bigint }>>`
       SELECT id FROM products WHERE ${whereSql}
       ORDER BY ${relevanceOrderSql(q, words, rankExtra)}
       LIMIT ${limit + 1}
@@ -111,15 +116,15 @@ export class ProductSuggestService {
   }
 
   private async queryFallbackIds(
-    tx: Prisma.TransactionClient,
+    db: SuggestDb,
     q: string,
     words: string[],
     limit: number,
     rankExtra: { phrase: string; compact: string; codePrefixPattern: string },
   ): Promise<bigint[]> {
-    const brandIdsByWord = await resolveKeywordBrandIds(tx, words);
+    const brandIdsByWord = await resolveKeywordBrandIds(db, words);
     const whereSql = buildSuggestKeywordsWhere(words, brandIdsByWord);
-    const rows = await tx.$queryRaw<Array<{ id: bigint }>>`
+    const rows = await db.$queryRaw<Array<{ id: bigint }>>`
       SELECT id FROM products WHERE ${whereSql}
       ORDER BY ${relevanceOrderSql(q, words, rankExtra)}
       LIMIT ${limit + 1}

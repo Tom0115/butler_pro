@@ -150,11 +150,11 @@ export async function analyzeImportRows(
     });
   });
 
-  const [categories, units, brands] = await Promise.all([
-    db.category.findMany({ select: { id: true, name: true, parentId: true } }),
-    db.unit.findMany({ select: { id: true, name: true, status: true } }),
-    db.brand.findMany({ select: { id: true, name: true, status: true } }),
-  ]);
+  const categories = await db.category.findMany({
+    select: { id: true, name: true, parentId: true },
+  });
+  const units = await db.unit.findMany({ select: { id: true, name: true, status: true } });
+  const brands = await db.brand.findMany({ select: { id: true, name: true, status: true } });
 
   const unitByKey = new Map(units.map((unit) => [normalizeForDup(unit.name), unit]));
   const brandByKey = new Map(brands.map((brand) => [normalizeForDup(brand.name), brand]));

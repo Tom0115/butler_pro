@@ -22,15 +22,13 @@ export class LogService {
         lt: query.endDate ? addDays(beijingDayStart(query.endDate), 1) : undefined,
       },
     };
-    const [rows, total] = await Promise.all([
-      this.prisma.operationLog.findMany({
-        where,
-        orderBy: { id: 'desc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-      this.prisma.operationLog.count({ where }),
-    ]);
+    const rows = await this.prisma.operationLog.findMany({
+      where,
+      orderBy: { id: 'desc' },
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+    });
+    const total = await this.prisma.operationLog.count({ where });
     const list: LogDto[] = rows.map((r) => ({
       id: toWireId(r.id),
       username: r.username,

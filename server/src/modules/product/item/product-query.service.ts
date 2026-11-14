@@ -15,6 +15,8 @@ import { relevanceOrderSql } from './product-rank-sql.js';
 import { toProductDto, type ProductListRow } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 
+type QueryDb = Prisma.TransactionClient | PrismaService;
+
 type FilterStatus = NonNullable<ProductListQuery['status']>;
 
 type ProductFilterCond =
@@ -171,68 +173,63 @@ export class ProductQueryService {
 
   private async runIdQuery(
     buildWhere: (
-      tx: Prisma.TransactionClient,
+      db: QueryDb,
       categoryIds: bigint[] | undefined,
     ) => Prisma.Sql | Promise<Prisma.Sql>,
     orderSql: Prisma.Sql,
     query: ProductListQuery,
   ) {
-    return this.prisma.$transaction(
-      async (tx) => {
-        const categoryIds = await this.resolveCategoryIds(query, tx);
-        const whereSql = await buildWhere(tx, categoryIds);
-        const idRows = await tx.$queryRaw<Array<{ id: bigint; total_count: bigint | number }>>`
-          SELECT id, count(*) OVER() AS total_count FROM products
-          WHERE ${whereSql}
-          ORDER BY ${orderSql}
-          LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
-        `;
-        let total = idRows.length > 0 ? Number(idRows[0]!.total_count) : 0;
-        if (idRows.length === 0) {
-          const countRows = await tx.$queryRaw<Array<{ count: bigint }>>`
-            SELECT COUNT(*)::bigint AS count FROM products WHERE ${whereSql}
-          `;
-          total = Number(countRows[0]?.count ?? 0);
-        }
+    const categoryIds = await this.resolveCategoryIds(query, this.prisma);
+    const whereSql = await buildWhere(this.prisma, categoryIds);
+    const idRows = await this.prisma.$queryRaw<Array<{ id: bigint; total_count: bigint | number }>>`
+      SELECT id, count(*) OVER() AS total_count FROM products
+      WHERE ${whereSql}
+      ORDER BY ${orderSql}
+      LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+    `;
+    let total = idRows.length > 0 ? Number(idRows[0]!.total_count) : 0;
+    if (idRows.length === 0) {
+      const countRows = await this.prisma.$queryRaw<Array<{ count: bigint }>>`
+        SELECT COUNT(*)::bigint AS count FROM products WHERE ${whereSql}
+      `;
+      total = Number(countRows[0]?.count ?? 0);
+    }
 
-        const ids = idRows.map((r) => r.id);
-        const rows = ids.length
-          ? await this.attachRefs(
-              tx,
-              await tx.product.findMany({
-                where: { id: { in: ids } },
-                include: {
-                  category: { select: { name: true } },
-                  brand: { select: { name: true } },
-                },
-              }),
-            )
-          : [];
-        const byId = new Map(rows.map((r) => [r.id, r]));
-        return {
-          list: ids
-            .map((id) => byId.get(id))
-            .filter((r) => r != null)
-            .map((r) => toProductDto(r)),
-          total,
-        };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
+    const ids = idRows.map((r) => r.id);
+    const rows = ids.length
+      ? await this.attachRefs(
+          this.prisma,
+          await this.prisma.product.findMany({
+            where: { id: { in: ids } },
+            include: {
+              category: { select: { name: true } },
+              brand: { select: { name: true } },
+            },
+          }),
+        )
+      : [];
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return {
+      list: ids
+        .map((id) => byId.get(id))
+        .filter((r) => r != null)
+        .map((r) => toProductDto(r)),
+      total,
+    };
   }
 
   private async attachRefs(
-    tx: Prisma.TransactionClient,
+    db: QueryDb,
     rows: Array<{ id: bigint; unitId: bigint }>,
   ): Promise<ProductListRow[]> {
     if (rows.length === 0) return [];
     const unitIds = [...new Set(rows.map((r) => r.unitId))];
     const ids = rows.map((r) => r.id);
-    const units = await tx.unit.findMany({
+    const units = await db.unit.findMany({
       where: { id: { in: unitIds } },
       select: { id: true, name: true },
     });
-    const invs = await tx.inventory.findMany({
+    const invs = await db.inventory.findMany({
       where: { productId: { in: ids } },
       select: { productId: true, qty: true },
     });
@@ -246,48 +243,39 @@ export class ProductQueryService {
   }
 
   async detail(id: bigint): Promise<ProductDto> {
-    const row = await this.prisma.$transaction(
-      (tx) => loadProductDetailRow(tx, id),
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
+    const row = await loadProductDetailRow(this.prisma, id);
     return toProductDto(row);
   }
 
   async priceHistory(id: number) {
     const productId = BigInt(id);
+    const rows = await this.prisma.productPriceHistory.findMany({
+      where: { productId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: PRODUCT_PRICE_HISTORY_LIMIT + 1,
+    });
 
-    return this.prisma.$transaction(
-      async (tx) => {
-        const rows = await tx.productPriceHistory.findMany({
-          where: { productId },
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          take: PRODUCT_PRICE_HISTORY_LIMIT + 1,
-        });
+    if (!rows.length) {
+      const exists = await this.prisma.product.findUnique({
+        where: { id: productId },
+        select: { id: true },
+      });
+      if (!exists) {
+        throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+      }
+    }
+    return {
+      list: rows.slice(0, PRODUCT_PRICE_HISTORY_LIMIT).map((r) => ({
+        id: toWireId(r.id),
+        target: r.target,
+        fromPrice: r.fromPrice != null ? moneyText(r.fromPrice.toString()) : null,
 
-        if (!rows.length) {
-          const exists = await tx.product.findUnique({
-            where: { id: productId },
-            select: { id: true },
-          });
-          if (!exists) {
-            throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
-          }
-        }
-        return {
-          list: rows.slice(0, PRODUCT_PRICE_HISTORY_LIMIT).map((r) => ({
-            id: toWireId(r.id),
-            target: r.target,
-            fromPrice: r.fromPrice != null ? moneyText(r.fromPrice.toString()) : null,
-
-            toPrice: r.toPrice != null ? moneyText(r.toPrice.toString()) : null,
-            username: r.username,
-            createdAt: formatDateTime(r.createdAt),
-          })),
-          hasMore: rows.length > PRODUCT_PRICE_HISTORY_LIMIT,
-        };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
+        toPrice: r.toPrice != null ? moneyText(r.toPrice.toString()) : null,
+        username: r.username,
+        createdAt: formatDateTime(r.createdAt),
+      })),
+      hasMore: rows.length > PRODUCT_PRICE_HISTORY_LIMIT,
+    };
   }
 
 }
