@@ -61,10 +61,10 @@ export async function reserveAutoCodes(db: CodeDb, count: number): Promise<strin
   if (end == null) {
     throw new Error(`商品编码计数器未返回序号（scope=${COUNTER_SCOPE}）`);
   }
-  const endSeq = Number(end);
+  const endSeq = BigInt(end);
   const codes: string[] = [];
   for (let offset = count - 1; offset >= 0; offset -= 1) {
-    codes.push(`${AUTO_CODE_PREFIX}${String(endSeq - offset)}`);
+    codes.push(`${AUTO_CODE_PREFIX}${String(endSeq - BigInt(offset))}`);
   }
   return codes;
 }

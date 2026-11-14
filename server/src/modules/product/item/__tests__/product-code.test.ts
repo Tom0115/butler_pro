@@ -171,6 +171,14 @@ describe('reserveAutoCodes', () => {
     } as unknown as ReserveDb;
     await assert.rejects(() => reserveAutoCodes(db, 2), /商品编码计数器未返回序号/);
   });
+
+  it('超过 Number.MAX_SAFE_INTEGER 的计数器仍按 BigInt 精确倒推，不丢精度', async () => {
+    const { db } = fakeReserveDb(9007199254740993n);
+    assert.deepEqual(await reserveAutoCodes(db, 2), [
+      'P9007199254740992',
+      'P9007199254740993',
+    ]);
+  });
 });
 
 describe('isAutoCodeConflict', () => {
