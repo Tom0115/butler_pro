@@ -20,8 +20,8 @@ import {
   productUniqueGuard,
 } from './product-reference.js';
 import { productAuditSnapshot, toProductDto, type ProductEditableInput } from './product-shared.js';
-import { findReferencedProductIds, loadProductDetailRow } from './product-db.js';
-import { assertProductNotBlocked, classifyProductDeleteBlock } from './product-delete-eligibility.js';
+import { loadProductDetailRow } from './product-db.js';
+import { assertProductNotBlockedByDb } from './product-block-guard.js';
 import { buildProductUpdatePatch, idEquals, type ProductUpdateBefore } from './product-update-patch.js';
 import { recordPriceHistory, type PriceChange } from './product-price-history.js';
 
@@ -154,16 +154,7 @@ export class ProductUpdateService {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
     }
     const { qty } = await this.inventory.lockStockRow(tx, BigInt(dto.id), { ensure: false });
-    const records = await tx.inventoryRecord.count({
-      where: { productId: BigInt(dto.id) },
-    });
-    const refs = (await findReferencedProductIds(tx, [BigInt(dto.id)])).get(BigInt(dto.id)) ?? 0;
-    const block = classifyProductDeleteBlock({
-      hasStock: !dec(qty).isZero(),
-      recordCount: records,
-      refCount: refs,
-    });
-    assertProductNotBlocked(block, { qty, recordCount: records, refCount: refs }, 'unit');
+    await assertProductNotBlockedByDb(tx, BigInt(dto.id), qty, 'unit');
   }
 
   private async persistUpdate(

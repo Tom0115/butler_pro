@@ -5,11 +5,10 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { dec } from '../../../common/utils/money.js';
 import { PRODUCT_CAS } from './product-reference.js';
 import { productAuditSnapshot, type ProductDeleteRow } from './product-shared.js';
-import { deleteProductsCore, findReferencedProductIds } from './product-db.js';
-import { assertProductNotBlocked, classifyProductDeleteBlock } from './product-delete-eligibility.js';
+import { deleteProductsCore } from './product-db.js';
+import { assertProductNotBlockedByDb } from './product-block-guard.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
@@ -79,15 +78,7 @@ export class ProductDeleteService {
   ): Promise<void> {
     const locked = lockedRows[0];
     if (!locked) return;
-    const refCount = (await findReferencedProductIds(tx, [locked.id])).get(locked.id) ?? 0;
     const qty = stockQty.get(String(locked.id)) ?? null;
-    const hasStock = qty != null && !dec(qty).isZero();
-    const recordCount = await tx.inventoryRecord.count({ where: { productId: locked.id } });
-    const block = classifyProductDeleteBlock({ hasStock, recordCount, refCount });
-    assertProductNotBlocked(
-      block,
-      { qty: qty == null ? null : String(dec(qty)), recordCount, refCount },
-      'delete',
-    );
+    await assertProductNotBlockedByDb(tx, locked.id, qty, 'delete');
   }
 }
