@@ -176,13 +176,12 @@ const REGISTRY = [
     },
   },
   {
-    // 商品域：create/update/updatePrice/delete 四个写入口（create 走 withProductCode → withWriteTx）
+    // 商品域：update/updatePrice/delete 三个写入口（create 已迁到 ProductCreateService）
     file: 'server/src/modules/product/item/product.service.ts',
     fileRules: [
       [/withWriteTx\(/, '写事务必须走 withWriteTx（事务参数、预算下推、整段 guardDb 都在里面）'],
     ],
     methods: {
-      create: [WRITE_TX, AUDIT_TX],
       update: [
         WRITE_TX,
         [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
@@ -196,6 +195,16 @@ const REGISTRY = [
         [/assertCasVersion\(/, '删除必须先比对 version（assertCasVersion，在事务内、引用预检之前）'],
         AUDIT_TX,
       ],
+    },
+  },
+  {
+    file: 'server/src/modules/product/item/create/product-create.service.ts',
+    fileRules: [
+      WRITE_TX,
+      AUDIT_TX,
+    ],
+    methods: {
+      create: [[/this\.createWithCode\(/, 'create 必须走 createWithCode（事务体）']],
     },
   },
   {

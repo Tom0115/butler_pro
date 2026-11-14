@@ -28,6 +28,7 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ProductService } from './item/product.service.js';
+import { ProductCreateService } from './item/create/product-create.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
 
@@ -36,6 +37,7 @@ export class ProductController {
   constructor(
     private readonly query: ProductQueryService,
     private readonly product: ProductService,
+    private readonly createSvc: ProductCreateService,
     private readonly batch: ProductBatchService,
   ) {}
 
@@ -57,7 +59,7 @@ export class ProductController {
     @CurrentUser() operator: JwtUserPayload,
 
   ): Promise<ProductDto> {
-    return this.product.create(dto, operator);
+    return this.createSvc.create(dto, operator);
   }
 
   @Post('update')

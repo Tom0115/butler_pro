@@ -6,7 +6,6 @@ import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
 import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import type { ProductInsertService } from '../product-insert.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import { ProductService } from '../product.service.js';
 
@@ -156,7 +155,7 @@ const build = (stub: Stub) => {
       if (stub.logError) throw stub.logError;
     },
   } as unknown as OperationLogService;
-  const service = new ProductService(prisma, inventory, opLog, {} as ProductInsertService);
+  const service = new ProductService(prisma, inventory, opLog);
   return { service, state };
 };
 

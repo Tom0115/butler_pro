@@ -8,7 +8,6 @@ import type { InventoryService } from '../../../inventory/stock/inventory.servic
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import type { ProductDetailRow } from '../product-shared.js';
-import type { ProductInsertService } from '../product-insert.service.js';
 import { ProductService } from '../product.service.js';
 import { toProductData } from '../product-shared.js';
 
@@ -180,7 +179,7 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
     },
   } as unknown as OperationLogService;
 
-  const svc = new ProductService(prisma, inventory, opLog, {} as ProductInsertService);
+  const svc = new ProductService(prisma, inventory, opLog);
   return { svc, spy, rawSql };
 };
 
@@ -237,12 +236,7 @@ const buildPrice = (opts: PriceOpts = {}) => {
     },
   } as unknown as OperationLogService;
 
-  const svc = new ProductService(
-    prisma,
-    {} as InventoryService,
-    opLog,
-    {} as ProductInsertService,
-  );
+  const svc = new ProductService(prisma, {} as InventoryService, opLog);
   return { svc, spy };
 };
 

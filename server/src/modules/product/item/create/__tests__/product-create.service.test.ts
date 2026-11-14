@@ -2,16 +2,15 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import type { ProductCreateDto } from '@butler/api-contracts';
-import { Prisma } from '../../../../generated/prisma-client/client.js';
-import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
-import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
-import type { OperationLogService } from '../../../system/operation-log.service.js';
-import type { PrismaService } from '../../../prisma/prisma.service.js';
-import { productAuditSnapshot } from '../product-shared.js';
-import type { ProductDetailRow } from '../product-shared.js';
-import type { ProductInsertService } from '../product-insert.service.js';
-import { ProductService } from '../product.service.js';
-import { BizException } from '../../../../common/exceptions/biz.exception.js';
+import { Prisma } from '../../../../../generated/prisma-client/client.js';
+import type { JwtUserPayload } from '../../../../auth/auth.decorators.js';
+import type { OperationLogService } from '../../../../system/operation-log.service.js';
+import type { PrismaService } from '../../../../prisma/prisma.service.js';
+import { productAuditSnapshot } from '../../product-shared.js';
+import type { ProductDetailRow } from '../../product-shared.js';
+import type { ProductInsertService } from '../../product-insert.service.js';
+import { ProductCreateService } from '../product-create.service.js';
+import { BizException } from '../../../../../common/exceptions/biz.exception.js';
 
 interface Captured {
   logs: Array<Record<string, unknown>>;
@@ -82,7 +81,7 @@ const build = (
   captured: Captured,
   seq: bigint | bigint[] = 1037n,
   options: BuildOptions = {},
-): ProductService => {
+): ProductCreateService => {
   let seqIndex = 0;
   const nextSeq = (): bigint =>
     Array.isArray(seq) ? seq[Math.min(seqIndex++, seq.length - 1)] : seq;
@@ -146,10 +145,10 @@ const build = (
     },
   } as unknown as OperationLogService;
 
-  return new ProductService(prisma, {} as InventoryService, opLog, inserter);
+  return new ProductCreateService(prisma, opLog, inserter);
 };
 
-describe('ProductService.create · 自动编码取号', () => {
+describe('ProductCreateService.create · 自动编码取号', () => {
   it('自动编码先取号、再开业务事务（取号不在事务内）', async () => {
     const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
     await build(captured, 1037n).create(dto({ code: undefined }), operator);
@@ -203,7 +202,7 @@ describe('ProductService.create · 自动编码取号', () => {
 const detailOf = (captured: Captured): Record<string, unknown> =>
   captured.logs[0]?.detail as Record<string, unknown>;
 
-describe('ProductService.create · 审计日志', () => {
+describe('ProductCreateService.create · 审计日志', () => {
   it('手填编码：after 是落库快照，且不出现 codeAutoAssigned', async () => {
     const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
     const dtoIn = dto({ code: 'T2001', initialQty: '3' });

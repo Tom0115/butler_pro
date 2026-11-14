@@ -4,6 +4,7 @@ import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { ProductService } from '../src/modules/product/item/product.service.js';
+import { ProductCreateService } from '../src/modules/product/item/create/product-create.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
@@ -15,7 +16,8 @@ async function main() {
   const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
   const inventory = new InventoryService(prisma);
   const opLog = new OperationLogService(prisma);
-  const service = new ProductService(prisma, inventory, opLog, new ProductInsertService(inventory));
+  const createService = new ProductCreateService(prisma, opLog, new ProductInsertService(inventory));
+  const service = new ProductService(prisma, inventory, opLog);
   const query = new ProductQueryService(prisma);
 
   const user = await prisma.user.findFirst({ select: { id: true, username: true } });
@@ -41,7 +43,7 @@ async function main() {
       status: 'enabled',
       remark: null,
     } as never;
-    return service.create(dto, operator);
+    return createService.create(dto, operator);
   };
 
   try {
@@ -164,7 +166,7 @@ async function main() {
     );
     check('被删的行确实没了', (await prisma.product.count({ where: { id: BigInt(victim.id) } })) === 0);
 
-    const stocked = await service.create(
+    const stocked = await createService.create(
       {
         name: `zqstock${sfx}`,
         unitId: Number(unitId),
@@ -200,7 +202,7 @@ async function main() {
       JSON.stringify(stockFail?.bizDetails),
     );
 
-    const zeroed = await service.create(
+    const zeroed = await createService.create(
       {
         name: `zqzero${sfx}`,
         unitId: Number(unitId),
@@ -249,7 +251,7 @@ async function main() {
 
     const initResults = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, (_, i) =>
-        service.create(
+        createService.create(
           {
             name: `zqi${sfx}_${i}`,
             unitId: Number(unitId),
