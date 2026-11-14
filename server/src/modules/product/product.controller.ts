@@ -27,10 +27,10 @@ import {
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
-import { ProductService } from './item/product.service.js';
 import { ProductCreateService } from './item/product-create.service.js';
 import { ProductUpdateService } from './item/product-update.service.js';
 import { ProductPriceService } from './item/product-price.service.js';
+import { ProductDeleteService } from './item/product-delete.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
 
@@ -38,10 +38,10 @@ import { ProductBatchService } from './item/product-batch.service.js';
 export class ProductController {
   constructor(
     private readonly query: ProductQueryService,
-    private readonly product: ProductService,
     private readonly createSvc: ProductCreateService,
     private readonly updateSvc: ProductUpdateService,
     private readonly priceSvc: ProductPriceService,
+    private readonly deleteSvc: ProductDeleteService,
     private readonly batch: ProductBatchService,
   ) {}
 
@@ -81,7 +81,7 @@ export class ProductController {
     @CurrentUser() operator: JwtUserPayload,
 
   ): Promise<{ success: true }> {
-    return this.product.delete(dto, operator);
+    return this.deleteSvc.delete(dto, operator);
   }
 
   @Post('batch-category')

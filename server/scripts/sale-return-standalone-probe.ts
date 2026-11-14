@@ -3,7 +3,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import { ProductService } from '../src/modules/product/item/product.service.js';
+import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { SaleService } from '../src/modules/sale/order/sale.service.js';
 import { SaleOutboundService } from '../src/modules/sale/order/sale-outbound.service.js';
@@ -21,7 +21,11 @@ async function main() {
   const holder = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   const inventory = new InventoryService(prisma);
   const opLog = new OperationLogService(prisma);
-  const productSvc = new ProductService(prisma, inventory, opLog, new ProductInsertService(inventory));
+  const productSvc = new ProductCreateService(
+    prisma,
+    opLog,
+    new ProductInsertService(inventory),
+  );
   const saleSvc = new SaleService(prisma, inventory, opLog, new SaleOutboundService(inventory), new SaleQueryService(prisma));
   const returnQuery = new SaleReturnQueryService(prisma);
   const returnSvc = new SaleReturnService(prisma, inventory, opLog, returnQuery);

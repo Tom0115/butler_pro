@@ -71,7 +71,10 @@ export async function deleteProductsCore(
   inventory: Pick<InventoryService, 'lockStockRows' | 'purgeZeroStock'>,
   ids: readonly bigint[],
   expectVersion?: { id: bigint; version: number },
-  assertEligible?: (rows: readonly ProductDeleteRow[]) => Promise<void>,
+  assertEligible?: (
+    rows: readonly ProductDeleteRow[],
+    stockQty: ReadonlyMap<string, string>,
+  ) => Promise<void>,
 ): Promise<ProductDeleteOutcome> {
 
   const targets = [...new Set(ids)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -95,7 +98,7 @@ export async function deleteProductsCore(
     FOR UPDATE
   `;
 
-  await inventory.lockStockRows(tx, targets);
+  const stockQty = await inventory.lockStockRows(tx, targets);
 
   const alive = new Set(locked.map((r) => r.id.toString()));
   const vanished = targets.filter((id) => !alive.has(id.toString()));
@@ -116,7 +119,7 @@ export async function deleteProductsCore(
 
   if (rows.length === 0) return { rows, vanished, purged: 0, deleted: 0 };
 
-  if (assertEligible) await assertEligible(rows);
+  if (assertEligible) await assertEligible(rows, stockQty);
 
   const targetIds = locked.map((r) => r.id);
 

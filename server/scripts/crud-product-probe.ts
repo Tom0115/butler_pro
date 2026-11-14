@@ -3,10 +3,10 @@ import { ERR, INVENTORY_BIZ_TYPES, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import { ProductService } from '../src/modules/product/item/product.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
 import { ProductUpdateService } from '../src/modules/product/item/product-update.service.js';
 import { ProductPriceService } from '../src/modules/product/item/product-price.service.js';
+import { ProductDeleteService } from '../src/modules/product/item/product-delete.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
@@ -21,7 +21,7 @@ async function main() {
   const createService = new ProductCreateService(prisma, opLog, new ProductInsertService(inventory));
   const updateService = new ProductUpdateService(prisma, inventory, opLog);
   const priceService = new ProductPriceService(prisma, opLog);
-  const service = new ProductService(prisma, inventory, opLog);
+  const deleteService = new ProductDeleteService(prisma, inventory, opLog);
   const query = new ProductQueryService(prisma);
 
   const user = await prisma.user.findFirst({ select: { id: true, username: true } });
@@ -154,8 +154,8 @@ async function main() {
 
     const victim = await mk(`zqdel${sfx}`);
     const deleteResults = await Promise.allSettled([
-      service.delete({ id: victim.id, version: victim.version } as never, operator),
-      service.delete({ id: victim.id, version: victim.version } as never, operator),
+      deleteService.delete({ id: victim.id, version: victim.version } as never, operator),
+      deleteService.delete({ id: victim.id, version: victim.version } as never, operator),
     ]);
     const delOk = deleteResults.filter((r) => r.status === 'fulfilled');
     const delFail = deleteResults.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
@@ -189,7 +189,7 @@ async function main() {
       operator,
     );
     createdIds.push(BigInt(stocked.id));
-    const stockFail = await service
+    const stockFail = await deleteService
       .delete({ id: stocked.id, version: stocked.version } as never, operator)
       .then(
         () => null,
@@ -234,7 +234,7 @@ async function main() {
         remark: 'probe 清零',
       }),
     );
-    const recFail = await service
+    const recFail = await deleteService
       .delete({ id: zeroed.id, version: zeroed.version } as never, operator)
       .then(
         () => null,

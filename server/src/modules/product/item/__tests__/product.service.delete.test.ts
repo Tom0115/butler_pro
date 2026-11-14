@@ -7,7 +7,7 @@ import type { InventoryService } from '../../../inventory/stock/inventory.servic
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
-import { ProductService } from '../product.service.js';
+import { ProductDeleteService } from '../product-delete.service.js';
 
 const operator: JwtUserPayload = {
   sub: '1',
@@ -131,7 +131,9 @@ const build = (stub: Stub) => {
 
     lockStockRows: async () => {
       state.lockCalls += 1;
-      return new Map<string, string>();
+      const qty = new Map<string, string>();
+      if (stub.qty !== null) qty.set('42', String(stub.qty));
+      return qty;
     },
     purgeZeroStock: async (_tx: unknown, ids: bigint[]) => {
       state.purged += ids.length;
@@ -155,7 +157,7 @@ const build = (stub: Stub) => {
       if (stub.logError) throw stub.logError;
     },
   } as unknown as OperationLogService;
-  const service = new ProductService(prisma, inventory, opLog);
+  const service = new ProductDeleteService(prisma, inventory, opLog);
   return { service, state };
 };
 
@@ -168,7 +170,7 @@ const expectBiz = async (fn: () => Promise<unknown>, code: string, messagePart: 
   });
 };
 
-describe('ProductService.delete · 引用与库存预检', () => {
+describe('ProductDeleteService.delete · 引用与库存预检', () => {
   it('被销售明细引用（无库存流水）→ 锁行复核后拒绝', async () => {
     const { service, state } = build({
       recordCount: 0,

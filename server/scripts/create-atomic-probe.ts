@@ -8,7 +8,7 @@ import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
-import { ProductService } from '../src/modules/product/item/product.service.js';
+import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
@@ -52,7 +52,7 @@ async function main(): Promise<void> {
     const inventory = new InventoryService(prisma);
     const opLog = new OperationLogService(prisma);
     const inserter = new ProductInsertService(inventory);
-    const product = new ProductService(prisma, inventory, opLog, inserter);
+    const product = new ProductCreateService(prisma, opLog, inserter);
     const operator = { sub: '1', username: 'probe', roleCodes: [] } as never;
     const unit = await admin.unit.findFirst({ where: { status: UNIT_STATUS.ENABLED }, select: { id: true } });
     check('存在启用单位', unit != null);

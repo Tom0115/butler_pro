@@ -177,7 +177,7 @@ const REGISTRY = [
   },
   {
     // 商品域：只剩 delete（create/update/updatePrice 已迁到独立 service）
-    file: 'server/src/modules/product/item/product.service.ts',
+    file: 'server/src/modules/product/item/product-delete.service.ts',
     fileRules: [
       [/withWriteTx\(/, '写事务必须走 withWriteTx（事务参数、预算下推、整段 guardDb 都在里面）'],
     ],

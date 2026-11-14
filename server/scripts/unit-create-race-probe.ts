@@ -4,7 +4,8 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import { ProductService } from '../src/modules/product/item/product.service.js';
+import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
+import { ProductUpdateService } from '../src/modules/product/item/product-update.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { SaleService } from '../src/modules/sale/order/sale.service.js';
 import { SaleOutboundService } from '../src/modules/sale/order/sale-outbound.service.js';
@@ -22,7 +23,8 @@ async function main() {
 
   const inventory = new InventoryService(prisma);
   const opLog = new OperationLogService(prisma);
-  const productSvc = new ProductService(prisma, inventory, opLog, new ProductInsertService(inventory));
+  const createSvc = new ProductCreateService(prisma, opLog, new ProductInsertService(inventory));
+  const updateSvc = new ProductUpdateService(prisma, inventory, opLog);
   const saleSvc = new SaleService(
     prisma,
     inventory,
@@ -65,7 +67,7 @@ async function main() {
       status: 'enabled',
       remark: null,
     } as never;
-    const created = await productSvc.create(dto, operator);
+    const created = await createSvc.create(dto, operator);
     productIds.push(BigInt(created.id));
     return created;
   };
@@ -105,7 +107,7 @@ async function main() {
       await sleep(450);
     });
     await sleep(80);
-    const unitP = productSvc.update(
+    const unitP = updateSvc.update(
       { id: p1.id, version: v1, unitId: Number(unitB) } as never,
       operator,
     );
@@ -142,7 +144,7 @@ async function main() {
     await sleep(80);
     const saleP2 = saleSvc.create(mkSaleDto(BigInt(p2.id), '2', crypto.randomUUID()), operator);
     await sleep(70);
-    const unitP2 = productSvc.update(
+    const unitP2 = updateSvc.update(
       { id: p2.id, version: v2, unitId: Number(unitB) } as never,
       operator,
     );
