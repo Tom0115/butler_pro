@@ -20,7 +20,6 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
-import { refineNameConflict } from './master-data-shared.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
@@ -87,7 +86,7 @@ export class MasterDataUnitService {
   async create(dto: UnitCreateDto, operator: JwtUserPayload, ip: string) {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在' }, context: 'unitCreate' },
+      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在；若属已停用的单位，请在单位管理中取消「隐藏停用单位」后启用' }, context: 'unitCreate' },
       async (tx) => {
           const row = await tx.unit.create({
             data: { name: dto.name, nameNorm: normalizeForDup(dto.name) },
@@ -106,13 +105,13 @@ export class MasterDataUnitService {
           );
           return this.toDto(row);
       },
-    ).catch((e) => refineNameConflict(this.prisma, 'unit', '单位', dto.name, e));
+    );
   }
 
   async update(dto: UnitUpdateDto, operator: JwtUserPayload, ip: string) {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在' }, context: 'unitUpdate' },
+      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在；若属已停用的单位，请在单位管理中取消「隐藏停用单位」后启用' }, context: 'unitUpdate' },
       async (tx) => {
         const { before, row, patch, changed } = await updateWithCas({
           domain: UNIT_CAS,
@@ -155,10 +154,7 @@ export class MasterDataUnitService {
         );
         return this.toDto(row);
       },
-    ).catch((e) => {
-      if (dto.name === undefined) throw e;
-      return refineNameConflict(this.prisma, 'unit', '单位', dto.name, e, BigInt(dto.id));
-    });
+    );
   }
   async delete(dto: UnitIdDto, operator: JwtUserPayload, ip: string) {
 

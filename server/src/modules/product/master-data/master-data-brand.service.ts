@@ -31,7 +31,7 @@ import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { findMasterDataByName, refineNameConflict } from './master-data-shared.js';
+import { findMasterDataByName } from './master-data-shared.js';
 import { assertArchiveEnabled } from '../../../common/crud/archive-name.js';
 
 export function brandKeywordWhere(keyword?: string) {
@@ -105,7 +105,7 @@ export class MasterDataBrandService {
   async create(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'brandCreate' },
+      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在；若属已停用的品牌，请在品牌管理中取消「隐藏停用品牌」后启用' }, context: 'brandCreate' },
       async (tx) => {
           const row = await tx.brand.create({
             data: {
@@ -131,13 +131,13 @@ export class MasterDataBrandService {
           const created = this.toDto(row);
           return created;
       },
-    ).catch((e) => refineNameConflict(this.prisma, 'brand', '品牌', dto.name, e));
+    );
   }
 
   async update(dto: BrandUpdateDto, operator: JwtUserPayload, ip: string) {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'brandUpdate' },
+      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在；若属已停用的品牌，请在品牌管理中取消「隐藏停用品牌」后启用' }, context: 'brandUpdate' },
       async (tx) => {
         const { before, row, patch, changed } = await updateWithCas({
           domain: BRAND_CAS,
@@ -194,10 +194,7 @@ export class MasterDataBrandService {
         );
         return this.toDto(row);
       },
-    ).catch((e) => {
-      if (dto.name === undefined) throw e;
-      return refineNameConflict(this.prisma, 'brand', '品牌', dto.name, e, BigInt(dto.id));
-    });
+    );
   }
   async delete(dto: BrandIdDto, operator: JwtUserPayload, ip: string) {
 

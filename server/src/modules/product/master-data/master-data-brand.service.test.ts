@@ -563,26 +563,6 @@ describe('update', () => {
     assert.equal(logs.length, 0);
   });
 
-  it('改名撞已停用档 → 文案带档名并引导启用（锁 refineNameConflict 接线）', async () => {
-    const { service, logs } = stubUpdate({
-      before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },
-      updateThrows: p2002(),
-      dupHits: [{ id: 9n, name: '正泰电工', status: BRAND_STATUS.DISABLED }],
-    });
-    await assert.rejects(
-      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator, IP),
-      (e: unknown) => {
-        assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
-
-        assert.match(e.message, /正泰电工/);
-        assert.match(e.message, /停用状态/);
-        assert.equal((e.bizDetails as { reason?: string }).reason, 'archive_disabled_conflict');
-        return true;
-      },
-    );
-    assert.equal(logs.length, 0);
-  });
 });
 
 function stubBatchStatus(opts: { changed?: bigint[]; existing?: bigint[]; logs?: LogEntry[] } = {}) {

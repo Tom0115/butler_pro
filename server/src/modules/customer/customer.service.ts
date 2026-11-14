@@ -34,7 +34,7 @@ import { lockRecheckDeleteGuarded } from '../../common/crud/batch-delete-guarded
 import { assertCasVersion, casDelete, type CasDomain } from '../../common/crud/cas.js';
 import { updateWithCas } from '../../common/crud/update-with-cas.js';
 import { applyBatchStatus } from '../../common/crud/batch-status.js';
-import { assertArchiveEnabled, refineArchiveNameConflict } from '../../common/crud/archive-name.js';
+import { assertArchiveEnabled } from '../../common/crud/archive-name.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
@@ -166,7 +166,7 @@ export class CustomerService {
   async create(dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.CUSTOMER.EXISTS, message: '客户名称已存在' }, context: 'customerCreate' },
+      { unique: { code: ERR.CUSTOMER.EXISTS, message: '客户名称已存在；若属已停用的客户，请在客户管理中取消「隐藏停用客户」后启用' }, context: 'customerCreate' },
       async (tx) => {
         const row = await tx.customer.create({
           data: {
@@ -190,14 +190,14 @@ export class CustomerService {
         );
         return this.toDto(row);
       },
-    ).catch((e) => this.refineNameConflict('客户', dto.name, e));
+    );
   }
 
   async update(dto: CustomerUpdateDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
     let changedFields: (typeof CUSTOMER_UPDATE_FIELDS)[number][] = [];
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.CUSTOMER.EXISTS, message: '客户名称已存在' }, context: 'customerUpdate' },
+      { unique: { code: ERR.CUSTOMER.EXISTS, message: '客户名称已存在；若属已停用的客户，请在客户管理中取消「隐藏停用客户」后启用' }, context: 'customerUpdate' },
       async (tx) => {
         const { before, row, changed } = await updateWithCas({
           domain: CUSTOMER_CAS,
@@ -256,10 +256,7 @@ export class CustomerService {
         );
         return this.toDto(row);
       },
-    ).catch((e) => {
-      if (dto.name === undefined) throw e;
-      return this.refineNameConflict('客户', dto.name, e, BigInt(dto.id));
-    });
+    );
   }
   async delete(dto: CustomerDeleteDto, operator: JwtUserPayload, ip: string) {
     const result = await withWriteTx(
@@ -544,20 +541,6 @@ export class CustomerService {
     return rows[0] ?? null;
   }
 
-  private async refineNameConflict(
-    label: string,
-    name: string,
-    err: unknown,
-    excludeId?: bigint,
-  ): Promise<never> {
-    return refineArchiveNameConflict({
-      err,
-      existsCode: ERR.CUSTOMER.EXISTS,
-      label,
-      findByName: () => this.findCustomerByName(name, excludeId),
-      isDisabled: (row) => row.status === CUSTOMER_STATUS.DISABLED,
-    });
-  }
 
   private assertEnabled(row: CustomerNameRow) {
     assertArchiveEnabled(row, {

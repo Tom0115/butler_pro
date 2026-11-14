@@ -3,9 +3,8 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
+import { ERR, UNIT_STATUS } from '@butler/api-contracts';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
-import { refineArchiveNameConflict } from '../../../common/crud/archive-name.js';
 
 export type MasterDataRow = { id: bigint; name: string; status: string };
 
@@ -45,35 +44,8 @@ export function archiveKeywordWhere(keyword?: string): ArchiveNameWhere {
   return keyword ? { name: { contains: escapeLikePattern(keyword), mode: 'insensitive' } } : {};
 }
 
-const MASTER_DATA_DISABLED = { brand: BRAND_STATUS.DISABLED, unit: UNIT_STATUS.DISABLED };
-
 export function disabledMessage(label: string, name: string): string {
   return `${label}「${name}」已停用，请先在${label}管理中启用后再使用`;
-}
-
-export {
-  disabledNameConflictMessage,
-  type ArchiveNameConflictDetails,
-} from '../../../common/crud/archive-name.js';
-
-const MASTER_DATA_EXISTS = { brand: ERR.PRODUCT.BRAND_EXISTS, unit: ERR.PRODUCT.UNIT_EXISTS };
-
-export async function refineNameConflict(
-  db: MasterDataDb,
-  model: 'brand' | 'unit',
-  label: string,
-  name: string,
-  err: unknown,
-  excludeId?: bigint,
-): Promise<never> {
-
-  return refineArchiveNameConflict({
-    err,
-    existsCode: MASTER_DATA_EXISTS[model],
-    label,
-    findByName: () => findMasterDataByName(db, model, name, excludeId),
-    isDisabled: (row) => row.status === MASTER_DATA_DISABLED[model],
-  });
 }
 
 export type UnitLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };

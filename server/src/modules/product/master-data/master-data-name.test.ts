@@ -1,19 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
-import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
 import {
-  refineNameConflict,
   masterDataNameQuery,
   archiveKeywordWhere,
   disabledMessage,
-  disabledNameConflictMessage,
   findMasterDataByName,
-  type ArchiveNameConflictDetails,
   type MasterDataDb,
   type MasterDataRow,
 } from './master-data-shared.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
@@ -99,131 +94,12 @@ describe('findMasterDataByName', () => {
   });
 });
 
-describe('refineNameConflict', () => {
-  const existsErr = (code: string) => new BizException(code, 'x');
-
-  it('品牌重名：回查命中启用项 → 抛 BRAND_EXISTS「品牌名称已存在」', async () => {
-    const db = stubDb({ raw: [{ id: 1n, name: 'Chint', status: BRAND_STATUS.ENABLED }] });
-    await assert.rejects(
-      refineNameConflict(db, 'brand', '品牌', 'chint', existsErr(ERR.PRODUCT.BRAND_EXISTS)),
-      (e: unknown) => {
-        assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
-        assert.equal(e.bizMessage, '品牌名称已存在');
-        return true;
-      },
-    );
-  });
-
-  it('单位重名：抛 UNIT_EXISTS', async () => {
-    const db = stubDb({ raw: [{ id: 3n, name: '个', status: UNIT_STATUS.ENABLED }] });
-    await assert.rejects(
-      refineNameConflict(db, 'unit', '单位', '个', existsErr(ERR.PRODUCT.UNIT_EXISTS)),
-      (e: unknown) => {
-        assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
-        return true;
-      },
-    );
-  });
-
-  it('撞到停用项：码不变，文案指出"被停用档占用"并给三条信息', async () => {
-    const db = stubDb({ raw: [{ id: 5n, name: '旧品牌', status: BRAND_STATUS.DISABLED }] });
-    await assert.rejects(
-      refineNameConflict(db, 'brand', '品牌', '旧品牌', existsErr(ERR.PRODUCT.BRAND_EXISTS)),
-      (e: unknown) => {
-        assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS, '停用不换码：仍是"已存在"');
-        assert.equal(e.bizMessage, disabledNameConflictMessage('品牌', '旧品牌'));
-        assert.ok(e.bizMessage.includes('启用'), '提示要能指导下一步动作');
-        assert.ok(e.bizMessage.includes('隐藏停用品牌'), '必须说清为什么在管理页看不到它');
-        const details = e.bizDetails as ArchiveNameConflictDetails;
-        assert.equal(details.reason, 'archive_disabled_conflict');
-        assert.deepEqual(details.existing, { id: 5, name: '旧品牌', status: 'disabled' });
-        return true;
-      },
-    );
-  });
-
-  it('单位停用项同样走单源文案（标签与档名两处插值）', async () => {
-    const db = stubDb({ raw: [{ id: 6n, name: '箱', status: UNIT_STATUS.DISABLED }] });
-    await assert.rejects(
-      refineNameConflict(db, 'unit', '单位', '箱', existsErr(ERR.PRODUCT.UNIT_EXISTS)),
-      (e: unknown) => {
-        assert.ok(e instanceof BizException);
-        assert.equal(
-          e.bizMessage,
-          '单位「箱」已存在但处于停用状态：在单位管理中取消勾选「隐藏停用单位」即可看到并启用它（启用后就是这条档案），或换一个名称',
-        );
-        return true;
-      },
-    );
-  });
-
-  it('撞启用项：通用文案 + details.reason=archive_name_taken（不含隐藏停用指引）', async () => {
-    const db = stubDb({ raw: [{ id: 7n, name: '瓶', status: UNIT_STATUS.ENABLED }] });
-    await assert.rejects(
-      refineNameConflict(db, 'unit', '单位', '瓶', existsErr(ERR.PRODUCT.UNIT_EXISTS)),
-      (e: unknown) => {
-        assert.ok(e instanceof BizException);
-        assert.equal(e.bizMessage, '单位名称已存在');
-        assert.ok(!e.bizMessage.includes('隐藏停用'), '启用档不需要"看不到"的解释');
-        const details = e.bizDetails as ArchiveNameConflictDetails;
-        assert.equal(details.reason, 'archive_name_taken');
-        assert.deepEqual(details.existing, { id: 7, name: '瓶', status: 'enabled' });
-        return true;
-      },
-    );
-  });
-
-  it('撞键但并发又删了（回查不到）：仍抛同码通用文案，details.existing 为 null', async () => {
-    const db = stubDb({ raw: [], rows: [] });
-    await assert.rejects(
-      refineNameConflict(db, 'brand', '品牌', 'x', existsErr(ERR.PRODUCT.BRAND_EXISTS)),
-      (e: unknown) => {
-        assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
-        assert.equal(e.bizMessage, '品牌名称已存在');
-        const details = e.bizDetails as ArchiveNameConflictDetails;
-        assert.equal(details.reason, 'archive_name_taken');
-        assert.equal(details.existing, null);
-        return true;
-      },
-    );
-  });
-
-  it('非重名错误（notFound / 未知）原样上抛，不改写', async () => {
-    const db = stubDb({ raw: [], rows: [] });
-    const boom = new Error('boom');
-    await assert.rejects(
-      refineNameConflict(db, 'brand', '品牌', 'x', boom),
-      (e: unknown) => e === boom,
-    );
-    const notFound = existsErr(ERR.PRODUCT.BRAND_NOT_FOUND);
-    await assert.rejects(
-      refineNameConflict(db, 'brand', '品牌', 'x', notFound),
-      (e: unknown) => e === notFound,
-    );
-  });
-});
-
-describe('disabledMessage / disabledNameConflictMessage', () => {
+describe('disabledMessage', () => {
   it('引用路径短句：标签与名称两处插值，改口只需改这一处', () => {
     assert.equal(disabledMessage('品牌', 'Chint'), '品牌「Chint」已停用，请先在品牌管理中启用后再使用');
     assert.equal(disabledMessage('单位', '个'), '单位「个」已停用，请先在单位管理中启用后再使用');
   });
 
-  it('撞名句比引用句多答"为什么看不到"：两句都含档名与启用，只有撞名句提隐藏停用', () => {
-    for (const label of ['品牌', '单位']) {
-      const ref = disabledMessage(label, '瓶');
-      const conflict = disabledNameConflictMessage(label, '瓶');
-      assert.ok(ref.includes(`${label}「瓶」`) && conflict.includes(`${label}「瓶」`), '两句都要点名档案');
-      assert.ok(ref.includes('启用') && conflict.includes('启用'), '两句都要给启用这条出路');
-      assert.ok(!ref.includes('隐藏停用'), '引用句不写界面位置（导入行级反馈会过期）');
-      assert.ok(conflict.includes(`隐藏停用${label}`), '撞名句必须说清在哪能看到它');
-      assert.ok(conflict.includes('或换一个名称'), '撞名句要给不改名的第二条出路');
-    }
-  });
 });
 
 describe('archiveKeywordWhere', () => {
