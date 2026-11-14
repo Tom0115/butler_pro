@@ -1,0 +1,117 @@
+import { ERR, type ProductImportRowDto } from '@butler/api-contracts';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import type { ImportAnalysisRow } from './product-import-analysis.js';
+import {
+  addImportIssue,
+  detectFileDuplicates,
+  fileDupKeyOf,
+  importRowHasError,
+  importRowHasWarning,
+} from './import-rules.js';
+
+type WorkRow = ImportAnalysisRow & { data: ProductImportRowDto };
+type ImportDuplicateDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
+
+export async function applyExistingDuplicates(
+  db: ImportDuplicateDb,
+  works: readonly WorkRow[],
+  policy: 'error' | 'skip',
+): Promise<void> {
+  const codeValues = Array.from(
+    new Set(
+      works
+        .filter((work) => work.codeNorm && !work.codeInvalid)
+        .map((work) => work.codeNorm.toLowerCase()),
+    ),
+  );
+  const usedCodes = new Set<string>();
+  if (codeValues.length > 0) {
+    const existing = await db.$queryRaw<Array<{ code: string }>>(
+      Prisma.sql`SELECT "code" FROM "products" WHERE lower("code") IN (${Prisma.join(codeValues)})`,
+    );
+    for (const row of existing) usedCodes.add(row.code.toLowerCase());
+  }
+
+  const dupKeyValues = Array.from(
+    new Set(works.filter((work) => work.dupKey != null).map((work) => work.dupKey as string)),
+  );
+  const existingDupKeys = new Set<string>();
+  if (dupKeyValues.length > 0) {
+    const existing = await db.$queryRaw<Array<{ dup_key: string }>>(
+      Prisma.sql`SELECT "dup_key" FROM "products" WHERE "dup_key" IN (${Prisma.join(dupKeyValues)})`,
+    );
+    for (const row of existing) existingDupKeys.add(row.dup_key);
+  }
+
+  for (const work of works) {
+    if (work.codeNorm && !work.codeInvalid && usedCodes.has(work.codeNorm.toLowerCase())) {
+      addImportIssue(work.issues, 'error', '编码', ERR.PRODUCT.CODE_EXISTS, `编码"${work.codeNorm}"已存在`);
+    }
+
+    if (work.dupKey != null && existingDupKeys.has(work.dupKey)) {
+      addImportIssue(
+        work.issues,
+        policy === 'skip' ? 'warning' : 'error',
+        '商品名称',
+        ERR.PRODUCT.NAME_DUPLICATED,
+        policy === 'skip'
+          ? '已存在同名同规格商品，将跳过该行'
+          : '已存在同名同规格商品，请修改规格/品牌，或改用跳过策略',
+      );
+      work.duplicate = true;
+      work.duplicateKind = 'name';
+      work.duplicateKey = work.dupKey;
+    }
+  }
+}
+
+export function applyFileDuplicates(
+  works: readonly WorkRow[],
+  policy: 'error' | 'skip',
+): void {
+  const fileDups = detectFileDuplicates(
+    works.map((work) => ({
+      row: work.row,
+      nameKey: fileDupKeyOf(work.data.name, work.data.spec, work.data.brandName),
+      codeKey: work.codeNorm && !work.codeInvalid ? work.codeNorm.toLowerCase() : null,
+      eligible: !importRowHasError(work.issues) && !importRowHasWarning(work.issues),
+    })),
+  );
+
+  for (const group of fileDups.nameGroups) {
+    group.forEach((index, position) => {
+      if (policy === 'skip' && position === 0) return;
+      const work = works[index];
+      const others = group
+        .filter((other) => other !== index)
+        .map((other) => works[other].row)
+        .sort((a, b) => a - b);
+      work.duplicate = true;
+      work.duplicateKind = 'name';
+      work.duplicateKey = work.dupKey ?? undefined;
+      addImportIssue(
+        work.issues,
+        policy === 'skip' ? 'warning' : 'error',
+        '商品名称',
+        ERR.PRODUCT.IMPORT_DUP_IN_FILE,
+        `与文件内第 ${others.join('、')} 行重名（同名同规格同品牌）${
+          policy === 'skip' ? '，将跳过' : '，请合并或修正'
+        }`,
+      );
+    });
+  }
+
+  for (const [index, prevRow] of fileDups.codeRows) {
+    const work = works[index];
+    work.duplicate = true;
+    work.duplicateKind = 'code';
+    work.duplicateKey = work.codeNorm.toLowerCase();
+    addImportIssue(
+      work.issues,
+      policy === 'skip' ? 'warning' : 'error',
+      '编码',
+      ERR.PRODUCT.CODE_EXISTS,
+      `与文件内第 ${prevRow} 行编码重复${policy === 'skip' ? '，将跳过' : ''}`,
+    );
+  }
+}

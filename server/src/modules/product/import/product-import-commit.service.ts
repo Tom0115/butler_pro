@@ -10,11 +10,16 @@ import {
   type ImportCommitRequest,
   type ImportCommitResult,
   type ImportRowCommitResult,
+  type ProductImportRowDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { reserveAutoCodes } from '../item/product-code.js';
-import { ProductInsertService, buildInsertInput } from '../item/product-insert.service.js';
+import {
+  ProductInsertService,
+  buildInsertInput,
+  type InsertProductInput,
+} from '../item/product-insert.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
@@ -22,7 +27,8 @@ import { logger } from '../../../common/logger/index.js';
 import { runInSavepoint } from '../../../common/db/savepoint.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { splitImportAliases } from './import-rules.js';
-import { analyzeImportRows, importRowHasError } from './product-import-analysis.js';
+import { analyzeImportRows, type ImportAnalysisRow } from './product-import-analysis.js';
+import { importRowHasError } from './import-rules.js';
 
 const COLUMN_BY_CODE: Record<string, string> = {
   [ERR.PRODUCT.CODE_EXISTS]: '编码',
@@ -109,29 +115,10 @@ export class ProductImportCommitService {
 
           const codeGenerated = state.codeNorm === '';
           const code = codeGenerated ? reservedCodes[autoCursor++] : state.codeNorm;
-          const buildInput = (code: string) =>
-            buildInsertInput(
-              {
-                name: data.name,
-                aliases: splitImportAliases(data.aliases),
-                spec: data.spec.trim() || null,
-                categoryId: state.categoryId,
-                brandId: state.brandId,
-                unitId: state.unitId as bigint,
-                salePrice: data.salePrice,
-                purchasePrice: data.purchasePrice ?? null,
-                minStock: data.minStock ?? null,
-                maxStock: data.maxStock ?? null,
-                status: PRODUCT_STATUS.ENABLED,
-                remark: data.remark || null,
-                initialQty: data.initialQty ?? null,
-                creatorId: BigInt(operator.sub),
-              },
-              code,
-            );
+          const input = this.buildImportInput(state, data, code, BigInt(operator.sub));
           try {
             const written = await runInSavepoint(tx, String(i), () =>
-              this.inserter.insert(tx, buildInput(code), { codeGenerated }, operator),
+              this.inserter.insert(tx, input, { codeGenerated }, operator),
             );
             if (state.dupKey != null) importedNameKeys.add(state.dupKey);
             if (state.codeNorm) importedCodes.add(state.codeNorm.toLowerCase());
@@ -220,6 +207,33 @@ export class ProductImportCommitService {
         };
       },
       () => this.reserveImportCodes(dto),
+    );
+  }
+
+  private buildImportInput(
+    state: ImportAnalysisRow,
+    data: ProductImportRowDto,
+    code: string,
+    creatorId: bigint,
+  ): InsertProductInput {
+    return buildInsertInput(
+      {
+        name: data.name,
+        aliases: splitImportAliases(data.aliases),
+        spec: data.spec.trim() || null,
+        categoryId: state.categoryId,
+        brandId: state.brandId,
+        unitId: state.unitId as bigint,
+        salePrice: data.salePrice,
+        purchasePrice: data.purchasePrice ?? null,
+        minStock: data.minStock ?? null,
+        maxStock: data.maxStock ?? null,
+        status: PRODUCT_STATUS.ENABLED,
+        remark: data.remark || null,
+        initialQty: data.initialQty ?? null,
+        creatorId,
+      },
+      code,
     );
   }
 

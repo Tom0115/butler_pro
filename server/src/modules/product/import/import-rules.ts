@@ -22,6 +22,24 @@ const IMPORT_COLUMN_LABELS: Record<string, string> = {
   remark: '备注',
 };
 
+export function importRowHasError(issues: readonly ImportIssue[]): boolean {
+  return issues.some((issue) => issue.severity === 'error');
+}
+
+export function importRowHasWarning(issues: readonly ImportIssue[]): boolean {
+  return issues.some((issue) => issue.severity === 'warning');
+}
+
+export function addImportIssue(
+  issues: ImportIssue[],
+  severity: 'error' | 'warning',
+  column: string,
+  code: string,
+  message: string,
+): void {
+  issues.push({ severity, column, code, message });
+}
+
 function importColumnLabel(field: string | undefined): string {
   if (!field) return '_row';
   return IMPORT_COLUMN_LABELS[field] ?? field;
