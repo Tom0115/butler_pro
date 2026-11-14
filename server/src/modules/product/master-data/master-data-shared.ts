@@ -9,11 +9,11 @@ export function disabledMessage(label: string, name: string): string {
 
 export type ArchiveLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
 
-export type ArchiveRefRow = { name: string; status: string };
+type ArchiveRefRow = { name: string; status: string };
 
 const REFERENCE_TABLE = { brand: 'brands', unit: 'units' } as const;
 
-export type ReferenceModel = keyof typeof REFERENCE_TABLE;
+type ReferenceModel = keyof typeof REFERENCE_TABLE;
 
 export function archiveRefQuery(model: ReferenceModel, id: bigint): Prisma.Sql {
   return Prisma.sql`

@@ -35,12 +35,12 @@ export interface InsertProductInput {
   creatorId: bigint;
 }
 
-export interface InsertProductOptions {
+interface InsertProductOptions {
 
   codeGenerated?: boolean;
 }
 
-export interface InsertProductResult extends ProductAuditRow {
+interface InsertProductResult extends ProductAuditRow {
   id: bigint;
 }
 
@@ -268,7 +268,7 @@ export class ProductInsertService {
   }
 }
 
-export type CategoryLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
+type CategoryLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
 
 export interface PriceChange {
   target: 'sale' | 'purchase';

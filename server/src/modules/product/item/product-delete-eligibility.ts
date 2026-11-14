@@ -1,9 +1,9 @@
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
-export type ProductDeleteBlock = 'referenced' | 'has_stock' | 'has_records';
+type ProductDeleteBlock = 'referenced' | 'has_stock' | 'has_records';
 
-export interface ProductDeleteFacts {
+interface ProductDeleteFacts {
   hasStock: boolean;
   recordCount: number;
   refCount: number;
@@ -16,9 +16,9 @@ export function classifyProductDeleteBlock(facts: ProductDeleteFacts): ProductDe
   return null;
 }
 
-export type ProductBlockReason = 'unit' | 'delete';
+type ProductBlockReason = 'unit' | 'delete';
 
-export interface ProductBlockFacts {
+interface ProductBlockFacts {
   qty: string | null;
   recordCount: number;
   refCount: number;

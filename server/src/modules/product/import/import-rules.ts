@@ -5,7 +5,7 @@ import { normalizeForDup } from '../item/product-shared.js';
 
 // 商品导入 v2 纯规则：无 IO、可独立单测；validate 与 commit 共用同一套口径。
 
-export const IMPORT_COLUMN_LABELS: Record<string, string> = {
+const IMPORT_COLUMN_LABELS: Record<string, string> = {
   row: '行号',
   name: '商品名称',
   code: '编码',
@@ -22,7 +22,7 @@ export const IMPORT_COLUMN_LABELS: Record<string, string> = {
   remark: '备注',
 };
 
-export function importColumnLabel(field: string | undefined): string {
+function importColumnLabel(field: string | undefined): string {
   if (!field) return '_row';
   return IMPORT_COLUMN_LABELS[field] ?? field;
 }
@@ -80,14 +80,14 @@ export function isMinGreaterThanMax(
   return dec(min).gt(dec(max));
 }
 
-export interface FileDuplicateEntry {
+interface FileDuplicateEntry {
   row: number;
   nameKey: string;
   codeKey: string | null;
   eligible: boolean;
 }
 
-export interface FileDuplicateResult {
+interface FileDuplicateResult {
   nameGroups: number[][];
   codeRows: Map<number, number>;
 }

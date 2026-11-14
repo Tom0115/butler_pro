@@ -26,7 +26,7 @@ import {
   splitCategoryPath,
 } from './import-rules.js';
 
-export type ImportAnalysisDb = Pick<
+type ImportAnalysisDb = Pick<
   Prisma.TransactionClient,
   'category' | 'unit' | 'brand' | '$queryRaw'
 >;
@@ -47,7 +47,7 @@ export interface ImportAnalysisRow {
   status: ImportRowStatus;
 }
 
-export interface ImportAnalysisResult {
+interface ImportAnalysisResult {
   rows: ImportAnalysisRow[];
   missing: ImportMissingMasterData;
   summary: {

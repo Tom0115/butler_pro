@@ -33,7 +33,7 @@ export interface ProductUpdateBefore {
 
 type ProductWriteData = ReturnType<typeof toProductData> & { purchasePrice?: string | null };
 
-export interface ProductUpdatePatch {
+interface ProductUpdatePatch {
   input: ProductEditableInput;
   data: Record<string, unknown>;
   changed: string[];
@@ -45,7 +45,7 @@ export function idEquals(a: unknown, b: unknown): boolean {
   return BigInt(a as number | bigint) === BigInt(b as number | bigint);
 }
 
-export function moneyEquals(a: unknown, b: unknown): boolean {
+function moneyEquals(a: unknown, b: unknown): boolean {
   const an = a == null ? null : String(a);
   const bn = b == null ? null : String(b);
   if (an === null || bn === null) return an === null && bn === null;

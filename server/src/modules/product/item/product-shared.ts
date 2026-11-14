@@ -17,7 +17,7 @@ import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 
 export { normalizeForDup };
 
-export const DUP_SEPARATOR = '\u0001';
+const DUP_SEPARATOR = '\u0001';
 
 export function dupKeyOf(
   name: string,
@@ -187,33 +187,6 @@ export function productAuditSnapshot(r: ProductAuditRow) {
 
 export interface ProductDeleteRow extends ProductAuditRow {
   id: bigint;
-}
-
-export function productDeleteSnapshot(r: ProductDeleteRow) {
-  return productAuditSnapshot(r);
-}
-
-export interface ProductDeleteLineRow {
-  id: bigint;
-  code: string;
-  name: string;
-  spec: string | null;
-  unitId: bigint;
-
-  salePrice: Prisma.Decimal | string;
-  purchasePrice: Prisma.Decimal | string | null;
-}
-
-export function productDeleteLine(r: ProductDeleteLineRow) {
-  return {
-    id: toWireId(r.id),
-    code: r.code,
-    name: r.name,
-    spec: r.spec,
-    unitId: toWireId(r.unitId),
-    salePrice: priceText(r.salePrice),
-    purchasePrice: priceText(r.purchasePrice),
-  };
 }
 
 function priceText(v: Prisma.Decimal | string | null): string | null {

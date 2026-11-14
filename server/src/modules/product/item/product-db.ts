@@ -5,9 +5,9 @@ import { throwVersionConflict } from '../../../common/crud/cas.js';
 import type { InventoryService } from '../../inventory/stock/inventory.service.js';
 import type { ProductDeleteRow, ProductDetailRow } from './product-shared.js';
 
-export type ProductDetailDb = Pick<Prisma.TransactionClient, 'product'>;
+type ProductDetailDb = Pick<Prisma.TransactionClient, 'product'>;
 
-export const PRODUCT_DETAIL_INCLUDE = {
+const PRODUCT_DETAIL_INCLUDE = {
   category: { select: { name: true } },
   brand: { select: { name: true } },
   unit: { select: { name: true } },
@@ -35,9 +35,9 @@ export async function loadProductDetailRow(
   return row as ProductDetailRow;
 }
 
-export type ProductDeleteTx = Prisma.TransactionClient;
+type ProductDeleteTx = Prisma.TransactionClient;
 
-export interface ProductDeleteOutcome {
+interface ProductDeleteOutcome {
 
   rows: ProductDeleteRow[];
 
@@ -153,12 +153,12 @@ function decOrNull(v: string | null): Prisma.Decimal | null {
   return v == null ? null : new Prisma.Decimal(v);
 }
 
-export type ProductReferenceDb = Pick<
+type ProductReferenceDb = Pick<
   Prisma.TransactionClient,
   'salesOrderItem' | 'purchaseItem' | 'saleReturnItem'
 >;
 
-export type ProductReferenceCounts = Map<bigint, number>;
+type ProductReferenceCounts = Map<bigint, number>;
 
 export async function findReferencedProductIds(
   db: ProductReferenceDb,

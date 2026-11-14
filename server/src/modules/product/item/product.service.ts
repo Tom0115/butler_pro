@@ -29,7 +29,7 @@ import {
   productUniqueGuard,
 } from './product-insert.service.js';
 import { assertUnitUsable } from '../master-data/master-data-shared.js';
-import { productAuditSnapshot, productDeleteSnapshot } from './product-shared.js';
+import { productAuditSnapshot } from './product-shared.js';
 import { deleteProductsCore } from './product-db.js';
 import { recordPriceHistory, type PriceChange } from './product-insert.service.js';
 import { isAutoCodeConflict, nextAutoCode, resyncAutoCodeCounter } from './product-shared.js';
@@ -497,7 +497,7 @@ export class ProductService {
             targetId: productId,
 
             targetDesc: `商品 ${locked.name}（${locked.code}）`,
-            detail: { before: productDeleteSnapshot(locked) },
+            detail: { before: productAuditSnapshot(locked) },
           },
           { tx },
         );
