@@ -22,6 +22,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '../../../common/crud/archive-write.js';
+import { listArchivePage } from '../../../common/crud/archive-list-page.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain } from '../../../common/crud/cas.js';
@@ -58,19 +59,15 @@ export class MasterDataUnitService {
     }
     const whereSql =
       conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
-    const skip = (query.page - 1) * query.pageSize;
-    const rows = await this.prisma.$queryRaw<UnitPageRow[]>(Prisma.sql`
-      SELECT id, name, status::text AS status, version, created_at AS "createdAt",
-             count(*) OVER() AS total_count
-      FROM units ${whereSql} ORDER BY id DESC LIMIT ${query.pageSize} OFFSET ${skip}
-    `);
-    if (rows.length > 0) {
-      return { list: rows.map((r) => this.toDto(r)), total: Number(rows[0]!.total_count) };
-    }
-    const counted = await this.prisma.$queryRaw<Array<{ total: bigint | number }>>(
-      Prisma.sql`SELECT count(*) AS total FROM units ${whereSql}`,
-    );
-    return { list: [], total: Number(counted[0]?.total ?? 0) };
+    const { rows, total } = await listArchivePage<UnitPageRow>({
+      db: this.prisma,
+      table: 'units',
+      selectSql: Prisma.sql`id, name, status::text AS status, version, created_at AS "createdAt"`,
+      whereSql,
+      page: query.page,
+      pageSize: query.pageSize,
+    });
+    return { list: rows.map((r) => this.toDto(r)), total };
   }
 
   async detail(query: UnitDetailDto): Promise<UnitDto> {

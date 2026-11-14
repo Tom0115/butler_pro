@@ -93,9 +93,12 @@ export const BrandOptionsQuerySchema = z.object({
 export type BrandOptionsQuery = z.infer<typeof BrandOptionsQuerySchema>;
 
 // 品牌列表：管理页分页（page/pageSize 默认 1/20、上限 100），关键字过滤口径同上；status 缺省 = 全部（管理视角默认要看到停用档），传值即按状态过滤
-export const BrandListQuerySchema = BrandOptionsQuerySchema.extend(PageQuerySchema.shape).extend({
-  status: brandStatusSchema.optional(),
-});
+export const BrandListQuerySchema = z
+  .object({
+    keyword: searchKeyword(100),
+    status: brandStatusSchema.optional(),
+  })
+  .extend(PageQuerySchema.shape);
 
 export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
 

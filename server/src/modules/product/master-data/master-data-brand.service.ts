@@ -27,6 +27,7 @@ import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '../../../common/crud/archive-write.js';
+import { listArchivePage } from '../../../common/crud/archive-list-page.js';
 
 function brandKeywordSql(keyword?: string): Prisma.Sql | null {
   const term = keyword?.trim().toLowerCase();
@@ -65,19 +66,15 @@ export class MasterDataBrandService {
     if (keywordSql) conds.push(keywordSql);
     const whereSql =
       conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
-    const skip = (query.page - 1) * query.pageSize;
-    const rows = await this.prisma.$queryRaw<BrandPageRow[]>(Prisma.sql`
-      SELECT id, name, status::text AS status, remark, created_at AS "createdAt", version,
-             count(*) OVER() AS total_count
-      FROM brands ${whereSql} ORDER BY id DESC LIMIT ${query.pageSize} OFFSET ${skip}
-    `);
-    if (rows.length > 0) {
-      return { list: rows.map((r) => this.toDto(r)), total: Number(rows[0]!.total_count) };
-    }
-    const counted = await this.prisma.$queryRaw<Array<{ total: bigint | number }>>(
-      Prisma.sql`SELECT count(*) AS total FROM brands ${whereSql}`,
-    );
-    return { list: [], total: Number(counted[0]?.total ?? 0) };
+    const { rows, total } = await listArchivePage<BrandPageRow>({
+      db: this.prisma,
+      table: 'brands',
+      selectSql: Prisma.sql`id, name, status::text AS status, remark, created_at AS "createdAt", version`,
+      whereSql,
+      page: query.page,
+      pageSize: query.pageSize,
+    });
+    return { list: rows.map((r) => this.toDto(r)), total };
   }
 
   async detail(query: BrandDetailDto): Promise<BrandDto> {
