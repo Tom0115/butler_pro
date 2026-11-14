@@ -62,6 +62,8 @@ export class ProductImportCommitService {
         const { rows: states } = await analyzeImportRows(tx, dto.rows, policy);
 
         const results: ImportRowCommitResult[] = [];
+        const importedNameKeys = new Set<string>();
+        const importedCodes = new Set<string>();
         let autoCursor = 0;
         for (let i = 0; i < states.length; i += 1) {
           const state = states[i];
@@ -86,14 +88,23 @@ export class ProductImportCommitService {
             continue;
           }
           if (state.duplicate && policy === 'skip') {
-            results.push({
-              row: state.row,
-              status: 'skipped',
-              code: state.codeNorm || null,
-              productId: null,
-              issues: state.issues,
-            });
-            continue;
+            const alreadyImported =
+              (state.duplicateKind === 'name' &&
+                state.duplicateKey != null &&
+                importedNameKeys.has(state.duplicateKey)) ||
+              (state.duplicateKind === 'code' &&
+                state.duplicateKey != null &&
+                importedCodes.has(state.duplicateKey));
+            if (alreadyImported) {
+              results.push({
+                row: state.row,
+                status: 'skipped',
+                code: state.codeNorm || null,
+                productId: null,
+                issues: state.issues,
+              });
+              continue;
+            }
           }
 
           const codeGenerated = state.codeNorm === '';
@@ -122,6 +133,8 @@ export class ProductImportCommitService {
             const written = await runInSavepoint(tx, String(i), () =>
               this.inserter.insert(tx, buildInput(code), { codeGenerated }, operator),
             );
+            if (state.dupKey != null) importedNameKeys.add(state.dupKey);
+            if (state.codeNorm) importedCodes.add(state.codeNorm.toLowerCase());
             results.push({
               row: state.row,
               status: 'imported',
@@ -131,15 +144,24 @@ export class ProductImportCommitService {
             });
           } catch (e) {
             if (e instanceof BizException) {
+              const duplicateSkipped =
+                policy === 'skip' &&
+                state.duplicate &&
+                (e.bizCode === ERR.PRODUCT.NAME_DUPLICATED || e.bizCode === ERR.PRODUCT.CODE_EXISTS);
               const column = COLUMN_BY_CODE[e.bizCode] ?? '商品名称';
               results.push({
                 row: state.row,
-                status: 'failed',
-                code: null,
+                status: duplicateSkipped ? 'skipped' : 'failed',
+                code: duplicateSkipped ? state.codeNorm || null : null,
                 productId: null,
                 issues: [
                   ...state.issues,
-                  { severity: 'error', column, code: e.bizCode, message: e.bizMessage },
+                  {
+                    severity: duplicateSkipped ? 'warning' : 'error',
+                    column,
+                    code: e.bizCode,
+                    message: e.bizMessage,
+                  },
                 ],
               });
             } else {

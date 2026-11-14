@@ -56,9 +56,9 @@ const FIELD_BY_COLUMN: Record<string, string> = {
 export type ParsedRow = Record<string, string | number | undefined> & { __row: number };
 
 export function toMoneyText(v: string | number | undefined): string | undefined {
-  const raw = typeof v === 'number' ? (Number.isFinite(v) ? v.toString() : '') : (v?.trim() ?? '');
+  const raw = typeof v === 'number' ? String(v) : (v?.trim() ?? '');
   if (raw === '') return undefined;
-  return /^-?\d+(\.\d{1,2})?$/.test(raw) ? moneyText(raw) : undefined;
+  return /^-?\d+(\.\d{1,2})?$/.test(raw) ? moneyText(raw) : raw;
 }
 
 function normalizeHeader(header: string): string {

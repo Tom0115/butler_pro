@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { ERR } from '@butler/api-contracts';
 import { ProductImportCommitService } from '../product-import-commit.service.js';
+import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import { hashIdempotencyRequest } from '../../../../common/idempotency-lite/request-hash.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import type { ProductInsertService } from '../../item/product-insert.service.js';
@@ -16,11 +18,15 @@ interface Harness {
   counterInMain: () => boolean;
 }
 
-function build(existing?: { requestHash: string; responseJson: unknown }): Harness {
+function build(
+  existing?: { requestHash: string; responseJson: unknown },
+  failFirstInsert = false,
+): Harness {
   const events: string[] = [];
   const codes: string[] = [];
   let txCount = 0;
   let counterInMain = false;
+  let insertCount = 0;
 
   const tx = {
     category: { findMany: async () => [] },
@@ -68,6 +74,10 @@ function build(existing?: { requestHash: string; responseJson: unknown }): Harne
 
   const inserter = {
     insert: async (_tx: unknown, input: { code: string }) => {
+      insertCount += 1;
+      if (failFirstInsert && insertCount === 1) {
+        throw new BizException(ERR.SYSTEM.ERROR, '模拟首行插入失败');
+      }
       codes.push(input.code);
       events.push('insert:' + input.code);
       return { id: BigInt(codes.length), code: input.code };
@@ -187,6 +197,22 @@ describe('ProductImportCommitService · 文件内重复判定不连坐', () => {
     const okRow = res.results.find((r) => r.row === 3);
     assert.equal(okRow?.status, 'imported');
     assert.ok(!okRow?.issues.some((i) => i.code === 'PRODUCT_CODE_EXISTS'));
+  });
+
+  it('失败：文件内同名 skip 时首行插入失败，后续行仍尝试导入', async () => {
+    const h = build(undefined, true);
+    const res = await h.service.commit(
+      {
+        rows: [row('', '首行失败重名品', 2), row('', '首行失败重名品', 3)],
+        options: { duplicatePolicy: 'skip' },
+        idempotencyKey: 'k7',
+      },
+      operator as never,
+    );
+    assert.equal(res.results.find((r) => r.row === 2)?.status, 'failed');
+    assert.equal(res.results.find((r) => r.row === 3)?.status, 'imported');
+    assert.equal(res.summary.imported, 1);
+    assert.equal(res.summary.failed, 1);
   });
 
   it('两行均有效时首行导入、跳过策略下后续同名前缀行跳过', async () => {

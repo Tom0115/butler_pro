@@ -37,6 +37,8 @@ export interface ImportAnalysisRow {
   data: ProductImportRowDto | null;
   issues: ImportIssue[];
   duplicate: boolean;
+  duplicateKind?: 'name' | 'code';
+  duplicateKey?: string;
   codeNorm: string;
   codeInvalid: boolean;
   brandOk: boolean;
@@ -349,6 +351,10 @@ export async function analyzeImportRows(
         );
       }
       work.duplicate = true;
+      if (work.dupKey != null) {
+        work.duplicateKind = 'name';
+        work.duplicateKey = work.dupKey;
+      }
     }
   }
 
@@ -369,13 +375,15 @@ export async function analyzeImportRows(
         .map((other) => works[other].row)
         .sort((a, b) => a - b);
       work.duplicate = true;
+      work.duplicateKind = 'name';
+      work.duplicateKey = work.dupKey ?? undefined;
       addIssue(
         work.issues,
         policy === 'skip' ? 'warning' : 'error',
         '商品名称',
         ERR.PRODUCT.IMPORT_DUP_IN_FILE,
         `与文件内第 ${others.join('、')} 行重名（同名同规格同品牌）${
-          policy === 'skip' ? '，已跳过' : '，请合并或修正'
+          policy === 'skip' ? '，将跳过' : '，请合并或修正'
         }`,
       );
     });
@@ -383,12 +391,14 @@ export async function analyzeImportRows(
   fileDups.codeRows.forEach((prevRow, index) => {
     const work = works[index];
     work.duplicate = true;
+    work.duplicateKind = 'code';
+    work.duplicateKey = work.codeNorm.toLowerCase();
     addIssue(
       work.issues,
-      'error',
+      policy === 'skip' ? 'warning' : 'error',
       '编码',
       ERR.PRODUCT.CODE_EXISTS,
-      `与文件内第 ${prevRow} 行编码重复`,
+      `与文件内第 ${prevRow} 行编码重复${policy === 'skip' ? '，将跳过' : ''}`,
     );
   });
 
