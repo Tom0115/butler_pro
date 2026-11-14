@@ -52,7 +52,7 @@ export class UserService {
     return { list: roles.map((r) => ({ id: toWireId(r.id), name: r.name })) };
   }
 
-  async create(dto: UserCreateDto, operator: JwtUserPayload, ip: string) {
+  async create(dto: UserCreateDto, operator: JwtUserPayload) {
     const user = await guardDb(
       async () =>
         this.prisma.user.create({
@@ -75,12 +75,11 @@ export class UserService {
       targetId: user.id,
       targetDesc: `用户 ${user.username}（${user.name}）`,
       detail: { username: user.username, name: user.name, role: user.role.name },
-      ip,
     });
     return this.toDto(user);
   }
 
-  async update(dto: UserUpdateDto, operator: JwtUserPayload, ip: string) {
+  async update(dto: UserUpdateDto, operator: JwtUserPayload) {
 
     const before = await this.prisma.user.findUnique({
       where: { id: BigInt(dto.id) },
@@ -106,12 +105,11 @@ export class UserService {
         before: { name: before?.name ?? null, role: before?.role.name ?? null, remark: before?.remark ?? null },
         after: { name: user.name, role: user.role.name, remark: user.remark },
       },
-      ip,
     });
     return this.toDto(user);
   }
 
-  async resetPassword(dto: { id: number; newPassword: string }, operator: JwtUserPayload, ip: string) {
+  async resetPassword(dto: { id: number; newPassword: string }, operator: JwtUserPayload) {
     const user = await guardDb(
       async () =>
         this.prisma.user.update({
@@ -130,12 +128,11 @@ export class UserService {
       action: LOG_ACTIONS.USER_RESET_PASSWORD,
       targetId: user.id,
       targetDesc: `用户 ${user.username}（${user.name}）`,
-      ip,
     });
     return { success: true as const };
   }
 
-  async toggleStatus(id: number, operator: JwtUserPayload, ip: string) {
+  async toggleStatus(id: number, operator: JwtUserPayload) {
     if (BigInt(operator.sub) === BigInt(id)) {
       throw new BizException(ERR.SYSTEM.CANNOT_DISABLE_SELF, '不能停用自己的账号');
     }
@@ -177,7 +174,6 @@ export class UserService {
       targetId: updated.id,
       targetDesc: `用户 ${updated.username}（${updated.name}）`,
       detail: { before: current.status, after: nextStatus },
-      ip,
     });
     return this.toDto(updated);
   }

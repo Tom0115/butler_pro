@@ -30,7 +30,6 @@ export class ProductBatchService {
   async batchCategory(
     dto: ProductBatchCategoryDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<ProductBatchCategoryResult> {
     const ids = dto.ids.map((n) => BigInt(n));
     const targetCategoryId = dto.categoryId != null ? BigInt(dto.categoryId) : null;
@@ -90,7 +89,6 @@ export class ProductBatchService {
               ids: changedIds,
               skipped: skipped.length,
             },
-            ip,
           },
           { tx },
         );
@@ -102,7 +100,6 @@ export class ProductBatchService {
   async batchStatus(
     dto: ProductBatchStatusDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<ProductBatchStatusResult> {
     const ids = dto.ids.map((n) => BigInt(n));
 
@@ -144,7 +141,6 @@ export class ProductBatchService {
               ids: changedIds,
               skipped: skipped.length,
             },
-            ip,
           },
           { tx },
         );
@@ -156,7 +152,6 @@ export class ProductBatchService {
   async batchDelete(
     dto: ProductBatchIdsDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<ProductBatchDeleteResult> {
     const targets = [...new Set(dto.ids.map((n) => BigInt(n)))].sort((a, b) =>
       a < b ? -1 : a > b ? 1 : 0,
@@ -271,7 +266,6 @@ export class ProductBatchService {
             action: LOG_ACTIONS.PRODUCT_BATCH_DELETE,
             targetDesc: `商品批量删除（${deleted} 个，跳过 ${skipped.length} 个）`,
             detail: { attempted, deleted, candidates, skipped },
-            ip,
           },
           { tx },
         );

@@ -46,7 +46,6 @@ export class ProductImportCommitService {
   async commit(
     dto: ImportCommitRequest,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<ImportCommitResult> {
     const policy = dto.options.duplicatePolicy ?? 'error';
     const requestHash = hashIdempotencyRequest(dto);
@@ -184,7 +183,6 @@ export class ProductImportCommitService {
               skipped,
               duplicatePolicy: policy,
             },
-            ip,
           },
           { tx },
         );

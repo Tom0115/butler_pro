@@ -83,7 +83,7 @@ export class MasterDataUnitService {
     return this.toDto(row);
   }
 
-  async create(dto: UnitCreateDto, operator: JwtUserPayload, ip: string) {
+  async create(dto: UnitCreateDto, operator: JwtUserPayload) {
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在；若属已停用的单位，请在单位管理中取消「隐藏停用单位」后启用' }, context: 'unitCreate' },
@@ -99,7 +99,6 @@ export class MasterDataUnitService {
               action: LOG_ACTIONS.UNIT_CREATE,
               targetId: row.id,
               targetDesc: `单位 ${row.name}`,
-              ip,
             },
             { tx },
           );
@@ -108,7 +107,7 @@ export class MasterDataUnitService {
     );
   }
 
-  async update(dto: UnitUpdateDto, operator: JwtUserPayload, ip: string) {
+  async update(dto: UnitUpdateDto, operator: JwtUserPayload) {
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在；若属已停用的单位，请在单位管理中取消「隐藏停用单位」后启用' }, context: 'unitUpdate' },
@@ -148,7 +147,6 @@ export class MasterDataUnitService {
               ...('name' in patch ? { before: before.name, after: row.name } : {}),
               ...('status' in patch ? { statusBefore: before.status, statusAfter: row.status } : {}),
             },
-            ip,
           },
           { tx },
         );
@@ -156,7 +154,7 @@ export class MasterDataUnitService {
       },
     );
   }
-  async delete(dto: UnitIdDto, operator: JwtUserPayload, ip: string) {
+  async delete(dto: UnitIdDto, operator: JwtUserPayload) {
 
     const result = await withWriteTx(
       this.prisma,
@@ -198,7 +196,6 @@ export class MasterDataUnitService {
               targetDesc: `单位 ${before.name}`,
 
               detail: { name: before.name, status: before.status },
-              ip,
             },
             { tx },
           );
@@ -218,7 +215,6 @@ export class MasterDataUnitService {
   async batchStatus(
     dto: UnitBatchStatusDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<UnitBatchStatusResult> {
     const ids = dto.ids.map((n) => BigInt(n));
     return withWriteTx(this.prisma, { context: 'unitBatchStatus' }, async (tx) => {
@@ -241,7 +237,6 @@ export class MasterDataUnitService {
           action: LOG_ACTIONS.UNIT_BATCH_STATUS,
           targetDesc: `单位批量${UNIT_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
           detail: { count: updated, status: dto.status, ids: changedIds, skipped: skipped.length },
-          ip,
         },
         { tx },
       );
@@ -253,7 +248,6 @@ export class MasterDataUnitService {
   async batchDelete(
     dto: UnitBatchIdsDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<UnitBatchDeleteResult> {
     const ids = dto.ids.map((id) => BigInt(id));
     const units = await this.prisma.unit.findMany({
@@ -331,7 +325,6 @@ export class MasterDataUnitService {
                   candidates: guard.candidates,
                   skipped: allSkipped,
                 },
-                ip,
               },
               { tx },
             );
@@ -352,7 +345,6 @@ export class MasterDataUnitService {
             action: LOG_ACTIONS.UNIT_BATCH_DELETE,
             targetDesc: `单位批量删除（0 个，跳过 ${skipped.length} 个）`,
             detail: { attempted, deleted: 0, candidates: [], skipped },
-            ip,
           },
           { tx },
         );

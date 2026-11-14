@@ -137,7 +137,6 @@ describe('PurchaseService 建单/改单：先锁 products 行，再读商品快�
         idempotencyKey: 'k1',
       } as never,
       operator,
-      '127.0.0.1',
     );
     const iOrderNo = idx(events, 'orderNo');
     const iLock = idx(events, 'lock');
@@ -161,7 +160,6 @@ describe('PurchaseService 建单/改单：先锁 products 行，再读商品快�
         expectedVersion: 1,
       } as never,
       operator,
-      '127.0.0.1',
     );
     const iHeader = idx(events, 'headerLock');
     const iLock = idx(events, 'lock');
@@ -175,7 +173,7 @@ describe('PurchaseService 建单/改单：先锁 products 行，再读商品快�
 
   it('cancel：先锁进货单头，再回滚库存/作废留痕', async () => {
     const { service, events } = makeHarness();
-    await service.cancel({ id: '1', cancelReason: 'x' } as never, operator, '127.0.0.1');
+    await service.cancel({ id: '1', cancelReason: 'x' } as never, operator);
     const iHeader = idx(events, 'headerLock');
     const iStock = idx(events, 'changeStock');
     const iUpdate = idx(events, 'update');

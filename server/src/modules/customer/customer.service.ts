@@ -163,7 +163,7 @@ export class CustomerService {
     return this.toDto(row);
   }
 
-  async create(dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
+  async create(dto: CustomerSaveDto, operator: JwtUserPayload): Promise<CustomerDto> {
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.CUSTOMER.EXISTS, message: '客户名称已存在；若属已停用的客户，请在客户管理中取消「隐藏停用客户」后启用' }, context: 'customerCreate' },
@@ -184,7 +184,6 @@ export class CustomerService {
             action: LOG_ACTIONS.CUSTOMER_CREATE,
             targetId: row.id,
             targetDesc: `客户 ${row.name}`,
-            ip,
           },
           { tx },
         );
@@ -193,7 +192,7 @@ export class CustomerService {
     );
   }
 
-  async update(dto: CustomerUpdateDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
+  async update(dto: CustomerUpdateDto, operator: JwtUserPayload): Promise<CustomerDto> {
     let changedFields: (typeof CUSTOMER_UPDATE_FIELDS)[number][] = [];
     return withWriteTx(
       this.prisma,
@@ -250,7 +249,6 @@ export class CustomerService {
             targetId: row.id,
             targetDesc: `客户 ${row.name}`,
             detail: { changed: changedFields, before: beforeSnap, after: afterSnap },
-            ip,
           },
           { tx },
         );
@@ -258,7 +256,7 @@ export class CustomerService {
       },
     );
   }
-  async delete(dto: CustomerDeleteDto, operator: JwtUserPayload, ip: string) {
+  async delete(dto: CustomerDeleteDto, operator: JwtUserPayload) {
     const result = await withWriteTx(
       this.prisma,
       {
@@ -298,7 +296,6 @@ export class CustomerService {
             targetId: BigInt(dto.id),
             targetDesc: `客户 ${before.name}`,
             detail: { name: before.name, status: before.status },
-            ip,
           },
           { tx },
         );
@@ -318,7 +315,6 @@ export class CustomerService {
   async batchStatus(
     dto: CustomerBatchStatusDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<CustomerBatchStatusResult> {
     const ids = dto.ids.map((n) => BigInt(n));
     return withWriteTx(this.prisma, { context: 'customerBatchStatus' }, async (tx) => {
@@ -341,7 +337,6 @@ export class CustomerService {
           action: LOG_ACTIONS.CUSTOMER_BATCH_STATUS,
           targetDesc: `客户批量${CUSTOMER_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
           detail: { count: updated, status: dto.status, ids: changedIds, skipped: skipped.length },
-          ip,
         },
         { tx },
       );
@@ -353,7 +348,6 @@ export class CustomerService {
   async batchDelete(
     dto: CustomerBatchIdsDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<CustomerBatchDeleteResult> {
     const ids = dto.ids;
     const customers = await this.prisma.customer.findMany({
@@ -421,7 +415,6 @@ export class CustomerService {
                 candidates: guard.candidates,
                 skipped: allSkipped,
               },
-              ip,
             },
             { tx },
           );
@@ -441,7 +434,6 @@ export class CustomerService {
             action: LOG_ACTIONS.CUSTOMER_BATCH_DELETE,
             targetDesc: `客户批量删除（0 个，跳过 ${skipped.length} 个）`,
             detail: { attempted, deleted: 0, candidates: [], skipped },
-            ip,
           },
           { tx },
         );
@@ -454,7 +446,6 @@ export class CustomerService {
   async ensure(
     dto: CustomerEnsureDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<CustomerEnsureResult> {
     const existing = await this.findCustomerByName(dto.name);
     if (existing) {
@@ -480,7 +471,6 @@ export class CustomerService {
             action: LOG_ACTIONS.CUSTOMER_ENSURE,
             targetId: created.id,
             targetDesc: `客户 ${created.name}（随手建）`,
-            ip,
           },
           { tx },
         );

@@ -152,14 +152,14 @@ const build = (
 describe('ProductService.create · 自动编码取号', () => {
   it('自动编码先取号、再开业务事务（取号不在事务内）', async () => {
     const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
-    await build(captured, 1037n).create(dto({ code: undefined }), operator, '10.0.0.1');
+    await build(captured, 1037n).create(dto({ code: undefined }), operator);
     assert.deepEqual(captured.events.slice(0, 3), ['orderNo', 'transaction', 'insert:P1037']);
     assert.equal(captured.inserts[0]?.code, 'P1037');
   });
 
   it('手填编码不取号、不碰计数器', async () => {
     const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
-    await build(captured).create(dto({ code: 'T2001' }), operator, '10.0.0.1');
+    await build(captured).create(dto({ code: 'T2001' }), operator);
     assert.ok(!captured.events.includes('orderNo'));
     assert.ok(!captured.events.includes('resync'));
     assert.deepEqual(captured.events, ['transaction', 'insert:T2001']);
@@ -170,8 +170,7 @@ describe('ProductService.create · 自动编码取号', () => {
     await build(captured, [1001n, 2000n], { failCodeOnce: true }).create(
       dto({ code: undefined }),
       operator,
-      '10.0.0.1',
-    );
+      );
     assert.deepEqual(captured.events, [
       'orderNo',
       'transaction',
@@ -193,7 +192,7 @@ describe('ProductService.create · 自动编码取号', () => {
       () =>
         build(captured, 1001n, {
           failWith: new BizException(ERR.PRODUCT.NAME_DUPLICATED, '已存在同名同规格的商品'),
-        }).create(dto({ code: undefined }), operator, '10.0.0.1'),
+        }).create(dto({ code: undefined }), operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED,
     );
     assert.equal(captured.inserts.length, 1);
@@ -208,7 +207,7 @@ describe('ProductService.create · 审计日志', () => {
   it('手填编码：after 是落库快照，且不出现 codeAutoAssigned', async () => {
     const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
     const dtoIn = dto({ code: 'T2001', initialQty: '3' });
-    await build(captured).create(dtoIn, operator, '10.0.0.1');
+    await build(captured).create(dtoIn, operator);
 
     const detail = detailOf(captured);
     assert.deepEqual(detail.after, productAuditSnapshot(row));
@@ -222,7 +221,7 @@ describe('ProductService.create · 审计日志', () => {
 
   it('自动编码：after.code 取计数器号并标记 codeAutoAssigned（保留「系统分配」的唯一痕迹）', async () => {
     const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
-    await build(captured, 1037n).create(dto({ code: undefined }), operator, '10.0.0.1');
+    await build(captured, 1037n).create(dto({ code: undefined }), operator);
 
     const detail = detailOf(captured);
     assert.equal(captured.inserts[0]?.generated, true);
@@ -236,7 +235,7 @@ describe('ProductService.create · 审计日志', () => {
 
   it('日志的 targetDesc 带名称与编码，响应在事务内读全（不再另起一次回读）', async () => {
     const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
-    const out = await build(captured).create(dto(), operator, '10.0.0.1');
+    const out = await build(captured).create(dto(), operator);
     assert.equal(captured.logs[0]?.targetDesc, '商品 得力 A4 复印纸（T2001）');
 
     assert.equal(out.id, 42);

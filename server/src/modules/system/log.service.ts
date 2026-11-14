@@ -39,7 +39,6 @@ export class LogService {
       actionName: LOG_ACTION_NAMES[r.action as LogAction] ?? r.action,
       targetDesc: r.targetDesc,
       detail: previewDetail(r.detail),
-      ip: r.ip,
       createdAt: formatDateTime(r.createdAt),
     }));
     return { list, total };

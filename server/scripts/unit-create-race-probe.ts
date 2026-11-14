@@ -34,7 +34,6 @@ async function main() {
   const user = await prisma.user.findFirst({ select: { id: true, username: true } });
   if (!user) throw new Error('users 表为空，无法构造操作人');
   const operator = makeOperator(user);
-  const ip = '127.0.0.1';
   const sfx = Date.now().toString(36).slice(-6);
 
   const productIds: bigint[] = [];
@@ -66,7 +65,7 @@ async function main() {
       status: 'enabled',
       remark: null,
     } as never;
-    const created = await productSvc.create(dto, operator, ip);
+    const created = await productSvc.create(dto, operator);
     productIds.push(BigInt(created.id));
     return created;
   };
@@ -109,10 +108,9 @@ async function main() {
     const unitP = productSvc.update(
       { id: p1.id, version: v1, unitId: Number(unitB) } as never,
       operator,
-      ip,
     );
     await sleep(70);
-    const saleP = saleSvc.create(mkSaleDto(BigInt(p1.id), '1', crypto.randomUUID()), operator, ip);
+    const saleP = saleSvc.create(mkSaleDto(BigInt(p1.id), '1', crypto.randomUUID()), operator);
     await hold1;
 
     const [unitR, saleR] = await Promise.allSettled([unitP, saleP]);
@@ -142,12 +140,11 @@ async function main() {
       await sleep(450);
     });
     await sleep(80);
-    const saleP2 = saleSvc.create(mkSaleDto(BigInt(p2.id), '2', crypto.randomUUID()), operator, ip);
+    const saleP2 = saleSvc.create(mkSaleDto(BigInt(p2.id), '2', crypto.randomUUID()), operator);
     await sleep(70);
     const unitP2 = productSvc.update(
       { id: p2.id, version: v2, unitId: Number(unitB) } as never,
       operator,
-      ip,
     );
     await hold2;
 

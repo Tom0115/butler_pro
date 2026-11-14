@@ -102,7 +102,7 @@ export class MasterDataBrandService {
     return this.toDto(row);
   }
 
-  async create(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
+  async create(dto: BrandSaveDto, operator: JwtUserPayload) {
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在；若属已停用的品牌，请在品牌管理中取消「隐藏停用品牌」后启用' }, context: 'brandCreate' },
@@ -124,7 +124,6 @@ export class MasterDataBrandService {
               action: LOG_ACTIONS.BRAND_CREATE,
               targetId: row.id,
               targetDesc: `品牌 ${row.name}`,
-              ip,
             },
             { tx },
           );
@@ -134,7 +133,7 @@ export class MasterDataBrandService {
     );
   }
 
-  async update(dto: BrandUpdateDto, operator: JwtUserPayload, ip: string) {
+  async update(dto: BrandUpdateDto, operator: JwtUserPayload) {
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在；若属已停用的品牌，请在品牌管理中取消「隐藏停用品牌」后启用' }, context: 'brandUpdate' },
@@ -188,7 +187,6 @@ export class MasterDataBrandService {
               ...('status' in patch ? { statusBefore: before.status, statusAfter: row.status } : {}),
               ...('remark' in patch ? { remarkBefore: before.remark, remarkAfter: row.remark } : {}),
             },
-            ip,
           },
           { tx },
         );
@@ -196,7 +194,7 @@ export class MasterDataBrandService {
       },
     );
   }
-  async delete(dto: BrandIdDto, operator: JwtUserPayload, ip: string) {
+  async delete(dto: BrandIdDto, operator: JwtUserPayload) {
 
     const result = await withWriteTx(
       this.prisma,
@@ -237,7 +235,6 @@ export class MasterDataBrandService {
               targetId: BigInt(dto.id),
               targetDesc: `品牌 ${before.name}`,
               detail: { name: before.name, status: before.status },
-              ip,
             },
             { tx },
           );
@@ -257,7 +254,6 @@ export class MasterDataBrandService {
   async batchStatus(
     dto: BrandBatchStatusDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<BrandBatchStatusResult> {
     const ids = dto.ids.map((n) => BigInt(n));
     return withWriteTx(this.prisma, { context: 'brandBatchStatus' }, async (tx) => {
@@ -280,7 +276,6 @@ export class MasterDataBrandService {
           action: LOG_ACTIONS.BRAND_BATCH_STATUS,
           targetDesc: `品牌批量${BRAND_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
           detail: { count: updated, status: dto.status, ids: changedIds, skipped: skipped.length },
-          ip,
         },
         { tx },
       );
@@ -292,7 +287,6 @@ export class MasterDataBrandService {
   async batchDelete(
     dto: BrandBatchIdsDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<BrandBatchDeleteResult> {
     const ids = dto.ids.map((id) => BigInt(id));
     const brands = await this.prisma.brand.findMany({
@@ -370,7 +364,6 @@ export class MasterDataBrandService {
                   candidates: guard.candidates,
                   skipped: allSkipped,
                 },
-                ip,
               },
               { tx },
             );
@@ -391,7 +384,6 @@ export class MasterDataBrandService {
             action: LOG_ACTIONS.BRAND_BATCH_DELETE,
             targetDesc: `品牌批量删除（0 个，跳过 ${skipped.length} 个）`,
             detail: { attempted, deleted: 0, candidates: [], skipped },
-            ip,
           },
           { tx },
         );
@@ -428,7 +420,7 @@ export class MasterDataBrandService {
     };
   }
 
-  async ensure(dto: BrandEnsureDto, operator: JwtUserPayload, ip: string): Promise<BrandEnsureResult> {
+  async ensure(dto: BrandEnsureDto, operator: JwtUserPayload): Promise<BrandEnsureResult> {
     const existing = await findMasterDataByName(this.prisma, 'brand', dto.name);
     if (existing) {
       this.assertEnabled(existing);
@@ -454,7 +446,6 @@ export class MasterDataBrandService {
                 action: LOG_ACTIONS.BRAND_ENSURE,
                 targetId: created.id,
                 targetDesc: `品牌 ${created.name}（随手建）`,
-                ip,
               },
               { tx },
             );

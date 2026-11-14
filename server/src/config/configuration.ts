@@ -59,8 +59,6 @@ export default () => {
     requestTimeoutMs: parseRequestTimeout(process.env.REQUEST_TIMEOUT_MS),
     jwtSecret,
 
-    trustProxy: process.env.TRUST_PROXY === 'true',
-
     httpsEnabled: process.env.HTTPS_ENABLED === 'true',
   };
 };

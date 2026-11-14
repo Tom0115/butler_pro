@@ -1,5 +1,4 @@
-import { Body, Controller, Post, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Post } from '@nestjs/common';
 import {
   ImportCommitRequestSchema,
   ImportValidateRequestSchema,
@@ -32,8 +31,8 @@ export class ProductImportController {
   commit(
     @Body(new ZodValidationPipe(ImportCommitRequestSchema)) dto: ImportCommitRequest,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<ImportCommitResult> {
-    return this.commitService.commit(dto, operator, req.ip ?? '');
+    return this.commitService.commit(dto, operator);
   }
 }

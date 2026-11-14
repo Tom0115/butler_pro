@@ -188,7 +188,7 @@
 - **users**：`username` 唯一（不区分大小写，`users_username_lower_key`）、`password_hash`(bcrypt)、`name`、`role_id`、`status` enabled/disabled、`must_change_password`、`token_version`(改密/停用自增)、`last_login_at`、`remark`。v1 无手机号/邮箱；admin 由系统初始化创建。
 - **roles**：`name` 唯一（不区分大小写）、`permissions` jsonb **恒空数组**（列保留仅旧数据兼容，不参与判定）、`remark`。预置管理员/店员两角色，功能相同，无角色管理页。
 - **customers**：`name` 唯一（trim + 空白折叠 + 忽略大小写，`customers_name_lower_key`）、`status`（停用退出开单候选，历史单据不受影响）、`contact/phone/address/email/wechat/tax_no/bank_name/bank_account/remark`。散客不建档；无 opening_balance/credit_limit。开单校验客户存在且未停用（编辑挂停用客户的历史单放行）。客户随手建 `POST /customer/ensure`。
-- **operation_logs**（只增不改不删）：`user_id`、`module`（auth/system/product/customer/sale/purchase/inventory 7 模块 = api-contracts LOG_MODULES）、`action`（`模块_动作` = LOG_ACTIONS）、`target_id`、`target_desc`、`detail`(jsonb 变更前后快照)、`ip`、`created_at`。
+- **operation_logs**（只增不改不删）：`user_id`、`module`（auth/system/product/customer/sale/purchase/inventory 7 模块 = api-contracts LOG_MODULES）、`action`（`模块_动作` = LOG_ACTIONS）、`target_id`、`target_desc`、`detail`(jsonb 变更前后快照)、`created_at`。
 
 ### 5.7 采购
 

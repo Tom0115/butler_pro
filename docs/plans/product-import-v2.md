@@ -189,7 +189,7 @@ async validate(rawRows, options, operator):
 ## 4. 提交（commit）伪代码
 
 ```
-async commit(chunkRows, options, idempotencyKey, operator, ip):
+async commit(chunkRows, options, idempotencyKey, operator):
   requestHash = hash(chunkRows + options)
 
   return withIdempotency(prisma,

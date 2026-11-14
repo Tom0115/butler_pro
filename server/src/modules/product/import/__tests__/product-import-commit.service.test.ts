@@ -104,7 +104,6 @@ describe('ProductImportCommitService · 自动编码预分配', () => {
     const res = await h.service.commit(
       { rows: [row('', '导入A'), row('', '导入B')], options: { duplicatePolicy: 'error' }, idempotencyKey: 'k1' },
       operator as never,
-      '127.0.0.1',
     );
 
     assert.equal(h.txCount(), 2);
@@ -121,7 +120,6 @@ describe('ProductImportCommitService · 自动编码预分配', () => {
     const res = await h.service.commit(
       { rows: [row('A-1', '导入A')], options: { duplicatePolicy: 'error' }, idempotencyKey: 'k2' },
       operator as never,
-      '127.0.0.1',
     );
 
     assert.equal(h.txCount(), 1);
@@ -141,7 +139,7 @@ describe('ProductImportCommitService · 自动编码预分配', () => {
       requestHash: hashIdempotencyRequest({ ...dto, options: dto.options, idempotencyKey: undefined }),
       responseJson: snapshot,
     });
-    const res = await h.service.commit(dto, operator as never, '127.0.0.1');
+    const res = await h.service.commit(dto, operator as never);
     assert.deepEqual(res, snapshot);
     assert.equal(h.txCount(), 0);
     assert.ok(!h.events.some((e) => e.startsWith('counter:')));
@@ -161,7 +159,6 @@ describe('ProductImportCommitService · 文件内重复判定不连坐', () => {
         idempotencyKey: 'k4',
       },
       operator as never,
-      '127.0.0.1',
     );
 
     assert.equal(res.summary.imported, 1);
@@ -183,7 +180,6 @@ describe('ProductImportCommitService · 文件内重复判定不连坐', () => {
         idempotencyKey: 'k5',
       },
       operator as never,
-      '127.0.0.1',
     );
 
     assert.equal(res.summary.imported, 1);
@@ -202,7 +198,6 @@ describe('ProductImportCommitService · 文件内重复判定不连坐', () => {
         idempotencyKey: 'k6',
       },
       operator as never,
-      '127.0.0.1',
     );
 
     assert.equal(res.summary.imported, 1);

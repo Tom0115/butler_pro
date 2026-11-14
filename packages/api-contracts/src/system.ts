@@ -91,7 +91,6 @@ export const LogDtoSchema = z.object({
   actionName: z.string(), // 中文动作名
   targetDesc: z.string().nullable(),
   detail: z.string().nullable(), // 变更快照（格式化 JSON 字符串）
-  ip: z.string().nullable(),
   createdAt: z.string(),
 });
 

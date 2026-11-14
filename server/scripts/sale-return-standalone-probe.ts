@@ -29,7 +29,6 @@ async function main() {
   const user = await prisma.user.findFirst({ select: { id: true, username: true } });
   if (!user) throw new Error('users 表为空，无法构造操作人');
   const operator = makeOperator(user);
-  const ip = '127.0.0.1';
   const sfx = Date.now().toString(36).slice(-7);
   const productIds: bigint[] = [];
   const saleIds: bigint[] = [];
@@ -129,21 +128,19 @@ async function main() {
         remark: null,
       } as never,
       operator,
-      ip,
     );
     const productId = BigInt(product.id);
     productIds.push(productId);
     check('初始库存 10', (await stockOf(productId)) === 10, String(await stockOf(productId)));
 
-    const saleA = await saleSvc.create(saleDto(productId, '1', crypto.randomUUID()), operator, ip);
+    const saleA = await saleSvc.create(saleDto(productId, '1', crypto.randomUUID()), operator);
     saleIds.push(BigInt((saleA as { id: number }).id));
-    await saleSvc.cancel({ id: saleA.id, cancelReason: null } as never, operator, ip);
+    await saleSvc.cancel({ id: saleA.id, cancelReason: null } as never, operator);
     check('原销售单已作废后库存回到 10', (await stockOf(productId)) === 10, String(await stockOf(productId)));
 
     const retA = await returnSvc.create(
       returnDto(productId, '1', crypto.randomUUID(), (saleA as { id: number }).id),
       operator,
-      ip,
     );
     const retAId = BigInt(retA.id);
     returnIds.push(retAId);
@@ -154,7 +151,6 @@ async function main() {
     const retB = await returnSvc.create(
       returnDto(productId, '1', crypto.randomUUID(), null),
       operator,
-      ip,
     );
     const retBId = BigInt(retB.id);
     returnIds.push(retBId);
@@ -175,21 +171,20 @@ async function main() {
         ],
       } as never,
       operator,
-      ip,
     );
     check('编辑后明细数量为 2', Number(updated.items[0]?.qty) === 2, String(updated.items[0]?.qty));
     check('编辑冲正重出后库存 13', (await stockOf(productId)) === 13, String(await stockOf(productId)));
 
-    await returnSvc.cancel({ id: Number(retBId), cancelReason: 'probe' } as never, operator, ip);
+    await returnSvc.cancel({ id: Number(retBId), cancelReason: 'probe' } as never, operator);
     check('作废无原单退货后库存 12', (await stockOf(productId)) === 12, String(await stockOf(productId)));
 
-    const saleC = await saleSvc.create(saleDto(productId, '1', crypto.randomUUID()), operator, ip);
+    const saleC = await saleSvc.create(saleDto(productId, '1', crypto.randomUUID()), operator);
     saleIds.push(BigInt((saleC as { id: number }).id));
     check('并发前库存 11', (await stockOf(productId)) === 11, String(await stockOf(productId)));
 
     const [cancelC, retC] = await Promise.allSettled([
-      saleSvc.cancel({ id: saleC.id, cancelReason: null } as never, operator, ip),
-      returnSvc.create(returnDto(productId, '1', crypto.randomUUID(), (saleC as { id: number }).id), operator, ip),
+      saleSvc.cancel({ id: saleC.id, cancelReason: null } as never, operator),
+      returnSvc.create(returnDto(productId, '1', crypto.randomUUID(), (saleC as { id: number }).id), operator),
     ]);
     check('并发作废销售/独立退货均成功', cancelC.status === 'fulfilled' && retC.status === 'fulfilled', `cancel=${cancelC.status}, return=${retC.status}`);
     if (retC.status === 'fulfilled') returnIds.push(BigInt(retC.value.id));

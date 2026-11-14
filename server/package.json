@@ -24,7 +24,6 @@
     "probe:sale-return-standalone": "node --import tsx scripts/sale-return-standalone-probe.ts",
     "probe:time": "node --import tsx scripts/timestamp-order-probe.ts",
     "probe:orderno": "node --import tsx scripts/order-no-probe.ts",
-    "probe:ratelimit": "node --import tsx scripts/rate-limit-probe.ts",
     "probe:statement-budget": "node --import tsx scripts/statement-budget-probe.ts",
     "probe:inventory": "node --import tsx scripts/inventory-concurrency-probe.ts",
     "probe:deadlock": "node --import tsx scripts/deadlock-probe.ts",

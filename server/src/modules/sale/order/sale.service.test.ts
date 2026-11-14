@@ -155,7 +155,6 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
         idempotencyKey: 'k1',
       } as never,
       operator,
-      '127.0.0.1',
     );
     const iOrderNo = firstIndex(events, 'orderNo');
     const iLock = firstIndex(events, 'lock');
@@ -182,7 +181,6 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
         idempotencyKey: 'k-customer',
       } as never,
       operator,
-      '127.0.0.1',
     );
     assert.ok(
       firstIndex(enabled.events, 'customerLock') >= 0 &&
@@ -204,7 +202,6 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
             idempotencyKey: 'k-disabled',
           } as never,
           operator,
-          '127.0.0.1',
         ),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.CUSTOMER.DISABLED,
     );
@@ -226,7 +223,7 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
     const { service, events } = makeHarness({
       existing: { requestHash: hashIdempotencyRequest(dto), responseJson: { id: 88 } },
     });
-    const result = await service.create(dto as never, operator, '127.0.0.1');
+    const result = await service.create(dto as never, operator);
     assert.deepEqual(result, { id: 88 });
     assert.deepEqual(events, [], `幂等重放不应进入业务事务，事件=${events.join(',')}`);
   });
@@ -245,7 +242,6 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
         expectedVersion: 1,
       } as never,
       operator,
-      '127.0.0.1',
     );
     const iCustomer = firstIndex(events, 'customerLock');
     const iOrder = firstIndex(events, 'lock-order');
@@ -266,7 +262,6 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
         expectedVersion: 1,
       } as never,
       operator,
-      '127.0.0.1',
     );
     const iLockOrder = firstIndex(events, 'lock-order');
     const iLock = firstIndex(events, 'lock');
@@ -282,7 +277,7 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
 
   it('cancel：先锁单头，事务内回滚库存、作废并审计，不再被退货单拦截', async () => {
     const { service, events, auditTx } = makeHarness();
-    await service.cancel({ id: '1', cancelReason: 'x' } as never, operator, '127.0.0.1');
+    await service.cancel({ id: '1', cancelReason: 'x' } as never, operator);
     const iLockOrder = firstIndex(events, 'lock-order');
     const iStock = firstIndex(events, 'changeStock');
     const iUpdate = firstIndex(events, 'update');

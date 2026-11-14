@@ -1,5 +1,4 @@
-import { Body, Controller, Post, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Post } from '@nestjs/common';
 import {
   SaleReturnCancelSchema,
   SaleReturnCreateSchema,
@@ -67,36 +66,36 @@ export class SaleController {
   salesCreate(
     @Body(new ZodValidationPipe(SalesCreateSchema)) dto: SalesCreateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.sale.create(dto, operator, req.ip ?? '');
+    return this.sale.create(dto, operator);
   }
 
   @Post('update')
   salesUpdate(
     @Body(new ZodValidationPipe(SalesUpdateSchema)) dto: SalesUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.sale.update(dto, operator, req.ip ?? '');
+    return this.sale.update(dto, operator);
   }
 
   @Post('cancel')
   salesCancel(
     @Body(new ZodValidationPipe(SalesCancelSchema)) dto: SalesCancelDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.sale.cancel(dto, operator, req.ip ?? '');
+    return this.sale.cancel(dto, operator);
   }
 
   @Post('invoice-update')
   salesInvoiceUpdate(
     @Body(new ZodValidationPipe(SalesInvoiceUpdateSchema)) dto: SalesInvoiceUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.sale.invoiceUpdate(dto, operator, req.ip ?? '');
+    return this.sale.invoiceUpdate(dto, operator);
   }
 
   @Post('invoice-sheet')
@@ -108,9 +107,9 @@ export class SaleController {
   salesMarkPrinted(
     @Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.sale.markPrinted(dto.id, operator, req.ip ?? '');
+    return this.sale.markPrinted(dto.id, operator);
   }
 
   @Post('return/list')
@@ -129,27 +128,27 @@ export class SaleController {
   saleReturnCreate(
     @Body(new ZodValidationPipe(SaleReturnCreateSchema)) dto: SaleReturnCreateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.saleReturn.create(dto, operator, req.ip ?? '');
+    return this.saleReturn.create(dto, operator);
   }
 
   @Post('return/update')
   saleReturnUpdate(
     @Body(new ZodValidationPipe(SaleReturnUpdateSchema)) dto: SaleReturnUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.saleReturn.update(dto, operator, req.ip ?? '');
+    return this.saleReturn.update(dto, operator);
   }
 
   @Post('return/cancel')
   saleReturnCancel(
     @Body(new ZodValidationPipe(SaleReturnCancelSchema)) dto: SaleReturnCancelDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.saleReturn.cancel(dto, operator, req.ip ?? '');
+    return this.saleReturn.cancel(dto, operator);
   }
 
   @Post('return/operator-options')
@@ -161,8 +160,8 @@ export class SaleController {
   saleReturnMarkPrinted(
     @Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.saleReturn.markPrinted(dto.id, operator, req.ip ?? '');
+    return this.saleReturn.markPrinted(dto.id, operator);
   }
 }

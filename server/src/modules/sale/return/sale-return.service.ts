@@ -191,7 +191,7 @@ export class SaleReturnService {
     return rows[0];
   }
 
-  async create(dto: SaleReturnCreateDto, operator: JwtUserPayload, ip: string) {
+  async create(dto: SaleReturnCreateDto, operator: JwtUserPayload) {
     return withIdempotency(
       this.prisma,
       {
@@ -273,7 +273,6 @@ export class SaleReturnService {
               settlement,
               confirmOverReturn: dto.confirmOverReturn || undefined,
             },
-            ip,
           },
           { tx },
         );
@@ -283,7 +282,7 @@ export class SaleReturnService {
     );
   }
 
-  async update(dto: SaleReturnUpdateDto, operator: JwtUserPayload, ip: string) {
+  async update(dto: SaleReturnUpdateDto, operator: JwtUserPayload) {
     const requestedProductIds = dto.items
       .map((i) => i.productId)
       .filter((v): v is number => v != null);
@@ -407,7 +406,6 @@ export class SaleReturnService {
               reversedLines: reversedCount,
               confirmOverReturn: dto.confirmOverReturn || undefined,
             },
-            ip,
           },
           { tx },
         );
@@ -416,7 +414,7 @@ export class SaleReturnService {
     );
   }
 
-  async cancel(dto: SaleReturnCancelDto, operator: JwtUserPayload, ip: string) {
+  async cancel(dto: SaleReturnCancelDto, operator: JwtUserPayload) {
     return runWithConcurrencyRetry(() =>
       this.prisma.$transaction(async (tx) => {
         await applyStatementBudget(tx);
@@ -470,7 +468,6 @@ export class SaleReturnService {
             targetId: BigInt(dto.id),
             targetDesc: '退货单 ' + dto.id,
             detail: { cancelReason: dto.cancelReason },
-            ip,
           },
           { tx },
         );
@@ -479,7 +476,7 @@ export class SaleReturnService {
     );
   }
 
-  async markPrinted(id: number, operator: JwtUserPayload, ip: string) {
+  async markPrinted(id: number, operator: JwtUserPayload) {
     return this.prisma.$transaction(async (tx) => {
       let row = await tx.saleReturnOrder.findUnique({
         where: { id: BigInt(id) },
@@ -513,7 +510,6 @@ export class SaleReturnService {
               targetId: BigInt(id),
               targetDesc: '退货单 ' + row.returnNo,
               detail: { printed: true },
-              ip,
             },
             { tx },
           );

@@ -52,7 +52,6 @@ async function main() {
               items: [{ productId, qty: '1', unitPrice: '2.50' }],
             } as never,
             operator,
-            '127.0.0.1',
           )
           .then((d) => ({ ok: true as const, d }))
           .catch((e) => ({ ok: false as const, e })),
@@ -91,7 +90,6 @@ async function main() {
               items: [{ productId, qty: '1', unitPrice: '2.50' }],
             } as never,
             operator,
-            '127.0.0.1',
           )
           .then((r) => ({ ok: true as const, r }))
           .catch((e) => ({ ok: false as const, e })),
@@ -115,7 +113,7 @@ async function main() {
     const cancels = await Promise.all(
       Array.from({ length: 2 }, () =>
         service
-          .cancel({ id: second.d.id, cancelReason: '并发作废测试' } as never, operator, '127.0.0.1')
+          .cancel({ id: second.d.id, cancelReason: '并发作废测试' } as never, operator)
           .then(() => true)
           .catch(() => false),
       ),

@@ -13,7 +13,6 @@ export interface OperationLogEntry {
   targetId?: bigint | null;
   targetDesc?: string | null;
   detail?: unknown;
-  ip?: string | null;
 }
 
 export interface OperationLogWriteOptions {
@@ -33,7 +32,6 @@ export class OperationLogService {
       targetId: entry.targetId ?? null,
       targetDesc: entry.targetDesc ?? null,
       detail: entry.detail as never,
-      ip: entry.ip ?? null,
     };
 
     if (opts?.tx) {
@@ -54,7 +52,6 @@ export class OperationLogService {
         username: entry.username,
         targetId: entry.targetId != null ? String(entry.targetId) : undefined,
         targetDesc: entry.targetDesc ?? undefined,
-        ip: entry.ip ?? undefined,
         err: e,
       });
     }

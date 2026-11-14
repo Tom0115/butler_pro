@@ -41,9 +41,9 @@
 - 信号：页面浮点算术 `toFixed`/`Math.round`（坑 95）；`dec()` 放行外部 Decimal 继承 precision、用 `instanceof` 判 clone（恒真，坑 84/85）；聚合把折前税与折后净额混基（坑 88）。
 - 查：金额是否全走 `@butler/api-contracts`（金额内核）/ `utils/money`？比较是否数值比较？
 
-### G. 重复提交 / 限流
-- 信号：前端置灰当防重唯一保证（坑 82）——重提交防线必须落在 DB 唯一索引与 `version` CAS 上，不能靠前端；限流/计数放内存（多实例各算各的）。
-- 查：会产生库存流水/金额的写端点，防双写是否靠 DB 唯一索引 + CAS（不是先查后插）？限流存储是否落库（`login_attempts`）？
+### G. 重复提交
+- 信号：前端置灰当防重唯一保证（坑 82）——重提交防线必须落在 DB 唯一索引与 `version` CAS 上，不能靠前端。
+- 查：会产生库存流水/金额的写端点，防双写是否靠 DB 唯一索引 + CAS（不是先查后插）？
 
 ### H. 契约断层（编译过、单测绿、上线才炸）
 - 信号：`ZodValidationPipe` 被删照样编译过测（需 `probe:validation`，坑 117）；`z.array` 无 `.max()`（坑 116）；refine 里裸抛错把 VALIDATION_FAILED 炸成 500（坑 104/121）；全角字母数字没在 L0 转半角（坑 144）；含 refine 的 object 做 `omit/pick/partial/merge`（坑 ⑧）。

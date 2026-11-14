@@ -9,7 +9,6 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 
 type LogEntry = Record<string, unknown>;
 const operator = { sub: '1', username: 'tester' } as never;
-const IP = '127.0.0.1';
 
 function makeService(prisma: Record<string, unknown>, logs: LogEntry[]) {
   const opLog = { log: async (entry: LogEntry) => logs.push(entry) };
@@ -123,7 +122,6 @@ describe('batchStatus', () => {
     const r = await service.batchStatus(
       { ids: [1, 2, 3], status: BRAND_STATUS.DISABLED },
       operator,
-      IP,
     );
 
     assert.deepEqual(r, { updated: 2, skipped: [{ id: 3, reason: 'already' }] });
@@ -152,7 +150,6 @@ describe('batchStatus', () => {
     const r = await service.batchStatus(
       { ids: [1, 2, 3], status: BRAND_STATUS.DISABLED },
       operator,
-      IP,
     );
     assert.deepEqual(r, {
       updated: 1,
@@ -210,7 +207,7 @@ describe('batchDelete', () => {
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.batchDelete({ ids: [1, 2, 3] }, operator, IP);
+    const r = await service.batchDelete({ ids: [1, 2, 3] }, operator);
     assert.equal(r.deleted, 1);
     assert.deepEqual(deletedIds, [1n]);
     assert.deepEqual(
@@ -247,7 +244,7 @@ describe('batchDelete', () => {
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.batchDelete({ ids: [2, 9] }, operator, IP);
+    const r = await service.batchDelete({ ids: [2, 9] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
@@ -282,7 +279,7 @@ describe('batchDelete', () => {
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.batchDelete({ ids: [1, 2] }, operator, IP);
+    const r = await service.batchDelete({ ids: [1, 2] }, operator);
     assert.equal(r.deleted, 1);
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
@@ -318,7 +315,7 @@ describe('batchDelete', () => {
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.batchDelete({ ids: [1] }, operator, IP);
+    const r = await service.batchDelete({ ids: [1] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
@@ -351,7 +348,7 @@ describe('batchDelete', () => {
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
     await assert.rejects(
-      () => service.batchDelete({ ids: [1] }, operator, IP),
+      () => service.batchDelete({ ids: [1] }, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.IN_USE);

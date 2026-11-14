@@ -1,6 +1,5 @@
 
-import { Body, Controller, Post, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Post } from '@nestjs/common';
 import {
   BrandIdSchema,
   BrandEnsureSchema,
@@ -73,27 +72,27 @@ export class MasterDataController {
   brandCreate(
     @Body(new ZodValidationPipe(BrandSaveSchema)) dto: BrandSaveDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<BrandDto> {
-    return this.brand.create(dto, operator, req.ip ?? '');
+    return this.brand.create(dto, operator);
   }
 
   @Post('brand/update')
   brandUpdate(
     @Body(new ZodValidationPipe(BrandUpdateSchema)) dto: BrandUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<BrandDto> {
-    return this.brand.update(dto, operator, req.ip ?? '');
+    return this.brand.update(dto, operator);
   }
 
   @Post('brand/delete')
   brandDelete(
     @Body(new ZodValidationPipe(BrandIdSchema)) dto: BrandIdDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.brand.delete(dto, operator, req.ip ?? '');
+    return this.brand.delete(dto, operator);
   }
 
   @Post('brand/options')
@@ -105,9 +104,9 @@ export class MasterDataController {
   brandEnsure(
     @Body(new ZodValidationPipe(BrandEnsureSchema)) dto: BrandEnsureDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<BrandEnsureResult> {
-    return this.brand.ensure(dto, operator, req.ip ?? '');
+    return this.brand.ensure(dto, operator);
   }
 
   @Post('brand/detail')
@@ -119,18 +118,18 @@ export class MasterDataController {
   brandBatchStatus(
     @Body(new ZodValidationPipe(BrandBatchStatusSchema)) dto: BrandBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.brand.batchStatus(dto, operator, req.ip ?? '');
+    return this.brand.batchStatus(dto, operator);
   }
 
   @Post('brand/batch-delete')
   brandBatchDelete(
     @Body(new ZodValidationPipe(BrandBatchIdsSchema)) dto: BrandBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.brand.batchDelete(dto, operator, req.ip ?? '');
+    return this.brand.batchDelete(dto, operator);
   }
 
   @Post('unit/list')
@@ -144,18 +143,18 @@ export class MasterDataController {
   unitCreate(
     @Body(new ZodValidationPipe(UnitCreateSchema)) dto: UnitCreateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<UnitDto> {
-    return this.unit.create(dto, operator, req.ip ?? '');
+    return this.unit.create(dto, operator);
   }
 
   @Post('unit/update')
   unitUpdate(
     @Body(new ZodValidationPipe(UnitUpdateSchema)) dto: UnitUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<UnitDto> {
-    return this.unit.update(dto, operator, req.ip ?? '');
+    return this.unit.update(dto, operator);
   }
 
   @Post('unit/detail')
@@ -167,27 +166,27 @@ export class MasterDataController {
   unitDelete(
     @Body(new ZodValidationPipe(UnitIdSchema)) dto: UnitIdDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.unit.delete(dto, operator, req.ip ?? '');
+    return this.unit.delete(dto, operator);
   }
 
   @Post('unit/batch-status')
   unitBatchStatus(
     @Body(new ZodValidationPipe(UnitBatchStatusSchema)) dto: UnitBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<UnitBatchStatusResult> {
-    return this.unit.batchStatus(dto, operator, req.ip ?? '');
+    return this.unit.batchStatus(dto, operator);
   }
 
   @Post('unit/batch-delete')
   unitBatchDelete(
     @Body(new ZodValidationPipe(UnitBatchIdsSchema)) dto: UnitBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<UnitBatchDeleteResult> {
-    return this.unit.batchDelete(dto, operator, req.ip ?? '');
+    return this.unit.batchDelete(dto, operator);
   }
 
   @Post('category/tree')
@@ -202,26 +201,26 @@ export class MasterDataController {
   categoryCreate(
     @Body(new ZodValidationPipe(CategorySaveSchema)) dto: CategorySaveDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<CategoryNode> {
-    return this.category.create(dto, operator, req.ip ?? '');
+    return this.category.create(dto, operator);
   }
 
   @Post('category/update')
   categoryUpdate(
     @Body(new ZodValidationPipe(CategoryUpdateSchema)) dto: CategoryUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<CategoryNode> {
-    return this.category.update(dto, operator, req.ip ?? '');
+    return this.category.update(dto, operator);
   }
 
   @Post('category/delete')
   categoryDelete(
     @Body(new ZodValidationPipe(CategoryIdSchema)) dto: CategoryIdDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.category.delete(dto, operator, req.ip ?? '');
+    return this.category.delete(dto, operator);
   }
 }

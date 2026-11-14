@@ -63,7 +63,7 @@ export class SaleService {
     private readonly querySvc: SaleQueryService,
   ) {}
 
-  async create(dto: SalesCreateDto, operator: JwtUserPayload, ip: string) {
+  async create(dto: SalesCreateDto, operator: JwtUserPayload) {
     return withIdempotency(
       this.prisma,
       {
@@ -118,7 +118,6 @@ export class SaleService {
             targetId: created.id,
             targetDesc: `销售单 ${created.orderNo}`,
             detail: { totalAmount, discountAmount: discount, lines: lines.length },
-            ip,
           },
           { tx },
         );
@@ -129,7 +128,7 @@ export class SaleService {
     );
   }
 
-  async update(dto: SalesUpdateDto, operator: JwtUserPayload, ip: string) {
+  async update(dto: SalesUpdateDto, operator: JwtUserPayload) {
     const requestedProductIds = dto.items
       .map((i) => i.productId)
       .filter((v): v is number => v != null);
@@ -229,7 +228,6 @@ export class SaleService {
           targetId: BigInt(dto.id),
           targetDesc: '销售单 ' + dto.id,
           detail: { totalAmount, lines: lines.length, reversedLines: reversedCount },
-          ip,
         },
         { tx },
       );
@@ -237,7 +235,7 @@ export class SaleService {
     }));
   }
 
-  async cancel(dto: SalesCancelDto, operator: JwtUserPayload, ip: string) {
+  async cancel(dto: SalesCancelDto, operator: JwtUserPayload) {
     return runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       const locked = await this.lockOrder(tx, dto.id);
@@ -288,7 +286,6 @@ export class SaleService {
           targetId: BigInt(dto.id),
           targetDesc: '销售单 ' + dto.id,
           detail: { cancelReason: dto.cancelReason },
-          ip,
         },
         { tx },
       );
@@ -296,7 +293,7 @@ export class SaleService {
     }));
   }
 
-  async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: JwtUserPayload, ip: string) {
+  async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: JwtUserPayload) {
     return runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       const locked = await this.lockOrder(tx, dto.id);
@@ -331,7 +328,6 @@ export class SaleService {
           targetId: BigInt(dto.id),
           targetDesc: '销售单 ' + dto.id + (dto.invoiced ? ' 标记已开票' : ' 取消开票标记'),
           detail: { invoiced: dto.invoiced },
-          ip,
         },
         { tx },
       );
@@ -339,7 +335,7 @@ export class SaleService {
     }));
   }
 
-  async markPrinted(id: number, operator: JwtUserPayload, ip: string) {
+  async markPrinted(id: number, operator: JwtUserPayload) {
     return this.prisma.$transaction(async (tx) => {
       let row = await tx.salesOrder.findUnique({
         where: { id: BigInt(id) },
@@ -373,7 +369,6 @@ export class SaleService {
               targetId: BigInt(id),
               targetDesc: '销售单 ' + row.orderNo,
               detail: { printed: true },
-              ip,
             },
             { tx },
           );

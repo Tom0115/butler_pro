@@ -135,7 +135,6 @@ async function main(): Promise<void> {
     const c1 = await commitSvc.commit(
       { rows: commitRows, options: { duplicatePolicy: 'error' }, idempotencyKey: key1 },
       OPERATOR,
-      '127.0.0.1',
     );
     expect(c1.summary.imported === 2 && c1.summary.failed === 0 && c1.summary.skipped === 0, `提交成功 2 行（imported=${c1.summary.imported} failed=${c1.summary.failed} skipped=${c1.summary.skipped}）`);
     const a1 = c1.results.find((r) => r.row === 1)!;
@@ -169,7 +168,6 @@ async function main(): Promise<void> {
     const c2 = await commitSvc.commit(
       { rows: commitRows, options: { duplicatePolicy: 'error' }, idempotencyKey: key1 },
       OPERATOR,
-      '127.0.0.1',
     );
     const countAfter = await prisma.product.count({ where: { name: { startsWith: NAME_PREFIX } } });
     const sig = (r: typeof c1): string => r.results.map((x) => `${x.row}:${x.status}:${x.code ?? ''}`).join('|');
@@ -184,7 +182,6 @@ async function main(): Promise<void> {
     const e1 = await commitSvc.commit(
       { rows: [{ row: 1, code: '', name: eName, unitName: unit.name, salePrice: '1' }], options: { duplicatePolicy: 'error' }, idempotencyKey: mkKey() },
       OPERATOR,
-      '127.0.0.1',
     );
     expect(e1.summary.imported === 1, '预置重复样本成功');
 
@@ -197,14 +194,12 @@ async function main(): Promise<void> {
     const skipRes = await commitSvc.commit(
       { rows: [{ row: 1, code: '', name: eName, unitName: unit.name, salePrice: '1' }], options: { duplicatePolicy: 'skip' }, idempotencyKey: mkKey() },
       OPERATOR,
-      '127.0.0.1',
     );
     expect(skipRes.summary.skipped === 1 && skipRes.results[0].status === 'skipped', 'skip 策略提交：重复行 skipped');
 
     const errRes = await commitSvc.commit(
       { rows: [{ row: 1, code: '', name: eName, unitName: unit.name, salePrice: '1' }], options: { duplicatePolicy: 'error' }, idempotencyKey: mkKey() },
       OPERATOR,
-      '127.0.0.1',
     );
     expect(errRes.summary.failed === 1 && errRes.results[0].issues.some((i) => i.code === ERR.PRODUCT.NAME_DUPLICATED), 'error 策略提交：重复行 failed+NAME_DUPLICATED');
 

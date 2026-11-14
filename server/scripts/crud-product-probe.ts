@@ -21,7 +21,6 @@ async function main() {
   const user = await prisma.user.findFirst({ select: { id: true, username: true } });
   if (!user) throw new Error('users 表为空，无法构造操作人');
   const operator = makeOperator(user);
-  const IP = '127.0.0.1';
   const sfx = Date.now().toString(36).slice(-6);
   const createdIds: bigint[] = [];
   let unitId: bigint | null = null;
@@ -42,7 +41,7 @@ async function main() {
       status: 'enabled',
       remark: null,
     } as never;
-    return service.create(dto, operator, IP);
+    return service.create(dto, operator);
   };
 
   try {
@@ -59,7 +58,6 @@ async function main() {
         service.update(
           { id: base.id, version: base.version, name: `zqp${sfx}_${i}` } as never,
           operator,
-          IP,
         ),
       ),
     );
@@ -93,7 +91,6 @@ async function main() {
     await service.update(
       { id: base.id, version: beforeDiff.version, status: 'disabled' } as never,
       operator,
-      IP,
     );
     const afterDiff = await prisma.product.findUniqueOrThrow({
       where: { id: BigInt(base.id) },
@@ -121,7 +118,6 @@ async function main() {
             salePrice: (20 + i).toFixed(2),
           } as never,
           operator,
-          IP,
         ),
       ),
     );
@@ -152,8 +148,8 @@ async function main() {
 
     const victim = await mk(`zqdel${sfx}`);
     const deleteResults = await Promise.allSettled([
-      service.delete({ id: victim.id, version: victim.version } as never, operator, IP),
-      service.delete({ id: victim.id, version: victim.version } as never, operator, IP),
+      service.delete({ id: victim.id, version: victim.version } as never, operator),
+      service.delete({ id: victim.id, version: victim.version } as never, operator),
     ]);
     const delOk = deleteResults.filter((r) => r.status === 'fulfilled');
     const delFail = deleteResults.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
@@ -185,11 +181,10 @@ async function main() {
         remark: null,
       } as never,
       operator,
-      IP,
     );
     createdIds.push(BigInt(stocked.id));
     const stockFail = await service
-      .delete({ id: stocked.id, version: stocked.version } as never, operator, IP)
+      .delete({ id: stocked.id, version: stocked.version } as never, operator)
       .then(
         () => null,
         (e: unknown) => e as { bizCode?: string; bizDetails?: { qty?: string; recordCount?: number } },
@@ -222,7 +217,6 @@ async function main() {
         remark: null,
       } as never,
       operator,
-      IP,
     );
     createdIds.push(BigInt(zeroed.id));
     await prisma.$transaction((tx) =>
@@ -235,7 +229,7 @@ async function main() {
       }),
     );
     const recFail = await service
-      .delete({ id: zeroed.id, version: zeroed.version } as never, operator, IP)
+      .delete({ id: zeroed.id, version: zeroed.version } as never, operator)
       .then(
         () => null,
         (e: unknown) => e as { bizCode?: string; bizDetails?: { recordCount?: number } },
@@ -272,7 +266,6 @@ async function main() {
             remark: null,
           } as never,
           operator,
-          IP,
         ),
       ),
     );

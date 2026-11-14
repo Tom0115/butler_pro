@@ -41,7 +41,6 @@ const columns: ProColumn[] = [
   { key: 'moduleName', title: '模块', width: 90 },
   { key: 'actionName', title: '动作', width: 120 },
   { key: 'targetDesc', title: '对象', minWidth: 140, format: (row) => String(row.targetDesc ?? '') },
-  { key: 'ip', title: 'IP', width: 130 },
   { key: 'detail', title: '详情', minWidth: 200, slot: 'detail' },
 ];
 

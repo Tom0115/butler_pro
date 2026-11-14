@@ -40,7 +40,7 @@ async function main() {
     const targets = Array.from({ length: CONCURRENCY }, (_, i) => `${base}_n${i}`);
     const settled = await Promise.allSettled(
       targets.map((name) =>
-        service.update({ id: Number(rootId), name, version: 0 } as never, operator, '127.0.0.1'),
+        service.update({ id: Number(rootId), name, version: 0 } as never, operator),
       ),
     );
     const ok = settled.filter((s) => s.status === 'fulfilled');
@@ -73,7 +73,6 @@ async function main() {
     const noop = await service.update(
       { id: Number(rootId), name: after.name, version: after.version } as never,
       operator,
-      '127.0.0.1',
     );
     const afterNoop = await prisma.category.findUniqueOrThrow({
       where: { id: rootId },
@@ -93,7 +92,6 @@ async function main() {
     await service.update(
       { id: Number(rootId), parentId: Number(parentB), version: beforeMove.version } as never,
       operator,
-      '127.0.0.1',
     );
     const afterMove = await prisma.category.findUniqueOrThrow({
       where: { id: rootId },
@@ -113,7 +111,6 @@ async function main() {
       await service.update(
         { id: Number(cycleParent), parentId: Number(cycleChild), version: cpBefore.version } as never,
         operator,
-        '127.0.0.1',
       );
     } catch (e) {
       cycleErr = e as BizException;
@@ -132,7 +129,7 @@ async function main() {
     const dupName = `${base}_dup`;
     const createSettled = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, () =>
-        service.create({ name: dupName, parentId: null } as never, operator, '127.0.0.1'),
+        service.create({ name: dupName, parentId: null } as never, operator),
       ),
     );
     const createOk = createSettled.filter((s) => s.status === 'fulfilled');
@@ -153,8 +150,8 @@ async function main() {
 
     const raceParent = await mk(`${base}_rp`);
     const raceSettled = await Promise.allSettled([
-      service.delete({ id: Number(raceParent), version: 0 } as never, operator, '127.0.0.1'),
-      service.create({ name: `${base}_rc`, parentId: Number(raceParent) } as never, operator, '127.0.0.1'),
+      service.delete({ id: Number(raceParent), version: 0 } as never, operator),
+      service.create({ name: `${base}_rc`, parentId: Number(raceParent) } as never, operator),
     ]);
     for (const s of raceSettled) {
       if (s.status === 'rejected') {
@@ -172,7 +169,7 @@ async function main() {
     const staleId = await mk(`${base}_stale`);
     let staleErr: BizException | undefined;
     try {
-      await service.delete({ id: Number(staleId), version: 99 } as never, operator, '127.0.0.1');
+      await service.delete({ id: Number(staleId), version: 99 } as never, operator);
     } catch (e) {
       staleErr = e as BizException;
     }
@@ -201,7 +198,6 @@ async function main() {
     const normalizedNode = await service.create(
       { name: `${base}_new`, parentId: Number(overflowParent) } as never,
       operator,
-      '127.0.0.1',
     );
     created.push(BigInt(normalizedNode.id));
     const afterNormalize = await prisma.category.findMany({
@@ -233,7 +229,6 @@ async function main() {
     await service.update(
       { id: Number(moveId), parentId: Number(overflowParent), version: 0 } as never,
       operator,
-      '127.0.0.1',
     );
     const afterBoundMove = await prisma.category.findMany({
       where: { parentId: overflowParent },

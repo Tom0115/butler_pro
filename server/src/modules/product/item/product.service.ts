@@ -68,7 +68,6 @@ export class ProductService {
   async create(
     dto: ProductCreateDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<ProductDto> {
     const assignCode = dto.code == null;
 
@@ -85,7 +84,7 @@ export class ProductService {
         },
         async (tx) => {
           if (assignCode) await this.assertUnitExists(dto.unitId, false, tx);
-          return this.insertProduct(tx, dto, code, assignCode, operator, ip);
+          return this.insertProduct(tx, dto, code, assignCode, operator);
         },
       ).catch(async (e: unknown) => {
         if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
@@ -113,7 +112,6 @@ export class ProductService {
     code: string,
     codeGenerated: boolean,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<ProductDto> {
     const row = await this.inserter.insert(
       tx,
@@ -153,7 +151,6 @@ export class ProductService {
           ...(codeGenerated ? { codeAutoAssigned: true } : {}),
           after: productAuditSnapshot(detail),
         },
-        ip,
       },
       { tx },
     );
@@ -163,7 +160,6 @@ export class ProductService {
   async update(
     dto: ProductUpdateDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<ProductDto> {
     return withWriteTx(
       this.prisma,
@@ -313,7 +309,6 @@ export class ProductService {
               after: productAuditSnapshot(updated),
               changed: changed.filter((key) => !PRODUCT_DERIVED_COLUMNS.has(key)),
             },
-            ip,
           },
           { tx },
         );
@@ -325,7 +320,6 @@ export class ProductService {
   async updatePrice(
     dto: ProductUpdatePriceDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<ProductDto> {
     const id = BigInt(dto.id);
 
@@ -428,7 +422,6 @@ export class ProductService {
                 purchasePrice: afterPurchasePrice,
               },
             },
-            ip,
           },
           { tx },
         );
@@ -440,7 +433,6 @@ export class ProductService {
   async delete(
     dto: ProductDeleteDto,
     operator: JwtUserPayload,
-    ip: string,
   ): Promise<{ success: true }> {
     const productId = BigInt(dto.id);
 
@@ -506,7 +498,6 @@ export class ProductService {
 
             targetDesc: `商品 ${locked.name}（${locked.code}）`,
             detail: { before: productDeleteSnapshot(locked) },
-            ip,
           },
           { tx },
         );

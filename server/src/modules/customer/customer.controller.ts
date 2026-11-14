@@ -1,5 +1,4 @@
-import { Body, Controller, Post, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Post } from '@nestjs/common';
 import {
   CustomerListQuerySchema,
   CustomerSaveSchema,
@@ -41,27 +40,27 @@ export class CustomerController {
   customerCreate(
     @Body(new ZodValidationPipe(CustomerSaveSchema)) dto: CustomerSaveDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<CustomerDto> {
-    return this.customer.create(dto, operator, req.ip ?? '');
+    return this.customer.create(dto, operator);
   }
 
   @Post('update')
   customerUpdate(
     @Body(new ZodValidationPipe(CustomerUpdateSchema)) dto: CustomerUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<CustomerDto> {
-    return this.customer.update(dto, operator, req.ip ?? '');
+    return this.customer.update(dto, operator);
   }
 
   @Post('delete')
   customerDelete(
     @Body(new ZodValidationPipe(CustomerDeleteSchema)) dto: CustomerDeleteDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<{ success: true }> {
-    return this.customer.delete(dto, operator, req.ip ?? '');
+    return this.customer.delete(dto, operator);
   }
 
   @Post('detail')
@@ -75,26 +74,26 @@ export class CustomerController {
   customerEnsure(
     @Body(new ZodValidationPipe(CustomerEnsureSchema)) dto: CustomerEnsureDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<CustomerEnsureResult> {
-    return this.customer.ensure(dto, operator, req.ip ?? '');
+    return this.customer.ensure(dto, operator);
   }
 
   @Post('batch-delete')
   customerBatchDelete(
     @Body(new ZodValidationPipe(CustomerBatchIdsSchema)) dto: CustomerBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<CustomerBatchDeleteResult> {
-    return this.customer.batchDelete(dto, operator, req.ip ?? '');
+    return this.customer.batchDelete(dto, operator);
   }
 
   @Post('batch-status')
   customerBatchStatus(
     @Body(new ZodValidationPipe(CustomerBatchStatusSchema)) dto: CustomerBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<CustomerBatchStatusResult> {
-    return this.customer.batchStatus(dto, operator, req.ip ?? '');
+    return this.customer.batchStatus(dto, operator);
   }
 }

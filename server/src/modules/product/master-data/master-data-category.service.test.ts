@@ -233,7 +233,6 @@ function stubService(opts: {
 }
 
 const operator = { sub: '1', username: 'tester' } as never;
-const IP = '127.0.0.1';
 
 const isBizError = (code: string, pattern?: RegExp) => (e: unknown) =>
   e instanceof BizException &&
@@ -244,7 +243,7 @@ describe('category create', () => {
   it('第 6 级拒（父级深度 5 + 1 > 上限），文案带"上级已在第 5 级"', async () => {
     const { service } = stubService({ rows: CHAIN });
     await assert.rejects(
-      () => service.create({ name: '插座', parentId: 5 }, operator, IP),
+      () => service.create({ name: '插座', parentId: 5 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED, /该上级已在第 5 级，不能再建子级/),
     );
   });
@@ -252,7 +251,7 @@ describe('category create', () => {
   it('第 5 级过，且缺省 sortOrder = 同级末位 + 1', async () => {
     const captured: { create?: Record<string, unknown> } = {};
     const { service } = stubService({ rows: CHAIN, captured });
-    await service.create({ name: '插座', parentId: 4 }, operator, IP);
+    await service.create({ name: '插座', parentId: 4 }, operator);
     assert.equal(captured.create?.parentId, 4n);
 
     assert.equal(captured.create?.sortOrder, 6);
@@ -261,14 +260,14 @@ describe('category create', () => {
   it('父级不存在 → CATEGORY_NOT_FOUND', async () => {
     const { service } = stubService({ rows: CHAIN });
     await assert.rejects(
-      () => service.create({ name: '插座', parentId: 404 }, operator, IP),
+      () => service.create({ name: '插座', parentId: 404 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND),
     );
   });
 
   it('读取与写入全部发生在结构锁之后（锁顺序是正确性前提，不是装饰）', async () => {
     const { service, state } = stubService({ rows: CHAIN });
-    await service.create({ name: '插座', parentId: 4 }, operator, IP);
+    await service.create({ name: '插座', parentId: 4 }, operator);
     assert.equal(state.lockCalls, 1);
     assert.deepEqual(state.ops.slice(0, 2), [
       { op: 'category.count', locked: true },
@@ -284,7 +283,7 @@ describe('category create', () => {
   it('DB 唯一索引兜底（P2002）→ NAME_DUPLICATED，不裸抛 500', async () => {
     const { service } = stubService({ rows: CHAIN, createThrows: prismaError('P2002') });
     await assert.rejects(
-      () => service.create({ name: '插座', parentId: 4 }, operator, IP),
+      () => service.create({ name: '插座', parentId: 4 }, operator),
       isBizError(ERR.PRODUCT.NAME_DUPLICATED, /同级下已存在同名分类/),
     );
   });
@@ -292,7 +291,7 @@ describe('category create', () => {
   it('上级被并发删除（P2003）→ CATEGORY_NOT_FOUND，不裸抛 500', async () => {
     const { service } = stubService({ rows: CHAIN, createThrows: prismaError('P2003') });
     await assert.rejects(
-      () => service.create({ name: '插座', parentId: 4 }, operator, IP),
+      () => service.create({ name: '插座', parentId: 4 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /上级分类不存在/),
     );
   });
@@ -300,7 +299,7 @@ describe('category create', () => {
   it('一级建档：审计带「（一级）」，detail 的 parentId/parentName 均为 null', async () => {
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows: [row(1, null, '家电')], logs });
-    await service.create({ name: '五金', parentId: null }, operator, IP);
+    await service.create({ name: '五金', parentId: null }, operator);
     assert.equal(logs[0]?.targetDesc, '分类 五金（一级）');
 
     assert.deepEqual(logs[0]?.detail, { parentId: null, parentName: null, sortOrder: 2 });
@@ -309,7 +308,7 @@ describe('category create', () => {
   it('子级建档：审计带上级名，detail 记 parentId（父级改名后名字会失效）', async () => {
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows: [row(1, null, '家电')], logs });
-    await service.create({ name: '插座', parentId: 1 }, operator, IP);
+    await service.create({ name: '插座', parentId: 1 }, operator);
     assert.equal(logs[0]?.targetDesc, '分类 插座（上级：家电）');
     assert.deepEqual(logs[0]?.detail, { parentId: 1, parentName: '家电', sortOrder: 1 });
   });
@@ -319,7 +318,7 @@ describe('category update 防环与深度', () => {
   it('移动到自身 → CATEGORY_CYCLE（不是 LEVEL_EXCEEDED）', async () => {
     const { service } = stubService({ rows: CHAIN });
     await assert.rejects(
-      () => service.update({ id: 3, name: 'C3', parentId: 3, version: 0 }, operator, IP),
+      () => service.update({ id: 3, name: 'C3', parentId: 3, version: 0 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_CYCLE),
     );
   });
@@ -327,7 +326,7 @@ describe('category update 防环与深度', () => {
   it('移动到自己的子孙下 → CATEGORY_CYCLE', async () => {
     const { service } = stubService({ rows: CHAIN });
     await assert.rejects(
-      () => service.update({ id: 2, name: 'C2', parentId: 4, version: 0 }, operator, IP),
+      () => service.update({ id: 2, name: 'C2', parentId: 4, version: 0 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_CYCLE),
     );
   });
@@ -337,7 +336,7 @@ describe('category update 防环与深度', () => {
     const rows = [...CHAIN, row(6, null), row(7, 6)];
     const { service } = stubService({ rows });
     await assert.rejects(
-      () => service.update({ id: 6, name: 'C6', parentId: 5, version: 0 }, operator, IP),
+      () => service.update({ id: 6, name: 'C6', parentId: 5, version: 0 }, operator),
 
       isBizError(ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED, /移动后该分支将到第 7 级/),
     );
@@ -345,7 +344,7 @@ describe('category update 防环与深度', () => {
 
   it('刚好 5 级放行（同级移动：4 挂到 2 下，2 深度 2 + 1 + 1 = 4）', async () => {
     const { service } = stubService({ rows: CHAIN });
-    const node = await service.update({ id: 4, name: 'C4', parentId: 2, version: 0 }, operator, IP);
+    const node = await service.update({ id: 4, name: 'C4', parentId: 2, version: 0 }, operator);
     assert.equal(node.parentId, 2);
   });
 
@@ -353,7 +352,7 @@ describe('category update 防环与深度', () => {
     const rows = [row(1, null), row(2, null), row(3, 2, 'A', 1), row(4, 2, 'B', 7), row(5, null, 'C', 1)];
     const captured: { update?: Record<string, unknown> } = {};
     const { service } = stubService({ rows, captured });
-    await service.update({ id: 5, name: 'C', parentId: 2, version: 0 }, operator, IP);
+    await service.update({ id: 5, name: 'C', parentId: 2, version: 0 }, operator);
     assert.equal(captured.update?.parentId, 2n);
     assert.equal(captured.update?.sortOrder, 8);
   });
@@ -366,7 +365,6 @@ describe('category update 防环与深度', () => {
     await service.update(
       { id: 5, name: 'C', parentId: 2, sortOrder: 2, version: 0 } as unknown as CategoryUpdateDto,
       operator,
-      IP,
     );
 
     assert.equal(captured.update?.sortOrder, 6);
@@ -376,7 +374,7 @@ describe('category update 防环与深度', () => {
     const rows = [row(1, null), row(2, 1, 'A', 3)];
     const captured: { update?: Record<string, unknown> } = {};
     const { service } = stubService({ rows, captured });
-    await service.update({ id: 2, name: 'A2', parentId: 1, version: 0 }, operator, IP);
+    await service.update({ id: 2, name: 'A2', parentId: 1, version: 0 }, operator);
 
     assert.deepEqual(captured.update, {
       name: 'A2',
@@ -390,7 +388,7 @@ describe('category update 防环与深度', () => {
     const logs: LogEntry[] = [];
     const captured: { update?: Record<string, unknown> } = {};
     const { service } = stubService({ rows, captured, logs });
-    await service.update({ id: 2, name: 'A2', version: 0 }, operator, IP);
+    await service.update({ id: 2, name: 'A2', version: 0 }, operator);
     assert.equal('parentId' in (captured.update as object), false);
     assert.deepEqual(logs[0].detail, { nameFrom: 'A', nameTo: 'A2' });
   });
@@ -401,7 +399,7 @@ describe('category update 防环与深度', () => {
     const captured: { update?: Record<string, unknown> } = {};
     const { service } = stubService({ rows, captured, logs });
     await assert.rejects(
-      () => service.update({ id: 2, name: 'A', version: 99 }, operator, IP),
+      () => service.update({ id: 2, name: 'A', version: 99 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_VERSION_CONFLICT),
     );
     assert.equal(captured.update, undefined);
@@ -413,7 +411,7 @@ describe('category update 防环与深度', () => {
     const logs: LogEntry[] = [];
     const captured: { update?: Record<string, unknown> } = {};
     const { service } = stubService({ rows, captured, logs });
-    await service.update({ id: 2, parentId: null, version: 0 }, operator, IP);
+    await service.update({ id: 2, parentId: null, version: 0 }, operator);
     assert.equal('name' in (captured.update as object), false);
     assert.equal((captured.update as { parentId?: unknown }).parentId, null);
 
@@ -430,7 +428,7 @@ describe('category update 防环与深度', () => {
     const rows = [row(1, null), row(2, null), row(3, 2, 'A', 1)];
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows, logs });
-    await service.update({ id: 3, name: 'A', parentId: 1, version: 0 }, operator, IP);
+    await service.update({ id: 3, name: 'A', parentId: 1, version: 0 }, operator);
 
     assert.deepEqual(logs[0].detail, {
       parentMoved: true,
@@ -444,7 +442,7 @@ describe('category update 防环与深度', () => {
     const rows = [row(1, null), row(2, null), row(3, 2, 'A', 1), row(4, 1, 'X', 7)];
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows, logs });
-    await service.update({ id: 3, name: 'A', parentId: 1, version: 0 }, operator, IP);
+    await service.update({ id: 3, name: 'A', parentId: 1, version: 0 }, operator);
     assert.deepEqual(logs[0].detail, {
       parentMoved: true,
       parentIdFrom: 2,
@@ -460,7 +458,7 @@ describe('category 同级重名', () => {
     const rows = [row(1, null, 'PC')];
     const { service } = stubService({ rows });
     await assert.rejects(
-      () => service.create({ name: 'pc', parentId: null }, operator, IP),
+      () => service.create({ name: 'pc', parentId: null }, operator),
       isBizError(ERR.PRODUCT.NAME_DUPLICATED),
     );
   });
@@ -469,7 +467,7 @@ describe('category 同级重名', () => {
     const rows = [row(1, null, '空调')];
     const { service } = stubService({ rows });
     await assert.rejects(
-      () => service.create({ name: '空\u200b调', parentId: null }, operator, IP),
+      () => service.create({ name: '空\u200b调', parentId: null }, operator),
       isBizError(ERR.PRODUCT.NAME_DUPLICATED),
     );
   });
@@ -477,7 +475,7 @@ describe('category 同级重名', () => {
   it('异父同名放行', async () => {
     const rows = [row(1, null, '家电'), row(2, 1, '开关'), row(3, null, '五金')];
     const { service } = stubService({ rows });
-    const node = await service.create({ name: '开关', parentId: 3 }, operator, IP);
+    const node = await service.create({ name: '开关', parentId: 3 }, operator);
     assert.equal(node.name, '开关');
   });
 
@@ -486,7 +484,7 @@ describe('category 同级重名', () => {
     const captured: { update?: Record<string, unknown> } = {};
     const { service } = stubService({ rows, captured });
     await assert.rejects(
-      () => service.update({ id: 2, name: 'pc', parentId: null, version: 0 }, operator, IP),
+      () => service.update({ id: 2, name: 'pc', parentId: null, version: 0 }, operator),
       isBizError(ERR.PRODUCT.NAME_DUPLICATED, /同级下已存在同名分类/),
     );
     assert.equal(captured.update, undefined);
@@ -499,7 +497,6 @@ describe('category 同级重名', () => {
     const node = await service.update(
       { id: 1, name: 'pc', parentId: null, version: 0 },
       operator,
-      IP,
     );
     assert.equal(node.name, 'pc');
     assert.equal(captured.update?.name, 'pc');
@@ -515,7 +512,7 @@ describe('category 同级重名', () => {
     const captured: { update?: Record<string, unknown> } = {};
     const { service } = stubService({ rows, captured });
     await assert.rejects(
-      () => service.update({ id: 3, parentId: 1, version: 0 }, operator, IP),
+      () => service.update({ id: 3, parentId: 1, version: 0 }, operator),
       isBizError(ERR.PRODUCT.NAME_DUPLICATED, /同级下已存在同名分类/),
     );
     assert.equal(captured.update, undefined);
@@ -527,7 +524,7 @@ describe('category delete', () => {
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows: [], logs });
     await assert.rejects(
-      () => service.delete({ id: 404, version: 0 }, operator, IP),
+      () => service.delete({ id: 404, version: 0 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /不存在或已被删除/),
     );
     assert.equal(logs.length, 0);
@@ -536,7 +533,7 @@ describe('category delete', () => {
   it('有子分类 → HAS_CHILDREN，文案带数量（用户要知道是一个还是十个）', async () => {
     const { service } = stubService({ rows: [row(1, null), row(2, 1), row(3, 1)] });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator, IP),
+      () => service.delete({ id: 1, version: 0 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_HAS_CHILDREN, /存在 2 个子分类/),
     );
   });
@@ -544,7 +541,7 @@ describe('category delete', () => {
   it('被商品引用 → IN_USE，文案中性（不带引用数）并指向商品列表（含停用商品提示）', async () => {
     const { service } = stubService({ rows: [row(1, null, '家电')], referenced: true });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator, IP),
+      () => service.delete({ id: 1, version: 0 }, operator),
       isBizError(ERR.PRODUCT.IN_USE, /已被商品引用.*隐藏停用商品/),
     );
   });
@@ -552,7 +549,7 @@ describe('category delete', () => {
   it('删除未生效（count=0 但行仍在、版本未变）→ DATA_CONFLICT（不吞成 NOT_FOUND 或成功）', async () => {
     const { service } = stubService({ rows: [row(1, null)], deleteCount: 0 });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator, IP),
+      () => service.delete({ id: 1, version: 0 }, operator),
       isBizError(ERR.SYSTEM.DATA_CONFLICT, /删除未生效/),
     );
   });
@@ -560,7 +557,7 @@ describe('category delete', () => {
   it('成功删除写审计：名字取删除前，一级分类标"（一级）"、detail 上级为 null', async () => {
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows: [row(1, null, '家电')], logs });
-    assert.deepEqual(await service.delete({ id: 1, version: 0 }, operator, IP), { success: true });
+    assert.deepEqual(await service.delete({ id: 1, version: 0 }, operator), { success: true });
     assert.equal(logs.length, 1);
     assert.equal(logs[0].targetDesc, '分类 家电（一级）');
     assert.deepEqual(logs[0].detail, { parentId: null, parentName: null });
@@ -569,7 +566,7 @@ describe('category delete', () => {
   it('成功删除写审计：子级带上级名与 parentId（不同父级可同名，光有名字复盘不了）', async () => {
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows: [row(1, null, '家电'), row(2, 1, '插座')], logs });
-    assert.deepEqual(await service.delete({ id: 2, version: 0 }, operator, IP), { success: true });
+    assert.deepEqual(await service.delete({ id: 2, version: 0 }, operator), { success: true });
     assert.equal(logs.length, 1);
     assert.equal(logs[0].targetDesc, '分类 插座（上级：家电）');
     assert.deepEqual(logs[0].detail, { parentId: 1, parentName: '家电' });
@@ -581,7 +578,7 @@ describe('category delete 版本令牌（P2-1）', () => {
     const logs: LogEntry[] = [];
     const { service, state } = stubService({ rows: [row(1, null, '家电', 1, 0)], logs });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 5 }, operator, IP),
+      () => service.delete({ id: 1, version: 5 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_VERSION_CONFLICT, /已被他人修改，请刷新后重试/),
     );
     assert.equal(state.ops.some((o) => o.op === 'category.deleteMany'), false);
@@ -591,14 +588,14 @@ describe('category delete 版本令牌（P2-1）', () => {
   it('版本命中 → 正常删除并写审计（带令牌不改变删除语义）', async () => {
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows: [row(1, null, '家电', 1, 0)], logs });
-    assert.deepEqual(await service.delete({ id: 1, version: 0 }, operator, IP), { success: true });
+    assert.deepEqual(await service.delete({ id: 1, version: 0 }, operator), { success: true });
     assert.equal(logs.length, 1);
   });
 
   it('版本先于子级判定：两者同时不满足时先报"已变"，不让用户白清一遍子级', async () => {
     const { service } = stubService({ rows: [row(1, null, '家电', 1, 2), row(2, 1)] });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator, IP),
+      () => service.delete({ id: 1, version: 0 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_VERSION_CONFLICT),
     );
   });
@@ -606,7 +603,7 @@ describe('category delete 版本令牌（P2-1）', () => {
   it('行已不存在时不受版本影响：任何版本都报 NOT_FOUND，不伪造成功', async () => {
     const { service, state } = stubService({ rows: [] });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 999 }, operator, IP),
+      () => service.delete({ id: 1, version: 999 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND),
     );
     assert.equal(state.ops.some((o) => o.op === 'category.deleteMany'), false);
@@ -638,7 +635,7 @@ describe('category tree', () => {
 describe('category delete 结构锁（P1-1）', () => {
   it('检查与删除全部发生在锁内（$executeRaw 之后）', async () => {
     const { service, state } = stubService({ rows: [row(1, null, '家电')] });
-    assert.deepEqual(await service.delete({ id: 1, version: 0 }, operator, IP), { success: true });
+    assert.deepEqual(await service.delete({ id: 1, version: 0 }, operator), { success: true });
     assert.equal(state.lockCalls, 1, '每次删除恰好取一次结构锁');
     const outside = state.ops.filter((o) => !o.locked).map((o) => o.op);
     assert.deepEqual(outside, [], `锁外执行了：${outside.join(',')}`);
@@ -647,7 +644,7 @@ describe('category delete 结构锁（P1-1）', () => {
   it('不存在 → 只为存在性判定取一次锁，不查子级/商品、不执行删除', async () => {
     const { service, state } = stubService({ rows: [] });
     await assert.rejects(
-      () => service.delete({ id: 404, version: 0 }, operator, IP),
+      () => service.delete({ id: 404, version: 0 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND),
     );
     assert.equal(state.lockCalls, 1);
@@ -662,7 +659,7 @@ describe('category delete 结构锁（P1-1）', () => {
       rows: [row(1, null, '五金'), row(2, 1, '螺丝')],
     });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator, IP),
+      () => service.delete({ id: 1, version: 0 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_HAS_CHILDREN),
     );
 
@@ -676,7 +673,7 @@ describe('category delete 结构锁（P1-1）', () => {
       deleteThrows: prismaError('P2003'),
     });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator, IP),
+      () => service.delete({ id: 1, version: 0 }, operator),
       isBizError(ERR.PRODUCT.IN_USE, /删除瞬间有商品挂上了该分类/),
     );
   });
@@ -687,7 +684,7 @@ describe('category delete 结构锁（P1-1）', () => {
       referenced: true,
     });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator, IP),
+      () => service.delete({ id: 1, version: 0 }, operator),
       isBizError(ERR.PRODUCT.IN_USE, /已被商品引用/),
     );
     assert.equal(state.ops.filter((o) => o.op === 'product.count').length, 0);
@@ -697,7 +694,7 @@ describe('category delete 结构锁（P1-1）', () => {
 describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
   it('检查与写入全部发生在结构锁之后（锁顺序是 CAS 与 max+1 的前提）', async () => {
     const { service, state } = stubService({ rows: CHAIN });
-    await service.update({ id: 4, name: 'C4x', parentId: 3, version: 0 }, operator, IP);
+    await service.update({ id: 4, name: 'C4x', parentId: 3, version: 0 }, operator);
     assert.equal(state.lockCalls, 1);
     assert.deepEqual(state.ops.slice(0, 2), [
       { op: 'category.count', locked: true },
@@ -714,7 +711,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     const captured: { update?: Record<string, unknown> } = {};
     const { service } = stubService({ rows, logs, captured });
     await assert.rejects(
-      () => service.update({ id: 1, name: '插座', parentId: null, version: 0 }, operator, IP),
+      () => service.update({ id: 1, name: '插座', parentId: null, version: 0 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_VERSION_CONFLICT, /已被他人修改，请刷新后重试/),
     );
     assert.equal(captured.update, undefined, '旧快照不得覆盖库里的新名字');
@@ -728,7 +725,6 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     const node = await service.update(
       { id: 1, name: '插座面板', parentId: null, version: 3 },
       operator,
-      IP,
     );
     assert.deepEqual(captured.update, {
       name: '插座面板',
@@ -746,7 +742,6 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     const node = await service.update(
       { id: 2, name: 'A', parentId: 1, version: 0 },
       operator,
-      IP,
     );
     assert.equal(captured.update, undefined);
     assert.equal(logs.length, 0);
@@ -766,7 +761,6 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     await service.update(
       { id: 2, name: 'A', parentId: 1, sortOrder: 3, version: 0 } as unknown as CategoryUpdateDto,
       operator,
-      IP,
     );
     assert.equal(captured.update, undefined);
     assert.equal(state.ops.some((o) => o.op === 'category.updateManyAndReturn'), false);
@@ -776,7 +770,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     const rows = [row(1, null), row(2, 1, 'A')];
     const { service } = stubService({ rows });
     await assert.rejects(
-      () => service.update({ id: 2, name: 'A', parentId: 404, version: 0 }, operator, IP),
+      () => service.update({ id: 2, name: 'A', parentId: 404, version: 0 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /上级分类不存在/),
     );
   });
@@ -784,7 +778,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
   it('分类不存在 → CATEGORY_NOT_FOUND（版本比对之前先判存在性）', async () => {
     const { service } = stubService({ rows: [] });
     await assert.rejects(
-      () => service.update({ id: 404, name: 'X', parentId: null, version: 0 }, operator, IP),
+      () => service.update({ id: 404, name: 'X', parentId: null, version: 0 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /分类不存在或已被删除/),
     );
   });
@@ -792,7 +786,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
   it('DB 唯一索引兜底（P2002）→ NAME_DUPLICATED，不裸抛 500', async () => {
     const { service } = stubService({ rows: CHAIN, updateThrows: prismaError('P2002') });
     await assert.rejects(
-      () => service.update({ id: 4, name: 'C4x', parentId: 3, version: 0 }, operator, IP),
+      () => service.update({ id: 4, name: 'C4x', parentId: 3, version: 0 }, operator),
       isBizError(ERR.PRODUCT.NAME_DUPLICATED, /同级下已存在同名分类/),
     );
   });
@@ -800,7 +794,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
   it('目标上级被并发删除（P2003）→ CATEGORY_NOT_FOUND，不裸抛 500', async () => {
     const { service } = stubService({ rows: CHAIN, updateThrows: prismaError('P2003') });
     await assert.rejects(
-      () => service.update({ id: 4, name: 'C4x', parentId: 3, version: 0 }, operator, IP),
+      () => service.update({ id: 4, name: 'C4x', parentId: 3, version: 0 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /上级分类不存在/),
     );
   });
@@ -808,7 +802,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
   it('行在锁内之后被删（P2025）→ CATEGORY_NOT_FOUND，不裸抛 500', async () => {
     const { service } = stubService({ rows: CHAIN, updateThrows: prismaError('P2025') });
     await assert.rejects(
-      () => service.update({ id: 4, name: 'C4x', parentId: 3, version: 0 }, operator, IP),
+      () => service.update({ id: 4, name: 'C4x', parentId: 3, version: 0 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /分类不存在或已被删除/),
     );
   });
@@ -818,7 +812,7 @@ describe('withStructureLock 事务预算（P2-2）', () => {
   it('显式声明 timeout/maxWait：等锁时间计入 timeout，不能吃框架默认 5s/2s', async () => {
     const captured: { txOptions?: unknown; lockTimeout?: unknown } = {};
     const { service } = stubService({ rows: [row(1, null, '家电')], captured });
-    await service.delete({ id: 1, version: 0 }, operator, IP);
+    await service.delete({ id: 1, version: 0 }, operator);
 
     assert.deepEqual(captured.txOptions, { timeout: 10_000, maxWait: 3_000 });
   });
@@ -826,7 +820,7 @@ describe('withStructureLock 事务预算（P2-2）', () => {
   it('事务内先设等锁上限 5s：抢不到锁就让路，不陪跑到事务过期', async () => {
     const captured: { txOptions?: unknown; lockTimeout?: unknown } = {};
     const { service, state } = stubService({ rows: [row(1, null, '家电')], captured });
-    await service.delete({ id: 1, version: 0 }, operator, IP);
+    await service.delete({ id: 1, version: 0 }, operator);
 
     assert.equal(captured.lockTimeout, '5s');
     assert.equal(state.lockCalls, 1);
@@ -835,7 +829,7 @@ describe('withStructureLock 事务预算（P2-2）', () => {
   it('四个结构写共用同一份预算（新建也走 withStructureLock，不各自为政）', async () => {
     const captured: { txOptions?: unknown } = {};
     const { service } = stubService({ rows: [row(1, null, '家电')], captured });
-    await service.create({ name: '插座', parentId: 1 }, operator, IP);
+    await service.create({ name: '插座', parentId: 1 }, operator);
     assert.deepEqual(captured.txOptions, { timeout: 10_000, maxWait: 3_000 });
   });
 });
@@ -843,13 +837,13 @@ describe('withStructureLock 事务预算（P2-2）', () => {
 describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () => {
   it('新建只读一次全表：判定所需行一次取全，不逐层查', async () => {
     const { service, state } = stubService({ rows: CHAIN });
-    await service.create({ name: '插座', parentId: 4 }, operator, IP);
+    await service.create({ name: '插座', parentId: 4 }, operator);
     assert.equal(state.ops.filter((o) => o.op === 'category.findMany').length, 1);
   });
 
   it('移动分类也只读一次全表（换父 + 防环 + 深度 + 重名共用同一份快照）', async () => {
     const { service, state } = stubService({ rows: CHAIN });
-    await service.update({ id: 4, name: 'C4', parentId: 2, version: 0 }, operator, IP);
+    await service.update({ id: 4, name: 'C4', parentId: 2, version: 0 }, operator);
     assert.equal(state.ops.filter((o) => o.op === 'category.findMany').length, 1);
   });
 
@@ -859,7 +853,7 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
       rows: [row(1, null, '家电'), row(2, 1, 'A', 7)],
       captured,
     });
-    const node = await service.create({ name: 'B', parentId: 1 }, operator, IP);
+    const node = await service.create({ name: 'B', parentId: 1 }, operator);
     assert.equal(state.ops.filter((o) => o.op === 'category.bulkSort').length, 0);
     assert.equal(captured.sortOrders, undefined);
     assert.equal(node.sortOrder, 8);
@@ -875,10 +869,10 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
     }) as typeof logger.warn;
     try {
       const { service } = stubService({ rows: huge });
-      const node = await service.create({ name: '溢出', parentId: null }, operator, IP);
+      const node = await service.create({ name: '溢出', parentId: null }, operator);
 
       assert.equal(node.sortOrder, 2002);
-      await service.create({ name: '溢出2', parentId: null }, operator, IP);
+      await service.create({ name: '溢出2', parentId: null }, operator);
     } finally {
       logger.warn = originalWarn;
     }
@@ -891,7 +885,7 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
     const huge = Array.from({ length: 5001 }, (_, i) => row(i + 1, null, `N${i + 1}`));
     const { service } = stubService({ rows: huge });
     await assert.rejects(
-      () => service.create({ name: '溢出', parentId: null }, operator, IP),
+      () => service.create({ name: '溢出', parentId: null }, operator),
       (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED,
     );
   });
@@ -907,7 +901,7 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
       logs,
       captured,
     });
-    const node = await service.create({ name: 'C', parentId: 1 }, operator, IP);
+    const node = await service.create({ name: 'C', parentId: 1 }, operator);
     assert.deepEqual(captured.sortOrders, [
       { id: 3n, sortOrder: 1 },
       { id: 2n, sortOrder: 2 },
@@ -922,7 +916,7 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
       rows: [row(1, null, '家电'), row(2, 1, 'A', CATEGORY_SORT_ORDER_MAX - 1)],
       captured,
     });
-    const node = await service.create({ name: 'B', parentId: 1 }, operator, IP);
+    const node = await service.create({ name: 'B', parentId: 1 }, operator);
     assert.equal(node.sortOrder, CATEGORY_SORT_ORDER_MAX);
     assert.equal(state.ops.filter((o) => o.op === 'category.bulkSort').length, 0);
     assert.equal(captured.sortOrders, undefined);
@@ -945,7 +939,7 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
       logs,
       captured,
     });
-    await service.update({ id: 5, parentId: 2, version: 0 }, operator, IP);
+    await service.update({ id: 5, parentId: 2, version: 0 }, operator);
     assert.equal(captured.update?.parentId, 2n);
     assert.equal(captured.update?.sortOrder, 3);
     assert.deepEqual(captured.sortOrders, [
@@ -962,7 +956,7 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
       rows: [row(1, null, 'A', CATEGORY_SORT_ORDER_MAX), row(2, null, 'B', 5)],
       captured,
     });
-    const node = await service.create({ name: 'C', parentId: null }, operator, IP);
+    const node = await service.create({ name: 'C', parentId: null }, operator);
     assert.deepEqual(captured.sortOrders, [
       { id: 2n, sortOrder: 1 },
       { id: 1n, sortOrder: 2 },
@@ -978,7 +972,7 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
       captured,
     });
     await assert.rejects(
-      () => service.create({ name: 'C', parentId: 1 }, operator, IP),
+      () => service.create({ name: 'C', parentId: 1 }, operator),
       isBizError(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED),
     );
     assert.equal(captured.create, undefined);

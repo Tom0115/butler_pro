@@ -1,5 +1,4 @@
-import { Body, Controller, Post, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Post } from '@nestjs/common';
 import {
   PurchaseCancelSchema,
   PurchaseCreateSchema,
@@ -37,27 +36,27 @@ export class PurchaseController {
   purchaseCreate(
     @Body(new ZodValidationPipe(PurchaseCreateSchema)) dto: PurchaseCreateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.purchase.create(dto, operator, req.ip ?? '');
+    return this.purchase.create(dto, operator);
   }
 
   @Post('update')
   purchaseUpdate(
     @Body(new ZodValidationPipe(PurchaseUpdateSchema)) dto: PurchaseUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.purchase.update(dto, operator, req.ip ?? '');
+    return this.purchase.update(dto, operator);
   }
 
   @Post('cancel')
   purchaseCancel(
     @Body(new ZodValidationPipe(PurchaseCancelSchema)) dto: PurchaseCancelDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.purchase.cancel(dto, operator, req.ip ?? '');
+    return this.purchase.cancel(dto, operator);
   }
 
   @Post('last-price')

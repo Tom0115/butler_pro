@@ -115,7 +115,6 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
         idempotencyKey: 'k1',
       } as never,
       operator,
-      '127.0.0.1',
     );
     const iOrderNo = idx(events, 'orderNo');
     const iLock = idx(events, 'lock');
@@ -141,7 +140,6 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
         idempotencyKey: 'k2',
       } as never,
       operator,
-      '127.0.0.1',
     );
     const data = createData()!;
     assert.equal(String(data.salesOrderId), '999');
@@ -160,7 +158,6 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
         expectedVersion: 1,
       } as never,
       operator,
-      '127.0.0.1',
     );
     const iHeader = idx(events, 'headerLock');
     const iLock = idx(events, 'lock');
@@ -187,7 +184,6 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
             expectedVersion: 1,
           } as never,
           operator,
-          '127.0.0.1',
         ),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.NOT_FOUND,
     );
@@ -196,7 +192,7 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
 
   it('cancel：先锁退货单头，再读明细/回滚库存/作废留痕', async () => {
     const { service, events, auditTx } = makeHarness();
-    await service.cancel({ id: '1', cancelReason: 'x' } as never, operator, '127.0.0.1');
+    await service.cancel({ id: '1', cancelReason: 'x' } as never, operator);
     const iHeader = idx(events, 'headerLock');
     const iItems = idx(events, 'items');
     const iStock = idx(events, 'changeStock');

@@ -1,4 +1,4 @@
-import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ERR, LOG_ACTIONS, LOG_MODULES, USER_STATUS, WEAK_PASSWORDS } from '@butler/api-contracts';
 import type { UserInfo } from '@butler/api-contracts';
@@ -10,54 +10,18 @@ import { passwordCrypto } from '../../common/utils/crypto.js';
 import { logger } from '../../common/logger/index.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from './auth.decorators.js';
-import { LoginRateLimiter } from '../../common/security/login-rate-limiter.js';
-import { DbRateLimitStore } from '../../common/security/db-rate-limit-store.js';
 
 const JWT_EXPIRES = '7d';
 
-const MAX_FAILS = 10;
-const WINDOW_MS = 15 * 60 * 1000;
-  const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
-
 @Injectable()
-export class AuthService implements OnModuleInit, OnModuleDestroy {
-  private readonly limiter: LoginRateLimiter;
-  private cleanupTimer?: NodeJS.Timeout;
-
-  private lastCleanupAt = 0;
-
+export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly opLog: OperationLogService,
-  ) {
+  ) {}
 
-    this.limiter = new LoginRateLimiter({
-      maxFails: MAX_FAILS,
-      windowMs: WINDOW_MS,
-      store: new DbRateLimitStore(this.prisma),
-    });
-  }
-
-  onModuleInit(): void {
-    this.cleanupTimer = setInterval(() => {
-      void this.limiter
-        .cleanupExpired()
-        .then((n) => {
-          if (n > 0) logger.info(`清理过期登录限流记录 ${n} 条`);
-        })
-        .catch((e) => logger.warn(`清理登录限流记录失败: ${e instanceof Error ? e.message : String(e)}`));
-    }, CLEANUP_INTERVAL_MS);
-    this.cleanupTimer.unref?.();
-  }
-
-  onModuleDestroy(): void {
-    if (this.cleanupTimer) clearInterval(this.cleanupTimer);
-  }
-
-  async login(username: string, password: string, ip: string) {
-    await this.assertNotRateLimited(ip);
-
+  async login(username: string, password: string) {
     const user = await this.prisma.user.findFirst({
       where: { username: { equals: username, mode: 'insensitive' } },
       include: { role: true },
@@ -67,19 +31,15 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
         ? await passwordCrypto.compare(password, user.passwordHash)
         : false;
     if (!user || !valid) {
-      await this.limiter.recordFailure(ip);
       await this.opLog.log({
         userId: user?.id ?? null,
         username,
         module: LOG_MODULES.AUTH,
         action: LOG_ACTIONS.LOGIN_FAILED,
         detail: { reason: !user ? '用户不存在' : '密码错误或账号停用' },
-        ip,
       });
       throw new BizException(ERR.AUTH.BAD_CREDENTIALS, '用户名或密码错误');
     }
-
-    await this.limiter.reset(ip);
 
     await this.prisma.user
       .update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
@@ -98,7 +58,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       username: user.username,
       module: LOG_MODULES.AUTH,
       action: LOG_ACTIONS.LOGIN,
-      ip,
     });
 
     const payload: JwtUserPayload = {
@@ -130,7 +89,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     userId: string,
     oldPassword: string,
     newPassword: string,
-    ip: string,
   ) {
     const current = await this.prisma.user.findUnique({
       where: { id: BigInt(userId) },
@@ -170,7 +128,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       action: LOG_ACTIONS.CHANGE_PASSWORD,
       targetId: updated.id,
       targetDesc: `用户 ${updated.username}`,
-      ip,
     });
     return {
       success: true as const,
@@ -193,12 +150,4 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  private async assertNotRateLimited(ip: string): Promise<void> {
-    if (await this.limiter.isLimited(ip)) {
-      throw new BizException(
-        ERR.AUTH.TOO_MANY_ATTEMPTS,
-        '尝试次数过多，请 15 分钟后再试',
-      );
-    }
-  }
 }

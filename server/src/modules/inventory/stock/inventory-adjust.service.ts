@@ -24,7 +24,7 @@ export class InventoryAdjustService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  async create(dto: InventoryAdjustCreateDto, operator: JwtUserPayload, ip: string) {
+  async create(dto: InventoryAdjustCreateDto, operator: JwtUserPayload) {
     const qty = dec(dto.changeQty);
     if (qty.isZero()) throw new BizException(ERR.VALIDATION.FAILED, '调整数量不能为 0');
     const product = await this.prisma.product.findUnique({
@@ -61,7 +61,6 @@ export class InventoryAdjustService {
             targetId: BigInt(dto.productId),
             targetDesc: `商品「${product.name}」${remark}`,
             detail: { changeQty: dto.changeQty, reason: dto.reason },
-            ip,
           },
           { tx },
         );

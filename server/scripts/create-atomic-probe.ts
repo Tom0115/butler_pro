@@ -72,7 +72,6 @@ async function main(): Promise<void> {
       await product.create(
         { name: `${dup!.name}`, aliases: [], unitId, salePrice: '1.00' } as never,
         operator,
-        '127.0.0.1',
       );
     } catch (e) {
       failed = e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED;
@@ -87,7 +86,6 @@ async function main(): Promise<void> {
         product.create(
           { name: `${PREFIX}ok-${i}`, aliases: [], unitId, salePrice: '1.00' } as never,
           operator,
-          '127.0.0.1',
         ),
       ),
     );
@@ -106,7 +104,6 @@ async function main(): Promise<void> {
     const drift = await product.create(
       { name: `${PREFIX}drift`, aliases: [], unitId, salePrice: '1.00' } as never,
       operator,
-      '127.0.0.1',
     );
     check('强制漂移后自愈拿到空号', drift.code === `P${max0 + 1}`, `实际 ${drift.code}，期望 P${max0 + 1}`);
     check('自愈后水位 ≥ 最大序号', (await counterSeq(admin)) >= max0 + 1, `seq=${await counterSeq(admin)}`);

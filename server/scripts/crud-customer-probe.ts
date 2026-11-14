@@ -56,7 +56,7 @@ async function main() {
     const targets = Array.from({ length: CONCURRENCY }, (_, i) => `${name}_改${i}`);
     const settled = await Promise.allSettled(
       targets.map((target) =>
-        service.update({ id: Number(customerId), name: target, version: 0 } as never, operator, '127.0.0.1'),
+        service.update({ id: Number(customerId), name: target, version: 0 } as never, operator),
       ),
     );
     const fulfilled = settled.filter((s) => s.status === 'fulfilled');
@@ -95,7 +95,6 @@ async function main() {
     const noop = await service.update(
       { id: Number(customerId), name: after.name, version: after.version } as never,
       operator,
-      '127.0.0.1',
     );
     const afterNoop = await prisma.customer.findUniqueOrThrow({
       where: { id: customerId },
@@ -117,7 +116,6 @@ async function main() {
         service.update(
           { id: Number(customerId), status: CUSTOMER_STATUS.DISABLED, version: beforeDiff.version } as never,
           operator,
-          '127.0.0.1',
         ),
       ),
     );
@@ -133,7 +131,7 @@ async function main() {
 
     const ensureName = `${name}_ensure`;
     const ensureSettled = await Promise.allSettled(
-      Array.from({ length: CONCURRENCY }, () => service.ensure({ name: ensureName }, operator, '127.0.0.1')),
+      Array.from({ length: CONCURRENCY }, () => service.ensure({ name: ensureName }, operator)),
     );
     const ensureRows = ensureSettled
       .filter(
@@ -168,7 +166,7 @@ async function main() {
     });
     let offErr: BizException | undefined;
     try {
-      await service.ensure({ name: offName } as never, operator, '127.0.0.1');
+      await service.ensure({ name: offName } as never, operator);
     } catch (e) {
       offErr = e as BizException;
     }
@@ -188,8 +186,8 @@ async function main() {
 
     const delVersion = afterDiff.version;
     const delSettled = await Promise.allSettled([
-      service.delete({ id: Number(customerId), version: delVersion } as never, operator, '127.0.0.1'),
-      service.delete({ id: Number(customerId), version: delVersion } as never, operator, '127.0.0.1'),
+      service.delete({ id: Number(customerId), version: delVersion } as never, operator),
+      service.delete({ id: Number(customerId), version: delVersion } as never, operator),
     ]);
     const delOk = delSettled.filter((s) => s.status === 'fulfilled').length;
     check('2 并发删除同 version：恰好 1 个成功', delOk === 1, `成功 ${delOk} 个`);
@@ -214,7 +212,7 @@ async function main() {
     });
     let staleErr: BizException | undefined;
     try {
-      await service.delete({ id: Number(staleRow.id), version: 99 } as never, operator, '127.0.0.1');
+      await service.delete({ id: Number(staleRow.id), version: 99 } as never, operator);
     } catch (e) {
       staleErr = e as BizException;
     }
@@ -233,7 +231,7 @@ async function main() {
 
     const dupName = `${name}_dup`;
     const createSettled = await Promise.allSettled(
-      Array.from({ length: CONCURRENCY }, () => service.create({ name: dupName } as never, operator, '127.0.0.1')),
+      Array.from({ length: CONCURRENCY }, () => service.create({ name: dupName } as never, operator)),
     );
     const createOk = createSettled.filter((s) => s.status === 'fulfilled');
     const createBad = createSettled.filter((s): s is PromiseRejectedResult => s.status === 'rejected');
@@ -273,7 +271,6 @@ async function main() {
         service.batchStatus(
           { ids: [Number(stRow.id)], status: CUSTOMER_STATUS.DISABLED } as never,
           operator,
-          '127.0.0.1',
         ),
       ),
     );
@@ -316,7 +313,6 @@ async function main() {
     const skResult = await service.batchStatus(
       { ids: [Number(mvRow.id), Number(alRow.id), missingId], status: CUSTOMER_STATUS.DISABLED } as never,
       operator,
-      '127.0.0.1',
     );
     check('skipped：真改的只有 1 行', skResult.updated === 1, `updated=${skResult.updated}`);
     check(
@@ -344,8 +340,8 @@ async function main() {
       bdIds.push(Number(r.id));
     }
     const bdSettled = await Promise.allSettled([
-      service.batchDelete({ ids: bdIds } as never, operator, '127.0.0.1'),
-      service.batchDelete({ ids: bdIds } as never, operator, '127.0.0.1'),
+      service.batchDelete({ ids: bdIds } as never, operator),
+      service.batchDelete({ ids: bdIds } as never, operator),
     ]);
     check(
       'batchDelete 并发：两个都正常返回（没有 500）',

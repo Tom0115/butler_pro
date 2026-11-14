@@ -1,5 +1,4 @@
-import { Body, Controller, Post, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Post } from '@nestjs/common';
 import {
   ChangePasswordSchema,
   LoginSchema,
@@ -21,12 +20,8 @@ export class AuthController {
 
   @Public()
   @Post('login')
-  login(
-    @Body(new ZodValidationPipe(LoginSchema)) dto: LoginDto,
-    @Req() req: Request,
-  ): Promise<LoginResult> {
-    const ip = req.ip ?? 'unknown';
-    return this.auth.login(dto.username, dto.password, ip);
+  login(@Body(new ZodValidationPipe(LoginSchema)) dto: LoginDto): Promise<LoginResult> {
+    return this.auth.login(dto.username, dto.password);
   }
 
   @Post('me')
@@ -38,8 +33,7 @@ export class AuthController {
   changePassword(
     @CurrentUser() user: JwtUserPayload,
     @Body(new ZodValidationPipe(ChangePasswordSchema)) dto: ChangePasswordDto,
-    @Req() req: Request,
   ) {
-    return this.auth.changePassword(user.sub, dto.oldPassword, dto.newPassword, req.ip ?? '');
+    return this.auth.changePassword(user.sub, dto.oldPassword, dto.newPassword);
   }
 }

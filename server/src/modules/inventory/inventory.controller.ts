@@ -1,5 +1,4 @@
-import { Body, Controller, Post, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Post } from '@nestjs/common';
 import {
   InventoryAdjustCreateSchema,
   InventoryRecordListQuerySchema,
@@ -42,8 +41,8 @@ export class InventoryController {
   adjustCreate(
     @Body(new ZodValidationPipe(InventoryAdjustCreateSchema)) dto: InventoryAdjustCreateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.adjust.create(dto, operator, req.ip ?? '');
+    return this.adjust.create(dto, operator);
   }
 }

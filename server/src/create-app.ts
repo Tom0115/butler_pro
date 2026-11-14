@@ -65,9 +65,5 @@ export async function createApp(): Promise<NestExpressApplication> {
 
   app.enableShutdownHooks();
 
-  if (config.get<boolean>('trustProxy')) {
-    httpAdapter.set('trust proxy', 1);
-  }
-
   return app;
 }

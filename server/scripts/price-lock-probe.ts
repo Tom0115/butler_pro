@@ -98,9 +98,9 @@ async function main() {
     });
     await sleep(100);
     const startedAt = Date.now();
-    const first = svc.updatePrice({ id: Number(pid), salePrice: '12' }, OPERATOR, '127.0.0.1');
+    const first = svc.updatePrice({ id: Number(pid), salePrice: '12' }, OPERATOR);
     await sleep(50);
-    const second = svc.updatePrice({ id: Number(pid), salePrice: '13' }, OPERATOR, '127.0.0.1');
+    const second = svc.updatePrice({ id: Number(pid), salePrice: '13' }, OPERATOR);
     await lockHeld;
     const [r1, r2] = await Promise.all([first, second]);
     const waited = Date.now() - startedAt;
@@ -126,7 +126,6 @@ async function main() {
       await svc.updatePrice(
         { id: Number(pid), salePrice: '20', expectedSalePrice: '10.00' },
         OPERATOR,
-        '127.0.0.1',
       );
     } catch (e) {
       const err = e as { bizCode?: string; bizDetails?: unknown };
@@ -144,11 +143,10 @@ async function main() {
     check('被拒的请求不写历史', (await historyCount()) === 2, String(await historyCount()));
     check('被拒的请求不涨 version', afterCas.version === 2, String(afterCas.version));
 
-    await svc.updatePrice({ id: Number(pid), purchasePrice: '5' }, OPERATOR, '127.0.0.1');
+    await svc.updatePrice({ id: Number(pid), purchasePrice: '5' }, OPERATOR);
     const rClear = await svc.updatePrice(
       { id: Number(pid), purchasePrice: null, expectedPurchasePrice: '5.00' },
       OPERATOR,
-      '127.0.0.1',
     );
     const afterClear = await price();
     check('清空后 purchase_price 为 NULL', afterClear.purchase_price == null);
@@ -163,7 +161,7 @@ async function main() {
 
     const before = await price();
     const beforeCount = await historyCount();
-    const noop = await svc.updatePrice({ id: Number(pid), salePrice: '13.00' }, OPERATOR, '127.0.0.1');
+    const noop = await svc.updatePrice({ id: Number(pid), salePrice: '13.00' }, OPERATOR);
     const afterNoop = await price();
     check('同值改价原样返回当前价', noop.salePrice === '13.00', noop.salePrice);
     check('同值不涨 version', afterNoop.version === before.version, `${before.version}→${afterNoop.version}`);
@@ -173,7 +171,7 @@ async function main() {
     const beforeBurstCount = await historyCount();
     await Promise.all(
       Array.from({ length: 3 }, () =>
-        svc.updatePrice({ id: Number(pid), salePrice: '99' }, OPERATOR, '127.0.0.1'),
+        svc.updatePrice({ id: Number(pid), salePrice: '99' }, OPERATOR),
       ),
     );
     const afterBurst = await price();

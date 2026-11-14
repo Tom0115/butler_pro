@@ -58,7 +58,6 @@ function stubService(opts: {
 }
 
 const operator = { sub: '1', username: 'tester' } as never;
-const IP = '127.0.0.1';
 
 describe('delete', () => {
   it('目标不存在 → BRAND_NOT_FOUND，不触发删除也不写审计', async () => {
@@ -71,7 +70,7 @@ describe('delete', () => {
       },
     });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator, IP),
+      () => service.delete({ id: 1, version: 0 }, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
     );
     assert.equal(deleted, false);
@@ -89,7 +88,7 @@ describe('delete', () => {
       },
     });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator, IP),
+      () => service.delete({ id: 1, version: 0 }, operator),
       (e: unknown) =>
         e instanceof BizException &&
         e.bizCode === ERR.PRODUCT.IN_USE &&
@@ -110,7 +109,7 @@ describe('delete', () => {
     });
     let caught: BizException | undefined;
     try {
-      await service.delete({ id: 1, version: 0 }, operator, IP);
+      await service.delete({ id: 1, version: 0 }, operator);
     } catch (e) {
       caught = e as BizException;
     }
@@ -131,7 +130,7 @@ describe('delete', () => {
       },
     });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator, IP),
+      () => service.delete({ id: 1, version: 0 }, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.IN_USE,
     );
   });
@@ -144,7 +143,7 @@ describe('delete', () => {
     });
     let caught: BizException | undefined;
     try {
-      await service.delete({ id: 1, version: 5 }, operator, IP);
+      await service.delete({ id: 1, version: 5 }, operator);
     } catch (e) {
       caught = e as BizException;
     }
@@ -159,7 +158,7 @@ describe('delete', () => {
       afterDeleteFind: null,
     });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 5 }, operator, IP),
+      () => service.delete({ id: 1, version: 5 }, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
     );
   });
@@ -171,7 +170,7 @@ describe('delete', () => {
       deleteMany: async () => ({ count: 1 }),
       logs,
     });
-    const r = await service.delete({ id: 1, version: 3 }, operator, IP);
+    const r = await service.delete({ id: 1, version: 3 }, operator);
     assert.deepEqual(r, { success: true });
     assert.equal(logs.length, 1);
     assert.deepEqual(logs[0].detail, { name: '正泰', status: BRAND_STATUS.ENABLED });
@@ -186,12 +185,12 @@ describe('delete', () => {
       before: { name: 'x', status: BRAND_STATUS.ENABLED, version: 7 },
       captured: withVersion,
     });
-    await s1.service.delete({ id: 1, version: 7 }, operator, IP);
+    await s1.service.delete({ id: 1, version: 7 }, operator);
     assert.deepEqual(withVersion.where, { id: 1n, version: 7 });
 
     const zero: { where?: Record<string, unknown> } = {};
     const s2 = stubService({ before: { name: 'x', status: BRAND_STATUS.ENABLED, version: 0 }, captured: zero });
-    await s2.service.delete({ id: 1, version: 0 }, operator, IP);
+    await s2.service.delete({ id: 1, version: 0 }, operator);
     assert.deepEqual(zero.where, { id: 1n, version: 0 });
   });
 });
@@ -244,7 +243,7 @@ describe('ensure', () => {
     const { service, captured, logs } = stubEnsure({
       queryResults: [[{ id: 3n, name: '正泰', status: BRAND_STATUS.ENABLED }]],
     });
-    const r = await service.ensure({ name: '正泰' }, operator, IP);
+    const r = await service.ensure({ name: '正泰' }, operator);
     assert.deepEqual(r, { id: 3, name: '正泰', created: false });
     assert.equal(captured.calls, 0);
     assert.equal(logs.length, 0);
@@ -256,7 +255,7 @@ describe('ensure', () => {
     });
     let caught: BizException | undefined;
     try {
-      await service.ensure({ name: '正泰' }, operator, IP);
+      await service.ensure({ name: '正泰' }, operator);
     } catch (e) {
       caught = e as BizException;
     }
@@ -272,7 +271,7 @@ describe('ensure', () => {
     const { service, captured } = stubEnsure({
       queryResults: [[{ id: 7n, name: 'CHINT', status: BRAND_STATUS.ENABLED }]],
     });
-    const r = await service.ensure({ name: 'chint' }, operator, IP);
+    const r = await service.ensure({ name: 'chint' }, operator);
     assert.deepEqual(r, { id: 7, name: 'CHINT', created: false });
     assert.equal(captured.calls, 0);
   });
@@ -287,7 +286,7 @@ describe('ensure', () => {
       logs,
       captured,
     });
-    const r = await service.ensure({ name: '九牧' }, operator, IP);
+    const r = await service.ensure({ name: '九牧' }, operator);
     assert.deepEqual(r, { id: 42, name: '九牧', created: true });
     assert.equal(captured.calls, 1);
     assert.deepEqual(captured.data, {
@@ -308,7 +307,7 @@ describe('ensure', () => {
         throw p2002();
       },
     });
-    const r = await service.ensure({ name: '某牌' }, operator, IP);
+    const r = await service.ensure({ name: '某牌' }, operator);
     assert.deepEqual(r, { id: 5, name: '某牌', created: false });
     assert.equal(logs.length, 0);
   });
@@ -322,7 +321,7 @@ describe('ensure', () => {
     });
     let caught: BizException | undefined;
     try {
-      await service.ensure({ name: '某牌' }, operator, IP);
+      await service.ensure({ name: '某牌' }, operator);
     } catch (e) {
       caught = e as BizException;
     }
@@ -341,7 +340,7 @@ describe('ensure', () => {
       },
     });
     await assert.rejects(
-      () => service.ensure({ name: '某牌' }, operator, IP),
+      () => service.ensure({ name: '某牌' }, operator),
       (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002',
     );
   });
@@ -437,7 +436,6 @@ describe('update', () => {
     const r = await service.update(
       { id: 1, name: '正泰电工', remark: '新备注', version: 3 } as never,
       operator,
-      IP,
     );
     assert.deepEqual(captured.where, { id: 1n, version: 3 });
     assert.equal(captured.data?.searchToken, buildBrandSearchText('正泰电工'));
@@ -461,7 +459,7 @@ describe('update', () => {
       existsAfter: true,
     });
     await assert.rejects(
-      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator, IP),
+      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
@@ -482,7 +480,6 @@ describe('update', () => {
     const r = await service.update(
       { id: 1, name: '正泰', status: BRAND_STATUS.ENABLED, remark: '旧备注', version: 3 } as never,
       operator,
-      IP,
     );
     assert.equal(captured.where, undefined, '没有可写的变化就不该发 updateManyAndReturn');
     assert.equal(logs.length, 0, '空保存不该留「改前 = 改后」的审计噪声');
@@ -497,7 +494,7 @@ describe('update', () => {
       captured,
     });
     await assert.rejects(
-      () => service.update({ id: 1, name: '正泰', remark: null, version: 1 } as never, operator, IP),
+      () => service.update({ id: 1, name: '正泰', remark: null, version: 1 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
@@ -518,7 +515,6 @@ describe('update', () => {
     const r = await service.update(
       { id: 1, status: BRAND_STATUS.DISABLED, version: 3 } as never,
       operator,
-      IP,
     );
 
     assert.equal('name' in (captured.data ?? {}), false);
@@ -540,7 +536,7 @@ describe('update', () => {
       existsAfter: false,
     });
     await assert.rejects(
-      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator, IP),
+      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
     );
   });
@@ -552,7 +548,7 @@ describe('update', () => {
       dupHits: [{ id: 9n, name: '正泰电工', status: BRAND_STATUS.ENABLED }],
     });
     await assert.rejects(
-      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator, IP),
+      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
@@ -600,7 +596,6 @@ describe('batchStatus', () => {
     const r = await service.batchStatus(
       { ids: [1, 2, 3], status: BRAND_STATUS.DISABLED } as never,
       operator,
-      IP,
     );
     assert.deepEqual(r, { updated: 2, skipped: [{ id: 2, reason: 'already' }] });
     assert.equal(logs.length, 1);

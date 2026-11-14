@@ -1,5 +1,4 @@
-import { Body, Controller, Post, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Post } from '@nestjs/common';
 import {
   UserIdSchema,
   UserCreateSchema,
@@ -44,36 +43,36 @@ export class SystemController {
   create(
     @Body(new ZodValidationPipe(UserCreateSchema)) dto: UserCreateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<UserDto> {
-    return this.userService.create(dto, operator, req.ip ?? '');
+    return this.userService.create(dto, operator);
   }
 
   @Post('user/update')
   update(
     @Body(new ZodValidationPipe(UserUpdateSchema)) dto: UserUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<UserDto> {
-    return this.userService.update(dto, operator, req.ip ?? '');
+    return this.userService.update(dto, operator);
   }
 
   @Post('user/reset-password')
   resetPassword(
     @Body(new ZodValidationPipe(UserResetPasswordSchema)) dto: UserResetPasswordDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ) {
-    return this.userService.resetPassword(dto, operator, req.ip ?? '');
+    return this.userService.resetPassword(dto, operator);
   }
 
   @Post('user/toggle-status')
   toggleStatus(
     @Body(new ZodValidationPipe(UserIdSchema)) dto: UserIdDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<UserDto> {
-    return this.userService.toggleStatus(dto.id, operator, req.ip ?? '');
+    return this.userService.toggleStatus(dto.id, operator);
   }
 
   @Post('log/list')

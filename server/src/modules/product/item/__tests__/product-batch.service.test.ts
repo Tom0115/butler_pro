@@ -8,7 +8,6 @@ import type { OperationLogService } from '../../../system/operation-log.service.
 
 type LogEntry = Record<string, unknown>;
 const operator = { sub: '1', username: 'tester' } as never;
-const IP = '127.0.0.1';
 
 function makeService(opts: {
   category?: { id: bigint } | null;
@@ -45,7 +44,7 @@ describe('batchCategory 只写变化行', () => {
   it('移到未分类：where 用 NOT(categoryId=null) 只命中当前有分类的行', async () => {
     const logs: LogEntry[] = [];
     const { service, calls } = makeService({ changed: [{ id: 2n }, { id: 5n }], logs });
-    const r = await service.batchCategory({ ids: [1, 2, 5], categoryId: null }, operator, IP);
+    const r = await service.batchCategory({ ids: [1, 2, 5], categoryId: null }, operator);
     assert.equal(r.updated, 2);
 
     assert.deepEqual(r.skipped, [{ id: 1, reason: 'missing' }]);
@@ -67,7 +66,7 @@ describe('batchCategory 只写变化行', () => {
       changed: [{ id: 1n }],
       logs,
     });
-    await service.batchCategory({ ids: [1, 2], categoryId: 9 }, operator, IP);
+    await service.batchCategory({ ids: [1, 2], categoryId: 9 }, operator);
     assert.deepEqual(calls[0]!.where, {
       id: { in: [1n, 2n] },
       OR: [{ categoryId: null }, { categoryId: { not: 9n } }],
@@ -79,7 +78,7 @@ describe('batchCategory 只写变化行', () => {
     const logs: LogEntry[] = [];
     const { service, calls } = makeService({ category: null, logs });
     await assert.rejects(
-      () => service.batchCategory({ ids: [1], categoryId: 9 }, operator, IP),
+      () => service.batchCategory({ ids: [1], categoryId: 9 }, operator),
       (e: unknown) =>
         e instanceof Error &&
         (e as { bizCode?: string }).bizCode === ERR.PRODUCT.CATEGORY_NOT_FOUND,
@@ -92,7 +91,7 @@ describe('batchStatus 只写变化行', () => {
   it('where 带 status != 目标值，返回与审计只记实际变更的行', async () => {
     const logs: LogEntry[] = [];
     const { service, calls } = makeService({ changed: [{ id: 3n }], logs });
-    const r = await service.batchStatus({ ids: [3, 4], status: 'disabled' }, operator, IP);
+    const r = await service.batchStatus({ ids: [3, 4], status: 'disabled' }, operator);
     assert.equal(r.updated, 1);
     assert.deepEqual(r.skipped, [{ id: 4, reason: 'missing' }]);
     assert.deepEqual(calls[0]!.where, { id: { in: [3n, 4n] }, status: { not: 'disabled' } });
@@ -252,7 +251,7 @@ describe('batchDelete 并发双删的一致性', () => {
       deletedCount: 2,
       logs,
     });
-    const r = await service.batchDelete({ ids: [1, 2, 3] }, operator, IP);
+    const r = await service.batchDelete({ ids: [1, 2, 3] }, operator);
     assert.equal(r.deleted, 2);
     assert.deepEqual(r.skipped, [
       { id: 3, name: '#3', reason: '不存在或已被删除', reasonCode: 'missing' },
@@ -287,7 +286,7 @@ describe('batchDelete 并发双删的一致性', () => {
       locked: [],
       logs,
     });
-    const r = await service.batchDelete({ ids: [5] }, operator, IP);
+    const r = await service.batchDelete({ ids: [5] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(r.skipped, [
       { id: 5, name: '#5', reason: '不存在或已被删除', reasonCode: 'missing' },
@@ -309,7 +308,7 @@ describe('batchDelete 并发双删的一致性', () => {
       locked: [1n],
       logs,
     });
-    await service.batchDelete({ ids: [1] }, operator, IP);
+    await service.batchDelete({ ids: [1] }, operator);
     assert.equal(state.txOpts.length, 1);
     assert.equal(typeof state.txOpts[0]?.timeout, 'number');
     assert.equal(typeof state.txOpts[0]?.maxWait, 'number');
@@ -328,7 +327,7 @@ describe('batchDelete 并发双删的一致性', () => {
       refCounts: [{ productId: 2n, count: 4 }],
       logs,
     });
-    const r = await service.batchDelete({ ids: [1, 2] }, operator, IP);
+    const r = await service.batchDelete({ ids: [1, 2] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(r.skipped, [
       { id: 1, name: '铅笔', reason: '有 3 条历史流水', reasonCode: 'has_records' },

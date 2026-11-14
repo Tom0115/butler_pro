@@ -166,7 +166,7 @@ export class PurchaseService {
     return m;
   }
 
-  async create(dto: PurchaseCreateDto, operator: JwtUserPayload, ip: string) {
+  async create(dto: PurchaseCreateDto, operator: JwtUserPayload) {
     return withIdempotency(
       this.prisma,
       {
@@ -233,7 +233,6 @@ export class PurchaseService {
               purchaseDate: dto.purchaseDate,
               supplierName: dto.supplierName,
             },
-            ip,
           },
           { tx },
         );
@@ -259,7 +258,7 @@ export class PurchaseService {
     return row;
   }
 
-  async update(dto: PurchaseUpdateDto, operator: JwtUserPayload, ip: string) {
+  async update(dto: PurchaseUpdateDto, operator: JwtUserPayload) {
     const requestedProductIds = dto.items.map((i) => i.productId);
     if (requestedProductIds.length > 0) {
       const foundProducts = await this.prisma.product.findMany({
@@ -373,7 +372,6 @@ export class PurchaseService {
             reversedLines: reversedCount,
             expectedVersion: dto.expectedVersion,
           },
-          ip,
         },
         { tx },
       );
@@ -405,7 +403,7 @@ export class PurchaseService {
     return updated;
   }
 
-  async cancel(dto: PurchaseCancelDto, operator: JwtUserPayload, ip: string) {
+  async cancel(dto: PurchaseCancelDto, operator: JwtUserPayload) {
     await withWriteTx(
       this.prisma,
       {
@@ -460,7 +458,6 @@ export class PurchaseService {
           targetId: BigInt(dto.id),
           targetDesc: `进货单 ${order.orderNo}`,
           detail: { cancelReason: dto.cancelReason },
-          ip,
         },
         { tx },
       );

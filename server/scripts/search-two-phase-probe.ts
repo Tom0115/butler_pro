@@ -125,7 +125,7 @@ async function main(): Promise<void> {
     );
     const custNames = [`${PREFIX}cust-k-1`, `${PREFIX}cust-k2-1`];
     for (const name of custNames) {
-      const row = await customerSvc.create({ name } as never, OPERATOR, '127.0.0.1');
+      const row = await customerSvc.create({ name } as never, OPERATOR);
       custIds.push(BigInt(row.id));
     }
     const custHits = await customerSvc.list({ keyword: `${PREFIX}cust-k-1`, page: 1, pageSize: 20 } as never);

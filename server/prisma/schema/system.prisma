@@ -50,7 +50,6 @@ model OperationLog {
   targetId   BigInt?  @map("target_id")
   targetDesc String?  @map("target_desc") @db.VarChar(200)
   detail     Json?
-  ip         String?  @db.VarChar(50)
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([userId, createdAt])
@@ -65,16 +64,6 @@ model OrderNoCounter {
 
   @@id([scope, day])
   @@map("order_no_counters")
-}
-
-model LoginAttempt {
-  key         String   @id @db.VarChar(64)
-  count       Int      @default(0)
-  windowStart DateTime @map("window_start") @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-
-  @@index([updatedAt])
-  @@map("login_attempts")
 }
 
 model IdempotencyKey {

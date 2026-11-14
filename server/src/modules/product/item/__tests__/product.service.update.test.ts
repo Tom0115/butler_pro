@@ -251,7 +251,7 @@ const bizCodeOf = (e: unknown): string | undefined => (e as { bizCode?: string }
 describe('ProductService.update · 价格历史', () => {
   it('省略 purchasePrice（=不改）：只记真的变了的售价，不再伪造「进货价 12.00 → 空」', async () => {
     const { svc, spy } = buildUpdate();
-    await svc.update(updateDto({ salePrice: '21.00' }), operator, '10.0.0.1');
+    await svc.update(updateDto({ salePrice: '21.00' }), operator);
 
     assert.deepEqual(spy.priceRows, [
       { productId: 42n, target: 'sale', fromPrice: '19.90', toPrice: '21.00', username: '测试员' },
@@ -262,7 +262,7 @@ describe('ProductService.update · 价格历史', () => {
 
   it('显式 null（=清空）是真变更：写库为 null，历史落一条 to=null', async () => {
     const { svc, spy } = buildUpdate();
-    await svc.update(updateDto({ purchasePrice: null }), operator, '10.0.0.1');
+    await svc.update(updateDto({ purchasePrice: null }), operator);
 
     assert.equal(spy.wrote?.purchasePrice, null);
     assert.deepEqual(spy.priceRows, [
@@ -272,7 +272,7 @@ describe('ProductService.update · 价格历史', () => {
 
   it('改名且不动价：历史一行都不落', async () => {
     const { svc, spy } = buildUpdate();
-    await svc.update(updateDto({ name: '得力 A4 复印纸 80g' }), operator, '10.0.0.1');
+    await svc.update(updateDto({ name: '得力 A4 复印纸 80g' }), operator);
     assert.deepEqual(spy.priceRows, []);
   });
 });
@@ -285,8 +285,7 @@ describe('ProductService.update · 真差量 & 假价格历史回归（2026-11-0
 
       updateDto({ name: '得力 A4 复印纸 80g', salePrice: undefined, code: undefined, unitId: undefined }),
       operator,
-      '10.0.0.1',
-    );
+      );
 
     assert.deepEqual(spy.priceRows, []);
     assert.equal(spy.wrote?.salePrice, undefined);
@@ -313,7 +312,7 @@ describe('ProductService.update · 真差量 & 假价格历史回归（2026-11-0
       before: { ...beforeRow(), searchText: base.searchText, dupKey: base.dupKey, nameNorm: base.nameNorm },
     });
 
-    await svc.update(updateDto(), operator, '10.0.0.1');
+    await svc.update(updateDto(), operator);
 
     assert.equal(spy.casCalls, 0);
     assert.deepEqual(spy.priceRows, []);
@@ -345,7 +344,7 @@ describe('ProductService.update · 真差量 & 假价格历史回归（2026-11-0
       },
     });
 
-    await svc.update(updateDto(), operator, '10.0.0.1');
+    await svc.update(updateDto(), operator);
 
     assert.equal(spy.casCalls, 1);
     assert.equal(spy.wrote?.searchText, base.searchText);
@@ -376,7 +375,7 @@ describe('ProductService.update · 真差量 & 假价格历史回归（2026-11-0
       before: { ...beforeRow(), searchText: base.searchText, dupKey: base.dupKey, nameNorm: base.nameNorm },
     });
     await assert.rejects(
-      () => svc.update(updateDto({ version: 2 }), operator, '10.0.0.1'),
+      () => svc.update(updateDto({ version: 2 }), operator),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.VERSION_CONFLICT,
     );
     assert.equal(spy.casCalls, 0);
@@ -387,7 +386,7 @@ describe('ProductService.update · 换单位的库存门槛', () => {
   it('有库存：拒（PRODUCT_HAS_STOCK），锁在事务内拿，且一行都不写', async () => {
     const { svc, spy } = buildUpdate({ qty: '5.00' });
     await assert.rejects(
-      () => svc.update(updateDto({ unitId: 2 }), operator, '10.0.0.1'),
+      () => svc.update(updateDto({ unitId: 2 }), operator),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.HAS_STOCK,
     );
     assert.deepEqual(spy.lockCalls, [42n]);
@@ -397,7 +396,7 @@ describe('ProductService.update · 换单位的库存门槛', () => {
   it('库存为 0 但有流水：同样拒（HAS_RECORDS）', async () => {
     const { svc, spy } = buildUpdate({ qty: '0', records: 2 });
     await assert.rejects(
-      () => svc.update(updateDto({ unitId: 2 }), operator, '10.0.0.1'),
+      () => svc.update(updateDto({ unitId: 2 }), operator),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.HAS_RECORDS,
     );
     assert.equal(spy.recordQueries, 1);
@@ -406,7 +405,7 @@ describe('ProductService.update · 换单位的库存门槛', () => {
 
   it('零库存且无流水：放行，且先拿库存行锁再写', async () => {
     const { svc, spy } = buildUpdate({ qty: '0', records: 0 });
-    await svc.update(updateDto({ unitId: 2 }), operator, '10.0.0.1');
+    await svc.update(updateDto({ unitId: 2 }), operator);
 
     assert.deepEqual(spy.lockCalls, [42n]);
     assert.equal(spy.wrote?.unitId, 2n);
@@ -415,7 +414,7 @@ describe('ProductService.update · 换单位的库存门槛', () => {
 
   it('换单位时对 products 行加 FOR UPDATE（关掉并发新增单据明细的窗口）', async () => {
     const { svc, rawSql } = buildUpdate({ qty: '0', records: 0 });
-    await svc.update(updateDto({ unitId: 2 }), operator, '10.0.0.1');
+    await svc.update(updateDto({ unitId: 2 }), operator);
     assert.ok(
       rawSql.some((s) => s.includes('products') && /FOR\s+UPDATE/i.test(s)),
       '改单位必须在事务内对 products 行加 FOR UPDATE',
@@ -424,14 +423,14 @@ describe('ProductService.update · 换单位的库存门槛', () => {
 
   it('不换单位：不发 products FOR UPDATE', async () => {
     const { svc, rawSql } = buildUpdate({ qty: '0' });
-    await svc.update(updateDto({ name: '换个名字' }), operator, '10.0.0.1');
+    await svc.update(updateDto({ name: '换个名字' }), operator);
     assert.ok(!rawSql.some((s) => /FOR\s+UPDATE/i.test(s)));
   });
 
   it('零库存无流水但被草稿/未完成单据明细引用：拒（PRODUCT_IN_USE）', async () => {
     const { svc, spy } = buildUpdate({ qty: '0', records: 0, refs: 1 });
     await assert.rejects(
-      () => svc.update(updateDto({ unitId: 2 }), operator, '10.0.0.1'),
+      () => svc.update(updateDto({ unitId: 2 }), operator),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.IN_USE,
     );
     assert.deepEqual(spy.lockCalls, [42n]);
@@ -440,7 +439,7 @@ describe('ProductService.update · 换单位的库存门槛', () => {
 
   it('不换单位：不做库存检查（普通改名不该为它付一次锁 + 一次 count）', async () => {
     const { svc, spy } = buildUpdate({ qty: '5.00' });
-    await svc.update(updateDto({ name: '换个名字' }), operator, '10.0.0.1');
+    await svc.update(updateDto({ name: '换个名字' }), operator);
     assert.deepEqual(spy.lockCalls, []);
     assert.equal(spy.recordQueries, 0);
   });
@@ -448,7 +447,7 @@ describe('ProductService.update · 换单位的库存门槛', () => {
   it('令牌已陈旧（version 不一致）：跳过重型检查，由 CAS 报版本冲突而不是「库存挡住了」', async () => {
     const { svc, spy } = buildUpdate({ qty: '5.00', casEmpty: true });
     await assert.rejects(
-      () => svc.update(updateDto({ unitId: 2, version: 2 }), operator, '10.0.0.1'),
+      () => svc.update(updateDto({ unitId: 2, version: 2 }), operator),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.VERSION_CONFLICT,
     );
     assert.deepEqual(spy.lockCalls, []);
@@ -458,7 +457,7 @@ describe('ProductService.update · 换单位的库存门槛', () => {
   it('CAS 落空且行已被删：报 NOT_FOUND', async () => {
     const { svc } = buildUpdate({ casEmpty: true, stillExists: false });
     await assert.rejects(
-      () => svc.update(updateDto(), operator, '10.0.0.1'),
+      () => svc.update(updateDto(), operator),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.NOT_FOUND,
     );
   });
@@ -467,7 +466,7 @@ describe('ProductService.update · 换单位的库存门槛', () => {
 describe('ProductService.update · 编辑的保留段语义', () => {
   it('原码就是系统自动号（P1001）且没改：放行，CAS 照常命中', async () => {
     const { svc, spy } = buildUpdate({ before: { ...beforeRow(), code: 'P1001' } });
-    await svc.update(updateDto({ code: 'P1001', name: '改名但不动码' }), operator, '10.0.0.1');
+    await svc.update(updateDto({ code: 'P1001', name: '改名但不动码' }), operator);
 
     assert.equal(spy.wrote?.code, undefined);
     assert.equal(spy.wrote?.name, '改名但不动码');
@@ -477,7 +476,7 @@ describe('ProductService.update · 编辑的保留段语义', () => {
   it('把编码改成另一个系统自动号（P1002）：拒（VALIDATION_FAILED），一行都不写', async () => {
     const { svc, spy } = buildUpdate({ before: { ...beforeRow(), code: 'P1001' } });
     await assert.rejects(
-      () => svc.update(updateDto({ code: 'P1002' }), operator, '10.0.0.1'),
+      () => svc.update(updateDto({ code: 'P1002' }), operator),
       (e: unknown) =>
         bizCodeOf(e) === ERR.VALIDATION.FAILED &&
         (e as { bizMessage?: string }).bizMessage === AUTO_CODE_RESERVED_MESSAGE,
@@ -489,7 +488,7 @@ describe('ProductService.update · 编辑的保留段语义', () => {
 
   it('改成手填码（H9001）或把系统码改成手填码：都放行', async () => {
     const keep = buildUpdate({ before: { ...beforeRow(), code: 'P1001' } });
-    await keep.svc.update(updateDto({ code: 'H9001' }), operator, '10.0.0.1');
+    await keep.svc.update(updateDto({ code: 'H9001' }), operator);
     assert.equal(keep.spy.wrote?.code, 'H9001');
     assert.equal(keep.spy.casCalls, 1);
   });
@@ -498,7 +497,7 @@ describe('ProductService.update · 编辑的保留段语义', () => {
 describe('ProductService.updatePrice · 行内改价', () => {
   it('数值相同（19.9 vs 19.90）：不写库、不涨版本、不落历史、不记日志', async () => {
     const { svc, spy } = buildPrice();
-    const out = await svc.updatePrice(priceDto({ salePrice: '19.9' }), operator, '10.0.0.1');
+    const out = await svc.updatePrice(priceDto({ salePrice: '19.9' }), operator);
 
     assert.equal(spy.updateQueries, 0);
     assert.deepEqual(spy.priceRows, []);
@@ -508,7 +507,7 @@ describe('ProductService.updatePrice · 行内改价', () => {
 
   it('真实改价：写规范化两位、from 取锁内旧值、涨版本、只记真变了的那一项', async () => {
     const { svc, spy } = buildPrice();
-    await svc.updatePrice(priceDto({ salePrice: '21' }), operator, '10.0.0.1');
+    await svc.updatePrice(priceDto({ salePrice: '21' }), operator);
 
     assert.deepEqual(spy.wrote, { salePrice: '21.00', version: { increment: 1 } });
     assert.deepEqual(spy.priceRows, [
@@ -524,7 +523,7 @@ describe('ProductService.updatePrice · 行内改价', () => {
 
   it('并发下 from 是锁内读到的值（锁外读到 10、锁内已是 12 时记 12→15）', async () => {
     const { svc, spy } = buildPrice({ locked: [{ sale_price: '12.00', purchase_price: null }] });
-    await svc.updatePrice(priceDto({ salePrice: '15' }), operator, '10.0.0.1');
+    await svc.updatePrice(priceDto({ salePrice: '15' }), operator);
 
     assert.deepEqual(spy.priceRows, [
       { productId: 42n, target: 'sale', fromPrice: '12.00', toPrice: '15.00', username: '测试员' },
@@ -534,7 +533,7 @@ describe('ProductService.updatePrice · 行内改价', () => {
   it('商品不存在：NOT_FOUND（锁读无行）', async () => {
     const { svc } = buildPrice({ locked: [] });
     await assert.rejects(
-      () => svc.updatePrice(priceDto({ salePrice: '21' }), operator, '10.0.0.1'),
+      () => svc.updatePrice(priceDto({ salePrice: '21' }), operator),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.NOT_FOUND,
     );
   });
@@ -542,7 +541,7 @@ describe('ProductService.updatePrice · 行内改价', () => {
   it('expectedSalePrice 与锁内值不符：拒（PRICE_CHANGED）并带出当前价，一行都不写', async () => {
     const { svc, spy } = buildPrice();
     await assert.rejects(
-      () => svc.updatePrice(priceDto({ salePrice: '30', expectedSalePrice: '18.00' }), operator, '10.0.0.1'),
+      () => svc.updatePrice(priceDto({ salePrice: '30', expectedSalePrice: '18.00' }), operator),
       (e: unknown) => {
         assert.equal(bizCodeOf(e), ERR.PRODUCT.PRICE_CHANGED);
         assert.deepEqual((e as { bizDetails?: unknown }).bizDetails, {
@@ -559,19 +558,19 @@ describe('ProductService.updatePrice · 行内改价', () => {
 
   it('expectedSalePrice 相符（18.00 vs 18 数值相等）：放行', async () => {
     const { svc, spy } = buildPrice();
-    await svc.updatePrice(priceDto({ salePrice: '30', expectedSalePrice: '19.9' }), operator, '10.0.0.1');
+    await svc.updatePrice(priceDto({ salePrice: '30', expectedSalePrice: '19.9' }), operator);
     assert.deepEqual(spy.wrote, { salePrice: '30.00', version: { increment: 1 } });
   });
 
   it('expectedPurchasePrice 与锁内值不符：拒（进货价的期望值可以是 null）', async () => {
     const { svc } = buildPrice();
     await assert.rejects(
-      () => svc.updatePrice(priceDto({ purchasePrice: '20', expectedPurchasePrice: '9.00' }), operator, '10.0.0.1'),
+      () => svc.updatePrice(priceDto({ purchasePrice: '20', expectedPurchasePrice: '9.00' }), operator),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.PRICE_CHANGED,
     );
 
     await assert.rejects(
-      () => svc.updatePrice(priceDto({ purchasePrice: '20', expectedPurchasePrice: null }), operator, '10.0.0.1'),
+      () => svc.updatePrice(priceDto({ purchasePrice: '20', expectedPurchasePrice: null }), operator),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.PRICE_CHANGED,
     );
   });
@@ -580,7 +579,7 @@ describe('ProductService.updatePrice · 行内改价', () => {
 describe('ProductService.updatePrice · 清空进货价（三态）', () => {
   it('显式 null（=清空）：写库为 null，历史落一条 to=null（不能用 ?? 收口，否则清空无痕）', async () => {
     const { svc, spy } = buildPrice();
-    await svc.updatePrice(priceDto({ purchasePrice: null }), operator, '10.0.0.1');
+    await svc.updatePrice(priceDto({ purchasePrice: null }), operator);
 
     assert.equal(spy.wrote?.purchasePrice, null);
     assert.deepEqual(spy.priceRows, [
@@ -590,7 +589,7 @@ describe('ProductService.updatePrice · 清空进货价（三态）', () => {
 
   it('本来就是「未设置」再清空：视为无变更（不写库、不落历史）', async () => {
     const { svc, spy } = buildPrice({ locked: [{ sale_price: '19.90', purchase_price: null }] });
-    await svc.updatePrice(priceDto({ purchasePrice: null }), operator, '10.0.0.1');
+    await svc.updatePrice(priceDto({ purchasePrice: null }), operator);
 
     assert.equal(spy.updateQueries, 0);
     assert.deepEqual(spy.priceRows, []);
@@ -599,7 +598,7 @@ describe('ProductService.updatePrice · 清空进货价（三态）', () => {
 
   it('省略 purchasePrice（=不改）：不动进货价，也不落历史', async () => {
     const { svc, spy } = buildPrice();
-    await svc.updatePrice(priceDto({ salePrice: '21' }), operator, '10.0.0.1');
+    await svc.updatePrice(priceDto({ salePrice: '21' }), operator);
 
     assert.equal(spy.wrote?.purchasePrice, undefined);
     assert.deepEqual(spy.priceRows, [
@@ -609,7 +608,7 @@ describe('ProductService.updatePrice · 清空进货价（三态）', () => {
 
   it('首次设置进货价（锁内为 null）：落一条 from=null 的历史', async () => {
     const { svc, spy } = buildPrice({ locked: [{ sale_price: '19.90', purchase_price: null }] });
-    await svc.updatePrice(priceDto({ purchasePrice: '8' }), operator, '10.0.0.1');
+    await svc.updatePrice(priceDto({ purchasePrice: '8' }), operator);
 
     assert.equal(spy.wrote?.purchasePrice, '8.00');
     assert.deepEqual(spy.priceRows, [

@@ -26,14 +26,12 @@ describe('configuration()', () => {
     }
   });
 
-  it('缺省值：PORT=3000、DB_POOL_MAX=10、TRUST_PROXY/HTTPS_ENABLED=false', () => {
+  it('缺省值：PORT=3000、DB_POOL_MAX=10、HTTPS_ENABLED=false', () => {
     setEnv({});
-    delete process.env.TRUST_PROXY;
     delete process.env.HTTPS_ENABLED;
     const c = configuration();
     assert.equal(c.port, 3000);
     assert.equal(c.dbPoolMax, 10);
-    assert.equal(c.trustProxy, false);
     assert.equal(c.httpsEnabled, false);
   });
 

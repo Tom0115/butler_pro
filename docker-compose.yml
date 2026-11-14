@@ -39,7 +39,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 配置 POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?请在 .env 配置 JWT_SECRET（≥16 字符随机串）}
       PORT: 3000
-      TRUST_PROXY: "true"
       # 站点是否走 HTTPS（2026-10-21）：默认 80 纯 HTTP 内网部署 → 留空/false。
       # 为 true 时才发 HSTS 与 CSP upgrade-insecure-requests（HTTP 站点发这两个会导致
       # 浏览器把同源子资源升级到 https:// 而整站加载失败）。

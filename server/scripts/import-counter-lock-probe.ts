@@ -74,7 +74,7 @@ async function main(): Promise<void> {
   try {
     const importStarted = performance.now();
     const importPromise = commitSvc
-      .commit({ rows, options: { duplicatePolicy: 'error' }, idempotencyKey: key }, OPERATOR, '127.0.0.1')
+      .commit({ rows, options: { duplicatePolicy: 'error' }, idempotencyKey: key }, OPERATOR)
       .then((r) => ({ r, ms: performance.now() - importStarted }));
 
     await new Promise((resolve) => setTimeout(resolve, 150));

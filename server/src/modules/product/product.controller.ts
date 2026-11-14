@@ -1,5 +1,4 @@
-import { Body, Controller, Post, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Post } from '@nestjs/common';
 import {
   ProductListQuerySchema,
   ProductIdSchema,
@@ -60,63 +59,63 @@ export class ProductController {
   create(
     @Body(new ZodValidationPipe(ProductCreateSchema)) dto: ProductCreateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<ProductDto> {
-    return this.product.create(dto, operator, req.ip ?? '');
+    return this.product.create(dto, operator);
   }
 
   @Post('update')
   update(
     @Body(new ZodValidationPipe(ProductUpdateSchema)) dto: ProductUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<ProductDto> {
-    return this.product.update(dto, operator, req.ip ?? '');
+    return this.product.update(dto, operator);
   }
 
   @Post('delete')
   delete(
     @Body(new ZodValidationPipe(ProductDeleteSchema)) dto: ProductDeleteDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<{ success: true }> {
-    return this.product.delete(dto, operator, req.ip ?? '');
+    return this.product.delete(dto, operator);
   }
 
   @Post('batch-category')
   batchCategory(
     @Body(new ZodValidationPipe(ProductBatchCategorySchema)) dto: ProductBatchCategoryDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<ProductBatchCategoryResult> {
-    return this.batch.batchCategory(dto, operator, req.ip ?? '');
+    return this.batch.batchCategory(dto, operator);
   }
 
   @Post('batch-status')
   batchStatus(
     @Body(new ZodValidationPipe(ProductBatchStatusSchema)) dto: ProductBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<ProductBatchStatusResult> {
-    return this.batch.batchStatus(dto, operator, req.ip ?? '');
+    return this.batch.batchStatus(dto, operator);
   }
 
   @Post('batch-delete')
   batchDelete(
     @Body(new ZodValidationPipe(ProductBatchIdsSchema)) dto: ProductBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<ProductBatchDeleteResult> {
-    return this.batch.batchDelete(dto, operator, req.ip ?? '');
+    return this.batch.batchDelete(dto, operator);
   }
 
   @Post('update-price')
   updatePrice(
     @Body(new ZodValidationPipe(ProductUpdatePriceSchema)) dto: ProductUpdatePriceDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
+
   ): Promise<ProductDto> {
-    return this.product.updatePrice(dto, operator, req.ip ?? '');
+    return this.product.updatePrice(dto, operator);
   }
 
   @Post('price-history')

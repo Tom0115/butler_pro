@@ -74,7 +74,7 @@ export class MasterDataCategoryService {
     return { list: all.map((r) => this.toNode(r)) };
   }
 
-  async create(dto: CategorySaveDto, operator: JwtUserPayload, ip: string) {
+  async create(dto: CategorySaveDto, operator: JwtUserPayload) {
     const parentId = dto.parentId != null ? BigInt(dto.parentId) : null;
     const node = await guardDb(
       () =>
@@ -116,7 +116,6 @@ export class MasterDataCategoryService {
                 sortOrder: created.sortOrder,
                 ...(renumbered > 0 ? { renumbered } : {}),
               },
-              ip,
             },
             { tx },
           );
@@ -133,7 +132,7 @@ export class MasterDataCategoryService {
     return node;
   }
 
-  async update(dto: CategoryUpdateDto, operator: JwtUserPayload, ip: string) {
+  async update(dto: CategoryUpdateDto, operator: JwtUserPayload) {
     const id = BigInt(dto.id);
     const nameProvided = dto.name !== undefined;
     const parentProvided = dto.parentId !== undefined;
@@ -233,7 +232,6 @@ export class MasterDataCategoryService {
                   : {}),
                 ...(renumbered > 0 ? { renumbered } : {}),
               },
-              ip,
             },
             { tx },
           );
@@ -251,7 +249,7 @@ export class MasterDataCategoryService {
     return node;
   }
 
-  async delete(dto: CategoryIdDto, operator: JwtUserPayload, ip: string) {
+  async delete(dto: CategoryIdDto, operator: JwtUserPayload) {
     const categoryId = BigInt(dto.id);
     await guardDb(
       () =>
@@ -311,7 +309,6 @@ export class MasterDataCategoryService {
                 parentId: toWireIdOrNull(before.parentId),
                 parentName: before.parent?.name ?? null,
               },
-              ip,
             },
             { tx },
           );
