@@ -9,8 +9,6 @@ import type {
   BrandBatchStatusResult,
   BrandDto,
   BrandDetailDto,
-  BrandEnsureDto,
-  BrandEnsureResult,
   BrandIdDto,
   BrandListQuery,
   BrandOptionsQuery,
@@ -23,14 +21,11 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain } from '../../../common/crud/cas.js';
 import { updateWithCas } from '../../../common/crud/update-with-cas.js';
-import { isPrismaKnownError, PRISMA_CODES } from '../../../common/prisma/prisma-codes.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { findMasterDataByName } from './master-data-shared.js';
-import { assertArchiveEnabled } from '../../../common/crud/archive-name.js';
 import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '../../../common/crud/archive-write.js';
 
 function brandKeywordSql(keyword?: string): Prisma.Sql | null {
@@ -310,59 +305,6 @@ export class MasterDataBrandService {
         searchToken: r.searchToken,
       })),
     };
-  }
-
-  async ensure(dto: BrandEnsureDto, operator: JwtUserPayload): Promise<BrandEnsureResult> {
-    const existing = await findMasterDataByName(this.prisma, dto.name);
-    if (existing) {
-      this.assertEnabled(existing);
-      return { id: toWireId(existing.id), name: existing.name, created: false };
-    }
-    try {
-
-      const row = await withWriteTx(this.prisma, { context: 'brandEnsure' }, async (tx) => {
-            const created = await tx.brand.create({
-              data: {
-                name: dto.name,
-                nameNorm: normalizeForDup(dto.name),
-                searchToken: buildBrandSearchText(dto.name),
-                creatorId: BigInt(operator.sub),
-              },
-              select: { id: true, name: true },
-            });
-            await this.opLog.log(
-              {
-                userId: BigInt(operator.sub),
-                username: operator.username,
-                module: LOG_MODULES.PRODUCT,
-                action: LOG_ACTIONS.BRAND_ENSURE,
-                targetId: created.id,
-                targetDesc: `品牌 ${created.name}（随手建）`,
-              },
-              { tx },
-            );
-            return created;
-      });
-      return { id: toWireId(row.id), name: row.name, created: true };
-    } catch (e) {
-
-      if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
-        const row = await findMasterDataByName(this.prisma, dto.name);
-        if (row) {
-          this.assertEnabled(row);
-          return { id: toWireId(row.id), name: row.name, created: false };
-        }
-      }
-      throw e;
-    }
-  }
-
-  private assertEnabled(row: { id: bigint; name: string; status: string }) {
-    assertArchiveEnabled(row, {
-      disabledStatus: BRAND_STATUS.DISABLED,
-      code: ERR.PRODUCT.BRAND_DISABLED,
-      label: '品牌',
-    });
   }
 
   private toDto(r: {

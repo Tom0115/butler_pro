@@ -9,7 +9,6 @@ export const masterDataApi = {
   brandUpdate: defineApi(masterDataContracts.brandUpdate),
   brandDelete: defineApi(masterDataContracts.brandDelete),
   brandOptions: defineApi(brandContracts.brandOptions),
-  brandEnsure: defineApi(brandContracts.brandEnsure),
   brandDetail: defineApi(brandContracts.brandDetail),
   brandBatchStatus: defineApi(masterDataContracts.brandBatchStatus),
   brandBatchDelete: defineApi(masterDataContracts.brandBatchDelete),

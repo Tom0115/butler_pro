@@ -1,29 +1,7 @@
 
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import type { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { ERR, UNIT_STATUS } from '@butler/api-contracts';
-import { normalizeForDup } from '../../../common/utils/name-dup.js';
-
-export type MasterDataRow = { id: bigint; name: string; status: string };
-
-export type MasterDataDb = Pick<PrismaService, '$queryRaw'>;
-
-export function masterDataNameQuery(name: string): Prisma.Sql {
-  return Prisma.sql`
-    SELECT id, name, status::text AS status FROM brands
-    WHERE name_norm = ${normalizeForDup(name)}
-    LIMIT 1
-  `;
-}
-
-export async function findMasterDataByName(
-  db: MasterDataDb,
-  name: string,
-): Promise<MasterDataRow | null> {
-  const hits = await db.$queryRaw<MasterDataRow[]>(masterDataNameQuery(name));
-  return hits[0] ?? null;
-}
 
 export function disabledMessage(label: string, name: string): string {
   return `${label}「${name}」已停用，请先在${label}管理中启用后再使用`;

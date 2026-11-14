@@ -7,7 +7,6 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
-import { normalizeForDup } from '../../../common/utils/name-dup.js';
 
 type LogEntry = Record<string, unknown>;
 
@@ -195,156 +194,11 @@ describe('delete', () => {
   });
 });
 
-type EnsureRow = { id: bigint; name: string; status: string };
-type EnsureCreateData = { name: string; searchToken: string; nameNorm: string; creatorId: bigint };
-
-function stubEnsure(opts: {
-  queryResults?: EnsureRow[][];
-  fallbackRows?: EnsureRow[];
-  create?: (data: EnsureCreateData) => Promise<{ id: bigint; name: string }>;
-  logs?: LogEntry[];
-  captured?: { data?: EnsureCreateData; calls: number };
-}) {
-  const logs = opts.logs ?? [];
-  const captured = opts.captured ?? { calls: 0 };
-  let q = 0;
-  const brand = {
-    findMany: async () => opts.fallbackRows ?? [],
-    create: async (args: { data: EnsureCreateData }) => {
-      captured.calls += 1;
-      captured.data = args.data;
-      return opts.create ? opts.create(args.data) : { id: 99n, name: args.data.name };
-    },
-  };
-
-  const prisma = {
-    $queryRaw: async () => opts.queryResults?.[q++] ?? [],
-    brand,
-    $transaction: async (fn: (tx: Record<string, unknown>) => Promise<unknown>) => fn({ brand }),
-  };
-  const opLog = {
-    log: async (entry: LogEntry) => {
-      logs.push(entry);
-    },
-  };
-  const service = new MasterDataBrandService(
-    prisma as unknown as PrismaService,
-    opLog as unknown as OperationLogService,
-  );
-  return { service, logs, captured };
-}
 
 function p2002() {
   return new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' });
 }
 
-describe('ensure', () => {
-  it('已存在（快路径命中）→ 直接复用 created:false，不新建不写审计', async () => {
-    const { service, captured, logs } = stubEnsure({
-      queryResults: [[{ id: 3n, name: '正泰', status: BRAND_STATUS.ENABLED }]],
-    });
-    const r = await service.ensure({ name: '正泰' }, operator);
-    assert.deepEqual(r, { id: 3, name: '正泰', created: false });
-    assert.equal(captured.calls, 0);
-    assert.equal(logs.length, 0);
-  });
-
-  it('已存在但停用 → BRAND_DISABLED', async () => {
-    const { service } = stubEnsure({
-      queryResults: [[{ id: 3n, name: '正泰', status: BRAND_STATUS.DISABLED }]],
-    });
-    let caught: BizException | undefined;
-    try {
-      await service.ensure({ name: '正泰' }, operator);
-    } catch (e) {
-      caught = e as BizException;
-    }
-    assert.equal(caught?.bizCode, ERR.PRODUCT.BRAND_DISABLED);
-
-    assert.deepEqual(caught?.bizDetails, {
-      reason: 'archive_disabled_conflict',
-      existing: { id: 3, name: '正泰', status: BRAND_STATUS.DISABLED },
-    });
-  });
-
-  it('快路径未命中、归一后同名（大小写/空白）→ 复用已有 created:false', async () => {
-    const { service, captured } = stubEnsure({
-      queryResults: [[{ id: 7n, name: 'CHINT', status: BRAND_STATUS.ENABLED }]],
-    });
-    const r = await service.ensure({ name: 'chint' }, operator);
-    assert.deepEqual(r, { id: 7, name: 'CHINT', created: false });
-    assert.equal(captured.calls, 0);
-  });
-
-  it('不存在 → 新建，写 searchToken（与检索同源）+ creatorId，created:true 且记审计', async () => {
-    const logs: LogEntry[] = [];
-    const captured: { data?: EnsureCreateData; calls: number } = { calls: 0 };
-    const { service } = stubEnsure({
-      queryResults: [[]],
-      fallbackRows: [],
-      create: async (d) => ({ id: 42n, name: d.name }),
-      logs,
-      captured,
-    });
-    const r = await service.ensure({ name: '九牧' }, operator);
-    assert.deepEqual(r, { id: 42, name: '九牧', created: true });
-    assert.equal(captured.calls, 1);
-    assert.deepEqual(captured.data, {
-      name: '九牧',
-      searchToken: buildBrandSearchText('九牧'),
-      nameNorm: normalizeForDup('九牧'),
-      creatorId: 1n,
-    });
-    assert.equal(logs.length, 1);
-    assert.equal(logs[0].targetDesc, '品牌 九牧（随手建）');
-    assert.equal(logs[0].targetId, 42n);
-  });
-
-  it('并发被抢先建（P2002）→ 回读已有行 created:false，不写审计', async () => {
-    const { service, logs } = stubEnsure({
-      queryResults: [[], [{ id: 5n, name: '某牌', status: BRAND_STATUS.ENABLED }]],
-      create: async () => {
-        throw p2002();
-      },
-    });
-    const r = await service.ensure({ name: '某牌' }, operator);
-    assert.deepEqual(r, { id: 5, name: '某牌', created: false });
-    assert.equal(logs.length, 0);
-  });
-
-  it('P2002 回读发现已停用 → 仍抛 BRAND_DISABLED（竞态窗口不挂停用牌）', async () => {
-    const { service } = stubEnsure({
-      queryResults: [[], [{ id: 5n, name: '某牌', status: BRAND_STATUS.DISABLED }]],
-      create: async () => {
-        throw p2002();
-      },
-    });
-    let caught: BizException | undefined;
-    try {
-      await service.ensure({ name: '某牌' }, operator);
-    } catch (e) {
-      caught = e as BizException;
-    }
-    assert.equal(caught?.bizCode, ERR.PRODUCT.BRAND_DISABLED);
-    assert.deepEqual(caught?.bizDetails, {
-      reason: 'archive_disabled_conflict',
-      existing: { id: 5, name: '某牌', status: BRAND_STATUS.DISABLED },
-    });
-  });
-
-  it('P2002 但回读不到（极小窗口）→ 原样上抛，不吞并发错', async () => {
-    const { service } = stubEnsure({
-      queryResults: [[], []],
-      create: async () => {
-        throw p2002();
-      },
-    });
-    await assert.rejects(
-      () => service.ensure({ name: '某牌' }, operator),
-      (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002',
-    );
-  });
-});
 
 type BrandRow = {
   id: bigint;

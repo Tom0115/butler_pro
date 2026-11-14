@@ -133,63 +133,6 @@ async function main() {
     check('差量：status 已切到停用', afterDiff.status === BRAND_STATUS.DISABLED, afterDiff.status);
     check('差量：version 只前进一步', afterDiff.version === beforeDiff.version + 1, `version=${afterDiff.version}`);
 
-    const ensureName = `${name}_ensure`;
-    const ensureSettled = await Promise.allSettled(
-      Array.from({ length: CONCURRENCY }, () =>
-        service.ensure({ name: ensureName }, operator),
-      ),
-    );
-    const ensureRows = ensureSettled
-      .filter(
-        (s): s is PromiseFulfilledResult<{ id: number; name: string; created: boolean }> =>
-          s.status === 'fulfilled',
-      )
-      .map((s) => s.value);
-    check(
-      `ensure 并发 ${CONCURRENCY} 次同名：全部正常返回（无异常）`,
-      ensureRows.length === CONCURRENCY,
-      `成功 ${ensureRows.length} 个`,
-    );
-    check(
-      'ensure 并发同名：恰好 1 个 created:true',
-      ensureRows.filter((r) => r.created).length === 1,
-      `created:true ${ensureRows.filter((r) => r.created).length} 个`,
-    );
-    const ensureIds = new Set(ensureRows.map((r) => r.id));
-    check('ensure 并发同名：全部指向同一行（没有建出第二条）', ensureIds.size === 1, `${ensureIds.size} 个 id`);
-    const ensureId = BigInt([...ensureIds][0]!);
-    const ensureAudit = await prisma.operationLog.count({
-      where: { targetId: ensureId, action: LOG_ACTIONS.BRAND_ENSURE },
-    });
-    check('ensure：审计恰好 1 条（建档与留痕同事务）', ensureAudit === 1, `实际 ${ensureAudit} 条`);
-    await prisma.operationLog.deleteMany({ where: { targetId: ensureId } });
-    await prisma.brand.deleteMany({ where: { id: ensureId } });
-
-    const offName = `${name}_off`;
-    const offRow = await prisma.brand.create({
-      data: { name: offName, nameNorm: normalizeForDup(offName), searchToken: buildBrandSearchText(offName), status: BRAND_STATUS.DISABLED, creatorId: user.id },
-      select: { id: true },
-    });
-    let offErr: BizException | undefined;
-    try {
-      await service.ensure({ name: offName } as never, operator);
-    } catch (e) {
-      offErr = e as BizException;
-    }
-    const offDetails = offErr?.bizDetails as
-      | { reason?: string; existing?: { id?: number; name?: string; status?: string } }
-      | undefined;
-    check(
-      'ensure 撞停用档：details 带 reason + existing{id,name,status}',
-      offErr?.bizCode === ERR.PRODUCT.BRAND_DISABLED &&
-        offDetails?.reason === 'archive_disabled_conflict' &&
-        offDetails?.existing?.id === Number(offRow.id) &&
-        offDetails?.existing?.status === BRAND_STATUS.DISABLED,
-      `${offErr?.bizCode} ${JSON.stringify(offDetails)}`,
-    );
-    await prisma.operationLog.deleteMany({ where: { targetId: offRow.id } });
-    await prisma.brand.deleteMany({ where: { id: offRow.id } });
-
     const delVersion = afterDiff.version;
     const delSettled = await Promise.allSettled([
       service.delete({ id: Number(brandId), version: delVersion } as never, operator),
@@ -431,7 +374,7 @@ async function main() {
     await prisma.brand.deleteMany({ where: { id: { in: pgIds } } });
 
     console.log(
-      'probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / ensure 只建一条 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 全部成立',
+      'probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 全部成立',
     );
   } finally {
     if (brandId != null) {

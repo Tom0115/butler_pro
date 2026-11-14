@@ -79,7 +79,6 @@ const REGISTRY = [
         [/runArchiveDelete\(/, '删除必须走通用档案删除内核（事务/审计/CAS 在内核钉住）'],
       ],
       batchStatus: [[/runArchiveBatchStatus\(/, '批量启停必须走通用档案批量启停内核']],
-      ensure: [WRITE_TX, AUDIT_TX],
       batchDelete: [
         [/table: 'brands'/, '批量删除必须声明 brands 表'],
         [/runArchiveBatchDelete\(/, '批量删除必须走通用档案批量删除内核'],

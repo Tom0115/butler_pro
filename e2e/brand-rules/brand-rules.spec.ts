@@ -35,6 +35,22 @@ async function updateBrand(
   return api(page, masterDataContracts.brandUpdate, { ...body, version: b.version });
 }
 
+/** 锚点品牌：找到即复用（停用则启用），不存在才建（替代已删除的 ensure 入口） */
+async function ensureBrand(page: Page, name: string): Promise<number> {
+  const list = await api(page, masterDataContracts.brandList, { page: 1, pageSize: 100 });
+  const hit = list.data.list.find((b: any) => b.name === name);
+  if (hit) {
+    if (hit.status === 'disabled') {
+      const r = await updateBrand(page, { id: hit.id, name, status: 'enabled' });
+      expect(r.code).toBe('OK');
+    }
+    return hit.id;
+  }
+  const created = await api(page, masterDataContracts.brandCreate, { name });
+  expect(created.code).toBe('OK');
+  return created.data.id;
+}
+
 /** 档案检索命中数（keywords contains 走 products.search_text） */
 async function productHits(page: Page, keywords: string): Promise<number> {
   const r = await api(page, productContracts.productList, { page: 1, pageSize: 5, keywords });
@@ -64,7 +80,7 @@ test.describe.serial('品牌域业务契约', () => {
   let productId: number;
   let unitId: number;
 
-  test('b1 锚点准备（幂等）：品牌 ensure 复用 + 商品挂锚 + 残留清理', async ({ page }) => {
+  test('b1 锚点准备（幂等）：品牌复用 + 商品挂锚 + 残留清理', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
@@ -85,11 +101,10 @@ test.describe.serial('品牌域业务契约', () => {
       }
     }
 
-    // ensure 幂等不变式：已有（enabled）原样返回不重复建
-    const ensure = await api(page, masterDataContracts.brandEnsure, { name: BRAND_A });
-    expect(ensure.code).toBe('OK');
-    expect(ensure.data.created).toBe(false);
-    brandId = ensure.data.id;
+    // 锚点幂等不变式：已有（enabled）直接复用，不重复建
+    brandId = await ensureBrand(page, BRAND_A);
+    const anchors = await api(page, masterDataContracts.brandList, { page: 1, pageSize: 100 });
+    expect(anchors.data.list.filter((b: any) => b.name === BRAND_A)).toHaveLength(1);
 
     // 商品锚点：找到即复用（挂锚点品牌）；不存在则建（期初 0）
     const units = await api(page, masterDataContracts.unitList, {});
@@ -200,9 +215,9 @@ test.describe.serial('品牌域业务契约', () => {
     });
     expect(create.code).toBe('PRODUCT_BRAND_DISABLED');
 
-    // ensure 停用拒（随手建入口不给挂停用品牌）
-    const ensure = await api(page, masterDataContracts.brandEnsure, { name: BRAND_A });
-    expect(ensure.code).toBe('PRODUCT_BRAND_DISABLED');
+    // 停用档仍占名：再建同名品牌 → BRAND_EXISTS（杜绝重复档案）
+    const dupDisabled = await api(page, masterDataContracts.brandCreate, { name: BRAND_A });
+    expect(dupDisabled.code).toBe('PRODUCT_BRAND_EXISTS');
 
     // 编辑沿用放行（retained：dto.brandId === 原 brandId → 停用不拦）
     const d = await api(page, productContracts.productDetail, { id: productId });

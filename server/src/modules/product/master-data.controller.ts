@@ -2,7 +2,6 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import {
   BrandIdSchema,
-  BrandEnsureSchema,
   BrandBatchIdsSchema,
   BrandBatchStatusSchema,
   BrandListQuerySchema,
@@ -13,8 +12,6 @@ import {
   type BrandBatchIdsDto,
   type BrandBatchStatusDto,
   type BrandDto,
-  type BrandEnsureDto,
-  type BrandEnsureResult,
   type BrandIdDto,
   type BrandListQuery,
   type BrandOptionsQuery,
@@ -100,15 +97,6 @@ export class MasterDataController {
   @Post('brand/options')
   brandOptions(@Body(new ZodValidationPipe(BrandOptionsQuerySchema)) query: BrandOptionsQuery) {
     return this.brand.options(query);
-  }
-
-  @Post('brand/ensure')
-  brandEnsure(
-    @Body(new ZodValidationPipe(BrandEnsureSchema)) dto: BrandEnsureDto,
-    @CurrentUser() operator: JwtUserPayload,
-
-  ): Promise<BrandEnsureResult> {
-    return this.brand.ensure(dto, operator);
   }
 
   @Post('brand/detail')

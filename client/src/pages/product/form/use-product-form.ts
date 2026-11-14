@@ -59,7 +59,7 @@ const emptyForm = (): ProductFormValues => ({
 /**
  * 商品表单逻辑（新建 / 编辑 / 复制三态）：装载（复制带值但编码留空、编辑拉详情）、
  * 校验规则、唯一性冲突引导（PRODUCT_NAME_DUPLICATED → 提示哪条已占用 + 一键去编辑它）、
- * 提交与"保存并新增"。品牌/单位 id 由 creatable-select 直接给出（含随手新建）。
+ * 提交与"保存并新增"。品牌/单位 id 由表单下拉选择（新建走独立弹窗）。
  */
 export function useProductForm(opts: { onSavedToList: () => void }) {
   const route = useRoute();

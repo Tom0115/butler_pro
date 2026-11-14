@@ -23,9 +23,9 @@ import { useCategoryActions, type CategorySavePayload } from './category/use-cat
 import { toParentTreeOptions } from './category/category-tree-options';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { toastSuccess } from '@/api/toast';
-import { BRAND_NAME_MAX, UNIT_NAME_MAX, UNIT_STATUS } from '@butler/api-contracts';
+import { BRAND_NAME_MAX, UNIT_NAME_MAX } from '@butler/api-contracts';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
-import CreatableSelect from './form/CreatableSelect.vue';
+import MasterDataCreateModal from './form/MasterDataCreateModal.vue';
 import { useProductForm } from './form/use-product-form';
 import { filterBrandOption } from '@/utils/brand-option-filter';
 
@@ -100,36 +100,40 @@ const unitName = computed(
     unitOptions.value.find((u) => u.value === formModel.unitId)?.label ?? '（请先选主单位）',
 );
 
-async function createBrand(name: string) {
-  const r = await masterDataApi.brandEnsure({ name });
-  // 品牌/单位查询统一挂 ['master-data', <域>] 前缀（见 use-product-form），失效域前缀即可全刷
-  void queryClient.invalidateQueries({ queryKey: ['master-data', 'brand'] });
-  return r.id;
-}
-async function createUnit(name: string) {
-  const key = name.trim().toLowerCase();
-  // 与品牌侧 brandEnsure 对齐的语义：同名单位已存在就直接复用，不报「名称已存在」。
-  // 只复用可选的（下拉里停用项本就禁选），停用档交给服务端回「已存在但已停用」的引导文案。
-  const existing = unitOptions.value.find((u) => !u.disabled && u.label.trim().toLowerCase() === key);
-  if (existing) return existing.value;
+const brandCreateOpen = ref(false);
+const brandCreating = ref(false);
+const unitCreateOpen = ref(false);
+const unitCreating = ref(false);
+
+async function submitBrandCreate(values: { name: string; remark?: string }) {
+  brandCreating.value = true;
   try {
-    const r = await masterDataApi.unitCreate({ name });
-    void queryClient.invalidateQueries({ queryKey: ['master-data', 'unit'] });
-    return r.id;
-  } catch (err) {
-    // 并发窗口：别人刚好建了同名单位（本页选项还没刷到）。回查一次全量选项，命中就复用；
-    // 查不到（网络也在抖）就把原错误抛给上层，交给请求层的统一 toast
-    const hit = await masterDataApi
-      .unitOptions({})
-      .then(({ list }) =>
-        list.find((u) => u.status !== UNIT_STATUS.DISABLED && u.name.trim().toLowerCase() === key),
-      )
-      .catch(() => undefined);
-    if (hit) {
-      void queryClient.invalidateQueries({ queryKey: ['master-data', 'unit'] });
-      return hit.id;
-    }
-    throw err;
+    const r = await masterDataApi.brandCreate(
+      values.remark ? { name: values.name, remark: values.remark } : { name: values.name },
+    );
+    await queryClient.invalidateQueries({ queryKey: ['master-data', 'brand'] });
+    formModel.brandId = r.id;
+    brandCreateOpen.value = false;
+    toastSuccess('品牌已创建');
+  } catch {
+    return;
+  } finally {
+    brandCreating.value = false;
+  }
+}
+
+async function submitUnitCreate(values: { name: string }) {
+  unitCreating.value = true;
+  try {
+    const r = await masterDataApi.unitCreate({ name: values.name });
+    await queryClient.invalidateQueries({ queryKey: ['master-data', 'unit'] });
+    formModel.unitId = r.id;
+    unitCreateOpen.value = false;
+    toastSuccess('单位已创建');
+  } catch {
+    return;
+  } finally {
+    unitCreating.value = false;
   }
 }
 
@@ -181,14 +185,29 @@ function cancel() {
             path="unitId"
             :rule="unitRule"
           >
-            <creatable-select
-              v-model:value="formModel.unitId"
-              :options="unitOptions"
-              :loading="unitsLoading"
-              :maxlength="UNIT_NAME_MAX"
-              create-label="新增单位"
-              :on-create="createUnit"
-            />
+            <div class="flex w-full items-center gap-2">
+              <n-select
+                v-model:value="formModel.unitId"
+                :options="unitOptions"
+                :loading="unitsLoading"
+                filterable
+                clearable
+                placeholder="请选择"
+                class="min-w-0 flex-1"
+              />
+              <n-button
+                class="flex-none"
+                @click="unitCreateOpen = true"
+              >
+                <template #icon>
+                  <ui-icon
+                    name="plus"
+                    :size="14"
+                  />
+                </template>
+                新增单位
+              </n-button>
+            </div>
           </n-form-item>
           <n-form-item
             label="别名"
@@ -248,15 +267,30 @@ function cancel() {
             label="品牌"
             path="brandId"
           >
-            <creatable-select
-              v-model:value="formModel.brandId"
-              :options="brandOptions"
-              :loading="brandsLoading"
-              :filter="filterBrandOption"
-              :maxlength="BRAND_NAME_MAX"
-              create-label="新增品牌"
-              :on-create="createBrand"
-            />
+            <div class="flex w-full items-center gap-2">
+              <n-select
+                v-model:value="formModel.brandId"
+                :options="brandOptions"
+                :loading="brandsLoading"
+                :filter="filterBrandOption"
+                filterable
+                clearable
+                placeholder="请选择"
+                class="min-w-0 flex-1"
+              />
+              <n-button
+                class="flex-none"
+                @click="brandCreateOpen = true"
+              >
+                <template #icon>
+                  <ui-icon
+                    name="plus"
+                    :size="14"
+                  />
+                </template>
+                新增品牌
+              </n-button>
+            </div>
           </n-form-item>
           <n-form-item
             v-if="route.name !== 'ProductCreate'"
@@ -440,6 +474,27 @@ function cancel() {
       confirm-text="新增并选中"
       @confirm="onCategoryConfirm"
       @cancel="categoryEditing = null"
+    />
+    <master-data-create-modal
+      :show="unitCreateOpen"
+      title="新建单位"
+      label="单位名称"
+      :name-max="UNIT_NAME_MAX"
+      :saving="unitCreating"
+      @update:show="unitCreateOpen = $event"
+      @cancel="unitCreateOpen = false"
+      @submit="submitUnitCreate"
+    />
+    <master-data-create-modal
+      :show="brandCreateOpen"
+      title="新建品牌"
+      label="品牌名称"
+      :name-max="BRAND_NAME_MAX"
+      with-remark
+      :saving="brandCreating"
+      @update:show="brandCreateOpen = $event"
+      @cancel="brandCreateOpen = false"
+      @submit="submitBrandCreate"
     />
     <template #footer>
       <n-button @click="cancel">

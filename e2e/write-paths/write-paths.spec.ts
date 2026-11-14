@@ -27,6 +27,16 @@ const CUSTOMER_NAME = 'e2e 写路径客户';
 const SUPPLIER_NAME = 'e2e写路径供应商';
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** 锚点品牌 id：找到即复用，不存在才建（替代已删除的 ensure 入口） */
+async function ensureBrandId(page: Page): Promise<number> {
+  const brands = await api(page, masterDataContracts.brandList, { keyword: BRAND_NAME });
+  const brand = brands.data.list.find((b: any) => b.name === BRAND_NAME);
+  if (brand) return brand.id;
+  const created = await api(page, masterDataContracts.brandCreate, { name: BRAND_NAME });
+  expect(created.code).toBe('OK');
+  return created.data.id;
+}
+
 /** 锚点商品当前库存（product/list 关键词精确命中锚点品） */
 async function stockOf(page: Page): Promise<string> {
   const r = await api(page, productContracts.productList, { page: 1, pageSize: 5, keywords: PRODUCT_NAME });
@@ -256,7 +266,7 @@ test.describe.serial('写路径业务契约', () => {
     // nullableIdField().optional()——**省略 = 不改**（不是清空），与 categoryId/purchasePrice 同为三态口径；
     // 显式 null 才是解除引用。这里回传是为了让「品牌引用没被写丢」这条断言有真实输入。
     // ensure 幂等拿锚点品牌 id，顺带自愈历史轮被清空的引用
-    const brandId = (await api(page, masterDataContracts.brandEnsure, { name: BRAND_NAME })).data.id;
+    const brandId = await ensureBrandId(page);
     const r = await api(page, productContracts.productUpdate, {
       id: productId,
       version: await productVersion(page, productId),
@@ -282,7 +292,7 @@ test.describe.serial('写路径业务契约', () => {
   test('w2b 编辑唯一性：撞同名同规格被拒 + 同名不同规格放行 + 排除自身', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
-    const brandId = (await api(page, masterDataContracts.brandEnsure, { name: BRAND_NAME })).data.id;
+    const brandId = await ensureBrandId(page);
     const unitId = (await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
     // 撞名靶品 find-or-create（幂等锚点同款）
     const DUP_NAME = 'e2e 编辑查重靶';
@@ -345,7 +355,7 @@ test.describe.serial('写路径业务契约', () => {
   test('w2c 编辑乐观锁：陈旧 version 被拒且不写库，取最新令牌即成功', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
-    const brandId = (await api(page, masterDataContracts.brandEnsure, { name: BRAND_NAME })).data.id;
+    const brandId = await ensureBrandId(page);
     const unitId = (await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
     // 编辑契约收全量快照（前端编辑表单就这么发），只有 version 逐次跟随
     const snapshot = (version: number, salePrice: string) => ({
@@ -433,7 +443,7 @@ test.describe.serial('写路径业务契约', () => {
     const d0 = await api(page, productContracts.productDetail, { id: productId });
     const token = d0.data.version as number;
     const unit0 = d0.data.unitId as number;
-    const brandId = (await api(page, masterDataContracts.brandEnsure, { name: BRAND_NAME })).data.id;
+    const brandId = await ensureBrandId(page);
 
     // 换单位要一个「另一个真实且启用」的单位：临时建一个，收尾删掉（被拒的写不会引用它）
     const SWAP_UNIT = 'wp-e2e-swap';
