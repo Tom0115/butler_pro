@@ -1,6 +1,7 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import {
   ProductListQuerySchema,
+  ProductSuggestQuerySchema,
   ProductIdSchema,
   ProductCreateSchema,
   ProductUpdateSchema,
@@ -21,6 +22,8 @@ import {
   type ProductIdDto,
   type ProductListQuery,
   type ProductPriceHistoryResult,
+  type ProductSuggestQuery,
+  type ProductSuggestResult,
   type ProductUpdateDto,
   type ProductUpdatePriceDto,
 } from '@butler/api-contracts';
@@ -32,12 +35,14 @@ import { ProductUpdateService } from './item/product-update.service.js';
 import { ProductPriceService } from './item/product-price.service.js';
 import { ProductDeleteService } from './item/product-delete.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
+import { ProductSuggestService } from './item/product-suggest.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
 
 @Controller('product')
 export class ProductController {
   constructor(
     private readonly query: ProductQueryService,
+    private readonly suggestSvc: ProductSuggestService,
     private readonly createSvc: ProductCreateService,
     private readonly updateSvc: ProductUpdateService,
     private readonly priceSvc: ProductPriceService,
@@ -50,6 +55,13 @@ export class ProductController {
     @Body(new ZodValidationPipe(ProductListQuerySchema)) query: ProductListQuery,
   ): Promise<{ list: ProductDto[]; total: number }> {
     return this.query.list(query);
+  }
+
+  @Post('suggest')
+  suggest(
+    @Body(new ZodValidationPipe(ProductSuggestQuerySchema)) query: ProductSuggestQuery,
+  ): Promise<ProductSuggestResult> {
+    return this.suggestSvc.suggest(query);
   }
 
   @Post('detail')

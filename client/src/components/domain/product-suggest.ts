@@ -1,4 +1,4 @@
-import type { ProductDto } from '@butler/api-contracts';
+import type { ProductSuggestItem } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
 import { defineSuggest } from '@/components/ui/pro-table';
 import { money } from '@/utils/format';
@@ -27,19 +27,17 @@ const SUGGEST_WIDTH = 800;
 const PURCHASE_PRICE_COL_WIDTH = 84;
 
 // EntryTable 的商品候选适配器（domain 桶：绑定商品实体，销售/采购录入共用；读权限，须在组件 setup 内调用）：
-// 关键词走商品列表接口（服务端分词 AND 全命中，仅启用商品；search_text 含编码/名称/别名/规格/品牌）；
+// 关键词走商品 suggest 接口（服务端分词 AND 全命中，仅启用商品；search_text 含编码/名称/别名/规格/品牌）；
 // 下拉为表格形式——编码 | 商品（主行名称 + 副行规格）| 品牌 | 单位 | 销售价 | 进货价 | 库存：
 // 名称/规格是区分性信息，独占唯一的弹性列；其余确认性信息定宽。均价/最近进价等成本字段不进候选。
 // 主/副行单行省略、悬停 title 全文、命中词高亮均为 EntryTable 通用层能力。选中把 ProductLineFields 写进行
 export function productSuggest(options: ProductSuggestOptions = {}) {
   const priceField = options.price ?? 'salePrice';
-  return defineSuggest<ProductDto>({
+  return defineSuggest<ProductSuggestItem>({
     search: async (keyword) => {
-      const res = await productApi.productList({
-        page: 1,
-        pageSize: options.limit ?? 20,
-        surface: 'picker',
+      const res = await productApi.productSuggest({
         keywords: keyword,
+        limit: options.limit ?? 20,
       });
       return res.list;
     },

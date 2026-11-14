@@ -110,6 +110,42 @@ export const ProductListQuerySchema = PageQuerySchema.extend({
 
 export type ProductListQuery = z.infer<typeof ProductListQuerySchema>;
 
+// 开单候选专用搜索：只取前 limit 条、不返回 total；字段只保留开单选商品需要的列
+export const ProductSuggestQuerySchema = z.object({
+  keywords: searchKeyword(50).refine((v) => (v ?? '').trim().length > 0, {
+    message: '请输入商品关键字',
+    path: ['keywords'],
+  }),
+  limit: z.coerce
+    .number({ message: '候选条数须为数字' })
+    .int('候选条数须为整数')
+    .min(1, '候选条数至少 1 条')
+    .max(50, '候选条数最多 50 条')
+    .default(20),
+});
+
+export const ProductSuggestItemSchema = z.object({
+  id: idField(),
+  code: z.string(),
+  name: z.string(),
+  spec: z.string().nullable(),
+  brandName: z.string().nullable(),
+  unitName: z.string(),
+  salePrice: moneyDtoSchema(),
+  purchasePrice: moneyDtoSchema().nullable(),
+  qty: quantityDtoSchema().nullable(),
+  status: productStatusSchema,
+});
+
+export const ProductSuggestResultSchema = z.object({
+  list: z.array(ProductSuggestItemSchema),
+  hasMore: z.boolean(),
+});
+
+export type ProductSuggestQuery = z.infer<typeof ProductSuggestQuerySchema>;
+export type ProductSuggestItem = z.infer<typeof ProductSuggestItemSchema>;
+export type ProductSuggestResult = z.infer<typeof ProductSuggestResultSchema>;
+
 // ---------------- 防重两级提示（3.1 建档防重） ----------------
 // 唯一性由数据库唯一索引兜住（products.dup_key = 名称+规格+品牌 的规范化拼接）：撞了返回 PRODUCT_NAME_DUPLICATED，
 // details 里带占用该键的那条商品（id/code/name/spec/brandName/status），前端据此引导「去编辑已有商品」。
@@ -409,6 +445,10 @@ export const productContracts = {
   productList: defineEndpoint('POST', '/product/list', {
     body: ProductListQuerySchema,
     response: PageResultSchema(ProductDtoSchema),
+  }),
+  productSuggest: defineEndpoint('POST', '/product/suggest', {
+    body: ProductSuggestQuerySchema,
+    response: ProductSuggestResultSchema,
   }),
   // 已删除 /product/next-code：编码改为「留空即服务端分配」，没有「先要一个建议号再填进去」的场景（且建议号落在 P+数字保留段，手填路径自己就会拒收）
   // 已删除 /product/duplicate-check（2026-11-02）：前端零调用——两级防重的第二级从未落地。它唯一的消费者是保存时的 409（details 直接带疑似清单，弹窗就用它），单独预检端点只多一条全表扫 + 一个权限面

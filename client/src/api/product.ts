@@ -8,6 +8,7 @@ import {
 /** 商品管理 API（契约见 @butler/api-contracts product/；品牌/单位选项在 masterDataApi） */
 export const productApi = {
   productList: defineApi(productContracts.productList),
+  productSuggest: defineApi(productContracts.productSuggest),
   productDetail: defineApi(productContracts.productDetail),
   productCreate: defineApi(productContracts.productCreate),
   productUpdate: defineApi(productContracts.productUpdate),
