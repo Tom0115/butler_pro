@@ -106,6 +106,15 @@ const unitCreateOpen = ref(false);
 const unitCreating = ref(false);
 
 async function submitBrandCreate(values: { name: string; remark?: string }) {
+  const existing = brandOptions.value.find(
+    (o) => !o.disabled && o.label.trim().toLowerCase() === values.name.trim().toLowerCase(),
+  );
+  if (existing) {
+    formModel.brandId = existing.value;
+    brandCreateOpen.value = false;
+    toastSuccess('已使用已有品牌');
+    return;
+  }
   brandCreating.value = true;
   try {
     const r = await masterDataApi.brandCreate(
@@ -123,6 +132,15 @@ async function submitBrandCreate(values: { name: string; remark?: string }) {
 }
 
 async function submitUnitCreate(values: { name: string }) {
+  const existing = unitOptions.value.find(
+    (o) => !o.disabled && o.label.trim().toLowerCase() === values.name.trim().toLowerCase(),
+  );
+  if (existing) {
+    formModel.unitId = existing.value;
+    unitCreateOpen.value = false;
+    toastSuccess('已使用已有单位');
+    return;
+  }
   unitCreating.value = true;
   try {
     const r = await masterDataApi.unitCreate({ name: values.name });
