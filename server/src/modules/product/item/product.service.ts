@@ -70,20 +70,16 @@ export class ProductService {
     operator: JwtUserPayload,
   ): Promise<ProductDto> {
     const assignCode = dto.code == null;
+    if (assignCode) await this.assertUnitExists(dto.unitId, false);
 
     const persist = (code: string): Promise<ProductDto> =>
       withWriteTx(
         this.prisma,
         {
-          unique: {
-            code: ERR.PRODUCT.NAME_DUPLICATED,
-            message: '商品已存在（编码或名称冲突），请刷新后重试',
-          },
           ...PRODUCT_FK_GUARD,
           context: 'productCreate',
         },
         async (tx) => {
-          if (assignCode) await this.assertUnitExists(dto.unitId, false, tx);
           return this.insertProduct(tx, dto, code, assignCode, operator);
         },
       ).catch(async (e: unknown) => {
@@ -116,19 +112,13 @@ export class ProductService {
     const row = await this.inserter.insert(
       tx,
       {
+        ...dto,
         code,
-        name: dto.name,
-        aliases: dto.aliases,
-        spec: dto.spec,
         categoryId: dto.categoryId ?? null,
         brandId: dto.brandId ?? null,
-        unitId: dto.unitId,
-        salePrice: dto.salePrice,
-        purchasePrice: dto.purchasePrice,
         minStock: dto.minStock ?? null,
         maxStock: dto.maxStock ?? null,
         status: PRODUCT_STATUS.ENABLED,
-        remark: dto.remark,
         initialQty: dto.initialQty ?? null,
         creatorId: BigInt(operator.sub),
       },

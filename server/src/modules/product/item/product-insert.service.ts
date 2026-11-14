@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { BRAND_STATUS, ERR, PRODUCT_STATUS } from '@butler/api-contracts';
-import type { ProductStatus } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb, type DbGuardMap } from '../../../common/prisma/guard-db.js';
@@ -15,22 +14,10 @@ import {
   lockArchiveReference,
   type ArchiveLockDb,
 } from '../master-data/master-data-shared.js';
-import { assertCodeShape, purchasePriceInput, toProductData, type ProductAuditRow } from './product-shared.js';
+import { assertCodeShape, purchasePriceInput, toProductData, type ProductAuditRow, type ProductEditableInput } from './product-shared.js';
 
-export interface InsertProductInput {
-  code: string;
-  name: string;
-  aliases: string[];
-  spec: string | null;
-  categoryId: number | bigint | null;
-  brandId: number | bigint | null;
-  unitId: number | bigint;
-  salePrice: string;
+export interface InsertProductInput extends ProductEditableInput {
   purchasePrice?: string | null;
-  minStock: string | null;
-  maxStock: string | null;
-  status: ProductStatus;
-  remark: string | null;
   initialQty?: string | null;
   creatorId: bigint;
 }
@@ -196,20 +183,7 @@ export class ProductInsertService {
     const purchase = purchasePriceInput(input.purchasePrice);
 
     const data = {
-      ...toProductData({
-        code: input.code,
-        name: input.name,
-        aliases: input.aliases,
-        spec: input.spec,
-        categoryId: input.categoryId ?? null,
-        brandId: input.brandId ?? null,
-        unitId: input.unitId,
-        salePrice: input.salePrice,
-        minStock: input.minStock ?? null,
-        maxStock: input.maxStock ?? null,
-        status: input.status,
-        remark: input.remark,
-      }),
+      ...toProductData(input),
       ...purchase,
       creatorId: input.creatorId,
     };
