@@ -96,16 +96,6 @@ export const ProductListQuerySchema = PageQuerySchema.extend({
   /** 库存过滤：in = 有库存（qty > 0）；zero = 零库存（无库存记录或 qty = 0，不含负库存）；negative = 负库存（qty < 0） */
   stock: z.enum(['in', 'zero', 'negative']).optional(),
   status: productStatusSchema.optional(),
-  /** 选择面（backend.md §14 档案启停可见性）：manage=管理列表（缺省，含停用）；picker=开单候选，默认只给启用 */
-  surface: z.enum(['manage', 'picker']).optional(),
-  /** picker 覆盖默认：true 时 picker 也返回停用项（存量往来/对账需选到已停用） */
-  includeDisabled: z.boolean().optional(),
-  /** 回填：这些 id 即使停用/不在当前筛选内也一并返回（编辑已挂停用商品的表单不被误清） */
-  selectedIds: idListField({
-    max: 200,
-    emptyMessage: '回填 id 不能为空',
-    maxMessage: '回填 id 最多 200 个',
-  }).optional(),
 });
 
 export type ProductListQuery = z.infer<typeof ProductListQuerySchema>;

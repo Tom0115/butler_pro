@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { ERR, PRODUCT_PRICE_HISTORY_LIMIT, PRODUCT_STATUS } from '@butler/api-contracts';
+import { ERR, PRODUCT_PRICE_HISTORY_LIMIT } from '@butler/api-contracts';
 import type { ProductDto, ProductListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -14,13 +14,11 @@ import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { relevanceOrderSql } from './product-rank-sql.js';
 import { toProductDto, type ProductListRow } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
-import { resolveArchiveSurface } from '../../../common/crud/archive-surface.js';
 
 type FilterStatus = NonNullable<ProductListQuery['status']>;
 
 type ProductFilterCond =
   | { kind: 'status'; status: FilterStatus }
-  | { kind: 'statusOrIds'; status: FilterStatus; ids: bigint[] }
   | { kind: 'brand'; brandId: bigint }
   | { kind: 'stock'; mode: 'in' | 'zero' | 'negative' }
   | { kind: 'uncategorized' }
@@ -58,17 +56,8 @@ export class ProductQueryService {
     categoryIds: bigint[] | undefined,
   ): ProductFilterCond[] {
     const conds: ProductFilterCond[] = [];
-    const surface = resolveArchiveSurface(query);
-    const effectiveStatus =
-      query.status ??
-      (surface === 'picker' && query.includeDisabled !== true ? PRODUCT_STATUS.ENABLED : undefined);
-    const selectedIds = (query.selectedIds ?? []).map((v) => BigInt(v));
-    if (effectiveStatus) {
-      if (selectedIds.length > 0) {
-        conds.push({ kind: 'statusOrIds', status: effectiveStatus, ids: selectedIds });
-      } else {
-        conds.push({ kind: 'status', status: effectiveStatus });
-      }
+    if (query.status) {
+      conds.push({ kind: 'status', status: query.status });
     }
     if (query.brandId != null) conds.push({ kind: 'brand', brandId: BigInt(query.brandId) });
     if (query.stock === 'in' || query.stock === 'zero' || query.stock === 'negative') {
@@ -94,8 +83,6 @@ export class ProductQueryService {
     switch (c.kind) {
       case 'status':
         return Prisma.sql`status::text = ${c.status}`;
-      case 'statusOrIds':
-        return Prisma.sql`(status::text = ${c.status} OR id IN (${Prisma.join(c.ids)}))`;
       case 'brand':
         return Prisma.sql`"brand_id" = ${c.brandId}`;
       case 'stock':
