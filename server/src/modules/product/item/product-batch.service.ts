@@ -15,7 +15,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { findReferencedProductIds } from './product-db.js';
-import { lockProductCategory } from './product-insert.service.js';
+import { lockProductCategory } from './product-reference.js';
 import { classifyProductDeleteBlock } from './product-delete-eligibility.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 

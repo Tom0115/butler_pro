@@ -3,7 +3,7 @@ import { MasterDataUnitService } from './master-data/master-data-unit.service.js
 import { MasterDataBrandService } from './master-data/master-data-brand.service.js';
 import { MasterDataCategoryService } from './master-data/master-data-category.service.js';
 import { ProductService } from './item/product.service.js';
-import { ProductCreateService } from './item/create/product-create.service.js';
+import { ProductCreateService } from './item/product-create.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
 import { ProductInsertService } from './item/product-insert.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';

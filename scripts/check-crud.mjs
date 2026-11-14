@@ -198,7 +198,7 @@ const REGISTRY = [
     },
   },
   {
-    file: 'server/src/modules/product/item/create/product-create.service.ts',
+    file: 'server/src/modules/product/item/product-create.service.ts',
     fileRules: [
       WRITE_TX,
       AUDIT_TX,

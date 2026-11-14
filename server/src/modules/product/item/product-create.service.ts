@@ -1,31 +1,18 @@
 import { Injectable } from '@nestjs/common';
-import { LOG_ACTIONS, LOG_MODULES, PRODUCT_STATUS } from '@butler/api-contracts';
+import { LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type { ProductCreateDto, ProductDto } from '@butler/api-contracts';
-import { Prisma } from '../../../../generated/prisma-client/client.js';
-import { PrismaService } from '../../../prisma/prisma.service.js';
-import { qtyText } from '../../../../common/utils/money.js';
-import { withWriteTx } from '../../../../common/crud/write-tx.js';
-import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
-import { OperationLogService } from '../../../system/operation-log.service.js';
-import { ProductInsertService, PRODUCT_FK_GUARD } from '../product-insert.service.js';
-import { loadProductDetailRow } from '../product-db.js';
-import { productAuditSnapshot, toProductDto } from '../product-shared.js';
-import { isAutoCodeConflict, nextAutoCode, resyncAutoCodeCounter } from '../product-shared.js';
-import { assertUnitUsable } from '../../master-data/master-data-shared.js';
-
-function buildInsertInput(dto: ProductCreateDto, code: string, userId: bigint) {
-  return {
-    ...dto,
-    code,
-    categoryId: dto.categoryId ?? null,
-    brandId: dto.brandId ?? null,
-    minStock: dto.minStock ?? null,
-    maxStock: dto.maxStock ?? null,
-    status: PRODUCT_STATUS.ENABLED,
-    initialQty: dto.initialQty ?? null,
-    creatorId: userId,
-  };
-}
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { qtyText } from '../../../common/utils/money.js';
+import { withWriteTx } from '../../../common/crud/write-tx.js';
+import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import { OperationLogService } from '../../system/operation-log.service.js';
+import { ProductInsertService, buildInsertInput } from './product-insert.service.js';
+import { PRODUCT_FK_GUARD } from './product-reference.js';
+import { assertUnitExists } from './product-reference.js';
+import { loadProductDetailRow } from './product-db.js';
+import { productAuditSnapshot, toProductDto } from './product-shared.js';
+import { isAutoCodeConflict, nextAutoCode, resyncAutoCodeCounter } from './product-shared.js';
 
 @Injectable()
 export class ProductCreateService {
@@ -37,7 +24,7 @@ export class ProductCreateService {
 
   async create(dto: ProductCreateDto, operator: JwtUserPayload): Promise<ProductDto> {
     const assignCode = dto.code == null;
-    if (assignCode) await this.assertUnitExists(dto.unitId, false);
+    if (assignCode) await assertUnitExists(this.prisma, dto.unitId, false);
 
     if (!assignCode) return this.createWithCode(dto, dto.code as string, false, operator);
 
@@ -67,7 +54,7 @@ export class ProductCreateService {
         const userId = BigInt(operator.sub);
         const row = await this.inserter.insert(
           tx,
-          buildInsertInput(dto, code, userId),
+          buildInsertInput({ ...dto, creatorId: userId }, code),
           { codeGenerated },
           operator,
         );
@@ -102,17 +89,5 @@ export class ProductCreateService {
       { tx },
     );
     return toProductDto(detail);
-  }
-
-  private async assertUnitExists(
-    unitId: number,
-    retained = false,
-    db: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<void> {
-    const unit = await db.unit.findUnique({
-      where: { id: BigInt(unitId) },
-      select: { name: true, status: true },
-    });
-    assertUnitUsable(unit, { retained });
   }
 }

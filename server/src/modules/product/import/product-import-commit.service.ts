@@ -14,7 +14,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { reserveAutoCodes } from '../item/product-shared.js';
-import { ProductInsertService } from '../item/product-insert.service.js';
+import { ProductInsertService, buildInsertInput } from '../item/product-insert.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
@@ -98,23 +98,26 @@ export class ProductImportCommitService {
 
           const codeGenerated = state.codeNorm === '';
           const code = codeGenerated ? reservedCodes[autoCursor++] : state.codeNorm;
-          const buildInput = (code: string) => ({
-            code,
-            name: data.name,
-            aliases: splitImportAliases(data.aliases),
-            spec: data.spec.trim() || null,
-            categoryId: state.categoryId,
-            brandId: state.brandId,
-            unitId: state.unitId as bigint,
-            salePrice: data.salePrice,
-            purchasePrice: data.purchasePrice ?? null,
-            minStock: data.minStock ?? null,
-            maxStock: data.maxStock ?? null,
-            status: PRODUCT_STATUS.ENABLED,
-            remark: data.remark || null,
-            initialQty: data.initialQty ?? null,
-            creatorId: BigInt(operator.sub),
-          });
+          const buildInput = (code: string) =>
+            buildInsertInput(
+              {
+                name: data.name,
+                aliases: splitImportAliases(data.aliases),
+                spec: data.spec.trim() || null,
+                categoryId: state.categoryId,
+                brandId: state.brandId,
+                unitId: state.unitId as bigint,
+                salePrice: data.salePrice,
+                purchasePrice: data.purchasePrice ?? null,
+                minStock: data.minStock ?? null,
+                maxStock: data.maxStock ?? null,
+                status: PRODUCT_STATUS.ENABLED,
+                remark: data.remark || null,
+                initialQty: data.initialQty ?? null,
+                creatorId: BigInt(operator.sub),
+              },
+              code,
+            );
           try {
             const written = await runInSavepoint(tx, String(i), () =>
               this.inserter.insert(tx, buildInput(code), { codeGenerated }, operator),

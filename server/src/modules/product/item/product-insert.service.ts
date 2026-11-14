@@ -1,18 +1,33 @@
 import { Injectable } from '@nestjs/common';
-import { BRAND_STATUS, ERR } from '@butler/api-contracts';
-import { Prisma } from '../../../generated/prisma-client/client.js';
+import { ERR, PRODUCT_STATUS } from '@butler/api-contracts';
+import type { ProductStatus } from '@butler/api-contracts';
+import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { guardDb, type DbGuardMap } from '../../../common/prisma/guard-db.js';
-import { dec, moneyText } from '../../../common/utils/money.js';
+import { guardDb } from '../../../common/prisma/guard-db.js';
+import { dec } from '../../../common/utils/money.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
-import {
-  assertUnitUsable,
-  disabledMessage,
-  lockArchiveReference,
-  type ArchiveLockDb,
-} from '../master-data/master-data-shared.js';
-import { assertCodeShape, purchasePriceInput, toProductData, type ProductAuditRow, type ProductEditableInput } from './product-shared.js';
+import { PRODUCT_FK_GUARD, lockProductBrand, lockProductCategory, lockProductUnit, productUniqueGuard } from './product-reference.js';
+import { assertCodeShape, purchasePriceInput, toProductData, type ProductEditableInput } from './product-shared.js';
+import { recordPriceHistory } from './product-price-history.js';
+
+export interface InsertProductSource {
+  code?: string;
+  name: string;
+  aliases: string[];
+  spec: string | null;
+  categoryId?: number | bigint | null;
+  brandId?: number | bigint | null;
+  unitId: number | bigint;
+  salePrice: string;
+  purchasePrice?: string | null;
+  minStock?: string | null;
+  maxStock?: string | null;
+  status?: ProductStatus;
+  remark?: string | null;
+  initialQty?: string | null;
+  creatorId: bigint;
+}
 
 export interface InsertProductInput extends ProductEditableInput {
   purchasePrice?: string | null;
@@ -20,93 +35,28 @@ export interface InsertProductInput extends ProductEditableInput {
   creatorId: bigint;
 }
 
-interface InsertProductOptions {
-
-  codeGenerated?: boolean;
-}
-
-interface InsertProductResult extends ProductAuditRow {
-  id: bigint;
-}
-
-export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByField'> {
+export function buildInsertInput(source: InsertProductSource, code?: string): InsertProductInput {
   return {
-    uniqueByField: (target) => {
-      if (target.includes('dup_key')) {
-        return {
-          code: ERR.PRODUCT.NAME_DUPLICATED,
-          message: '商品已存在（名称+规格+品牌相同）；若属已停用的商品，请在商品管理中取消「隐藏停用商品」后启用',
-          details: { uniqueField: 'dup_key' },
-        };
-      }
-      if (target.includes('code')) {
-        return {
-          code: ERR.PRODUCT.CODE_EXISTS,
-          message: `商品编码"${code}"已存在`,
-          details: { uniqueField: 'code' },
-        };
-      }
-
-      return {
-        code: ERR.PRODUCT.CODE_EXISTS,
-        message: '商品编码或「名称+规格+品牌」与已有商品冲突，请核对后再提交',
-      };
-    },
+    ...source,
+    code: code ?? source.code ?? '',
+    categoryId: source.categoryId ?? null,
+    brandId: source.brandId ?? null,
+    minStock: source.minStock ?? null,
+    maxStock: source.maxStock ?? null,
+    status: source.status ?? PRODUCT_STATUS.ENABLED,
+    remark: source.remark ?? null,
+    initialQty: source.initialQty ?? null,
   };
 }
 
-export async function lockProductBrand(
-  db: ArchiveLockDb,
-  brandId: number | bigint,
-  retained = false,
-): Promise<string | null> {
-  const brand = await lockArchiveReference(db, 'brand', BigInt(brandId));
-  if (!brand) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '所选品牌不存在');
-  if (brand.status === BRAND_STATUS.DISABLED && !retained) {
-    throw new BizException(ERR.PRODUCT.BRAND_DISABLED, disabledMessage('品牌', brand.name));
-  }
-  return brand.name;
+interface InsertProductOptions {
+  codeGenerated?: boolean;
 }
 
-export async function lockProductUnit(
-  db: ArchiveLockDb,
-  unitId: number | bigint,
-  retained = false,
-): Promise<string> {
-  const unit = await lockArchiveReference(db, 'unit', BigInt(unitId));
-  return assertUnitUsable(unit, { retained }).name;
+interface InsertProductResult {
+  id: bigint;
+  code: string;
 }
-
-export async function lockProductCategory(
-  db: CategoryLockDb,
-  categoryId: number | bigint,
-): Promise<void> {
-  const rows = await db.$queryRaw<Array<{ id: bigint }>>`
-    SELECT id FROM categories WHERE id = ${BigInt(categoryId)} FOR SHARE
-  `;
-  if (rows.length === 0) {
-    throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '所选分类不存在或已被删除，请重新选择');
-  }
-}
-
-export const PRODUCT_FK_GUARD = {
-  fkByField: (field: string) => {
-    if (field.includes('category')) {
-      return { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '所选分类不存在或已被删除，请重新选择' };
-    }
-    if (field.includes('brand')) {
-      return { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '所选品牌不存在或已被删除，请重新选择' };
-    }
-    if (field.includes('unit')) {
-      return { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '所选单位不存在或已被删除，请重新选择' };
-    }
-    return undefined;
-  },
-  fk: {
-    code: ERR.PRODUCT.UNIT_NOT_FOUND,
-    message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试',
-  },
-} satisfies Pick<DbGuardMap, 'fk' | 'fkByField'>;
 
 @Injectable()
 export class ProductInsertService {
@@ -118,7 +68,6 @@ export class ProductInsertService {
     opts: InsertProductOptions,
     operator: JwtUserPayload,
   ): Promise<InsertProductResult> {
-
     assertCodeShape(input.code, { generated: opts.codeGenerated });
 
     const initialQty = input.initialQty == null ? null : dec(input.initialQty);
@@ -127,9 +76,7 @@ export class ProductInsertService {
     }
 
     if (input.categoryId != null) await lockProductCategory(tx, input.categoryId);
-
     if (input.brandId != null) await lockProductBrand(tx, input.brandId);
-
     await lockProductUnit(tx, input.unitId);
 
     const purchase = purchasePriceInput(input.purchasePrice);
@@ -140,27 +87,11 @@ export class ProductInsertService {
       creatorId: input.creatorId,
     };
 
-    const created: InsertProductResult = await guardDb(
+    const created = await guardDb(
       () =>
-
         tx.product.create({
           data,
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            spec: true,
-            aliases: true,
-            categoryId: true,
-            brandId: true,
-            unitId: true,
-            minStock: true,
-            maxStock: true,
-            salePrice: true,
-            purchasePrice: true,
-            status: true,
-            remark: true,
-          },
+          select: { id: true, code: true },
         }),
       { ...productUniqueGuard(input.code), ...PRODUCT_FK_GUARD },
     );
@@ -180,37 +111,4 @@ export class ProductInsertService {
 
     return created;
   }
-}
-
-type CategoryLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
-
-export interface PriceChange {
-  target: 'sale' | 'purchase';
-  from: string | null;
-  to: string | null;
-}
-
-export async function recordPriceHistory(
-  tx: Prisma.TransactionClient,
-  productId: bigint,
-  username: string | null,
-  changes: PriceChange[],
-): Promise<void> {
-  const rows = changes
-    .map((c) => ({
-      target: c.target,
-      from: c.from != null ? moneyText(c.from) : null,
-      to: c.to != null ? moneyText(c.to) : null,
-    }))
-    .filter((c) => c.from !== c.to);
-  if (!rows.length) return;
-  await tx.productPriceHistory.createMany({
-    data: rows.map((c) => ({
-      productId,
-      target: c.target,
-      fromPrice: c.from,
-      toPrice: c.to,
-      username,
-    })),
-  });
 }

@@ -13,21 +13,20 @@ import type {
   ProductUpdatePriceDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { Prisma } from '../../../generated/prisma-client/client.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec, moneyText } from '../../../common/utils/money.js';
 import {
   PRODUCT_FK_GUARD,
+  assertUnitExists,
   lockProductBrand,
   lockProductCategory,
   lockProductUnit,
   productUniqueGuard,
-} from './product-insert.service.js';
-import { assertUnitUsable } from '../master-data/master-data-shared.js';
+} from './product-reference.js';
 import { productAuditSnapshot } from './product-shared.js';
 import { deleteProductsCore } from './product-db.js';
-import { recordPriceHistory, type PriceChange } from './product-insert.service.js';
+import { recordPriceHistory, type PriceChange } from './product-price-history.js';
 import { toProductDto } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 import { findReferencedProductIds } from './product-db.js';
@@ -107,7 +106,7 @@ export class ProductService {
 
         const unitChanged = dto.unitId !== undefined && !idEquals(dto.unitId, before.unitId);
         if (dto.unitId !== undefined) {
-          await this.assertUnitExists(dto.unitId, !unitChanged, tx);
+          await assertUnitExists(tx, dto.unitId, !unitChanged);
         }
 
         if (
@@ -406,18 +405,6 @@ export class ProductService {
         return { success: true as const };
       },
     );
-  }
-
-  private async assertUnitExists(
-    unitId: number,
-    retained = false,
-    db: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<void> {
-    const unit = await db.unit.findUnique({
-      where: { id: BigInt(unitId) },
-      select: { name: true, status: true },
-    });
-    assertUnitUsable(unit, { retained });
   }
 
 }
