@@ -1,7 +1,7 @@
 
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { ERR, UNIT_STATUS } from '@butler/api-contracts';
+import { ERR, UNIT_STATUS, type ErrorCode } from '@butler/api-contracts';
 
 export function disabledMessage(label: string, name: string): string {
   return `${label}「${name}」已停用，请先在${label}管理中启用后再使用`;
@@ -32,13 +32,34 @@ export async function lockArchiveReference(
 
 export const UNIT_REFERENCE_MISSING_MESSAGE = '所选单位不存在或已被删除，请重新选择';
 
+export function assertArchiveReferenceUsable(
+  row: ArchiveRefRow | null,
+  opts: {
+    notFoundCode: ErrorCode;
+    notFoundMessage: string;
+    disabledCode: ErrorCode;
+    disabledStatus: string;
+    label: string;
+    retained?: boolean;
+  },
+): ArchiveRefRow {
+  if (!row) throw new BizException(opts.notFoundCode, opts.notFoundMessage);
+  if (row.status === opts.disabledStatus && opts.retained !== true) {
+    throw new BizException(opts.disabledCode, disabledMessage(opts.label, row.name));
+  }
+  return row;
+}
+
 export function assertUnitUsable(
   unit: ArchiveRefRow | null,
   opts: { retained?: boolean } = {},
 ): ArchiveRefRow {
-  if (!unit) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, UNIT_REFERENCE_MISSING_MESSAGE);
-  if (unit.status === UNIT_STATUS.DISABLED && opts.retained !== true) {
-    throw new BizException(ERR.PRODUCT.UNIT_DISABLED, disabledMessage('单位', unit.name));
-  }
-  return unit;
+  return assertArchiveReferenceUsable(unit, {
+    notFoundCode: ERR.PRODUCT.UNIT_NOT_FOUND,
+    notFoundMessage: UNIT_REFERENCE_MISSING_MESSAGE,
+    disabledCode: ERR.PRODUCT.UNIT_DISABLED,
+    disabledStatus: UNIT_STATUS.DISABLED,
+    label: '单位',
+    retained: opts.retained,
+  });
 }

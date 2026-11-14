@@ -4,8 +4,8 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import type { DbGuardMap } from '../../../common/prisma/guard-db.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import {
+  assertArchiveReferenceUsable,
   assertUnitUsable,
-  disabledMessage,
   lockArchiveReference,
   type ArchiveLockDb,
 } from '../master-data/master-data-shared.js';
@@ -40,22 +40,25 @@ export async function lockProductBrand(
   db: ArchiveLockDb,
   brandId: number | bigint,
   retained = false,
-): Promise<string | null> {
+): Promise<void> {
   const brand = await lockArchiveReference(db, 'brand', BigInt(brandId));
-  if (!brand) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '所选品牌不存在');
-  if (brand.status === BRAND_STATUS.DISABLED && !retained) {
-    throw new BizException(ERR.PRODUCT.BRAND_DISABLED, disabledMessage('品牌', brand.name));
-  }
-  return brand.name;
+  assertArchiveReferenceUsable(brand, {
+    notFoundCode: ERR.PRODUCT.BRAND_NOT_FOUND,
+    notFoundMessage: '所选品牌不存在',
+    disabledCode: ERR.PRODUCT.BRAND_DISABLED,
+    disabledStatus: BRAND_STATUS.DISABLED,
+    label: '品牌',
+    retained,
+  });
 }
 
 export async function lockProductUnit(
   db: ArchiveLockDb,
   unitId: number | bigint,
   retained = false,
-): Promise<string> {
+): Promise<void> {
   const unit = await lockArchiveReference(db, 'unit', BigInt(unitId));
-  return assertUnitUsable(unit, { retained }).name;
+  assertUnitUsable(unit, { retained });
 }
 
 type CategoryLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
