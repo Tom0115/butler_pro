@@ -30,11 +30,10 @@ import { buildCustomerSearchText, parseKeywordQuery, unitNeedles, type KeywordUn
 import { escapeLikePattern } from '../../common/utils/like-escape.js';
 import { resolveArchiveSurface } from '../../common/crud/archive-surface.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
-import { lockRecheckDeleteGuarded } from '../../common/crud/batch-delete-guarded.js';
-import { assertCasVersion, casDelete, type CasDomain } from '../../common/crud/cas.js';
+import { type CasDomain } from '../../common/crud/cas.js';
 import { updateWithCas } from '../../common/crud/update-with-cas.js';
-import { applyBatchStatus } from '../../common/crud/batch-status.js';
 import { assertArchiveEnabled } from '../../common/crud/archive-name.js';
+import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '../../common/crud/archive-write.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
@@ -257,192 +256,89 @@ export class CustomerService {
     );
   }
   async delete(dto: CustomerDeleteDto, operator: JwtUserPayload) {
-    const result = await withWriteTx(
-      this.prisma,
-      {
-        fk: {
-          code: ERR.CUSTOMER.IN_USE,
-          message: '删除瞬间有单据挂上了该客户，本次未删除，请刷新后重试',
-        },
-        context: 'customerDelete',
-      },
-      async (tx) => {
-        const before = await tx.customer.findUnique({
+    return runArchiveDelete({
+      prisma: this.prisma,
+      opLog: this.opLog,
+      operator,
+      cas: CUSTOMER_CAS,
+      id: dto.id,
+      version: dto.version,
+      context: 'customerDelete',
+      label: '客户',
+      module: LOG_MODULES.CUSTOMER,
+      action: LOG_ACTIONS.CUSTOMER_DELETE,
+      inUseCode: ERR.CUSTOMER.IN_USE,
+      inUseRaceMessage: '删除瞬间有单据挂上了该客户，本次未删除，请刷新后重试',
+      inUseMessage: (reason) => `该客户${reason}，无法删除；可改为停用（历史单据会保留）`,
+      loadBefore: (tx) =>
+        tx.customer.findUnique({
           where: { id: BigInt(dto.id) },
           select: { name: true, status: true, version: true },
-        });
-        assertCasVersion(before, CUSTOMER_CAS, dto.version);
-
-        const reasons = await this.referenceReasons([dto.id], tx);
-        const reason = reasons.get(String(dto.id));
-        if (reason != null) {
-          throw new BizException(
-            ERR.CUSTOMER.IN_USE,
-            `该客户${reason}，无法删除；可改为停用（历史单据会保留）`,
-          );
-        }
-
-        const deleted = await tx.customer.deleteMany({
-          where: { id: BigInt(dto.id), version: dto.version },
-        });
-        if (deleted.count === 0) return { count: 0 };
-
-        await this.opLog.log(
-          {
-            userId: BigInt(operator.sub),
-            username: operator.username,
-            module: LOG_MODULES.CUSTOMER,
-            action: LOG_ACTIONS.CUSTOMER_DELETE,
-            targetId: BigInt(dto.id),
-            targetDesc: `客户 ${before.name}`,
-            detail: { name: before.name, status: before.status },
-          },
-          { tx },
-        );
-        return { count: deleted.count };
-      },
-    );
-
-    await casDelete({
-      count: result.count,
-      domain: CUSTOMER_CAS,
-      expectedVersion: dto.version,
-      reload: () => this.prisma.customer.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+        }),
+      referenceReason: async (tx, id) =>
+        (await this.referenceReasons([toWireId(id)], tx)).get(String(toWireId(id))) ?? null,
+      deleteRow: async (tx, id, version) =>
+        (await tx.customer.deleteMany({ where: { id, version } })).count,
+      reloadVersion: () =>
+        this.prisma.customer.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
     });
-    return { success: true as const };
   }
-
   async batchStatus(
     dto: CustomerBatchStatusDto,
     operator: JwtUserPayload,
   ): Promise<CustomerBatchStatusResult> {
-    const ids = dto.ids.map((n) => BigInt(n));
-    return withWriteTx(this.prisma, { context: 'customerBatchStatus' }, async (tx) => {
-      const { updated, skipped, changedIds } = await applyBatchStatus({
-        ids: dto.ids,
-        markChanged: () =>
-          tx.customer.updateManyAndReturn({
-            where: { id: { in: ids }, status: { not: dto.status } },
-            data: { status: dto.status, version: { increment: 1 } },
-            select: { id: true },
-          }),
-        findExisting: (rest) =>
-          tx.customer.findMany({ where: { id: { in: rest } }, select: { id: true } }),
-      });
-      await this.opLog.log(
-        {
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.CUSTOMER,
-          action: LOG_ACTIONS.CUSTOMER_BATCH_STATUS,
-          targetDesc: `客户批量${CUSTOMER_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
-          detail: { count: updated, status: dto.status, ids: changedIds, skipped: skipped.length },
-        },
-        { tx },
-      );
-      const result: CustomerBatchStatusResult = { updated, skipped };
-      return result;
+    return runArchiveBatchStatus({
+      prisma: this.prisma,
+      opLog: this.opLog,
+      operator,
+      ids: dto.ids,
+      status: dto.status,
+      statusLabel: CUSTOMER_STATUS_NAMES[dto.status],
+      context: 'customerBatchStatus',
+      label: '客户',
+      module: LOG_MODULES.CUSTOMER,
+      action: LOG_ACTIONS.CUSTOMER_BATCH_STATUS,
+      markChanged: (tx, ids) =>
+        tx.customer.updateManyAndReturn({
+          where: { id: { in: ids }, status: { not: dto.status } },
+          data: { status: dto.status, version: { increment: 1 } },
+          select: { id: true },
+        }),
+      findExisting: (tx, rest) =>
+        tx.customer.findMany({ where: { id: { in: rest } }, select: { id: true } }),
     });
   }
-
   async batchDelete(
     dto: CustomerBatchIdsDto,
     operator: JwtUserPayload,
   ): Promise<CustomerBatchDeleteResult> {
-    const ids = dto.ids;
-    const customers = await this.prisma.customer.findMany({
-      where: { id: { in: ids.map((id) => BigInt(id)) } },
-      select: { id: true, name: true },
+    return runArchiveBatchDelete({
+      prisma: this.prisma,
+      opLog: this.opLog,
+      operator,
+      ids: dto.ids,
+      context: 'customerBatchDelete',
+      label: '客户',
+      module: LOG_MODULES.CUSTOMER,
+      action: LOG_ACTIONS.CUSTOMER_BATCH_DELETE,
+      table: 'customers',
+      inUseCode: ERR.CUSTOMER.IN_USE,
+      inUseRaceMessage: '删除瞬间有单据挂上了该客户，本次未删除任何客户，请刷新后重试',
+      listNames: (ids) =>
+        this.prisma.customer.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, name: true },
+        }),
+      referenceReasons: (ids) => this.referenceReasons(ids.map((id) => toWireId(id))),
+      refCheck: async (tx, aliveIds) =>
+        this.referenceReasons(
+          aliveIds.map((id) => toWireId(id)),
+          tx,
+        ),
+      deleteRows: async (tx, ids) =>
+        (await tx.customer.deleteMany({ where: { id: { in: ids } } })).count,
     });
-    const nameOf = new Map(customers.map((c) => [String(c.id), c.name]));
-    const referenced = await this.referenceReasons(ids);
-
-    const skipped: CustomerBatchDeleteResult['skipped'] = [];
-    const deletable: bigint[] = [];
-    for (const id of ids) {
-      const name = nameOf.get(String(id));
-      if (!name) {
-        skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
-        continue;
-      }
-      const reason = referenced.get(String(id));
-      if (reason != null) {
-        skipped.push({ id, name, reason });
-        continue;
-      }
-      deletable.push(BigInt(id));
-    }
-
-    const attempted = ids.length;
-    let deleted = 0;
-    let finalSkipped = skipped;
-
-    if (deletable.length > 0) {
-      const outcome = await withWriteTx(
-        this.prisma,
-        {
-          fk: {
-            code: ERR.CUSTOMER.IN_USE,
-            message: '删除瞬间有单据挂上了该客户，本次未删除任何客户，请刷新后重试',
-          },
-          context: 'customerBatchDelete',
-        },
-        async (tx) => {
-          const guard = await lockRecheckDeleteGuarded(tx, {
-            table: 'customers',
-            ids: deletable,
-            refCheck: async (tx, aliveIds) =>
-              this.referenceReasons(
-                aliveIds.map((id) => toWireId(id)),
-                tx,
-              ),
-            deleteRows: async (tx, ids) =>
-              (await tx.customer.deleteMany({ where: { id: { in: ids } } })).count,
-          });
-          const allSkipped = [...skipped, ...guard.recheckSkipped];
-          const count = guard.count;
-
-          await this.opLog.log(
-            {
-              userId: BigInt(operator.sub),
-              username: operator.username,
-              module: LOG_MODULES.CUSTOMER,
-              action: LOG_ACTIONS.CUSTOMER_BATCH_DELETE,
-              targetDesc: `客户批量删除（${count} 个，跳过 ${allSkipped.length} 个）`,
-              detail: {
-                attempted,
-                deleted: count,
-                candidates: guard.candidates,
-                skipped: allSkipped,
-              },
-            },
-            { tx },
-          );
-
-          return { count, skipped: allSkipped };
-        },
-      );
-      deleted = outcome.count;
-      finalSkipped = outcome.skipped;
-    } else {
-      await withWriteTx(this.prisma, { context: 'customerBatchDeleteEmpty' }, async (tx) => {
-        await this.opLog.log(
-          {
-            userId: BigInt(operator.sub),
-            username: operator.username,
-            module: LOG_MODULES.CUSTOMER,
-            action: LOG_ACTIONS.CUSTOMER_BATCH_DELETE,
-            targetDesc: `客户批量删除（0 个，跳过 ${skipped.length} 个）`,
-            detail: { attempted, deleted: 0, candidates: [], skipped },
-          },
-          { tx },
-        );
-      });
-    }
-
-    return { deleted, skipped: finalSkipped };
   }
-
   async ensure(
     dto: CustomerEnsureDto,
     operator: JwtUserPayload,

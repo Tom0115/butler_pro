@@ -31,7 +31,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { findMasterDataByName } from './master-data-shared.js';
 import { assertArchiveEnabled } from '../../../common/crud/archive-name.js';
-import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from './master-data-crud.js';
+import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '../../../common/crud/archive-write.js';
 
 function brandKeywordSql(keyword?: string): Prisma.Sql | null {
   const term = keyword?.trim().toLowerCase();
@@ -196,16 +196,20 @@ export class MasterDataBrandService {
       version: dto.version,
       context: 'brandDelete',
       label: '品牌',
+      module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.BRAND_DELETE,
+      inUseCode: ERR.PRODUCT.IN_USE,
       inUseRaceMessage: '删除瞬间有商品挂上了该品牌，本次未删除，请刷新后重试',
-      inUseMessage: '该品牌已被商品引用，无法删除',
+      inUseMessage: () => '该品牌已被商品引用，无法删除',
       loadBefore: (tx) =>
         tx.brand.findUnique({
           where: { id: BigInt(dto.id) },
           select: { name: true, status: true, version: true },
         }),
-      isReferenced: async (tx, id) =>
-        (await tx.product.findFirst({ where: { brandId: id }, select: { id: true } })) !== null,
+      referenceReason: async (tx, id) =>
+        (await tx.product.findFirst({ where: { brandId: id }, select: { id: true } })) !== null
+          ? '已被商品引用'
+          : null,
       deleteRow: async (tx, id, version) =>
         (await tx.brand.deleteMany({ where: { id, version } })).count,
       reloadVersion: () =>
@@ -225,6 +229,7 @@ export class MasterDataBrandService {
       statusLabel: BRAND_STATUS_NAMES[dto.status],
       context: 'brandBatchStatus',
       label: '品牌',
+      module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.BRAND_BATCH_STATUS,
       markChanged: (tx, ids) =>
         tx.brand.updateManyAndReturn({
@@ -247,21 +252,23 @@ export class MasterDataBrandService {
       ids: dto.ids,
       context: 'brandBatchDelete',
       label: '品牌',
+      module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.BRAND_BATCH_DELETE,
       table: 'brands',
+      inUseCode: ERR.PRODUCT.IN_USE,
       inUseRaceMessage: '删除瞬间有商品挂上了引用，本次未删除任何品牌，请刷新后重试',
       listNames: (ids) =>
         this.prisma.brand.findMany({
           where: { id: { in: ids } },
           select: { id: true, name: true },
         }),
-      findReferenced: async (ids) => {
+      referenceReasons: async (ids) => {
         const rows = await this.prisma.product.groupBy({
           by: ['brandId'],
           where: { brandId: { in: ids } },
           _count: { _all: true },
         });
-        return new Set(rows.map((r) => String(r.brandId)));
+        return new Map(rows.map((r) => [String(r.brandId), '已被商品引用']));
       },
       refCheck: async (tx, aliveIds) => {
         const rows = await tx.product.groupBy({

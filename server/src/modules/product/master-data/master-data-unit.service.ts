@@ -21,7 +21,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from './master-data-crud.js';
+import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '../../../common/crud/archive-write.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain } from '../../../common/crud/cas.js';
@@ -163,16 +163,20 @@ export class MasterDataUnitService {
       version: dto.version,
       context: 'unitDelete',
       label: '单位',
+      module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.UNIT_DELETE,
+      inUseCode: ERR.PRODUCT.IN_USE,
       inUseRaceMessage: '删除瞬间有商品挂上了该单位，本次未删除，请刷新后重试',
-      inUseMessage: '该单位已被商品引用，无法删除',
+      inUseMessage: () => '该单位已被商品引用，无法删除',
       loadBefore: (tx) =>
         tx.unit.findUnique({
           where: { id: BigInt(dto.id) },
           select: { name: true, status: true, version: true },
         }),
-      isReferenced: async (tx, id) =>
-        (await tx.product.findFirst({ where: { unitId: id }, select: { id: true } })) !== null,
+      referenceReason: async (tx, id) =>
+        (await tx.product.findFirst({ where: { unitId: id }, select: { id: true } })) !== null
+          ? '已被商品引用'
+          : null,
       deleteRow: async (tx, id, version) =>
         (await tx.unit.deleteMany({ where: { id, version } })).count,
       reloadVersion: () =>
@@ -192,6 +196,7 @@ export class MasterDataUnitService {
       statusLabel: UNIT_STATUS_NAMES[dto.status],
       context: 'unitBatchStatus',
       label: '单位',
+      module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.UNIT_BATCH_STATUS,
       markChanged: (tx, ids) =>
         tx.unit.updateManyAndReturn({
@@ -214,21 +219,23 @@ export class MasterDataUnitService {
       ids: dto.ids,
       context: 'unitBatchDelete',
       label: '单位',
+      module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.UNIT_BATCH_DELETE,
       table: 'units',
+      inUseCode: ERR.PRODUCT.IN_USE,
       inUseRaceMessage: '删除瞬间有商品挂上了引用，本次未删除任何单位，请刷新后重试',
       listNames: (ids) =>
         this.prisma.unit.findMany({
           where: { id: { in: ids } },
           select: { id: true, name: true },
         }),
-      findReferenced: async (ids) => {
+      referenceReasons: async (ids) => {
         const rows = await this.prisma.product.groupBy({
           by: ['unitId'],
           where: { unitId: { in: ids } },
           _count: { _all: true },
         });
-        return new Set(rows.map((r) => String(r.unitId)));
+        return new Map(rows.map((r) => [String(r.unitId), '已被商品引用']));
       },
       refCheck: async (tx, aliveIds) => {
         const rows = await tx.product.groupBy({

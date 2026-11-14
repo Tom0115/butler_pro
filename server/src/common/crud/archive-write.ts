@@ -1,16 +1,16 @@
-import { ERR, LOG_MODULES, type LogAction } from '@butler/api-contracts';
-import type { Prisma } from '../../../generated/prisma-client/client.js';
-import type { PrismaService } from '../../prisma/prisma.service.js';
-import type { OperationLogService } from '../../system/operation-log.service.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { type ErrorCode, type LogAction, type LogModule } from '@butler/api-contracts';
+import type { Prisma } from '../../generated/prisma-client/client.js';
+import type { PrismaService } from '../../modules/prisma/prisma.service.js';
+import type { OperationLogService } from '../../modules/system/operation-log.service.js';
+import type { JwtUserPayload } from '../../modules/auth/auth.decorators.js';
+import { BizException } from '../exceptions/biz.exception.js';
+import { withWriteTx } from './write-tx.js';
 import {
   lockRecheckDeleteGuarded,
   type BatchDeleteSkipEntry,
-} from '../../../common/crud/batch-delete-guarded.js';
-import { applyBatchStatus, type BatchStatusSkipped } from '../../../common/crud/batch-status.js';
-import { assertCasVersion, casDelete, type CasDomain } from '../../../common/crud/cas.js';
+} from './batch-delete-guarded.js';
+import { applyBatchStatus, type BatchStatusSkipped } from './batch-status.js';
+import { assertCasVersion, casDelete, type CasDomain } from './cas.js';
 
 type ArchiveRowVersioned = { name: string; status: string; version: number };
 
@@ -23,11 +23,13 @@ export interface ArchiveDeleteSpec {
   version: number;
   context: string;
   label: string;
+  module: LogModule;
   action: LogAction;
+  inUseCode: ErrorCode;
   inUseRaceMessage: string;
-  inUseMessage: string;
+  inUseMessage: (reason: string) => string;
   loadBefore: (tx: Prisma.TransactionClient) => Promise<ArchiveRowVersioned | null>;
-  isReferenced: (tx: Prisma.TransactionClient, id: bigint) => Promise<boolean>;
+  referenceReason: (tx: Prisma.TransactionClient, id: bigint) => Promise<string | null>;
   deleteRow: (tx: Prisma.TransactionClient, id: bigint, version: number) => Promise<number>;
   reloadVersion: () => Promise<{ version: number } | null>;
 }
@@ -36,12 +38,13 @@ export async function runArchiveDelete(spec: ArchiveDeleteSpec): Promise<{ succe
   const id = BigInt(spec.id);
   const result = await withWriteTx(
     spec.prisma,
-    { fk: { code: ERR.PRODUCT.IN_USE, message: spec.inUseRaceMessage }, context: spec.context },
+    { fk: { code: spec.inUseCode, message: spec.inUseRaceMessage }, context: spec.context },
     async (tx) => {
       const before = await spec.loadBefore(tx);
       assertCasVersion(before, spec.cas, spec.version);
-      if (await spec.isReferenced(tx, id)) {
-        throw new BizException(ERR.PRODUCT.IN_USE, spec.inUseMessage);
+      const reason = await spec.referenceReason(tx, id);
+      if (reason !== null) {
+        throw new BizException(spec.inUseCode, spec.inUseMessage(reason));
       }
       const count = await spec.deleteRow(tx, id, spec.version);
       if (count === 0) return { count: 0 };
@@ -49,7 +52,7 @@ export async function runArchiveDelete(spec: ArchiveDeleteSpec): Promise<{ succe
         {
           userId: BigInt(spec.operator.sub),
           username: spec.operator.username,
-          module: LOG_MODULES.PRODUCT,
+          module: spec.module,
           action: spec.action,
           targetId: id,
           targetDesc: `${spec.label} ${before.name}`,
@@ -78,6 +81,7 @@ export interface ArchiveBatchStatusSpec {
   statusLabel: string;
   context: string;
   label: string;
+  module: LogModule;
   action: LogAction;
   markChanged: (tx: Prisma.TransactionClient, ids: bigint[]) => Promise<Array<{ id: bigint }>>;
   findExisting: (tx: Prisma.TransactionClient, ids: bigint[]) => Promise<Array<{ id: bigint }>>;
@@ -97,7 +101,7 @@ export async function runArchiveBatchStatus(
       {
         userId: BigInt(spec.operator.sub),
         username: spec.operator.username,
-        module: LOG_MODULES.PRODUCT,
+        module: spec.module,
         action: spec.action,
         targetDesc: `${spec.label}批量${spec.statusLabel}（${changedIds.length} 个）`,
         detail: { count: updated, status: spec.status, ids: changedIds, skipped: skipped.length },
@@ -115,11 +119,13 @@ export interface ArchiveBatchDeleteSpec {
   ids: number[];
   context: string;
   label: string;
+  module: LogModule;
   action: LogAction;
-  table: 'brands' | 'units';
+  table: 'brands' | 'units' | 'customers';
+  inUseCode: ErrorCode;
   inUseRaceMessage: string;
   listNames: (ids: bigint[]) => Promise<Array<{ id: bigint; name: string }>>;
-  findReferenced: (ids: bigint[]) => Promise<Set<string>>;
+  referenceReasons: (ids: bigint[]) => Promise<Map<string, string>>;
   refCheck: (tx: Prisma.TransactionClient, aliveIds: bigint[]) => Promise<Map<string, string>>;
   deleteRows: (tx: Prisma.TransactionClient, ids: bigint[]) => Promise<number>;
 }
@@ -129,7 +135,7 @@ export async function runArchiveBatchDelete(
 ): Promise<{ deleted: number; skipped: BatchDeleteSkipEntry[] }> {
   const ids = spec.ids.map((id) => BigInt(id));
   const nameOf = new Map((await spec.listNames(ids)).map((r) => [String(r.id), r.name]));
-  const referencedIds = await spec.findReferenced(ids);
+  const referenced = await spec.referenceReasons(ids);
 
   const skipped: BatchDeleteSkipEntry[] = [];
   const deletable: bigint[] = [];
@@ -139,8 +145,9 @@ export async function runArchiveBatchDelete(
       skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
       continue;
     }
-    if (referencedIds.has(String(id))) {
-      skipped.push({ id, name, reason: '已被商品引用' });
+    const reason = referenced.get(String(id));
+    if (reason !== undefined) {
+      skipped.push({ id, name, reason });
       continue;
     }
     deletable.push(BigInt(id));
@@ -153,7 +160,7 @@ export async function runArchiveBatchDelete(
   if (deletable.length > 0) {
     const outcome = await withWriteTx(
       spec.prisma,
-      { fk: { code: ERR.PRODUCT.IN_USE, message: spec.inUseRaceMessage }, context: spec.context },
+      { fk: { code: spec.inUseCode, message: spec.inUseRaceMessage }, context: spec.context },
       async (tx) => {
         const guard = await lockRecheckDeleteGuarded(tx, {
           table: spec.table,
@@ -166,7 +173,7 @@ export async function runArchiveBatchDelete(
           {
             userId: BigInt(spec.operator.sub),
             username: spec.operator.username,
-            module: LOG_MODULES.PRODUCT,
+            module: spec.module,
             action: spec.action,
             targetDesc: `${spec.label}批量删除（${guard.count} 个，跳过 ${allSkipped.length} 个）`,
             detail: {
@@ -189,7 +196,7 @@ export async function runArchiveBatchDelete(
         {
           userId: BigInt(spec.operator.sub),
           username: spec.operator.username,
-          module: LOG_MODULES.PRODUCT,
+          module: spec.module,
           action: spec.action,
           targetDesc: `${spec.label}批量删除（0 个，跳过 ${skipped.length} 个）`,
           detail: { attempted, deleted: 0, candidates: [], skipped },
