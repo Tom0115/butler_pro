@@ -41,7 +41,7 @@ describe('list 单条语句查询', () => {
     assert.deepEqual(Object.keys(r.list[0]!).sort(), ['createdAt', 'id', 'name', 'remark', 'status', 'version']);
     assert.ok(calls[0]!.text.includes('count(*) AS total_count'));
     assert.ok(calls[0]!.text.includes('LEFT JOIN'));
-    assert.ok(calls[0]!.text.includes('status::text ='));
+    assert.ok(calls[0]!.text.includes('status ='));
     assert.deepEqual(calls[0]!.values.slice(-2), [20, 0]);
   });
 
@@ -89,7 +89,7 @@ describe('品牌关键字走 searchToken', () => {
     const r = await service.options({ keyword: 'gn' });
     assert.ok(calls[0]!.text.includes('search_token LIKE'));
     assert.ok(calls[0]!.text.includes('name ILIKE'));
-    assert.ok(calls[0]!.text.includes('status::text ='));
+    assert.ok(calls[0]!.text.includes('status ='));
     assert.ok(calls[0]!.values.includes('%gn%'));
     assert.ok(calls[0]!.values.includes(BRAND_STATUS.ENABLED));
     assert.deepEqual(r.list, [

@@ -20,6 +20,7 @@ model Brand {
   updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([creatorId])
+  @@index([status, id])
   @@map("brands")
 }
 
@@ -39,6 +40,7 @@ model Unit {
   updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
   products  Product[]
 
+  @@index([status, id])
   @@map("units")
 }
 

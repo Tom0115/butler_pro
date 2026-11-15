@@ -481,7 +481,7 @@ describe('list 分页', () => {
     const captured: Captured = {};
     const { service } = stubService({ listRows: [], captured });
     await service.list({ page: 1, pageSize: 20, keyword: '件', status: 'enabled' } as never);
-    assert.ok(captured.listSql?.includes('status::text ='));
+    assert.ok(captured.listSql?.includes('status ='));
     assert.ok(captured.listSql?.includes('name ILIKE'));
     assert.ok(captured.listValues?.includes('%件%'));
   });

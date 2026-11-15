@@ -66,7 +66,7 @@ export class MasterDataBrandService {
 
   async list(query: BrandListQuery) {
     const conds: Prisma.Sql[] = [];
-    if (query.status) conds.push(Prisma.sql`status::text = ${query.status}`);
+    if (query.status) conds.push(Prisma.sql`status = ${query.status}::"BrandStatus"`);
     const keywordSql = brandKeywordSql(query.keyword);
     if (keywordSql) conds.push(keywordSql);
     const whereSql =
@@ -286,10 +286,10 @@ export class MasterDataBrandService {
     if (!query.includeDisabled) {
       if (query.selectedIds?.length) {
         conds.push(
-          Prisma.sql`(status::text = ${BRAND_STATUS.ENABLED} OR id IN (${Prisma.join(query.selectedIds.map((v) => BigInt(v)))}))`,
+          Prisma.sql`(status = ${BRAND_STATUS.ENABLED}::"BrandStatus" OR id IN (${Prisma.join(query.selectedIds.map((v) => BigInt(v)))}))`,
         );
       } else {
-        conds.push(Prisma.sql`status::text = ${BRAND_STATUS.ENABLED}`);
+        conds.push(Prisma.sql`status = ${BRAND_STATUS.ENABLED}::"BrandStatus"`);
       }
     }
     const whereSql =

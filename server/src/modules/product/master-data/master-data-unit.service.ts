@@ -57,7 +57,7 @@ export class MasterDataUnitService {
 
   async list(query: UnitListQuery) {
     const conds: Prisma.Sql[] = [];
-    if (query.status) conds.push(Prisma.sql`status::text = ${query.status}`);
+    if (query.status) conds.push(Prisma.sql`status = ${query.status}::"UnitStatus"`);
     if (query.keyword) {
       const pattern = `%${escapeLikePattern(query.keyword)}%`;
       conds.push(Prisma.sql`name ILIKE ${pattern}`);
