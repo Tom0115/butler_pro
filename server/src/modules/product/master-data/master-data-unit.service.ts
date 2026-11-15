@@ -34,6 +34,11 @@ const UNIT_CAS: CasDomain = {
   conflict: { code: ERR.PRODUCT.UNIT_VERSION_CONFLICT, message: '该单位已被他人修改，请刷新后重试' },
 };
 
+const UNIT_DUP_CREATE_MESSAGE =
+  '单位名称已存在；若属已停用的单位，请在单位管理中取消「隐藏停用单位」后启用';
+const UNIT_DUP_UPDATE_MESSAGE =
+  '单位名称已存在（停用档同样占用名称）；请换一个名称，或到单位管理核对同名档案';
+
 type UnitPageRow = {
   id: bigint;
   name: string;
@@ -82,7 +87,7 @@ export class MasterDataUnitService {
   async create(dto: UnitCreateDto, operator: JwtUserPayload) {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在；若属已停用的单位，请在单位管理中取消「隐藏停用单位」后启用' }, context: 'unitCreate' },
+      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: UNIT_DUP_CREATE_MESSAGE }, context: 'unitCreate' },
       async (tx) => {
           const row = await tx.unit.create({
             data: { name: dto.name, nameNorm: normalizeForDup(dto.name) },
@@ -106,7 +111,7 @@ export class MasterDataUnitService {
   async update(dto: UnitUpdateDto, operator: JwtUserPayload) {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在；若属已停用的单位，请在单位管理中取消「隐藏停用单位」后启用' }, context: 'unitUpdate' },
+      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: UNIT_DUP_UPDATE_MESSAGE }, context: 'unitUpdate' },
       async (tx) => {
         const { before, row, patch, changed } = await updateWithCas({
           domain: UNIT_CAS,

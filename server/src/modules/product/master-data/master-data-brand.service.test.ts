@@ -406,7 +406,7 @@ describe('update', () => {
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
-        assert.match(e.message, /已存在/);
+        assert.equal(e.bizMessage, '品牌名称已存在（停用档同样占用名称）；请换一个名称，或到品牌管理核对同名档案');
         return true;
       },
     );

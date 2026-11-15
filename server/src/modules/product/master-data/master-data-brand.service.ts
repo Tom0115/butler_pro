@@ -42,6 +42,11 @@ const BRAND_CAS: CasDomain = {
   conflict: { code: ERR.PRODUCT.BRAND_VERSION_CONFLICT, message: '该品牌已被他人修改，请刷新后重试' },
 };
 
+const BRAND_DUP_CREATE_MESSAGE =
+  '品牌名称已存在；若属已停用的品牌，请在品牌管理中取消「隐藏停用品牌」后启用';
+const BRAND_DUP_UPDATE_MESSAGE =
+  '品牌名称已存在（停用档同样占用名称）；请换一个名称，或到品牌管理核对同名档案';
+
 type BrandPageRow = {
   id: bigint;
   name: string;
@@ -89,7 +94,7 @@ export class MasterDataBrandService {
   async create(dto: BrandSaveDto, operator: JwtUserPayload) {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在；若属已停用的品牌，请在品牌管理中取消「隐藏停用品牌」后启用' }, context: 'brandCreate' },
+      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: BRAND_DUP_CREATE_MESSAGE }, context: 'brandCreate' },
       async (tx) => {
           const row = await tx.brand.create({
             data: {
@@ -120,7 +125,7 @@ export class MasterDataBrandService {
   async update(dto: BrandUpdateDto, operator: JwtUserPayload) {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在；若属已停用的品牌，请在品牌管理中取消「隐藏停用品牌」后启用' }, context: 'brandUpdate' },
+      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: BRAND_DUP_UPDATE_MESSAGE }, context: 'brandUpdate' },
       async (tx) => {
         const { before, row, patch, changed } = await updateWithCas({
           domain: BRAND_CAS,
