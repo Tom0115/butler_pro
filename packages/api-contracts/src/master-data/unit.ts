@@ -110,7 +110,7 @@ export type UnitBatchStatusResult = BatchStatusResult;
 
 // ---------------- 保存 ----------------
 
-// trim 防前后空格重档；大小写变体（kg/KG）由服务层忽略大小写预检拦截；上限导出给前端输入框用（maxlength）：不导出就得在表单里再抄一个 20，抄写必漂移
+// trim 防前后空格重档；大小写变体（kg/KG）由服务层忽略大小写预检拦截；上限导出给前端输入框用（maxlength）：不导出就得在表单里再抄一个 50，抄写必漂移
 export const UNIT_NAME_MAX = TEXT_LIMITS.unitName;
 
 const unitNameSchema = requiredTextField('单位名称', UNIT_NAME_MAX);
