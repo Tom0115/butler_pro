@@ -6,6 +6,7 @@
 > 注：文中涉及「盘点 / stocktake」的条目（如坑 125/123/92/91/61b）对应功能已于 2026-11-08 下线，条目仅存历史教训（`probe:stocktake` 等判据随之下线）。
 
 ## 环境与工具链
+- 194 删端点的 commit 漏重校 `probe:validation` 阈值（d771621a 删 SaleHold -5 端点只改了 MIN_NESTED，MIN_ENDPOINTS/MIN_PROBED 仍 77/75 > 实际 72/70，枚举自检直接 throw，逐端点投毒 4 天零用例）→ 契约端点数变动的 commit 必须同步核对这两个阈值与真实计数（endpoints − 白名单 = probed）
 - 105 pnpm 11 内置 `ci` 命令（clean-install）静默遮蔽根 package.json 同名脚本——`pnpm ci` 只重装依赖就退出 0，全量门禁根本没跑（假绿）→ 脚本已改名 `pnpm gate`；自定义脚本名避开包管理器内置命令名，门禁"成功"要核对本该出现的测试/探针日志
 - 103 主 e2e config 的 testIgnore 是手工死清单——新增带独立 config 的族（brand-rules/write-paths 曾漏）被"无登录态裸跑"成 401 data null 假失败 → 新增一族必同步登记 testIgnore
 - 102 契约字段改名漏改 e2e 手拼 body（expectedUpdatedAt → expectedVersion）→ 接口返回 VALIDATION_FAILED 而 UI 同操作正常，先怀疑调用方字段名；改契约时 grep 必须覆盖 e2e/
