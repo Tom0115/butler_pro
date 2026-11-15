@@ -20,8 +20,7 @@ function resolveConnectionString(): string {
 
 function check(label: string, ok: boolean, detail = ''): void {
   if (!ok) {
-    console.error(`probe:auto-code FAIL — ${label}${detail ? `（${detail}）` : ''}`);
-    process.exit(1);
+    throw new Error(`${label}${detail ? `（${detail}）` : ''}`);
   }
   console.log(`  ok ${label}`);
 }
@@ -138,6 +137,7 @@ async function main(): Promise<void> {
       `probe:auto-code PASS — 水位 ≥ 现存 P 码（${await maxExistingSeq(admin)}）、自愈有效、${CONCURRENCY} 并发 ${ms}ms 无重复无缺口`,
     );
   } finally {
+    await resyncAutoCodeCounter(admin).catch(() => undefined);
     await Promise.all(clients.map((c) => c.$disconnect()));
     await admin.$disconnect();
   }
