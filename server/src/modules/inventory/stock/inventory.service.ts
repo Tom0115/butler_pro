@@ -10,6 +10,7 @@ import { add, dec, moneyText, qtyText, type DecInput } from '../../../common/uti
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
 import { splitKeywords, planKeyword, unitNeedles, type KeywordUnit } from '../../../common/utils/search-text.js';
+import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import {
   phraseMatchSql,
   resolveKeywordBrandIds,
@@ -37,6 +38,26 @@ type StockPageRawRow = {
   qty: string | null;
   totalCount: bigint | number;
   totalQty: string | null;
+};
+
+type InventoryRecordPageRaw = {
+  id: bigint | null;
+  productCode: string | null;
+  productName: string | null;
+  spec: string | null;
+  changeQty: string | null;
+  afterQty: string | null;
+  bizType: string | null;
+  bizId: bigint | null;
+  remark: string | null;
+  operatorName: string | null;
+  createdAt: Date | null;
+  saleOrderNo: string | null;
+  saleCustomerName: string | null;
+  returnNo: string | null;
+  returnCustomerName: string | null;
+  purchaseOrderNo: string | null;
+  totalCount: bigint | number;
 };
 
 export interface StockChangeInput {
@@ -313,123 +334,76 @@ export class InventoryService {
     bizType?: string;
     keyword?: string;
   }) {
-    if (!query.productId && query.keyword) {
-      const kwWhere = {
-        product: { OR: [{ name: { contains: query.keyword } }, { code: { contains: query.keyword } }] },
-        ...(query.bizType ? { bizType: query.bizType } : {}),
-      };
-      const rows = await this.prisma.inventoryRecord.findMany({
-        where: kwWhere,
-        include: {
-          product: { select: { code: true, name: true, spec: true } },
-          operator: { select: { name: true } },
-        },
-        orderBy: { id: 'desc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      });
-      const total = await this.prisma.inventoryRecord.count({ where: kwWhere });
-      const sourceDocs = await this.enrichSourceDocs(rows);
-      return { list: rows.map((r) => this.toRecordDto(r, sourceDocs)), total };
+    const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
+    if (query.productId != null) {
+      conditions.push(Prisma.sql`r.product_id = ${BigInt(query.productId)}`);
+    } else if (query.keyword?.trim()) {
+      const pattern = `%${escapeLikePattern(query.keyword.trim())}%`;
+      conditions.push(Prisma.sql`(p.name LIKE ${pattern} OR p.code LIKE ${pattern})`);
     }
-    const where = {
-      ...(query.productId != null ? { productId: BigInt(query.productId) } : {}),
-      ...(query.bizType ? { bizType: query.bizType } : {}),
-    };
-    const rows = await this.prisma.inventoryRecord.findMany({
-      where,
-      include: {
-        product: { select: { code: true, name: true, spec: true } },
-        operator: { select: { name: true } },
-      },
-      orderBy: { id: 'desc' },
-      skip: (query.page - 1) * query.pageSize,
-      take: query.pageSize,
-    });
-    const total = await this.prisma.inventoryRecord.count({ where });
-    const sourceDocs = await this.enrichSourceDocs(rows);
-    return { list: rows.map((r) => this.toRecordDto(r, sourceDocs)), total };
+    if (query.bizType) {
+      conditions.push(Prisma.sql`r.biz_type::text = ${query.bizType}`);
+    }
+    const whereSql = Prisma.join(conditions, ' AND ');
+    const offset = (query.page - 1) * query.pageSize;
+    const rows = await this.prisma.$queryRaw<InventoryRecordPageRaw[]>`
+      WITH matched AS (
+        SELECT r.id, p.code AS "productCode", p.name AS "productName", p.spec,
+               r.change_qty::text AS "changeQty", r.after_qty::text AS "afterQty",
+               r.biz_type::text AS "bizType", r.biz_id AS "bizId", r.remark,
+               u.name AS "operatorName", r.created_at AS "createdAt",
+               so.order_no AS "saleOrderNo", sc.name AS "saleCustomerName",
+               sr.return_no AS "returnNo", rc.name AS "returnCustomerName",
+               po.order_no AS "purchaseOrderNo"
+        FROM inventory_records r
+        JOIN products p ON p.id = r.product_id
+        LEFT JOIN users u ON u.id = r.operator_id
+        LEFT JOIN sales_orders so ON so.id = r.biz_id AND r.biz_type::text IN (${Prisma.join(SALE_BIZ_TYPES)})
+        LEFT JOIN customers sc ON sc.id = so.customer_id
+        LEFT JOIN sale_return_orders sr ON sr.id = r.biz_id AND r.biz_type::text IN (${Prisma.join(RETURN_BIZ_TYPES)})
+        LEFT JOIN customers rc ON rc.id = sr.customer_id
+        LEFT JOIN purchase_orders po ON po.id = r.biz_id AND r.biz_type::text IN (${Prisma.join(PURCHASE_BIZ_TYPES)})
+        WHERE ${whereSql}
+      ),
+      page AS (
+        SELECT id, row_number() OVER (ORDER BY id DESC) AS rn
+        FROM matched
+        ORDER BY id DESC
+        LIMIT ${query.pageSize} OFFSET ${offset}
+      ),
+      total AS (
+        SELECT count(*)::bigint AS "totalCount" FROM matched
+      )
+      SELECT m.*, t."totalCount"
+      FROM total t
+      LEFT JOIN page ON TRUE
+      LEFT JOIN matched m ON m.id = page.id
+      ORDER BY page.rn
+    `;
+    const total = Number(rows[0]?.totalCount ?? 0);
+    const list = rows
+      .filter((row): row is InventoryRecordPageRaw & { id: bigint } => row.id != null)
+      .map((row) => this.toRecordDtoRow(row));
+    return { list, total };
   }
 
-  private async enrichSourceDocs(rows: Array<{ bizType: string; bizId: bigint | null }>) {
-    const saleTypes = SALE_BIZ_TYPES;
-    const returnTypes = RETURN_BIZ_TYPES;
-    const purchaseTypes = PURCHASE_BIZ_TYPES;
-
-    const saleIds = rows
-      .filter((r) => saleTypes.includes(r.bizType) && r.bizId != null)
-      .map((r) => r.bizId!);
-    const returnIds = rows
-      .filter((r) => returnTypes.includes(r.bizType) && r.bizId != null)
-      .map((r) => r.bizId!);
-    const purchaseIds = rows
-      .filter((r) => purchaseTypes.includes(r.bizType) && r.bizId != null)
-      .map((r) => r.bizId!);
-
-    const sales = saleIds.length
-      ? await this.prisma.salesOrder.findMany({
-          where: { id: { in: saleIds } },
-          select: { id: true, orderNo: true, customer: { select: { name: true } } },
-        })
-      : [];
-    const returns = returnIds.length
-      ? await this.prisma.saleReturnOrder.findMany({
-          where: { id: { in: returnIds } },
-          select: { id: true, returnNo: true, customer: { select: { name: true } } },
-        })
-      : [];
-    const purchases = purchaseIds.length
-      ? await this.prisma.purchaseOrder.findMany({
-          where: { id: { in: purchaseIds } },
-          select: { id: true, orderNo: true },
-        })
-      : [];
-
+  private toRecordDtoRow(row: InventoryRecordPageRaw & { id: bigint }) {
     return {
-      sales: new Map(sales.map((s) => [String(s.id), s])),
-      returns: new Map(returns.map((r) => [String(r.id), r])),
-      purchases: new Map(purchases.map((p) => [String(p.id), p])),
+      id: toWireId(row.id),
+      productCode: row.productCode!,
+      productName: row.productName!,
+      spec: row.spec,
+      changeQty: qtyText(row.changeQty ?? '0'),
+      afterQty: qtyText(row.afterQty ?? '0'),
+      bizType: row.bizType!,
+      bizTypeName: INVENTORY_BIZ_TYPE_NAMES[row.bizType as keyof typeof INVENTORY_BIZ_TYPE_NAMES] ?? row.bizType,
+      bizId: toWireIdOrNull(row.bizId),
+      orderNo: row.saleOrderNo ?? row.returnNo ?? row.purchaseOrderNo ?? null,
+      customerName: row.saleCustomerName ?? row.returnCustomerName ?? null,
+      remark: row.remark,
+      operatorName: row.operatorName,
+      createdAt: formatDateTime(row.createdAt!),
     };
   }
 
-  private toRecordDto(
-    r: Prisma.InventoryRecordGetPayload<{
-      include: { product: { select: { code: true, name: true, spec: true } }; operator: { select: { name: true } } };
-    }>,
-    sourceDocs: {
-      sales: Map<string, { orderNo: string; customer: { name: string } | null }>;
-      returns: Map<string, { returnNo: string; customer: { name: string } | null }>;
-      purchases: Map<string, { orderNo: string }>;
-    },
-  ) {
-
-    const sale =
-      r.bizId != null && SALE_BIZ_TYPES.includes(r.bizType)
-        ? sourceDocs.sales.get(String(r.bizId))
-        : undefined;
-    const returnOrder =
-      r.bizId != null && RETURN_BIZ_TYPES.includes(r.bizType)
-        ? sourceDocs.returns.get(String(r.bizId))
-        : undefined;
-    const purchase =
-      r.bizId != null && PURCHASE_BIZ_TYPES.includes(r.bizType)
-        ? sourceDocs.purchases.get(String(r.bizId))
-        : undefined;
-    return {
-      id: toWireId(r.id),
-      productCode: r.product.code,
-      productName: r.product.name,
-      spec: r.product.spec ?? null,
-      changeQty: qtyText(r.changeQty),
-      afterQty: qtyText(r.afterQty),
-      bizType: r.bizType,
-      bizTypeName: INVENTORY_BIZ_TYPE_NAMES[r.bizType as keyof typeof INVENTORY_BIZ_TYPE_NAMES] ?? r.bizType,
-      bizId: toWireIdOrNull(r.bizId),
-      orderNo: sale?.orderNo ?? returnOrder?.returnNo ?? purchase?.orderNo ?? null,
-      customerName: sale?.customer?.name ?? returnOrder?.customer?.name ?? null,
-      remark: r.remark,
-      operatorName: r.operator?.name ?? null,
-      createdAt: formatDateTime(r.createdAt),
-    };
-  }
 }
