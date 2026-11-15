@@ -493,6 +493,32 @@ describe('update 乐观锁', () => {
     await service.update({ id: 1, version: 2, status: CUSTOMER_STATUS.DISABLED }, operator);
     assert.equal('searchToken' in (captured.data ?? {}), false);
   });
+
+  it('改名撞唯一键 → CUSTOMER_EXISTS（update 专属文案，不引导启用停用档），失败不写审计', async () => {
+    const logs: LogEntry[] = [];
+    const customer = {
+      findUnique: async () => row({ name: '旧名', contact: null, version: 2 }),
+      updateManyAndReturn: async () => {
+        throw new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' });
+      },
+    };
+    const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
+    const service = makeService(prisma, logs);
+    await assert.rejects(
+      () => service.update({ id: 1, version: 2, name: '新名' }, operator),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        const err = e as BizException;
+        assert.equal(err.bizCode, ERR.CUSTOMER.EXISTS);
+        assert.equal(
+          err.bizMessage,
+          '客户名称已存在（停用档同样占用名称）；请换一个名称，或到客户管理核对同名档案',
+        );
+        return true;
+      },
+    );
+    assert.equal(logs.length, 0);
+  });
 });
 
 describe('update 契约一致性', () => {

@@ -64,6 +64,11 @@ const CUSTOMER_CAS: CasDomain = {
   conflict: { code: ERR.CUSTOMER.VERSION_CONFLICT, message: '该客户已被他人修改，请刷新后重试' },
 };
 
+const CUSTOMER_DUP_CREATE_MESSAGE =
+  '客户名称已存在；若属已停用的客户，请在客户管理中取消「隐藏停用客户」后启用';
+const CUSTOMER_DUP_UPDATE_MESSAGE =
+  '客户名称已存在（停用档同样占用名称）；请换一个名称，或到客户管理核对同名档案';
+
 const CUSTOMER_SELECT = {
   id: true,
   name: true,
@@ -167,7 +172,7 @@ export class CustomerService {
   async create(dto: CustomerSaveDto, operator: JwtUserPayload): Promise<CustomerDto> {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.CUSTOMER.EXISTS, message: '客户名称已存在；若属已停用的客户，请在客户管理中取消「隐藏停用客户」后启用' }, context: 'customerCreate' },
+      { unique: { code: ERR.CUSTOMER.EXISTS, message: CUSTOMER_DUP_CREATE_MESSAGE }, context: 'customerCreate' },
       async (tx) => {
         const row = await tx.customer.create({
           data: {
@@ -197,7 +202,7 @@ export class CustomerService {
     let changedFields: (typeof CUSTOMER_UPDATE_FIELDS)[number][] = [];
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.CUSTOMER.EXISTS, message: '客户名称已存在；若属已停用的客户，请在客户管理中取消「隐藏停用客户」后启用' }, context: 'customerUpdate' },
+      { unique: { code: ERR.CUSTOMER.EXISTS, message: CUSTOMER_DUP_UPDATE_MESSAGE }, context: 'customerUpdate' },
       async (tx) => {
         const { before, row, changed } = await updateWithCas({
           domain: CUSTOMER_CAS,
