@@ -136,17 +136,15 @@ function stubService(opts: StubOpts) {
     $queryRaw: async (q?: { strings?: string[]; values?: unknown[] }) => {
       if (opts.captured) opts.captured.rawCalls = (opts.captured.rawCalls ?? 0) + 1;
       const text = q?.strings ? q.strings.join('?') : '';
-      if (opts.captured && text.includes('count(*) OVER()')) {
+      if (opts.captured && text.includes('count(*) AS total_count')) {
         opts.captured.listSql = text;
         opts.captured.listValues = q?.values;
       }
-      if (text.includes('count(*) OVER()')) {
+      if (text.includes('count(*) AS total_count')) {
         const rows = opts.listRows ?? [];
         const total = opts.total ?? rows.length;
+        if (rows.length === 0) return [{ id: null, total_count: total }];
         return rows.map((r) => ({ ...r, total_count: total }));
-      }
-      if (text.includes('SELECT count(*) AS total FROM units')) {
-        return [{ total: opts.total ?? 0 }];
       }
       return opts.dupHits ?? [];
     },
@@ -208,7 +206,7 @@ describe('list', () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service } = stubService({ listRows: [ROW], captured });
     const r = await service.list({} as never);
-    assert.ok(captured.listSql?.includes('count(*) OVER()'));
+    assert.ok(captured.listSql?.includes('count(*) AS total_count'));
     assert.equal(captured.listSql?.includes('ILIKE'), false);
     assert.equal(r.total, 1);
   });
@@ -464,7 +462,7 @@ describe('delete', () => {
 });
 
 describe('list 分页', () => {
-  it('total 透传 + 行与 DTO 同形（无 productCount）+ 单条窗口查询取 rows+total', async () => {
+  it('total 透传 + 行与 DTO 同形（无 productCount）+ 单条语句取 rows+total', async () => {
     const captured: Captured = {};
     const { service } = stubService({
       listRows: [ROW, { ...ROW, id: 8n, name: '箱' }],
@@ -474,7 +472,8 @@ describe('list 分页', () => {
     const r = await service.list({ page: 2, pageSize: 20 } as never);
     assert.equal(r.total, 42);
     assert.deepEqual(Object.keys(r.list[0]!).sort(), ['createdAt', 'id', 'name', 'status', 'version']);
-    assert.ok(captured.listSql?.includes('count(*) OVER()'));
+    assert.ok(captured.listSql?.includes('count(*) AS total_count'));
+    assert.ok(captured.listSql?.includes('LEFT JOIN'));
     assert.deepEqual(captured.listValues?.slice(-2), [20, 20]);
   });
 
@@ -487,12 +486,22 @@ describe('list 分页', () => {
     assert.ok(captured.listValues?.includes('%件%'));
   });
 
-  it('空页返回 {list:[], total:0}', async () => {
+  it('空页返回 {list:[], total:0}，且只发一条 SQL（rows 与 total 同快照）', async () => {
     const captured: Captured = {};
     const { service } = stubService({ listRows: [], captured });
     const r = await service.list({ page: 1, pageSize: 20 } as never);
     assert.deepEqual(r.list, []);
     assert.equal(r.total, 0);
+    assert.equal(captured.rawCalls, 1);
+  });
+
+  it('超界空页 total 来自同一语句的保底行（空 list + 真实 total 不再二次计数）', async () => {
+    const captured: Captured = {};
+    const { service } = stubService({ listRows: [], total: 42, captured });
+    const r = await service.list({ page: 99, pageSize: 20 } as never);
+    assert.deepEqual(r.list, []);
+    assert.equal(r.total, 42);
+    assert.equal(captured.rawCalls, 1);
   });
 });
 

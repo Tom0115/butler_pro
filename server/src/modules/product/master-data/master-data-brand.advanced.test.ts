@@ -18,8 +18,8 @@ function makeService(prisma: Record<string, unknown>, logs: LogEntry[]) {
   );
 }
 
-describe('list 单条窗口查询', () => {
-  it('rows+total 由一条 count(*) OVER() 返回，status 参数化，行与 DTO 同形（无 productCount）', async () => {
+describe('list 单条语句查询', () => {
+  it('rows+total 由一条「count 子查询 LEFT JOIN 分页子查询」返回，status 参数化，行与 DTO 同形（无 productCount）', async () => {
     const calls: Array<{ text: string; values: unknown[] }> = [];
     const prisma = {
       $queryRaw: async (q: { strings: string[]; values: unknown[] }) => {
@@ -39,9 +39,25 @@ describe('list 单条窗口查询', () => {
     });
     assert.equal(r.total, 2);
     assert.deepEqual(Object.keys(r.list[0]!).sort(), ['createdAt', 'id', 'name', 'remark', 'status', 'version']);
-    assert.ok(calls[0]!.text.includes('count(*) OVER()'));
+    assert.ok(calls[0]!.text.includes('count(*) AS total_count'));
+    assert.ok(calls[0]!.text.includes('LEFT JOIN'));
     assert.ok(calls[0]!.text.includes('status::text ='));
     assert.deepEqual(calls[0]!.values.slice(-2), [20, 0]);
+  });
+
+  it('空页只发一条 SQL：total 取自保底行并剥掉，不再二次计数', async () => {
+    const calls: Array<{ text: string; values: unknown[] }> = [];
+    const prisma = {
+      $queryRaw: async (q: { strings: string[]; values: unknown[] }) => {
+        calls.push({ text: q.strings.join('?'), values: q.values });
+        return [{ id: null, name: null, status: null, remark: null, createdAt: null, version: null, total_count: 7n }];
+      },
+    };
+    const service = makeService(prisma, []);
+    const r = await service.list({ keyword: undefined, page: 99, pageSize: 20 });
+    assert.deepEqual(r.list, []);
+    assert.equal(r.total, 7);
+    assert.equal(calls.length, 1);
   });
 });
 

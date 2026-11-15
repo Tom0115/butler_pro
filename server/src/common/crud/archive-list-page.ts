@@ -12,24 +12,23 @@ export interface ArchiveListPageInput {
   pageSize: number;
 }
 
-export async function listArchivePage<T extends { total_count: bigint | number }>(
+export async function listArchivePage<T extends { id: bigint | null; total_count: bigint | number }>(
   input: ArchiveListPageInput,
 ): Promise<{ rows: T[]; total: number }> {
   const skip = (input.page - 1) * input.pageSize;
   const rows = await input.db.$queryRaw<T[]>(
     Prisma.sql`
-      SELECT ${input.selectSql}, count(*) OVER() AS total_count
-      FROM ${Prisma.raw(input.table)}
-      ${input.whereSql}
-      ORDER BY id DESC
-      LIMIT ${input.pageSize} OFFSET ${skip}
+      SELECT p.*, c.total_count
+      FROM (SELECT count(*) AS total_count FROM ${Prisma.raw(input.table)} ${input.whereSql}) c
+      LEFT JOIN (
+        SELECT ${input.selectSql}
+        FROM ${Prisma.raw(input.table)}
+        ${input.whereSql}
+        ORDER BY id DESC
+        LIMIT ${input.pageSize} OFFSET ${skip}
+      ) p ON true
     `,
   );
-  if (rows.length > 0) {
-    return { rows, total: Number(rows[0]!.total_count) };
-  }
-  const counted = await input.db.$queryRaw<Array<{ total: bigint | number }>>(
-    Prisma.sql`SELECT count(*) AS total FROM ${Prisma.raw(input.table)} ${input.whereSql}`,
-  );
-  return { rows: [], total: Number(counted[0]?.total ?? 0) };
+  const total = Number(rows[0]?.total_count ?? 0);
+  return { rows: rows.filter((r) => r.id != null), total };
 }
