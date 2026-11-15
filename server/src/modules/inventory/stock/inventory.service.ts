@@ -94,91 +94,6 @@ export class InventoryService {
     return row;
   }
 
-  async changeStockBatch(tx: Tx, inputs: ReadonlyArray<StockChangeInput>): Promise<void> {
-    if (inputs.length === 0) return;
-
-    const merged = new Map<
-      string,
-      {
-        changeQty: Decimal;
-        bizType: string;
-        bizId: bigint | null;
-        operatorId: bigint | null;
-        remark: string | null;
-      }
-    >();
-    for (const input of inputs) {
-      const key = String(input.productId);
-      const prev = merged.get(key);
-      merged.set(key, {
-        changeQty: prev ? add(prev.changeQty, input.changeQty) : dec(input.changeQty),
-        bizType: input.bizType,
-        bizId: input.bizId ?? null,
-        operatorId: input.operatorId ?? null,
-        remark: input.remark ?? null,
-      });
-    }
-    const productIds = [...merged.keys()]
-      .map((k) => BigInt(k))
-      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-
-    const idValues = Prisma.join(productIds.map((id) => Prisma.sql`(${id}::bigint)`));
-    await tx.$executeRaw`
-      INSERT INTO inventories (product_id, qty, updated_at)
-      SELECT v.product_id, 0, now() FROM (VALUES ${idValues}) AS v(product_id)
-      ON CONFLICT (product_id) DO NOTHING
-    `;
-
-    const idList = Prisma.join(productIds.map((id) => Prisma.sql`${id}::bigint`));
-    const rows = await tx.$queryRaw<Array<{ id: bigint; product_id: bigint; qty: string }>>`
-      SELECT id, product_id, qty::text AS qty FROM inventories
-      WHERE product_id IN (${idList})
-      ORDER BY product_id
-      FOR UPDATE
-    `;
-    if (rows.length !== productIds.length) {
-
-      throw new BizException(
-        ERR.SYSTEM.DATA_CONFLICT,
-        '部分商品的库存档案已被删除，本次库存变更未执行，请刷新后重试',
-      );
-    }
-
-    const updates = rows.map((row) => {
-      const entry = merged.get(String(row.product_id))!;
-      return {
-        id: row.id,
-        productId: row.product_id,
-        changeQty: qtyText(entry.changeQty),
-        afterQty: qtyText(add(dec(row.qty), entry.changeQty)),
-        bizType: entry.bizType,
-        bizId: entry.bizId,
-        operatorId: entry.operatorId,
-        remark: entry.remark,
-      };
-    });
-
-    const qtyValues = Prisma.join(
-      updates.map((u) => Prisma.sql`(${u.id}::bigint, ${u.afterQty}::numeric)`),
-    );
-    await tx.$executeRaw`
-      UPDATE inventories AS i SET qty = v.qty, updated_at = now()
-      FROM (VALUES ${qtyValues}) AS v(id, qty)
-      WHERE i.id = v.id
-    `;
-
-    const nullableBigint = (v: bigint | null) => (v === null ? Prisma.sql`NULL::bigint` : Prisma.sql`${v}::bigint`);
-    const recordValues = Prisma.join(
-      updates.map(
-        (u) =>
-          Prisma.sql`(${u.productId}::bigint, ${u.changeQty}::numeric, ${u.afterQty}::numeric, ${u.bizType}::varchar, ${nullableBigint(u.bizId)}, ${nullableBigint(u.operatorId)}, ${u.remark}::varchar)`,
-      ),
-    );
-    await tx.$executeRaw`
-      INSERT INTO inventory_records (product_id, change_qty, after_qty, biz_type, biz_id, operator_id, remark)
-      VALUES ${recordValues}
-    `;
-  }
 
   async lockStockRows(tx: Tx, productIds: ReadonlyArray<number | bigint>): Promise<Map<string, string>> {
     const result = new Map<string, string>();
@@ -337,21 +252,31 @@ export class InventoryService {
         ? Prisma.sql`COALESCE(i.qty, 0) ASC, products.id`
         : Prisma.sql`id`;
 
-    const idRows = await this.prisma.$queryRaw<Array<{ id: bigint }>>`
-      SELECT products.id FROM products
+    const idRows = words.length
+      ? await this.prisma.$queryRaw<Array<{ id: bigint }>>`
+          WITH matched AS (
+            SELECT products.*, i.qty AS inventory_qty
+            FROM products
+            LEFT JOIN inventories i ON i.product_id = products.id
+            WHERE ${whereSql}
+          )
+          SELECT id FROM matched
+          ORDER BY ${orderSql}
+          LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+        `
+      : await this.prisma.$queryRaw<Array<{ id: bigint }>>`
+          SELECT products.id FROM products
+          LEFT JOIN inventories i ON i.product_id = products.id
+          WHERE ${whereSql}
+          ORDER BY ${orderSql}
+          LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+        `;
+    const aggregateRows = await this.prisma.$queryRaw<
+      Array<{ count: bigint | number; total: string | null }>
+    >`
+      SELECT COUNT(*)::bigint AS count, COALESCE(SUM(i.qty), 0)::text AS total
+      FROM products
       LEFT JOIN inventories i ON i.product_id = products.id
-      WHERE ${whereSql}
-      ORDER BY ${orderSql}
-      LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
-    `;
-    const countRows = await this.prisma.$queryRaw<Array<{ count: bigint }>>`
-      SELECT COUNT(*)::bigint AS count FROM products
-      LEFT JOIN inventories i ON i.product_id = products.id
-      WHERE ${whereSql}
-    `;
-    const sumRows = await this.prisma.$queryRaw<Array<{ total: string | null }>>`
-      SELECT SUM(i.qty)::text AS total FROM inventories i
-      JOIN products ON products.id = i.product_id
       WHERE ${whereSql}
     `;
 
@@ -368,8 +293,8 @@ export class InventoryService {
         .map((id) => byId.get(id))
         .filter((r) => r != null)
         .map((p) => this.toStockItem(p)),
-      total: Number(countRows[0]?.count ?? 0),
-      totals: { totalQty: qtyText(sumRows[0]?.total ?? '0') },
+      total: Number(aggregateRows[0]?.count ?? 0),
+      totals: { totalQty: qtyText(aggregateRows[0]?.total ?? '0') },
     };
   }
 
@@ -402,22 +327,18 @@ export class InventoryService {
   }
 
   async stockWarningCount(): Promise<{ count: number }> {
-    const products = await this.prisma.product.findMany({
-      where: {
-        status: PRODUCT_STATUS.ENABLED,
-        OR: [{ minStock: { not: null } }, { maxStock: { not: null } }],
-      },
-      include: { inventory: { select: { qty: true } } },
-    });
-    const count = products.filter((p) => {
-      const qty = dec(p.inventory?.qty ?? '0');
-      const min = p.minStock != null ? dec(p.minStock) : null;
-      const max = p.maxStock != null ? dec(p.maxStock) : null;
-      return (min != null && qty.lt(min)) || (max != null && qty.gt(max));
-    }).length;
-    return { count };
+    const rows = await this.prisma.$queryRaw<Array<{ count: bigint | number }>>`
+      SELECT COUNT(*)::bigint AS count
+      FROM products p
+      LEFT JOIN inventories i ON i.product_id = p.id
+      WHERE p.status = ${PRODUCT_STATUS.ENABLED}::"ProductStatus"
+        AND (
+          (p.min_stock IS NOT NULL AND COALESCE(i.qty, 0) < p.min_stock)
+          OR (p.max_stock IS NOT NULL AND COALESCE(i.qty, 0) > p.max_stock)
+        )
+    `;
+    return { count: Number(rows[0]?.count ?? 0) };
   }
-
   async recordList(query: {
     page: number;
     pageSize: number;
