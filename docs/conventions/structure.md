@@ -51,7 +51,8 @@ pnpm probe:inventory    # 真库库存并发：首插不撞唯一键 + 单 draft
 pnpm probe:validation   # 契约接线：逐端点投毒，断言 200 + VALIDATION_FAILED + 中文文案 + details 定位（坑 117）
 pnpm probe:schema       # 直查真库：手写对象（表达式/部分/trgm 索引 + CHECK + 扩展）与登记册双向相等 + ACL/只增表不变量 + 根级分类同名唯一的行为断言（BEGIN…ROLLBACK）
 pnpm probe:search       # 商品搜索两阶段：精确阶段不退化成分词 + 编码档位排序（口径见 backend.md）
-pnpm probe:import       # 商品导入行级失败：N 行必回 N 条结果、一行坏只坏一行（坑 146）
+pnpm probe:import-v2    # 商品导入 v2：预检 33 断言（逐行状态/缺失清单/文件内重名同码）+ 提交落库/别名拆分/期初 INIT 流水/双价格史/审计/幂等重放/skip·error 策略
+pnpm probe:import-counter-lock # 导入取号隔离：200 行导入预分配期间其它自动编码建品不被计数器行锁阻塞
 pnpm reconcile          # 真库对账十式：有差异即非 0 退出（金额正确性门禁）
 pnpm reconcile:emit     # 由 money-reconcile.ts 的 CHECKS 重新生成 money-reconcile.sql
 pnpm reconcile:check    # 校验 .sql 与 CHECKS 一致（防"只改一边"的静默漂移）
