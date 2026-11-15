@@ -48,6 +48,7 @@ pnpm probe:category-lock # 真库等锁上限：占锁 12s 时 5s 让路 + 55P03
 pnpm probe:time         # 真库时刻列语义：completed_at ≡ created_at、schema 默认值在位（坑 76）
 pnpm probe:orderno      # 真库单号并发：50 并发全成功 + 号不重复 + 允许跳号（坑 83）
 pnpm probe:inventory    # 真库库存并发：首插不撞唯一键 + 单 draft 由 DB 互斥 + A1 恒等（坑 91）
+pnpm probe:deadlock     # 真库锁序：商品删除与库存变更交叉并发不成环（ABBA 不死锁，失败留痕）
 pnpm probe:validation   # 契约接线：逐端点投毒，断言 200 + VALIDATION_FAILED + 中文文案 + details 定位（坑 117）
 pnpm probe:schema       # 直查真库：手写对象（表达式/部分/trgm 索引 + CHECK + 扩展）与登记册双向相等 + ACL/只增表不变量 + 根级分类同名唯一的行为断言（BEGIN…ROLLBACK）
 pnpm probe:search       # 商品搜索两阶段：精确阶段不退化成分词 + 编码档位排序（口径见 backend.md）
