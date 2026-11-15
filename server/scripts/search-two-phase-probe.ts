@@ -27,7 +27,7 @@ const PREFIX = '__probe_search_';
 type Row = { id: number; name: string; code: string };
 
 async function search(keywords: string): Promise<Row[]> {
-  const res = await svc.list({ keywords, page: 1, pageSize: 50 } as never, OPERATOR);
+  const res = await svc.list({ keywords, page: 1, pageSize: 50 } as never);
   return res.list.map((r) => ({ id: r.id, name: r.name, code: r.code }));
 }
 

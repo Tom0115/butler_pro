@@ -6,7 +6,7 @@
 > 注：文中涉及「盘点 / stocktake」的条目（如坑 125/123/92/91/61b）对应功能已于 2026-11-08 下线，条目仅存历史教训（`probe:stocktake` 等判据随之下线）。
 
 ## 环境与工具链
-- 195 server/tsconfig `include` 只扫 `src`，`server/scripts/` 探针不在 typecheck 面——函数搬目录后探针 import 烂掉只有运行时才爆（auto-code-probe 引 product-shared 的 resyncAutoCodeCounter，函数早收拢到 product-code.ts）；该探针中途死还会把「压 0 测自愈」的水位留在 0，毒化 dev 库让后续每次重跑都死在前置检查 → 动 server/src 函数位置时 grep server/scripts/；探针自造的脏状态要 finally 兜底恢复
+- 195 探针自造的脏状态（压 0 测自愈、临时改名等）必须 finally 兜底恢复，且断言助手不得 `process.exit`（不走 finally）——auto-code-probe 曾崩在「压 0 之后」把 seq=0 留库，毒化后续每次重跑；scripts/ 已纳入 typecheck（`tsconfig.scripts.json`，2026-11-15），搬函数导致的烂 import 由门禁直接拦截
 - 194 删端点的 commit 漏重校 `probe:validation` 阈值（d771621a 删 SaleHold -5 端点只改了 MIN_NESTED，MIN_ENDPOINTS/MIN_PROBED 仍 77/75 > 实际 72/70，枚举自检直接 throw，逐端点投毒 4 天零用例）→ 契约端点数变动的 commit 必须同步核对这两个阈值与真实计数（endpoints − 白名单 = probed）
 - 105 pnpm 11 内置 `ci` 命令（clean-install）静默遮蔽根 package.json 同名脚本——`pnpm ci` 只重装依赖就退出 0，全量门禁根本没跑（假绿）→ 脚本已改名 `pnpm gate`；自定义脚本名避开包管理器内置命令名，门禁"成功"要核对本该出现的测试/探针日志
 - 103 主 e2e config 的 testIgnore 是手工死清单——新增带独立 config 的族（brand-rules/write-paths 曾漏）被"无登录态裸跑"成 401 data null 假失败 → 新增一族必同步登记 testIgnore

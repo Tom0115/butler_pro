@@ -77,7 +77,7 @@ async function main() {
 
     const target = okOrders[0];
     if (!target.ok) throw new Error('unreachable');
-    const base = await service.detail(target.d.id);
+    const base = await service.detail(BigInt(target.d.id));
     const results = await Promise.all(
       Array.from({ length: 2 }, (_, i) =>
         service
@@ -105,7 +105,7 @@ async function main() {
       typeof details?.currentVersion === 'number' && details.currentVersion === base.version + 1,
       `收到 currentVersion=${String(details?.currentVersion)}`,
     );
-    const afterEdit = await service.detail(target.d.id);
+    const afterEdit = await service.detail(BigInt(target.d.id));
     check('版本只前进一步', afterEdit.version === base.version + 1, `version=${afterEdit.version}`);
 
     const second = okOrders[1];
@@ -119,7 +119,7 @@ async function main() {
       ),
     );
     check('并发作废只成功 1 次', cancels.filter(Boolean).length === 1, `成功 ${cancels.filter(Boolean).length}`);
-    const cancelled = await service.detail(second.d.id);
+    const cancelled = await service.detail(BigInt(second.d.id));
     check('单据最终为已作废', cancelled.status === 'cancelled', `status=${cancelled.status}`);
 
     console.log('probe:crud-purchase PASS — 并发开单不丢库存 / 单号唯一 / 编辑只赢一次且带 currentVersion / 作废只成一次');

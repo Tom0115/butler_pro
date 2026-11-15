@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
-import { dupKeyOf } from '../src/modules/product/item/shared/product-duplicate.js';
+import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;

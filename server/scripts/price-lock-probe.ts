@@ -8,7 +8,7 @@ import { ProductPriceService } from '../src/modules/product/item/product-price.s
 import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
 import { businessTxOptions } from '../src/common/db/statement-budget.js';
 import type { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import type { JwtUserPayload } from '../src/auth/auth.decorators.js';
+import type { JwtUserPayload } from '../src/modules/auth/auth.decorators.js';
 
 const TAG = '__probe:price-lock__';
 const OPERATOR: JwtUserPayload = { sub: '1', username: 'probe', name: '探针', tokenVersion: 0 };
@@ -105,7 +105,7 @@ async function main() {
     const waited = Date.now() - startedAt;
     check('改价请求确实在等行锁（不是读完旧值直接写）', waited >= 400, `${waited}ms`);
     const fulfilled = [r1, r2].filter(
-      (r): r is PromiseFulfilledResult<{ salePrice: string }> => r.status === 'fulfilled',
+      (r): r is Extract<typeof r, { status: 'fulfilled' }> => r.status === 'fulfilled',
     );
     const rejected = [r1, r2].filter(
       (r): r is PromiseRejectedResult => r.status === 'rejected',

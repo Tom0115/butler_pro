@@ -14,23 +14,21 @@ const TMP_DB = `butler_restore_drill_${Date.now()}`;
 const DUMP_DIR = join(ROOT, 'backups');
 const DUMP_FILE = join(DUMP_DIR, `drill-${Date.now()}.dump`);
 
-const log = (m) => console.log(`  ${m}`);
-const fail = (m) => {
+const log = (m: string) => console.log(`  ${m}`);
+const fail = (m: string) => {
   console.error(`\ndrill:backup FAIL — ${m}`);
   process.exitCode = 1;
 };
 
-function dockerExec(args, opts = {}) {
+function dockerExec(args: string[], opts: { stdin?: boolean } = {}) {
   return execFileSync('docker', ['exec', ...(opts.stdin ? ['-i'] : []), CONTAINER, ...args], {
     encoding: 'utf-8',
     stdio: ['pipe', 'pipe', 'pipe'],
-    ...opts,
   });
 }
 
-function runWithRedirect(command, outFile, splitArgs) {
-  const { writeFileSync, openSync, closeSync } = require('node:fs');
-  void writeFileSync;
+function runWithRedirect(command: string, outFile: string, splitArgs: string[]) {
+  const { openSync, closeSync } = require('node:fs');
   const fd = openSync(outFile, 'w');
   try {
     execFileSync(command, splitArgs, { stdio: ['ignore', fd, 'pipe'] });
@@ -39,7 +37,7 @@ function runWithRedirect(command, outFile, splitArgs) {
   }
 }
 
-function runWithStdin(command, inFile, splitArgs) {
+function runWithStdin(command: string, inFile: string, splitArgs: string[]) {
   const { openSync, closeSync } = require('node:fs');
   const fd = openSync(inFile, 'r');
   try {
@@ -52,7 +50,7 @@ function runWithStdin(command, inFile, splitArgs) {
   }
 }
 
-function psql(db, sql, user = PG_USER) {
+function psql(db: string, sql: string, user = PG_USER) {
   return dockerExec(['psql', '-U', user, '-d', db, '-tA', '-v', 'ON_ERROR_STOP=1', '-c', sql]);
 }
 
@@ -149,7 +147,8 @@ async function main() {
       );
       log('ok   恢复后的库对账十式全部 0 差异（账目自洽）');
     } catch (e) {
-      const out = (e?.stdout?.toString?.() ?? '') + (e?.stderr?.toString?.() ?? '');
+      const err = e as { stdout?: { toString(): string }; stderr?: { toString(): string } };
+      const out = (err.stdout?.toString() ?? '') + (err.stderr?.toString() ?? '');
       return fail(`恢复后的库对账未通过：${out.trim().split('\n').slice(-4).join(' | ')}`);
     }
 

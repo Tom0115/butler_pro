@@ -53,7 +53,7 @@ async function main() {
     await purgeProbes(db);
 
     const unit = await db.unit.findFirst({ select: { id: true } });
-    if (!unit) fail('没有可用单位，无法建测试商品');
+    if (!unit) return fail('没有可用单位，无法建测试商品');
     const product = await db.product.create({
       data: {
         code: `${TAG}-${Date.now()}`.slice(0, 32),

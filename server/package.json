@@ -5,7 +5,7 @@
     "dev": "nest start --watch",
     "build": "nest build",
     "start:prod": "node dist/main.js",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.scripts.json --noEmit",
     "lint": "eslint src",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "test:tz": "node scripts/test-both-tz.mjs",

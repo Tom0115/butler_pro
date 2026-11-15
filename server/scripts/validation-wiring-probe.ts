@@ -7,8 +7,32 @@ import 'reflect-metadata';
 import * as contracts from '@butler/api-contracts';
 import { USER_STATUS } from '@butler/api-contracts';
 import type { z } from 'zod';
-import { AppModule } from '../dist/app.module.js';
-import { PrismaService } from '../dist/modules/prisma/prisma.service.js';
+
+type AppModuleCtor = new (...args: never[]) => unknown;
+
+interface ProbeUser {
+  id: bigint;
+  username: string;
+  name: string;
+  tokenVersion: number;
+  status: string;
+}
+
+type PrismaServiceShape = {
+  user: {
+    findUnique(args: {
+      where: { username: string };
+      select: Record<string, boolean>;
+    }): Promise<ProbeUser | null>;
+  };
+};
+
+type PrismaServiceCtor = new (...args: never[]) => PrismaServiceShape;
+
+const { AppModule } = require('../dist/app.module.js') as { AppModule: AppModuleCtor };
+const { PrismaService } = require('../dist/modules/prisma/prisma.service.js') as {
+  PrismaService: PrismaServiceCtor;
+};
 
 const BODY_LIMIT = '2mb';
 
