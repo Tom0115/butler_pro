@@ -87,28 +87,27 @@ function captureRaw(handler: (call: SqlCall, index: number) => unknown) {
 }
 
 describe('list 单条 SQL 分页', () => {
-  it('rows+total 由一条 count(*) OVER() 查询返回，显式列，分页参数化', async () => {
+  it('rows+total 由一条「count 子查询 LEFT JOIN 分页子查询」返回，显式列，分页参数化', async () => {
     const { prisma, calls } = captureRaw(() => [row({ total_count: 1n })]);
     const service = makeService(prisma, []);
     const r = await service.list({ status: CUSTOMER_STATUS.DISABLED, page: 2, pageSize: 20 });
     assert.equal(r.total, 1);
     assert.deepEqual(Object.keys(r.list[0]!).sort(), DTO_KEYS);
-    assert.equal(calls.length, 1, '命中时只发一条 SQL（不再 findMany+count 两往返）');
-    assert.ok(calls[0]!.text.includes('count(*) OVER()'));
+    assert.equal(calls.length, 1, '只发一条 SQL（rows 与 total 同快照）');
+    assert.ok(calls[0]!.text.includes('count(*) AS total_count'));
+    assert.ok(calls[0]!.text.includes('LEFT JOIN'));
     assert.ok(calls[0]!.text.includes('status::text ='));
     assert.ok(calls[0]!.text.includes('LIMIT'));
     assert.deepEqual(calls[0]!.values.slice(-2), [20, 20]);
   });
 
-  it('翻到空页仍给出真实 total（回退一次 count）', async () => {
-    const { prisma, calls } = captureRaw((call) =>
-      call.text.includes('count(*) OVER()') ? [] : [{ total: 5n }],
-    );
+  it('空页只发一条 SQL：total 取自 LEFT JOIN 保底行并剥掉，不再二次计数', async () => {
+    const { prisma, calls } = captureRaw(() => [{ id: null, total_count: 5n }]);
     const service = makeService(prisma, []);
     const r = await service.list({ page: 9, pageSize: 20 });
     assert.equal(r.total, 5);
     assert.deepEqual(r.list, []);
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 1, '空页不得回退第二条 count');
   });
 });
 

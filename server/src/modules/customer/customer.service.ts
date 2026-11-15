@@ -41,7 +41,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 type CustomerNameRow = { id: bigint; name: string; status: string };
 
 type CustomerPageRow = {
-  id: bigint;
+  id: bigint | null;
   name: string;
   status: string;
   contact: string | null;
@@ -130,25 +130,27 @@ export class CustomerService {
 
     const skip = (query.page - 1) * query.pageSize;
     const sql = Prisma.sql`
-      SELECT id, name, status::text AS status, contact, phone, address, email, wechat,
-             tax_no AS "taxNo", bank_name AS "bankName", bank_account AS "bankAccount",
-             remark, created_at AS "createdAt", version,
-             count(*) OVER() AS total_count
-      FROM customers
-      ${whereSql}
-      ${orderSql}
-      LIMIT ${query.pageSize} OFFSET ${skip}
+      SELECT p.id, p.name, p.status, p.contact, p.phone, p.address, p.email, p.wechat,
+             p.tax_no AS "taxNo", p.bank_name AS "bankName", p.bank_account AS "bankAccount",
+             p.remark, p.created_at AS "createdAt", p.version, c.total_count
+      FROM (SELECT count(*) AS total_count FROM customers ${whereSql}) c
+      LEFT JOIN (
+        SELECT id, name, status::text AS status, contact, phone, address, email, wechat,
+               tax_no, bank_name, bank_account, remark, created_at, version
+        FROM customers
+        ${whereSql}
+        ${orderSql}
+        LIMIT ${query.pageSize} OFFSET ${skip}
+      ) p ON true
     `;
     const rows = await this.prisma.$queryRaw<CustomerPageRow[]>(sql);
-
-    if (rows.length > 0) {
-      return { list: rows.map((r) => this.toDto(r)), total: Number(rows[0]!.total_count) };
-    }
-
-    const counted = await this.prisma.$queryRaw<Array<{ total: bigint | number }>>(
-      Prisma.sql`SELECT count(*) AS total FROM customers ${whereSql}`,
-    );
-    return { list: [], total: Number(counted[0]?.total ?? 0) };
+    const total = Number(rows[0]?.total_count ?? 0);
+    return {
+      list: rows
+        .filter((r): r is CustomerPageRow & { id: bigint } => r.id != null)
+        .map((r) => this.toDto(r)),
+      total,
+    };
   }
 
   async detail(id: bigint): Promise<CustomerDto> {
