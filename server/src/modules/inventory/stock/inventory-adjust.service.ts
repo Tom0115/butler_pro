@@ -15,6 +15,7 @@ import { dec } from '../../../common/utils/money.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
+import { lockProductsForEdit } from '../../../common/db/lock-products.js';
 
 @Injectable()
 export class InventoryAdjustService {
@@ -27,12 +28,7 @@ export class InventoryAdjustService {
   async create(dto: InventoryAdjustCreateDto, operator: JwtUserPayload) {
     const qty = dec(dto.changeQty);
     if (qty.isZero()) throw new BizException(ERR.VALIDATION.FAILED, '调整数量不能为 0');
-    const product = await this.prisma.product.findUnique({
-      where: { id: BigInt(dto.productId) },
-      select: { name: true },
-    });
-    if (!product) throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在');
-
+    const productId = BigInt(dto.productId);
     const direction = qty.isNegative() ? '报损' : '报溢';
     const remark = `${direction}（${dto.reason}）${dto.remark ? `：${dto.remark}` : ''}`;
 
@@ -45,8 +41,14 @@ export class InventoryAdjustService {
         requestHash: hashIdempotencyRequest(dto),
       },
       async (tx) => {
+        await lockProductsForEdit(tx, [productId]);
+        const product = await tx.product.findUnique({
+          where: { id: productId },
+          select: { name: true },
+        });
+        if (!product) throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在');
         const { afterQty } = await this.inventory.changeStock(tx, {
-          productId: BigInt(dto.productId),
+          productId,
           changeQty: dto.changeQty,
           bizType: INVENTORY_BIZ_TYPES.ADJUST,
           operatorId: BigInt(operator.sub),
@@ -58,7 +60,7 @@ export class InventoryAdjustService {
             username: operator.username,
             module: LOG_MODULES.INVENTORY,
             action: LOG_ACTIONS.ADJUST_CREATE,
-            targetId: BigInt(dto.productId),
+            targetId: productId,
             targetDesc: `商品「${product.name}」${remark}`,
             detail: { changeQty: dto.changeQty, reason: dto.reason },
           },

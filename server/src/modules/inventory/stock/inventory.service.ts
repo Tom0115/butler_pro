@@ -23,12 +23,21 @@ const SALE_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.SALE_OUT, INVENTORY_BIZ_TY
 const RETURN_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.SALE_RETURN, INVENTORY_BIZ_TYPES.REVERSE_RETURN];
 const PURCHASE_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.PURCHASE_IN, INVENTORY_BIZ_TYPES.REVERSE_PURCHASE];
 
-const stockInclude = {
-  category: { select: { name: true } },
-  brand: { select: { name: true } },
-  unit: { select: { name: true } },
-  inventory: { select: { qty: true } },
-} as const;
+type StockPageRawRow = {
+  id: bigint | null;
+  code: string | null;
+  name: string | null;
+  spec: string | null;
+  status: string | null;
+  minStock: string | null;
+  maxStock: string | null;
+  categoryName: string | null;
+  brandName: string | null;
+  unitName: string | null;
+  qty: string | null;
+  totalCount: bigint | number;
+  totalQty: string | null;
+};
 
 export interface StockChangeInput {
   productId: bigint;
@@ -153,40 +162,10 @@ export class InventoryService {
   async stockList(query: StockListQuery) {
     let categoryIds: bigint[] | undefined;
     if (query.categoryId != null) {
-
       categoryIds = await loadCategorySubtreeIds(this.prisma, BigInt(query.categoryId));
     }
-
     const keyword = query.keyword?.trim() ?? '';
-    if (keyword || query.warning) {
-      return this.searchStock(query, categoryIds, keyword);
-    }
-    const where = {
-      ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
-      ...(query.brandId != null ? { brandId: BigInt(query.brandId) } : {}),
-      ...(query.status ? { status: query.status } : {}),
-
-      ...(query.hideZero
-        ? { OR: [{ inventory: { qty: { gt: 0 } } }, { inventory: { qty: { lt: 0 } } }] }
-        : {}),
-    };
-    const rows = await this.prisma.product.findMany({
-      where,
-      include: stockInclude,
-      orderBy: { id: 'asc' },
-      skip: (query.page - 1) * query.pageSize,
-      take: query.pageSize,
-    });
-    const total = await this.prisma.product.count({ where });
-    const qtyAgg = await this.prisma.inventory.aggregate({
-      _sum: { qty: true },
-      where: { product: where },
-    });
-    return {
-      list: rows.map((p) => this.toStockItem(p)),
-      total,
-      totals: { totalQty: qtyText(qtyAgg._sum.qty ?? '0') },
-    };
+    return this.searchStock(query, categoryIds, keyword);
   }
 
   private async searchStock(query: StockListQuery, categoryIds: bigint[] | undefined, keyword: string) {
@@ -207,7 +186,6 @@ export class InventoryService {
     keyword: string,
     units: KeywordUnit[],
   ) {
-
     const brandIdsByNeedle = await resolveKeywordBrandIds(this.prisma, units.flatMap(unitNeedles));
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
     if (categoryIds?.length) {
@@ -245,64 +223,53 @@ export class InventoryService {
     }
     const whereSql = Prisma.join(conditions, ' AND ');
     const words = splitKeywords(keyword);
-
     const orderSql = words.length
       ? relevanceOrderSql(keyword, words)
       : query.warning
-        ? Prisma.sql`COALESCE(i.qty, 0) ASC, products.id`
+        ? Prisma.sql`COALESCE(inventory_qty, 0) ASC, id`
         : Prisma.sql`id`;
-
-    const idRows = words.length
-      ? await this.prisma.$queryRaw<Array<{ id: bigint }>>`
-          WITH matched AS (
-            SELECT products.*, i.qty AS inventory_qty
-            FROM products
-            LEFT JOIN inventories i ON i.product_id = products.id
-            WHERE ${whereSql}
-          )
-          SELECT id FROM matched
-          ORDER BY ${orderSql}
-          LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
-        `
-      : await this.prisma.$queryRaw<Array<{ id: bigint }>>`
-          SELECT products.id FROM products
-          LEFT JOIN inventories i ON i.product_id = products.id
-          WHERE ${whereSql}
-          ORDER BY ${orderSql}
-          LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
-        `;
-    const aggregateRows = await this.prisma.$queryRaw<
-      Array<{ count: bigint | number; total: string | null }>
-    >`
-      SELECT COUNT(*)::bigint AS count, COALESCE(SUM(i.qty), 0)::text AS total
-      FROM products
-      LEFT JOIN inventories i ON i.product_id = products.id
-      WHERE ${whereSql}
+    const offset = (query.page - 1) * query.pageSize;
+    const rows = await this.prisma.$queryRaw<StockPageRawRow[]>`
+      WITH matched AS (
+        SELECT products.*, i.qty AS inventory_qty
+        FROM products
+        LEFT JOIN inventories i ON i.product_id = products.id
+        WHERE ${whereSql}
+      ),
+      page AS (
+        SELECT id, row_number() OVER (ORDER BY ${orderSql}) AS rn
+        FROM matched
+        ORDER BY ${orderSql}
+        LIMIT ${query.pageSize} OFFSET ${offset}
+      ),
+      total AS (
+        SELECT count(*)::bigint AS total_count, COALESCE(SUM(inventory_qty), 0)::text AS total_qty
+        FROM matched
+      )
+      SELECT p.id, p.code, p.name, p.spec, p.status::text AS status,
+             p.min_stock::text AS "minStock", p.max_stock::text AS "maxStock",
+             c.name AS "categoryName", b.name AS "brandName", u.name AS "unitName",
+             i.qty::text AS qty, t.total_count AS "totalCount", t.total_qty AS "totalQty"
+      FROM total t
+      LEFT JOIN page ON TRUE
+      LEFT JOIN products p ON p.id = page.id
+      LEFT JOIN categories c ON c.id = p.category_id
+      LEFT JOIN brands b ON b.id = p.brand_id
+      LEFT JOIN units u ON u.id = p.unit_id
+      LEFT JOIN inventories i ON i.product_id = p.id
+      ORDER BY page.rn
     `;
-
-    const ids = idRows.map((r) => r.id);
-    const rows = ids.length
-      ? await this.prisma.product.findMany({
-        where: { id: { in: ids } },
-        include: stockInclude,
-      })
-      : [];
-    const byId = new Map(rows.map((r) => [r.id, r]));
-    return {
-      list: ids
-        .map((id) => byId.get(id))
-        .filter((r) => r != null)
-        .map((p) => this.toStockItem(p)),
-      total: Number(aggregateRows[0]?.count ?? 0),
-      totals: { totalQty: qtyText(aggregateRows[0]?.total ?? '0') },
-    };
+    const total = Number(rows[0]?.totalCount ?? 0);
+    const list = rows
+      .filter((row): row is StockPageRawRow & { id: bigint } => row.id != null)
+      .map((row) => this.toStockItemRow(row));
+    return { list, total, totals: { totalQty: qtyText(rows[0]?.totalQty ?? '0') } };
   }
 
-  private toStockItem(p: Prisma.ProductGetPayload<{ include: typeof stockInclude }>) {
-    const qty = dec(p.inventory?.qty ?? '0');
-    const min = p.minStock != null ? dec(p.minStock) : null;
-    const max = p.maxStock != null ? dec(p.maxStock) : null;
-
+  private toStockItemRow(row: StockPageRawRow & { id: bigint }) {
+    const qty = dec(row.qty ?? '0');
+    const min = row.minStock != null ? dec(row.minStock) : null;
+    const max = row.maxStock != null ? dec(row.maxStock) : null;
     const warningType = qty.lt(0)
       ? 'negative'
       : min != null && qty.lt(min)
@@ -311,14 +278,14 @@ export class InventoryService {
           ? 'high'
           : null;
     return {
-      productId: toWireId(p.id),
-      productCode: p.code,
-      productName: p.name,
-      spec: p.spec,
-      brandName: p.brand?.name ?? null,
-      categoryName: p.category?.name ?? null,
-      unitName: p.unit?.name ?? null,
-      status: p.status,
+      productId: toWireId(row.id),
+      productCode: row.code!,
+      productName: row.name!,
+      spec: row.spec,
+      brandName: row.brandName,
+      categoryName: row.categoryName,
+      unitName: row.unitName,
+      status: row.status!,
       qty: qtyText(qty),
       minStock: min != null ? qtyText(min) : null,
       maxStock: max != null ? qtyText(max) : null,
