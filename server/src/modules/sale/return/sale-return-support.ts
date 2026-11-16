@@ -5,7 +5,7 @@ import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { PRODUCT_DELETED_ON_WRITE } from '../../../common/utils/product-assert.js';
-import { add, moneyText, neg } from '../../../common/utils/money.js';
+import { add, moneyText, neg, qtyText } from '../../../common/utils/money.js';
 import { parseDate } from '../../../common/utils/date.js';
 import { withSaleWriteTx, collectProductIds, lockSaleProducts } from '../order/sale-order-support.js';
 import type { ReturnLine } from './sale-return-line-builder.js';
@@ -19,6 +19,7 @@ export type LockedSaleReturnOrder = {
   version: number;
   customerId: bigint | null;
   settlement: 'cash' | 'credit';
+  returnAmount: string;
 };
 
 export async function lockSaleReturnOrder(
@@ -32,9 +33,11 @@ export async function lockSaleReturnOrder(
       version: number;
       customerId: bigint | null;
       settlement: 'cash' | 'credit';
+      returnAmount: string;
     }>
   >`
-    SELECT return_no AS "returnNo", status::text AS status, version, customer_id AS "customerId", settlement::text AS settlement
+    SELECT return_no AS "returnNo", status::text AS status, version, customer_id AS "customerId",
+           settlement::text AS settlement, return_amount::text AS "returnAmount"
     FROM sale_return_orders WHERE id = ${id} FOR UPDATE
   `;
   if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
@@ -45,6 +48,7 @@ export async function lockSaleReturnOrder(
     version: row.version,
     customerId: row.customerId,
     settlement: row.settlement,
+    returnAmount: row.returnAmount,
   };
 }
 
@@ -64,6 +68,10 @@ export async function lockEditableSaleReturnOrder(
 
 export function calculateSaleReturnAmount(lines: ReturnLine[]): string {
   return moneyText(add(...lines.map((line) => add(line.amount, line.taxAmount))));
+}
+
+export function sumReturnQty(items: Array<{ qty: string | Prisma.Decimal }>): string {
+  return qtyText(add('0', ...items.map((item) => item.qty)));
 }
 
 export function saleReturnOrderCommonData(input: {

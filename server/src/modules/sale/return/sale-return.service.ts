@@ -27,6 +27,7 @@ import {
   reverseReturnStock,
   saleReturnFkGuard,
   saleReturnOrderCommonData,
+  sumReturnQty,
   withSaleReturnWriteTx,
 } from './sale-return-support.js';
 
@@ -159,7 +160,18 @@ export class SaleReturnService {
         BigInt(dto.id),
         order.returnNo,
         {
-          returnAmount,
+          before: {
+            status: order.status,
+            lineCount: oldItems.length,
+            returnAmount: order.returnAmount,
+            totalQty: sumReturnQty(oldItems),
+          },
+          after: {
+            status: 'completed',
+            lineCount: lines.length,
+            returnAmount,
+            totalQty: sumReturnQty(lines),
+          },
           returnDate: dto.returnDate,
           lines: lines.length,
           reversedLines: oldItems.filter((i) => i.productId != null).length,
