@@ -15,7 +15,7 @@ import { dec } from '../../../common/utils/money.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
-import { lockProductsForEdit } from '../../../common/db/lock-products.js';
+import { lockProductForEdit } from '../../../common/db/lock-products.js';
 
 @Injectable()
 export class InventoryAdjustService {
@@ -41,13 +41,9 @@ export class InventoryAdjustService {
         requestHash: hashIdempotencyRequest(dto),
       },
       async (tx) => {
-        await lockProductsForEdit(tx, [productId]);
-        const product = await tx.product.findUnique({
-          where: { id: productId },
-          select: { name: true },
-        });
+        const product = await lockProductForEdit(tx, productId);
         if (!product) throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在');
-        const { afterQty } = await this.inventory.changeStock(tx, {
+        const { beforeQty, afterQty } = await this.inventory.changeStock(tx, {
           productId,
           changeQty: dto.changeQty,
           bizType: INVENTORY_BIZ_TYPES.ADJUST,
@@ -62,7 +58,13 @@ export class InventoryAdjustService {
             action: LOG_ACTIONS.ADJUST_CREATE,
             targetId: productId,
             targetDesc: `商品「${product.name}」${remark}`,
-            detail: { changeQty: dto.changeQty, reason: dto.reason },
+            detail: {
+              before: { qty: beforeQty },
+              after: { qty: afterQty },
+              changeQty: dto.changeQty,
+              reason: dto.reason,
+              remark: dto.remark ?? null,
+            },
           },
           { tx },
         );

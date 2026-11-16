@@ -74,7 +74,7 @@ export interface StockChangeInput {
 export class InventoryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async changeStock(tx: Tx, input: StockChangeInput): Promise<{ afterQty: string }> {
+  async changeStock(tx: Tx, input: StockChangeInput): Promise<{ beforeQty: string; afterQty: string }> {
     const { id: inventoryId, qty } = await this.lockStockRow(tx, input.productId);
     const currentQty: Decimal = dec(qty);
 
@@ -95,7 +95,7 @@ export class InventoryService {
         remark: input.remark ?? null,
       },
     });
-    return { afterQty: qtyText(after) };
+    return { beforeQty: qtyText(currentQty), afterQty: qtyText(after) };
   }
 
   async lockStockRow(
