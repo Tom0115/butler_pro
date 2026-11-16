@@ -347,7 +347,7 @@ export class InventoryService {
       );
     }
     if (query.bizType) {
-      conditions.push(Prisma.sql`r.biz_type::text = ${query.bizType}`);
+      conditions.push(Prisma.sql`r.biz_type = ${query.bizType}`);
     }
     const whereSql = Prisma.join(conditions, ' AND ');
     const offset = (query.page - 1) * query.pageSize;

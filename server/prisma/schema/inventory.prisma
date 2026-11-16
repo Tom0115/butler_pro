@@ -23,5 +23,6 @@ model InventoryRecord {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([productId, createdAt])
+  @@index([bizType, id])
   @@map("inventory_records")
 }
