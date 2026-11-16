@@ -13,7 +13,7 @@ import { computeSaleTotals, saleItemCreateData } from '../rules/sale-items.js';
 import { applyOrderDiscount } from '../rules/sale-discount.rules.js';
 import { isCompletedSalesOrder } from './sale-status.js';
 import { PRODUCT_DELETED_ON_WRITE } from '../../../common/utils/product-assert.js';
-import type { SaleOutboundLine } from './sale-outbound.service.js';
+import type { PricedSaleLine } from './sale-line-builder.js';
 
 export type LockedSaleOrder = {
   status: string;
@@ -83,7 +83,7 @@ export async function lockSaleProducts(tx: Prisma.TransactionClient, ids: Set<bi
   await lockProductsForEdit(tx, ids);
 }
 
-export function calculateSaleOrderTotals(lines: SaleOutboundLine[], discountAmount: string) {
+export function calculateSaleOrderTotals(lines: PricedSaleLine[], discountAmount: string) {
   const { gross, taxTotal } = computeSaleTotals(lines);
   const { discount, net } = applyOrderDiscount(gross, discountAmount);
   return { gross, taxTotal, discount, net, totalAmount: net };
@@ -138,7 +138,7 @@ export function saleOrderCommonData(input: {
   discountAmount: string;
   saleDate: string;
   remark: string | null | undefined;
-  lines: SaleOutboundLine[];
+  lines: PricedSaleLine[];
 }) {
   return {
     customerId: input.customerId,

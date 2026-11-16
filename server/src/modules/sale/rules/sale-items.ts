@@ -1,8 +1,8 @@
 
 import { add, moneyText, qtyText } from '../../../common/utils/money.js';
-import type { SaleOutboundLine } from '../order/sale-outbound.service.js';
+import type { PricedSaleLine } from '../order/sale-line-builder.js';
 
-export function saleItemCreateData(l: SaleOutboundLine) {
+export function saleItemCreateData(l: PricedSaleLine) {
   return {
     productId: l.productId != null ? BigInt(l.productId) : null,
     productName: l.productName ?? null,
@@ -23,7 +23,7 @@ export function saleItemCreateData(l: SaleOutboundLine) {
   };
 }
 
-export function computeSaleTotals(lines: SaleOutboundLine[]): { gross: string; taxTotal: string } {
+export function computeSaleTotals(lines: PricedSaleLine[]): { gross: string; taxTotal: string } {
   return {
     gross: moneyText(add(...lines.map((l) => add(l.amount, l.taxAmount)))),
     taxTotal: moneyText(add(...lines.map((l) => l.taxAmount))),

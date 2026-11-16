@@ -3,16 +3,7 @@ import assert from 'node:assert/strict';
 import { SaleOutboundService, type SaleOutboundLine } from '../sale-outbound.service.js';
 
 function line(productId: number | null, qty = '1.00'): SaleOutboundLine {
-  return {
-    productId,
-    qty,
-    unitPrice: '10.00',
-    discountRate: 0,
-    taxRate: 0,
-    amount: '10.00',
-    taxAmount: '0.00',
-    remark: null,
-  };
+  return { productId, qty };
 }
 
 function makeService() {

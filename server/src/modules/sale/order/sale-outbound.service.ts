@@ -7,31 +7,8 @@ import { neg } from '../../../common/utils/money.js';
 type Tx = Prisma.TransactionClient;
 
 export interface SaleOutboundLine {
-
   productId: number | null;
-  productName?: string | null;
-  unitName?: string | null;
-
-  spec?: string | null;
-
-  brandName?: string | null;
-
-  productCode?: string | null;
-
-  searchText?: string | null;
-
-  listPrice?: string | null;
-
-  purchasePrice?: string | null;
   qty: string;
-  unitPrice: string;
-  discountRate: number;
-
-  taxRate: number;
-  amount: string;
-
-  taxAmount: string;
-  remark: string | null;
 }
 
 @Injectable()

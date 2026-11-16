@@ -5,7 +5,25 @@ import { assertNoDuplicateProductIds } from '../../../common/utils/order-items.j
 import { assertProductsPresent } from '../../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
 import { lineAmount, taxOf, moneyText } from '../../../common/utils/money.js';
-import type { SaleOutboundLine } from './sale-outbound.service.js';
+export type PricedSaleLine = {
+  kind: 'standard' | 'custom';
+  productId: number | null;
+  productName: string;
+  unitName: string | null;
+  spec: string | null;
+  brandName: string | null;
+  productCode: string | null;
+  searchText: string;
+  listPrice: string | null;
+  purchasePrice: string | null;
+  qty: string;
+  unitPrice: string;
+  discountRate: number;
+  taxRate: number;
+  amount: string;
+  taxAmount: string;
+  remark: string | null;
+};
 
 export type SaleLineInput = {
   productId: number | null;
@@ -22,7 +40,7 @@ export type SaleLineInput = {
 export async function buildSaleLines(
   items: SaleLineInput[],
   db: Pick<Prisma.TransactionClient, 'product'>,
-): Promise<SaleOutboundLine[]> {
+): Promise<PricedSaleLine[]> {
   const standard = items.filter((i) => i.productId != null);
   assertNoDuplicateProductIds(standard.map((i) => i.productId as number));
   const products = await db.product.findMany({
@@ -53,6 +71,7 @@ export async function buildSaleLines(
       const unitName = (i.unit ?? '').trim() || null;
       const spec = (i.spec ?? '').trim() || null;
       return {
+        kind: 'custom',
         productId: null,
         productName: name,
         unitName,
@@ -74,6 +93,7 @@ export async function buildSaleLines(
     const p = byId.get(BigInt(i.productId));
     if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${i.productId} 不存在`);
     return {
+      kind: 'standard',
       productId: i.productId,
       productName: p.name,
       unitName: p.unit?.name ?? null,

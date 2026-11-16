@@ -30,6 +30,10 @@ describe('applyOrderDiscount', () => {
     assert.equal(r.net, '100.00');
   });
 
+  it('折前金额为负：显式拒绝，不生成负净额', () => {
+    assert.throws(() => applyOrderDiscount('-100.00', '0'), /折前金额不能为负/);
+  });
+
   it('折前为 0：任何优惠钳制为 0', () => {
     const r = applyOrderDiscount('0', '10');
     assert.deepEqual(r, { gross: '0.00', discount: '0.00', net: '0.00' });

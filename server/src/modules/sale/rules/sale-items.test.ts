@@ -2,10 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { saleItemCreateData, computeSaleTotals } from './sale-items.js';
-import type { SaleOutboundLine } from '../order/sale-outbound.service.js';
+import type { PricedSaleLine } from '../order/sale-line-builder.js';
 
-function line(over: Partial<SaleOutboundLine>): SaleOutboundLine {
+function line(over: Partial<PricedSaleLine>): PricedSaleLine {
   return {
+    kind: 'standard',
     productId: 1,
     productName: '锚点品',
     unitName: '个',
@@ -14,6 +15,7 @@ function line(over: Partial<SaleOutboundLine>): SaleOutboundLine {
     productCode: 'A-1',
     searchText: '锚点品',
     listPrice: '10.00',
+    purchasePrice: null,
     qty: '3.00',
     unitPrice: '10.00',
     discountRate: 100,
@@ -22,7 +24,7 @@ function line(over: Partial<SaleOutboundLine>): SaleOutboundLine {
     taxAmount: '0.00',
     remark: null,
     ...over,
-  } as SaleOutboundLine;
+  };
 }
 
 test('computeSaleTotals：折前价税合计 = Σ(金额+税额)、taxTotal = Σ税额（两位精确）', () => {

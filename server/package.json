@@ -25,6 +25,8 @@
     "probe:sale-order": "node --import tsx scripts/sale-order-probe.ts",
     "probe:sale-query": "node --import tsx scripts/sale-query-probe.ts",
     "probe:sale-return-concurrency": "node --import tsx scripts/sale-return-concurrency-probe.ts",
+    "probe:sale-last-price": "node --import tsx scripts/sale-last-price-probe.ts",
+    "probe:sale-last-price-bench": "node --import tsx scripts/sale-last-price-bench.ts",
     "probe:time": "node --import tsx scripts/timestamp-order-probe.ts",
     "probe:orderno": "node --import tsx scripts/order-no-probe.ts",
     "probe:statement-budget": "node --import tsx scripts/statement-budget-probe.ts",

@@ -1,3 +1,4 @@
+import { SALES_ORDER_STATUS } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 
 export function lastPriceRowsSql(customerId: number, productIds: number[]): Prisma.Sql {
@@ -7,8 +8,8 @@ export function lastPriceRowsSql(customerId: number, productIds: number[]): Pris
     FROM sales_order_items soi
     JOIN sales_orders so ON so.id = soi.sales_order_id
     WHERE so.customer_id = ${BigInt(customerId)}
-      AND so.status = 'completed'
+      AND so.status = ${SALES_ORDER_STATUS.COMPLETED}::"SalesOrderStatus"
       AND soi.product_id IN (${Prisma.join(productIds.map((id) => BigInt(id)))})
-    ORDER BY soi.product_id, so.id DESC, soi.id DESC
+    ORDER BY soi.product_id, so.sale_date DESC, so.id DESC, soi.id DESC
   `;
 }
