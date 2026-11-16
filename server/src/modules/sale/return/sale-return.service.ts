@@ -475,7 +475,12 @@ export class SaleReturnService {
             action: LOG_ACTIONS.SALES_RETURN_CANCEL,
             targetId: BigInt(dto.id),
             targetDesc: '退货单 ' + dto.id,
-            detail: { cancelReason: dto.cancelReason },
+            detail: {
+              before: { status: order.status, lineCount: items.length },
+              after: { status: 'cancelled' },
+              cancelReason: dto.cancelReason,
+              reversedLines: items.filter((i) => i.productId != null).length,
+            },
           },
           { tx },
         );

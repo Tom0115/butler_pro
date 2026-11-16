@@ -285,7 +285,12 @@ export class SaleService {
           action: LOG_ACTIONS.SALES_CANCEL,
           targetId: BigInt(dto.id),
           targetDesc: '销售单 ' + dto.id,
-          detail: { cancelReason: dto.cancelReason },
+          detail: {
+            before: { status: locked.status, lineCount: items.length },
+            after: { status: 'cancelled' },
+            cancelReason: dto.cancelReason,
+            reversedLines: items.filter((i) => i.productId != null).length,
+          },
         },
         { tx },
       );
