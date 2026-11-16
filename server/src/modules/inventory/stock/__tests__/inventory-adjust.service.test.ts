@@ -58,6 +58,15 @@ test('adjust：成功后库存流水输入与审计均带 before/after', async (
   });
 });
 
+test('adjust：拼接后的流水备注超过 200 字符 → VALIDATION_FAILED，不写库存', async () => {
+  const { service, stockInputs } = build({ id: 42n, name: '测试商品' });
+  await assert.rejects(
+    () => service.create({ ...dto, remark: 'x'.repeat(194) }, operator as never),
+    (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.VALIDATION.FAILED,
+  );
+  assert.equal(stockInputs.length, 0);
+});
+
 test('adjust：商品不存在 → PRODUCT_NOT_FOUND，不调库存写入', async () => {
   const { service, logs, stockInputs } = build(null);
   await assert.rejects(() => service.create(dto, operator as never), (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.NOT_FOUND);

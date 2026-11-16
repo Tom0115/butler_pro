@@ -31,6 +31,9 @@ export class InventoryAdjustService {
     const productId = BigInt(dto.productId);
     const direction = qty.isNegative() ? '报损' : '报溢';
     const remark = `${direction}（${dto.reason}）${dto.remark ? `：${dto.remark}` : ''}`;
+    if (remark.length > 200) {
+      throw new BizException(ERR.VALIDATION.FAILED, '备注过长，请缩短后重试');
+    }
 
     return withIdempotency(
       this.prisma,
