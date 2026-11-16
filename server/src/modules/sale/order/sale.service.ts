@@ -1,12 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '../../../generated/prisma-client/client.js';
-import {
-  ERR,
-  IDEMPOTENCY_SCOPE,
-  INVENTORY_BIZ_TYPES,
-  LOG_ACTIONS,
-  LOG_MODULES,
-} from '@butler/api-contracts';
+import { ERR, IDEMPOTENCY_SCOPE, LOG_ACTIONS } from '@butler/api-contracts';
 import type {
   SalesCancelDto,
   SalesCreateDto,
@@ -15,43 +8,27 @@ import type {
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { nextOrderNo } from '../../../common/utils/order-no.js';
-import { lineAmount, taxOf, moneyText } from '../../../common/utils/money.js';
-import { parseDate } from '../../../common/utils/date.js';
-import { assertNoDuplicateProductIds } from '../../../common/utils/order-items.js';
-import { assertProductsPresent, PRODUCT_DELETED_ON_WRITE } from '../../../common/utils/product-assert.js';
-import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
-import { isCompletedSalesOrder } from './sale-status.js';
-import { applyOrderDiscount } from '../rules/sale-discount.rules.js';
-import { saleItemCreateData, computeSaleTotals } from '../rules/sale-items.js';
+import { SaleOutboundService } from './sale-outbound.service.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type JwtUserPayload } from '../../auth/auth.decorators.js';
-import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
-import { runWithConcurrencyRetry } from '../../../common/db/tx-retry.js';
-import { lockProductsForEdit } from '../../../common/db/lock-products.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../../common/db/lock-customer.js';
-
-type Tx = Prisma.TransactionClient;
-
-const SALE_ORDER_FK_GUARD = {
-  fkByField: (field: string) => {
-    if (field.includes('product')) return PRODUCT_DELETED_ON_WRITE;
-    if (field.includes('customer')) {
-      return { code: ERR.CUSTOMER.NOT_FOUND, message: '客户不存在或已被删除，请重新选择' };
-    }
-    if (field.includes('creator') || field.includes('user')) {
-      return { code: ERR.SYSTEM.USER_NOT_FOUND, message: '操作账号不存在，请重新登录' };
-    }
-    return undefined;
-  },
-  fk: PRODUCT_DELETED_ON_WRITE,
-};
+import { buildSaleLines } from './sale-line-builder.js';
+import {
+  calculateSaleOrderTotals,
+  collectProductIds,
+  lockEditableSaleOrder,
+  lockSaleProducts,
+  logSaleAction,
+  reverseSaleStock,
+  saleOrderCommonData,
+  saleOrderFkGuard,
+  withSaleWriteTx,
+} from './sale-order-support.js';
 
 @Injectable()
 export class SaleService {
@@ -75,105 +52,67 @@ export class SaleService {
       async (tx, orderNo) => {
         const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
         if (customer) assertCustomerEnabled(customer);
-
-        const lockIds = new Set<bigint>();
-        for (const i of dto.items) if (i.productId != null) lockIds.add(BigInt(i.productId));
-        await lockProductsForEdit(tx, lockIds);
-
-        const lines = await this.buildLines(dto.items, tx);
-        const { gross, taxTotal } = computeSaleTotals(lines);
-        const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
-        const totalAmount = net;
-
+        await lockSaleProducts(tx, collectProductIds(dto.items));
+        const lines = await buildSaleLines(dto.items, tx);
+        const totals = calculateSaleOrderTotals(lines, dto.discountAmount);
+        const customerId = dto.customerId != null ? BigInt(dto.customerId) : null;
+        const settlement = dto.customerId == null ? 'cash' : dto.settlement;
         const created = await guardDb(
           () =>
             tx.salesOrder.create({
               data: {
                 orderNo,
-                customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
                 status: 'completed',
-
-                settlement: dto.customerId == null ? 'cash' : dto.settlement,
-                totalAmount,
-                taxTotal,
-                discountAmount: discount,
-                saleDate: parseDate(dto.saleDate),
-
-                remark: dto.remark,
                 creatorId: BigInt(operator.sub),
-                items: {
-                  create: lines.map(saleItemCreateData),
-                },
+                ...saleOrderCommonData({
+                  customerId,
+                  settlement,
+                  totalAmount: totals.totalAmount,
+                  taxTotal: totals.taxTotal,
+                  discountAmount: totals.discount,
+                  saleDate: dto.saleDate,
+                  remark: dto.remark,
+                  lines,
+                }),
               },
             }),
-          { ...SALE_ORDER_FK_GUARD, context: 'salesCreate' },
+          saleOrderFkGuard('salesCreate'),
         );
         await this.outboundSvc.outbound(tx, created.id, lines, BigInt(operator.sub));
-        await this.opLog.log(
-          {
-            userId: BigInt(operator.sub),
-            username: operator.username,
-            module: LOG_MODULES.SALE,
-            action: LOG_ACTIONS.SALES_CREATE,
-            targetId: created.id,
-            targetDesc: `销售单 ${created.orderNo}`,
-            detail: { totalAmount, discountAmount: discount, lines: lines.length },
-          },
-          { tx },
+        await logSaleAction(
+          this.opLog,
+          operator,
+          tx,
+          LOG_ACTIONS.SALES_CREATE,
+          created.id,
+          `销售单 ${created.orderNo}`,
+          { totalAmount: totals.totalAmount, discountAmount: totals.discount, lines: lines.length },
         );
-        const response = await this.querySvc.detail(created.id, tx);
-        return { response };
+        return { response: await this.querySvc.detail(created.id, tx) };
       },
       () => nextOrderNo(this.prisma, 'sales_orders'),
     );
   }
 
   async update(dto: SalesUpdateDto, operator: JwtUserPayload) {
-    const requestedProductIds = dto.items
-      .map((i) => i.productId)
-      .filter((v): v is number => v != null);
-    if (requestedProductIds.length > 0) {
-      const foundProducts = await this.prisma.product.findMany({
-        where: { id: { in: requestedProductIds.map((id) => BigInt(id)) } },
-        select: { id: true },
-      });
-      assertProductsPresent(
-        requestedProductIds,
-        foundProducts.map((p) => p.id),
-      );
-    }
-
-    return runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
-      await applyStatementBudget(tx);
+    return withSaleWriteTx(this.prisma, async (tx) => {
       const requestedCustomerId = dto.customerId;
       const customer = requestedCustomerId != null ? await lockCustomerRow(tx, requestedCustomerId) : null;
-      const locked = await this.lockOrder(tx, dto.id);
+      const locked = await lockEditableSaleOrder(tx, dto.id, dto.expectedVersion, {
+        code: ERR.ORDER.NOT_EDITABLE,
+        message: '仅已出库的销售单可编辑',
+      });
       if (customer) {
         const retained = requestedCustomerId != null && locked.customerId === BigInt(requestedCustomerId);
         assertCustomerEnabled(customer, retained);
       }
-      if (!isCompletedSalesOrder(locked.status)) {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已出库的销售单可编辑');
-      }
-
-      if (locked.version !== dto.expectedVersion) {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
-      }
-
       const items = await tx.salesOrderItem.findMany({
         where: { salesOrderId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
       });
-
-      const lockIds = new Set<bigint>();
-      for (const i of items) if (i.productId != null) lockIds.add(i.productId);
-      for (const i of dto.items) if (i.productId != null) lockIds.add(BigInt(i.productId));
-      await lockProductsForEdit(tx, lockIds);
-
-      const lines = await this.buildLines(dto.items, tx);
-      const { gross, taxTotal } = computeSaleTotals(lines);
-      const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
-      const totalAmount = net;
+      await lockSaleProducts(tx, collectProductIds(items, dto.items));
+      const lines = await buildSaleLines(dto.items, tx);
+      const totals = calculateSaleOrderTotals(lines, dto.discountAmount);
       const nextCustomerId =
         dto.customerId === undefined
           ? locked.customerId
@@ -182,95 +121,58 @@ export class SaleService {
             : BigInt(dto.customerId);
       const nextSettlement: 'cash' | 'credit' =
         nextCustomerId == null ? 'cash' : (dto.settlement ?? locked.settlement);
-
-      for (const i of items) {
-
-        if (i.productId == null) continue;
-        await this.inventory.changeStock(tx, {
-          productId: i.productId,
-          changeQty: i.qty,
-          bizType: INVENTORY_BIZ_TYPES.REVERSE_SALE,
-          bizId: BigInt(dto.id),
-          operatorId: BigInt(operator.sub),
-          remark: '单据修改冲正重出',
-        });
-      }
-      const reversedCount = items.length;
-
+      await reverseSaleStock(tx, this.inventory, BigInt(dto.id), items, BigInt(operator.sub), '单据修改冲正重出');
+      const reversedCount = items.filter((i) => i.productId != null).length;
       await tx.salesOrderItem.deleteMany({ where: { salesOrderId: BigInt(dto.id) } });
-
       await guardDb(
         () =>
           tx.salesOrder.update({
             where: { id: BigInt(dto.id), version: dto.expectedVersion },
             data: {
-              customerId: nextCustomerId,
-
-              settlement: nextSettlement,
-              totalAmount,
-              taxTotal,
-              discountAmount: discount,
-              saleDate: parseDate(dto.saleDate),
-              remark: dto.remark,
-
+              ...saleOrderCommonData({
+                customerId: nextCustomerId,
+                settlement: nextSettlement,
+                totalAmount: totals.totalAmount,
+                taxTotal: totals.taxTotal,
+                discountAmount: totals.discount,
+                saleDate: dto.saleDate,
+                remark: dto.remark,
+                lines,
+              }),
               version: { increment: 1 },
-              items: {
-                create: lines.map(saleItemCreateData),
-              },
             },
           }),
-        {
-          ...SALE_ORDER_FK_GUARD,
-          context: 'salesUpdate',
-          notFound: { code: ERR.ORDER.NOT_EDITABLE, message: '单据已被他人修改，请刷新后重试' },
-        },
+        saleOrderFkGuard('salesUpdate', {
+          code: ERR.ORDER.NOT_EDITABLE,
+          message: '单据已被他人修改，请刷新后重试',
+        }),
       );
-
       await this.outboundSvc.outbound(tx, BigInt(dto.id), lines, BigInt(operator.sub));
-      await this.opLog.log(
-        {
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.SALE,
-          action: LOG_ACTIONS.SALES_UPDATE,
-          targetId: BigInt(dto.id),
-          targetDesc: '销售单 ' + dto.id,
-          detail: { totalAmount, lines: lines.length, reversedLines: reversedCount },
-        },
-        { tx },
+      await logSaleAction(
+        this.opLog,
+        operator,
+        tx,
+        LOG_ACTIONS.SALES_UPDATE,
+        BigInt(dto.id),
+        `销售单 ${locked.orderNo}`,
+        { totalAmount: totals.totalAmount, lines: lines.length, reversedLines: reversedCount },
       );
       return this.querySvc.detail(BigInt(dto.id), tx);
-    }));
+    });
   }
 
   async cancel(dto: SalesCancelDto, operator: JwtUserPayload) {
-    return runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
-      await applyStatementBudget(tx);
-      const locked = await this.lockOrder(tx, dto.id);
-      if (locked.status !== 'completed') {
-        throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该销售单已作废');
-      }
-
+    return withSaleWriteTx(this.prisma, async (tx) => {
+      const locked = await lockEditableSaleOrder(tx, dto.id, undefined, {
+        code: ERR.ORDER.NOT_CANCELLABLE,
+        message: '该销售单已作废',
+      });
       const items = await tx.salesOrderItem.findMany({
         where: { salesOrderId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
       });
-      const lockIds = new Set<bigint>();
-      for (const i of items) if (i.productId != null) lockIds.add(i.productId);
-      await lockProductsForEdit(tx, lockIds);
-      for (const i of items) {
-
-        if (i.productId == null) continue;
-        await this.inventory.changeStock(tx, {
-          productId: i.productId,
-          changeQty: i.qty,
-          bizType: INVENTORY_BIZ_TYPES.REVERSE_SALE,
-          bizId: BigInt(dto.id),
-          operatorId: BigInt(operator.sub),
-          remark: '销售单作废回滚',
-        });
-      }
-
+      await lockSaleProducts(tx, collectProductIds(items));
+      await reverseSaleStock(tx, this.inventory, BigInt(dto.id), items, BigInt(operator.sub), '销售单作废回滚');
       await guardDb(
         () =>
           tx.salesOrder.update({
@@ -283,42 +185,35 @@ export class SaleService {
               version: { increment: 1 },
             },
           }),
-        {
-          context: 'salesCancel',
-          notFound: { code: ERR.ORDER.NOT_CANCELLABLE, message: '单据已被他人修改，请刷新后重试' },
-        },
+        saleOrderFkGuard('salesCancel', {
+          code: ERR.ORDER.NOT_CANCELLABLE,
+          message: '单据已被他人修改，请刷新后重试',
+        }),
       );
-      await this.opLog.log(
+      await logSaleAction(
+        this.opLog,
+        operator,
+        tx,
+        LOG_ACTIONS.SALES_CANCEL,
+        BigInt(dto.id),
+        `销售单 ${locked.orderNo}`,
         {
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.SALE,
-          action: LOG_ACTIONS.SALES_CANCEL,
-          targetId: BigInt(dto.id),
-          targetDesc: '销售单 ' + dto.id,
-          detail: {
-            before: { status: locked.status, lineCount: items.length },
-            after: { status: 'cancelled' },
-            cancelReason: dto.cancelReason,
-            reversedLines: items.filter((i) => i.productId != null).length,
-          },
+          before: { status: locked.status, lineCount: items.length },
+          after: { status: 'cancelled' },
+          cancelReason: dto.cancelReason,
+          reversedLines: items.filter((i) => i.productId != null).length,
         },
-        { tx },
       );
       return { success: true as const };
-    }));
+    });
   }
 
   async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: JwtUserPayload) {
-    return runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
-      await applyStatementBudget(tx);
-      const locked = await this.lockOrder(tx, dto.id);
-      if (!isCompletedSalesOrder(locked.status)) {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已出库的销售单可标记开票');
-      }
-      if (locked.version !== dto.expectedVersion) {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
-      }
+    return withSaleWriteTx(this.prisma, async (tx) => {
+      const locked = await lockEditableSaleOrder(tx, dto.id, dto.expectedVersion, {
+        code: ERR.ORDER.NOT_EDITABLE,
+        message: '仅已出库的销售单可标记开票',
+      });
       await guardDb(
         () =>
           tx.salesOrder.update({
@@ -330,156 +225,21 @@ export class SaleService {
               version: { increment: 1 },
             },
           }),
-        {
-          context: 'salesInvoiceUpdate',
-          notFound: { code: ERR.ORDER.NOT_EDITABLE, message: '单据已被他人修改，请刷新后重试' },
-        },
+        saleOrderFkGuard('salesInvoiceUpdate', {
+          code: ERR.ORDER.NOT_EDITABLE,
+          message: '单据已被他人修改，请刷新后重试',
+        }),
       );
-      await this.opLog.log(
-        {
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.SALE,
-          action: LOG_ACTIONS.SALES_UPDATE,
-          targetId: BigInt(dto.id),
-          targetDesc: '销售单 ' + dto.id + (dto.invoiced ? ' 标记已开票' : ' 取消开票标记'),
-          detail: { invoiced: dto.invoiced },
-        },
-        { tx },
+      await logSaleAction(
+        this.opLog,
+        operator,
+        tx,
+        LOG_ACTIONS.SALES_UPDATE,
+        BigInt(dto.id),
+        `销售单 ${locked.orderNo}${dto.invoiced ? ' 标记已开票' : ' 取消开票标记'}`,
+        { invoiced: dto.invoiced },
       );
       return this.querySvc.detail(BigInt(dto.id), tx);
-    }));
-  }
-
-  private async lockOrder(
-    tx: Tx,
-    id: number,
-  ): Promise<{
-    status: string;
-    orderNo: string;
-    customerId: bigint | null;
-    settlement: 'cash' | 'credit';
-    saleDate: Date;
-    version: number;
-  }> {
-    const rows = await tx.$queryRaw<
-      Array<{
-        status: string;
-        order_no: string;
-        customer_id: bigint | null;
-        settlement: 'cash' | 'credit';
-        sale_date: Date;
-        version: number;
-      }>
-    >`
-      SELECT status::text AS status, order_no, customer_id, settlement::text AS settlement, sale_date, version
-      FROM sales_orders WHERE id = ${BigInt(id)} FOR UPDATE
-    `;
-    if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
-    const r = rows[0];
-    return {
-      status: r.status,
-      orderNo: r.order_no,
-      customerId: r.customer_id,
-      settlement: r.settlement,
-      saleDate: r.sale_date,
-      version: r.version,
-    };
-  }
-
-  private async buildLines(
-    items: Array<{
-      productId: number | null;
-      name: string | null;
-      unit: string | null;
-      spec: string | null;
-      qty: string;
-      unitPrice: string;
-      discountRate: number;
-      taxRate: number;
-      remark: string | null;
-    }>,
-    db: Pick<Prisma.TransactionClient, 'product'> = this.prisma,
-  ): Promise<SaleOutboundLine[]> {
-    const standard = items.filter((i) => i.productId != null);
-    assertNoDuplicateProductIds(standard.map((i) => i.productId as number));
-    const products = await db.product.findMany({
-      where: { id: { in: standard.map((i) => BigInt(i.productId as number)) } },
-      select: {
-        id: true,
-        name: true,
-        salePrice: true,
-        purchasePrice: true,
-        spec: true,
-        code: true,
-        aliases: true,
-        brand: { select: { name: true } },
-        unit: { select: { name: true } },
-      },
-    });
-    assertProductsPresent(
-      standard.map((i) => i.productId as number),
-      products.map((p) => p.id),
-    );
-    const byId = new Map(products.map((p) => [p.id, p]));
-    return items.map((i) => {
-      const amount = lineAmount(i.unitPrice, i.qty);
-      const taxAmount = moneyText(taxOf(amount, i.taxRate));
-      if (i.productId == null) {
-        const name = (i.name ?? '').trim();
-        if (name === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写名称');
-        const unitName = (i.unit ?? '').trim() || null;
-        const spec = (i.spec ?? '').trim() || null;
-        return {
-          productId: null,
-          productName: name,
-          unitName,
-          spec,
-          brandName: null,
-          productCode: null,
-
-          searchText: buildItemSearchText({ name, spec, unit: unitName }),
-          listPrice: null,
-          purchasePrice: null,
-          qty: i.qty,
-          unitPrice: i.unitPrice,
-          discountRate: i.discountRate,
-          taxRate: i.taxRate,
-          amount: moneyText(amount),
-          taxAmount,
-          remark: i.remark,
-        };
-      }
-      const p = byId.get(BigInt(i.productId));
-      if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${i.productId} 不存在`);
-
-      return {
-        productId: i.productId,
-        productName: p.name,
-        unitName: p.unit?.name ?? null,
-        spec: p.spec,
-        brandName: p.brand?.name ?? null,
-        productCode: p.code,
-
-        searchText: buildItemSearchText({
-          name: p.name,
-          code: p.code,
-          spec: p.spec,
-          brandName: p.brand?.name ?? null,
-          aliases: splitAliasText(p.aliases),
-          unit: p.unit?.name ?? null,
-        }),
-        listPrice: moneyText(p.salePrice),
-
-        purchasePrice: p.purchasePrice != null ? moneyText(p.purchasePrice) : null,
-        qty: i.qty,
-        unitPrice: i.unitPrice,
-        discountRate: i.discountRate,
-        taxRate: i.taxRate,
-        amount: moneyText(amount),
-        taxAmount,
-        remark: i.remark,
-      };
     });
   }
 }
