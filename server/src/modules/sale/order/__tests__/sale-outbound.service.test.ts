@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
+import { SaleOutboundService, type SaleOutboundLine } from '../sale-outbound.service.js';
 
 function line(productId: number | null, qty = '1.00'): SaleOutboundLine {
   return {

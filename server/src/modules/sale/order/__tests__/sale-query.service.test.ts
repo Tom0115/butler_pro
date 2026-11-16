@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
-import { SaleQueryService } from './sale-query.service.js';
+import { SaleQueryService } from '../sale-query.service.js';
 
 function serviceWith(row: unknown) {
   return new SaleQueryService({ salesOrder: { findUnique: async () => row } } as never);

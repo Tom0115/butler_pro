@@ -1,11 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
-import { Prisma } from '../../../generated/prisma-client/client.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { SaleService } from './sale.service.js';
-import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
+import { Prisma } from '../../../../generated/prisma-client/client.js';
+import { BizException } from '../../../../common/exceptions/biz.exception.js';
+import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
+import { SaleService } from '../sale.service.js';
+import { hashIdempotencyRequest } from '../../../../common/idempotency-lite/request-hash.js';
 
 const operator = { sub: '1', username: 't', name: 't', tokenVersion: 0 } as JwtUserPayload;
 
