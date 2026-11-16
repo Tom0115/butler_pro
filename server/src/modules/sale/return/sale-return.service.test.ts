@@ -177,7 +177,7 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
     assert.equal(detailTx.at(-1), true, '改单响应必须在事务内读取');
   });
 
-  it('update：商品不存在先报 PRODUCT_NOT_FOUND，不进事务/不锁单头', async () => {
+  it('update：商品不存在报 PRODUCT_NOT_FOUND，事务内失败且不落单', async () => {
     const { service, events } = makeHarness({ products: [] });
     await assert.rejects(
       () =>
@@ -193,7 +193,10 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
         ),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.NOT_FOUND,
     );
-    assert.equal(events.length, 0, `不应进入事务，事件=${events.join(',')}`);
+    assert.ok(events.includes('headerLock'), `应锁单头，事件=${events.join(',')}`);
+    assert.ok(events.includes('snapshot'), `应在事务内读商品快照，事件=${events.join(',')}`);
+    assert.ok(!events.includes('insert'), `不应落单，事件=${events.join(',')}`);
+    assert.ok(!events.includes('changeStock'), `不应动库存，事件=${events.join(',')}`);
   });
 
   it('create：停用客户 → CUSTOMER_DISABLED，不落单', async () => {
