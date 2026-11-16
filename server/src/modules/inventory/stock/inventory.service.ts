@@ -9,7 +9,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { add, dec, moneyText, qtyText, type DecInput } from '../../../common/utils/money.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
-import { splitKeywords, planKeyword, unitNeedles, type KeywordUnit } from '../../../common/utils/search-text.js';
+import { splitKeywords, planKeyword, unitNeedles, buildSearchForms, type KeywordUnit } from '../../../common/utils/search-text.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import {
   phraseMatchSql,
@@ -216,7 +216,7 @@ export class InventoryService {
       conditions.push(Prisma.sql`"brand_id" = ${BigInt(query.brandId)}`);
     }
     if (query.status) {
-      conditions.push(Prisma.sql`status::text = ${query.status}`);
+      conditions.push(Prisma.sql`status = ${query.status}::"ProductStatus"`);
     }
     if (query.hideZero) {
       conditions.push(Prisma.sql`COALESCE(i.qty, 0) <> 0`);
@@ -338,8 +338,13 @@ export class InventoryService {
     if (query.productId != null) {
       conditions.push(Prisma.sql`r.product_id = ${BigInt(query.productId)}`);
     } else if (query.keyword?.trim()) {
-      const pattern = `%${escapeLikePattern(query.keyword.trim())}%`;
-      conditions.push(Prisma.sql`(p.name LIKE ${pattern} OR p.code LIKE ${pattern})`);
+      const forms = buildSearchForms(query.keyword.trim());
+      const patterns = [...new Set([forms.raw, forms.compact].filter(Boolean))].map(
+        (value) => `%${escapeLikePattern(value)}%`,
+      );
+      conditions.push(
+        Prisma.join(patterns.map((pattern) => Prisma.sql`p.search_text LIKE ${pattern}`), ' OR '),
+      );
     }
     if (query.bizType) {
       conditions.push(Prisma.sql`r.biz_type::text = ${query.bizType}`);
