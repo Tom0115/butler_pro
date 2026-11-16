@@ -190,7 +190,8 @@ export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
 // 编辑：completed 自动冲正重出，乐观锁 = version CAS（B3）；文本字段 .optional() 是差量语义（坑 109）：undefined = 不改动、显式 null = 清空
 export const SalesUpdateSchema = z.object({
   id: idField(),
-  customerId: nullableIdField().default(null),
+  /** 省略 = 保持原客户；显式 null = 改为散客 */
+  customerId: nullableIdField().optional(),
   saleDate: dateString,
   remark: nullableTextAreaField('备注', 500).optional(),
   items: z
@@ -199,7 +200,8 @@ export const SalesUpdateSchema = z.object({
     .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前价税合计） */
   discountAmount: amount('整单优惠必须是数字').default('0'),
-  settlement: settlementSchema().default('cash'),
+  /** 省略 = 保持原结算方式；显式传入才改写 */
+  settlement: settlementSchema().optional(),
   /** 并发令牌：详情读到的 version 原样回传；不一致 = 单据已被他人修改 */
   expectedVersion: versionField({ minMessage: '缺少版本信息' }),
 });

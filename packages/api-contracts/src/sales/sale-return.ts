@@ -162,7 +162,8 @@ export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
 // 编辑（对齐销售单）：未作废随时可改，保存 = 冲正重出——原标准行 reverse 扣回 → 新明细 sale_return 回增 → 重算退款金额，乐观锁 = version CAS（B3）；退货单独立，原单不参与，无超退硬拦截
 export const SaleReturnUpdateSchema = z.object({
   id: idField(),
-  customerId: nullableIdField().default(null),
+  /** 省略 = 保持原客户；显式 null = 改为散客 */
+  customerId: nullableIdField().optional(),
   /** 退货日期（业务日期，可补录） */
   returnDate: dateString,
   remark: nullableTextAreaField('备注', 500).optional(),
@@ -171,8 +172,8 @@ export const SaleReturnUpdateSchema = z.object({
     .min(1, '至少一条退货明细')
     .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   confirmOverReturn: z.boolean().default(false),
-  /** 结算方式（资金往来回归）：编辑可纠错，缺省现结 */
-  settlement: settlementSchema().default('cash'),
+  /** 省略 = 保持原结算方式；显式传入才改写 */
+  settlement: settlementSchema().optional(),
   /** 并发令牌（2026-10-21）：详情读到的 version 原样回传 */
   expectedVersion: versionField({ minMessage: '缺少版本信息' }),
 });

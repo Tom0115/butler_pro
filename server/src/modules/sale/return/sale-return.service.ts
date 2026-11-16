@@ -183,11 +183,22 @@ export class SaleReturnService {
   private async lockReturnOrder(
     tx: Prisma.TransactionClient,
     id: bigint,
-  ): Promise<{ status: string; version: number; customerId: bigint | null }> {
+  ): Promise<{
+    status: string;
+    version: number;
+    customerId: bigint | null;
+    settlement: 'cash' | 'credit';
+  }> {
     const rows = await tx.$queryRaw<
-      Array<{ status: string; version: number; customerId: bigint | null }>
+      Array<{
+        status: string;
+        version: number;
+        customerId: bigint | null;
+        settlement: 'cash' | 'credit';
+      }>
     >`
-      SELECT status::text AS status, version, customer_id AS "customerId" FROM sale_return_orders WHERE id = ${id} FOR UPDATE
+      SELECT status::text AS status, version, customer_id AS "customerId", settlement::text AS settlement
+      FROM sale_return_orders WHERE id = ${id} FOR UPDATE
     `;
     if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
     return rows[0];
@@ -304,9 +315,10 @@ export class SaleReturnService {
     return runWithConcurrencyRetry(() =>
       this.prisma.$transaction(async (tx) => {
         await applyStatementBudget(tx);
-        const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
+        const requestedCustomerId = dto.customerId;
+        const customer = requestedCustomerId != null ? await lockCustomerRow(tx, requestedCustomerId) : null;
         const order = await this.lockReturnOrder(tx, BigInt(dto.id));
-        const retained = dto.customerId != null && order.customerId === BigInt(dto.customerId);
+        const retained = requestedCustomerId != null && order.customerId === BigInt(requestedCustomerId);
         if (customer) assertCustomerEnabled(customer, retained);
         if (order.status !== 'completed') {
           throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已确认的退货单可编辑');
@@ -327,8 +339,14 @@ export class SaleReturnService {
         const writeLines = await this.buildReturnLines(dto.items, tx);
         const requested = this.mergeQtyByProduct(writeLines);
         const returnAmount = moneyText(add(...writeLines.map((l) => add(l.amount, l.taxAmount))));
-        const customerId = dto.customerId != null ? BigInt(dto.customerId) : null;
-        const settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
+        const customerId =
+          dto.customerId === undefined
+            ? order.customerId
+            : dto.customerId === null
+              ? null
+              : BigInt(dto.customerId);
+        const settlement: 'cash' | 'credit' =
+          customerId == null ? 'cash' : (dto.settlement ?? order.settlement);
 
         for (const i of oldItems) {
           if (i.productId == null) continue;

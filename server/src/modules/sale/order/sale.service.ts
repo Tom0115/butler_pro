@@ -144,10 +144,11 @@ export class SaleService {
 
     return runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
-      const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
+      const requestedCustomerId = dto.customerId;
+      const customer = requestedCustomerId != null ? await lockCustomerRow(tx, requestedCustomerId) : null;
       const locked = await this.lockOrder(tx, dto.id);
       if (customer) {
-        const retained = locked.customerId === BigInt(dto.customerId as number);
+        const retained = requestedCustomerId != null && locked.customerId === BigInt(requestedCustomerId);
         assertCustomerEnabled(customer, retained);
       }
       if (locked.status !== 'completed') {
@@ -172,6 +173,14 @@ export class SaleService {
       const { gross, taxTotal } = computeSaleTotals(lines);
       const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
       const totalAmount = net;
+      const nextCustomerId =
+        dto.customerId === undefined
+          ? locked.customerId
+          : dto.customerId === null
+            ? null
+            : BigInt(dto.customerId);
+      const nextSettlement: 'cash' | 'credit' =
+        nextCustomerId == null ? 'cash' : (dto.settlement ?? locked.settlement);
 
       for (const i of items) {
 
@@ -194,9 +203,9 @@ export class SaleService {
           tx.salesOrder.update({
             where: { id: BigInt(dto.id), version: dto.expectedVersion },
             data: {
-              customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
+              customerId: nextCustomerId,
 
-              settlement: dto.customerId == null ? 'cash' : dto.settlement,
+              settlement: nextSettlement,
               totalAmount,
               taxTotal,
               discountAmount: discount,
@@ -345,6 +354,7 @@ export class SaleService {
     status: string;
     orderNo: string;
     customerId: bigint | null;
+    settlement: 'cash' | 'credit';
     saleDate: Date;
     version: number;
   }> {
@@ -353,11 +363,12 @@ export class SaleService {
         status: string;
         order_no: string;
         customer_id: bigint | null;
+        settlement: 'cash' | 'credit';
         sale_date: Date;
         version: number;
       }>
     >`
-      SELECT status::text AS status, order_no, customer_id, sale_date, version
+      SELECT status::text AS status, order_no, customer_id, settlement::text AS settlement, sale_date, version
       FROM sales_orders WHERE id = ${BigInt(id)} FOR UPDATE
     `;
     if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
@@ -366,6 +377,7 @@ export class SaleService {
       status: r.status,
       orderNo: r.order_no,
       customerId: r.customer_id,
+      settlement: r.settlement,
       saleDate: r.sale_date,
       version: r.version,
     };
