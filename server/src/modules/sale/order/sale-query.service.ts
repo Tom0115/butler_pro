@@ -15,6 +15,7 @@ import {
 } from '../../../common/utils/brand-keyword.js';
 import { lastPriceRowsSql } from '../rules/sale-last-price.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow } from './sale-dto.js';
+import { isCompletedSalesOrder } from './sale-status.js';
 
 @Injectable()
 export class SaleQueryService {
@@ -214,6 +215,9 @@ export class SaleQueryService {
       },
     });
     if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
+    if (!isCompletedSalesOrder(row.status)) {
+      throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可生成开票清单');
+    }
     const ref = invoiceReference(
       row.items.map((i) => ({ amount: i.amount, taxAmount: i.taxAmount, taxRate: i.taxRate.toNumber() })),
       row.discountAmount,

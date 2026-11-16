@@ -4,6 +4,7 @@ import type { Settlement } from '@butler/api-contracts';
 import { moneyText, qtyText, invoiceReference, type DecInput } from '../../../common/utils/money.js';
 import { formatDate, formatDateTime } from '../../../common/utils/date.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
+import { isCompletedSalesOrder } from './sale-status.js';
 
 export type SaleHeadRow = {
   id: bigint;
@@ -48,8 +49,8 @@ export function saleHeadDto(r: SaleHeadRow) {
     updatedAt: formatDateTime(r.updatedAt),
 
     version: r.version,
-    canEdit: r.status !== 'cancelled',
-    canCancel: r.status !== 'cancelled',
+    canEdit: isCompletedSalesOrder(r.status),
+    canCancel: isCompletedSalesOrder(r.status),
   };
 }
 

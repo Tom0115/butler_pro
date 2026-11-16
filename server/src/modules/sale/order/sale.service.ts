@@ -25,6 +25,7 @@ import { assertProductsPresent, PRODUCT_DELETED_ON_WRITE } from '../../../common
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
+import { isCompletedSalesOrder } from './sale-status.js';
 import { applyOrderDiscount } from '../rules/sale-discount.rules.js';
 import { saleItemCreateData, computeSaleTotals } from '../rules/sale-items.js';
 import { SaleQueryService } from './sale-query.service.js';
@@ -151,7 +152,7 @@ export class SaleService {
         const retained = requestedCustomerId != null && locked.customerId === BigInt(requestedCustomerId);
         assertCustomerEnabled(customer, retained);
       }
-      if (locked.status !== 'completed') {
+      if (!isCompletedSalesOrder(locked.status)) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已出库的销售单可编辑');
       }
 
@@ -309,8 +310,8 @@ export class SaleService {
     return runWithConcurrencyRetry(() => this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       const locked = await this.lockOrder(tx, dto.id);
-      if (locked.status === 'cancelled') {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可标记开票');
+      if (!isCompletedSalesOrder(locked.status)) {
+        throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已出库的销售单可标记开票');
       }
       if (locked.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
