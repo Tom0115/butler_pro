@@ -1,0 +1,67 @@
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import { escapeLikePattern } from '../../../common/utils/like-escape.js';
+import { phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
+import { unitNeedles, type KeywordUnit } from '../../../common/utils/search-text.js';
+import { buildProductSearchPlan, type ProductSearchPlan } from '../../product/item/product-search-core.js';
+
+export function buildSaleSearchPlan(keyword: string): ProductSearchPlan {
+  return buildProductSearchPlan(keyword);
+}
+
+function headPattern(value: string): string {
+  return `%${escapeLikePattern(value)}%`;
+}
+
+export async function buildSaleKeywordWhere(
+  db: Pick<Prisma.TransactionClient, 'brand'>,
+  plan: ProductSearchPlan,
+  phase: 'precise' | 'fallback',
+): Promise<Prisma.Sql> {
+  const units: KeywordUnit[] = phase === 'precise'
+    ? plan.phrases
+    : plan.words.map((word) => ({ raw: word, compact: '' }));
+  if (units.length === 0) return Prisma.sql`TRUE`;
+  const brandIdsByNeedle = await resolveKeywordBrandIds(db, units.flatMap(unitNeedles));
+  const parts: Prisma.Sql[] = [];
+  for (const unit of units) {
+    const rawPattern = headPattern(unit.raw);
+    const brandIds = [...new Set(unitNeedles(unit).flatMap((n) => brandIdsByNeedle.get(n) ?? []))];
+    const header = Prisma.sql`(so.order_no ILIKE ${rawPattern} OR c.name ILIKE ${rawPattern})`;
+    const item = Prisma.sql`EXISTS (
+      SELECT 1
+      FROM sales_order_items soi
+      LEFT JOIN products sp ON sp.id = soi.product_id
+      WHERE soi.sales_order_id = so.id
+        AND (${phraseMatchSql('soi', unit, [])} OR (sp.id IS NOT NULL AND ${phraseMatchSql('sp', unit, brandIds)}))
+    )`;
+    parts.push(Prisma.sql`(${Prisma.join([header, item], ' OR ')})`);
+  }
+  return Prisma.join(parts, ' AND ');
+}
+
+export async function buildReturnKeywordWhere(
+  db: Pick<Prisma.TransactionClient, 'brand'>,
+  plan: ProductSearchPlan,
+  phase: 'precise' | 'fallback',
+): Promise<Prisma.Sql> {
+  const units: KeywordUnit[] = phase === 'precise'
+    ? plan.phrases
+    : plan.words.map((word) => ({ raw: word, compact: '' }));
+  if (units.length === 0) return Prisma.sql`TRUE`;
+  const brandIdsByNeedle = await resolveKeywordBrandIds(db, units.flatMap(unitNeedles));
+  const parts: Prisma.Sql[] = [];
+  for (const unit of units) {
+    const rawPattern = headPattern(unit.raw);
+    const brandIds = [...new Set(unitNeedles(unit).flatMap((n) => brandIdsByNeedle.get(n) ?? []))];
+    const header = Prisma.sql`(ro.return_no ILIKE ${rawPattern} OR c.name ILIKE ${rawPattern} OR sro.order_no ILIKE ${rawPattern})`;
+    const item = Prisma.sql`EXISTS (
+      SELECT 1
+      FROM sale_return_items sri
+      LEFT JOIN products sp ON sp.id = sri.product_id
+      WHERE sri.return_order_id = ro.id
+        AND (${phraseMatchSql('sri', unit, [])} OR (sp.id IS NOT NULL AND ${phraseMatchSql('sp', unit, brandIds)}))
+    )`;
+    parts.push(Prisma.sql`(${Prisma.join([header, item], ' OR ')})`);
+  }
+  return Prisma.join(parts, ' AND ');
+}

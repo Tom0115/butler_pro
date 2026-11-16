@@ -6,125 +6,190 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec, moneyText, qtyText, invoiceReference } from '../../../common/utils/money.js';
 import { formatDate } from '../../../common/utils/date.js';
-import { dateColumnWindow } from '../../../common/utils/date-window.js';
-import { planKeyword, unitNeedles, type KeywordUnit } from '../../../common/utils/search-text.js';
-import {
-  phraseMatchSql,
-  productBrandPhraseMatch,
-  resolveKeywordBrandIds,
-} from '../../../common/utils/brand-keyword.js';
 import { lastPriceRowsSql } from '../rules/sale-last-price.js';
-import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow } from './sale-dto.js';
+import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow, type SaleHeadRow } from './sale-dto.js';
+import { buildSaleKeywordWhere, buildSaleSearchPlan } from './sale-search-core.js';
 import { isCompletedSalesOrder } from './sale-status.js';
+
+type SalePageRaw = {
+  id: bigint | null;
+  orderNo: string | null;
+  customerId: bigint | null;
+  customerName: string | null;
+  status: string | null;
+  settlement: 'cash' | 'credit' | null;
+  totalAmount: string | null;
+  taxTotal: string | null;
+  discountAmount: string | null;
+  invoiceType: string | null;
+  saleDate: Date | null;
+  completedAt: Date | null;
+  cancelReason: string | null;
+  remark: string | null;
+  creatorName: string | null;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+  version: number | null;
+  totalCount: bigint | number;
+  sumTotal: string | null;
+  sumDiscount: string | null;
+};
+
+type SaleDetailItemRaw = {
+  id: bigint;
+  productId: bigint | null;
+  productName: string | null;
+  unitName: string | null;
+  spec: string | null;
+  brandName: string | null;
+  productCode: string | null;
+  searchText: string | null;
+  qty: string;
+  listPrice: string | null;
+  purchasePrice: string | null;
+  unitPrice: string;
+  discountRate: string | number;
+  amount: string;
+  taxRate: string | number;
+  taxAmount: string;
+  remark: string | null;
+  currentName: string | null;
+  currentCode: string | null;
+  currentSpec: string | null;
+  currentUnitName: string | null;
+  currentBrandName: string | null;
+};
+
+type SaleDetailRaw = {
+  id: bigint;
+  orderNo: string;
+  customerId: bigint | null;
+  customerName: string | null;
+  status: string;
+  settlement: 'cash' | 'credit';
+  totalAmount: string;
+  taxTotal: string;
+  discountAmount: string;
+  invoiceType: string;
+  saleDate: Date;
+  completedAt: Date | null;
+  cancelReason: string | null;
+  remark: string | null;
+  creatorName: string;
+  createdAt: Date;
+  updatedAt: Date;
+  version: number;
+  returnedQty: string;
+  items: SaleDetailItemRaw[];
+};
 
 @Injectable()
 export class SaleQueryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private listWhere(query: SalesListQuery) {
-
-    const saleDateRange = dateColumnWindow(query.dateFrom, query.dateTo);
-    return {
-      ...(query.status ? { status: query.status } : {}),
-      ...(query.hideCancelled && !query.status ? { status: { not: 'cancelled' as const } } : {}),
-      ...(saleDateRange ? { saleDate: saleDateRange } : {}),
-      ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
-      ...(query.creatorId != null ? { creatorId: BigInt(query.creatorId) } : {}),
-
-      ...(query.invoiceStatus === 'none'
-        ? { invoiceType: 'none' as const }
-        : query.invoiceStatus === 'invoiced'
-          ? { invoiceType: { not: 'none' as const } }
-          : {}),
-    };
+  private listBaseConditions(query: SalesListQuery): Prisma.Sql[] {
+    const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
+    if (query.status) {
+      conditions.push(Prisma.sql`so.status = ${query.status}::"SalesOrderStatus"`);
+    } else if (query.hideCancelled) {
+      conditions.push(Prisma.sql`so.status <> 'cancelled'::"SalesOrderStatus"`);
+    }
+    if (query.dateFrom) conditions.push(Prisma.sql`so.sale_date >= ${query.dateFrom}::date`);
+    if (query.dateTo) conditions.push(Prisma.sql`so.sale_date <= ${query.dateTo}::date`);
+    if (query.customerId != null) conditions.push(Prisma.sql`so.customer_id = ${BigInt(query.customerId)}`);
+    if (query.creatorId != null) conditions.push(Prisma.sql`so.creator_id = ${BigInt(query.creatorId)}`);
+    if (query.invoiceStatus === 'none') {
+      conditions.push(Prisma.sql`so.invoice_type = 'none'::"SalesInvoiceType"`);
+    } else if (query.invoiceStatus === 'invoiced') {
+      conditions.push(Prisma.sql`so.invoice_type <> 'none'::"SalesInvoiceType"`);
+    }
+    return conditions;
   }
 
   async list(query: SalesListQuery) {
-    const base = this.listWhere(query);
-
+    const base = Prisma.join(this.listBaseConditions(query), ' AND ');
     const keyword = query.keyword?.trim() ?? '';
-    if (!keyword) return this.fetchPage(base, query, []);
-    const plan = planKeyword(keyword);
-    if (plan.precise.length > 0) {
-      const precise = await this.fetchPage(base, query, plan.precise);
+    if (!keyword) return this.fetchPage(query, base);
+    const plan = buildSaleSearchPlan(keyword);
+    if (plan.phrases.length > 0) {
+      const keywordWhere = await buildSaleKeywordWhere(this.prisma, plan, 'precise');
+      const precise = await this.fetchPage(query, Prisma.sql`${base} AND ${keywordWhere}`);
       if (precise.total > 0) return precise;
-
-      if (plan.fallback.length === 0) return precise;
+      if (plan.words.length === 0) return precise;
     }
-    return this.fetchPage(base, query, plan.fallback);
+    const keywordWhere = await buildSaleKeywordWhere(this.prisma, plan, 'fallback');
+    return this.fetchPage(query, Prisma.sql`${base} AND ${keywordWhere}`);
   }
 
-  private async fetchPage(
-    base: Prisma.SalesOrderWhereInput,
-    query: SalesListQuery,
-    units: KeywordUnit[],
-  ) {
-    let where: Prisma.SalesOrderWhereInput = base;
-    if (units.length > 0) {
-
-      const brandIdsByNeedle = await resolveKeywordBrandIds(this.prisma, units.flatMap(unitNeedles));
-      const perUnit: Prisma.SalesOrderWhereInput[] = [];
-      for (const unit of units) {
-        const brandIds = [...new Set(unitNeedles(unit).flatMap((n) => brandIdsByNeedle.get(n) ?? []))];
-        const headerArm: Prisma.SalesOrderWhereInput = {
-          OR: [
-            { orderNo: { contains: unit.raw, mode: 'insensitive' } },
-            { customer: { name: { contains: unit.raw, mode: 'insensitive' } } },
-          ],
-        };
-        const ids = await this.productOrderIds(unit, brandIds);
-        const itemArm: Prisma.SalesOrderWhereInput =
-          ids === null ? this.productFallbackWhere(unit, brandIds) : { id: { in: ids } };
-        perUnit.push({ OR: [headerArm, itemArm] });
-      }
-      where = { AND: [base, ...perUnit] };
-    }
-    const rows = await this.prisma.salesOrder.findMany({
-      where,
-      include: { customer: { select: { name: true } }, creator: { select: { name: true } } },
-      orderBy: [{ saleDate: 'desc' }, { id: 'desc' }],
-      skip: (query.page - 1) * query.pageSize,
-      take: query.pageSize,
-    });
-    const total = await this.prisma.salesOrder.count({ where });
-    const agg = await this.prisma.salesOrder.aggregate({
-      _sum: { totalAmount: true, discountAmount: true },
-      where,
-    });
+  private async fetchPage(query: SalesListQuery, whereSql: Prisma.Sql) {
+    const offset = (query.page - 1) * query.pageSize;
+    const rows = await this.prisma.$queryRaw<SalePageRaw[]>`
+      WITH filtered AS (
+        SELECT so.id, so.sale_date, so.total_amount, so.discount_amount
+        FROM sales_orders so
+        LEFT JOIN customers c ON c.id = so.customer_id
+        WHERE ${whereSql}
+      ),
+      page AS (
+        SELECT f.id, f.sale_date, row_number() OVER (ORDER BY f.sale_date DESC, f.id DESC) AS rn
+        FROM filtered f
+        ORDER BY f.sale_date DESC, f.id DESC
+        LIMIT ${query.pageSize} OFFSET ${offset}
+      ),
+      totals AS (
+        SELECT count(*)::bigint AS total_count,
+               COALESCE(SUM(f.total_amount), 0) AS sum_total,
+               COALESCE(SUM(f.discount_amount), 0) AS sum_discount
+        FROM filtered f
+      )
+      SELECT so.id, so.order_no AS "orderNo", so.customer_id AS "customerId",
+             c.name AS "customerName", so.status::text AS status, so.settlement::text AS settlement,
+             so.total_amount::text AS "totalAmount", so.tax_total::text AS "taxTotal",
+             so.discount_amount::text AS "discountAmount", so.invoice_type::text AS "invoiceType",
+             so.sale_date AS "saleDate", so.completed_at AS "completedAt",
+             so.cancel_reason AS "cancelReason", so.remark,
+             cr.name AS "creatorName", so.created_at AS "createdAt",
+             so.updated_at AS "updatedAt", so.version,
+             t.total_count AS "totalCount", t.sum_total::text AS "sumTotal",
+             t.sum_discount::text AS "sumDiscount"
+      FROM totals t
+      LEFT JOIN page p ON TRUE
+      LEFT JOIN sales_orders so ON so.id = p.id
+      LEFT JOIN customers c ON c.id = so.customer_id
+      LEFT JOIN users cr ON cr.id = so.creator_id
+      ORDER BY p.rn
+    `;
+    const total = Number(rows[0]?.totalCount ?? 0);
+    const list = rows
+      .filter((row): row is SalePageRaw & { id: bigint } => row.id != null)
+      .map((row) => saleHeadDto({
+        id: row.id,
+        orderNo: row.orderNo!,
+        customerId: row.customerId,
+        customer: row.customerName == null ? null : { name: row.customerName },
+        status: row.status!,
+        settlement: row.settlement!,
+        totalAmount: row.totalAmount ?? '0',
+        taxTotal: row.taxTotal ?? '0',
+        discountAmount: row.discountAmount ?? '0',
+        invoiceType: row.invoiceType ?? 'none',
+        saleDate: row.saleDate!,
+        completedAt: row.completedAt,
+        cancelReason: row.cancelReason,
+        remark: row.remark,
+        creator: { name: row.creatorName! },
+        createdAt: row.createdAt!,
+        updatedAt: row.updatedAt!,
+        version: row.version!,
+      } as SaleHeadRow));
     return {
-      list: rows.map((r) => ({ ...saleHeadDto(r), items: undefined })),
+      list,
       total,
       totals: [
         { label: '单数', value: String(total) },
-        { label: '应收', value: moneyText(dec(agg._sum.totalAmount ?? '0')) },
-        { label: '优惠', value: moneyText(dec(agg._sum.discountAmount ?? '0')) },
+        { label: '应收', value: moneyText(dec(rows[0]?.sumTotal ?? '0')) },
+        { label: '优惠', value: moneyText(dec(rows[0]?.sumDiscount ?? '0')) },
       ],
-    };
-  }
-
-  private async productOrderIds(unit: KeywordUnit, brandIds: bigint[]): Promise<bigint[] | null> {
-    const TOO_MANY = 20000;
-    const rows = await this.prisma.$queryRaw<{ id: bigint }[]>(
-      Prisma.sql`SELECT DISTINCT sales_order_id AS id FROM (
-        SELECT sales_order_id FROM sales_order_items WHERE ${phraseMatchSql('sales_order_items', unit, [])}
-        UNION
-        SELECT i.sales_order_id FROM sales_order_items i
-        JOIN products p ON p.id = i.product_id WHERE ${phraseMatchSql('p', unit, brandIds)}
-      ) t`,
-    );
-    return rows.length > TOO_MANY ? null : rows.map((r) => r.id);
-  }
-
-  private productFallbackWhere(unit: KeywordUnit, brandIds: bigint[]): Prisma.SalesOrderWhereInput {
-    const itemParts: Prisma.SalesOrderItemWhereInput[] = unitNeedles(unit).map((n) => ({
-      searchText: { contains: n },
-    }));
-    return {
-      items: {
-        some: {
-          OR: [...itemParts, { product: productBrandPhraseMatch(unit, brandIds) }],
-        },
-      },
     };
   }
 
@@ -138,49 +203,66 @@ export class SaleQueryService {
   }
 
   async detail(id: bigint, db: Prisma.TransactionClient | PrismaService = this.prisma) {
-    const head = await db.salesOrder.findUnique({
-      where: { id },
-      include: {
-        customer: { select: { name: true } },
-        creator: { select: { name: true } },
+    const rows = await db.$queryRaw<SaleDetailRaw[]>`
+      SELECT so.id, so.order_no AS "orderNo", so.customer_id AS "customerId",
+             c.name AS "customerName", so.status::text AS status, so.settlement::text AS settlement,
+             so.total_amount::text AS "totalAmount", so.tax_total::text AS "taxTotal",
+             so.discount_amount::text AS "discountAmount", so.invoice_type::text AS "invoiceType",
+             so.sale_date AS "saleDate", so.completed_at AS "completedAt",
+             so.cancel_reason AS "cancelReason", so.remark,
+             cr.name AS "creatorName", so.created_at AS "createdAt",
+             so.updated_at AS "updatedAt", so.version, rr.returned_qty AS "returnedQty",
+             COALESCE(jsonb_agg(jsonb_build_object(
+               'id', soi.id, 'productId', soi.product_id, 'productName', soi.product_name,
+               'unitName', soi.unit_name, 'spec', soi.spec, 'brandName', soi.brand_name,
+               'productCode', soi.product_code, 'searchText', soi.search_text,
+               'qty', soi.qty::text, 'listPrice', soi.list_price::text,
+               'purchasePrice', soi.purchase_price::text, 'unitPrice', soi.unit_price::text,
+               'discountRate', soi.discount_rate, 'amount', soi.amount::text,
+               'taxRate', soi.tax_rate, 'taxAmount', soi.tax_amount::text, 'remark', soi.remark,
+               'currentName', p.name, 'currentCode', p.code, 'currentSpec', p.spec,
+               'currentUnitName', pu.name, 'currentBrandName', pb.name
+             ) ORDER BY soi.id) FILTER (WHERE soi.id IS NOT NULL), '[]'::jsonb) AS items
+      FROM sales_orders so
+      LEFT JOIN customers c ON c.id = so.customer_id
+      LEFT JOIN users cr ON cr.id = so.creator_id
+      LEFT JOIN sales_order_items soi ON soi.sales_order_id = so.id
+      LEFT JOIN products p ON p.id = soi.product_id
+      LEFT JOIN units pu ON pu.id = p.unit_id
+      LEFT JOIN brands pb ON pb.id = p.brand_id
+      LEFT JOIN LATERAL (
+        SELECT COALESCE(SUM(sri.qty), 0)::text AS returned_qty
+        FROM sale_return_items sri
+        JOIN sale_return_orders sro ON sro.id = sri.return_order_id
+        WHERE sro.sales_order_id = so.id AND sro.status = 'completed'::"SaleReturnStatus"
+          AND sri.product_id IS NOT NULL
+      ) rr ON TRUE
+      WHERE so.id = ${id}
+      GROUP BY so.id, c.name, cr.name, rr.returned_qty
+    `;
+    const raw = rows[0];
+    if (!raw) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
+    const items = raw.items.map((i) => ({
+      ...i,
+      product: i.productId == null ? null : {
+        name: i.currentName,
+        code: i.currentCode,
+        spec: i.currentSpec,
+        unit: i.currentUnitName == null ? null : { name: i.currentUnitName },
+        brand: i.currentBrandName == null ? null : { name: i.currentBrandName },
       },
-    });
-    if (!head) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
-
-    const items = await db.salesOrderItem.findMany({
-      where: { salesOrderId: id },
-      orderBy: { id: 'asc' },
-    });
-    const productIds = [
-      ...new Set(items.map((i) => i.productId).filter((x): x is bigint => x != null)),
-    ];
-    const products = productIds.length
-      ? await db.product.findMany({
-          where: { id: { in: productIds } },
-          include: { unit: { select: { name: true } }, brand: { select: { name: true } } },
-        })
-      : [];
-    const productById = new Map(products.map((p) => [p.id.toString(), p]));
+    }));
     const row = {
-      ...head,
-      items: items.map((i) => ({
-        ...i,
-        product: i.productId != null ? (productById.get(i.productId.toString()) ?? null) : null,
-      })),
+      ...raw,
+      customer: raw.customerName == null ? null : { name: raw.customerName },
+      creator: { name: raw.creatorName },
+      items,
     } as unknown as SaleDetailRow;
-
-    const agg = await db.saleReturnItem.aggregate({
-      where: {
-        returnOrder: { salesOrderId: id, status: 'completed' },
-        productId: { not: null },
-      },
-      _sum: { qty: true },
-    });
     const dto = saleToDto(row) as ReturnType<typeof saleToDto> & {
       returnedQty: string;
       invoiceSummary: { netAmount: string; taxAmount: string; amountWithTax: string };
     };
-    dto.returnedQty = qtyText(agg._sum.qty ?? '0');
+    dto.returnedQty = qtyText(raw.returnedQty);
     dto.invoiceSummary = invoiceSummaryOf(row.items, row.discountAmount);
     return dto;
   }

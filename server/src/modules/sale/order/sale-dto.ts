@@ -94,11 +94,24 @@ export function saleToDto(row: SaleDetailRow) {
 }
 
 export function invoiceSummaryOf(
-  items: Array<{ amount: DecInput; taxAmount: DecInput; taxRate: { toNumber(): number } }>,
+  items: Array<{
+    amount: DecInput;
+    taxAmount: DecInput;
+    taxRate: { toNumber(): number } | number | string;
+  }>,
   discountAmount: DecInput,
 ): { netAmount: string; taxAmount: string; amountWithTax: string } {
   const ref = invoiceReference(
-    items.map((i) => ({ amount: i.amount, taxAmount: i.taxAmount, taxRate: i.taxRate.toNumber() })),
+    items.map((i) => ({
+      amount: i.amount,
+      taxAmount: i.taxAmount,
+      taxRate:
+        typeof i.taxRate === 'number'
+          ? i.taxRate
+          : typeof i.taxRate === 'string'
+            ? Number(i.taxRate)
+            : i.taxRate.toNumber(),
+    })),
     discountAmount,
   );
   return { netAmount: ref.net, taxAmount: ref.tax, amountWithTax: ref.gross };
