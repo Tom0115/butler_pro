@@ -26,7 +26,6 @@ import { buildItemSearchText, splitAliasText } from '../../../common/utils/searc
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
 import { applyOrderDiscount } from '../rules/sale-discount.rules.js';
-import { saleHeadDto } from './sale-dto.js';
 import { saleItemCreateData, computeSaleTotals } from '../rules/sale-items.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -204,7 +203,6 @@ export class SaleService {
               saleDate: parseDate(dto.saleDate),
               remark: dto.remark,
 
-              printed: false,
               version: { increment: 1 },
               items: {
                 create: lines.map(saleItemCreateData),
@@ -338,49 +336,6 @@ export class SaleService {
       );
       return this.querySvc.detail(BigInt(dto.id), tx);
     }));
-  }
-
-  async markPrinted(id: number, operator: JwtUserPayload) {
-    return this.prisma.$transaction(async (tx) => {
-      let row = await tx.salesOrder.findUnique({
-        where: { id: BigInt(id) },
-        include: { customer: { select: { name: true } }, creator: { select: { name: true } } },
-      });
-      if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
-      if (row.status === 'cancelled') {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可标记打印');
-      }
-      if (!row.printed) {
-        const updated = await tx.salesOrder.updateMany({
-          where: { id: BigInt(id), status: 'completed', printed: false },
-          data: { printed: true },
-        });
-        if (updated.count === 0) {
-          row = await tx.salesOrder.findUnique({
-            where: { id: BigInt(id) },
-            include: { customer: { select: { name: true } }, creator: { select: { name: true } } },
-          });
-          if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
-          if (row.status === 'cancelled') {
-            throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可标记打印');
-          }
-        } else {
-          await this.opLog.log(
-            {
-              userId: BigInt(operator.sub),
-              username: operator.username,
-              module: LOG_MODULES.SALE,
-              action: LOG_ACTIONS.SALES_PRINT,
-              targetId: BigInt(id),
-              targetDesc: '销售单 ' + row.orderNo,
-              detail: { printed: true },
-            },
-            { tx },
-          );
-        }
-      }
-      return saleHeadDto({ ...row, printed: true });
-    });
   }
 
   private async lockOrder(

@@ -28,7 +28,6 @@ import {
 } from '@/composables/use-date-shortcuts';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
-import { markReturnPrinted } from '@/utils/print/mark-printed';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
 import { useListExport, exportRowsToXlsx } from '@/composables/use-list-export';
 import { EXPORT_ROW_LIMIT, collectAllPages } from '@/utils/collect-pages';
@@ -76,12 +75,6 @@ function onHideCancelled(v: boolean) {
 const advOpen = ref(false);
 const filterCustomerId = ref<number | null>(null);
 const filterOperatorId = ref<number | 'all'>('all');
-const printedFilter = ref<'all' | 'yes' | 'no'>('all');
-const PRINT_FILTER_OPTIONS = [
-  { label: '全部', value: 'all' },
-  { label: '已打印', value: 'yes' },
-  { label: '未打印', value: 'no' },
-];
 const { data: operatorOptionsData } = useQuery({
   queryKey: ['sale', 'return', 'operator-options'],
   queryFn: () => saleReturnApi.saleReturnOperatorOptions(),
@@ -100,7 +93,6 @@ function formSnapshot() {
     hideCancelled: hideCancelled.value,
     customerId: filterCustomerId.value,
     operatorId: filterOperatorId.value === 'all' ? undefined : filterOperatorId.value,
-    printed: printedFilter.value === 'all' ? undefined : printedFilter.value === 'yes',
   };
 }
 function snapshot() {
@@ -117,13 +109,12 @@ function clearFilters() {
   hideCancelled.value = true;
   filterCustomerId.value = null;
   filterOperatorId.value = 'all';
-  printedFilter.value = 'all';
   applyFilters();
 }
 const activeCount = computed(() => {
   const a = applied.value;
   // hideCancelled 不计：默认视图态（非收窄条件），与销售列表同口径
-  return [a.customerId != null, a.operatorId != null, a.printed != null].filter(Boolean).length;
+  return [a.customerId != null, a.operatorId != null].filter(Boolean).length;
 });
 // 草稿待应用（不含日期——日期即改即查无待应用态）：筛选开关点亮提示"有条件填了还没查"
 const draftPending = computed(() => {
@@ -148,7 +139,6 @@ function listQueryParams(p: number, ps: number): SaleReturnListQuery {
     hideCancelled: applied.value.hideCancelled || undefined,
     customerId: applied.value.customerId ?? undefined,
     operatorId: applied.value.operatorId,
-    printed: applied.value.printed,
     ...dateWindowParams(applied.value.dateRange),
   };
 }
@@ -214,19 +204,17 @@ function onVoid(row: SaleReturnDto) {
 }
 
 // 打印退货凭证（241×140）：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页
-//（降级渲染器 PrintReturn.vue）。两条路径都回写打印状态（意图口径，mark-printed 注释）
+//（降级渲染器 PrintReturn.vue）
 async function onPrint(id: number) {
   if (clodopAvailable()) {
     const r = await printReturnViaClodop(id);
     if (r === 'printed') {
       toastSuccess('已发送打印');
-      markReturnPrinted(id);
       return;
     }
     toastWarning('C-Lodop 打印失败，已打开打印页');
   }
   window.open(`/sale/return/print/${id}`, '_blank');
-  markReturnPrinted(id);
 }
 
 function openDetail(id: number) {
@@ -277,7 +265,6 @@ function exportCellText(
   if (col.key === 'customerName') return r.customerName ?? '散客';
   if (col.key === 'salesOrderNo') return r.salesOrderNo ?? '';
   if (col.key === 'status') return r.status === 'completed' ? '已确认' : '已作废';
-  if (col.key === 'printed') return r.printed ? '已打印' : '未打印';
   if (col.format) return col.format(row);
   return String(r[col.key as keyof SaleReturnDto] ?? '');
 }
@@ -336,15 +323,6 @@ const columns = computed<ProColumn[]>(() => [
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String((row as SaleReturnDto).remark ?? '') },
   { key: 'operatorName', title: '经办人', width: 90, defaultHidden: true },
   { key: 'createdAt', title: '制单时间', width: 150, defaultHidden: true },
-  {
-    key: 'printed',
-    title: '打印',
-    width: 84,
-    align: 'center',
-    defaultHidden: true,
-    slot: 'printed',
-    format: (row) => ((row as SaleReturnDto).printed ? '已打印' : '未打印'),
-  },
   {
     key: 'actions',
     title: '操作',
@@ -418,17 +396,6 @@ const columns = computed<ProColumn[]>(() => [
             <n-select
               v-model:value="filterOperatorId"
               :options="operatorOptions"
-              class="w-[160px]!"
-            />
-          </field-row>
-          <field-row
-            label="打印"
-            label-width="72px"
-            label-align="right"
-          >
-            <n-select
-              v-model:value="printedFilter"
-              :options="PRINT_FILTER_OPTIONS"
               class="w-[160px]!"
             />
           </field-row>
@@ -533,24 +500,6 @@ const columns = computed<ProColumn[]>(() => [
           :type="row.status === 'completed' ? 'success' : 'default'"
         >
           {{ row.status === 'completed' ? '已确认' : '已作废' }}
-        </n-tag>
-      </template>
-      <template #printed="{ row }">
-        <!-- 打印两态 tag（与销售列表同款）：已打印=绿 / 未打印=灰 -->
-        <n-tag
-          v-if="row.printed"
-          type="success"
-          size="small"
-          :bordered="false"
-        >
-          已打印
-        </n-tag>
-        <n-tag
-          v-else
-          size="small"
-          :bordered="false"
-        >
-          未打印
         </n-tag>
       </template>
       <template #actions="{ row }">

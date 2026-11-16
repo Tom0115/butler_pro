@@ -68,7 +68,7 @@
 - **针式打印送货单**：241×140 二联二等分压感纸；内容单号/日期/客户/明细/合计与大写/签字位；**双引擎**（C-Lodop 静默打印在场优先，不在/失败降级浏览器打印 Print.vue，偏移校准共用存储）；详见 `docs/DEPLOY.md`。多行分页为规划中（每页固定行数、重复单头表头、末页补白）。
 - **销售单详情页** `/sale/detail/:id`：单头 + 明细 ProTable（12 列）+ 合计条 + 金额区 + 开票信息 + 底部操作栏（作废/退货/标记开票/打印/编辑）；fullPath 成签多单并行。
 - **作废**：已出库单全员可用，整单回滚库存，不限当日，原因留痕；退货单独立于原销售单，**原单存在有效退货单仍可作废**（作废只回滚本销售单数量，已退货部分由退货单自行冲减）。
-- **销售单列表**：SearchBar（搜索 + 筛选开关）+ SearchBarFilters 展开区；日期行快捷下拉↔日期范围双向联动（今天/昨天/近7天/本月默认/上月/全部）；检索为**表单模式**（填完点查询，回车即查，无防抖；日期即改即查）；主搜索框 = **整单全文检索**（空格分词 AND，命中单头或任意明细行含拼音）；折叠结构化筛选（客户/业务员/隐藏作废默认/开票/打印）；打印状态 `printed` 落库回写；表格列 + 默认隐藏集；商品明细底窗（主从联动）；**导出 Excel**（当前筛选全量、列跟可见列、金额数值单元格、上限 5000）；操作列分层（查看/修改/打印 内联 + 更多下拉）；表底合计条（当前筛选全量：合计/单数/应收/优惠）。
+- **销售单列表**：SearchBar（搜索 + 筛选开关）+ SearchBarFilters 展开区；日期行快捷下拉↔日期范围双向联动（今天/昨天/近7天/本月默认/上月/全部）；检索为**表单模式**（填完点查询，回车即查，无防抖；日期即改即查）；主搜索框 = **整单全文检索**（空格分词 AND，命中单头或任意明细行含拼音）；折叠结构化筛选（客户/业务员/隐藏作废默认/开票）；表格列 + 默认隐藏集；商品明细底窗（主从联动）；**导出 Excel**（当前筛选全量、列跟可见列、金额数值单元格、上限 5000）；操作列分层（查看/修改/打印 内联 + 更多下拉）；表底合计条（当前筛选全量：合计/单数/应收/优惠）。
 
 **销售退货（独立退货单、灵活退货模型）**
 
@@ -78,7 +78,7 @@
 - **编辑退货单**：未作废随时可改（客户/日期/备注/明细增删改），保存单事务冲正重出，乐观锁 version CAS；超退提示"已退"剔除本单自身旧明细。
 - 退货四模式工作台（new / ?from=原单 / ?copyFrom= / ?edit=），tabKey 归一。
 - 退货明细：价格三段计算器（单价×折扣率=折后），退款金额 = Σ行(金额+税额)，原单有整单优惠不自动摊销；税率继承原行；商品身份快照定格。
-- 退货日期 `returnDate` 可补录；凭证 `printed` 打印状态；列表对齐销售四件套（明细底窗/导出 Excel/C-Lodop 打印/作废行复制退货）；整单全文检索；退回单价参考面板（上次价 + 零售价，不含进货价）。
+- 退货日期 `returnDate` 可补录；列表对齐销售四件套（明细底窗/导出 Excel/C-Lodop 打印/作废行复制退货）；整单全文检索；退回单价参考面板（上次价 + 零售价，不含进货价）。
 - 确认动作单事务：标准行库存回增（sale_return 流水），自定义行只退钱；原销售单不改状态；作废全员可用（警示 + 可选理由）。
 
 ### 3.3 库存管理
@@ -155,9 +155,9 @@
 
 ### 5.1 销售相关
 
-- **sales_orders**：`order_no`(XS…) 唯一、`customer_id`(空=散客)、`status` completed/cancelled、`settlement` cash/credit、`total_amount`(=折后净额=Σ行(金额+税额)−优惠)、`tax_total`、`discount_amount`(折前=total+discount)、`sale_date`、`completed_at`、`cancel_reason/cancelled_by/cancelled_at`、`printed`、`invoice_type` none/general、`remark`、`creator_id`。无 paid_amount/payment_method/payment_status 三字段。
+- **sales_orders**：`order_no`(XS…) 唯一、`customer_id`(空=散客)、`status` completed/cancelled、`settlement` cash/credit、`total_amount`(=折后净额=Σ行(金额+税额)−优惠)、`tax_total`、`discount_amount`(折前=total+discount)、`sale_date`、`completed_at`、`cancel_reason/cancelled_by/cancelled_at`、`invoice_type` none/general、`remark`、`creator_id`。无 paid_amount/payment_method/payment_status 三字段。
 - **sales_order_items**：`product_id`(null=自定义行)、身份快照 `product_name/unit_name/spec/brand_name/product_code`（行创建时点定格）、`search_text`(行级聚合快照，trgm GIN)、`qty`、`list_price`(档案售价快照)、`unit_price`、`amount`(不含税)、`tax_rate`、`tax_amount`(=round2(amount×rate/100) 计入应收)、`remark`。
-- **sale_return_orders**：`return_no`(TH…)、`sales_order_id`(可空)、`customer_id`、`return_amount`(=Σ行(金额+税额))、`settlement`、`return_date`、`printed`、`status` completed/cancelled、作废信息、`operator_id`。
+- **sale_return_orders**：`return_no`(TH…)、`sales_order_id`(可空)、`customer_id`、`return_amount`(=Σ行(金额+税额))、`settlement`、`return_date`、`status` completed/cancelled、作废信息、`operator_id`。
 - **sale_return_items**：`product_id`(**可空**=自定义行只退钱不动库存，FK Restrict)、身份快照（同销售，回退当前档案值展示）、`qty`、`unit_price`(折后退回单价)、`discount_rate`(默认100)、`amount`、`tax_rate`(继承原行)、`tax_amount`。
 
 ### 5.2 库存相关

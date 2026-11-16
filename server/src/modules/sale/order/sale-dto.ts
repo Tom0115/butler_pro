@@ -20,7 +20,6 @@ export type SaleHeadRow = {
   completedAt: Date | null;
   cancelReason: string | null;
   remark: string | null;
-  printed: boolean;
   creator: { name: string };
   createdAt: Date;
   updatedAt: Date;
@@ -44,7 +43,6 @@ export function saleHeadDto(r: SaleHeadRow) {
     completedAt: r.completedAt ? formatDateTime(r.completedAt) : null,
     cancelReason: r.cancelReason,
     remark: r.remark,
-    printed: r.printed,
     creatorName: r.creator.name,
     createdAt: formatDateTime(r.createdAt),
     updatedAt: formatDateTime(r.updatedAt),

@@ -8,7 +8,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { saleReturnApi } from '@/api/sales';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
-import { markReturnPrinted } from '@/utils/print/mark-printed';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
 import { money } from '@/utils/format';
 import { cmpMoney, subText, sumText } from '@/utils/money';
@@ -64,13 +63,11 @@ async function onPrint() {
     const r = await printReturnViaClodop(id);
     if (r === 'printed') {
       toastSuccess('已发送打印');
-      markReturnPrinted(id);
       return;
     }
     toastWarning('C-Lodop 打印失败，已打开打印页');
   }
   window.open(`/sale/return/print/${id}`, '_blank');
-  markReturnPrinted(id);
 }
 
 const { mutate: cancelMutate } = useMutation({

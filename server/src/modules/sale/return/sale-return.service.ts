@@ -25,7 +25,6 @@ import { add, lineAmount, taxOf, neg, moneyText, qtyText } from '../../../common
 import { parseDate } from '../../../common/utils/date.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { returnInclude, saleReturnToDto } from './sale-return-dto.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
 import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
@@ -356,7 +355,6 @@ export class SaleReturnService {
                 returnAmount,
                 returnDate: parseDate(dto.returnDate),
                 remark: dto.remark,
-                printed: false,
                 version: { increment: 1 },
                 items: {
                   create: writeLines.map((l) => ({
@@ -488,48 +486,4 @@ export class SaleReturnService {
       }),
     );
   }
-
-  async markPrinted(id: number, operator: JwtUserPayload) {
-    return this.prisma.$transaction(async (tx) => {
-      let row = await tx.saleReturnOrder.findUnique({
-        where: { id: BigInt(id) },
-        include: returnInclude,
-      });
-      if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
-      if (row.status === 'cancelled') {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的退货单不可标记打印');
-      }
-      if (!row.printed) {
-        const updated = await tx.saleReturnOrder.updateMany({
-          where: { id: BigInt(id), status: 'completed', printed: false },
-          data: { printed: true },
-        });
-        if (updated.count === 0) {
-          row = await tx.saleReturnOrder.findUnique({
-            where: { id: BigInt(id) },
-            include: returnInclude,
-          });
-          if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
-          if (row.status === 'cancelled') {
-            throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的退货单不可标记打印');
-          }
-        } else {
-          await this.opLog.log(
-            {
-              userId: BigInt(operator.sub),
-              username: operator.username,
-              module: LOG_MODULES.SALE,
-              action: LOG_ACTIONS.SALES_RETURN_PRINT,
-              targetId: BigInt(id),
-              targetDesc: '退货单 ' + row.returnNo,
-              detail: { printed: true },
-            },
-            { tx },
-          );
-        }
-      }
-      return saleReturnToDto({ ...row, printed: true });
-    });
-  }
-
 }

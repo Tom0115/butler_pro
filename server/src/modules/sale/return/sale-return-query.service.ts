@@ -25,7 +25,6 @@ export class SaleReturnQueryService {
       ...(query.salesOrderId != null ? { salesOrderId: BigInt(query.salesOrderId) } : {}),
       ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
       ...(query.operatorId != null ? { operatorId: BigInt(query.operatorId) } : {}),
-      ...(query.printed != null ? { printed: query.printed } : {}),
       ...(query.hideCancelled ? { status: { not: 'cancelled' as const } } : {}),
       ...(returnDateRange ? { returnDate: returnDateRange } : {}),
     };

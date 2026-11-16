@@ -42,8 +42,6 @@ const {
   keyword,
   invoiceFilter,
   invoiceFilterOptions,
-  PRINT_FILTER_OPTIONS,
-  printedFilter,
   filterCustomerId,
   filterCreatorId,
   creatorOptions,
@@ -227,17 +225,6 @@ const columns = saleListColumns;
               class="w-[160px]!"
             />
           </field-row>
-          <field-row
-            label="打印"
-            label-width="72px"
-            label-align="right"
-          >
-            <n-select
-              v-model:value="printedFilter"
-              :options="PRINT_FILTER_OPTIONS"
-              class="w-[160px]!"
-            />
-          </field-row>
           <!-- 操作落点（2026-10-07 用户定稿）：与条件同住一个 wrap 行——放得下就落在
                条件行末尾（ml-auto 右锚），放不下自动另起一行仍右对齐；表单 footer
                范式不变：清空在前、查询 primary 收尾最右 -->
@@ -328,24 +315,6 @@ const columns = saleListColumns;
           :bordered="false"
         >
           已开票
-        </n-tag>
-      </template>
-      <template #printed="{ row }">
-        <!-- 打印两态 tag：已打印=绿 / 未打印=灰（中性事实，非待办不加橙） -->
-        <n-tag
-          v-if="row.printed"
-          type="success"
-          size="small"
-          :bordered="false"
-        >
-          已打印
-        </n-tag>
-        <n-tag
-          v-else
-          size="small"
-          :bordered="false"
-        >
-          未打印
         </n-tag>
       </template>
       <template #status="{ row }">

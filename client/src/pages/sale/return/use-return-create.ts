@@ -7,7 +7,6 @@ import { saleReturnApi, salesApi } from '@/api/sales';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { dialog, toastInfo, toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
-import { markReturnPrinted } from '@/utils/print/mark-printed';
 import { makeReturnLine, returnCellMarks, returnItemsOf, type ReturnLine } from './use-return-lines';
 
 export interface ReturnCreateContext {
@@ -276,11 +275,9 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
               toastWarning('C-Lodop 打印失败，已打开打印页');
               gotoPrintWindow(`/sale/return/print/${data.id}`);
             }
-            markReturnPrinted(data.id);
           });
         } else {
           gotoPrintWindow(`/sale/return/print/${data.id}`);
-          markReturnPrinted(data.id);
         }
         return;
       }

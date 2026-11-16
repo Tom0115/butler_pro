@@ -11,7 +11,6 @@ import type { PurchaseStatus, SalesOrderStatus } from '@butler/api-contracts';
 export type StatusTone = 'default' | 'error' | 'success' | 'warning' | 'info' | 'primary';
 
 export const SALES_STATUS_COLOR: Record<SalesOrderStatus, StatusTone> = {
-  pending: 'warning',
   completed: 'success',
   cancelled: 'default',
 };

@@ -56,15 +56,6 @@ export function useSaleListFilters(resetPage: () => void) {
     { label: '已开票', value: 'invoiced' },
     { label: '未开票', value: 'none' },
   ];
-  // 打印状态筛选：送货单「未打印」清单——显式「全部」选项惯例；选项值用字符串哨兵
-  // （naive Select 值域不含 boolean），快照出口折叠为布尔
-  const PRINT_FILTER_OPTIONS = [
-    { label: '全部', value: 'all' },
-    { label: '已打印', value: 'yes' },
-    { label: '未打印', value: 'no' },
-  ];
-  const printedFilter = ref<'all' | 'yes' | 'no'>('all');
-
   // 折叠区结构化筛选（2026-10-07 终版：客户/商品名称/商品编号/规格型号/业务员/状态/
   // 开票/打印）：客户精确（CustomerSelect 领域组件，includeDisabled——对账要能选到
   // 停用的存量往来客户）；商品名称/编号/规格文本模糊走明细行子查询（快照优先、历史
@@ -92,7 +83,6 @@ export function useSaleListFilters(resetPage: () => void) {
       customerId: filterCustomerId.value,
       creatorId: filterCreatorId.value === 'all' ? undefined : filterCreatorId.value,
       invoiceFilter: invoiceFilter.value === 'all' ? undefined : invoiceFilter.value,
-      printed: printedFilter.value === 'all' ? undefined : printedFilter.value === 'yes',
     };
   }
   function snapshot() {
@@ -110,7 +100,6 @@ export function useSaleListFilters(resetPage: () => void) {
     filterCustomerId.value = null;
     filterCreatorId.value = 'all';
     invoiceFilter.value = 'all';
-    printedFilter.value = 'all';
     applyFilters();
   }
   const activeCount = computed(() => {
@@ -120,7 +109,6 @@ export function useSaleListFilters(resetPage: () => void) {
       a.customerId != null,
       a.creatorId != null,
       a.invoiceFilter != null,
-      a.printed != null,
     ].filter(Boolean).length;
   });
   // 草稿待应用（不含日期——日期即改即查无待应用态）：筛选开关点亮提示「有条件填了还没查」
@@ -148,7 +136,6 @@ export function useSaleListFilters(resetPage: () => void) {
         applied.value.invoiceFilter === 'none' || applied.value.invoiceFilter === 'invoiced'
           ? (applied.value.invoiceFilter as 'none' | 'invoiced')
           : undefined,
-      printed: applied.value.printed,
       ...dateWindowParams(applied.value.dateRange),
     };
   }
@@ -159,8 +146,6 @@ export function useSaleListFilters(resetPage: () => void) {
     keyword,
     invoiceFilter,
     invoiceFilterOptions,
-    PRINT_FILTER_OPTIONS,
-    printedFilter,
     filterCustomerId,
     filterCreatorId,
     creatorOptions,

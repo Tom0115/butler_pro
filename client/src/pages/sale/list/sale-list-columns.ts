@@ -101,17 +101,6 @@ export const saleListColumns: ProColumn[] = [
   },
   { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
   { key: 'invoiceStatus', title: '开票', width: 84, align: 'center', slot: 'invoiceStatus' },
-  // 打印状态（2026-10-07）：打印动作回写；编辑重出自动复位——默认隐藏，配「打印」筛选用；
-  // 展示走 slot tag（format 留给导出复用）
-  {
-    key: 'printed',
-    title: '打印',
-    width: 84,
-    align: 'center',
-    defaultHidden: true,
-    slot: 'printed',
-    format: (row) => ((row as SalesOrderDto).printed ? '已打印' : '未打印'),
-  },
   { key: 'creatorName', title: '业务员', width: 90, defaultHidden: true },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   // 行内操作列（固定右侧）：内联高频 + 「更多」下拉低频，见 use-sale-list-actions 注释

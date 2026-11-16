@@ -8,7 +8,6 @@ import type { ProCellError } from '@/components/ui/pro-table';
 import { toastSuccess, toastWarning, dialog } from '@/api/toast';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
-import { markSalePrinted } from '@/utils/print/mark-printed';
 import { isEffectiveLine, saleCellMarks, saleItemsOf, useSaleLines } from './line/use-sale-lines';
 import { posLineColumns } from './pos/pos-line-columns';
 import { useSaleSuggests } from './line/sale-suggests';
@@ -173,11 +172,9 @@ const submitMut = useMutation({
             toastWarning('C-Lodop 打印失败，已打开打印页');
             gotoPrintWindow(`/sale/print/${data.id}`);
           }
-          markSalePrinted(data.id);
         });
       } else {
         gotoPrintWindow(`/sale/print/${data.id}`);
-        markSalePrinted(data.id);
       }
     } else if (stayAndContinue) {
       toastSuccess(`已出库（${data.orderNo}）`);

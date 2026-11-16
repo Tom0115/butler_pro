@@ -7,7 +7,6 @@ import type { ProRow } from '@/components/ui/pro-table';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
-import { markSalePrinted } from '@/utils/print/mark-printed';
 
 /**
  * 销售单列表的行内动作（自 sale/List.vue 抽出，2026-10-24）：作废、跳详情、打印送货单、
@@ -53,19 +52,16 @@ export function useSaleListActions() {
   }
 
   // 打印送货单：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页（降级渲染器）。
-  // 两条路径都回写打印状态（意图口径，mark-printed 注释）
   async function onPrint(id: number) {
     if (clodopAvailable()) {
       const r = await printDeliveryViaClodop(id);
       if (r === 'printed') {
         toastSuccess('已发送打印');
-        markSalePrinted(id);
         return;
       }
       toastWarning('C-Lodop 打印失败，已打开打印页');
     }
     window.open(`/sale/print/${id}`, '_blank');
-    markSalePrinted(id);
   }
 
   // 开票标记（2026-10-08 标记终版）：菜单点即生效，成功后失效销售域查询刷新列 tag 与详情

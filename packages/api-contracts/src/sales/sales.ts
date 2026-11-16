@@ -17,7 +17,6 @@ import { TEXT_LIMITS } from '../core/text-limits.js';
 // 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）：开单即出库（C1 两态化）——提交 = 出库扣库存，一个时刻；结算分现结/赊账（settlement，见 fund.ts）：销售只记应收金额，无实收/付款状态/支付方式字段，赊账进客户往来余额；明细改价不设下限（低于进货价软警示不拦截）；unit_price = 折后成交单价（不含税口径），discount_rate 百分比存档（100 = 无折扣）；整单优惠：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），折前合计 = totalAmount + discountAmount，服务端钳制 0 ≤ 优惠 ≤ 折前价税合计；价税口径（价外税计入应收）：成交价为不含税单价，行级 taxRate 存档 + taxAmount = round2(amount × rate/100) 服务端算落库，应收 = totalAmount = Σ(金额 + 税额) − 优惠，税额合计 taxTotal 单头存档；系统不判断税率合法性、不自动加价——税率填几客户就多付几；开票记录（C8）单头仅一个开票标记（内部复用 invoice_type 列存储），状态推导不落库，与金额链解耦、标记零冲正，开票清单服务端组文本供复制发会计。
 
 export const SALES_ORDER_STATUS = {
-  PENDING: 'pending',
   COMPLETED: 'completed',
   CANCELLED: 'cancelled',
 } as const;
@@ -25,7 +24,6 @@ export const SALES_ORDER_STATUS = {
 export type SalesOrderStatus = (typeof SALES_ORDER_STATUS)[keyof typeof SALES_ORDER_STATUS];
 
 export const SALES_ORDER_STATUS_NAMES: Record<SalesOrderStatus, string> = {
-  pending: '待出库',
   completed: '已出库',
   cancelled: '已作废',
 };
@@ -40,7 +38,6 @@ export type SalesInvoiceStatus = (typeof SALES_INVOICE_STATUSES)[keyof typeof SA
 
 // 两组 wire 枚举各只此一份（裸字面量归位域常量；零外部消费故不导出）
 const salesOrderStatusSchema = z.enum([
-  SALES_ORDER_STATUS.PENDING,
   SALES_ORDER_STATUS.COMPLETED,
   SALES_ORDER_STATUS.CANCELLED,
 ]);
@@ -98,8 +95,6 @@ export const SalesOrderDtoSchema = z.object({
   completedAt: z.string().nullable(),
   cancelReason: z.string().nullable(),
   remark: z.string().nullable(),
-  // 送货单打印状态：打印动作回写 true——C-Lodop 成功与降级开打印页均记（浏览器打印无回执，按意图口径）；编辑重出复位 false（内容变更需重打）；作废单不可标记
-  printed: z.boolean(),
   /** 业务员（开单人署名，users.name；2026-10-12 称谓统一——UI 原「开单人」并轨） */
   creatorName: z.string(),
   createdAt: z.string(),
@@ -141,8 +136,6 @@ export const SalesListQuerySchema = refineDateWindow(
     creatorId: optionalIdField(),
     /** 按开票状态筛（两态：已开 = 有号） */
     invoiceStatus: salesInvoiceStatusSchema.optional(),
-    /** 按打印状态筛（送货单"未打印"清单，2026-10-07） */
-    printed: z.boolean().optional(),
   }),
   'dateFrom',
   'dateTo',
@@ -297,10 +290,5 @@ export const salesContracts = {
   saleLastPrice: defineEndpoint('POST', '/sale/last-price', {
     body: SaleLastPriceQuerySchema,
     response: z.object({ list: z.array(SaleLastPriceItemSchema) }),
-  }),
-  /** 标记已打印（2026-10-07）：打印动作回写；幂等（重复标记恒 true）；已作废单不可标记 */
-  salesMarkPrinted: defineEndpoint('POST', '/sale/mark-printed', {
-    body: SalesIdSchema,
-    response: SalesOrderDtoSchema,
   }),
 };

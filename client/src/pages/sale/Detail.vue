@@ -13,7 +13,6 @@ import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { copyText } from '@/utils/clipboard';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
-import { markSalePrinted } from '@/utils/print/mark-printed';
 import { money } from '@/utils/format';
 import { cmpMoney, sumText } from '@/utils/money';
 import DocDetailShell from '@/components/shells/DocDetailShell.vue';
@@ -107,20 +106,17 @@ function onCancel() {
 }
 
 // 打印送货单：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页（降级渲染器）。
-// 两条路径都回写打印状态（意图口径，mark-printed 注释）
 async function onPrint() {
   if (detail.value == null) return;
   if (clodopAvailable()) {
     const r = await printDeliveryViaClodop(detail.value.id);
     if (r === 'printed') {
       toastSuccess('已发送打印');
-      markSalePrinted(detail.value.id);
       return;
     }
     toastWarning('C-Lodop 打印失败，已打开打印页');
   }
   window.open(`/sale/print/${detail.value.id}`, '_blank');
-  markSalePrinted(detail.value.id);
 }
 
 // 开票标记（2026-10-08 标记终版）：链接点即切换（布尔位不值得弹窗）；复制清单 = 服务端

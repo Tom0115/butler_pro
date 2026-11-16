@@ -40,7 +40,6 @@ export function saleReturnToDto(row: ReturnRow) {
     settlement: row.settlement,
     returnAmount: moneyText(row.returnAmount),
     returnDate: formatDate(row.returnDate),
-    printed: row.printed,
     remark: row.remark,
     operatorName: row.operator.name,
     createdAt: formatDateTime(row.createdAt),

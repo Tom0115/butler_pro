@@ -103,15 +103,6 @@ export class SaleController {
     return this.saleQuery.invoiceSheet(dto.id);
   }
 
-  @Post('mark-printed')
-  salesMarkPrinted(
-    @Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto,
-    @CurrentUser() operator: JwtUserPayload,
-
-  ) {
-    return this.sale.markPrinted(dto.id, operator);
-  }
-
   @Post('return/list')
   saleReturnList(
     @Body(new ZodValidationPipe(SaleReturnListQuerySchema)) query: SaleReturnListQuery,
@@ -156,12 +147,4 @@ export class SaleController {
     return this.saleReturnQuery.operatorOptions();
   }
 
-  @Post('return/mark-printed')
-  saleReturnMarkPrinted(
-    @Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto,
-    @CurrentUser() operator: JwtUserPayload,
-
-  ) {
-    return this.saleReturn.markPrinted(dto.id, operator);
-  }
 }

@@ -11,7 +11,6 @@ export const salesApi = {
   salesCancel: defineApi(salesContracts.salesCancel),
   salesInvoiceUpdate: defineApi(salesContracts.salesInvoiceUpdate),
   salesInvoiceSheet: defineApi(salesContracts.salesInvoiceSheet),
-  salesMarkPrinted: defineApi(salesContracts.salesMarkPrinted),
   saleLastPrice: defineApi(salesContracts.saleLastPrice),
 };
 
@@ -23,5 +22,4 @@ export const saleReturnApi = {
   saleReturnUpdate: defineApi(saleReturnContracts.saleReturnUpdate),
   saleReturnCancel: defineApi(saleReturnContracts.saleReturnCancel),
   saleReturnOperatorOptions: defineApi(saleReturnContracts.saleReturnOperatorOptions),
-  saleReturnMarkPrinted: defineApi(saleReturnContracts.saleReturnMarkPrinted),
 };

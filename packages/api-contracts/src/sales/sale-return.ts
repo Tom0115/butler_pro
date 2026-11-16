@@ -72,8 +72,6 @@ export const SaleReturnDtoSchema = z.object({
   returnAmount: moneyDtoSchema(),
   /** 退货日期（业务日期可补录，2026-10-09 对齐销售 saleDate；列表日期窗按此过滤） */
   returnDate: z.string(),
-  /** 凭证打印状态（2026-10-09）：打印动作回写（开打印页按意图口径）；作废单不可标记；幂等 */
-  printed: z.boolean(),
   remark: z.string().nullable(),
   operatorName: z.string(),
   createdAt: z.string(),
@@ -108,8 +106,6 @@ export const SaleReturnListQuerySchema = refineDateWindow(
     customerId: optionalIdField(),
     /** 经办人（轻端点 /sale/return/operator-options 出选项） */
     operatorId: optionalIdField(),
-    /** 按打印状态筛（退货凭证"未打印"清单） */
-    printed: z.boolean().optional(),
   }),
   'dateFrom',
   'dateTo',
@@ -163,7 +159,7 @@ export const SaleReturnCancelSchema = z.object({
 });
 export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
 
-// 编辑（对齐销售单）：未作废随时可改，保存 = 冲正重出——原标准行 reverse 扣回 → 新明细 sale_return 回增 → 重算退款金额，printed 复位，乐观锁 = version CAS（B3）；退货单独立，原单不参与，无超退硬拦截
+// 编辑（对齐销售单）：未作废随时可改，保存 = 冲正重出——原标准行 reverse 扣回 → 新明细 sale_return 回增 → 重算退款金额，乐观锁 = version CAS（B3）；退货单独立，原单不参与，无超退硬拦截
 export const SaleReturnUpdateSchema = z.object({
   id: idField(),
   customerId: nullableIdField().default(null),
@@ -218,10 +214,5 @@ export const saleReturnContracts = {
   /** 退货经办人选项（筛选用）：退货单经办人去重 */
   saleReturnOperatorOptions: defineEndpoint('POST', '/sale/return/operator-options', {
     response: z.object({ list: z.array(SaleReturnOperatorDtoSchema) }),
-  }),
-  /** 标记凭证已打印（2026-10-09）：打印动作回写；幂等（重复标记恒 true）；作废单不可标记 */
-  saleReturnMarkPrinted: defineEndpoint('POST', '/sale/return/mark-printed', {
-    body: SalesIdSchema,
-    response: SaleReturnDtoSchema,
   }),
 };

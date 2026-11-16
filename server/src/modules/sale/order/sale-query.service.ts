@@ -35,8 +35,6 @@ export class SaleQueryService {
         : query.invoiceStatus === 'invoiced'
           ? { invoiceType: { not: 'none' as const } }
           : {}),
-
-      ...(query.printed != null ? { printed: query.printed } : {}),
     };
   }
 

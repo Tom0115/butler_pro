@@ -115,13 +115,10 @@ test.describe.serial('退货流程业务契约', () => {
     await expect(stockOf(page)).resolves.toBe('115.00');
   });
 
-  test('c4 编辑冲正重出：40 → 10 库存逐步吻合 + 乐观锁过期拒 + printed 复位', async ({ page }) => {
+  test('c4 编辑冲正重出：40 → 10 库存逐步吻合 + 乐观锁过期拒', async ({ page }) => {
     await page.goto('/sale/list');
     await page.waitForLoadState('networkidle');
     const rid = returnIds[1]!;
-    // 先标记打印，编辑后应复位
-    const marked = await api(page, saleReturnContracts.saleReturnMarkPrinted, { id: rid });
-    expect(marked.data.printed).toBe(true);
     const d = await api(page, saleReturnContracts.saleReturnDetail, { id: rid });
     expect(d.data.canEdit).toBe(true);
     // 乐观锁 = version CAS（2026-10-21 上游由 expectedUpdatedAt 秒级串改整数版本）：
@@ -139,7 +136,6 @@ test.describe.serial('退货流程业务契约', () => {
     const u = await api(page, saleReturnContracts.saleReturnUpdate, updateBody);
     expect(u.code).toBe('OK');
     expect(u.data.returnAmount).toBe('100.00');
-    expect(u.data.printed).toBe(false); // 编辑重出复位
     expect(u.data.items[0].discountRate).toBe(80); // 折扣率存档
     // 库存：115 − 40（冲正）+ 10（重出）= 85
     await expect(stockOf(page)).resolves.toBe('85.00');

@@ -1,6 +1,5 @@
 
 enum SalesOrderStatus {
-  pending
   completed
   cancelled
 }
@@ -34,7 +33,6 @@ model SalesOrder {
   cancelledBy    BigInt?          @map("cancelled_by")
   cancelledAt    DateTime?        @map("cancelled_at") @db.Timestamptz(3)
   remark         String?          @db.VarChar(500)
-  printed        Boolean          @default(false)
   invoiceType    SalesInvoiceType @default(none) @map("invoice_type")
   invoiceNo      String?          @map("invoice_no") @db.VarChar(20)
   invoiceDate    DateTime?        @map("invoice_date") @db.Date
@@ -99,7 +97,6 @@ model SaleReturnOrder {
   settlement     SettlementType   @default(cash)
   returnAmount   Decimal          @map("return_amount") @db.Decimal(12, 2)
   returnDate     DateTime         @map("return_date") @db.Date
-  printed        Boolean          @default(false)
   cancelReason   String?          @map("cancel_reason") @db.VarChar(200)
   cancelledBy    BigInt?          @map("cancelled_by")
   cancelledAt    DateTime?        @map("cancelled_at") @db.Timestamptz(3)
