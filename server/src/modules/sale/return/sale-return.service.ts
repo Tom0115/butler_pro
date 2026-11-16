@@ -450,6 +450,9 @@ export class SaleReturnService {
           where: { returnOrderId: BigInt(dto.id) },
           orderBy: { productId: 'asc' },
         });
+        const lockIds = new Set<bigint>();
+        for (const item of items) if (item.productId != null) lockIds.add(item.productId);
+        await lockProductsForEdit(tx, lockIds);
         for (const item of items) {
           if (item.productId == null) continue;
           await this.inventory.changeStock(tx, {

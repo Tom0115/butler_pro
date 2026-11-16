@@ -255,6 +255,9 @@ export class SaleService {
         where: { salesOrderId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
       });
+      const lockIds = new Set<bigint>();
+      for (const i of items) if (i.productId != null) lockIds.add(i.productId);
+      await lockProductsForEdit(tx, lockIds);
       for (const i of items) {
 
         if (i.productId == null) continue;
