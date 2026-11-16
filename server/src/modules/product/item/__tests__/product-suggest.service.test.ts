@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { ProductSuggestService } from '../product-suggest.service.js';
-import { buildSuggestKeywordsWhere, buildSuggestPreciseWhere } from '../product-suggest-sql.js';
+import { buildProductSearchPlan, buildProductSearchWhere } from '../product-search-core.js';
 
 function makeService(ids: bigint[], rows: Array<Record<string, unknown>> = []) {
   const sql: string[] = [];
@@ -54,13 +54,14 @@ test('suggest 只取 limit+1、返回 hasMore，并映射轻量字段', async ()
   assert.equal(sql.length, 1);
 });
 
-test('suggest SQL 带启用过滤、关键词匹配，且不含 COUNT', () => {
-  const keywordSql = buildSuggestKeywordsWhere(['商品'], new Map()).sql;
-  assert.ok(keywordSql.includes('status::text ='));
+test('suggest SQL 使用统一搜索核心且不含 COUNT', async () => {
+  const plan = buildProductSearchPlan('商品');
+  const db = { brand: { findMany: async () => [] } };
+  const keywordSql = (
+    await buildProductSearchWhere(db as never, plan, 'fallback', [Prisma.sql`TRUE`], 'products')
+  ).sql;
   assert.ok(keywordSql.includes('search_text LIKE'));
-  const preciseSql = buildSuggestPreciseWhere([{ raw: '商品', compact: '商品' }], new Map()).sql;
-  assert.ok(preciseSql.includes('status::text ='));
-  assert.ok(!preciseSql.includes('COUNT(*)'));
+  assert.ok(!keywordSql.includes('COUNT(*)'));
 });
 
 test('空关键字直接返回空，不请求候选', async () => {

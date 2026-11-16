@@ -9,14 +9,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { add, dec, moneyText, qtyText, type DecInput } from '../../../common/utils/money.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
-import { splitKeywords, planKeyword, unitNeedles, buildSearchForms, type KeywordUnit } from '../../../common/utils/search-text.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
-import {
-  phraseMatchSql,
-  resolveKeywordBrandIds,
-} from '../../../common/utils/brand-keyword.js';
-
-import { relevanceOrderSql } from '../../product/item/product-rank-sql.js';
+import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPlan } from '../../product/item/product-search-core.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -190,24 +183,22 @@ export class InventoryService {
   }
 
   private async searchStock(query: StockListQuery, categoryIds: bigint[] | undefined, keyword: string) {
-    if (!keyword) return this.stockPage(query, categoryIds, '', []);
-    const plan = planKeyword(keyword);
-    if (plan.precise.length > 0) {
-      const precise = await this.stockPage(query, categoryIds, keyword, plan.precise);
+    if (!keyword) return this.stockPage(query, categoryIds, buildProductSearchPlan(''), 'fallback');
+    const plan = buildProductSearchPlan(keyword);
+    if (plan.phrases.length > 0) {
+      const precise = await this.stockPage(query, categoryIds, plan, 'precise');
       if (precise.total > 0) return precise;
-
-      if (plan.fallback.length === 0) return precise;
+      if (plan.words.length === 0) return precise;
     }
-    return this.stockPage(query, categoryIds, keyword, plan.fallback);
+    return this.stockPage(query, categoryIds, plan, 'fallback');
   }
 
   private async stockPage(
     query: StockListQuery,
     categoryIds: bigint[] | undefined,
-    keyword: string,
-    units: KeywordUnit[],
+    plan: ProductSearchPlan,
+    phase: 'precise' | 'fallback',
   ) {
-    const brandIdsByNeedle = await resolveKeywordBrandIds(this.prisma, units.flatMap(unitNeedles));
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
     if (categoryIds?.length) {
       conditions.push(Prisma.sql`"category_id" IN (${Prisma.join(categoryIds)})`);
@@ -220,10 +211,6 @@ export class InventoryService {
     }
     if (query.hideZero) {
       conditions.push(Prisma.sql`COALESCE(i.qty, 0) <> 0`);
-    }
-    for (const unit of units) {
-      const brandIds = [...new Set(unitNeedles(unit).flatMap((n) => brandIdsByNeedle.get(n) ?? []))];
-      conditions.push(phraseMatchSql('products', unit, brandIds));
     }
     if (query.warning) {
       const eff = Prisma.sql`COALESCE(i.qty, 0)`;
@@ -242,10 +229,11 @@ export class InventoryService {
                 : Prisma.sql`NOT (${negative} OR ${low} OR ${high})`,
       );
     }
-    const whereSql = Prisma.join(conditions, ' AND ');
-    const words = splitKeywords(keyword);
-    const orderSql = words.length
-      ? relevanceOrderSql(keyword, words)
+    const whereSql = plan.q
+      ? await buildProductSearchWhere(this.prisma, plan, phase, conditions, 'products')
+      : Prisma.join(conditions, ' AND ');
+    const orderSql = plan.words.length
+      ? buildProductSearchOrder(plan)
       : query.warning
         ? Prisma.sql`COALESCE(inventory_qty, 0) ASC, id`
         : Prisma.sql`id`;
@@ -335,21 +323,24 @@ export class InventoryService {
     keyword?: string;
   }) {
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
+    let searchPlan: ProductSearchPlan | null = null;
     if (query.productId != null) {
       conditions.push(Prisma.sql`r.product_id = ${BigInt(query.productId)}`);
     } else if (query.keyword?.trim()) {
-      const forms = buildSearchForms(query.keyword.trim());
-      const patterns = [...new Set([forms.raw, forms.compact].filter(Boolean))].map(
-        (value) => `%${escapeLikePattern(value)}%`,
-      );
-      conditions.push(
-        Prisma.join(patterns.map((pattern) => Prisma.sql`p.search_text LIKE ${pattern}`), ' OR '),
-      );
+      searchPlan = buildProductSearchPlan(query.keyword.trim());
     }
     if (query.bizType) {
       conditions.push(Prisma.sql`r.biz_type = ${query.bizType}`);
     }
-    const whereSql = Prisma.join(conditions, ' AND ');
+    const whereSql = searchPlan
+      ? await buildProductSearchWhere(
+          this.prisma,
+          searchPlan,
+          searchPlan.phrases.length > 0 ? 'precise' : 'fallback',
+          conditions,
+          'p',
+        )
+      : Prisma.join(conditions, ' AND ');
     const offset = (query.page - 1) * query.pageSize;
     const rows = await this.prisma.$queryRaw<InventoryRecordPageRaw[]>`
       WITH matched AS (

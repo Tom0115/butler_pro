@@ -7,15 +7,8 @@ import type {
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { moneyText, qtyText } from '../../../common/utils/money.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
-import {
-  parseKeywordQuery,
-  splitKeywords,
-  type KeywordPhrase,
-} from '../../../common/utils/search-text.js';
-import { resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
-import { relevanceOrderSql } from './product-rank-sql.js';
-import { buildSuggestKeywordsWhere, buildSuggestPreciseWhere } from './product-suggest-sql.js';
+import { PRODUCT_STATUS } from '@butler/api-contracts';
+import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPlan } from './product-search-core.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
 
 type SuggestDb = Pick<Prisma.TransactionClient, '$queryRaw' | 'product' | 'brand'>;
@@ -37,20 +30,14 @@ export class ProductSuggestService {
     q: string,
     limit: number,
   ): Promise<ProductSuggestResult> {
-        const words = splitKeywords(q);
-        const phrases = parseKeywordQuery(q);
-        if (words.length === 0 && phrases.length === 0) return { list: [], hasMore: false };
-        const first = phrases[0];
-        const rankExtra = {
-          phrase: first?.raw ?? '',
-          compact: first?.compact ?? '',
-          codePrefixPattern: `${escapeLikePattern(first?.raw ?? '')}%`,
-        };
+        const plan = buildProductSearchPlan(q);
+        if (plan.words.length === 0 && plan.phrases.length === 0) {
+          return { list: [], hasMore: false };
+        }
 
-        let ids = await this.queryIds(db, q, words, phrases, limit, rankExtra);
-
-        if (ids.length === 0 && phrases.length > 0 && words.length > 0) {
-          ids = await this.queryFallbackIds(db, q, words, limit, rankExtra);
+        let ids = await this.queryPhase(db, plan, 'precise', limit);
+        if (ids.length === 0 && plan.phrases.length > 0 && plan.words.length > 0) {
+          ids = await this.queryPhase(db, plan, 'fallback', limit);
         }
 
         const hasMore = ids.length > limit;
@@ -91,42 +78,17 @@ export class ProductSuggestService {
         return { list, hasMore };
   }
 
-  private async queryIds(
+  private async queryPhase(
     db: SuggestDb,
-    q: string,
-    words: string[],
-    phrases: KeywordPhrase[],
+    plan: ProductSearchPlan,
+    phase: 'precise' | 'fallback',
     limit: number,
-    rankExtra: { phrase: string; compact: string; codePrefixPattern: string },
   ): Promise<bigint[]> {
-    let whereSql: Prisma.Sql;
-    if (phrases.length > 0) {
-      const needles = [...new Set(phrases.flatMap((p) => [p.raw, p.compact]).filter(Boolean))];
-      const brandIdsByNeedle = await resolveKeywordBrandIds(db, needles);
-      whereSql = buildSuggestPreciseWhere(phrases, brandIdsByNeedle);
-    } else {
-      whereSql = buildSuggestKeywordsWhere(words, new Map());
-    }
+    const base = [Prisma.sql`status = ${PRODUCT_STATUS.ENABLED}::"ProductStatus"`];
+    const whereSql = await buildProductSearchWhere(db, plan, phase, base, 'products');
     const rows = await db.$queryRaw<Array<{ id: bigint }>>`
       SELECT id FROM products WHERE ${whereSql}
-      ORDER BY ${relevanceOrderSql(q, words, rankExtra)}
-      LIMIT ${limit + 1}
-    `;
-    return rows.map((row) => row.id);
-  }
-
-  private async queryFallbackIds(
-    db: SuggestDb,
-    q: string,
-    words: string[],
-    limit: number,
-    rankExtra: { phrase: string; compact: string; codePrefixPattern: string },
-  ): Promise<bigint[]> {
-    const brandIdsByWord = await resolveKeywordBrandIds(db, words);
-    const whereSql = buildSuggestKeywordsWhere(words, brandIdsByWord);
-    const rows = await db.$queryRaw<Array<{ id: bigint }>>`
-      SELECT id FROM products WHERE ${whereSql}
-      ORDER BY ${relevanceOrderSql(q, words, rankExtra)}
+      ORDER BY ${buildProductSearchOrder(plan)}
       LIMIT ${limit + 1}
     `;
     return rows.map((row) => row.id);

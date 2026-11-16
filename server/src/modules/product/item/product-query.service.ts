@@ -8,10 +8,7 @@ import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../../../common
 import { formatDateTime } from '../../../common/utils/date.js';
 import { moneyText } from '../../../common/utils/money.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
-import { parseKeywordQuery, splitKeywords, type KeywordPhrase } from '../../../common/utils/search-text.js';
-import { phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
-import { relevanceOrderSql } from './product-rank-sql.js';
+import { buildProductSearchPlan, buildProductSearchOrder, buildProductSearchWhere, type ProductSearchPlan } from './product-search-core.js';
 import { toProductDto, type ProductListRow } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 
@@ -130,67 +127,27 @@ export class ProductQueryService {
     }
   }
 
-  private buildKeywordsWhere(
-    query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
-    categoryIds: bigint[] | undefined,
-    brandIdsByWord: Map<string, bigint[]>,
-  ): Prisma.Sql {
-    const words = splitKeywords(query.keywords);
-    const conditions = this.filterSqlConditions(query, categoryIds);
-    for (const w of words) {
-      conditions.push(phraseMatchSql('products', { raw: w, compact: '' }, brandIdsByWord.get(w) ?? []));
-    }
-    return Prisma.join(conditions, ' AND ');
-  }
-
-  private buildPreciseWhere(
-    query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
-    categoryIds: bigint[] | undefined,
-    phrases: KeywordPhrase[],
-    brandIdsByNeedle: Map<string, bigint[]>,
-  ): Prisma.Sql {
-    const conditions = this.filterSqlConditions(query, categoryIds);
-    for (const p of phrases) {
-      const brandIds = [
-        ...new Set([...(brandIdsByNeedle.get(p.raw) ?? []), ...(brandIdsByNeedle.get(p.compact) ?? [])]),
-      ];
-      conditions.push(phraseMatchSql('products', p, brandIds));
-    }
-    return Prisma.join(conditions, ' AND ');
-  }
-
   private async searchWithOrder(query: ProductListQuery & { keywords: string }) {
-    const q = query.keywords.trim();
-    const words = splitKeywords(query.keywords);
-    const phrases = parseKeywordQuery(q);
-    const first = phrases[0];
-    const rankExtra = {
-      phrase: first?.raw ?? '',
-      compact: first?.compact ?? '',
-      codePrefixPattern: `${escapeLikePattern(first?.raw ?? '')}%`,
-    };
-
-    if (phrases.length > 0) {
-      const needles = [...new Set(phrases.flatMap((p) => [p.raw, p.compact]).filter(Boolean))];
-      const precise = await this.runIdQuery(
-        async (tx, categoryIds) => {
-          const brandIdsByNeedle = await resolveKeywordBrandIds(tx, needles);
-          return this.buildPreciseWhere(query, categoryIds, phrases, brandIdsByNeedle);
-        },
-        relevanceOrderSql(q, words, rankExtra),
-        query,
-      );
+    const plan = buildProductSearchPlan(query.keywords);
+    if (plan.phrases.length > 0) {
+      const precise = await this.runSearchPhase(query, plan, 'precise');
       if (precise.total > 0) return precise;
-
-      if (words.length === 0) return precise;
+      if (plan.words.length === 0) return precise;
     }
+    return this.runSearchPhase(query, plan, 'fallback');
+  }
 
+  private async runSearchPhase(
+    query: ProductListQuery & { keywords: string },
+    plan: ProductSearchPlan,
+    phase: 'precise' | 'fallback',
+  ) {
     return this.runIdQuery(
-      async (tx, categoryIds) => {
-        const brandIdsByWord = await resolveKeywordBrandIds(tx, words);
-        return this.buildKeywordsWhere(query, categoryIds, brandIdsByWord);
+      async (_db, categoryIds) => {
+        const base = this.filterSqlConditions(query, categoryIds);
+        return buildProductSearchWhere(this.prisma, plan, phase, base, 'products');
       },
-      relevanceOrderSql(q, words, rankExtra),
+      buildProductSearchOrder(plan),
       query,
     );
   }
