@@ -8,6 +8,7 @@ import {
 import type { UserCreateDto, UserDto, UserListQuery, UserUpdateDto, UserStatus } from '@butler/api-contracts';
 import { toWireId } from '../../common/utils/wire-id.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { passwordCrypto } from '../../common/utils/crypto.js';
@@ -18,6 +19,20 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 const USER_UNIQUE = { code: ERR.AUTH.USERNAME_EXISTS, message: '用户名已存在（不区分大小写）' };
 const USER_GONE = { code: ERR.SYSTEM.USER_NOT_FOUND, message: '用户不存在或已被删除' };
 
+type UserListRow = {
+  id: bigint | null;
+  username: string;
+  name: string;
+  roleId: bigint;
+  roleName: string;
+  status: string;
+  mustChangePassword: boolean;
+  lastLoginAt: Date | null;
+  remark: string | null;
+  createdAt: Date;
+  total: bigint | number;
+};
+
 @Injectable()
 export class UserService {
   constructor(
@@ -26,20 +41,44 @@ export class UserService {
   ) {}
 
   async list(query: UserListQuery) {
-    const where = {
-      username: query.username ? { contains: query.username } : undefined,
-      name: query.name ? { contains: query.name } : undefined,
-      status: query.status,
-    };
-    const rows = await this.prisma.user.findMany({
-      where,
-      include: { role: true },
-      orderBy: { id: 'asc' },
-      skip: (query.page - 1) * query.pageSize,
-      take: query.pageSize,
-    });
-    const total = await this.prisma.user.count({ where });
-    return { list: rows.map((r) => this.toDto(r)), total };
+    const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
+    if (query.username) conditions.push(Prisma.sql`position(${query.username} in u.username) > 0`);
+    if (query.name) conditions.push(Prisma.sql`position(${query.name} in u.name) > 0`);
+    if (query.status) conditions.push(Prisma.sql`u.status::text = ${query.status}`);
+    const whereSql = Prisma.join(conditions, ' AND ');
+    const offset = (query.page - 1) * query.pageSize;
+    const rows = await this.prisma.$queryRaw<UserListRow[]>`
+      WITH filtered AS (
+        SELECT u.id, u.username, u.name, u.role_id AS "roleId", u.status::text AS status,
+               u.must_change_password AS "mustChangePassword", u.last_login_at AS "lastLoginAt",
+               u.remark, u.created_at AS "createdAt", r.name AS "roleName"
+        FROM users u JOIN roles r ON r.id = u.role_id
+        WHERE ${whereSql}
+      ),
+      page AS (
+        SELECT * FROM filtered ORDER BY id ASC LIMIT ${query.pageSize} OFFSET ${offset}
+      ),
+      total AS (SELECT count(*)::bigint AS total FROM filtered)
+      SELECT t.total, p.* FROM total t LEFT JOIN page p ON TRUE ORDER BY p.id ASC
+    `;
+    const total = Number(rows[0]?.total ?? 0);
+    const list = rows
+      .filter((r): r is UserListRow & { id: bigint } => r.id != null)
+      .map((r) =>
+        this.toDto({
+          id: r.id,
+          username: r.username,
+          name: r.name,
+          roleId: r.roleId,
+          role: { name: r.roleName },
+          status: r.status as UserStatus,
+          mustChangePassword: r.mustChangePassword,
+          lastLoginAt: r.lastLoginAt,
+          remark: r.remark,
+          createdAt: r.createdAt,
+        }),
+      );
+    return { list, total };
   }
 
   async roleOptions() {
