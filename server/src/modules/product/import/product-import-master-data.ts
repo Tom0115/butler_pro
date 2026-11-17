@@ -12,7 +12,7 @@ import { disabledMessage } from '../master-data/master-data-shared.js';
 import { categoryPathShapeIssue, splitCategoryPath } from './import-rules.js';
 import type { ImportAnalysisRow } from './product-import-analysis.js';
 
-type ImportMasterDataDb = Pick<Prisma.TransactionClient, 'category' | 'unit' | 'brand'>;
+type ImportMasterDataDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
 type WorkRow = ImportAnalysisRow & { data: ProductImportRowDto };
 
 export interface ImportMasterDataIndex {
@@ -39,25 +39,50 @@ function pushUniqueCategory(
   target.push(item);
 }
 
+type ImportMasterDataRow = {
+  kind: 'category' | 'unit' | 'brand';
+  id: bigint;
+  name: string;
+  parentId: bigint | null;
+  status: string | null;
+};
+
 export async function loadImportMasterData(db: ImportMasterDataDb): Promise<ImportMasterDataIndex> {
-  const categories = await db.category.findMany({
-    select: { id: true, name: true, parentId: true },
-  });
-  const units = await db.unit.findMany({ select: { id: true, name: true, status: true } });
-  const brands = await db.brand.findMany({ select: { id: true, name: true, status: true } });
+  const rows = await db.$queryRaw<ImportMasterDataRow[]>`
+    SELECT 'category'::text AS kind, id, name, parent_id AS "parentId", NULL::text AS status
+    FROM categories
+    UNION ALL
+    SELECT 'unit'::text AS kind, id, name, NULL::bigint AS "parentId", status::text AS status
+    FROM units
+    UNION ALL
+    SELECT 'brand'::text AS kind, id, name, NULL::bigint AS "parentId", status::text AS status
+    FROM brands
+  `;
 
   const categoryIndex = new Map<string, bigint>();
-  for (const category of categories) {
-    categoryIndex.set(
-      `${category.parentId ?? 0n}\u0001${normalizeForDup(category.name)}`,
-      category.id,
-    );
+  const unitByKey = new Map<string, { id: bigint; name: string; status: string }>();
+  const brandByKey = new Map<string, { id: bigint; name: string; status: string }>();
+  for (const row of rows) {
+    if (row.kind === 'category') {
+      categoryIndex.set(
+        `${row.parentId ?? 0n}\u0001${normalizeForDup(row.name)}`,
+        row.id,
+      );
+    } else if (row.kind === 'unit') {
+      unitByKey.set(normalizeForDup(row.name), {
+        id: row.id,
+        name: row.name,
+        status: row.status ?? 'enabled',
+      });
+    } else {
+      brandByKey.set(normalizeForDup(row.name), {
+        id: row.id,
+        name: row.name,
+        status: row.status ?? 'enabled',
+      });
+    }
   }
-  return {
-    categoryIndex,
-    unitByKey: new Map(units.map((unit) => [normalizeForDup(unit.name), unit])),
-    brandByKey: new Map(brands.map((brand) => [normalizeForDup(brand.name), brand])),
-  };
+  return { categoryIndex, unitByKey, brandByKey };
 }
 
 export function applyMasterDataValidation(

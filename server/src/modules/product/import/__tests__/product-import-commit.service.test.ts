@@ -34,6 +34,9 @@ function build(
     brand: { findMany: async () => [] },
     $queryRaw: (first: unknown) => {
       const text = Array.isArray(first) ? first.join('?') : String(first);
+      if (/categories/.test(text)) {
+        return Promise.resolve([{ kind: 'unit', id: 1n, name: '箱', parentId: null, status: 'enabled' }]);
+      }
       if (/product_code_counters/.test(text)) {
         if (txCount >= 2) counterInMain = true;
         events.push('counter:reserve');

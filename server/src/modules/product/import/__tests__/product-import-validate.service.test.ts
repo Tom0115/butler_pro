@@ -20,8 +20,9 @@ function build(): ProductImportValidateService {
   const prisma = {
     category: { findMany: async () => [] },
     unit: { findMany: async () => [{ id: 1n, name: '箱', status: 'enabled' }] },
-    brand: { findMany: async () => [] },
-    $queryRaw: async () => [],
+    $queryRaw: async () => [
+      { kind: 'unit', id: 1n, name: '箱', parentId: null, status: 'enabled' },
+    ],
   } as unknown as PrismaService;
   return new ProductImportValidateService(prisma);
 }
