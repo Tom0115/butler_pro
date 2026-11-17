@@ -397,25 +397,20 @@ export class CustomerService {
     db: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<Map<string, string>> {
     const bigIds = ids.map((v) => BigInt(v));
-    const sales = await db.salesOrder.groupBy({
-      by: ['customerId'],
-      where: { customerId: { in: bigIds } },
-    });
-    const returns = await db.saleReturnOrder.groupBy({
-      by: ['customerId'],
-      where: { customerId: { in: bigIds } },
-    });
-    const out = new Map<string, string>();
-    const mark = (rows: Array<{ customerId: bigint | null }>, reason: string) => {
-      for (const r of rows) {
-        if (r.customerId == null) continue;
-        const key = r.customerId.toString();
-        if (!out.has(key)) out.set(key, reason);
-      }
-    };
-    mark(sales as Array<{ customerId: bigint | null }>, '已有销售单');
-    mark(returns as Array<{ customerId: bigint | null }>, '已有退货单');
-    return out;
+    if (bigIds.length === 0) return new Map();
+    const idList = Prisma.join(bigIds.map((id) => Prisma.sql`${id}::bigint`));
+    const rows = await db.$queryRaw<Array<{ customerId: bigint; reason: string }>>`
+      SELECT customer_id AS "customerId",
+             CASE WHEN bool_or(kind = 'sale') THEN '已有销售单' ELSE '已有退货单' END AS reason
+      FROM (
+        SELECT customer_id, 'sale' AS kind FROM sales_orders WHERE customer_id IN (${idList})
+        UNION ALL
+        SELECT customer_id, 'return' AS kind FROM sale_return_orders WHERE customer_id IN (${idList})
+      ) ref
+      WHERE customer_id IS NOT NULL
+      GROUP BY customer_id
+    `;
+    return new Map(rows.map((r) => [r.customerId.toString(), r.reason]));
   }
 
   private async findCustomerByName(

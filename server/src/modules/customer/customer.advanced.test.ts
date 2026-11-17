@@ -86,6 +86,18 @@ function captureRaw(handler: (call: SqlCall, index: number) => unknown) {
   return { prisma, calls };
 }
 
+type RefReasonRow = { customerId: bigint; reason: string };
+
+function refRaw(rows: RefReasonRow[], lockRows: unknown[]) {
+  return async (q: unknown) => {
+    const strings = Array.isArray(q)
+      ? (q as string[])
+      : ((q as { strings?: string[] })?.strings ?? []);
+    if (strings.join('?').includes('sales_orders')) return rows;
+    return lockRows;
+  };
+}
+
 describe('list 单条 SQL 分页', () => {
   it('rows+total 由一条「count 子查询 LEFT JOIN 分页子查询」返回，显式列，分页参数化', async () => {
     const { prisma, calls } = captureRaw(() => [row({ total_count: 1n })]);
@@ -238,16 +250,14 @@ describe('batchDelete', () => {
         return { count: args.where.id.in.length };
       },
     };
+    const refs = [{ customerId: 2n, reason: '已有销售单' }];
     const tx = {
-      $queryRaw: async () => [{ id: 1n, name: '可删客户' }],
+      $queryRaw: refRaw(refs, [{ id: 1n, name: '可删客户' }]),
       customer,
-      salesOrder: { groupBy: async () => [] },
-      saleReturnOrder: { groupBy: async () => [] },
     };
     const prisma = {
       customer,
-      salesOrder: { groupBy: async () => [{ customerId: 2n }] },
-      saleReturnOrder: { groupBy: async () => [] },
+      $queryRaw: refRaw(refs, []),
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
@@ -281,15 +291,14 @@ describe('batchDelete', () => {
       findMany: async () => [{ id: 2n, name: '在用客户' }],
       deleteMany: async () => ({ count: 0 }),
     };
+    const refs = [{ customerId: 2n, reason: '已有销售单' }];
     const tx = {
       customer,
-      salesOrder: { groupBy: async () => [] },
-      saleReturnOrder: { groupBy: async () => [] },
+      $queryRaw: refRaw(refs, []),
     };
     const prisma = {
       customer,
-      salesOrder: { groupBy: async () => [{ customerId: 2n }] },
-      saleReturnOrder: { groupBy: async () => [] },
+      $queryRaw: refRaw(refs, []),
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
@@ -320,15 +329,12 @@ describe('batchDelete', () => {
       deleteMany: async () => ({ count: 1 }),
     };
     const tx = {
-      $queryRaw: async () => [{ id: 1n, name: 'A' }],
+      $queryRaw: refRaw([], [{ id: 1n, name: 'A' }]),
       customer,
-      salesOrder: { groupBy: async () => [] },
-      saleReturnOrder: { groupBy: async () => [] },
     };
     const prisma = {
       customer,
-      salesOrder: { groupBy: async () => [] },
-      saleReturnOrder: { groupBy: async () => [] },
+      $queryRaw: refRaw([], []),
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
@@ -360,15 +366,12 @@ describe('batchDelete', () => {
       },
     };
     const tx = {
-      $queryRaw: async () => [],
+      $queryRaw: refRaw([], []),
       customer,
-      salesOrder: { groupBy: async () => [] },
-      saleReturnOrder: { groupBy: async () => [] },
     };
     const prisma = {
       customer,
-      salesOrder: { groupBy: async () => [] },
-      saleReturnOrder: { groupBy: async () => [] },
+      $queryRaw: refRaw([], []),
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
@@ -393,15 +396,12 @@ describe('batchDelete', () => {
       },
     };
     const tx = {
-      $queryRaw: async () => [{ id: 1n, name: 'A' }],
+      $queryRaw: refRaw([], [{ id: 1n, name: 'A' }]),
       customer,
-      salesOrder: { groupBy: async () => [] },
-      saleReturnOrder: { groupBy: async () => [] },
     };
     const prisma = {
       customer,
-      salesOrder: { groupBy: async () => [] },
-      saleReturnOrder: { groupBy: async () => [] },
+      $queryRaw: refRaw([], []),
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
@@ -565,8 +565,7 @@ describe('delete 边界', () => {
     };
     const tx = {
       customer,
-      salesOrder: { groupBy: async () => [] },
-      saleReturnOrder: { groupBy: async () => [] },
+      $queryRaw: refRaw([], []),
     };
     const prisma = {
       customer,
