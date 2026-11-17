@@ -3,6 +3,7 @@ import DocShell from '@/components/shells/DocShell.vue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import { salesApi } from '@/api/sales';
+import { productApi } from '@/api/product';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProCellError } from '@/components/ui/pro-table';
 import { toastSuccess, toastWarning, dialog } from '@/api/toast';
@@ -252,6 +253,20 @@ watch(
     loadedKey = sourceKey.value;
     const fill = orderBackfill(d);
     lines.value = fill.lines;
+    const productIds = [...new Set(fill.lines.map((line) => line.productId).filter((id): id is number => id != null))];
+    if (productIds.length > 0) {
+      void productApi.productPriceRefs({ productIds }).then(({ list }) => {
+        const byId = new Map(list.map((item) => [item.productId, item]));
+        for (const line of lines.value) {
+          if (line.productId == null) continue;
+          const ref = byId.get(line.productId);
+          if (ref == null) continue;
+          line.price = ref.salePrice;
+          line.salePrice = ref.salePrice;
+          line.purchasePrice = ref.purchasePrice;
+        }
+      }).catch(() => undefined);
+    }
     pay.customerId = fill.customerId;
     pay.discountAmount = fill.discountAmount;
     remark.value = fill.remark;

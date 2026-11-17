@@ -136,6 +136,24 @@ export type ProductSuggestQuery = z.infer<typeof ProductSuggestQuerySchema>;
 export type ProductSuggestItem = z.infer<typeof ProductSuggestItemSchema>;
 export type ProductSuggestResult = z.infer<typeof ProductSuggestResultSchema>;
 
+export const ProductPriceRefsQuerySchema = z.object({
+  productIds: idListField({ max: PRODUCT_BATCH_IDS_MAX, emptyMessage: '至少传一个商品' }),
+});
+
+export const ProductPriceRefSchema = z.object({
+  productId: idField(),
+  salePrice: moneyDtoSchema(),
+  purchasePrice: moneyDtoSchema().nullable(),
+});
+
+export const ProductPriceRefsResultSchema = z.object({
+  list: z.array(ProductPriceRefSchema),
+});
+
+export type ProductPriceRefsQuery = z.infer<typeof ProductPriceRefsQuerySchema>;
+export type ProductPriceRef = z.infer<typeof ProductPriceRefSchema>;
+export type ProductPriceRefsResult = z.infer<typeof ProductPriceRefsResultSchema>;
+
 // ---------------- 防重两级提示（3.1 建档防重） ----------------
 // 唯一性由数据库唯一索引兜住（products.dup_key = 名称+规格+品牌 的规范化拼接）：撞了返回 PRODUCT_NAME_DUPLICATED，
 // details 里带占用该键的那条商品（id/code/name/spec/brandName/status），前端据此引导「去编辑已有商品」。
@@ -439,6 +457,10 @@ export const productContracts = {
   productSuggest: defineEndpoint('POST', '/product/suggest', {
     body: ProductSuggestQuerySchema,
     response: ProductSuggestResultSchema,
+  }),
+  productPriceRefs: defineEndpoint('POST', '/product/price-refs', {
+    body: ProductPriceRefsQuerySchema,
+    response: ProductPriceRefsResultSchema,
   }),
   // 已删除 /product/next-code：编码改为「留空即服务端分配」，没有「先要一个建议号再填进去」的场景（且建议号落在 P+数字保留段，手填路径自己就会拒收）
   // 已删除 /product/duplicate-check（2026-11-02）：前端零调用——两级防重的第二级从未落地。它唯一的消费者是保存时的 409（details 直接带疑似清单，弹窗就用它），单独预检端点只多一条全表扫 + 一个权限面

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { ERR, PRODUCT_PRICE_HISTORY_LIMIT } from '@butler/api-contracts';
-import type { ProductDto, ProductListQuery } from '@butler/api-contracts';
+import type { ProductDto, ProductListQuery, ProductPriceRefsQuery, ProductPriceRefsResult } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../../../common/utils/category-subtree.js';
@@ -50,6 +50,21 @@ type ProductFilterCond =
 @Injectable()
 export class ProductQueryService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async priceRefs(query: ProductPriceRefsQuery): Promise<ProductPriceRefsResult> {
+    const ids = [...new Set(query.productIds.map((id) => BigInt(id)))];
+    const rows = await this.prisma.product.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, salePrice: true, purchasePrice: true },
+    });
+    return {
+      list: rows.map((row) => ({
+        productId: toWireId(row.id),
+        salePrice: moneyText(row.salePrice),
+        purchasePrice: row.purchasePrice == null ? null : moneyText(row.purchasePrice),
+      })),
+    };
+  }
 
   async list(query: ProductListQuery) {
     if (query.keywords?.trim()) {

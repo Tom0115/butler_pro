@@ -9,6 +9,7 @@ import {
 export const productApi = {
   productList: defineApi(productContracts.productList),
   productSuggest: defineApi(productContracts.productSuggest),
+  productPriceRefs: defineApi(productContracts.productPriceRefs),
   productDetail: defineApi(productContracts.productDetail),
   productCreate: defineApi(productContracts.productCreate),
   productUpdate: defineApi(productContracts.productUpdate),

@@ -2,6 +2,7 @@ import { Body, Controller, Post } from '@nestjs/common';
 import {
   ProductListQuerySchema,
   ProductSuggestQuerySchema,
+  ProductPriceRefsQuerySchema,
   ProductIdSchema,
   ProductCreateSchema,
   ProductUpdateSchema,
@@ -24,6 +25,8 @@ import {
   type ProductPriceHistoryResult,
   type ProductSuggestQuery,
   type ProductSuggestResult,
+  type ProductPriceRefsQuery,
+  type ProductPriceRefsResult,
   type ProductUpdateDto,
   type ProductUpdatePriceDto,
 } from '@butler/api-contracts';
@@ -62,6 +65,13 @@ export class ProductController {
     @Body(new ZodValidationPipe(ProductSuggestQuerySchema)) query: ProductSuggestQuery,
   ): Promise<ProductSuggestResult> {
     return this.suggestSvc.suggest(query);
+  }
+
+  @Post('price-refs')
+  priceRefs(
+    @Body(new ZodValidationPipe(ProductPriceRefsQuerySchema)) query: ProductPriceRefsQuery,
+  ): Promise<ProductPriceRefsResult> {
+    return this.query.priceRefs(query);
   }
 
   @Post('detail')
