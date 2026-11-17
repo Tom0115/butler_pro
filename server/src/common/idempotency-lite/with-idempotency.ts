@@ -3,8 +3,7 @@ import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { logger } from '../logger/index.js';
 import { isUniqueViolation } from '../prisma/prisma-codes.js';
-import { applyStatementBudget, businessTxOptions } from '../db/statement-budget.js';
-import { runWithConcurrencyRetry } from '../db/tx-retry.js';
+import { withBusinessTx } from '../db/business-tx.js';
 
 export interface IdempotencyContext {
   userId: bigint;
@@ -45,23 +44,20 @@ export async function withIdempotency<T, P = undefined>(
   const prepared = prepare ? await prepare() : (undefined as P);
 
   try {
-    const response = await runWithConcurrencyRetry(() =>
-      prisma.$transaction(async (tx) => {
-        await applyStatementBudget(tx);
-        const result = await work(tx, prepared);
-        await tx.idempotencyKey.create({
-          data: {
-            userId,
-            scope,
-            key,
-            requestHash,
-            responseJson: result.response as unknown as Prisma.InputJsonValue,
-            httpStatus: result.httpStatus ?? 200,
-          },
-        });
-        return result.response;
-      }, businessTxOptions()),
-    );
+    const response = await withBusinessTx(prisma, async (tx) => {
+      const result = await work(tx, prepared);
+      await tx.idempotencyKey.create({
+        data: {
+          userId,
+          scope,
+          key,
+          requestHash,
+          responseJson: result.response as unknown as Prisma.InputJsonValue,
+          httpStatus: result.httpStatus ?? 200,
+        },
+      });
+      return result.response;
+    });
     logger.info(`${tag} first-run key=${key}`);
     return response;
   } catch (e) {

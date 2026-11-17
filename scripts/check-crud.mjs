@@ -20,6 +20,10 @@ const WRITE_TX = [
   /withWriteTx\(/,
   '写操作必须包在 withWriteTx 里（事务 + businessTxOptions + applyStatementBudget + guardDb）',
 ];
+const WRITE_BUSINESS_TX = [
+  /withBusinessTx\(/,
+  '事务必须走 withBusinessTx（统一事务预算与重试）',
+];
 // 创建型写命令（2026-11-08 起）改走 withIdempotency：事务 + 预算下推 + guardDb + 去重行同事务全在核心里，
 // 与 withWriteTx 同构但多一层幂等仲裁。方法体里同样看不到那三行——判「有没有走幂等内核」。
 const WRITE_IDEM = [
@@ -32,15 +36,21 @@ const STRUCT = [/withStructureLock\(async \(tx\)/, '结构写必须走 withStruc
 
 const REGISTRY = [
   {
-    // 内核自检：withWriteTx 一旦丢掉这三件中的任何一件，所有走内核的写方法都失去保护。
-    // 这里按文件级规则钉住（kernel 是函数不是 class 方法，methodBody 切不出来）
+    file: 'server/src/common/db/business-tx.ts',
+    fileRules: [TX, TX_OPTS, BUDGET],
+    methods: {},
+  },
+  {
     file: 'server/src/common/crud/write-tx.ts',
     fileRules: [
-      TX,
-      TX_OPTS,
-      BUDGET,
+      WRITE_BUSINESS_TX,
       [/guardDb\(/, 'withWriteTx 必须用 guardDb 包整段（错误翻译的单一出口）'],
     ],
+    methods: {},
+  },
+  {
+    file: 'server/src/common/idempotency-lite/with-idempotency.ts',
+    fileRules: [WRITE_BUSINESS_TX],
     methods: {},
   },
   {

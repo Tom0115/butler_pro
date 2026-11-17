@@ -5,8 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { runWithConcurrencyRetry } from '../../../common/db/tx-retry.js';
-import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
+import { withBusinessTx } from '../../../common/db/business-tx.js';
 import { lockProductsForEdit } from '../../../common/db/lock-products.js';
 import { parseDate } from '../../../common/utils/date.js';
 import { add, qtyText } from '../../../common/utils/money.js';
@@ -31,12 +30,7 @@ export function withSaleWriteTx<T>(
   prisma: PrismaService,
   work: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
-  return runWithConcurrencyRetry(() =>
-    prisma.$transaction(async (tx) => {
-      await applyStatementBudget(tx);
-      return work(tx);
-    }, businessTxOptions()),
-  );
+  return withBusinessTx(prisma, work);
 }
 
 export async function lockSaleOrder(tx: Prisma.TransactionClient, id: number): Promise<LockedSaleOrder> {
