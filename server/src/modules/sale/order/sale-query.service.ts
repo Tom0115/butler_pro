@@ -76,6 +76,27 @@ type SaleDetailRaw = {
   items: SaleDetailItemRaw[];
 };
 
+type InvoiceSheetItemRow = {
+  productName: string | null;
+  qty: string;
+  lineAmount: string;
+  taxAmount: string;
+  taxRate: string;
+};
+
+type InvoiceSheetRow = {
+  orderNo: string;
+  status: string;
+  discountAmount: string;
+  saleDate: Date;
+  customerName: string | null;
+  taxNo: string | null;
+  address: string | null;
+  bankName: string | null;
+  bankAccount: string | null;
+  items: InvoiceSheetItemRow[];
+};
+
 @Injectable()
 export class SaleQueryService {
   constructor(private readonly prisma: PrismaService) {}
@@ -261,35 +282,46 @@ export class SaleQueryService {
   }
 
   async invoiceSheet(id: number) {
-    const row = await this.prisma.salesOrder.findUnique({
-      where: { id: BigInt(id) },
-      include: {
-        customer: { select: { name: true, taxNo: true, address: true, bankName: true, bankAccount: true } },
-        items: { orderBy: { id: 'asc' } },
-      },
-    });
+    const rows = await this.prisma.$queryRaw<InvoiceSheetRow[]>`
+      SELECT so.order_no AS "orderNo", so.status::text AS status,
+             so.discount_amount::text AS "discountAmount", so.sale_date AS "saleDate",
+             c.name AS "customerName", c.tax_no AS "taxNo", c.address,
+             c.bank_name AS "bankName", c.bank_account AS "bankAccount",
+             COALESCE(its.items, '[]'::jsonb) AS items
+      FROM sales_orders so
+      LEFT JOIN customers c ON c.id = so.customer_id
+      LEFT JOIN LATERAL (
+        SELECT jsonb_agg(jsonb_build_object(
+          'productName', soi.product_name, 'qty', soi.qty::text,
+          'lineAmount', soi.line_amount::text, 'taxAmount', soi.tax_amount::text,
+          'taxRate', soi.tax_rate::text
+        ) ORDER BY soi.id) AS items
+        FROM sales_order_items soi WHERE soi.sales_order_id = so.id
+      ) its ON TRUE
+      WHERE so.id = ${BigInt(id)}
+    `;
+    const row = rows[0];
     if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
     if (!isCompletedSalesOrder(row.status)) {
       throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可生成开票清单');
     }
     const ref = invoiceReference(
-      row.items.map((i) => ({ amount: i.lineAmount, taxAmount: i.taxAmount, taxRate: i.taxRate.toNumber() })),
+      row.items.map((i) => ({ amount: i.lineAmount, taxAmount: i.taxAmount, taxRate: Number(i.taxRate) })),
       row.discountAmount,
     );
-    const c = row.customer;
     const detailLines = row.items.map((i, idx) => {
       const name = i.productName ?? '';
       const l = ref.lines[idx]!;
-      const qty = String(Number(i.qty.toString()));
-      return `${idx + 1}. ${name} ×${qty}  金额 ${l.net}  税率 ${i.taxRate.toNumber()}%  税额 ${l.tax}`;
+      const qty = String(Number(i.qty));
+      return `${idx + 1}. ${name} ×${qty}  金额 ${l.net}  税率 ${Number(i.taxRate)}%  税额 ${l.tax}`;
     });
     const hasDiscount = dec(row.discountAmount).gt(0);
     const text = [
       `【开票清单】${row.orderNo} · ${formatDate(row.saleDate)}`,
-      `抬头：${c?.name ?? '散客'}`,
-      `税号：${c?.taxNo ?? '—'}`,
-      `地址：${c?.address ?? '—'}`,
-      `开户行：${c?.bankName ?? '—'}  账号：${c?.bankAccount ?? '—'}`,
+      `抬头：${row.customerName ?? '散客'}`,
+      `税号：${row.taxNo ?? '—'}`,
+      `地址：${row.address ?? '—'}`,
+      `开户行：${row.bankName ?? '—'}  账号：${row.bankAccount ?? '—'}`,
       '',
       '明细：',
       ...detailLines,

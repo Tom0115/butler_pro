@@ -4,7 +4,7 @@ import { ERR } from '@butler/api-contracts';
 import { SaleQueryService } from '../sale-query.service.js';
 
 function serviceWith(row: unknown) {
-  return new SaleQueryService({ salesOrder: { findUnique: async () => row } } as never);
+  return new SaleQueryService({ $queryRaw: async () => (row ? [row] : []) } as never);
 }
 
 test('invoiceSheet：作废单拒绝生成开票清单', async () => {
