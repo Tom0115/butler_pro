@@ -259,11 +259,11 @@ watch(
         const byId = new Map(list.map((item) => [item.productId, item]));
         for (const line of lines.value) {
           if (line.productId == null) continue;
-          const ref = byId.get(line.productId);
-          if (ref == null) continue;
-          line.price = ref.salePrice;
-          line.salePrice = ref.salePrice;
-          line.purchasePrice = ref.purchasePrice;
+          const priceRef = byId.get(line.productId);
+          if (priceRef == null) continue;
+          line.price = priceRef.salePrice;
+          line.salePrice = priceRef.salePrice;
+          line.purchasePrice = priceRef.purchasePrice;
         }
       }).catch(() => undefined);
     }
