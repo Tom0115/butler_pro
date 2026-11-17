@@ -4,20 +4,16 @@ import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { ProductSuggestService } from '../product-suggest.service.js';
 import { buildProductSearchPlan, buildProductSearchWhere } from '../product-search-core.js';
 
-function makeService(ids: bigint[], rows: Array<Record<string, unknown>> = []) {
+function makeService(rows: Array<Record<string, unknown>> = []) {
   const sql: string[] = [];
   const tx = {
     $queryRaw: async (strings: TemplateStringsArray) => {
       sql.push(strings.join('?'));
-      return ids.map((id) => ({ id }));
-    },
-    product: {
-      findMany: async (args: { where: { id: { in: bigint[] } } }) =>
-        rows.filter((row) => args.where.id.in.includes(row.id as bigint)),
+      return rows;
     },
     brand: { findMany: async () => [] },
   };
-  const prisma = { $queryRaw: tx.$queryRaw, product: tx.product, brand: tx.brand };
+  const prisma = { $queryRaw: tx.$queryRaw, brand: tx.brand };
   return { service: new ProductSuggestService(prisma as never), sql };
 }
 
@@ -27,15 +23,15 @@ const productRow = (id: bigint) => ({
   name: '商品' + id,
   spec: null,
   status: 'enabled',
-  salePrice: new Prisma.Decimal('3.50'),
-  purchasePrice: new Prisma.Decimal('2.20'),
-  brand: { name: '品牌' },
-  unit: { name: '瓶' },
-  inventory: { qty: '10.00' },
+  salePrice: '3.50',
+  purchasePrice: '2.20',
+  brandName: '品牌',
+  unitName: '瓶',
+  qty: '10.00',
 });
 
-test('suggest 只取 limit+1、返回 hasMore，并映射轻量字段', async () => {
-  const { service, sql } = makeService([1n, 2n, 3n], [productRow(1n), productRow(2n)]);
+test('suggest 单SQL返回 limit+1、计算 hasMore 并映射轻量字段', async () => {
+  const { service, sql } = makeService([productRow(1n), productRow(2n), productRow(3n)]);
   const result = await service.suggest({ keywords: '商品', limit: 2 });
   assert.deepEqual(result.hasMore, true);
   assert.equal(result.list.length, 2);
@@ -65,7 +61,7 @@ test('suggest SQL 使用统一搜索核心且不含 COUNT', async () => {
 });
 
 test('空关键字直接返回空，不请求候选', async () => {
-  const { service, sql } = makeService([1n], [productRow(1n)]);
+  const { service, sql } = makeService([productRow(1n)]);
   assert.deepEqual(await service.suggest({ keywords: '   ', limit: 20 }), { list: [], hasMore: false });
   assert.equal(sql.length, 0);
 });

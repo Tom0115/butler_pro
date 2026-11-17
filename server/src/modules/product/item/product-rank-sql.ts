@@ -30,7 +30,7 @@ export function relevanceOrderSql(
         words.map(
           (w) =>
             Prisma.sql`(length(${txt}) - length(replace(${txt}, ${w}, ''))) / ${Prisma.raw(
-              String(w.length),
+              String([...w].length),
             )}`,
         ),
         ' + ',
