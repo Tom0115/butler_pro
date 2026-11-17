@@ -64,6 +64,7 @@ async function main() {
     const returnList = await returnQuery.list({ page: 1, pageSize: 20 } as never);
     check('退货列表包含新建单', returnList.list.some((r) => r.id === Number(returnId)), String(returnList.total));
     check('退货列表 totals 完整', returnList.totals.length === 2);
+    check('退货列表不返回 items', returnList.list.every((row) => !('items' in row)));
     const returnDetail = await returnQuery.detail(returnId);
     check('退货详情 items 非空', returnDetail.items.length === 1, String(returnDetail.items.length));
     check('退货详情金额正确', returnDetail.returnAmount === '10.00', returnDetail.returnAmount);

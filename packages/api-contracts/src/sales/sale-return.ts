@@ -60,7 +60,7 @@ export const SaleReturnItemDtoSchema = z.object({
 
 export type SaleReturnItemDto = z.infer<typeof SaleReturnItemDtoSchema>;
 
-export const SaleReturnDtoSchema = z.object({
+export const SaleReturnHeadDtoSchema = z.object({
   id: idField(),
   returnNo: z.string(),
   salesOrderId: z.number().nullable(),
@@ -86,6 +86,12 @@ export const SaleReturnDtoSchema = z.object({
   canEdit: z.boolean(),
   /** 结算方式（2026-10-13 资金往来回归）：赊账退货冲减客户往来余额 */
   settlement: settlementSchema(),
+});
+
+export type SaleReturnHeadDto = z.infer<typeof SaleReturnHeadDtoSchema>;
+export type SaleReturnListDto = SaleReturnHeadDto;
+
+export const SaleReturnDtoSchema = SaleReturnHeadDtoSchema.extend({
   items: z.array(SaleReturnItemDtoSchema),
 });
 
@@ -189,7 +195,7 @@ export type SaleReturnOperatorDto = z.infer<typeof SaleReturnOperatorDtoSchema>;
 export const saleReturnContracts = {
   saleReturnList: defineEndpoint('POST', '/sale/return/list', {
     body: SaleReturnListQuerySchema,
-    response: PageResultSchema(SaleReturnDtoSchema).extend({
+    response: PageResultSchema(SaleReturnHeadDtoSchema).extend({
       /** 表尾合计（当前筛选全量，非当前页）：单数 / 退款金额 */
       totals: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
     }),

@@ -5,7 +5,7 @@ import { ERR, type SaleReturnListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { moneyText } from '../../../common/utils/money.js';
-import { saleReturnToDto, type ReturnRow } from './sale-return-dto.js';
+import { saleReturnHeadDto, saleReturnToDto, type ReturnRow } from './sale-return-dto.js';
 import { buildReturnKeywordWhere, buildSaleSearchPlan } from '../order/sale-search-core.js';
 
 type ReturnItemRaw = {
@@ -49,6 +49,9 @@ type ReturnPageRaw = {
   cancelReason: string | null;
   totalCount: bigint | number;
   sumReturn: string | null;
+};
+
+type ReturnDetailRaw = Omit<ReturnPageRaw, 'totalCount' | 'sumReturn'> & {
   items: ReturnItemRaw[];
 };
 
@@ -112,35 +115,19 @@ export class SaleReturnQueryService {
              ro.return_amount::text AS "returnAmount", ro.return_date AS "returnDate",
              ro.remark, op.name AS "operatorName", ro.created_at AS "createdAt",
              ro.updated_at AS "updatedAt", ro.version, ro.cancel_reason AS "cancelReason",
-             t.total_count AS "totalCount", t.sum_return::text AS "sumReturn", ii.items
+             t.total_count AS "totalCount", t.sum_return::text AS "sumReturn"
       FROM totals t
       LEFT JOIN page p ON TRUE
       LEFT JOIN sale_return_orders ro ON ro.id = p.id
       LEFT JOIN customers c ON c.id = ro.customer_id
       LEFT JOIN sales_orders sro ON sro.id = ro.sales_order_id
       LEFT JOIN users op ON op.id = ro.operator_id
-      LEFT JOIN LATERAL (
-        SELECT COALESCE(jsonb_agg(jsonb_build_object(
-          'id', sri.id, 'productId', sri.product_id, 'productName', sri.product_name,
-          'productCode', sri.product_code, 'brandName', sri.brand_name, 'spec', sri.spec,
-          'unitName', sri.unit_name, 'qty', sri.qty::text, 'unitPrice', sri.unit_price::text,
-          'discountRate', sri.discount_rate, 'amount', sri.amount::text,
-          'taxRate', sri.tax_rate, 'taxAmount', sri.tax_amount::text, 'remark', sri.remark,
-          'currentName', sp.name, 'currentCode', sp.code, 'currentBrandName', sb.name,
-          'currentSpec', sp.spec, 'currentUnitName', su.name
-        ) ORDER BY sri.id), '[]'::jsonb) AS items
-        FROM sale_return_items sri
-        LEFT JOIN products sp ON sp.id = sri.product_id
-        LEFT JOIN brands sb ON sb.id = sp.brand_id
-        LEFT JOIN units su ON su.id = sp.unit_id
-        WHERE sri.return_order_id = ro.id
-      ) ii ON TRUE
       ORDER BY p.rn
     `;
     const total = Number(rows[0]?.totalCount ?? 0);
     const list = rows
       .filter((row): row is ReturnPageRaw & { id: bigint } => row.id != null)
-      .map((row) => saleReturnToDto(this.toRow(row)));
+      .map((row) => saleReturnHeadDto(this.toRow(row)));
     return {
       list,
       total,
@@ -151,13 +138,13 @@ export class SaleReturnQueryService {
     };
   }
 
-  private toRow(row: ReturnPageRaw & { id: bigint }): ReturnRow {
+  private toRow(row: (ReturnPageRaw | ReturnDetailRaw) & { id: bigint; items?: ReturnItemRaw[] }): ReturnRow {
     return {
       ...row,
       salesOrder: row.salesOrderNo == null ? null : { orderNo: row.salesOrderNo },
       customer: row.customerName == null ? null : { name: row.customerName },
       operator: { name: row.operatorName! },
-      items: row.items.map((i) => ({
+      items: (row.items ?? []).map((i) => ({
         ...i,
         product: i.productId == null ? null : {
           name: i.currentName,
@@ -174,10 +161,36 @@ export class SaleReturnQueryService {
     id: bigint,
     db: Pick<Prisma.TransactionClient, '$queryRaw'> = this.prisma,
   ) {
-    const result = await this.fetchPage({ page: 1, pageSize: 1 } as SaleReturnListQuery, Prisma.sql`ro.id = ${id}`, db);
-    const dto = result.list[0];
-    if (!dto) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
-    return dto;
+    const rows = await db.$queryRaw<ReturnDetailRaw[]>`
+      SELECT ro.id, ro.return_no AS "returnNo", ro.sales_order_id AS "salesOrderId",
+             sro.order_no AS "salesOrderNo", ro.customer_id AS "customerId",
+             c.name AS "customerName", ro.status::text AS status, ro.settlement::text AS settlement,
+             ro.return_amount::text AS "returnAmount", ro.return_date AS "returnDate",
+             ro.remark, op.name AS "operatorName", ro.created_at AS "createdAt",
+             ro.updated_at AS "updatedAt", ro.version, ro.cancel_reason AS "cancelReason",
+             COALESCE(jsonb_agg(jsonb_build_object(
+               'id', sri.id, 'productId', sri.product_id, 'productName', sri.product_name,
+               'productCode', sri.product_code, 'brandName', sri.brand_name, 'spec', sri.spec,
+               'unitName', sri.unit_name, 'qty', sri.qty::text, 'unitPrice', sri.unit_price::text,
+               'discountRate', sri.discount_rate, 'amount', sri.amount::text,
+               'taxRate', sri.tax_rate, 'taxAmount', sri.tax_amount::text, 'remark', sri.remark,
+               'currentName', sp.name, 'currentCode', sp.code, 'currentBrandName', sb.name,
+               'currentSpec', sp.spec, 'currentUnitName', su.name
+             ) ORDER BY sri.id), '[]'::jsonb) AS items
+      FROM sale_return_orders ro
+      LEFT JOIN customers c ON c.id = ro.customer_id
+      LEFT JOIN sales_orders sro ON sro.id = ro.sales_order_id
+      LEFT JOIN users op ON op.id = ro.operator_id
+      LEFT JOIN sale_return_items sri ON sri.return_order_id = ro.id
+      LEFT JOIN products sp ON sp.id = sri.product_id
+      LEFT JOIN brands sb ON sb.id = sp.brand_id
+      LEFT JOIN units su ON su.id = sp.unit_id
+      WHERE ro.id = ${id}
+      GROUP BY ro.id, c.name, sro.order_no, op.name
+    `;
+    const raw = rows[0];
+    if (!raw) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
+    return saleReturnToDto(this.toRow(raw as ReturnDetailRaw & { id: bigint }));
   }
 
   async operatorOptions() {
