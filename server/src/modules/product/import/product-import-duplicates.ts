@@ -24,23 +24,30 @@ export async function applyExistingDuplicates(
         .map((work) => work.codeNorm.toLowerCase()),
     ),
   );
-  const usedCodes = new Set<string>();
-  if (codeValues.length > 0) {
-    const existing = await db.$queryRaw<Array<{ code: string }>>(
-      Prisma.sql`SELECT "code" FROM "products" WHERE lower("code") IN (${Prisma.join(codeValues)})`,
-    );
-    for (const row of existing) usedCodes.add(row.code.toLowerCase());
-  }
-
   const dupKeyValues = Array.from(
     new Set(works.filter((work) => work.dupKey != null).map((work) => work.dupKey as string)),
   );
+  const usedCodes = new Set<string>();
   const existingDupKeys = new Set<string>();
-  if (dupKeyValues.length > 0) {
-    const existing = await db.$queryRaw<Array<{ dup_key: string }>>(
-      Prisma.sql`SELECT "dup_key" FROM "products" WHERE "dup_key" IN (${Prisma.join(dupKeyValues)})`,
+  const parts: Prisma.Sql[] = [];
+  if (codeValues.length > 0) {
+    parts.push(
+      Prisma.sql`SELECT 'code' AS kind, lower("code") AS value FROM "products" WHERE lower("code") IN (${Prisma.join(codeValues)})`,
     );
-    for (const row of existing) existingDupKeys.add(row.dup_key);
+  }
+  if (dupKeyValues.length > 0) {
+    parts.push(
+      Prisma.sql`SELECT 'dup' AS kind, "dup_key" AS value FROM "products" WHERE "dup_key" IN (${Prisma.join(dupKeyValues)})`,
+    );
+  }
+  if (parts.length > 0) {
+    const existing = await db.$queryRaw<Array<{ kind: string; value: string }>>(
+      Prisma.sql`${Prisma.join(parts, ' UNION ALL ')}`,
+    );
+    for (const row of existing) {
+      if (row.kind === 'code') usedCodes.add(row.value.toLowerCase());
+      else existingDupKeys.add(row.value);
+    }
   }
 
   for (const work of works) {
