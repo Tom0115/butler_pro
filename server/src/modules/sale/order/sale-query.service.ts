@@ -212,7 +212,7 @@ export class SaleQueryService {
                'qty', soi.qty::text,
                'preDiscountUnitPrice', soi.pre_discount_unit_price::text,
                'finalUnitPrice', soi.final_unit_price::text,
-               'discountRate', soi.discount_rate, 'lineAmount', soi.amount::text,
+               'discountRate', soi.discount_rate, 'lineAmount', soi.line_amount::text,
                'taxRate', soi.tax_rate, 'taxAmount', soi.tax_amount::text, 'remark', soi.remark
              ) ORDER BY soi.id) FILTER (WHERE soi.id IS NOT NULL), '[]'::jsonb) AS items
       FROM sales_orders so

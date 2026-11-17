@@ -54,7 +54,7 @@ test.describe('商品不存在统一错误码护栏', () => {
     const created = await api(page, purchaseContracts.purchaseCreate, {
       idempotencyKey: UUID,
       purchaseDate: today(),
-      items: [{ productId: MISSING_ID, qty: '1', unitPrice: '1.00' }],
+      items: [{ productId: MISSING_ID, qty: '1', purchaseUnitPrice: '1.00' }],
     });
     expect(created.code).toBe('PRODUCT_NOT_FOUND');
     expect(created.details).toEqual({ missingProductIds: [MISSING_ID] });
@@ -63,7 +63,7 @@ test.describe('商品不存在统一错误码护栏', () => {
       id: 999999999,
       expectedVersion: 0,
       purchaseDate: today(),
-      items: [{ productId: MISSING_ID, qty: '1', unitPrice: '1.00' }],
+      items: [{ productId: MISSING_ID, qty: '1', purchaseUnitPrice: '1.00' }],
     });
     expect(updated.code).toBe('PRODUCT_NOT_FOUND');
     expect(updated.details).toEqual({ missingProductIds: [MISSING_ID] });

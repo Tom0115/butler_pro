@@ -25,8 +25,8 @@ const itemColumns: ProColumn[] = [
   { key: 'spec', title: '规格', width: 120, format: (row) => String((row as { spec?: string }).spec ?? '—') },
   { key: 'unitName', title: '单位', width: 60, align: 'center', format: (row) => String((row as { unitName?: string }).unitName ?? '—') },
   { key: 'qty', title: '数量', width: 90, align: 'right' },
-  { key: 'unitPrice', title: '进货单价', width: 100, align: 'right' },
-  { key: 'amount', title: '金额', width: 110, align: 'right' },
+  { key: 'purchaseUnitPrice', title: '进货单价', width: 100, align: 'right' },
+  { key: 'lineAmount', title: '金额', width: 110, align: 'right' },
 ];
 
 // 数量合计：走 sumText（Decimal），不用浮点累加——0.1+0.2 类尾差会带进单据数量栏

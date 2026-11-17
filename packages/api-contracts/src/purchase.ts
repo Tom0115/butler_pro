@@ -32,9 +32,9 @@ export const PurchaseItemDtoSchema = z.object({
   spec: z.string().nullable(),
   unitName: z.string().nullable(),
   qty: moneyDtoSchema(),
-  unitPrice: moneyDtoSchema(),
-  /** 行金额 = round2(qty × unitPrice)，服务端算落库（铁律 9） */
-  amount: moneyDtoSchema(),
+  purchaseUnitPrice: moneyDtoSchema(),
+  /** 行金额 = round2(qty × purchaseUnitPrice)，服务端算落库（铁律 9） */
+  lineAmount: moneyDtoSchema(),
 });
 
 export type PurchaseItemDto = z.infer<typeof PurchaseItemDtoSchema>;
@@ -83,7 +83,7 @@ export const PurchaseItemInputSchema = z.object({
   productId: idField(),
   qty: moneySchema('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
   /** 进货单价（事实记录，可为 0 = 赠品/代购无价场景） */
-  unitPrice: moneySchema('进货单价必须是数字'),
+  purchaseUnitPrice: moneySchema('进货单价必须是数字'),
 });
 export type PurchaseItemInput = z.infer<typeof PurchaseItemInputSchema>;
 

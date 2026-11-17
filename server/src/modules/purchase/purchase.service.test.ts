@@ -6,7 +6,7 @@ import { PurchaseService } from './purchase.service.js';
 
 const operator = { sub: '1', username: 't', name: 't', tokenVersion: 0 } as JwtUserPayload;
 
-const items = [{ productId: 1, qty: '2', unitPrice: '10.00' }];
+const items = [{ productId: 1, qty: '2', purchaseUnitPrice: '10.00' }];
 
 function makeHarness() {
   const events: string[] = [];
@@ -36,8 +36,8 @@ function makeHarness() {
         spec: null,
         unitName: '箱',
         qty: '2',
-        unitPrice: '10.00',
-        amount: '20.00',
+        purchaseUnitPrice: '10.00',
+        lineAmount: '20.00',
       },
     ],
   };

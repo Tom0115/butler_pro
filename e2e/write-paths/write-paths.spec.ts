@@ -419,7 +419,7 @@ test.describe.serial('写路径业务契约', () => {
       purchaseDate: today(),
       idempotencyKey: crypto.randomUUID(),
       remark: 'e2e 写路径锚点单（自动清理）',
-      items: [{ productId, qty: '5', unitPrice: '2' }],
+      items: [{ productId, qty: '5', purchaseUnitPrice: '2' }],
     });
     expect(r.code).toBe('OK');
     await expect(stockOf(page)).resolves.toBe('5.00');

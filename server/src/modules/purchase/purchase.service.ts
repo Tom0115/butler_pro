@@ -51,8 +51,8 @@ interface PurchaseLine {
   spec: string | null;
   unitName: string | null;
   qty: string;
-  unitPrice: string;
-  amount: string;
+  purchaseUnitPrice: string;
+  lineAmount: string;
 }
 
 const PURCHASE_CAS: CasDomain = {
@@ -70,8 +70,8 @@ type PurchaseItemRaw = {
   spec: string | null;
   unitName: string | null;
   qty: string;
-  unitPrice: string;
-  amount: string;
+  purchaseUnitPrice: string;
+  lineAmount: string;
 };
 
 type PurchasePageRaw = {
@@ -140,8 +140,8 @@ export class PurchaseService {
         SELECT COALESCE(jsonb_agg(jsonb_build_object(
           'id', pi.id, 'productId', pi.product_id, 'productName', pi.product_name,
           'productCode', pi.product_code, 'brandName', pi.brand_name, 'spec', pi.spec,
-          'unitName', pi.unit_name, 'qty', pi.qty::text, 'unitPrice', pi.unit_price::text,
-          'amount', pi.amount::text
+          'unitName', pi.unit_name, 'qty', pi.qty::text, 'purchaseUnitPrice', pi.purchase_unit_price::text,
+          'lineAmount', pi.line_amount::text
         ) ORDER BY pi.id), '[]'::jsonb) AS items
         FROM purchase_items pi WHERE pi.purchase_id = po.id
       ) ii ON TRUE
@@ -209,8 +209,8 @@ export class PurchaseService {
         spec: p.spec,
         unitName: p.unit?.name ?? null,
         qty: qtyText(i.qty),
-        unitPrice: moneyText(i.unitPrice),
-        amount: moneyText(lineAmount(i.unitPrice, i.qty)),
+        purchaseUnitPrice: moneyText(i.purchaseUnitPrice),
+        lineAmount: moneyText(lineAmount(i.purchaseUnitPrice, i.qty)),
       };
     });
   }
@@ -258,8 +258,8 @@ export class PurchaseService {
                 spec: l.spec,
                 unitName: l.unitName,
                 qty: l.qty,
-                unitPrice: l.unitPrice,
-                amount: l.amount,
+                purchaseUnitPrice: l.purchaseUnitPrice,
+                lineAmount: l.lineAmount,
               })),
             },
           },
@@ -389,8 +389,8 @@ export class PurchaseService {
                   spec: l.spec,
                   unitName: l.unitName,
                   qty: l.qty,
-                  unitPrice: l.unitPrice,
-                  amount: l.amount,
+                  purchaseUnitPrice: l.purchaseUnitPrice,
+                  lineAmount: l.lineAmount,
                 })),
               },
             },
@@ -528,7 +528,7 @@ export class PurchaseService {
     const rows = await this.prisma.$queryRaw<
       Array<{
         product_id: bigint;
-        unit_price: Prisma.Decimal;
+        purchase_unit_price: Prisma.Decimal;
         qty: Prisma.Decimal;
         purchase_date: Date;
         order_no: string;
@@ -537,7 +537,7 @@ export class PurchaseService {
     return {
       list: rows.map((r) => ({
         productId: toWireId(r.product_id),
-        unitPrice: moneyText(r.unit_price),
+        purchaseUnitPrice: moneyText(r.purchase_unit_price),
         qty: qtyText(r.qty),
         purchaseDate: formatDate(r.purchase_date),
         orderNo: r.order_no,
@@ -546,7 +546,7 @@ export class PurchaseService {
   }
 
   private totalOf(lines: PurchaseLine[]) {
-    return add(...lines.map((l) => l.amount));
+    return add(...lines.map((l) => l.lineAmount));
   }
 
   private toDto(row: PurchaseRow) {
@@ -575,8 +575,8 @@ export class PurchaseService {
         spec: i.spec,
         unitName: i.unitName,
         qty: qtyText(i.qty),
-        unitPrice: moneyText(i.unitPrice),
-        amount: moneyText(i.amount),
+        purchaseUnitPrice: moneyText(i.purchaseUnitPrice),
+        lineAmount: moneyText(i.lineAmount),
       })),
     };
   }

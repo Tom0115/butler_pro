@@ -49,7 +49,7 @@ async function main() {
               idempotencyKey: randomUUID(),
               supplierName: `并发供应商${i}`,
               purchaseDate: '2026-11-06',
-              items: [{ productId, qty: '1', unitPrice: '2.50' }],
+              items: [{ productId, qty: '1', purchaseUnitPrice: '2.50' }],
             } as never,
             operator,
           )
@@ -87,7 +87,7 @@ async function main() {
               expectedVersion: base.version,
               supplierName: `改后供应商${i}`,
               purchaseDate: '2026-11-06',
-              items: [{ productId, qty: '1', unitPrice: '2.50' }],
+              items: [{ productId, qty: '1', purchaseUnitPrice: '2.50' }],
             } as never,
             operator,
           )

@@ -108,10 +108,10 @@ FROM sale_return_items i
 WHERE i.amount <> ROUND(i.qty * i.final_unit_price, 2)
    OR i.tax_amount <> ROUND(i.amount * i.tax_rate / 100, 2)
 UNION ALL
-SELECT 'purchase', i.id, i.qty, i.unit_price, i.amount, 0, 0,
-       ROUND(i.qty * i.unit_price, 2), 0
+SELECT 'purchase', i.id, i.qty, i.purchase_unit_price, i.line_amount, 0, 0,
+       ROUND(i.qty * i.purchase_unit_price, 2), 0
 FROM purchase_items i
-WHERE i.amount <> ROUND(i.qty * i.unit_price, 2)`,
+WHERE i.line_amount <> ROUND(i.qty * i.purchase_unit_price, 2)`,
   },
   {
     id: '⑧',

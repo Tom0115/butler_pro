@@ -183,7 +183,7 @@ watch(editDetail, (d) => {
     spec: i.spec ?? '',
     unit: i.unitName ?? '',
     qty: i.qty,
-    price: i.unitPrice,
+    price: i.purchaseUnitPrice,
   }));
   if (rows.value.length === 0) rows.value.push(emptyRow());
 }, { immediate: true });
@@ -212,9 +212,9 @@ const saveMutate = useMutation({
   },
 });
 
-function validate(): { supplierName: string | null; purchaseDate: string; remark: string | null; items: Array<{ productId: number; qty: string; unitPrice: string }> } | null {
+function validate(): { supplierName: string | null; purchaseDate: string; remark: string | null; items: Array<{ productId: number; qty: string; purchaseUnitPrice: string }> } | null {
   cellErrors.value = [];
-  const items: Array<{ productId: number; qty: string; unitPrice: string }> = [];
+  const items: Array<{ productId: number; qty: string; purchaseUnitPrice: string }> = [];
   rows.value.forEach((r, idx) => {
     if (!isEffective(r)) return;
     const qty = toNum(r.qty);
@@ -229,7 +229,7 @@ function validate(): { supplierName: string | null; purchaseDate: string; remark
       bad = true;
     }
     if (bad) return;
-    items.push({ productId: r.productId!, qty: toFixed2(r.qty), unitPrice: toFixed2(r.price) });
+    items.push({ productId: r.productId!, qty: toFixed2(r.qty), purchaseUnitPrice: toFixed2(r.price) });
   });
   if (items.length === 0 || cellErrors.value.length > 0) return null;
   return { supplierName: supplierName.value, purchaseDate: purchaseDate.value, remark: remark.value, items };
