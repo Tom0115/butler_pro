@@ -3,6 +3,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { ERR, PRODUCT_PRICE_HISTORY_LIMIT } from '@butler/api-contracts';
 import type { ProductDto, ProductListQuery, ProductPriceRefsQuery, ProductPriceRefsResult } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { withStatementBudget } from '../../../common/db/statement-budget.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../../../common/utils/category-subtree.js';
 import { formatDateTime } from '../../../common/utils/date.js';
@@ -120,7 +121,7 @@ export class ProductQueryService {
   private toSqlCondition(c: ProductFilterCond): Prisma.Sql {
     switch (c.kind) {
       case 'status':
-        return Prisma.sql`status::text = ${c.status}`;
+        return Prisma.sql`status = ${c.status}::"ProductStatus"`;
       case 'brand':
         return Prisma.sql`"brand_id" = ${c.brandId}`;
       case 'stock':
@@ -144,6 +145,9 @@ export class ProductQueryService {
 
   private async searchWithOrder(query: ProductListQuery & { keywords: string }) {
     const plan = buildProductSearchPlan(query.keywords);
+    if (plan.phrases.length === 0 && plan.words.length === 0) {
+      return { list: [], total: 0 };
+    }
     if (plan.phrases.length > 0) {
       const precise = await this.runSearchPhase(query, plan, 'precise');
       if (precise.total > 0) return precise;
@@ -178,7 +182,8 @@ export class ProductQueryService {
     const categoryIds = await this.resolveCategoryIds(query, this.prisma);
     const whereSql = await buildWhere(this.prisma, categoryIds);
     const offset = (query.page - 1) * query.pageSize;
-    const rows = await this.prisma.$queryRaw<PageRow[]>`
+    const rows = await withStatementBudget(this.prisma, async (tx) =>
+      tx.$queryRaw<PageRow[]>`
       WITH matched AS (
         SELECT * FROM products WHERE ${whereSql}
       ),
@@ -217,7 +222,8 @@ export class ProductQueryService {
       LEFT JOIN units u ON u.id = p.unit_id
       LEFT JOIN inventories i ON i.product_id = p.id
       ORDER BY page.rn
-    `;
+    `,
+    );
     const total = Number(rows[0]?.totalCount ?? 0);
     const list = rows
       .filter((row): row is PageRow & { id: bigint } => row.id != null)

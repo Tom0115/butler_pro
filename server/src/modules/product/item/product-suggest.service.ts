@@ -3,6 +3,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import type { ProductSuggestItem, ProductSuggestQuery, ProductSuggestResult } from '@butler/api-contracts';
 import { PRODUCT_STATUS } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { withStatementBudget } from '../../../common/db/statement-budget.js';
 import { moneyText, qtyText } from '../../../common/utils/money.js';
 import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPlan } from './product-search-core.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
@@ -30,7 +31,7 @@ export class ProductSuggestService {
     const q = (query.keywords ?? '').trim();
     const limit = query.limit ?? 20;
     if (!q) return { list: [], hasMore: false };
-    return this.suggestWith(this.prisma, q, limit);
+    return withStatementBudget(this.prisma, (db) => this.suggestWith(db as unknown as SuggestDb, q, limit));
   }
 
   private async suggestWith(db: SuggestDb, q: string, limit: number): Promise<ProductSuggestResult> {
