@@ -54,6 +54,10 @@ async function main() {
     check('销售详情 items 非空', (saleDetail.items?.length ?? 0) === 1, String(saleDetail.items?.length));
     check('销售详情金额正确', saleDetail.totalAmount === '20.00', saleDetail.totalAmount);
     check('销售详情 invoiceSummary 正确', saleDetail.invoiceSummary?.amountWithTax === '20.00', String(saleDetail.invoiceSummary?.amountWithTax));
+    const snapshotName = saleDetail.items[0]?.productName;
+    await prisma.product.update({ where: { id: productId }, data: { name: 'renamed-' + sfx } });
+    const renamedDetail = await saleQuery.detail(saleId);
+    check('商品改名后销售详情保持快照', renamedDetail.items[0]?.productName === snapshotName, 'got=' + String(renamedDetail.items[0]?.productName) + ', expected=' + String(snapshotName));
 
     const ret = await returnSvc.create({
       idempotencyKey: crypto.randomUUID(), salesOrderId: Number(saleId), customerId: null,

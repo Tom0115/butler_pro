@@ -53,11 +53,6 @@ type SaleDetailItemRaw = {
   taxRate: string | number;
   taxAmount: string;
   remark: string | null;
-  currentName: string | null;
-  currentCode: string | null;
-  currentSpec: string | null;
-  currentUnitName: string | null;
-  currentBrandName: string | null;
 };
 
 type SaleDetailRaw = {
@@ -218,37 +213,21 @@ export class SaleQueryService {
                'qty', soi.qty::text, 'listPrice', soi.list_price::text,
                'purchasePrice', soi.purchase_price::text, 'unitPrice', soi.unit_price::text,
                'discountRate', soi.discount_rate, 'amount', soi.amount::text,
-               'taxRate', soi.tax_rate, 'taxAmount', soi.tax_amount::text, 'remark', soi.remark,
-               'currentName', p.name, 'currentCode', p.code, 'currentSpec', p.spec,
-               'currentUnitName', pu.name, 'currentBrandName', pb.name
+               'taxRate', soi.tax_rate, 'taxAmount', soi.tax_amount::text, 'remark', soi.remark
              ) ORDER BY soi.id) FILTER (WHERE soi.id IS NOT NULL), '[]'::jsonb) AS items
       FROM sales_orders so
       LEFT JOIN customers c ON c.id = so.customer_id
       LEFT JOIN users cr ON cr.id = so.creator_id
       LEFT JOIN sales_order_items soi ON soi.sales_order_id = so.id
-      LEFT JOIN products p ON p.id = soi.product_id
-      LEFT JOIN units pu ON pu.id = p.unit_id
-      LEFT JOIN brands pb ON pb.id = p.brand_id
       WHERE so.id = ${id}
       GROUP BY so.id, c.name, cr.name
     `;
     const raw = rows[0];
     if (!raw) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
-    const items = raw.items.map((i) => ({
-      ...i,
-      product: i.productId == null ? null : {
-        name: i.currentName,
-        code: i.currentCode,
-        spec: i.currentSpec,
-        unit: i.currentUnitName == null ? null : { name: i.currentUnitName },
-        brand: i.currentBrandName == null ? null : { name: i.currentBrandName },
-      },
-    }));
     const row = {
       ...raw,
       customer: raw.customerName == null ? null : { name: raw.customerName },
       creator: { name: raw.creatorName },
-      items,
     } as unknown as SaleDetailRow;
     const dto = saleToDto(row) as ReturnType<typeof saleToDto> & {
       invoiceSummary: { netAmount: string; taxAmount: string; amountWithTax: string };
@@ -283,7 +262,7 @@ export class SaleQueryService {
       where: { id: BigInt(id) },
       include: {
         customer: { select: { name: true, taxNo: true, address: true, bankName: true, bankAccount: true } },
-        items: { include: { product: { select: { name: true } } }, orderBy: { id: 'asc' } },
+        items: { orderBy: { id: 'asc' } },
       },
     });
     if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
@@ -296,7 +275,7 @@ export class SaleQueryService {
     );
     const c = row.customer;
     const detailLines = row.items.map((i, idx) => {
-      const name = i.productId != null ? (i.product?.name ?? '') : (i.productName ?? '');
+      const name = i.productName ?? '';
       const l = ref.lines[idx]!;
       const qty = String(Number(i.qty.toString()));
       return `${idx + 1}. ${name} ×${qty}  金额 ${l.net}  税率 ${i.taxRate.toNumber()}%  税额 ${l.tax}`;

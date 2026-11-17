@@ -23,11 +23,6 @@ type ReturnItemRaw = {
   taxRate: string | number;
   taxAmount: string;
   remark: string | null;
-  currentName: string | null;
-  currentCode: string | null;
-  currentBrandName: string | null;
-  currentSpec: string | null;
-  currentUnitName: string | null;
 };
 
 type ReturnPageRaw = {
@@ -144,16 +139,7 @@ export class SaleReturnQueryService {
       salesOrder: row.salesOrderNo == null ? null : { orderNo: row.salesOrderNo },
       customer: row.customerName == null ? null : { name: row.customerName },
       operator: { name: row.operatorName! },
-      items: (row.items ?? []).map((i) => ({
-        ...i,
-        product: i.productId == null ? null : {
-          name: i.currentName,
-          code: i.currentCode,
-          spec: i.currentSpec,
-          brand: i.currentBrandName == null ? null : { name: i.currentBrandName },
-          unit: i.currentUnitName == null ? null : { name: i.currentUnitName },
-        },
-      })),
+      items: row.items ?? [],
     } as unknown as ReturnRow;
   }
 
@@ -173,18 +159,13 @@ export class SaleReturnQueryService {
                'productCode', sri.product_code, 'brandName', sri.brand_name, 'spec', sri.spec,
                'unitName', sri.unit_name, 'qty', sri.qty::text, 'unitPrice', sri.unit_price::text,
                'discountRate', sri.discount_rate, 'amount', sri.amount::text,
-               'taxRate', sri.tax_rate, 'taxAmount', sri.tax_amount::text, 'remark', sri.remark,
-               'currentName', sp.name, 'currentCode', sp.code, 'currentBrandName', sb.name,
-               'currentSpec', sp.spec, 'currentUnitName', su.name
+               'taxRate', sri.tax_rate, 'taxAmount', sri.tax_amount::text, 'remark', sri.remark
              ) ORDER BY sri.id), '[]'::jsonb) AS items
       FROM sale_return_orders ro
       LEFT JOIN customers c ON c.id = ro.customer_id
       LEFT JOIN sales_orders sro ON sro.id = ro.sales_order_id
       LEFT JOIN users op ON op.id = ro.operator_id
       LEFT JOIN sale_return_items sri ON sri.return_order_id = ro.id
-      LEFT JOIN products sp ON sp.id = sri.product_id
-      LEFT JOIN brands sb ON sb.id = sp.brand_id
-      LEFT JOIN units su ON su.id = sp.unit_id
       WHERE ro.id = ${id}
       GROUP BY ro.id, c.name, sro.order_no, op.name
     `;
