@@ -33,7 +33,7 @@ function lineTableHtml(d: SalesOrderDto): string {
       (it, idx) =>
         `<tr><td class="c">${idx + 1}</td><td>${esc(it.productName)}</td><td>${esc(it.spec ?? '')}</td>` +
         `<td class="c">${esc(it.unitName ?? '')}</td><td class="r">${esc(it.qty)}</td>` +
-        `<td class="r">${esc(it.unitPrice)}</td><td class="r">${esc(it.amount)}</td></tr>`,
+        `<td class="r">${esc(it.finalUnitPrice)}</td><td class="r">${esc(it.lineAmount)}</td></tr>`,
     )
     .join('');
   return (

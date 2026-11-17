@@ -16,10 +16,11 @@ export function returnItemColumns(): ProColumn[] {
     { key: 'spec', title: '规格型号', width: 130, format: (r) => dash((r as ReturnItem).spec) },
     { key: 'unitName', title: '单位', width: 60, align: 'center', format: (r) => dash((r as ReturnItem).unitName) },
     { key: 'qty', title: '数量', width: 90, align: 'right' },
-    { key: 'unitPrice', title: '退回单价', width: 100, align: 'right', format: (r) => money((r as ReturnItem).unitPrice as string) },
+    { key: 'preDiscountUnitPrice', title: '折前价', width: 96, align: 'right', format: (r) => ((r as ReturnItem).preDiscountUnitPrice == null ? '' : money((r as ReturnItem).preDiscountUnitPrice as string)) },
+    { key: 'finalUnitPrice', title: '退回单价', width: 100, align: 'right', format: (r) => money((r as ReturnItem).finalUnitPrice as string) },
     { key: 'taxRate', title: '税率', width: 80, align: 'right', slot: 'taxRate' },
     { key: 'taxAmount', title: '税额', width: 100, align: 'right', slot: 'taxAmount' },
-    { key: 'amount', title: '金额', width: 110, align: 'right', format: (r) => money((r as ReturnItem).amount as string) },
+    { key: 'lineAmount', title: '金额', width: 110, align: 'right', format: (r) => money((r as ReturnItem).lineAmount as string) },
     { key: 'remark', title: '备注', width: 120, format: (r) => dash((r as ReturnItem).remark) },
   ];
 }

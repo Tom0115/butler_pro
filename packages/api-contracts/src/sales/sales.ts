@@ -59,13 +59,17 @@ export const SalesOrderItemDtoSchema = z.object({
   spec: z.string().nullable(),
   unitName: z.string().nullable(),
   qty: moneyDtoSchema(),
-  /** 档案售价快照（行创建时点商品 sale_price，服务端写入；null = 自定义行/存量历史行） */
-  listPrice: moneyDtoSchema().nullable(),
-  /** 档案进货价快照（行创建时点商品 purchase_price，服务端写入；null = 自定义行/存量历史行）——编辑既有单据时的亏本警示数据源 */
-  purchasePrice: moneyDtoSchema().nullable(),
-  unitPrice: moneyDtoSchema(), // 折后成交价（不含税口径）
+  /** 商品档案售价快照，不是本单折前成交价；null = 自定义行/存量历史行 */
+  catalogUnitPrice: moneyDtoSchema().nullable(),
+  /** 商品档案进货价快照；null = 自定义行/存量历史行 */
+  catalogPurchasePrice: moneyDtoSchema().nullable(),
+  /** 本单折前成交单价；null = 历史数据无法还原 */
+  preDiscountUnitPrice: moneyDtoSchema().nullable(),
+  /** 折后最终成交单价（不含税口径） */
+  finalUnitPrice: moneyDtoSchema(),
   discountRate: z.number(),
-  amount: moneyDtoSchema(),
+  /** 行金额 = round2(qty × finalUnitPrice) */
+  lineAmount: moneyDtoSchema(),
   /** 行级税率存档（0 = 不加收）；价外税，税额计入应收 */
   taxRate: z.number(),
   /** 行税额快照 = round2(amount × taxRate/100)，服务端算落库（计算收口，前端不传） */
@@ -153,8 +157,10 @@ export const SalesItemInputSchema = z.object({
   /** 自定义行名称（productId 为空时必填，服务端校验） */
   name: nullableTextField('名称', 100).default(null),
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
-  /** 折后成交单价 */
-  unitPrice: amount('单价必须是数字'),
+  /** 折前成交单价；省略时按 finalUnitPrice 记录 */
+  preDiscountUnitPrice: amount('折前成交单价必须是数字').optional(),
+  /** 折后最终成交单价 */
+  finalUnitPrice: amount('单价必须是数字'),
   /** 自定义行单位（可选，如 个/台/米；标准行由商品档案带出，此字段忽略） */
   unit: nullableTextField('单位', TEXT_LIMITS.unitName).default(null),
   /** 自定义行规格型号（可选；标准行忽略此字段——服务端从商品档案定格快照） */

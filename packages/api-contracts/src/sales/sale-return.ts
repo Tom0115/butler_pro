@@ -44,12 +44,14 @@ export const SaleReturnItemDtoSchema = z.object({
   spec: z.string().nullable(),
   unitName: z.string().nullable(),
   qty: moneyDtoSchema(),
-  /** 折后退回单价（= 面价 × 折扣率，最终退回口径；canonical 两位文本） */
-  unitPrice: moneyDtoSchema(),
-  /** 折扣率存档（0.01–100，默认 100 = 无折扣；计算器结构对齐销售明细） */
+  /** 折前退回单价；null = 历史数据无法还原 */
+  preDiscountUnitPrice: moneyDtoSchema().nullable(),
+  /** 折后最终退回单价（canonical 两位文本） */
+  finalUnitPrice: moneyDtoSchema(),
+  /** 折扣率存档（0.01–100，默认 100 = 无折扣） */
   discountRate: z.number(),
-  /** 行不含税金额 = round2(qty × unitPrice) */
-  amount: moneyDtoSchema(),
+  /** 行退款金额 = round2(qty × finalUnitPrice) */
+  lineAmount: moneyDtoSchema(),
   /** 行级税率（从原销售行继承；0 = 不加收） */
   taxRate: z.number(),
   /** 行税额快照 = round2(amount × taxRate/100)，服务端算落库 */
@@ -124,8 +126,10 @@ export const SaleReturnItemInputSchema = z.object({
   /** 自定义行名称（productId 为空时必填，服务端校验；标准行忽略） */
   name: nullableTextField('名称', 100).default(null),
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
-  /** 折后退回单价（= 面价 × 折扣率 的计算结果，最终退回口径，可改；开单端计算器联动） */
-  unitPrice: amount('单价必须是数字'),
+  /** 折前退回单价；省略时按 finalUnitPrice 记录 */
+  preDiscountUnitPrice: amount('折前退回单价必须是数字').optional(),
+  /** 折后最终退回单价 */
+  finalUnitPrice: amount('单价必须是数字'),
   /** 折扣率存档（0.01–100，默认 100 = 无折扣；面价×折扣率=折后 的计算器结构对齐销售明细） */
   discountRate: discountRateSchema().default(100),
   /** 自定义行单位（可选；标准行忽略） */

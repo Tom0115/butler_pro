@@ -7,7 +7,7 @@ import { SaleReturnService } from './sale-return.service.js';
 
 const operator = { sub: '1', username: 't', name: 't', tokenVersion: 0 } as JwtUserPayload;
 
-const items = [{ productId: 1, qty: '2', unitPrice: '10.00', taxRate: 0, discountRate: 0 }];
+const items = [{ productId: 1, qty: '2', finalUnitPrice: '10.00', taxRate: 0, discountRate: 0 }];
 
 function makeHarness(
   options: { products?: unknown[]; customerStatus?: string; orderCustomerId?: bigint | null } = {},

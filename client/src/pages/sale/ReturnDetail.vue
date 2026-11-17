@@ -44,7 +44,7 @@ const hasTax = computed(() => cmpMoney(taxTotal.value, '0') > 0);
 const qtyTotal = computed(() => sumText(...(detail.value?.items ?? []).map((i) => i.qty)));
 const itemSummary = computed<ProSummarySegment[]>(() => [
   { label: '数量', value: String(Number(qtyTotal.value)) },
-  { label: '金额', value: money(sumText(...(detail.value?.items ?? []).map((i) => i.amount))) },
+  { label: '金额', value: money(sumText(...(detail.value?.items ?? []).map((i) => i.lineAmount))) },
   { label: '税额', value: money(taxTotal.value) },
 ]);
 

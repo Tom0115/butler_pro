@@ -41,7 +41,7 @@ async function main() {
     productId = BigInt(product.id);
     const sale = await saleSvc.create({
       idempotencyKey: crypto.randomUUID(), customerId: null, saleDate: today, remark: null,
-      items: [{ productId: Number(productId), qty: '2', unitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId: Number(productId), qty: '2', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
       discountAmount: '0', settlement: 'cash',
     } as never, operator);
     saleId = BigInt(sale.id);
@@ -54,6 +54,8 @@ async function main() {
     check('销售详情 items 非空', (saleDetail.items?.length ?? 0) === 1, String(saleDetail.items?.length));
     check('销售详情金额正确', saleDetail.totalAmount === '20.00', saleDetail.totalAmount);
     check('销售详情 invoiceSummary 正确', saleDetail.invoiceSummary?.amountWithTax === '20.00', String(saleDetail.invoiceSummary?.amountWithTax));
+    check('销售详情折前价快照正确', saleDetail.items[0]?.preDiscountUnitPrice === '10.00', String(saleDetail.items[0]?.preDiscountUnitPrice));
+    check('销售详情档案售价快照正确', saleDetail.items[0]?.catalogUnitPrice === '10.00', String(saleDetail.items[0]?.catalogUnitPrice));
     const snapshotName = saleDetail.items[0]?.productName;
     await prisma.product.update({ where: { id: productId }, data: { name: 'renamed-' + sfx } });
     const renamedDetail = await saleQuery.detail(saleId);
@@ -62,7 +64,7 @@ async function main() {
     const ret = await returnSvc.create({
       idempotencyKey: crypto.randomUUID(), salesOrderId: Number(saleId), customerId: null,
       settlement: 'cash', returnDate: today, remark: null,
-      items: [{ productId: Number(productId), qty: '1', unitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId: Number(productId), qty: '1', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
     } as never, operator);
     returnId = BigInt(ret.id);
     const returnList = await returnQuery.list({ page: 1, pageSize: 20 } as never);

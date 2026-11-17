@@ -14,13 +14,14 @@ export type PricedSaleLine = {
   brandName: string | null;
   productCode: string | null;
   searchText: string;
-  listPrice: string | null;
-  purchasePrice: string | null;
+  catalogUnitPrice: string | null;
+  catalogPurchasePrice: string | null;
+  preDiscountUnitPrice: string;
   qty: string;
-  unitPrice: string;
+  finalUnitPrice: string;
   discountRate: number;
   taxRate: number;
-  amount: string;
+  lineAmount: string;
   taxAmount: string;
   remark: string | null;
 };
@@ -31,7 +32,8 @@ export type SaleLineInput = {
   unit: string | null;
   spec: string | null;
   qty: string;
-  unitPrice: string;
+  preDiscountUnitPrice?: string;
+  finalUnitPrice: string;
   discountRate: number;
   taxRate: number;
   remark: string | null;
@@ -63,7 +65,7 @@ export async function buildSaleLines(
   );
   const byId = new Map(products.map((p) => [p.id, p]));
   return items.map((i) => {
-    const amount = lineAmount(i.unitPrice, i.qty);
+    const amount = lineAmount(i.finalUnitPrice, i.qty);
     const taxAmount = moneyText(taxOf(amount, i.taxRate));
     if (i.productId == null) {
       const name = (i.name ?? '').trim();
@@ -79,13 +81,14 @@ export async function buildSaleLines(
         brandName: null,
         productCode: null,
         searchText: buildItemSearchText({ name, spec, unit: unitName }),
-        listPrice: null,
-        purchasePrice: null,
+        catalogUnitPrice: null,
+        catalogPurchasePrice: null,
+        preDiscountUnitPrice: i.preDiscountUnitPrice ?? i.finalUnitPrice,
         qty: i.qty,
-        unitPrice: i.unitPrice,
+        finalUnitPrice: i.finalUnitPrice,
         discountRate: i.discountRate,
         taxRate: i.taxRate,
-        amount: moneyText(amount),
+        lineAmount: moneyText(amount),
         taxAmount,
         remark: i.remark,
       };
@@ -108,13 +111,14 @@ export async function buildSaleLines(
         aliases: splitAliasText(p.aliases),
         unit: p.unit?.name ?? null,
       }),
-      listPrice: moneyText(p.salePrice),
-      purchasePrice: p.purchasePrice != null ? moneyText(p.purchasePrice) : null,
+      catalogUnitPrice: moneyText(p.salePrice),
+      catalogPurchasePrice: p.purchasePrice != null ? moneyText(p.purchasePrice) : null,
+      preDiscountUnitPrice: i.preDiscountUnitPrice ?? i.finalUnitPrice,
       qty: i.qty,
-      unitPrice: i.unitPrice,
+      finalUnitPrice: i.finalUnitPrice,
       discountRate: i.discountRate,
       taxRate: i.taxRate,
-      amount: moneyText(amount),
+      lineAmount: moneyText(amount),
       taxAmount,
       remark: i.remark,
     };

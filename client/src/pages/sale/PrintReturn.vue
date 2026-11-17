@@ -100,10 +100,10 @@ function doPrint() {
               {{ it.qty }}
             </td>
             <td style="text-align: right">
-              {{ it.unitPrice }}
+              {{ it.finalUnitPrice }}
             </td>
             <td style="text-align: right">
-              {{ it.amount }}
+              {{ it.lineAmount }}
             </td>
           </tr>
         </tbody>

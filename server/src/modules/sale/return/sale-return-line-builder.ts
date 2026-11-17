@@ -15,10 +15,11 @@ export interface ReturnLine {
   unitName: string | null;
   searchText: string;
   qty: string;
-  unitPrice: string;
+  preDiscountUnitPrice: string;
+  finalUnitPrice: string;
   discountRate: string;
   taxRate: string;
-  amount: string;
+  lineAmount: string;
   taxAmount: string;
   remark: string | null;
 }
@@ -30,7 +31,8 @@ export async function buildReturnLines(
     unit: string | null;
     spec: string | null;
     qty: string;
-    unitPrice: string;
+    preDiscountUnitPrice?: string;
+    finalUnitPrice: string;
     discountRate: number;
     taxRate: number;
     remark: string | null;
@@ -61,10 +63,11 @@ export async function buildReturnLines(
   assertProductsPresent(stdIds, products.map((p) => p.id));
   const byId = new Map(products.map((p) => [p.id, p]));
   return items.map((i) => {
-    const amount = moneyText(lineAmount(i.unitPrice, i.qty));
+    const amount = moneyText(lineAmount(i.finalUnitPrice, i.qty));
     const taxAmount = moneyText(taxOf(amount, i.taxRate));
     const qty = qtyText(i.qty);
-    const unitPrice = moneyText(i.unitPrice);
+    const preDiscountUnitPrice = moneyText(i.preDiscountUnitPrice ?? i.finalUnitPrice);
+    const finalUnitPrice = moneyText(i.finalUnitPrice);
     const taxRate = i.taxRate.toFixed(2);
     const discountRate = i.discountRate.toFixed(2);
     if (i.productId == null) {
@@ -80,10 +83,11 @@ export async function buildReturnLines(
         unitName,
         searchText: buildItemSearchText({ name, spec, unit: unitName }),
         qty,
-        unitPrice,
+        preDiscountUnitPrice,
+        finalUnitPrice,
         discountRate,
         taxRate,
-        amount,
+        lineAmount: amount,
         taxAmount,
         remark: i.remark?.trim() || null,
       };
@@ -106,10 +110,11 @@ export async function buildReturnLines(
         unit: p.unit?.name ?? null,
       }),
       qty,
-      unitPrice,
+      preDiscountUnitPrice,
+      finalUnitPrice,
       discountRate,
       taxRate,
-      amount,
+      lineAmount: amount,
       taxAmount,
       remark: i.remark?.trim() || null,
     };

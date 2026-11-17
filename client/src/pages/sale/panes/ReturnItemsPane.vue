@@ -29,7 +29,7 @@ const taxTotal = computed(() => sumText(...(detail.value?.items ?? []).map((i) =
 const summary = computed<ProSummarySegment[]>(() => {
   // 2026-10-22：数量合计改 sumText（Decimal），原来浮点累加会把尾差带进"数量"栏
   const qtyTotal = sumText(...(detail.value?.items ?? []).map((it) => it.qty));
-  const amountTotal = sumText(...(detail.value?.items ?? []).map((i) => i.amount));
+  const amountTotal = sumText(...(detail.value?.items ?? []).map((i) => i.lineAmount));
   return [
     { label: '数量', value: moneyText(qtyTotal) },
     { label: '金额', value: money(amountTotal) },

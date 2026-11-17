@@ -31,7 +31,7 @@ async function main() {
     settlement: 'cash',
     returnDate: today,
     remark: null,
-    items: [{ productId: Number(productId), qty, unitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+    items: [{ productId: Number(productId), qty, finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
   }) as never;
   const stockOf = async () => {
     const rows = await prisma.$queryRaw<Array<{ qty: string }>>`SELECT qty::text AS qty FROM inventories WHERE product_id = ${productId}`;
@@ -67,7 +67,7 @@ async function main() {
     const updateA = {
       id: Number(aId), expectedVersion: aDetail.version, customerId: null, settlement: 'cash',
       returnDate: today, remark: null,
-      items: [{ productId: Number(productId), qty: '3', unitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId: Number(productId), qty: '3', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
     } as never;
     const updatesA = await Promise.allSettled([returnSvc.update(updateA, operator), returnSvc.update(updateA, operator)]);
     check('同一退货单并发编辑仅一个成功', updatesA.filter((r) => r.status === 'fulfilled').length === 1, updatesA.map((r) => r.status).join(','));
@@ -82,7 +82,7 @@ async function main() {
     const updateB = {
       id: Number(bId), expectedVersion: bDetail.version, customerId: null, settlement: 'cash',
       returnDate: today, remark: null,
-      items: [{ productId: Number(productId), qty: '2', unitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId: Number(productId), qty: '2', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
     } as never;
     const [updateBResult, cancelBResult] = await Promise.allSettled([
       returnSvc.update(updateB, operator),

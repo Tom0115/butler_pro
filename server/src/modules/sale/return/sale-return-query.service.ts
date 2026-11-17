@@ -17,9 +17,10 @@ type ReturnItemRaw = {
   spec: string | null;
   unitName: string | null;
   qty: string;
-  unitPrice: string;
+  preDiscountUnitPrice: string | null;
+  finalUnitPrice: string;
   discountRate: string | number;
-  amount: string;
+  lineAmount: string;
   taxRate: string | number;
   taxAmount: string;
   remark: string | null;
@@ -157,8 +158,10 @@ export class SaleReturnQueryService {
              COALESCE(jsonb_agg(jsonb_build_object(
                'id', sri.id, 'productId', sri.product_id, 'productName', sri.product_name,
                'productCode', sri.product_code, 'brandName', sri.brand_name, 'spec', sri.spec,
-               'unitName', sri.unit_name, 'qty', sri.qty::text, 'unitPrice', sri.unit_price::text,
-               'discountRate', sri.discount_rate, 'amount', sri.amount::text,
+               'unitName', sri.unit_name, 'qty', sri.qty::text,
+               'preDiscountUnitPrice', sri.pre_discount_unit_price::text,
+               'finalUnitPrice', sri.unit_price::text,
+               'discountRate', sri.discount_rate, 'lineAmount', sri.amount::text,
                'taxRate', sri.tax_rate, 'taxAmount', sri.tax_amount::text, 'remark', sri.remark
              ) ORDER BY sri.id), '[]'::jsonb) AS items
       FROM sale_return_orders ro

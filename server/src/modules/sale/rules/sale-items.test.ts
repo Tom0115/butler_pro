@@ -14,13 +14,14 @@ function line(over: Partial<PricedSaleLine>): PricedSaleLine {
     brandName: null,
     productCode: 'A-1',
     searchText: '锚点品',
-    listPrice: '10.00',
-    purchasePrice: null,
+    catalogUnitPrice: '10.00',
+    catalogPurchasePrice: null,
+    preDiscountUnitPrice: '10.00',
     qty: '3.00',
-    unitPrice: '10.00',
+    finalUnitPrice: '10.00',
     discountRate: 100,
     taxRate: 0,
-    amount: '30.00',
+    lineAmount: '30.00',
     taxAmount: '0.00',
     remark: null,
     ...over,
@@ -29,9 +30,9 @@ function line(over: Partial<PricedSaleLine>): PricedSaleLine {
 
 test('computeSaleTotals：折前价税合计 = Σ(金额+税额)、taxTotal = Σ税额（两位精确）', () => {
   const t = computeSaleTotals([
-    line({ amount: '30.00', taxAmount: '0.00' }),
-    line({ amount: '100.00', taxAmount: '13.00' }),
-    line({ productId: null, amount: '0.01', taxAmount: '0.00' }),
+    line({ lineAmount: '30.00', taxAmount: '0.00' }),
+    line({ lineAmount: '100.00', taxAmount: '13.00' }),
+    line({ productId: null, lineAmount: '0.01', taxAmount: '0.00' }),
   ]);
   assert.deepEqual(t, { gross: '143.01', taxTotal: '13.00' });
 });
@@ -42,14 +43,14 @@ test('computeSaleTotals：空行集合计为 0.00（add 空参返回 0 的口径
 
 test('saleItemCreateData：行 → 落库映射（id 转 bigint、canonical 两位落 qty、比率两位文本）', () => {
   const d = saleItemCreateData(
-    line({ productId: 42, qty: '3', unitPrice: '10', discountRate: 95, taxRate: 13 }),
+    line({ productId: 42, qty: '3', finalUnitPrice: '10', discountRate: 95, taxRate: 13 }),
   );
   assert.equal(d.productId, 42n);
   assert.equal(d.qty, '3.00');
-  assert.equal(d.unitPrice, '10.00');
+  assert.equal(d.finalUnitPrice, '10.00');
   assert.equal(d.discountRate, '95.00');
   assert.equal(d.taxRate, '13.00');
-  assert.equal(d.amount, '30.00');
+  assert.equal(d.lineAmount, '30.00');
 });
 
 test('saleItemCreateData：自定义行（productId 空）bigint 位落 null', () => {

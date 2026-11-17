@@ -21,7 +21,7 @@ async function createAnchor(page: Page, token: string): Promise<{ id: number; or
     remark: 'e2e 检索语义锚点单（自动清理）',
     discountAmount: '0',
     items: [
-      { productId: null, name: `${token}锚点`, qty: '1', unitPrice: '1', unit: '个', spec: null, discountRate: 100, taxRate: 0, remark: null },
+      { productId: null, name: `${token}锚点`, qty: '1', finalUnitPrice: '1', unit: '个', spec: null, discountRate: 100, taxRate: 0, remark: null },
     ],
   });
   expect(r.code).toBe('OK');

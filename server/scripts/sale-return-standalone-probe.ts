@@ -90,7 +90,7 @@ async function main() {
       saleDate: today,
       remark: null,
       items: [
-        { productId: Number(productId), qty, unitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
+        { productId: Number(productId), qty, finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
       ],
       discountAmount: '0',
       settlement: 'cash',
@@ -105,7 +105,7 @@ async function main() {
       returnDate: today,
       remark: null,
       items: [
-        { productId: Number(productId), qty, unitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
+        { productId: Number(productId), qty, finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
       ],
     }) as never;
 
@@ -171,7 +171,7 @@ async function main() {
         returnDate: today,
         remark: null,
         items: [
-          { productId: Number(productId), qty: '2', unitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
+          { productId: Number(productId), qty: '2', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
         ],
       } as never,
       operator,

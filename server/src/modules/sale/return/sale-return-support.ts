@@ -67,7 +67,7 @@ export async function lockEditableSaleReturnOrder(
 }
 
 export function calculateSaleReturnAmount(lines: ReturnLine[]): string {
-  return moneyText(add(...lines.map((line) => add(line.amount, line.taxAmount))));
+  return moneyText(add(...lines.map((line) => add(line.lineAmount, line.taxAmount))));
 }
 
 export function sumReturnQty(items: Array<{ qty: string | Prisma.Decimal }>): string {
@@ -98,9 +98,10 @@ export function saleReturnOrderCommonData(input: {
         unitName: line.unitName,
         searchText: line.searchText,
         qty: line.qty,
-        unitPrice: line.unitPrice,
+        preDiscountUnitPrice: line.preDiscountUnitPrice,
+        finalUnitPrice: line.finalUnitPrice,
         discountRate: line.discountRate,
-        amount: line.amount,
+        lineAmount: line.lineAmount,
         taxRate: line.taxRate,
         taxAmount: line.taxAmount,
         remark: line.remark,

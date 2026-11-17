@@ -45,11 +45,12 @@ type SaleDetailItemRaw = {
   productCode: string | null;
   searchText: string | null;
   qty: string;
-  listPrice: string | null;
-  purchasePrice: string | null;
-  unitPrice: string;
+  catalogUnitPrice: string | null;
+  catalogPurchasePrice: string | null;
+  preDiscountUnitPrice: string | null;
+  finalUnitPrice: string;
   discountRate: string | number;
-  amount: string;
+  lineAmount: string;
   taxRate: string | number;
   taxAmount: string;
   remark: string | null;
@@ -210,9 +211,11 @@ export class SaleQueryService {
                'id', soi.id, 'productId', soi.product_id, 'productName', soi.product_name,
                'unitName', soi.unit_name, 'spec', soi.spec, 'brandName', soi.brand_name,
                'productCode', soi.product_code, 'searchText', soi.search_text,
-               'qty', soi.qty::text, 'listPrice', soi.list_price::text,
-               'purchasePrice', soi.purchase_price::text, 'unitPrice', soi.unit_price::text,
-               'discountRate', soi.discount_rate, 'amount', soi.amount::text,
+               'qty', soi.qty::text, 'catalogUnitPrice', soi.list_price::text,
+               'catalogPurchasePrice', soi.purchase_price::text,
+               'preDiscountUnitPrice', soi.pre_discount_unit_price::text,
+               'finalUnitPrice', soi.unit_price::text,
+               'discountRate', soi.discount_rate, 'lineAmount', soi.amount::text,
                'taxRate', soi.tax_rate, 'taxAmount', soi.tax_amount::text, 'remark', soi.remark
              ) ORDER BY soi.id) FILTER (WHERE soi.id IS NOT NULL), '[]'::jsonb) AS items
       FROM sales_orders so
@@ -232,7 +235,10 @@ export class SaleQueryService {
     const dto = saleToDto(row) as ReturnType<typeof saleToDto> & {
       invoiceSummary: { netAmount: string; taxAmount: string; amountWithTax: string };
     };
-    dto.invoiceSummary = invoiceSummaryOf(row.items, row.discountAmount);
+    dto.invoiceSummary = invoiceSummaryOf(
+      row.items.map((i) => ({ amount: i.lineAmount, taxAmount: i.taxAmount, taxRate: i.taxRate })),
+      row.discountAmount,
+    );
     return dto;
   }
 
@@ -270,7 +276,7 @@ export class SaleQueryService {
       throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可生成开票清单');
     }
     const ref = invoiceReference(
-      row.items.map((i) => ({ amount: i.amount, taxAmount: i.taxAmount, taxRate: i.taxRate.toNumber() })),
+      row.items.map((i) => ({ amount: i.lineAmount, taxAmount: i.taxAmount, taxRate: i.taxRate.toNumber() })),
       row.discountAmount,
     );
     const c = row.customer;
