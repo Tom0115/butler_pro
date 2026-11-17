@@ -39,6 +39,16 @@ type PageRow = {
   totalCount: bigint | number;
 };
 
+type PriceHistoryRow = {
+  productExists: boolean;
+  id: bigint | null;
+  target: 'sale' | 'purchase';
+  fromPrice: string | null;
+  toPrice: string | null;
+  username: string | null;
+  createdAt: Date;
+};
+
 type FilterStatus = NonNullable<ProductListQuery['status']>;
 
 type ProductFilterCond =
@@ -260,32 +270,37 @@ export class ProductQueryService {
 
   async priceHistory(id: number) {
     const productId = BigInt(id);
-    const rows = await this.prisma.productPriceHistory.findMany({
-      where: { productId },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: PRODUCT_PRICE_HISTORY_LIMIT + 1,
-    });
-
-    if (!rows.length) {
-      const exists = await this.prisma.product.findUnique({
-        where: { id: productId },
-        select: { id: true },
-      });
-      if (!exists) {
-        throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
-      }
+    const limit = PRODUCT_PRICE_HISTORY_LIMIT;
+    const rows = await this.prisma.$queryRaw<PriceHistoryRow[]>`
+      WITH history AS (
+        SELECT id, target::text AS target, from_price::text AS "fromPrice",
+               to_price::text AS "toPrice", username, created_at AS "createdAt"
+        FROM product_price_history
+        WHERE product_id = ${productId}
+        ORDER BY created_at DESC, id DESC
+        LIMIT ${limit + 1}
+      ),
+      existence AS (
+        SELECT EXISTS (SELECT 1 FROM products WHERE id = ${productId}) AS "productExists"
+      )
+      SELECT e."productExists", h.id, h.target, h."fromPrice", h."toPrice", h.username, h."createdAt"
+      FROM existence e LEFT JOIN history h ON TRUE
+      ORDER BY h.created_at DESC NULLS LAST, h.id DESC
+    `;
+    if (!(rows[0]?.productExists ?? false)) {
+      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
     }
+    const items = rows.filter((r): r is PriceHistoryRow & { id: bigint } => r.id != null);
     return {
-      list: rows.slice(0, PRODUCT_PRICE_HISTORY_LIMIT).map((r) => ({
+      list: items.slice(0, limit).map((r) => ({
         id: toWireId(r.id),
         target: r.target,
-        fromPrice: r.fromPrice != null ? moneyText(r.fromPrice.toString()) : null,
-
-        toPrice: r.toPrice != null ? moneyText(r.toPrice.toString()) : null,
+        fromPrice: r.fromPrice != null ? moneyText(r.fromPrice) : null,
+        toPrice: r.toPrice != null ? moneyText(r.toPrice) : null,
         username: r.username,
         createdAt: formatDateTime(r.createdAt),
       })),
-      hasMore: rows.length > PRODUCT_PRICE_HISTORY_LIMIT,
+      hasMore: items.length > limit,
     };
   }
 

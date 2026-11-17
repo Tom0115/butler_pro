@@ -17,9 +17,17 @@ const historyRow = () => ({
 
 const build = (opts: { rows?: ReturnType<typeof historyRow>[]; productExists?: boolean }) => {
   const prisma = {
-    productPriceHistory: { findMany: async () => opts.rows ?? [historyRow()] },
-    product: {
-      findUnique: async () => (opts.productExists === false ? null : { id: 42n }),
+    $queryRaw: async () => {
+      if (opts.productExists === false) return [{ productExists: false }];
+      return (opts.rows ?? [historyRow()]).map((r) => ({
+        productExists: true,
+        id: r.id,
+        target: r.target,
+        fromPrice: r.fromPrice.toString(),
+        toPrice: r.toPrice.toString(),
+        username: r.username,
+        createdAt: r.createdAt,
+      }));
     },
   } as unknown as PrismaService;
   return new ProductQueryService(prisma);
