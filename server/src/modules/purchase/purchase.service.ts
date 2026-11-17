@@ -34,15 +34,6 @@ import { withIdempotency } from '../../common/idempotency-lite/with-idempotency.
 import { hashIdempotencyRequest } from '../../common/idempotency-lite/request-hash.js';
 import { lockProductsForEdit } from '../../common/db/lock-products.js';
 
-const purchaseInclude = {
-  creator: { select: { name: true } },
-  items: {
-    orderBy: { id: 'asc' as const },
-  },
-} satisfies Prisma.PurchaseOrderInclude;
-
-type PurchaseRow = Prisma.PurchaseOrderGetPayload<{ include: typeof purchaseInclude }>;
-
 interface PurchaseLine {
   productId: number;
   productName: string;
@@ -72,6 +63,22 @@ type PurchaseItemRaw = {
   qty: string;
   purchaseUnitPrice: string;
   lineAmount: string;
+};
+
+type PurchaseDetailRow = {
+  id: bigint;
+  orderNo: string;
+  supplierName: string | null;
+  status: string;
+  totalAmount: string;
+  purchaseDate: Date;
+  cancelReason: string | null;
+  remark: string | null;
+  creatorName: string;
+  createdAt: Date;
+  updatedAt: Date;
+  version: number;
+  items: PurchaseItemRaw[];
 };
 
 type PurchasePageRaw = {
@@ -161,21 +168,42 @@ export class PurchaseService {
     };
   }
 
-  private toPurchaseRow(row: PurchasePageRaw & { id: bigint }): PurchaseRow {
-    return {
-      ...row,
-      creator: { name: row.creatorName! },
-      items: row.items as unknown as PurchaseRow['items'],
-    } as unknown as PurchaseRow;
+  private toPurchaseRow(row: PurchasePageRaw & { id: bigint }): PurchaseDetailRow {
+    return row as unknown as PurchaseDetailRow;
   }
 
   async detail(id: bigint) {
-    const row = await this.prisma.purchaseOrder.findUnique({
-      where: { id },
-      include: purchaseInclude,
-    });
-    if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '进货单不存在或已被删除');
+    const row = await this.loadPurchaseRow(this.prisma, id);
     return this.toDto(row);
+  }
+
+  private async loadPurchaseRow(
+    db: Pick<Prisma.TransactionClient, '$queryRaw'>,
+    id: bigint,
+  ): Promise<PurchaseDetailRow> {
+    const rows = await db.$queryRaw<PurchaseDetailRow[]>`
+      SELECT po.id, po.order_no AS "orderNo", po.supplier_name AS "supplierName",
+             po.status::text AS status, po.total_amount::text AS "totalAmount",
+             po.purchase_date AS "purchaseDate", po.cancel_reason AS "cancelReason",
+             po.remark, cr.name AS "creatorName", po.created_at AS "createdAt",
+             po.updated_at AS "updatedAt", po.version,
+             COALESCE(ii.items, '[]'::jsonb) AS items
+      FROM purchase_orders po
+      LEFT JOIN users cr ON cr.id = po.creator_id
+      LEFT JOIN LATERAL (
+        SELECT jsonb_agg(jsonb_build_object(
+          'id', pi.id, 'productId', pi.product_id, 'productName', pi.product_name,
+          'productCode', pi.product_code, 'brandName', pi.brand_name, 'spec', pi.spec,
+          'unitName', pi.unit_name, 'qty', pi.qty::text,
+          'purchaseUnitPrice', pi.purchase_unit_price::text, 'lineAmount', pi.line_amount::text
+        ) ORDER BY pi.id) AS items
+        FROM purchase_items pi WHERE pi.purchase_id = po.id
+      ) ii ON TRUE
+      WHERE po.id = ${id}
+    `;
+    const row = rows[0];
+    if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '进货单不存在或已被删除');
+    return row;
   }
 
   private async buildLines(
@@ -294,11 +322,7 @@ export class PurchaseService {
           { tx },
         );
 
-        const row = await tx.purchaseOrder.findUnique({
-          where: { id: created.id },
-          include: purchaseInclude,
-        });
-        if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '进货单不存在或已被删除');
+        const row = await this.loadPurchaseRow(tx, created.id);
         const response = this.toDto(row);
         return { response };
       },
@@ -370,7 +394,7 @@ export class PurchaseService {
 
       await tx.purchaseItem.deleteMany({ where: { purchaseId: BigInt(dto.id) } });
 
-      const row = await guardDb(
+      await guardDb(
         () =>
           tx.purchaseOrder.update({
             where: { id: BigInt(dto.id), version: dto.expectedVersion },
@@ -394,7 +418,7 @@ export class PurchaseService {
                 })),
               },
             },
-            include: purchaseInclude,
+            select: { id: true },
           }),
         {
           context: 'purchaseUpdate',
@@ -404,6 +428,7 @@ export class PurchaseService {
           },
         },
       );
+      const row = await this.loadPurchaseRow(tx, BigInt(dto.id));
 
       const ordered = [...this.mergeQtyByProduct(lines).entries()].sort((a, b) => a[0] - b[0]);
       for (const [productId, qty] of ordered) {
@@ -549,7 +574,7 @@ export class PurchaseService {
     return add(...lines.map((l) => l.lineAmount));
   }
 
-  private toDto(row: PurchaseRow) {
+  private toDto(row: PurchaseDetailRow) {
     return {
       id: toWireId(row.id),
       orderNo: row.orderNo,
@@ -559,7 +584,7 @@ export class PurchaseService {
       purchaseDate: formatDate(row.purchaseDate),
       cancelReason: row.cancelReason,
       remark: row.remark,
-      creatorName: row.creator.name,
+      creatorName: row.creatorName,
       createdAt: formatDateTime(row.createdAt),
       updatedAt: formatDateTime(row.updatedAt),
 

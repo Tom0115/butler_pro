@@ -48,6 +48,26 @@ function makeHarness() {
     $queryRaw: async (strings: TemplateStringsArray) => {
       const text = strings.join('?');
       if (text.includes('order_no_counters')) return [{ seq: 1 }];
+      if (text.includes('FROM purchase_orders po')) {
+        events.push('order');
+        return [
+          {
+            id: row.id,
+            orderNo: row.orderNo,
+            supplierName: row.supplierName,
+            status: row.status,
+            totalAmount: row.totalAmount.toString(),
+            purchaseDate: row.purchaseDate,
+            cancelReason: row.cancelReason,
+            remark: row.remark,
+            creatorName: row.creator.name,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+            version: row.version,
+            items: row.items,
+          },
+        ];
+      }
       if (text.includes('FROM purchase_orders')) {
         events.push('headerLock');
         return [{ status: 'completed', version: 1, orderNo: 'CG-1' }];
