@@ -65,6 +65,9 @@ export async function buildSaleLines(
   );
   const byId = new Map(products.map((p) => [p.id, p]));
   return items.map((i) => {
+    if (i.preDiscountUnitPrice == null && i.discountRate !== 100) {
+      throw new BizException(ERR.VALIDATION.FAILED, '存在折扣但缺少折前成交单价');
+    }
     const amount = lineAmount(i.finalUnitPrice, i.qty);
     const taxAmount = moneyText(taxOf(amount, i.taxRate));
     if (i.productId == null) {

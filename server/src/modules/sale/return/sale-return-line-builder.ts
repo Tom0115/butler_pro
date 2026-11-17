@@ -63,6 +63,9 @@ export async function buildReturnLines(
   assertProductsPresent(stdIds, products.map((p) => p.id));
   const byId = new Map(products.map((p) => [p.id, p]));
   return items.map((i) => {
+    if (i.preDiscountUnitPrice == null && i.discountRate !== 100) {
+      throw new BizException(ERR.VALIDATION.FAILED, '存在折扣但缺少折前退回单价');
+    }
     const amount = moneyText(lineAmount(i.finalUnitPrice, i.qty));
     const taxAmount = moneyText(taxOf(amount, i.taxRate));
     const qty = qtyText(i.qty);

@@ -23,7 +23,7 @@ export function dtoToLine(it: SalesOrderItemDto): PosLine {
     spec: it.spec,
     brand: it.brand,
     unit: it.unitName,
-    listPrice: it.preDiscountUnitPrice ?? it.catalogUnitPrice,
+    listPrice: it.preDiscountUnitPrice,
     price: it.catalogUnitPrice ?? undefined,
     salePrice: it.catalogUnitPrice ?? undefined,
     purchasePrice: it.catalogPurchasePrice ?? undefined,
