@@ -56,7 +56,7 @@ export async function loadProductDetailRow(
     LEFT JOIN inventories i ON i.product_id = p.id
     LEFT JOIN LATERAL (
       SELECT change_qty FROM inventory_records
-      WHERE product_id = p.id AND biz_type = ${INVENTORY_BIZ_TYPES.INIT}::"InventoryBizType"
+      WHERE product_id = p.id AND biz_type = ${INVENTORY_BIZ_TYPES.INIT}
       ORDER BY id ASC
       LIMIT 1
     ) rec ON TRUE
