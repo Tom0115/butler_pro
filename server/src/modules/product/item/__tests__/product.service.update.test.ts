@@ -143,6 +143,9 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
       const sql = strings.join('?');
       rawSql.push(sql);
       if (sql.includes('FROM products p')) return [detailSqlRow(detail())];
+      if (sql.includes('sales_order_items')) {
+        return opts.refs ? [{ productId: 42n, count: opts.refs }] : [];
+      }
       return [{ name: '个', status: UNIT_STATUS.ENABLED }];
     },
     unit: { findUnique: async () => ({ name: '箱', status: UNIT_STATUS.ENABLED }) },

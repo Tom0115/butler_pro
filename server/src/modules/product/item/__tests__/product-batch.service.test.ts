@@ -147,7 +147,15 @@ function makeDeleteService(opts: {
     remark: null,
   });
   const tx = {
-    $queryRaw: async () => opts.locked.map(row),
+    $queryRaw: async (q: unknown) => {
+      const strings = Array.isArray(q)
+        ? (q as string[])
+        : ((q as { strings?: string[] })?.strings ?? []);
+      if (strings.join('?').includes('sales_order_items')) {
+        return (opts.refCounts ?? []).map((r) => ({ productId: r.productId, count: r.count }));
+      }
+      return opts.locked.map(row);
+    },
     inventoryRecord: {
       groupBy: async () =>
         (opts.recordCounts ?? []).map((r) => ({

@@ -89,7 +89,23 @@ const build = (stub: Stub) => {
     return rows;
   };
   const tx = {
-    $queryRaw: async () => stub.locked ?? [lockedRow],
+    $queryRaw: async (q: unknown) => {
+      const strings = Array.isArray(q)
+        ? (q as string[])
+        : ((q as { strings?: string[] })?.strings ?? []);
+      if (strings.join('?').includes('sales_order_items')) {
+        state.refGroupByCalls += 1;
+        const totals = new Map<bigint, number>();
+        for (const group of [refs.sales, refs.purchase, refs.returns]) {
+          for (const row of group) {
+            if (row.productId == null) continue;
+            totals.set(row.productId, (totals.get(row.productId) ?? 0) + row._count._all);
+          }
+        }
+        return [...totals].map(([productId, count]) => ({ productId, count }));
+      }
+      return stub.locked ?? [lockedRow];
+    },
     product: {
 
       findUnique: async () => (stub.exists === false ? null : { id: 42n, version: 1 }),

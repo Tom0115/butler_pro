@@ -4,41 +4,37 @@ import { findReferencedProductIds } from '../product-db.js';
 
 type RefDb = Parameters<typeof findReferencedProductIds>[0];
 
-type Group = Array<{ productId: bigint | null; _count: { _all: number } }>;
-
-function table(rows: Group, tag: string, called: string[]) {
+function db(rows: Array<{ productId: bigint; count: bigint | number }>, calls: string[]) {
   return {
-    groupBy: async () => {
-      called.push(tag);
+    $queryRaw: async (q: unknown) => {
+      const strings = Array.isArray(q)
+        ? (q as string[])
+        : ((q as { strings?: string[] })?.strings ?? []);
+      calls.push(strings.join('?'));
       return rows;
-    },
-
-    findMany: () => {
-      throw new Error(`引用预检不得用 findMany（全量取回 + 内存去重），${tag} 应走 groupBy`);
     },
   };
 }
 
 describe('findReferencedProductIds', () => {
-  it('覆盖销售 / 进货 / 退货三类明细，并按商品汇总引用数', async () => {
-    const called: string[] = [];
-    const db = {
-      salesOrderItem: table(
+  it('一次 UNION 覆盖销售 / 进货 / 退货三类明细，并按商品汇总引用数', async () => {
+    const calls: string[] = [];
+    const refs = await findReferencedProductIds(
+      db(
         [
-          { productId: 1n, _count: { _all: 2 } },
-          { productId: 2n, _count: { _all: 1 } },
+          { productId: 1n, count: 2 },
+          { productId: 2n, count: 4 },
+          { productId: 3n, count: 1 },
         ],
-        'sales',
-        called,
-      ),
-      purchaseItem: table([{ productId: 2n, _count: { _all: 3 } }], 'purchase', called),
-      saleReturnItem: table([{ productId: 3n, _count: { _all: 1 } }], 'returns', called),
-    };
+        calls,
+      ) as unknown as RefDb,
+      [1n, 2n, 3n, 5n],
+    );
 
-    const refs = await findReferencedProductIds(db as unknown as RefDb, [1n, 2n, 3n, 5n]);
-
-    assert.deepEqual(called.sort(), ['purchase', 'returns', 'sales']);
-
+    assert.equal(calls.length, 1, '引用预检必须单条 SQL');
+    assert.match(calls[0] ?? '', /sales_order_items/);
+    assert.match(calls[0] ?? '', /purchase_items/);
+    assert.match(calls[0] ?? '', /sale_return_items/);
     assert.deepEqual(
       [...refs].sort((a, b) => Number(a[0] - b[0])),
       [
@@ -50,32 +46,17 @@ describe('findReferencedProductIds', () => {
     assert.equal(refs.get(5n), undefined, '没被引用的商品不进 Map');
   });
 
-  it('product_id 为 null 的自定义行不计入引用集合', async () => {
-    const called: string[] = [];
-    const db = {
-      salesOrderItem: table(
-        [
-          { productId: null, _count: { _all: 4 } },
-          { productId: 9n, _count: { _all: 1 } },
-        ],
-        'sales',
-        called,
-      ),
-      purchaseItem: table([], 'purchase', called),
-      saleReturnItem: table([{ productId: null, _count: { _all: 2 } }], 'returns', called),
-    };
-    const refs = await findReferencedProductIds(db as unknown as RefDb, [9n, 10n]);
-    assert.deepEqual([...refs], [[9n, 1]]);
-  });
-
-  it('空入参不发任何查询（批量删除全跳过时不白跑三张表）', async () => {
+  it('空入参不发任何查询', async () => {
     let calls = 0;
-    const db = {
-      salesOrderItem: { groupBy: async () => void (calls += 1) },
-      purchaseItem: { groupBy: async () => void (calls += 1) },
-      saleReturnItem: { groupBy: async () => void (calls += 1) },
-    };
-    const refs = await findReferencedProductIds(db as unknown as RefDb, []);
+    const refs = await findReferencedProductIds(
+      {
+        $queryRaw: async () => {
+          calls += 1;
+          return [];
+        },
+      } as unknown as RefDb,
+      [],
+    );
     assert.equal(refs.size, 0);
     assert.equal(calls, 0);
   });

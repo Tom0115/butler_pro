@@ -212,10 +212,7 @@ function decOrNull(v: string | null): Prisma.Decimal | null {
   return v == null ? null : new Prisma.Decimal(v);
 }
 
-type ProductReferenceDb = Pick<
-  Prisma.TransactionClient,
-  'salesOrderItem' | 'purchaseItem' | 'saleReturnItem'
->;
+type ProductReferenceDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
 
 type ProductReferenceCounts = Map<bigint, number>;
 
@@ -226,29 +223,21 @@ export async function findReferencedProductIds(
   const counts: ProductReferenceCounts = new Map();
   if (ids.length === 0) return counts;
 
-  const where = { productId: { in: [...ids] } };
-
-  const salesRows = await db.salesOrderItem.groupBy({
-    by: ['productId'],
-    where,
-    _count: { _all: true },
-  });
-  const purchaseRows = await db.purchaseItem.groupBy({
-    by: ['productId'],
-    where,
-    _count: { _all: true },
-  });
-  const returnRows = await db.saleReturnItem.groupBy({
-    by: ['productId'],
-    where,
-    _count: { _all: true },
-  });
-
-  for (const rows of [salesRows, purchaseRows, returnRows]) {
-    for (const row of rows) {
-      if (row.productId == null) continue;
-      counts.set(row.productId, (counts.get(row.productId) ?? 0) + row._count._all);
-    }
+  const idList = Prisma.join(ids.map((id) => Prisma.sql`${id}::bigint`));
+  const rows = await db.$queryRaw<Array<{ productId: bigint; count: bigint | number }>>`
+    SELECT product_id AS "productId", COUNT(*)::bigint AS count
+    FROM (
+      SELECT product_id FROM sales_order_items WHERE product_id IN (${idList})
+      UNION ALL
+      SELECT product_id FROM purchase_items WHERE product_id IN (${idList})
+      UNION ALL
+      SELECT product_id FROM sale_return_items WHERE product_id IN (${idList})
+    ) referenced
+    WHERE product_id IS NOT NULL
+    GROUP BY product_id
+  `;
+  for (const row of rows) {
+    counts.set(row.productId, Number(row.count));
   }
   return counts;
 }
