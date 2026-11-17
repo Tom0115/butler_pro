@@ -45,6 +45,30 @@ const detail = (over: Partial<ProductDetailRow> = {}): ProductDetailRow => ({
   ...over,
 });
 
+const detailSqlRow = (r: ProductDetailRow) => ({
+  id: r.id,
+  code: r.code,
+  name: r.name,
+  aliases: r.aliases,
+  categoryId: r.categoryId,
+  categoryName: r.category?.name ?? null,
+  brandId: r.brandId,
+  brandName: r.brand?.name ?? null,
+  spec: r.spec,
+  unitId: r.unitId,
+  unitName: r.unit?.name ?? null,
+  salePrice: r.salePrice.toString(),
+  minStock: r.minStock?.toString() ?? null,
+  maxStock: r.maxStock?.toString() ?? null,
+  status: r.status,
+  version: r.version,
+  remark: r.remark,
+  purchasePrice: r.purchasePrice?.toString() ?? null,
+  createdAt: r.createdAt,
+  qty: r.inventory?.qty?.toString() ?? null,
+  initialQty: r.inventoryRecords[0]?.changeQty?.toString() ?? null,
+});
+
 const beforeRow = () => ({
   code: 'T2001',
   name: '得力 A4 复印纸',
@@ -116,7 +140,9 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
       const strings = Array.isArray(q)
         ? (q as string[])
         : ((q as { strings?: string[] })?.strings ?? []);
-      rawSql.push(strings.join('?'));
+      const sql = strings.join('?');
+      rawSql.push(sql);
+      if (sql.includes('FROM products p')) return [detailSqlRow(detail())];
       return [{ name: '个', status: UNIT_STATUS.ENABLED }];
     },
     unit: { findUnique: async () => ({ name: '箱', status: UNIT_STATUS.ENABLED }) },
@@ -202,7 +228,19 @@ const buildPrice = (opts: PriceOpts = {}) => {
   const tx = {
     $executeRaw: async () => 0,
 
-    $queryRaw: async () => locked,
+    $queryRaw: async (q: unknown) => {
+      const strings = Array.isArray(q)
+        ? (q as string[])
+        : ((q as { strings?: string[] })?.strings ?? []);
+      if (strings.join('?').includes('FROM products p')) {
+        return [
+          detailSqlRow(
+            detail({ salePrice: new Prisma.Decimal(String(spy.wrote?.salePrice ?? '19.90')) }),
+          ),
+        ];
+      }
+      return locked;
+    },
     product: {
       update: async (args: { data: Record<string, unknown> }) => {
         spy.updateQueries += 1;

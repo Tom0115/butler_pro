@@ -51,6 +51,30 @@ const row: ProductDetailRow = {
   inventoryRecords: [],
 };
 
+const detailSqlRow = (r: ProductDetailRow) => ({
+  id: r.id,
+  code: r.code,
+  name: r.name,
+  aliases: r.aliases,
+  categoryId: r.categoryId,
+  categoryName: r.category?.name ?? null,
+  brandId: r.brandId,
+  brandName: r.brand?.name ?? null,
+  spec: r.spec,
+  unitId: r.unitId,
+  unitName: r.unit?.name ?? null,
+  salePrice: r.salePrice.toString(),
+  minStock: r.minStock?.toString() ?? null,
+  maxStock: r.maxStock?.toString() ?? null,
+  status: r.status,
+  version: r.version,
+  remark: r.remark,
+  purchasePrice: r.purchasePrice?.toString() ?? null,
+  createdAt: r.createdAt,
+  qty: r.inventory?.qty?.toString() ?? null,
+  initialQty: r.inventoryRecords[0]?.changeQty?.toString() ?? null,
+});
+
 const dto = (over: Partial<ProductCreateDto> = {}): ProductCreateDto =>
   ({
     code: 'T2001',
@@ -96,7 +120,13 @@ const build = (
         return { id: 1n, name: '箱', status: UNIT_STATUS.ENABLED };
       },
     },
-    $queryRaw: async () => [{ seq: nextSeq() }],
+    $queryRaw: async (q: unknown) => {
+      const strings = Array.isArray(q)
+        ? (q as string[])
+        : ((q as { strings?: string[] })?.strings ?? []);
+      if (strings.join('?').includes('FROM products p')) return [detailSqlRow(written ?? row)];
+      return [{ seq: nextSeq() }];
+    },
     $executeRaw: async () => 0,
     $executeRawUnsafe: async () => 0,
   };
