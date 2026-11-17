@@ -53,7 +53,6 @@ async function main() {
     const saleDetail = await saleQuery.detail(saleId);
     check('销售详情 items 非空', (saleDetail.items?.length ?? 0) === 1, String(saleDetail.items?.length));
     check('销售详情金额正确', saleDetail.totalAmount === '20.00', saleDetail.totalAmount);
-    check('销售详情 returnedQty 正确', saleDetail.returnedQty === '0.00', String(saleDetail.returnedQty));
     check('销售详情 invoiceSummary 正确', saleDetail.invoiceSummary?.amountWithTax === '20.00', String(saleDetail.invoiceSummary?.amountWithTax));
 
     const ret = await returnSvc.create({

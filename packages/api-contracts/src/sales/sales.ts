@@ -103,8 +103,6 @@ export const SalesOrderDtoSchema = z.object({
   version: versionField(),
   canEdit: z.boolean(),
   canCancel: z.boolean(),
-  /** 已退数量（退货单聚合，C6："已退 X 件"；仅详情返回） */
-  returnedQty: moneyDtoSchema().optional(),
   // 开票参考（仅详情返回，服务端 invoiceReference 派生不落库，前后端同源）：netAmount + taxAmount ≡ amountWithTax（≡ 应收）；无优惠 = 行快照直取，有优惠 = 优惠按行价税占比摊到行、行内倒挤（税基按净额，一分不差）
   invoiceSummary: z
     .object({

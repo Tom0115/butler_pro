@@ -79,7 +79,6 @@ type SaleDetailRaw = {
   createdAt: Date;
   updatedAt: Date;
   version: number;
-  returnedQty: string;
   items: SaleDetailItemRaw[];
 };
 
@@ -211,7 +210,7 @@ export class SaleQueryService {
              so.sale_date AS "saleDate", so.completed_at AS "completedAt",
              so.cancel_reason AS "cancelReason", so.remark,
              cr.name AS "creatorName", so.created_at AS "createdAt",
-             so.updated_at AS "updatedAt", so.version, rr.returned_qty AS "returnedQty",
+             so.updated_at AS "updatedAt", so.version,
              COALESCE(jsonb_agg(jsonb_build_object(
                'id', soi.id, 'productId', soi.product_id, 'productName', soi.product_name,
                'unitName', soi.unit_name, 'spec', soi.spec, 'brandName', soi.brand_name,
@@ -230,15 +229,8 @@ export class SaleQueryService {
       LEFT JOIN products p ON p.id = soi.product_id
       LEFT JOIN units pu ON pu.id = p.unit_id
       LEFT JOIN brands pb ON pb.id = p.brand_id
-      LEFT JOIN LATERAL (
-        SELECT COALESCE(SUM(sri.qty), 0)::text AS returned_qty
-        FROM sale_return_items sri
-        JOIN sale_return_orders sro ON sro.id = sri.return_order_id
-        WHERE sro.sales_order_id = so.id AND sro.status = 'completed'::"SaleReturnStatus"
-          AND sri.product_id IS NOT NULL
-      ) rr ON TRUE
       WHERE so.id = ${id}
-      GROUP BY so.id, c.name, cr.name, rr.returned_qty
+      GROUP BY so.id, c.name, cr.name
     `;
     const raw = rows[0];
     if (!raw) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
@@ -259,10 +251,8 @@ export class SaleQueryService {
       items,
     } as unknown as SaleDetailRow;
     const dto = saleToDto(row) as ReturnType<typeof saleToDto> & {
-      returnedQty: string;
       invoiceSummary: { netAmount: string; taxAmount: string; amountWithTax: string };
     };
-    dto.returnedQty = qtyText(raw.returnedQty);
     dto.invoiceSummary = invoiceSummaryOf(row.items, row.discountAmount);
     return dto;
   }

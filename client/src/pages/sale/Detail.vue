@@ -36,10 +36,6 @@ const { data: detail, isFetching, isError } = useQuery({
   enabled: idValid,
 });
 
-// 已退数量走 detail.returnedQty（"本单已退 X 件"注记，与合计条同框——只统计关联本单的
-// 退货，散退（不关联原单）不计入，是参考值非全量，2026-10-10 灵活退货模型口径）；
-// 关联退货单列表区域已下线（2026-10-08 用户定稿——退货台账在销售退货页，详情页不重复）
-
 // 数量合计（明细 12 列与合计条取共享 item-columns 的 qtyText）
 const qtyTotal = computed(() => sumText(...(detail.value?.items ?? []).map((i) => i.qty)));
 // 合计条金额/税额取开票参考同源拆分（不含税净额 / 税额），amountWithTax 即应收
@@ -65,9 +61,6 @@ const grossAmount = computed(() =>
 );
 // 全不加收单（税额 0）不展示"商品｜税钱"拆分注记，免噪音
 const hasTax = computed(() => detail.value != null && cmpMoney(taxTotalText.value, '0') > 0);
-const hasReturned = computed(
-  () => detail.value != null && cmpMoney(detail.value.returnedQty ?? '0', '0') > 0,
-);
 
 const showActions = computed(
   () =>
@@ -198,7 +191,6 @@ async function onCopySheet() {
           :pagination="false"
           :summary="itemSummary"
           summary-label="合计"
-          :summary-note="hasReturned ? `本单已退 ${qtyText(detail.returnedQty!)} 件` : undefined"
         >
           <template #discountRate="{ row }">
             <span
