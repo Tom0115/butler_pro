@@ -30,13 +30,6 @@ export function saleItemColumns(): ProColumn[] {
     },
     { key: 'qty', title: '数量', width: 80, align: 'right', format: (row) => qtyText(row.qty as string) },
     {
-      key: 'catalogUnitPrice',
-      title: '档案售价',
-      width: 96,
-      align: 'right',
-      format: (row) => (row.catalogUnitPrice == null ? '' : money(row.catalogUnitPrice as string)),
-    },
-    {
       key: 'preDiscountUnitPrice',
       title: '折前价',
       width: 96,

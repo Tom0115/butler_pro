@@ -14,8 +14,6 @@ function line(over: Partial<PricedSaleLine>): PricedSaleLine {
     brandName: null,
     productCode: 'A-1',
     searchText: '锚点品',
-    catalogUnitPrice: '10.00',
-    catalogPurchasePrice: null,
     preDiscountUnitPrice: '10.00',
     qty: '3.00',
     finalUnitPrice: '10.00',

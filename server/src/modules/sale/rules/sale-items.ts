@@ -11,8 +11,6 @@ export function saleItemCreateData(l: PricedSaleLine) {
     brandName: l.brandName ?? null,
     productCode: l.productCode ?? null,
     searchText: l.searchText ?? null,
-    catalogUnitPrice: l.catalogUnitPrice ?? null,
-    catalogPurchasePrice: l.catalogPurchasePrice ?? null,
     preDiscountUnitPrice: l.preDiscountUnitPrice,
     qty: qtyText(l.qty),
     finalUnitPrice: moneyText(l.finalUnitPrice),

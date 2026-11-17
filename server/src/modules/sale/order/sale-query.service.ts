@@ -45,8 +45,6 @@ type SaleDetailItemRaw = {
   productCode: string | null;
   searchText: string | null;
   qty: string;
-  catalogUnitPrice: string | null;
-  catalogPurchasePrice: string | null;
   preDiscountUnitPrice: string | null;
   finalUnitPrice: string;
   discountRate: string | number;
@@ -211,8 +209,7 @@ export class SaleQueryService {
                'id', soi.id, 'productId', soi.product_id, 'productName', soi.product_name,
                'unitName', soi.unit_name, 'spec', soi.spec, 'brandName', soi.brand_name,
                'productCode', soi.product_code, 'searchText', soi.search_text,
-               'qty', soi.qty::text, 'catalogUnitPrice', soi.list_price::text,
-               'catalogPurchasePrice', soi.purchase_price::text,
+               'qty', soi.qty::text,
                'preDiscountUnitPrice', soi.pre_discount_unit_price::text,
                'finalUnitPrice', soi.unit_price::text,
                'discountRate', soi.discount_rate, 'lineAmount', soi.amount::text,

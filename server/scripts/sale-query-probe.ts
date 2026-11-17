@@ -55,7 +55,6 @@ async function main() {
     check('销售详情金额正确', saleDetail.totalAmount === '20.00', saleDetail.totalAmount);
     check('销售详情 invoiceSummary 正确', saleDetail.invoiceSummary?.amountWithTax === '20.00', String(saleDetail.invoiceSummary?.amountWithTax));
     check('销售详情折前价快照正确', saleDetail.items[0]?.preDiscountUnitPrice === '10.00', String(saleDetail.items[0]?.preDiscountUnitPrice));
-    check('销售详情档案售价快照正确', saleDetail.items[0]?.catalogUnitPrice === '10.00', String(saleDetail.items[0]?.catalogUnitPrice));
     const snapshotName = saleDetail.items[0]?.productName;
     await prisma.product.update({ where: { id: productId }, data: { name: 'renamed-' + sfx } });
     const renamedDetail = await saleQuery.detail(saleId);

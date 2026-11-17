@@ -59,10 +59,6 @@ export const SalesOrderItemDtoSchema = z.object({
   spec: z.string().nullable(),
   unitName: z.string().nullable(),
   qty: moneyDtoSchema(),
-  /** 商品档案售价快照，不是本单折前成交价；null = 自定义行/存量历史行 */
-  catalogUnitPrice: moneyDtoSchema().nullable(),
-  /** 商品档案进货价快照；null = 自定义行/存量历史行 */
-  catalogPurchasePrice: moneyDtoSchema().nullable(),
   /** 本单折前成交单价；null = 历史数据无法还原 */
   preDiscountUnitPrice: moneyDtoSchema().nullable(),
   /** 折后最终成交单价（不含税口径） */

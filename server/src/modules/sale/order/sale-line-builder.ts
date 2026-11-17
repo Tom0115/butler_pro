@@ -14,8 +14,6 @@ export type PricedSaleLine = {
   brandName: string | null;
   productCode: string | null;
   searchText: string;
-  catalogUnitPrice: string | null;
-  catalogPurchasePrice: string | null;
   preDiscountUnitPrice: string;
   qty: string;
   finalUnitPrice: string;
@@ -50,8 +48,6 @@ export async function buildSaleLines(
     select: {
       id: true,
       name: true,
-      salePrice: true,
-      purchasePrice: true,
       spec: true,
       code: true,
       aliases: true,
@@ -84,8 +80,6 @@ export async function buildSaleLines(
         brandName: null,
         productCode: null,
         searchText: buildItemSearchText({ name, spec, unit: unitName }),
-        catalogUnitPrice: null,
-        catalogPurchasePrice: null,
         preDiscountUnitPrice: i.preDiscountUnitPrice ?? i.finalUnitPrice,
         qty: i.qty,
         finalUnitPrice: i.finalUnitPrice,
@@ -114,8 +108,6 @@ export async function buildSaleLines(
         aliases: splitAliasText(p.aliases),
         unit: p.unit?.name ?? null,
       }),
-      catalogUnitPrice: moneyText(p.salePrice),
-      catalogPurchasePrice: p.purchasePrice != null ? moneyText(p.purchasePrice) : null,
       preDiscountUnitPrice: i.preDiscountUnitPrice ?? i.finalUnitPrice,
       qty: i.qty,
       finalUnitPrice: i.finalUnitPrice,
