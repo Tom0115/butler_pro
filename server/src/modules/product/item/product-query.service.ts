@@ -179,11 +179,11 @@ export class ProductQueryService {
     orderSql: Prisma.Sql,
     query: ProductListQuery,
   ) {
-    const categoryIds = await this.resolveCategoryIds(query, this.prisma);
-    const whereSql = await buildWhere(this.prisma, categoryIds);
-    const offset = (query.page - 1) * query.pageSize;
-    const rows = await withStatementBudget(this.prisma, async (tx) =>
-      tx.$queryRaw<PageRow[]>`
+    const rows = await withStatementBudget(this.prisma, async (tx) => {
+      const categoryIds = await this.resolveCategoryIds(query, tx);
+      const whereSql = await buildWhere(tx, categoryIds);
+      const offset = (query.page - 1) * query.pageSize;
+      return tx.$queryRaw<PageRow[]>`
       WITH matched AS (
         SELECT * FROM products WHERE ${whereSql}
       ),
@@ -222,8 +222,8 @@ export class ProductQueryService {
       LEFT JOIN units u ON u.id = p.unit_id
       LEFT JOIN inventories i ON i.product_id = p.id
       ORDER BY page.rn
-    `,
-    );
+    `;
+    });
     const total = Number(rows[0]?.totalCount ?? 0);
     const list = rows
       .filter((row): row is PageRow & { id: bigint } => row.id != null)
