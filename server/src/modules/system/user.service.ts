@@ -19,6 +19,19 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 const USER_UNIQUE = { code: ERR.AUTH.USERNAME_EXISTS, message: '用户名已存在（不区分大小写）' };
 const USER_GONE = { code: ERR.SYSTEM.USER_NOT_FOUND, message: '用户不存在或已被删除' };
 
+type UserStatusRow = {
+  id: bigint;
+  username: string;
+  name: string;
+  roleId: bigint;
+  roleName: string;
+  status: string;
+  mustChangePassword: boolean;
+  lastLoginAt: Date | null;
+  remark: string | null;
+  createdAt: Date;
+};
+
 type UserListRow = {
   id: bigint | null;
   username: string;
@@ -173,36 +186,41 @@ export class UserService {
     if (BigInt(operator.sub) === BigInt(id)) {
       throw new BizException(ERR.SYSTEM.CANNOT_DISABLE_SELF, '不能停用自己的账号');
     }
-
+    const targetId = BigInt(id);
     const current = await this.prisma.user.findUnique({
-      where: { id: BigInt(id) },
-      select: { status: true, username: true, name: true },
+      where: { id: targetId },
+      select: { status: true },
     });
     if (!current) {
       throw new BizException(ERR.SYSTEM.USER_NOT_FOUND, '用户不存在或已被删除');
     }
     const nextStatus =
       current.status === USER_STATUS.ENABLED ? USER_STATUS.DISABLED : USER_STATUS.ENABLED;
-
-    if (nextStatus === USER_STATUS.DISABLED) {
-      const others = await this.prisma.user.count({
-        where: { id: { not: BigInt(id) }, status: USER_STATUS.ENABLED },
+    const rows = await this.prisma.$queryRaw<UserStatusRow[]>`
+      UPDATE users u
+      SET status = ${nextStatus}::"UserStatus"
+      WHERE u.id = ${targetId}
+        AND u.status = ${current.status}::"UserStatus"
+        AND (
+          ${current.status} = 'disabled'::"UserStatus"
+          OR (SELECT count(*) FROM users o WHERE o.status = ${USER_STATUS.ENABLED}::"UserStatus" AND o.id <> u.id) > 0
+        )
+      RETURNING u.id, u.username, u.name, u.role_id AS "roleId", u.status::text AS status,
+                u.must_change_password AS "mustChangePassword", u.last_login_at AS "lastLoginAt",
+                u.remark, u.created_at AS "createdAt",
+                (SELECT name FROM roles WHERE roles.id = u.role_id) AS "roleName"
+    `;
+    const updated = rows[0];
+    if (!updated) {
+      const still = await this.prisma.user.findUnique({
+        where: { id: targetId },
+        select: { status: true },
       });
-      if (others === 0) {
-        throw new BizException(ERR.SYSTEM.LAST_USER, '这是最后一个启用中的账号，停用后将无人能登录');
+      if (!still || still.status !== current.status) {
+        throw new BizException(ERR.SYSTEM.USER_NOT_FOUND, '用户不存在或已被删除');
       }
+      throw new BizException(ERR.SYSTEM.LAST_USER, '这是最后一个启用中的账号，停用后将无人能登录');
     }
-    const res = await this.prisma.user.updateMany({
-      where: { id: BigInt(id), status: current.status },
-      data: { status: nextStatus },
-    });
-    if (res.count === 0) {
-      throw new BizException(ERR.SYSTEM.USER_NOT_FOUND, '用户不存在或已被删除');
-    }
-    const updated = await this.prisma.user.findUniqueOrThrow({
-      where: { id: BigInt(id) },
-      include: { role: true },
-    });
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -210,9 +228,20 @@ export class UserService {
       action: LOG_ACTIONS.USER_TOGGLE_STATUS,
       targetId: updated.id,
       targetDesc: `用户 ${updated.username}（${updated.name}）`,
-      detail: { before: current.status, after: nextStatus },
+      detail: { before: current.status, after: updated.status },
     });
-    return this.toDto(updated);
+    return this.toDto({
+      id: updated.id,
+      username: updated.username,
+      name: updated.name,
+      roleId: updated.roleId,
+      role: { name: updated.roleName },
+      status: updated.status as UserStatus,
+      mustChangePassword: updated.mustChangePassword,
+      lastLoginAt: updated.lastLoginAt,
+      remark: updated.remark,
+      createdAt: updated.createdAt,
+    });
   }
 
   private toDto(user: {
