@@ -285,7 +285,7 @@ export class ProductQueryService {
       )
       SELECT e."productExists", h.id, h.target, h."fromPrice", h."toPrice", h.username, h."createdAt"
       FROM existence e LEFT JOIN history h ON TRUE
-      ORDER BY h.created_at DESC NULLS LAST, h.id DESC
+      ORDER BY h."createdAt" DESC NULLS LAST, h.id DESC
     `;
     if (!(rows[0]?.productExists ?? false)) {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');

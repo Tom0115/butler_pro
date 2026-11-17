@@ -136,6 +136,9 @@ async function main() {
       priceFail.map((f) => (f.reason as { bizCode?: string }).bizCode).join(','),
     );
 
+    const history = await query.priceHistory(base.id);
+    check('改价历史单条 SQL 可读（含存在性判定）', history.list.length >= 1, `rows=${history.list.length}`);
+
     const sameName = `zqdup${sfx}`;
     const dupResults = await Promise.allSettled(Array.from({ length: CONCURRENCY }, () => mk(sameName)));
     const dupOk = dupResults.filter((r) => r.status === 'fulfilled');
