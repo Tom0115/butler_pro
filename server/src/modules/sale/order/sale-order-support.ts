@@ -6,9 +6,10 @@ import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { runWithConcurrencyRetry } from '../../../common/db/tx-retry.js';
-import { applyStatementBudget } from '../../../common/db/statement-budget.js';
+import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
 import { lockProductsForEdit } from '../../../common/db/lock-products.js';
 import { parseDate } from '../../../common/utils/date.js';
+import { add, qtyText } from '../../../common/utils/money.js';
 import { computeSaleTotals, saleItemCreateData } from '../rules/sale-items.js';
 import { applyOrderDiscount } from '../rules/sale-discount.rules.js';
 import { isCompletedSalesOrder } from './sale-status.js';
@@ -20,6 +21,9 @@ export type LockedSaleOrder = {
   orderNo: string;
   customerId: bigint | null;
   settlement: 'cash' | 'credit';
+  totalAmount: string;
+  discountAmount: string;
+  invoiceType: string;
   version: number;
 };
 
@@ -31,7 +35,7 @@ export function withSaleWriteTx<T>(
     prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       return work(tx);
-    }),
+    }, businessTxOptions()),
   );
 }
 
@@ -42,10 +46,15 @@ export async function lockSaleOrder(tx: Prisma.TransactionClient, id: number): P
       order_no: string;
       customer_id: bigint | null;
       settlement: 'cash' | 'credit';
+      total_amount: string;
+      discount_amount: string;
+      invoice_type: string;
       version: number;
     }>
   >`
-    SELECT status::text AS status, order_no, customer_id, settlement::text AS settlement, version
+    SELECT status::text AS status, order_no, customer_id, settlement::text AS settlement,
+           total_amount::text AS total_amount, discount_amount::text AS discount_amount,
+           invoice_type::text AS invoice_type, version
     FROM sales_orders WHERE id = ${BigInt(id)} FOR UPDATE
   `;
   if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
@@ -55,6 +64,9 @@ export async function lockSaleOrder(tx: Prisma.TransactionClient, id: number): P
     orderNo: r.order_no,
     customerId: r.customer_id,
     settlement: r.settlement,
+    totalAmount: r.total_amount,
+    discountAmount: r.discount_amount,
+    invoiceType: r.invoice_type,
     version: r.version,
   };
 }
@@ -87,6 +99,10 @@ export function calculateSaleOrderTotals(lines: PricedSaleLine[], discountAmount
   const { gross, taxTotal } = computeSaleTotals(lines);
   const { discount, net } = applyOrderDiscount(gross, discountAmount);
   return { gross, taxTotal, discount, net, totalAmount: net };
+}
+
+export function sumSaleQty(items: Array<{ qty: string | Prisma.Decimal }>): string {
+  return qtyText(add('0', ...items.map((item) => item.qty)));
 }
 
 export async function reverseSaleStock(

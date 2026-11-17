@@ -27,6 +27,7 @@ import {
   reverseSaleStock,
   saleOrderCommonData,
   saleOrderFkGuard,
+  sumSaleQty,
   withSaleWriteTx,
 } from './sale-order-support.js';
 
@@ -112,7 +113,8 @@ export class SaleService {
       });
       await lockSaleProducts(tx, collectProductIds(items, dto.items));
       const lines = await buildSaleLines(dto.items, tx);
-      const totals = calculateSaleOrderTotals(lines, dto.discountAmount);
+      const effectiveDiscount = dto.discountAmount ?? locked.discountAmount ?? '0';
+      const totals = calculateSaleOrderTotals(lines, effectiveDiscount);
       const nextCustomerId =
         dto.customerId === undefined
           ? locked.customerId
@@ -155,7 +157,23 @@ export class SaleService {
         LOG_ACTIONS.SALES_UPDATE,
         BigInt(dto.id),
         `销售单 ${locked.orderNo}`,
-        { totalAmount: totals.totalAmount, lines: lines.length, reversedLines: reversedCount },
+        {
+          before: {
+            status: locked.status,
+            lineCount: items.length,
+            totalAmount: locked.totalAmount,
+            totalQty: sumSaleQty(items),
+          },
+          after: {
+            status: 'completed',
+            lineCount: lines.length,
+            totalAmount: totals.totalAmount,
+            totalQty: sumSaleQty(lines),
+          },
+          totalAmount: totals.totalAmount,
+          lines: lines.length,
+          reversedLines: reversedCount,
+        },
       );
       return this.querySvc.detail(BigInt(dto.id), tx);
     });
@@ -234,10 +252,13 @@ export class SaleService {
         this.opLog,
         operator,
         tx,
-        LOG_ACTIONS.SALES_UPDATE,
+        LOG_ACTIONS.SALES_INVOICE_UPDATE,
         BigInt(dto.id),
         `销售单 ${locked.orderNo}${dto.invoiced ? ' 标记已开票' : ' 取消开票标记'}`,
-        { invoiced: dto.invoiced },
+        {
+          before: { invoiced: locked.invoiceType !== 'none' },
+          after: { invoiced: dto.invoiced },
+        },
       );
       return this.querySvc.detail(BigInt(dto.id), tx);
     });
