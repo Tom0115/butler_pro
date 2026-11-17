@@ -25,7 +25,6 @@ import { assertProductsPresent } from '../../common/utils/product-assert.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, lineAmount, moneyText, neg, qtyText } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
-import { dateColumnWindow } from '../../common/utils/date-window.js';
 import { lastPurchasePriceRowsSql } from './purchase-last-price.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
@@ -62,6 +61,37 @@ const PURCHASE_CAS: CasDomain = {
   conflict: { code: ERR.ORDER.NOT_EDITABLE, message: '单据已被他人修改，请刷新后重试' },
 };
 
+type PurchaseItemRaw = {
+  id: bigint;
+  productId: bigint;
+  productName: string;
+  productCode: string | null;
+  brandName: string | null;
+  spec: string | null;
+  unitName: string | null;
+  qty: string;
+  unitPrice: string;
+  amount: string;
+};
+
+type PurchasePageRaw = {
+  id: bigint | null;
+  orderNo: string | null;
+  supplierName: string | null;
+  status: string | null;
+  totalAmount: string | null;
+  purchaseDate: Date | null;
+  cancelReason: string | null;
+  remark: string | null;
+  creatorName: string | null;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+  version: number | null;
+  totalCount: bigint | number;
+  sumTotal: string | null;
+  items: PurchaseItemRaw[];
+};
+
 @Injectable()
 export class PurchaseService {
   constructor(
@@ -71,45 +101,72 @@ export class PurchaseService {
   ) {}
 
   async list(query: PurchaseListQuery) {
-
-    const dateRange = dateColumnWindow(query.dateFrom, query.dateTo);
-    const keyword = query.keyword?.trim();
-    const where = {
-      ...(query.hideCancelled ? { status: { not: PURCHASE_STATUS.CANCELLED } } : {}),
-      ...(dateRange ? { purchaseDate: dateRange } : {}),
-      ...(keyword
-        ? {
-            OR: [
-              { orderNo: { contains: keyword, mode: 'insensitive' as const } },
-              { supplierName: { contains: keyword, mode: 'insensitive' as const } },
-            ],
-          }
-        : {}),
-    };
-    const [rows, total, agg] = await this.prisma.$transaction(
-      [
-        this.prisma.purchaseOrder.findMany({
-          where,
-          include: purchaseInclude,
-          orderBy: { id: 'desc' },
-          skip: (query.page - 1) * query.pageSize,
-          take: query.pageSize,
-        }),
-        this.prisma.purchaseOrder.count({ where }),
-
-        this.prisma.purchaseOrder.aggregate({ where, _sum: { totalAmount: true } }),
-      ],
-
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
+    const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
+    if (query.hideCancelled) conditions.push(Prisma.sql`po.status <> 'cancelled'::"PurchaseStatus"`);
+    if (query.dateFrom) conditions.push(Prisma.sql`po.purchase_date >= ${query.dateFrom}::date`);
+    if (query.dateTo) conditions.push(Prisma.sql`po.purchase_date <= ${query.dateTo}::date`);
+    if (query.keyword?.trim()) {
+      const keyword = `%${query.keyword.trim()}%`;
+      conditions.push(Prisma.sql`(po.order_no ILIKE ${keyword} OR po.supplier_name ILIKE ${keyword})`);
+    }
+    const whereSql = Prisma.join(conditions, ' AND ');
+    const offset = (query.page - 1) * query.pageSize;
+    const rows = await this.prisma.$queryRaw<PurchasePageRaw[]>`
+      WITH filtered AS (
+        SELECT po.id, po.purchase_date, po.total_amount
+        FROM purchase_orders po
+        WHERE ${whereSql}
+      ),
+      page AS (
+        SELECT f.id, f.purchase_date, row_number() OVER (ORDER BY f.purchase_date DESC, f.id DESC) AS rn
+        FROM filtered f
+        ORDER BY f.purchase_date DESC, f.id DESC
+        LIMIT ${query.pageSize} OFFSET ${offset}
+      ),
+      totals AS (
+        SELECT count(*)::bigint AS total_count, COALESCE(SUM(f.total_amount), 0) AS sum_total
+        FROM filtered f
+      )
+      SELECT po.id, po.order_no AS "orderNo", po.supplier_name AS "supplierName", po.status::text AS status,
+             po.total_amount::text AS "totalAmount", po.purchase_date AS "purchaseDate",
+             po.cancel_reason AS "cancelReason", po.remark, cr.name AS "creatorName",
+             po.created_at AS "createdAt", po.updated_at AS "updatedAt", po.version,
+             t.total_count AS "totalCount", t.sum_total::text AS "sumTotal", ii.items
+      FROM totals t
+      LEFT JOIN page p ON TRUE
+      LEFT JOIN purchase_orders po ON po.id = p.id
+      LEFT JOIN users cr ON cr.id = po.creator_id
+      LEFT JOIN LATERAL (
+        SELECT COALESCE(jsonb_agg(jsonb_build_object(
+          'id', pi.id, 'productId', pi.product_id, 'productName', pi.product_name,
+          'productCode', pi.product_code, 'brandName', pi.brand_name, 'spec', pi.spec,
+          'unitName', pi.unit_name, 'qty', pi.qty::text, 'unitPrice', pi.unit_price::text,
+          'amount', pi.amount::text
+        ) ORDER BY pi.id), '[]'::jsonb) AS items
+        FROM purchase_items pi WHERE pi.purchase_id = po.id
+      ) ii ON TRUE
+      ORDER BY p.rn
+    `;
+    const total = Number(rows[0]?.totalCount ?? 0);
+    const list = rows
+      .filter((row): row is PurchasePageRaw & { id: bigint } => row.id != null)
+      .map((row) => this.toDto(this.toPurchaseRow(row)));
     return {
-      list: rows.map((r) => this.toDto(r)),
+      list,
       total,
       totals: [
         { label: '单数', value: String(total) },
-        { label: '进货金额', value: moneyText(agg._sum.totalAmount ?? '0') },
+        { label: '进货金额', value: moneyText(rows[0]?.sumTotal ?? '0') },
       ],
     };
+  }
+
+  private toPurchaseRow(row: PurchasePageRaw & { id: bigint }): PurchaseRow {
+    return {
+      ...row,
+      creator: { name: row.creatorName! },
+      items: row.items as unknown as PurchaseRow['items'],
+    } as unknown as PurchaseRow;
   }
 
   async detail(id: bigint) {

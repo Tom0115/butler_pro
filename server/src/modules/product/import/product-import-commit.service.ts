@@ -22,6 +22,7 @@ import {
 } from '../item/product-insert.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
+import { withBusinessTx } from '../../../common/db/business-tx.js';
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
 import { logger } from '../../../common/logger/index.js';
 import { runInSavepoint } from '../../../common/db/savepoint.js';
@@ -243,10 +244,7 @@ export class ProductImportCommitService {
       return parsed.success && normalizeCodeInput(parsed.data.code) === '' ? count + 1 : count;
     }, 0);
     if (autoCount === 0) return [];
-    return this.prisma.$transaction(
-      async (tx) => reserveAutoCodes(tx, autoCount),
-      { maxWait: 2000, timeout: 5000 },
-    );
+    return withBusinessTx(this.prisma, (tx) => reserveAutoCodes(tx, autoCount));
   }
 
 }
