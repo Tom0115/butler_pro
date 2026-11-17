@@ -94,18 +94,18 @@ WHERE customer_id IS NULL AND settlement <> 'cash'`,
   {
     id: '⑦',
     name: '行级公式：amount=round2(qty×price)、tax=round2(amount×rate/100)',
-    detailSql: `SELECT 'sales' AS src, i.id, i.qty, i.unit_price, i.amount, i.tax_amount, i.tax_rate,
-       ROUND(i.qty * i.unit_price, 2) AS expect_amount,
+    detailSql: `SELECT 'sales' AS src, i.id, i.qty, i.final_unit_price, i.amount, i.tax_amount, i.tax_rate,
+       ROUND(i.qty * i.final_unit_price, 2) AS expect_amount,
        ROUND(i.amount * i.tax_rate / 100, 2) AS expect_tax
 FROM sales_order_items i
-WHERE i.amount <> ROUND(i.qty * i.unit_price, 2)
+WHERE i.amount <> ROUND(i.qty * i.final_unit_price, 2)
    OR i.tax_amount <> ROUND(i.amount * i.tax_rate / 100, 2)
 UNION ALL
-SELECT 'return', i.id, i.qty, i.unit_price, i.amount, i.tax_amount, i.tax_rate,
-       ROUND(i.qty * i.unit_price, 2),
+SELECT 'return', i.id, i.qty, i.final_unit_price, i.amount, i.tax_amount, i.tax_rate,
+       ROUND(i.qty * i.final_unit_price, 2),
        ROUND(i.amount * i.tax_rate / 100, 2)
 FROM sale_return_items i
-WHERE i.amount <> ROUND(i.qty * i.unit_price, 2)
+WHERE i.amount <> ROUND(i.qty * i.final_unit_price, 2)
    OR i.tax_amount <> ROUND(i.amount * i.tax_rate / 100, 2)
 UNION ALL
 SELECT 'purchase', i.id, i.qty, i.unit_price, i.amount, 0, 0,

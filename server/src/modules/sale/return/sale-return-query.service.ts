@@ -160,7 +160,7 @@ export class SaleReturnQueryService {
                'productCode', sri.product_code, 'brandName', sri.brand_name, 'spec', sri.spec,
                'unitName', sri.unit_name, 'qty', sri.qty::text,
                'preDiscountUnitPrice', sri.pre_discount_unit_price::text,
-               'finalUnitPrice', sri.unit_price::text,
+               'finalUnitPrice', sri.final_unit_price::text,
                'discountRate', sri.discount_rate, 'lineAmount', sri.amount::text,
                'taxRate', sri.tax_rate, 'taxAmount', sri.tax_amount::text, 'remark', sri.remark
              ) ORDER BY sri.id), '[]'::jsonb) AS items
