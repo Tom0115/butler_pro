@@ -10,15 +10,16 @@ import {
   type MoneyScale,
 } from './constants.js';
 import { assertScaleWithin, guardMagnitude, quantize } from './rounding.js';
-import { rawOf, setRaw } from './internal/amount-registry.js';
 
 // 标量金额基类：内部 Decimal 存于注册表不外露；提供同量纲的加减/取负/比较/序列化。
 // Brand 为幻影品牌，保证 Money 与 Quantity 结构不兼容（TS 结构性类型下的量纲隔离）。
 export abstract class ScaledAmount<Brand extends string, Self extends ScaledAmount<Brand, Self>> {
   declare readonly __brand: Brand;
 
+  protected readonly value: Decimal;
+
   protected constructor(value: Decimal) {
-    setRaw(this, value);
+    this.value = value;
     Object.freeze(this);
   }
 
@@ -28,44 +29,49 @@ export abstract class ScaledAmount<Brand extends string, Self extends ScaledAmou
 
   // 加法：两个标量精确相加，量级按本类型位宽护栏
   plus(other: Self): Self {
-    return this.create(guardMagnitude(rawOf(this).plus(rawOf(other)), this.scale));
+    return this.create(guardMagnitude(this.value.plus(other.value), this.scale));
   }
 
   // 减法：精确相减，可为负
   minus(other: Self): Self {
-    return this.create(guardMagnitude(rawOf(this).minus(rawOf(other)), this.scale));
+    return this.create(guardMagnitude(this.value.minus(other.value), this.scale));
   }
 
   // 取负：方向反转（冲正/红字）
   negated(): Self {
-    return this.create(guardMagnitude(rawOf(this).negated(), this.scale));
+    return this.create(guardMagnitude(this.value.negated(), this.scale));
   }
 
   // 取绝对值
   abs(): Self {
-    return this.create(guardMagnitude(rawOf(this).abs(), this.scale));
+    return this.create(guardMagnitude(this.value.abs(), this.scale));
   }
 
   // 比较：-1 / 0 / 1
   compare(other: Self): number {
-    return rawOf(this).comparedTo(rawOf(other));
+    return this.value.comparedTo(other.value);
   }
 
   equals(other: Self): boolean {
-    return rawOf(this).equals(rawOf(other));
+    return this.value.equals(other.value);
   }
 
   isZero(): boolean {
-    return rawOf(this).isZero();
+    return this.value.isZero();
   }
 
   isNegative(): boolean {
-    return rawOf(this).isNegative();
+    return this.value.isNegative();
+  }
+
+  // 计算访问器：返回内部 Decimal（计算用，禁止用于格式化输出）
+  toDecimal(): Decimal {
+    return this.value;
   }
 
   // 序列化唯一出口：固定本类型位宽的 canonical 文本
   toWire(): string {
-    return rawOf(this).toFixed(this.scale);
+    return this.value.toFixed(this.scale);
   }
 
   // JSON 序列化同样输出 canonical 文本，避免暴露内部结构

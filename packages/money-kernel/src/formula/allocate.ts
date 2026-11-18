@@ -2,10 +2,9 @@ import type { Decimal } from 'decimal.js';
 import { dec, MoneyDecimal, type DecInput } from '../decimal.js';
 import { MoneyError } from '../errors.js';
 import { Money } from '../types.js';
-import { rawOf } from '../internal/amount-registry.js';
 
 export function allocate(total: Money, weights: DecInput[]): Money[] {
-  const t = rawOf(total);
+  const t = total.toDecimal();
   if (t.isNegative()) {
     throw new MoneyError('NEGATIVE_NOT_ALLOWED', 'DOMAIN', '分摊总额不能为负: ' + t.toFixed(2));
   }

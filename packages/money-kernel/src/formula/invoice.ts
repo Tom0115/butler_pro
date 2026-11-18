@@ -1,7 +1,6 @@
 import { Money } from '../types.js';
 import type { Rate } from '../types.js';
 import { MoneyError } from '../errors.js';
-import { rawOf } from '../internal/amount-registry.js';
 import { allocate } from './allocate.js';
 import { inclusiveSplit } from './tax.js';
 
@@ -55,7 +54,7 @@ export function invoiceReference(items: InvoiceItem[], discountAmount: Money): I
       })),
     };
   }
-  const shares = allocate(applied, grosses.map((g) => rawOf(g)));
+  const shares = allocate(applied, grosses.map((g) => g.toDecimal()));
   const lines: InvoiceLine[] = [];
   let netSum = Money.zero();
   let taxSum = Money.zero();

@@ -3,7 +3,6 @@ import { Money } from '../types.js';
 import type { Rate } from '../types.js';
 import { MoneyError } from '../errors.js';
 import { mul } from '../arithmetic.js';
-import { rawOf } from '../internal/amount-registry.js';
 
 export function applyDiscountRate(unitPrice: Money, rate: Rate): Money {
   const percent = rate.toRatio().times(100);
@@ -14,7 +13,7 @@ export function applyDiscountRate(unitPrice: Money, rate: Rate): Money {
       '折扣率须在 ' + MIN_DISCOUNT_RATE + '–100 之间: ' + percent.toFixed(2),
     );
   }
-  return Money.round(mul(rawOf(unitPrice), rate.toRatio()));
+  return Money.round(mul(unitPrice.toDecimal(), rate.toRatio()));
 }
 
 export function applyOrderDiscount(
