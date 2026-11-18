@@ -1,0 +1,80 @@
+# @butler/money-kernel
+
+金额计算内核（独立包，纯计算，零框架依赖）。前后端共用同一套金额口径与公式，随包发布。
+
+## 定位与边界
+
+内核负责：十进制算术、量化与舍入、值域/小数位护栏、整数分桥、金额/数量/费率值对象。
+
+内核不负责：数据库读写、事务与锁、HTTP/权限/审计、业务实体状态机、币种换算、UI 展示格式化。
+
+## 已确认决策
+
+- 包形态：独立包 @butler/money-kernel（不并入 api-contracts）。
+- 币种：单币种 CNY（不做多币种、不做 FX）。
+- 舍入：half-up（商业口径），全内核唯一舍入模式。
+- 位宽：金额、单价、数量、费率统一 2 位小数；成本/均价预留 4 位能力，默认不启用。
+- 负数：内核允许负数（支持冲正、盘点差异），业务层再约束。
+- 错误：编程错误抛异常（MoneyError），用户输入校验走错误码；不依赖框架。
+- 迁移：新内核验证通过后走影子对比，再灰度切换。
+
+## 位宽登记表（唯一事实源）
+
+    | 类别                         | scale | 上限                 |
+    | 金额（价格/金额/税额/折扣）   | 2     | 9999999999.99        |
+    | 单价/成交单价                | 2     | 9999999999.99        |
+    | 数量                         | 2     | 9999999999.99        |
+    | 折扣率/税率                  | 2     | 0 ~ 100（百分比）     |
+    | 成本/均价（预留，不启用）     | 4     | 99999999.9999        |
+
+对应数据库现状：金额/数量列均为 decimal(12,2)，费率列 decimal(5,2)，无 4 位小数金额列。
+
+## 不变量（可执行断言）
+
+- 序列化往返：dec(text).toFixed(scale) 与规范化文本一致。
+- 加后减还原：sub(add(a, b), b) == a。
+- 取负对合：neg(neg(a)) == a。
+- 舍入幂等：quantize(quantize(a)) == quantize(a)。
+- 舍入单调：a <= b 则 quantize(a) <= quantize(b)。
+- 负零归一：任何结果为 0 输出 0.00，绝不出现 -0.00。
+- 值域上限：任何接受的值都 <= 登记表上限。
+
+## 目录
+
+    src/constants.ts    位宽、上限、精度、舍入模式
+    src/errors.ts       MoneyError 与错误码
+    src/decimal.ts      隔离十进制实例、dec 归一、文本形态
+    src/rounding.ts     量化、round2/round4、canonical 出口、严格出口
+    src/arithmetic.ts   加/减/负/绝对/乘/除/比较（乘除不预舍）
+    src/cents.ts        整数分桥（全模块唯一 number 出口）
+    src/types.ts        Money / Quantity / Rate 值对象
+    src/index.ts        公共出口
+
+## 公共 API 一览
+
+    const MoneyDecimal: typeof Decimal       隔离实例（precision 50, half-up）
+    dec(value: DecInput): Decimal            任意输入归一，禁止 number
+    round2 / round4                          量化到 2 / 4 位
+    moneyText / costText                     canonical 文本出口
+    moneyTextStrict / costTextStrict         落库出口，拒绝超位宽
+    add / sub / neg / abs / mul / div / cmp  基础算术（mul/div 不预舍）
+    toCents / fromCents                      整数分桥
+    Money / Quantity / Rate                  量纲化值对象
+
+## 错误码
+
+INVALID_AMOUNT、OUT_OF_RANGE、SCALE_EXCEEDED、DIVISION_BY_ZERO、CURRENCY_MISMATCH、INVALID_RATE、RATE_OUT_OF_RANGE、NEGATIVE_NOT_ALLOWED、INVALID_QUANTITY、INVARIANT_VIOLATION。
+
+category 分 INPUT / DOMAIN / INTERNAL，服务层据此映射 4xx / 5xx 与 ERR 叶子值。
+
+## 测试策略
+
+- 单元与边界表：0、负数、±上限、超位宽、科学计数法、空串、-0。
+- 属性测试：加后减还原、取负对合、舍入幂等、舍入单调、canonical 文本。
+- 后续 P2/P3 增加：分摊守恒（Σ份额 == 总额）、价税恒等（net + tax == gross）、序列化往返、差分对拍。
+
+运行：pnpm --filter @butler/money-kernel test
+
+## 迁移计划
+
+P6 影子对比：线上请求同时跑新旧内核，差异日志为零后再切读路径，最后切写路径，旧实现下线。全程可回滚。
