@@ -14,7 +14,7 @@
 --
 -- 末尾 DO 块会逐式数差异行；任一非 0 即 RAISE EXCEPTION → psql 非 0 退出。
 --
--- 共 9 式：① ② ③ ④ ⑤ ⑥ ⑦ ⑧ ⑨
+-- 共 8 式：① ② ③ ⑤ ⑥ ⑦ ⑧ ⑨
 -- ============================================================================
 
 -- ① 库存恒等式：inventories.qty = Σ inventory_records.change_qty
@@ -53,17 +53,6 @@ LEFT JOIN (
 ) s ON s.return_order_id = o.id
 WHERE o.return_amount <> COALESCE(s.item_gross, 0);
 
--- ④ 进货金额恒等式：total_amount = Σ行 amount
-SELECT o.order_no, o.status::text AS status, o.total_amount,
-       COALESCE(s.item_amount, 0) AS item_amount
-FROM purchase_orders o
-LEFT JOIN (
-  SELECT purchase_id, SUM(amount) AS item_amount
-  FROM purchase_items
-  GROUP BY purchase_id
-) s ON s.purchase_id = o.id
-WHERE o.total_amount <> COALESCE(s.item_amount, 0);
-
 -- ⑤ 流水结存链：after_qty = 该商品按 id 的累计 change_qty
 SELECT t.id, t.product_id, t.after_qty, t.running
 FROM (
@@ -81,24 +70,20 @@ SELECT 'return', return_no, settlement::text FROM sale_return_orders
 WHERE customer_id IS NULL AND settlement <> 'cash';
 
 -- ⑦ 行级公式：amount=round2(qty×price)、tax=round2(amount×rate/100)
-SELECT 'sales' AS src, i.id, i.qty, i.unit_price, i.amount, i.tax_amount, i.tax_rate,
-       ROUND(i.qty * i.unit_price, 2) AS expect_amount,
-       ROUND(i.amount * i.tax_rate / 100, 2) AS expect_tax
+SELECT 'sales' AS src, i.id, i.qty, i.final_unit_price, i.line_amount, i.tax_amount, i.tax_rate,
+       ROUND(i.qty * i.final_unit_price, 2) AS expect_amount,
+       ROUND(i.line_amount * i.tax_rate / 100, 2) AS expect_tax
 FROM sales_order_items i
-WHERE i.amount <> ROUND(i.qty * i.unit_price, 2)
-   OR i.tax_amount <> ROUND(i.amount * i.tax_rate / 100, 2)
+WHERE i.line_amount <> ROUND(i.qty * i.final_unit_price, 2)
+   OR i.tax_amount <> ROUND(i.line_amount * i.tax_rate / 100, 2)
 UNION ALL
-SELECT 'return', i.id, i.qty, i.unit_price, i.amount, i.tax_amount, i.tax_rate,
-       ROUND(i.qty * i.unit_price, 2),
-       ROUND(i.amount * i.tax_rate / 100, 2)
+SELECT 'return', i.id, i.qty, i.final_unit_price, i.line_amount, i.tax_amount, i.tax_rate,
+       ROUND(i.qty * i.final_unit_price, 2),
+       ROUND(i.line_amount * i.tax_rate / 100, 2)
 FROM sale_return_items i
-WHERE i.amount <> ROUND(i.qty * i.unit_price, 2)
-   OR i.tax_amount <> ROUND(i.amount * i.tax_rate / 100, 2)
-UNION ALL
-SELECT 'purchase', i.id, i.qty, i.unit_price, i.amount, 0, 0,
-       ROUND(i.qty * i.unit_price, 2), 0
-FROM purchase_items i
-WHERE i.amount <> ROUND(i.qty * i.unit_price, 2);
+WHERE i.line_amount <> ROUND(i.qty * i.final_unit_price, 2)
+   OR i.tax_amount <> ROUND(i.line_amount * i.tax_rate / 100, 2)
+;
 
 -- ⑧ 退货单至少一行明细
 SELECT r.return_no
@@ -107,16 +92,14 @@ LEFT JOIN sale_return_items i ON i.return_order_id = r.id
 GROUP BY r.id, r.return_no
 HAVING COUNT(i.id) = 0;
 
--- ⑨ 表头金额符号：应收/税额/优惠/退款/进货均非负
+-- ⑨ 表头金额符号：应收/税额/优惠/退款均非负
 SELECT 'sales' AS src, order_no AS doc_no, total_amount AS amt FROM sales_orders WHERE total_amount < 0
 UNION ALL
 SELECT 'sales_tax', order_no, tax_total FROM sales_orders WHERE tax_total < 0
 UNION ALL
 SELECT 'sales_discount', order_no, discount_amount FROM sales_orders WHERE discount_amount < 0
 UNION ALL
-SELECT 'return', return_no, return_amount FROM sale_return_orders WHERE return_amount < 0
-UNION ALL
-SELECT 'purchase', order_no, total_amount FROM purchase_orders WHERE total_amount < 0;
+SELECT 'return', return_no, return_amount FROM sale_return_orders WHERE return_amount < 0;
 
 -- ============================================================================
 -- 自动判定：逐式数差异行，任一非 0 即失败（勿删本块，cron/CI 靠它的退出码）
@@ -141,11 +124,6 @@ BEGIN
     failed := failed || ('③ 退货退款恒等式：return_amount = Σ行(amount+tax) → ' || n || ' 行差异');
     RAISE WARNING '% % 存在 % 行差异', '③', '退货退款恒等式：return_amount = Σ行(amount+tax)', n;
   END IF;
-  SELECT count(*) INTO n FROM (SELECT o.order_no, o.status::text AS status, o.total_amount, COALESCE(s.item_amount, 0) AS item_amount FROM purchase_orders o LEFT JOIN ( SELECT purchase_id, SUM(amount) AS item_amount FROM purchase_items GROUP BY purchase_id ) s ON s.purchase_id = o.id WHERE o.total_amount <> COALESCE(s.item_amount, 0)) diff;
-  IF n <> 0 THEN
-    failed := failed || ('④ 进货金额恒等式：total_amount = Σ行 amount → ' || n || ' 行差异');
-    RAISE WARNING '% % 存在 % 行差异', '④', '进货金额恒等式：total_amount = Σ行 amount', n;
-  END IF;
   SELECT count(*) INTO n FROM (SELECT t.id, t.product_id, t.after_qty, t.running FROM ( SELECT id, product_id, after_qty, SUM(change_qty) OVER (PARTITION BY product_id ORDER BY id) AS running FROM inventory_records ) t WHERE t.after_qty <> t.running) diff;
   IF n <> 0 THEN
     failed := failed || ('⑤ 流水结存链：after_qty = 该商品按 id 的累计 change_qty → ' || n || ' 行差异');
@@ -156,7 +134,7 @@ BEGIN
     failed := failed || ('⑥ 散客恒现结：customer_id 空 ⇒ settlement=cash → ' || n || ' 行差异');
     RAISE WARNING '% % 存在 % 行差异', '⑥', '散客恒现结：customer_id 空 ⇒ settlement=cash', n;
   END IF;
-  SELECT count(*) INTO n FROM (SELECT 'sales' AS src, i.id, i.qty, i.unit_price, i.amount, i.tax_amount, i.tax_rate, ROUND(i.qty * i.unit_price, 2) AS expect_amount, ROUND(i.amount * i.tax_rate / 100, 2) AS expect_tax FROM sales_order_items i WHERE i.amount <> ROUND(i.qty * i.unit_price, 2) OR i.tax_amount <> ROUND(i.amount * i.tax_rate / 100, 2) UNION ALL SELECT 'return', i.id, i.qty, i.unit_price, i.amount, i.tax_amount, i.tax_rate, ROUND(i.qty * i.unit_price, 2), ROUND(i.amount * i.tax_rate / 100, 2) FROM sale_return_items i WHERE i.amount <> ROUND(i.qty * i.unit_price, 2) OR i.tax_amount <> ROUND(i.amount * i.tax_rate / 100, 2) UNION ALL SELECT 'purchase', i.id, i.qty, i.unit_price, i.amount, 0, 0, ROUND(i.qty * i.unit_price, 2), 0 FROM purchase_items i WHERE i.amount <> ROUND(i.qty * i.unit_price, 2)) diff;
+  SELECT count(*) INTO n FROM (SELECT 'sales' AS src, i.id, i.qty, i.final_unit_price, i.line_amount, i.tax_amount, i.tax_rate, ROUND(i.qty * i.final_unit_price, 2) AS expect_amount, ROUND(i.line_amount * i.tax_rate / 100, 2) AS expect_tax FROM sales_order_items i WHERE i.line_amount <> ROUND(i.qty * i.final_unit_price, 2) OR i.tax_amount <> ROUND(i.line_amount * i.tax_rate / 100, 2) UNION ALL SELECT 'return', i.id, i.qty, i.final_unit_price, i.line_amount, i.tax_amount, i.tax_rate, ROUND(i.qty * i.final_unit_price, 2), ROUND(i.line_amount * i.tax_rate / 100, 2) FROM sale_return_items i WHERE i.line_amount <> ROUND(i.qty * i.final_unit_price, 2) OR i.tax_amount <> ROUND(i.line_amount * i.tax_rate / 100, 2)) diff;
   IF n <> 0 THEN
     failed := failed || ('⑦ 行级公式：amount=round2(qty×price)、tax=round2(amount×rate/100) → ' || n || ' 行差异');
     RAISE WARNING '% % 存在 % 行差异', '⑦', '行级公式：amount=round2(qty×price)、tax=round2(amount×rate/100)', n;
@@ -166,13 +144,13 @@ BEGIN
     failed := failed || ('⑧ 退货单至少一行明细 → ' || n || ' 行差异');
     RAISE WARNING '% % 存在 % 行差异', '⑧', '退货单至少一行明细', n;
   END IF;
-  SELECT count(*) INTO n FROM (SELECT 'sales' AS src, order_no AS doc_no, total_amount AS amt FROM sales_orders WHERE total_amount < 0 UNION ALL SELECT 'sales_tax', order_no, tax_total FROM sales_orders WHERE tax_total < 0 UNION ALL SELECT 'sales_discount', order_no, discount_amount FROM sales_orders WHERE discount_amount < 0 UNION ALL SELECT 'return', return_no, return_amount FROM sale_return_orders WHERE return_amount < 0 UNION ALL SELECT 'purchase', order_no, total_amount FROM purchase_orders WHERE total_amount < 0) diff;
+  SELECT count(*) INTO n FROM (SELECT 'sales' AS src, order_no AS doc_no, total_amount AS amt FROM sales_orders WHERE total_amount < 0 UNION ALL SELECT 'sales_tax', order_no, tax_total FROM sales_orders WHERE tax_total < 0 UNION ALL SELECT 'sales_discount', order_no, discount_amount FROM sales_orders WHERE discount_amount < 0 UNION ALL SELECT 'return', return_no, return_amount FROM sale_return_orders WHERE return_amount < 0) diff;
   IF n <> 0 THEN
-    failed := failed || ('⑨ 表头金额符号：应收/税额/优惠/退款/进货均非负 → ' || n || ' 行差异');
-    RAISE WARNING '% % 存在 % 行差异', '⑨', '表头金额符号：应收/税额/优惠/退款/进货均非负', n;
+    failed := failed || ('⑨ 表头金额符号：应收/税额/优惠/退款均非负 → ' || n || ' 行差异');
+    RAISE WARNING '% % 存在 % 行差异', '⑨', '表头金额符号：应收/税额/优惠/退款均非负', n;
   END IF;
   IF array_length(failed, 1) IS NOT NULL THEN
     RAISE EXCEPTION '对账失败（% 个恒等式有差异）：%', array_length(failed, 1), array_to_string(failed, ' | ');
   END IF;
-  RAISE NOTICE 'reconcile ok —— 9 个恒等式全部 0 差异';
+  RAISE NOTICE 'reconcile ok —— 8 个恒等式全部 0 差异';
 END $reconcile$;

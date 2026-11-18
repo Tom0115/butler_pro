@@ -259,14 +259,6 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 |---|---|---|---|---|
 | 6 | `brands_name_trgm_idx` GIN(name gin_trgm_ops) | trgm | Prisma 无 GIN / opclass 语法 | `search_token OR name` 的 OR 缺一条索引分支 → 整条查询退化成 Seq Scan / pkey + Filter，token 索引也白建 |
 
-### 000006_purchase — 采购
-
-| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
-|---|---|---|---|---|
-| 29 | `purchase_items_amounts_non_negative` CHECK(unit_price >= 0 AND amount >= 0) | check | Prisma 无 CHECK | 采购明细金额负数可落库，报表/对账出负值 |
-| 30 | `purchase_items_qty_positive` CHECK(qty > 0) | check | 同上 | 0 或负数量入库 |
-| 69 | `purchase_orders_amount_non_negative` CHECK(total_amount >= 0) | check | 同上 | 采购单总额负数 |
-
 ### 000007_sale — 销售 / 退货
 
 | 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
@@ -380,9 +372,6 @@ index users_username_lower_key
 index sale_return_items_search_text_trgm_idx
 index sales_order_items_search_text_trgm_idx
 check inventory_records_biz_type_check
-check purchase_items_amounts_non_negative
-check purchase_items_qty_positive
-check purchase_orders_amount_non_negative
 check sale_return_items_amounts_non_negative
 check sale_return_items_qty_positive
 check sale_return_items_rates_in_range

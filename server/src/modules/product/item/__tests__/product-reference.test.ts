@@ -34,7 +34,6 @@ describe('findReferencedProductIds', () => {
     assert.equal(calls.length, 1, '引用预检必须单条 SQL');
     assert.match(calls[0] ?? '', /sales_order_items/);
     assert.match(calls[0] ?? '', /sale_return_items/);
-    assert.doesNotMatch(calls[0] ?? '', /purchase_items/);
     assert.deepEqual(
       [...refs].sort((a, b) => Number(a[0] - b[0])),
       [

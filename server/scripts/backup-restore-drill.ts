@@ -118,7 +118,6 @@ async function main() {
       ['sales_orders', 'total_amount'],
       ['sales_orders', 'tax_total'],
       ['sale_return_orders', 'return_amount'],
-      ['purchase_orders', 'total_amount'],
       ['sales_order_items', 'amount'],
       ['sales_order_items', 'tax_amount'],
     ];
