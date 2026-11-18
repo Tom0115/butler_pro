@@ -10,6 +10,11 @@ describe('value objects', () => {
       () => Money.from('12.345'),
       (e: unknown) => e instanceof MoneyError && e.code === 'SCALE_EXCEEDED',
     );
+    assert.equal(Money.from('9999999999.99').toWire(), '9999999999.99');
+    assert.throws(
+      () => Money.from('999999999999.99'),
+      (e: unknown) => e instanceof MoneyError && e.code === 'OUT_OF_RANGE',
+    );
   });
 
   it('Money.round performs explicit half-up rounding', () => {
@@ -41,6 +46,10 @@ describe('value objects', () => {
       (e: unknown) => e instanceof MoneyError && e.code === 'SCALE_EXCEEDED',
     );
     assert.equal(Quantity.from('2').minus(Quantity.from('0.5')).toWire(), '1.50');
+    assert.throws(
+      () => Quantity.from('999999999999.99'),
+      (e: unknown) => e instanceof MoneyError && e.code === 'OUT_OF_RANGE',
+    );
   });
 
   it('Rate accepts percent and ratio', () => {

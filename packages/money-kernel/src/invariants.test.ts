@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { add, cmp, neg, sub } from './arithmetic.js';
 import { moneyText, quantize } from './rounding.js';
+import { MONEY_SPEC } from './constants.js';
 
 function makeRng(seed: number): () => number {
   let state = seed >>> 0;
@@ -24,7 +25,7 @@ describe('invariants', () => {
     for (let i = 0; i < 1000; i++) {
       const a = randomTwoDecimal(rng);
       const b = randomTwoDecimal(rng);
-      assert.equal(sub(add(a, b), b).toFixed(2), quantize(a, 2).toFixed(2));
+      assert.equal(sub(add(a, b), b).toFixed(2), quantize(a, MONEY_SPEC).toFixed(2));
     }
   });
 
@@ -32,7 +33,7 @@ describe('invariants', () => {
     const rng = makeRng(24680);
     for (let i = 0; i < 1000; i++) {
       const a = randomTwoDecimal(rng);
-      assert.equal(neg(neg(a)).toFixed(2), quantize(a, 2).toFixed(2));
+      assert.equal(neg(neg(a)).toFixed(2), quantize(a, MONEY_SPEC).toFixed(2));
     }
   });
 
@@ -41,9 +42,9 @@ describe('invariants', () => {
     for (let i = 0; i < 1000; i++) {
       const a = randomTwoDecimal(rng);
       const b = randomTwoDecimal(rng);
-      assert.equal(quantize(quantize(a, 2), 2).toFixed(2), quantize(a, 2).toFixed(2));
+      assert.equal(quantize(quantize(a, MONEY_SPEC), MONEY_SPEC).toFixed(2), quantize(a, MONEY_SPEC).toFixed(2));
       if (cmp(a, b) <= 0) {
-        assert.ok(cmp(quantize(a, 2), quantize(b, 2)) <= 0);
+        assert.ok(cmp(quantize(a, MONEY_SPEC), quantize(b, MONEY_SPEC)) <= 0);
       }
     }
   });

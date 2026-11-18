@@ -1,25 +1,22 @@
 import { Decimal } from 'decimal.js';
 
-// 十进制运算的全局精度位数，让中间计算保留 50 位有效数字
 export const DECIMAL_PRECISION = 50;
 export const ROUNDING = Decimal.ROUND_HALF_UP;
 
-export const MONEY_SCALE = 2;
-export const QUANTITY_SCALE = 2;
+// 金额值类型 = 一个 DB 数值类型 (precision, scale)；上限由这两者推导，不再手写
+export interface DecimalSpec {
+  precision: number;
+  scale: number;
+}
 
-// 每单位金额小数位精度
-export const UNIT_PRICE_SCALE = 2;
-// 百分比值的小数位精度，符号：%
-export const RATE_SCALE = 2;
-export const COST_SCALE = 4;
+export const MONEY_SPEC: DecimalSpec = { precision: 12, scale: 2 };
+export const QUANTITY_SPEC: DecimalSpec = { precision: 12, scale: 2 };
+export const UNIT_PRICE_SPEC: DecimalSpec = { precision: 12, scale: 2 };
+export const COST_SPEC: DecimalSpec = { precision: 12, scale: 4 };
+export const RATE_SPEC: DecimalSpec = { precision: 5, scale: 2 };
 
-export type MoneyScale = 2 | 4;
-
-export const MAX_MONEY = '9999999999.99';
-export const MAX_QUANTITY = '9999999999.99';
-export const MAX_COST = '99999999.9999';
-
+// 费率通用值域（百分比语义）
 export const MIN_RATE = '0';
 export const MAX_RATE = '100';
+// 折扣率下限（免费/负折扣不合法）
 export const MIN_DISCOUNT_RATE = '0.01';
-

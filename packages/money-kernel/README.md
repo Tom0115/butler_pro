@@ -82,6 +82,7 @@
 - plus / minus / negated / abs / compare / equals / isZero / isNegative：同量纲精确运算与比较。
 - toWire / toJSON：唯一序列化出口（canonical 文本）。
 - toDecimal：计算访问器（计算用，禁止用于格式化输出）。
+- 位宽与上限由 DecimalSpec(precision, scale) 统一描述，上限经 maxOf 推导。
 
 ## 出口约定
 

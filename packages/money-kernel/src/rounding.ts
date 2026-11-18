@@ -1,78 +1,87 @@
-// 金额的最后出口
 import type { Decimal } from 'decimal.js';
-import { COST_SCALE, MAX_COST, MAX_MONEY, MONEY_SCALE, ROUNDING, type MoneyScale } from './constants.js';
+import { COST_SPEC, MONEY_SPEC, ROUNDING, type DecimalSpec } from './constants.js';
 import { dec, MoneyDecimal, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
 
-const MAX_BY_SCALE: Record<MoneyScale, string> = { 2: MAX_MONEY, 4: MAX_COST };
+const MAX_CACHE = new Map<string, Decimal>();
+
+// 由 (precision, scale) 推导上限，按 spec 缓存
+export function maxOf(spec: DecimalSpec): Decimal {
+  const key = spec.precision + ':' + spec.scale;
+  const cached = MAX_CACHE.get(key);
+  if (cached) return cached;
+  const intDigits = spec.precision - spec.scale;
+  const text = '9'.repeat(intDigits) + '.' + '9'.repeat(spec.scale);
+  const max = new MoneyDecimal(text);
+  MAX_CACHE.set(key, max);
+  return max;
+}
 
 // 归一化零
 function norm(value: Decimal): Decimal {
   return value.isZero() ? new MoneyDecimal(0) : value;
 }
 
-// 金额范围校验
-export function guardMagnitude(value: Decimal, scale: MoneyScale): Decimal {
+// 量级校验：按 spec 推导的上限
+export function guardMagnitude(value: Decimal, spec: DecimalSpec): Decimal {
   const v = norm(value);
-  // abs：取绝对值，负数变成正数，正数保持不变 | gt：大于
-  if (v.abs().gt(new MoneyDecimal(MAX_BY_SCALE[scale]))) {
+  if (v.abs().gt(maxOf(spec))) {
     throw new MoneyError('OUT_OF_RANGE', 'INPUT', '金额超出允许范围: ' + v.toFixed(), {
-      scale,
+      precision: spec.precision,
+      scale: spec.scale,
     });
   }
   return v;
 }
 
-// 小数位校验
-export function assertScaleWithin(value: Decimal, scale: MoneyScale): Decimal {
+// 小数位校验：按 spec.scale
+export function assertScaleWithin(value: Decimal, spec: DecimalSpec): Decimal {
   const v = norm(value);
-  // decimalPlaces：返回实际小数位数
-  if (v.decimalPlaces() > scale) {
+  if (v.decimalPlaces() > spec.scale) {
     throw new MoneyError(
       'SCALE_EXCEEDED',
       'INPUT',
-      '小数位过多（最多 ' + scale + ' 位，实际 ' + v.decimalPlaces() + ' 位）: ' + v.toFixed(),
-      { scale },
+      '小数位过多（最多 ' + spec.scale + ' 位，实际 ' + v.decimalPlaces() + ' 位）: ' + v.toFixed(),
+      { scale: spec.scale },
     );
   }
   return v;
 }
 
-// 舍入具体小数位数，然后校验金额范围
-export function quantize(value: DecInput, scale: MoneyScale): Decimal {
-  // toDecimalPlaces(scale, ROUNDING)：按 HALF_UP 舍入到 scale 位。
-  const rounded = dec(value).toDecimalPlaces(scale, ROUNDING);
-  return guardMagnitude(rounded, scale);
+// 量化：取整到 spec.scale 并校验量级
+export function quantize(value: DecInput, spec: DecimalSpec): Decimal {
+  const rounded = dec(value).toDecimalPlaces(spec.scale, ROUNDING);
+  return guardMagnitude(rounded, spec);
 }
 
-// 舍入到2位小数
+// 舍入到金额两位
 export function round2(value: DecInput): Decimal {
-  return quantize(value, MONEY_SCALE);
+  return quantize(value, MONEY_SPEC);
 }
 
-// 舍入到4位小数
+// 舍入到成本四位
 export function round4(value: DecInput): Decimal {
-  return quantize(value, COST_SCALE);
+  return quantize(value, COST_SPEC);
 }
 
-// 不校验小数位数，舍入到 2 位后 toFixed(2) 成文本
+// 金额 canonical 文本
 export function moneyText(value: DecInput): string {
-  return quantize(value, MONEY_SCALE).toFixed(MONEY_SCALE);
+  return quantize(value, MONEY_SPEC).toFixed(MONEY_SPEC.scale);
 }
 
-// 不校验小数位数，舍入到 4 位后 toFixed(4) 成文本
+// 成本 canonical 文本
 export function costText(value: DecInput): string {
-  return quantize(value, COST_SCALE).toFixed(COST_SCALE);
+  return quantize(value, COST_SPEC).toFixed(COST_SPEC.scale);
 }
 
-// 校验必须为2位小数位数，超了报错，不超toFixed(2) 成文本
+// 金额落库/外显严格出口：超位宽报错
 export function moneyTextStrict(value: DecInput): string {
-  const v = assertScaleWithin(dec(value), MONEY_SCALE);
-  return guardMagnitude(v, MONEY_SCALE).toFixed(MONEY_SCALE);
+  const v = assertScaleWithin(dec(value), MONEY_SPEC);
+  return guardMagnitude(v, MONEY_SPEC).toFixed(MONEY_SPEC.scale);
 }
 
-// 校验必须为4位小数位数，超了报错，不超toFixed(4) 成文本
+// 成本落库/外显严格出口
 export function costTextStrict(value: DecInput): string {
-  const v = assertScaleWithin(dec(value), COST_SCALE);
-  return guardMagnitude(v, COST_SCALE).toFixed(COST_SCALE);
+  const v = assertScaleWithin(dec(value), COST_SPEC);
+  return guardMagnitude(v, COST_SPEC).toFixed(COST_SPEC.scale);
 }

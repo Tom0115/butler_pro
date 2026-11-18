@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { costText, costTextStrict, moneyText, moneyTextStrict, quantize, round2, round4 } from './rounding.js';
+import { costText, costTextStrict, maxOf, moneyText, moneyTextStrict, quantize, round2, round4 } from './rounding.js';
+import { COST_SPEC, MONEY_SPEC } from './constants.js';
 import { MoneyError } from './errors.js';
 
 describe('rounding', () => {
@@ -38,7 +39,12 @@ describe('rounding', () => {
     assert.throws(() => costTextStrict('1.23456'), MoneyError);
   });
 
+  it('derives max from spec', () => {
+    assert.equal(maxOf(MONEY_SPEC).toFixed(2), '9999999999.99');
+    assert.equal(maxOf(COST_SPEC).toFixed(4), '99999999.9999');
+  });
+
   it('quantize is idempotent', () => {
-    assert.equal(quantize(quantize('1.005', 2), 2).toFixed(2), '1.01');
+    assert.equal(quantize(quantize('1.005', MONEY_SPEC), MONEY_SPEC).toFixed(2), '1.01');
   });
 });
