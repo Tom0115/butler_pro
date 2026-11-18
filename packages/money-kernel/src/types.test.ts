@@ -9,7 +9,7 @@ describe('value objects', () => {
     assert.equal(m.toWire(), '12.35');
   });
 
-  it('Money arithmetic keeps currency', () => {
+  it('Money arithmetic preserves value', () => {
     assert.equal(Money.from('1.10').plus(Money.from('2.20')).toWire(), '3.30');
     assert.equal(Money.from('3.30').minus(Money.from('0.30')).toWire(), '3.00');
     assert.equal(Money.from('1.00').negated().toWire(), '-1.00');
