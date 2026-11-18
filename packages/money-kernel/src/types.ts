@@ -120,10 +120,6 @@ export class Rate {
     return Rate.percent(dec(value).times(100));
   }
 
-  toPercent(): Decimal {
-    return this.percentValue;
-  }
-
   toRatio(): Decimal {
     return this.percentValue.div(100);
   }

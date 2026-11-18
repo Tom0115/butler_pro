@@ -61,6 +61,12 @@
     toCents / fromCents                      整数分桥
     Money / Quantity / Rate                  量纲化值对象
 
+## 出口约定
+
+- 计算用 toRatio() / toDecimal()；序列化唯一出口 toWire()。
+- 禁止对访问器结果自行 toFixed 拼接输出，避免格式口径散写。
+- Rate 只暴露 toRatio() 与 toWire()，不暴露百分数访问器。
+
 ## 错误码
 
 INVALID_AMOUNT、OUT_OF_RANGE、SCALE_EXCEEDED、DIVISION_BY_ZERO、INVALID_RATE、RATE_OUT_OF_RANGE、NEGATIVE_NOT_ALLOWED、INVALID_QUANTITY、INVARIANT_VIOLATION。
