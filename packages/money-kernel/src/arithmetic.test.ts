@@ -8,6 +8,8 @@ describe('arithmetic', () => {
     assert.equal(add('0.1', '0.2').toFixed(2), '0.30');
     assert.equal(sub('1.00', '0.30').toFixed(2), '0.70');
     assert.equal(neg('1.23').toFixed(2), '-1.23');
+    assert.equal(add('9999999999.99', '0.01').toFixed(2), '10000000000.00');
+    assert.equal(neg('0').toFixed(2), '0.00');
   });
 
   it('multiplies without premature rounding', () => {

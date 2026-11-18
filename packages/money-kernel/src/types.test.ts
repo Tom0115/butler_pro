@@ -15,6 +15,10 @@ describe('value objects', () => {
       () => Money.from('999999999999.99'),
       (e: unknown) => e instanceof MoneyError && e.code === 'OUT_OF_RANGE',
     );
+    assert.throws(
+      () => Money.from('9999999999.99').plus(Money.from('0.01')),
+      (e: unknown) => e instanceof MoneyError && e.code === 'OUT_OF_RANGE',
+    );
   });
 
   it('Money.round performs explicit half-up rounding', () => {

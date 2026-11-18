@@ -45,7 +45,7 @@
     src/errors.ts       MoneyError 与错误码
     src/decimal.ts      隔离十进制实例、dec 归一、文本形态
     src/rounding.ts     量化、round2/round4、canonical 出口、严格出口
-    src/arithmetic.ts   加/减/负/绝对/乘/除/比较（乘除不预舍）
+    src/arithmetic.ts   包内纯算术（不对外导出；加/减/负/绝对/乘/除/比较）
     src/cents.ts        整数分桥（全模块唯一 number 出口）
     src/types.ts        Money / Quantity / Rate 值对象
     src/index.ts        公共出口
@@ -57,7 +57,7 @@
     round2 / round4                          量化到 2 / 4 位
     moneyText / costText                     canonical 文本出口
     moneyTextStrict / costTextStrict         落库出口，拒绝超位宽
-    add / sub / neg / abs / mul / div / cmp  基础算术（mul/div 不预舍）
+    （arithmetic 为包内底层，不对外导出；业务只用 Money/Quantity 与公式）
     toCents / fromCents                      整数分桥
     Money / Quantity / Rate                  量纲化值对象
 
@@ -83,6 +83,7 @@
 - toWire / toJSON：唯一序列化出口（canonical 文本）。
 - toDecimal：计算访问器（计算用，禁止用于格式化输出；全仓 lint 校验禁止 .toDecimal().toFixed/.toNumber 绕过出口）。
 - 位宽与上限由 DecimalSpec(precision, scale) 统一描述，上限经 maxOf 推导。
+- 底层 arithmetic 不对外导出：业务只通过 Money/Quantity 方法与公式函数运算。
 
 ## 出口约定
 
