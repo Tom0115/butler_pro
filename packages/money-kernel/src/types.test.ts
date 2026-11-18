@@ -7,7 +7,6 @@ describe('value objects', () => {
   it('Money quantizes and formats on construction', () => {
     const m = Money.from('12.345');
     assert.equal(m.toWire(), '12.35');
-    assert.equal(m.currency, 'CNY');
   });
 
   it('Money arithmetic keeps currency', () => {

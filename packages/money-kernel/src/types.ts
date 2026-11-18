@@ -1,57 +1,43 @@
 import type { Decimal } from 'decimal.js';
 import { add as addDecimal, cmp, neg as negDecimal, sub as subDecimal } from './arithmetic.js';
-import {
-  CURRENCY_CNY,
-  MAX_RATE,
-  MIN_RATE,
-  MONEY_SCALE,
-  QUANTITY_SCALE,
-  RATE_SCALE,
-} from './constants.js';
+import { MAX_RATE, MIN_RATE, MONEY_SCALE, QUANTITY_SCALE, RATE_SCALE } from './constants.js';
 import { dec, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
 import { assertScaleWithin, quantize } from './rounding.js';
 
-export type Currency = 'CNY';
-
 export class Money {
   private readonly value: Decimal;
-  readonly currency: Currency;
 
-  private constructor(value: Decimal, currency: Currency) {
+  private constructor(value: Decimal) {
     this.value = value;
-    this.currency = currency;
   }
 
-  static from(value: DecInput, currency: Currency = CURRENCY_CNY): Money {
-    return new Money(quantize(value, MONEY_SCALE), currency);
+  static from(value: DecInput): Money {
+    return new Money(quantize(value, MONEY_SCALE));
   }
 
-  static zero(currency: Currency = CURRENCY_CNY): Money {
-    return new Money(quantize('0', MONEY_SCALE), currency);
+  static zero(): Money {
+    return new Money(quantize('0', MONEY_SCALE));
   }
 
   plus(other: Money): Money {
-    assertSameCurrency(this, other);
-    return new Money(addDecimal(this.value, other.value), this.currency);
+    return new Money(addDecimal(this.value, other.value));
   }
 
   minus(other: Money): Money {
-    assertSameCurrency(this, other);
-    return new Money(subDecimal(this.value, other.value), this.currency);
+    return new Money(subDecimal(this.value, other.value));
   }
 
   negated(): Money {
-    return new Money(negDecimal(this.value), this.currency);
+    return new Money(negDecimal(this.value));
   }
 
   compare(other: Money): number {
-    assertSameCurrency(this, other);
     return cmp(this.value, other.value);
   }
 
   equals(other: Money): boolean {
-    return this.currency === other.currency && this.value.equals(other.value);
+    return this.value.equals(other.value);
   }
 
   isZero(): boolean {
@@ -144,11 +130,5 @@ export class Rate {
 
   toWire(): string {
     return this.percentValue.toFixed(2);
-  }
-}
-
-function assertSameCurrency(a: Money, b: Money): void {
-  if (a.currency !== b.currency) {
-    throw new MoneyError('CURRENCY_MISMATCH', 'DOMAIN', '币种不一致: ' + a.currency + ' vs ' + b.currency);
   }
 }

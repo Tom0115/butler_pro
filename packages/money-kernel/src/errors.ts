@@ -5,7 +5,6 @@ export type MoneyErrorCode =
   | 'OUT_OF_RANGE'
   | 'SCALE_EXCEEDED'
   | 'DIVISION_BY_ZERO'
-  | 'CURRENCY_MISMATCH'
   | 'INVALID_RATE'
   | 'RATE_OUT_OF_RANGE'
   | 'NEGATIVE_NOT_ALLOWED'

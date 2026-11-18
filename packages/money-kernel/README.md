@@ -6,12 +6,12 @@
 
 内核负责：十进制算术、量化与舍入、值域/小数位护栏、整数分桥、金额/数量/费率值对象。
 
-内核不负责：数据库读写、事务与锁、HTTP/权限/审计、业务实体状态机、币种换算、UI 展示格式化。
+内核不负责：数据库读写、事务与锁、HTTP/权限/审计、业务实体状态机、UI 展示格式化。
 
 ## 已确认决策
 
 - 包形态：独立包 @butler/money-kernel（不并入 api-contracts）。
-- 币种：单币种 CNY（不做多币种、不做 FX）。
+- 币种：无币种概念，金额为纯数值（不做多币种、不做 FX）。
 - 舍入：half-up（商业口径），全内核唯一舍入模式。
 - 位宽：金额、单价、数量、费率统一 2 位小数；成本/均价预留 4 位能力，默认不启用。
 - 负数：内核允许负数（支持冲正、盘点差异），业务层再约束。
@@ -63,7 +63,7 @@
 
 ## 错误码
 
-INVALID_AMOUNT、OUT_OF_RANGE、SCALE_EXCEEDED、DIVISION_BY_ZERO、CURRENCY_MISMATCH、INVALID_RATE、RATE_OUT_OF_RANGE、NEGATIVE_NOT_ALLOWED、INVALID_QUANTITY、INVARIANT_VIOLATION。
+INVALID_AMOUNT、OUT_OF_RANGE、SCALE_EXCEEDED、DIVISION_BY_ZERO、INVALID_RATE、RATE_OUT_OF_RANGE、NEGATIVE_NOT_ALLOWED、INVALID_QUANTITY、INVARIANT_VIOLATION。
 
 category 分 INPUT / DOMAIN / INTERNAL，服务层据此映射 4xx / 5xx 与 ERR 叶子值。
 

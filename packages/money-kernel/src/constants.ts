@@ -1,5 +1,6 @@
 import { Decimal } from 'decimal.js';
 
+// 十进制运算的全局精度位数，让中间计算保留 50 位有效数字
 export const DECIMAL_PRECISION = 50;
 export const ROUNDING = Decimal.ROUND_HALF_UP;
 
@@ -18,4 +19,3 @@ export const MAX_COST = '99999999.9999';
 export const MIN_RATE = '0';
 export const MAX_RATE = '100';
 
-export const CURRENCY_CNY = 'CNY';
