@@ -4,20 +4,42 @@ import { Money, Quantity, Rate } from './types.js';
 import { MoneyError } from './errors.js';
 
 describe('value objects', () => {
-  it('Money quantizes and formats on construction', () => {
-    const m = Money.from('12.345');
-    assert.equal(m.toWire(), '12.35');
+  it('Money.from is strict and does not round', () => {
+    assert.equal(Money.from('12.3').toWire(), '12.30');
+    assert.throws(
+      () => Money.from('12.345'),
+      (e: unknown) => e instanceof MoneyError && e.code === 'SCALE_EXCEEDED',
+    );
+  });
+
+  it('Money.round performs explicit half-up rounding', () => {
+    assert.equal(Money.round('12.345').toWire(), '12.35');
+    assert.equal(Money.round('-1.005').toWire(), '-1.01');
   });
 
   it('Money arithmetic preserves value', () => {
     assert.equal(Money.from('1.10').plus(Money.from('2.20')).toWire(), '3.30');
     assert.equal(Money.from('3.30').minus(Money.from('0.30')).toWire(), '3.00');
     assert.equal(Money.from('1.00').negated().toWire(), '-1.00');
+    assert.equal(Money.from('-1.00').abs().toWire(), '1.00');
     assert.equal(Money.from('1.00').equals(Money.from('1.0')), true);
+    assert.equal(Money.from('1.00').compare(Money.from('2.00')), -1);
+    assert.equal(Money.from('0').isZero(), true);
+    assert.equal(Money.from('-1').isNegative(), true);
   });
 
-  it('Quantity normalizes two decimals', () => {
-    assert.equal(Quantity.from('1.005').toWire(), '1.01');
+  it('Money.sum aggregates and serializes to JSON text', () => {
+    assert.equal(Money.sum([]).toWire(), '0.00');
+    assert.equal(Money.sum([Money.from('1.10'), Money.from('2.20')]).toWire(), '3.30');
+    assert.equal(JSON.stringify(Money.from('1.5')), '"1.50"');
+  });
+
+  it('Quantity is strict and rounds explicitly too', () => {
+    assert.equal(Quantity.round('1.005').toWire(), '1.01');
+    assert.throws(
+      () => Quantity.from('1.005'),
+      (e: unknown) => e instanceof MoneyError && e.code === 'SCALE_EXCEEDED',
+    );
     assert.equal(Quantity.from('2').minus(Quantity.from('0.5')).toWire(), '1.50');
   });
 

@@ -1,9 +1,9 @@
 import { Money } from '../types.js';
 import type { Rate } from '../types.js';
 import { MoneyError } from '../errors.js';
+import { rawOf } from '../internal/amount-registry.js';
 import { allocate } from './allocate.js';
 import { inclusiveSplit } from './tax.js';
-import { sumMoney } from './sum.js';
 
 export interface InvoiceItem {
   netAmount: Money;
@@ -29,7 +29,7 @@ export function invoiceReference(items: InvoiceItem[], discountAmount: Money): I
     return { net: Money.zero(), tax: Money.zero(), gross: Money.zero(), lines: [] };
   }
   const grosses = items.map((item) => item.netAmount.plus(item.taxAmount));
-  const sumGross = sumMoney(...grosses);
+  const sumGross = Money.sum(grosses);
   if (sumGross.isZero()) {
     return {
       net: Money.zero(),
@@ -39,11 +39,11 @@ export function invoiceReference(items: InvoiceItem[], discountAmount: Money): I
     };
   }
   let applied = discountAmount;
-  if (applied.toDecimal().isNegative()) applied = Money.zero();
+  if (applied.isNegative()) applied = Money.zero();
   if (applied.compare(sumGross) > 0) applied = sumGross;
   if (applied.isZero()) {
-    const net = sumMoney(...items.map((item) => item.netAmount));
-    const tax = sumMoney(...items.map((item) => item.taxAmount));
+    const net = Money.sum(items.map((item) => item.netAmount));
+    const tax = Money.sum(items.map((item) => item.taxAmount));
     return {
       net,
       tax,
@@ -55,13 +55,13 @@ export function invoiceReference(items: InvoiceItem[], discountAmount: Money): I
       })),
     };
   }
-  const shares = allocate(applied, grosses.map((g) => g.toDecimal()));
+  const shares = allocate(applied, grosses.map((g) => rawOf(g)));
   const lines: InvoiceLine[] = [];
   let netSum = Money.zero();
   let taxSum = Money.zero();
   items.forEach((item, index) => {
     const netGross = grosses[index]!.minus(shares[index]!);
-    if (netGross.toDecimal().isNegative()) {
+    if (netGross.isNegative()) {
       throw new MoneyError('INVARIANT_VIOLATION', 'INTERNAL', '开票参考分摊出现负净额（内部不变量被破坏）');
     }
     const split = inclusiveSplit(netGross, item.taxRate);

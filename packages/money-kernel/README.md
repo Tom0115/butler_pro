@@ -74,9 +74,18 @@
 - sumMoney(...) => Σ
 - 舍入边界：Money.from 构造即量化到 2 位，公式内部不再重复 round2
 
+## 值对象 API
+
+- Money.from / Quantity.from：严格构造，小数位超位宽抛错，不静默舍入。
+- Money.round / Quantity.round：显式 half-up 量化构造，公式结果用。
+- Money.sum / Quantity.sum：同量纲合计，空数组返回 0。
+- plus / minus / negated / abs / compare / equals / isZero / isNegative：同量纲精确运算与比较。
+- toWire / toJSON：唯一序列化出口（canonical 文本）。
+- toDecimal：不对外暴露（包内 internal）。
+
 ## 出口约定
 
-- 计算用 toRatio() / toDecimal()；序列化唯一出口 toWire()。
+- 计算用 toRatio()；Money/Quantity 的原始 Decimal 经包内 internal 访问（不对外暴露）；序列化唯一出口 toWire()。
 - 禁止对访问器结果自行 toFixed 拼接输出，避免格式口径散写。
 - Rate 只暴露 toRatio() 与 toWire()，不暴露百分数访问器。
 

@@ -7,7 +7,6 @@ import { applyDiscountRate, applyOrderDiscount } from './discount.js';
 import { taxOf, grossOf, inclusiveSplit } from './tax.js';
 import { allocate } from './allocate.js';
 import { invoiceReference } from './invoice.js';
-import { sumMoney } from './sum.js';
 
 function makeRng(seed: number): () => number {
   let state = seed >>> 0;
@@ -95,7 +94,7 @@ describe('allocate', () => {
   it('conserves the total with largest remainder', () => {
     const parts = allocate(Money.from('100.00'), ['1', '1', '1']);
     assert.deepEqual(parts.map((p) => p.toWire()), ['33.34', '33.33', '33.33']);
-    assert.equal(sumMoney(...parts).toWire(), '100.00');
+    assert.equal(Money.sum(parts).toWire(), '100.00');
   });
 
   it('gives zero share to a zero weight', () => {
@@ -131,8 +130,8 @@ describe('allocate', () => {
       const weights: string[] = [];
       for (let j = 0; j < count; j++) weights.push(String(1 + Math.floor(rng() * 1000)));
       const parts = allocate(total, weights);
-      assert.equal(sumMoney(...parts).toWire(), total.toWire());
-      for (const p of parts) assert.ok(!p.toDecimal().isNegative());
+      assert.equal(Money.sum(parts).toWire(), total.toWire());
+      for (const p of parts) assert.ok(!p.isNegative());
     }
   });
 });
@@ -154,7 +153,7 @@ describe('invoiceReference', () => {
     assert.equal(ref.gross.toWire(), '321.00');
     assert.equal(ref.net.plus(ref.tax).toWire(), '321.00');
     assert.equal(ref.lines.length, 2);
-    assert.equal(sumMoney(...ref.lines.map((l) => l.gross)).toWire(), '321.00');
+    assert.equal(Money.sum(ref.lines.map((l) => l.gross)).toWire(), '321.00');
   });
 
   it('handles full discount and all-zero orders', () => {
@@ -175,9 +174,9 @@ describe('invoiceReference', () => {
   });
 });
 
-describe('sumMoney', () => {
+describe('Money.sum', () => {
   it('sums money values', () => {
-    assert.equal(sumMoney().toWire(), '0.00');
-    assert.equal(sumMoney(Money.from('1.10'), Money.from('2.20')).toWire(), '3.30');
+    assert.equal(Money.sum([]).toWire(), '0.00');
+    assert.equal(Money.sum([Money.from('1.10'), Money.from('2.20')]).toWire(), '3.30');
   });
 });

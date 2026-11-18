@@ -1,18 +1,92 @@
 import type { Decimal } from 'decimal.js';
-import { add as addDecimal, cmp, neg as negDecimal, sub as subDecimal } from './arithmetic.js';
-import { MAX_RATE, MIN_RATE, MONEY_SCALE, QUANTITY_SCALE, RATE_SCALE } from './constants.js';
 import { dec, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
-import { assertScaleWithin, quantize } from './rounding.js';
+import {
+  MAX_RATE,
+  MIN_RATE,
+  MONEY_SCALE,
+  QUANTITY_SCALE,
+  RATE_SCALE,
+  type MoneyScale,
+} from './constants.js';
+import { assertScaleWithin, guardMagnitude, quantize } from './rounding.js';
+import { rawOf, setRaw } from './internal/amount-registry.js';
 
-export class Money {
-  private readonly value: Decimal;
+// 标量金额基类：内部 Decimal 存于注册表不外露；提供同量纲的加减/取负/比较/序列化。
+// Brand 为幻影品牌，保证 Money 与 Quantity 结构不兼容（TS 结构性类型下的量纲隔离）。
+export abstract class ScaledAmount<Brand extends string, Self extends ScaledAmount<Brand, Self>> {
+  declare readonly __brand: Brand;
 
-  private constructor(value: Decimal) {
-    this.value = value;
+  protected constructor(value: Decimal) {
+    setRaw(this, value);
+    Object.freeze(this);
   }
 
+  protected abstract get scale(): MoneyScale;
+
+  protected abstract create(value: Decimal): Self;
+
+  // 加法：两个标量精确相加，量级按本类型位宽护栏
+  plus(other: Self): Self {
+    return this.create(guardMagnitude(rawOf(this).plus(rawOf(other)), this.scale));
+  }
+
+  // 减法：精确相减，可为负
+  minus(other: Self): Self {
+    return this.create(guardMagnitude(rawOf(this).minus(rawOf(other)), this.scale));
+  }
+
+  // 取负：方向反转（冲正/红字）
+  negated(): Self {
+    return this.create(guardMagnitude(rawOf(this).negated(), this.scale));
+  }
+
+  // 取绝对值
+  abs(): Self {
+    return this.create(guardMagnitude(rawOf(this).abs(), this.scale));
+  }
+
+  // 比较：-1 / 0 / 1
+  compare(other: Self): number {
+    return rawOf(this).comparedTo(rawOf(other));
+  }
+
+  equals(other: Self): boolean {
+    return rawOf(this).equals(rawOf(other));
+  }
+
+  isZero(): boolean {
+    return rawOf(this).isZero();
+  }
+
+  isNegative(): boolean {
+    return rawOf(this).isNegative();
+  }
+
+  // 序列化唯一出口：固定本类型位宽的 canonical 文本
+  toWire(): string {
+    return rawOf(this).toFixed(this.scale);
+  }
+
+  // JSON 序列化同样输出 canonical 文本，避免暴露内部结构
+  toJSON(): string {
+    return this.toWire();
+  }
+}
+
+// 金额：2 位小数
+export class Money extends ScaledAmount<'money', Money> {
+  private constructor(value: Decimal) {
+    super(value);
+  }
+
+  // 严格构造：小数位超过 2 位直接报错，不静默舍入
   static from(value: DecInput): Money {
+    return new Money(assertScaleWithin(dec(value), MONEY_SCALE));
+  }
+
+  // 显式舍入构造：half-up 量化到 2 位（公式结果专用）
+  static round(value: DecInput): Money {
     return new Money(quantize(value, MONEY_SCALE));
   }
 
@@ -20,80 +94,48 @@ export class Money {
     return new Money(quantize('0', MONEY_SCALE));
   }
 
-  plus(other: Money): Money {
-    return new Money(addDecimal(this.value, other.value));
+  // 合计：空数组返回 0，逐项精确相加
+  static sum(items: readonly Money[]): Money {
+    return items.reduce<Money>((acc, item) => acc.plus(item), Money.zero());
   }
 
-  minus(other: Money): Money {
-    return new Money(subDecimal(this.value, other.value));
+  protected get scale(): MoneyScale {
+    return MONEY_SCALE;
   }
 
-  negated(): Money {
-    return new Money(negDecimal(this.value));
-  }
-
-  compare(other: Money): number {
-    return cmp(this.value, other.value);
-  }
-
-  equals(other: Money): boolean {
-    return this.value.equals(other.value);
-  }
-
-  isZero(): boolean {
-    return this.value.isZero();
-  }
-
-  toDecimal(): Decimal {
-    return this.value;
-  }
-
-  toWire(): string {
-    return this.value.toFixed(MONEY_SCALE);
+  protected create(value: Decimal): Money {
+    return new Money(value);
   }
 }
 
-export class Quantity {
-  private readonly value: Decimal;
-
+// 数量：2 位小数，与金额量纲隔离
+export class Quantity extends ScaledAmount<'quantity', Quantity> {
   private constructor(value: Decimal) {
-    this.value = value;
+    super(value);
   }
 
   static from(value: DecInput): Quantity {
+    return new Quantity(assertScaleWithin(dec(value), QUANTITY_SCALE));
+  }
+
+  static round(value: DecInput): Quantity {
     return new Quantity(quantize(value, QUANTITY_SCALE));
   }
 
   static zero(): Quantity {
-    return Quantity.from('0');
+    return new Quantity(quantize('0', QUANTITY_SCALE));
   }
 
-  plus(other: Quantity): Quantity {
-    return new Quantity(addDecimal(this.value, other.value));
+  static sum(items: readonly Quantity[]): Quantity {
+    return items.reduce<Quantity>((acc, item) => acc.plus(item), Quantity.zero());
   }
 
-  minus(other: Quantity): Quantity {
-    return new Quantity(subDecimal(this.value, other.value));
+  protected get scale(): MoneyScale {
+    return QUANTITY_SCALE;
   }
 
-  negated(): Quantity {
-    return new Quantity(negDecimal(this.value));
-  }
-
-  compare(other: Quantity): number {
-    return cmp(this.value, other.value);
-  }
-
-  isZero(): boolean {
-    return this.value.isZero();
-  }
-
-  toDecimal(): Decimal {
-    return this.value;
-  }
-
-  toWire(): string {
-    return this.value.toFixed(QUANTITY_SCALE);
+  protected create(value: Decimal): Quantity {
+    return new Quantity(value);
   }
 }
 
