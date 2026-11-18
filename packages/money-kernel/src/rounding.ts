@@ -12,7 +12,9 @@ function norm(value: Decimal): Decimal {
 export function guardMagnitude(value: Decimal, scale: MoneyScale): Decimal {
   const v = norm(value);
   if (v.abs().gt(new MoneyDecimal(MAX_BY_SCALE[scale]))) {
-    throw new MoneyError('OUT_OF_RANGE', 'INPUT', '金额超出允许范围: ' + v.toFixed(), { scale });
+    throw new MoneyError('OUT_OF_RANGE', 'INPUT', '金额超出允许范围: ' + v.toFixed(), {
+      scale,
+    });
   }
   return v;
 }
@@ -44,19 +46,19 @@ export function round4(value: DecInput): Decimal {
 }
 
 export function moneyText(value: DecInput): string {
-  return quantize(value, MONEY_SCALE).toFixed(2);
+  return quantize(value, MONEY_SCALE).toFixed(MONEY_SCALE);
 }
 
 export function costText(value: DecInput): string {
-  return quantize(value, COST_SCALE).toFixed(4);
+  return quantize(value, COST_SCALE).toFixed(COST_SCALE);
 }
 
 export function moneyTextStrict(value: DecInput): string {
   const v = assertScaleWithin(dec(value), MONEY_SCALE);
-  return guardMagnitude(v, MONEY_SCALE).toFixed(2);
+  return guardMagnitude(v, MONEY_SCALE).toFixed(MONEY_SCALE);
 }
 
 export function costTextStrict(value: DecInput): string {
   const v = assertScaleWithin(dec(value), COST_SCALE);
-  return guardMagnitude(v, COST_SCALE).toFixed(4);
+  return guardMagnitude(v, COST_SCALE).toFixed(COST_SCALE);
 }

@@ -49,7 +49,7 @@ export class Money {
   }
 
   toWire(): string {
-    return this.value.toFixed(2);
+    return this.value.toFixed(MONEY_SCALE);
   }
 }
 
@@ -93,7 +93,7 @@ export class Quantity {
   }
 
   toWire(): string {
-    return this.value.toFixed(2);
+    return this.value.toFixed(QUANTITY_SCALE);
   }
 }
 
@@ -125,6 +125,6 @@ export class Rate {
   }
 
   toWire(): string {
-    return this.percentValue.toFixed(2);
+    return this.percentValue.toFixed(RATE_SCALE);
   }
 }
