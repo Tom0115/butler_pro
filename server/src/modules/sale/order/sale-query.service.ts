@@ -4,12 +4,11 @@ import { toWireId } from '../../../common/utils/wire-id.js';
 import { ERR, type SaleLastPriceQuery, type SalesListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { dec, moneyText, qtyText, invoiceReference } from '../../../common/utils/money.js';
+import { dec, moneyText, qtyText } from '../../../common/utils/money.js';
 import { formatDate } from '../../../common/utils/date.js';
 import { lastPriceRowsSql } from '../rules/sale-last-price.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow, type SaleHeadRow } from './sale-dto.js';
 import { buildSaleKeywordWhere, buildSaleSearchPlan } from './sale-search-core.js';
-import { isCompletedSalesOrder } from './sale-status.js';
 
 type SalePageRaw = {
   id: bigint | null;
@@ -74,27 +73,6 @@ type SaleDetailRaw = {
   updatedAt: Date;
   version: number;
   items: SaleDetailItemRaw[];
-};
-
-type InvoiceSheetItemRow = {
-  productName: string | null;
-  qty: string;
-  lineAmount: string;
-  taxAmount: string;
-  taxRate: string;
-};
-
-type InvoiceSheetRow = {
-  orderNo: string;
-  status: string;
-  discountAmount: string;
-  saleDate: Date;
-  customerName: string | null;
-  taxNo: string | null;
-  address: string | null;
-  bankName: string | null;
-  bankAccount: string | null;
-  items: InvoiceSheetItemRow[];
 };
 
 @Injectable()
@@ -279,59 +257,5 @@ export class SaleQueryService {
         orderNo: r.order_no,
       })),
     };
-  }
-
-  async invoiceSheet(id: number) {
-    const rows = await this.prisma.$queryRaw<InvoiceSheetRow[]>`
-      SELECT so.order_no AS "orderNo", so.status::text AS status,
-             so.discount_amount::text AS "discountAmount", so.sale_date AS "saleDate",
-             c.name AS "customerName", c.tax_no AS "taxNo", c.address,
-             c.bank_name AS "bankName", c.bank_account AS "bankAccount",
-             COALESCE(its.items, '[]'::jsonb) AS items
-      FROM sales_orders so
-      LEFT JOIN customers c ON c.id = so.customer_id
-      LEFT JOIN LATERAL (
-        SELECT jsonb_agg(jsonb_build_object(
-          'productName', soi.product_name, 'qty', soi.qty::text,
-          'lineAmount', soi.line_amount::text, 'taxAmount', soi.tax_amount::text,
-          'taxRate', soi.tax_rate::text
-        ) ORDER BY soi.id) AS items
-        FROM sales_order_items soi WHERE soi.sales_order_id = so.id
-      ) its ON TRUE
-      WHERE so.id = ${BigInt(id)}
-    `;
-    const row = rows[0];
-    if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
-    if (!isCompletedSalesOrder(row.status)) {
-      throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可生成开票清单');
-    }
-    const ref = invoiceReference(
-      row.items.map((i) => ({ amount: i.lineAmount, taxAmount: i.taxAmount, taxRate: Number(i.taxRate) })),
-      row.discountAmount,
-    );
-    const detailLines = row.items.map((i, idx) => {
-      const name = i.productName ?? '';
-      const l = ref.lines[idx]!;
-      const qty = String(Number(i.qty));
-      return `${idx + 1}. ${name} ×${qty}  金额 ${l.net}  税率 ${Number(i.taxRate)}%  税额 ${l.tax}`;
-    });
-    const hasDiscount = dec(row.discountAmount).gt(0);
-    const text = [
-      `【开票清单】${row.orderNo} · ${formatDate(row.saleDate)}`,
-      `抬头：${row.customerName ?? '散客'}`,
-      `税号：${row.taxNo ?? '—'}`,
-      `地址：${row.address ?? '—'}`,
-      `开户行：${row.bankName ?? '—'}  账号：${row.bankAccount ?? '—'}`,
-      '',
-      '明细：',
-      ...detailLines,
-      '',
-      hasDiscount ? `整单优惠 −${moneyText(row.discountAmount)}（已按行价税占比摊入上方净额）` : '',
-      `合计：净额 ${ref.net}  税额 ${ref.tax}  价税合计 ${ref.gross}`,
-      '注：净额/税额按行折算后合计，与单据应收一分不差。',
-    ]
-      .filter((x) => x !== '')
-      .join('\n');
-    return { text };
   }
 }

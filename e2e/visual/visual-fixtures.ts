@@ -169,23 +169,6 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
   const customerA = customerIds[FIXTURE.customerA];
   const customerB = customerIds[FIXTURE.customerB];
 
-  // 进货单（供应商名可检索）
-  const purchase = await findOne(page, '/purchase/list', { keyword: FIXTURE.supplier }, (r) => r.supplierName === FIXTURE.supplier);
-  if (!purchase) {
-    await ok(
-      api(page, '/purchase/create', {
-        idempotencyKey: crypto.randomUUID(),
-        supplierName: FIXTURE.supplier,
-        purchaseDate: FIXED.purchase,
-        remark: FIXTURE.remark,
-        items: [
-          { productId: productIds['VF-0001'], qty: '100', purchaseUnitPrice: '8.00' },
-          { productId: productIds['VF-0002'], qty: '50', purchaseUnitPrice: '25.00' },
-        ],
-      }),
-    );
-  }
-
   // 销售单 ×3（关键词 VF-0001 覆盖首单，用于幂等判定）
   const sales = await ok(api(page, '/sale/list', { page: 1, pageSize: 50, keyword: 'VF-0001' }));
   const saleIds: number[] = (sales.list ?? []).map((r: any) => r.id);

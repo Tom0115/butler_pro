@@ -23,7 +23,6 @@
     "probe:name-norm": "pnpm --filter @butler/server probe:name-norm",
     "probe:crud-unit": "pnpm --filter @butler/server probe:crud-unit",
     "probe:crud-category": "pnpm --filter @butler/server probe:crud-category",
-    "probe:crud-purchase": "pnpm --filter @butler/server probe:crud-purchase",
     "probe:crud-product": "pnpm --filter @butler/server probe:crud-product",
     "probe:category-lock": "pnpm --filter @butler/server probe:category-lock",
     "probe:price-lock": "pnpm --filter @butler/server probe:price-lock",

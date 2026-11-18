@@ -17,7 +17,7 @@ function db(rows: Array<{ productId: bigint; count: bigint | number }>, calls: s
 }
 
 describe('findReferencedProductIds', () => {
-  it('一次 UNION 覆盖销售 / 进货 / 退货三类明细，并按商品汇总引用数', async () => {
+  it('一次 UNION 覆盖销售 / 退货两类明细，并按商品汇总引用数', async () => {
     const calls: string[] = [];
     const refs = await findReferencedProductIds(
       db(
@@ -33,8 +33,8 @@ describe('findReferencedProductIds', () => {
 
     assert.equal(calls.length, 1, '引用预检必须单条 SQL');
     assert.match(calls[0] ?? '', /sales_order_items/);
-    assert.match(calls[0] ?? '', /purchase_items/);
     assert.match(calls[0] ?? '', /sale_return_items/);
+    assert.doesNotMatch(calls[0] ?? '', /purchase_items/);
     assert.deepEqual(
       [...refs].sort((a, b) => Number(a[0] - b[0])),
       [

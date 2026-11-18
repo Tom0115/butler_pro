@@ -4,7 +4,6 @@ import {
   customerContracts,
   inventoryContracts,
   productContracts,
-  purchaseContracts,
   salesContracts,
 } from '@butler/api-contracts';
 import { api, deleteProductById } from '../helpers/api';
@@ -24,7 +23,6 @@ const PRODUCT_NAME = 'e2e 写路径锚点品';
 const UNIT_NAME = 'e2e写路径个'; // 单位名上限 20 字符
 const BRAND_NAME = 'e2e 写路径牌';
 const CUSTOMER_NAME = 'e2e 写路径客户';
-const SUPPLIER_NAME = 'e2e写路径供应商';
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** 锚点品牌 id：找到即复用，不存在才建（替代已删除的 ensure 入口） */
@@ -60,13 +58,6 @@ test.describe.serial('写路径业务契约', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    // 重试清场：作废上一轮尝试残留的锚点单据，库存回到期初
-    const stalePurchases = await api(page, purchaseContracts.purchaseList, { page: 1, pageSize: 50, keyword: SUPPLIER_NAME });
-    for (const p of stalePurchases.data.list) {
-      if (p.status === 'completed') {
-        await api(page, purchaseContracts.purchaseCancel, { id: p.id, cancelReason: 'e2e 重试清场' });
-      }
-    }
     // 单位锚点：找到即复用
     let unitId: number;
     const units = await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME });
@@ -409,77 +400,6 @@ test.describe.serial('写路径业务契约', () => {
     expect(d.data.contact).toBe('e2e 联系人');
     expect(d.data.phone).toBe('13800000000');
     expect(d.data.name).toBe(CUSTOMER_NAME);
-  });
-
-  test('w4 进货单：create 入库 5 → cancel 冲正归零', async ({ page }) => {
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-    const r = await api(page, purchaseContracts.purchaseCreate, {
-      supplierName: SUPPLIER_NAME,
-      purchaseDate: today(),
-      idempotencyKey: crypto.randomUUID(),
-      remark: 'e2e 写路径锚点单（自动清理）',
-      items: [{ productId, qty: '5', purchaseUnitPrice: '2' }],
-    });
-    expect(r.code).toBe('OK');
-    await expect(stockOf(page)).resolves.toBe('5.00');
-
-    const c = await api(page, purchaseContracts.purchaseCancel, { id: r.data.id, cancelReason: 'e2e 收尾冲正' });
-    expect(c.code).toBe('OK');
-    await expect(stockOf(page)).resolves.toBe('0.00');
-  });
-
-  // 换单位的库存门槛（2026-11-04）：单位是库存的度量衡，换掉等于让存量数量的语义静默漂移，
-  // 所以「被单据引用、有库存或有流水」一律拒（要清零走库存调整，不是改档案）。锚点品在 w4 之后
-  // 库存 0、流水 2 条且有采购单明细引用——按引用优先拒绝（IN_USE）。
-  test('w4b 换单位：有单据引用/流水的商品被拒（PRODUCT_IN_USE），事务整体回滚', async ({ page }) => {
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-    // 前置（不是可选项）：没有流水的话下面这次写会真的把锚点品单位换掉——那正是本用例不该发生的事
-    const recs = await api(page, inventoryContracts.recordList, { page: 1, pageSize: 1, productId });
-    expect(recs.code).toBe('OK');
-    expect(recs.data.total).toBeGreaterThan(0);
-
-    const d0 = await api(page, productContracts.productDetail, { id: productId });
-    const token = d0.data.version as number;
-    const unit0 = d0.data.unitId as number;
-    const brandId = await ensureBrandId(page);
-
-    // 换单位要一个「另一个真实且启用」的单位：临时建一个，收尾删掉（被拒的写不会引用它）
-    const SWAP_UNIT = 'wp-e2e-swap';
-    const existing = await api(page, masterDataContracts.unitList, { keyword: SWAP_UNIT });
-    let swapId: number | null = existing.data.list.find((u: any) => u.name === SWAP_UNIT)?.id ?? null;
-    try {
-      if (swapId == null) {
-        const created = await api(page, masterDataContracts.unitCreate, { name: SWAP_UNIT });
-        expect(created.code).toBe('OK');
-        swapId = created.data.id;
-      }
-      expect(swapId).not.toBe(unit0);
-
-      const r = await api(page, productContracts.productUpdate, {
-        id: productId,
-        version: token,
-        code: PRODUCT_CODE,
-        name: PRODUCT_NAME,
-        aliases: [],
-        brandId,
-        unitId: swapId,
-        salePrice: '12',
-      });
-      // 2026-11-13 同步：前序 w4 的采购单明细已引用锚点品，改单位按引用优先拒绝（IN_USE），
-      // 不再落到「无引用但 qty=0 有流水」的 HAS_RECORDS 分支。
-      expect(r.code).toBe('PRODUCT_IN_USE');
-      expect(r.message).toContain('单位不可修改');
-    } finally {
-      // 清理不放 expect：失败会掩盖上面的真正断言；批量删除对已不存在是 skipped（幂等）
-      if (swapId != null) await api(page, masterDataContracts.unitBatchDelete, { ids: [swapId] });
-    }
-
-    // 拒 = 事务整体回滚：单位没变、令牌没涨（检查前 lockStockRow 的占位行也一起回滚）
-    const d1 = await api(page, productContracts.productDetail, { id: productId });
-    expect(d1.data.unitId).toBe(unit0);
-    expect(d1.data.version).toBe(token);
   });
 
   test('w5 收尾恒等式：库存 0（锚点留在期初态）', async ({ page }) => {

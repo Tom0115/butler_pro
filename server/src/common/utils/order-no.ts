@@ -4,7 +4,6 @@ import { formatDate } from './date.js';
 const SCOPES = {
   sales_orders: 'XS',
   sale_return_orders: 'TH',
-  purchase_orders: 'CG',
 } as const;
 
 type OrderNoTable = keyof typeof SCOPES;

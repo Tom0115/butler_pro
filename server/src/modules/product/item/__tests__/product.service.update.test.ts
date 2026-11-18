@@ -159,7 +159,6 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
       groupBy: async () =>
         opts.refs ? [{ productId: 42n, _count: { _all: opts.refs } }] : [],
     },
-    purchaseItem: { groupBy: async () => [] },
     saleReturnItem: { groupBy: async () => [] },
     product: {
       updateManyAndReturn: async (args: { data: Record<string, unknown> }) => {

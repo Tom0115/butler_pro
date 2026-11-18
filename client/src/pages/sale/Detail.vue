@@ -11,7 +11,6 @@ import {
 import { salesApi } from '@/api/sales';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { toastSuccess, toastWarning } from '@/api/toast';
-import { copyText } from '@/utils/clipboard';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { money } from '@/utils/format';
 import { cmpMoney, sumText } from '@/utils/money';
@@ -126,13 +125,6 @@ const { mutate: invoiceMutate } = useMutation({
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
   },
 });
-async function onCopySheet() {
-  if (detail.value == null) return;
-  const sheet = await salesApi.salesInvoiceSheet({ id: detail.value.id });
-  const ok = await copyText(sheet.text);
-  if (ok) toastSuccess('开票清单已复制，粘贴发给会计即可');
-  else toastWarning('复制失败，请重试');
-}
 </script>
 
 <template>
@@ -274,12 +266,6 @@ async function onCopySheet() {
               v-else
               class="text-weak"
             >未开票</span>
-          </span>
-          <span
-            class="cursor-pointer text-primary"
-            @click="onCopySheet"
-          >
-            复制开票清单
           </span>
         </div>
       </template>

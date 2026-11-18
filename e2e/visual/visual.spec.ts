@@ -146,13 +146,7 @@ test('出入库流水', async ({ page }) => {
   await expect(page).toHaveScreenshot('inventory-records.png');
 });
 
-// ---------------- 进货 / 客户域 ----------------
-
-test('进货单列表', async ({ page }) => {
-  await page.goto('/purchase/list');
-  await settle(page);
-  await expect(page).toHaveScreenshot('purchase-list.png');
-});
+// ---------------- 客户域 ----------------
 
 test('客户列表', async ({ page }) => {
   await page.goto('/customer');

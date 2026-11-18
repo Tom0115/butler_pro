@@ -61,19 +61,14 @@ const SOURCE = [
 const SNAPSHOT = [
   ['sales_order_items', 'unit_name', 'unitName'],
   ['sale_return_items', 'unit_name', 'unitName'],
-  ['purchase_items', 'unit_name', 'unitName'],
   ['sales_order_items', 'brand_name', 'brandName'],
   ['sale_return_items', 'brand_name', 'brandName'],
-  ['purchase_items', 'brand_name', 'brandName'],
   ['sales_order_items', 'product_name', 'productName'],
   ['sale_return_items', 'product_name', 'productName'],
-  ['purchase_items', 'product_name', 'productName'],
   ['sales_order_items', 'spec', 'spec'],
   ['sale_return_items', 'spec', 'spec'],
-  ['purchase_items', 'spec', 'spec'],
   ['sales_order_items', 'product_code', 'productCode'],
   ['sale_return_items', 'product_code', 'productCode'],
-  ['purchase_items', 'product_code', 'productCode'],
 ];
 
 const errors = [];

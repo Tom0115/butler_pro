@@ -15,11 +15,6 @@ import {
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
 import { PAGE_MAX, PageQuerySchema } from '../core/endpoint.js';
 import {
-  PurchaseCreateSchema,
-  PurchaseLastPriceQuerySchema,
-  PurchaseUpdateSchema,
-} from '../purchase.js';
-import {
   SaleLastPriceQuerySchema,
   SalesCreateSchema,
   SalesUpdateSchema,
@@ -79,7 +74,6 @@ test('最近成交价/进货价批量：空选择与 50 上限都给明确中文
     productIds: Array.from({ length: 51 }, (_, i) => i + 1),
   });
   assert.equal(messageAt(saleTooMany, ['productIds']), '一次最多查询 50 个商品的最近成交价');
-  assert.equal(messageAt(PurchaseLastPriceQuerySchema.safeParse({ productIds: [] }), ['productIds']), '请先选择商品');
 });
 
 
@@ -133,8 +127,6 @@ test('单据明细行数上限：销售/退货/进货六处同口径', () => {
     ['销售单编辑', SalesUpdateSchema, { id: 1, saleDate: '2026-10-01', expectedVersion: 0 }],
     ['退货单', SaleReturnCreateSchema, { returnDate: '2026-10-01' }],
     ['退货单编辑', SaleReturnUpdateSchema, { id: 1, returnDate: '2026-10-01', expectedVersion: 0 }],
-    ['进货单', PurchaseCreateSchema, { purchaseDate: '2026-10-01' }],
-    ['进货单编辑', PurchaseUpdateSchema, { id: 1, purchaseDate: '2026-10-01', expectedVersion: 0 }],
   ];
   for (const [label, schema, base] of cases) {
     const result = schema.safeParse({ ...base, items: tooMany });
@@ -153,7 +145,6 @@ test('全部采样文案都不含 zod 英文原文', () => {
     messageAt(PageQuerySchema.safeParse({ page: 0 }), ['page']),
     messageAt(PageQuerySchema.safeParse({ page: 1, pageSize: 101 }), ['pageSize']),
     messageAt(SaleLastPriceQuerySchema.safeParse({ customerId: 1, productIds: [] }), ['productIds']),
-    messageAt(PurchaseLastPriceQuerySchema.safeParse({ productIds: [] }), ['productIds']),
   ];
   for (const message of samples) assertChinese(message);
 });

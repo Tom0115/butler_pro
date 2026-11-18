@@ -16,7 +16,6 @@
     "probe:name-norm": "node --import tsx scripts/name-norm-probe.ts",
     "probe:crud-unit": "node --import tsx scripts/crud-unit-probe.ts",
     "probe:crud-category": "node --import tsx scripts/crud-category-probe.ts",
-    "probe:crud-purchase": "node --import tsx scripts/crud-purchase-probe.ts",
     "probe:crud-product": "node --import tsx scripts/crud-product-probe.ts",
     "probe:category-lock": "node --import tsx scripts/category-lock-probe.ts",
     "probe:price-lock": "node --import tsx scripts/price-lock-probe.ts",

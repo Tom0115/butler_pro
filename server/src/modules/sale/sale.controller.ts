@@ -98,11 +98,6 @@ export class SaleController {
     return this.sale.invoiceUpdate(dto, operator);
   }
 
-  @Post('invoice-sheet')
-  salesInvoiceSheet(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
-    return this.saleQuery.invoiceSheet(dto.id);
-  }
-
   @Post('return/list')
   saleReturnList(
     @Body(new ZodValidationPipe(SaleReturnListQuerySchema)) query: SaleReturnListQuery,

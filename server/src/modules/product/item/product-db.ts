@@ -229,8 +229,6 @@ export async function findReferencedProductIds(
     FROM (
       SELECT product_id FROM sales_order_items WHERE product_id IN (${idList})
       UNION ALL
-      SELECT product_id FROM purchase_items WHERE product_id IN (${idList})
-      UNION ALL
       SELECT product_id FROM sale_return_items WHERE product_id IN (${idList})
     ) referenced
     WHERE product_id IS NOT NULL

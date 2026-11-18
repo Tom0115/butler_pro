@@ -164,28 +164,6 @@ const REGISTRY = [
     },
   },
   {
-    // 单据域（进货单试点）：创建型写走 withIdempotency（去重行 + 业务同事务），
-    // 单号在事务内取（计数器行锁随提交释放；与幂等去重同事务换取「重放不重复建单」）。
-    file: 'server/src/modules/purchase/purchase.service.ts',
-    fileRules: [
-      [/nextOrderNo\([^)]*'purchase_orders'\)/, '单号必须走 nextOrderNo 原子取号'],
-    ],
-    methods: {
-      create: [WRITE_IDEM, AUDIT_TX],
-      update: [
-        WRITE_TX,
-        [/where: \{ id: BigInt\(dto\.id\), version: dto\.expectedVersion \}/, 'CAS 的 where 必须同时带 id 与 expectedVersion'],
-        [/throwVersionConflict\(/, '版本不符必须走 throwVersionConflict（带 currentVersion + 计数）'],
-        AUDIT_TX,
-      ],
-      cancel: [
-        WRITE_TX,
-        [/where: \{ id: BigInt\(dto\.id\), version: order\.version \}/, '作废也要 CAS（where 带 version），否则编辑与作废并发时看不到作废'],
-        AUDIT_TX,
-      ],
-    },
-  },
-  {
     // 商品域：只剩 delete（create/update/updatePrice 已迁到独立 service）
     file: 'server/src/modules/product/item/product-delete.service.ts',
     fileRules: [

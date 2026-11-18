@@ -11,7 +11,6 @@ import { SystemModule } from './modules/system/system.module.js';
 import { ProductModule } from './modules/product/product.module.js';
 import { CustomerModule } from './modules/customer/customer.module.js';
 import { SaleModule } from './modules/sale/sale.module.js';
-import { PurchaseModule } from './modules/purchase/purchase.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { HealthController } from './modules/health/health.controller.js';
 import { IdempotencyGcService } from './common/idempotency-lite/idempotency-gc.service.js';
@@ -25,7 +24,6 @@ import { IdempotencyGcService } from './common/idempotency-lite/idempotency-gc.s
     ProductModule,
     CustomerModule,
     SaleModule,
-    PurchaseModule,
   ],
   controllers: [HealthController],
   providers: [

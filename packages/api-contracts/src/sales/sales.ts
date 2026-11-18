@@ -283,11 +283,6 @@ export const salesContracts = {
     body: SalesInvoiceUpdateSchema,
     response: SalesOrderDtoSchema,
   }),
-  /** 开票清单（C8）：服务端组好的交接文本（明细行净额折算 + 抬头四要素 + 合计核对），前端复制发会计 */
-  salesInvoiceSheet: defineEndpoint('POST', '/sale/invoice-sheet', {
-    body: SalesIdSchema,
-    response: z.object({ text: z.string() }),
-  }),
   /** 最近成交价参考：客户×商品集 → 每品最近一次成交（详见 SaleLastPriceQuerySchema 头注释） */
   saleLastPrice: defineEndpoint('POST', '/sale/last-price', {
     body: SaleLastPriceQuerySchema,

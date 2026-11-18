@@ -32,7 +32,6 @@ model User {
   products              Product[]
   salesOrders           SalesOrder[]
   saleReturnOrders      SaleReturnOrder[]
-  purchaseOrders        PurchaseOrder[]
   createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
   inventoryRecords      InventoryRecord[]

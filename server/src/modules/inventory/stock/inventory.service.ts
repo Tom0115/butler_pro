@@ -15,7 +15,6 @@ type Tx = Prisma.TransactionClient;
 
 const SALE_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.SALE_OUT, INVENTORY_BIZ_TYPES.REVERSE_SALE];
 const RETURN_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.SALE_RETURN, INVENTORY_BIZ_TYPES.REVERSE_RETURN];
-const PURCHASE_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.PURCHASE_IN, INVENTORY_BIZ_TYPES.REVERSE_PURCHASE];
 
 type StockPageRawRow = {
   id: bigint | null;
@@ -49,7 +48,6 @@ type InventoryRecordPageRaw = {
   saleCustomerName: string | null;
   returnNo: string | null;
   returnCustomerName: string | null;
-  purchaseOrderNo: string | null;
   totalCount: bigint | number;
 };
 
@@ -349,8 +347,7 @@ export class InventoryService {
                r.biz_type::text AS "bizType", r.biz_id AS "bizId", r.remark,
                u.name AS "operatorName", r.created_at AS "createdAt",
                so.order_no AS "saleOrderNo", sc.name AS "saleCustomerName",
-               sr.return_no AS "returnNo", rc.name AS "returnCustomerName",
-               po.order_no AS "purchaseOrderNo"
+               sr.return_no AS "returnNo", rc.name AS "returnCustomerName"
         FROM inventory_records r
         JOIN products p ON p.id = r.product_id
         LEFT JOIN users u ON u.id = r.operator_id
@@ -358,7 +355,6 @@ export class InventoryService {
         LEFT JOIN customers sc ON sc.id = so.customer_id
         LEFT JOIN sale_return_orders sr ON sr.id = r.biz_id AND r.biz_type::text IN (${Prisma.join(RETURN_BIZ_TYPES)})
         LEFT JOIN customers rc ON rc.id = sr.customer_id
-        LEFT JOIN purchase_orders po ON po.id = r.biz_id AND r.biz_type::text IN (${Prisma.join(PURCHASE_BIZ_TYPES)})
         WHERE ${whereSql}
       ),
       page AS (
@@ -394,7 +390,7 @@ export class InventoryService {
       bizType: row.bizType!,
       bizTypeName: INVENTORY_BIZ_TYPE_NAMES[row.bizType as keyof typeof INVENTORY_BIZ_TYPE_NAMES] ?? row.bizType,
       bizId: toWireIdOrNull(row.bizId),
-      orderNo: row.saleOrderNo ?? row.returnNo ?? row.purchaseOrderNo ?? null,
+      orderNo: row.saleOrderNo ?? row.returnNo ?? null,
       customerName: row.saleCustomerName ?? row.returnCustomerName ?? null,
       remark: row.remark,
       operatorName: row.operatorName,

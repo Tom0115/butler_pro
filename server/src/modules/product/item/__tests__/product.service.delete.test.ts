@@ -61,7 +61,7 @@ interface Stub {
   locked?: LockedRow[];
   recordCount: number;
   qty: Prisma.Decimal | null;
-  refs?: { sales?: RefGroup; purchase?: RefGroup; returns?: RefGroup };
+  refs?: { sales?: RefGroup; returns?: RefGroup };
 
   deleteError?: unknown;
 
@@ -81,7 +81,6 @@ const build = (stub: Stub) => {
   };
   const refs = {
     sales: stub.refs?.sales ?? [],
-    purchase: stub.refs?.purchase ?? [],
     returns: stub.refs?.returns ?? [],
   };
   const groupBy = (rows: RefGroup) => async () => {
@@ -96,7 +95,7 @@ const build = (stub: Stub) => {
       if (strings.join('?').includes('sales_order_items')) {
         state.refGroupByCalls += 1;
         const totals = new Map<bigint, number>();
-        for (const group of [refs.sales, refs.purchase, refs.returns]) {
+        for (const group of [refs.sales, refs.returns]) {
           for (const row of group) {
             if (row.productId == null) continue;
             totals.set(row.productId, (totals.get(row.productId) ?? 0) + row._count._all);
@@ -119,7 +118,6 @@ const build = (stub: Stub) => {
     inventory: { findUnique: async () => (stub.qty === null ? null : { qty: stub.qty }) },
 
     salesOrderItem: { groupBy: groupBy(refs.sales) },
-    purchaseItem: { groupBy: groupBy(refs.purchase) },
     saleReturnItem: { groupBy: groupBy(refs.returns) },
     operationLog: {
       create: async (args: { data: Record<string, unknown> }) => {
@@ -133,7 +131,6 @@ const build = (stub: Stub) => {
     inventory: { findUnique: async () => (stub.qty === null ? null : { qty: stub.qty }) },
 
     salesOrderItem: { groupBy: groupBy(refs.sales) },
-    purchaseItem: { groupBy: groupBy(refs.purchase) },
     saleReturnItem: { groupBy: groupBy(refs.returns) },
     $transaction: async (
       cb: (t: unknown) => Promise<unknown>,
@@ -204,9 +201,8 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
     assert.equal(state.lockCalls, 1, '锁后再复核，拒绝时也不删不写审计');
   });
 
-  it('被进货 / 退货明细引用同样拒绝（三表口径一致）', async () => {
+  it('被退货明细引用同样拒绝（两表口径一致）', async () => {
     for (const refs of [
-      { purchase: [{ productId: 42n, _count: { _all: 1 } }] },
       { returns: [{ productId: 42n, _count: { _all: 1 } }] },
     ] satisfies Array<Stub['refs']>) {
       const { service, state } = build({

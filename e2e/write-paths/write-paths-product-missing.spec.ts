@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { salesContracts, saleReturnContracts, purchaseContracts } from '@butler/api-contracts';
+import { salesContracts, saleReturnContracts } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 
 const MISSING_ID = 9007199254740990;
@@ -50,22 +50,4 @@ test.describe('商品不存在统一错误码护栏', () => {
     expect(updated.details).toEqual({ missingProductIds: [MISSING_ID] });
   });
 
-  test('进货 create/update：PRODUCT_NOT_FOUND + missingProductIds', async ({ page }) => {
-    const created = await api(page, purchaseContracts.purchaseCreate, {
-      idempotencyKey: UUID,
-      purchaseDate: today(),
-      items: [{ productId: MISSING_ID, qty: '1', purchaseUnitPrice: '1.00' }],
-    });
-    expect(created.code).toBe('PRODUCT_NOT_FOUND');
-    expect(created.details).toEqual({ missingProductIds: [MISSING_ID] });
-
-    const updated = await api(page, purchaseContracts.purchaseUpdate, {
-      id: 999999999,
-      expectedVersion: 0,
-      purchaseDate: today(),
-      items: [{ productId: MISSING_ID, qty: '1', purchaseUnitPrice: '1.00' }],
-    });
-    expect(updated.code).toBe('PRODUCT_NOT_FOUND');
-    expect(updated.details).toEqual({ missingProductIds: [MISSING_ID] });
-  });
 });

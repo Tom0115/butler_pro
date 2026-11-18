@@ -239,7 +239,7 @@ export class ProductBatchService {
             skipped.push({
               id: toWireId(r.id),
               name: r.name,
-              reason: `已被 ${refs} 条单据明细引用（销售/进货/退货）`,
+              reason: `已被 ${refs} 条单据明细引用（销售/退货）`,
               reasonCode: 'referenced',
             });
           } else if (block === 'has_stock') {

@@ -31,6 +31,5 @@ export * from './master-data/index.js';
 export * from './product/index.js';
 export * from './customer.js';
 export * from './sales/index.js';
-export * from './purchase.js';
 export * from './inventory/index.js';
 export * from './health.js';

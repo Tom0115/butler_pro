@@ -53,7 +53,7 @@ async function onFinish() {
           小店生意一站管
         </h1>
         <p class="mt-4 text-lg text-faint">
-          销售出库自动扣库存，采购入库自动算成本，报表实时生成
+          销售出库自动扣库存，报表实时生成
         </p>
       </div>
       <p class="text-sm text-muted">

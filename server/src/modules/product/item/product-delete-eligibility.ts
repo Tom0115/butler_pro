@@ -36,7 +36,7 @@ export function assertProductNotBlocked(
     if (block === 'referenced') {
       throw new BizException(
         ERR.PRODUCT.IN_USE,
-        `商品已被 ${refCount} 条单据明细引用（含草稿/未完成的销售、采购、退货单），单位不可修改；请先处理相关单据，或新建商品`,
+        `商品已被 ${refCount} 条单据明细引用（含未完成的销售、退货单），单位不可修改；请先处理相关单据，或新建商品`,
         details,
       );
     }
@@ -56,7 +56,7 @@ export function assertProductNotBlocked(
   if (block === 'referenced') {
     throw new BizException(
       ERR.PRODUCT.IN_USE,
-      `商品已被 ${refCount} 条单据明细引用（销售/进货/退货），不可删除；可停用`,
+      `商品已被 ${refCount} 条单据明细引用（销售/退货），不可删除；可停用`,
       details,
     );
   }
