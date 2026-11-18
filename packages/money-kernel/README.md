@@ -72,6 +72,7 @@
 - allocate(总额, 权重) => 最大余数法，Σ份额 ≡ 总额
 - invoiceReference(行快照, 优惠) => net/tax/gross 与逐行净额，net + tax ≡ gross
 - sumMoney(...) => Σ
+- 舍入边界：Money.from 构造即量化到 2 位，公式内部不再重复 round2
 
 ## 出口约定
 

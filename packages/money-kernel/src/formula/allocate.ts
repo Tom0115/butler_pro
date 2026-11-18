@@ -53,7 +53,7 @@ export function allocate(total: Money, weights: DecInput[]): Money[] {
   for (let i = 0; remainder > 0n; i++, remainder -= 1n) {
     cents[order[i % order.length]!] += 1n;
   }
-  return cents.map((c) => Money.from(new MoneyDecimal(c.toString()).div(100).toDecimalPlaces(2)));
+  return cents.map((c) => Money.from(new MoneyDecimal(c.toString()).div(100)));
 }
 
 function scaleToBigInt(d: Decimal, scale: number): bigint {
