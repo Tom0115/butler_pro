@@ -460,7 +460,7 @@
 - **输出 DTO 不洗**：`toXxxDto` 里的裸 `z.string()` 只描述形状；清洗发生在写入侧。
 - **文本快照不建档**：销售/采购行的 `productName`/`supplierName` 是"当时看到的样子"，不归一、不参与匹配；但快照字段本身仍走 L1（脏值会原样印到单据）。
 - **工厂 = 控件**：一个字段选单行还是多行工厂，判据只有一条——前端那个控件是不是 `type="textarea"`。想升级成多行必须契约与控件同一个 PR 改；只改一边等于多行清洗白做、或者用户永远打不出换行。
-- **文本列宽度单源 = `TEXT_LIMITS`（2026-11-11）**：各文本字段字符上限只在 `packages/api-contracts/src/core/text-limits.ts` 定义，契约工厂（`requiredTextField`/`nullableTextField`/`importColumn` 的 max）与 DB 列宽都以它为准。`scripts/check-text-width.mjs`（已挂入 `pnpm lint`）解析 `TEXT_LIMITS` + `server/prisma/schema/*.prisma` 的 `@db.VarChar(n)`，断言 SOURCE（units/brands/products/categories.name 等）与 SNAPSHOT（`sales_order_items`/`sale_return_items`/`purchase_items` 的 `unit_name`/`brand_name`/`product_name`/`spec`/`product_code`）列宽 >= 对应上限，漂移即 exit1——防「单位名上限 50、明细快照列 20」这类写入即 22001→P2000→500 的静默漂移。改宽文本字段的顺序：先改 `TEXT_LIMITS` → 改契约 → 改 prisma 列 → 需放宽既有列则手写 `ALTER … SET DATA TYPE`。
+- **文本列宽度单源 = `TEXT_LIMITS`（2026-11-11）**：各文本字段字符上限只在 `packages/api-contracts/src/core/text-limits.ts` 定义，契约工厂（`requiredTextField`/`nullableTextField`/`importColumn` 的 max）与 DB 列宽都以它为准。`scripts/check-text-width.mjs`（已挂入 `pnpm lint`）解析 `TEXT_LIMITS` + `server/prisma/schema/*.prisma` 的 `@db.VarChar(n)`，断言 SOURCE（units/brands/products/categories.name 等）与 SNAPSHOT（`sales_order_items`/`sale_return_items` 的 `unit_name`/`brand_name`/`product_name`/`spec`/`product_code`）列宽 >= 对应上限，漂移即 exit1——防「单位名上限 50、明细快照列 20」这类写入即 22001→P2000→500 的静默漂移。改宽文本字段的顺序：先改 `TEXT_LIMITS` → 改契约 → 改 prisma 列 → 需放宽既有列则手写 `ALTER … SET DATA TYPE`。
 
 ### 三、分层管线（改清洗先看这张表）
 
