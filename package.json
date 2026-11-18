@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
-    "lint": "pnpm -r lint && node scripts/check-design-tokens.mjs && node scripts/check-deploy-artifacts.mjs && node scripts/check-contract-drift.mjs && node scripts/check-comment-style.mjs && node scripts/check-crud.mjs && node scripts/check-pg-tx-concurrency.mjs && node scripts/check-tx-usage.mjs && node scripts/check-text-width.mjs && node scripts/check-name-rank-sql.mjs",
+    "lint": "pnpm -r lint && node scripts/check-design-tokens.mjs && node scripts/check-deploy-artifacts.mjs && node scripts/check-contract-drift.mjs && node scripts/check-comment-style.mjs && node scripts/check-crud.mjs && node scripts/check-pg-tx-concurrency.mjs && node scripts/check-tx-usage.mjs && node scripts/check-text-width.mjs && node scripts/check-name-rank-sql.mjs && node scripts/check-money-format.mjs",
   "check:text-width": "node scripts/check-text-width.mjs",
     "tokens:build": "node client/scripts/generate-theme-vars.ts",
     "typecheck": "pnpm -r typecheck && tsc -p e2e/tsconfig.json --noEmit",
