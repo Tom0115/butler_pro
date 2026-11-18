@@ -27,7 +27,7 @@ export const SaleItemDtoSchema = z.object({
 export type SaleItemDto = z.infer<typeof SaleItemDtoSchema>;
 
 export const SaleItemInputSchema = z.object({
-  productId: nullableIdField().default(null),
+  productId: nullableIdField(),
   name: nullableTextField('名称', 100).default(null),
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
   preDiscountUnitPrice: amount('折前成交单价必须是数字'),
