@@ -181,8 +181,8 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
         remark: FIXTURE.remark,
         discountAmount: '0',
         items: [
-          { productId: productIds['VF-0001'], name: null, qty: '10', finalUnitPrice: '12.50', discountRate: 100, taxRate: 0, remark: null },
-          { productId: productIds['VF-0003'], name: null, qty: '4', finalUnitPrice: '5.00', discountRate: 100, taxRate: 0, remark: null },
+          { productId: productIds['VF-0001'], name: null, qty: '10', preDiscountUnitPrice: '12.50', finalUnitPrice: '12.50', discountRate: 100, taxRate: 0, remark: null },
+          { productId: productIds['VF-0003'], name: null, qty: '4', preDiscountUnitPrice: '5.00', finalUnitPrice: '5.00', discountRate: 100, taxRate: 0, remark: null },
         ],
       }),
     );
@@ -194,7 +194,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
         saleDate: FIXED.sale2,
         remark: FIXTURE.remark,
         discountAmount: '1.00',
-        items: [{ productId: productIds['VF-0002'], name: null, qty: '3', finalUnitPrice: '38.00', discountRate: 100, taxRate: 0, remark: null }],
+        items: [{ productId: productIds['VF-0002'], name: null, qty: '3', preDiscountUnitPrice: '38.00', finalUnitPrice: '38.00', discountRate: 100, taxRate: 0, remark: null }],
       }),
     );
     saleIds.push(s2.id);
@@ -206,8 +206,8 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
         remark: FIXTURE.remark,
         discountAmount: '0',
         items: [
-          { productId: productIds['VF-0001'], name: null, qty: '5', finalUnitPrice: '12.50', discountRate: 100, taxRate: 0, remark: null },
-          { productId: productIds['VF-0002'], name: null, qty: '2', finalUnitPrice: '38.00', discountRate: 100, taxRate: 0, remark: null },
+          { productId: productIds['VF-0001'], name: null, qty: '5', preDiscountUnitPrice: '12.50', finalUnitPrice: '12.50', discountRate: 100, taxRate: 0, remark: null },
+          { productId: productIds['VF-0002'], name: null, qty: '2', preDiscountUnitPrice: '38.00', finalUnitPrice: '38.00', discountRate: 100, taxRate: 0, remark: null },
         ],
       }),
     );
@@ -228,7 +228,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
         confirmOverReturn: false,
         settlement: 'cash',
         items: [
-          { productId: productIds['VF-0001'], name: null, qty: '2', finalUnitPrice: '12.50', discountRate: 100, unit: null, spec: null, taxRate: 0, remark: null },
+          { productId: productIds['VF-0001'], name: null, qty: '2', preDiscountUnitPrice: '12.50', finalUnitPrice: '12.50', discountRate: 100, unit: null, spec: null, taxRate: 0, remark: null },
         ],
       }),
     );

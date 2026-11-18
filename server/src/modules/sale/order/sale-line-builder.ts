@@ -4,12 +4,12 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { assertNoDuplicateProductIds } from '../../../common/utils/order-items.js';
 import { assertProductsPresent } from '../../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
-import { lineAmount, taxOf, moneyText } from '../../../common/utils/money.js';
+import { applyDiscountRate, lineAmount, taxOf, moneyText } from '../../../common/utils/money.js';
 export type PricedSaleLine = {
   kind: 'standard' | 'custom';
   productId: number | null;
   productName: string;
-  unitName: string | null;
+  unitName: string;
   spec: string | null;
   brandName: string | null;
   productCode: string | null;
@@ -30,7 +30,7 @@ export type SaleLineInput = {
   unit: string | null;
   spec: string | null;
   qty: string;
-  preDiscountUnitPrice?: string;
+  preDiscountUnitPrice: string;
   finalUnitPrice: string;
   discountRate: number;
   taxRate: number;
@@ -61,15 +61,17 @@ export async function buildSaleLines(
   );
   const byId = new Map(products.map((p) => [p.id, p]));
   return items.map((i) => {
-    if (i.preDiscountUnitPrice == null && i.discountRate !== 100) {
-      throw new BizException(ERR.VALIDATION.FAILED, '存在折扣但缺少折前成交单价');
+    const expectedFinal = moneyText(applyDiscountRate(i.preDiscountUnitPrice, i.discountRate));
+    if (expectedFinal !== moneyText(i.finalUnitPrice)) {
+      throw new BizException(ERR.VALIDATION.FAILED, '折前价、折扣率、折后价不一致');
     }
     const amount = lineAmount(i.finalUnitPrice, i.qty);
     const taxAmount = moneyText(taxOf(amount, i.taxRate));
     if (i.productId == null) {
       const name = (i.name ?? '').trim();
       if (name === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写名称');
-      const unitName = (i.unit ?? '').trim() || null;
+      const unitName = (i.unit ?? '').trim();
+      if (unitName === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写单位');
       const spec = (i.spec ?? '').trim() || null;
       return {
         kind: 'custom',
@@ -80,7 +82,7 @@ export async function buildSaleLines(
         brandName: null,
         productCode: null,
         searchText: buildItemSearchText({ name, spec, unit: unitName }),
-        preDiscountUnitPrice: i.preDiscountUnitPrice ?? i.finalUnitPrice,
+        preDiscountUnitPrice: i.preDiscountUnitPrice,
         qty: i.qty,
         finalUnitPrice: i.finalUnitPrice,
         discountRate: i.discountRate,
@@ -96,7 +98,13 @@ export async function buildSaleLines(
       kind: 'standard',
       productId: i.productId,
       productName: p.name,
-      unitName: p.unit?.name ?? null,
+      unitName: (() => {
+        const unitName = p.unit?.name ?? null;
+        if (unitName == null || unitName.trim() === '') {
+          throw new BizException(ERR.VALIDATION.FAILED, `商品 ${p.name} 缺少单位，不能开单`);
+        }
+        return unitName;
+      })(),
       spec: p.spec,
       brandName: p.brand?.name ?? null,
       productCode: p.code,
@@ -108,7 +116,7 @@ export async function buildSaleLines(
         aliases: splitAliasText(p.aliases),
         unit: p.unit?.name ?? null,
       }),
-      preDiscountUnitPrice: i.preDiscountUnitPrice ?? i.finalUnitPrice,
+      preDiscountUnitPrice: i.preDiscountUnitPrice,
       qty: i.qty,
       finalUnitPrice: i.finalUnitPrice,
       discountRate: i.discountRate,

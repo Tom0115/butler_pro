@@ -57,10 +57,10 @@ export const SalesOrderItemDtoSchema = z.object({
   brand: z.string().nullable(),
   /** 规格型号快照（自定义行手输值；存量历史行回退当前档案值） */
   spec: z.string().nullable(),
-  unitName: z.string().nullable(),
+  unitName: z.string(),
   qty: moneyDtoSchema(),
-  /** 本单折前成交单价；null = 历史数据无法还原 */
-  preDiscountUnitPrice: moneyDtoSchema().nullable(),
+  /** 本单折前成交单价 */
+  preDiscountUnitPrice: moneyDtoSchema(),
   /** 折后最终成交单价（不含税口径） */
   finalUnitPrice: moneyDtoSchema(),
   discountRate: z.number(),
@@ -153,8 +153,8 @@ export const SalesItemInputSchema = z.object({
   /** 自定义行名称（productId 为空时必填，服务端校验） */
   name: nullableTextField('名称', 100).default(null),
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
-  /** 折前成交单价；省略时按 finalUnitPrice 记录 */
-  preDiscountUnitPrice: amount('折前成交单价必须是数字').optional(),
+  /** 折前成交单价 */
+  preDiscountUnitPrice: amount('折前成交单价必须是数字'),
   /** 折后最终成交单价 */
   finalUnitPrice: amount('单价必须是数字'),
   /** 自定义行单位（可选，如 个/台/米；标准行由商品档案带出，此字段忽略） */

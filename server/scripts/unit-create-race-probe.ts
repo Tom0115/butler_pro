@@ -90,7 +90,7 @@ async function main() {
       customerId: null,
       saleDate: new Date().toISOString().slice(0, 10),
       remark: null,
-      items: [{ productId: Number(productId), qty, finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId: Number(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
       discountAmount: '0',
       settlement: 'cash',
     }) as never;

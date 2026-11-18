@@ -84,7 +84,7 @@ export function saleItemsOf(lines: PosLine[]) {
     unit: l.productId == null ? l.unit?.trim() || null : null,
     spec: l.productId == null ? l.spec?.trim() || null : null,
     qty: l.qty!,
-    preDiscountUnitPrice: l.listPrice ?? undefined,
+    preDiscountUnitPrice: l.listPrice ?? l.unitPrice ?? '0',
     finalUnitPrice: l.unitPrice!,
     discountRate: Number(l.discountRate),
     taxRate: normTax(l.taxRate),
@@ -109,7 +109,7 @@ export function saleCellMarks(
   for (const d of e.details as Array<{ field?: string; message?: string }>) {
     const m =
       typeof d.field === 'string'
-        ? /^items\.(\d+)\.(qty|unitPrice|discountRate|taxRate|productId)$/.exec(d.field)
+        ? /^items\.(\d+)\.(qty|preDiscountUnitPrice|finalUnitPrice|discountRate|taxRate|productId|name|unit)$/.exec(d.field)
         : null;
     if (!m) continue;
     const rowIdx = lines.indexOf(filled[Number(m[1])]);

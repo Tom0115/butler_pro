@@ -4,7 +4,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { assertNoDuplicateProductIds } from '../../../common/utils/order-items.js';
 import { assertProductsPresent } from '../../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
-import { add, lineAmount, taxOf, moneyText, qtyText } from '../../../common/utils/money.js';
+import { add, applyDiscountRate, lineAmount, taxOf, moneyText, qtyText } from '../../../common/utils/money.js';
 
 export interface ReturnLine {
   productId: number | null;
@@ -12,7 +12,7 @@ export interface ReturnLine {
   productCode: string | null;
   brandName: string | null;
   spec: string | null;
-  unitName: string | null;
+  unitName: string;
   searchText: string;
   qty: string;
   preDiscountUnitPrice: string;
@@ -31,7 +31,7 @@ export async function buildReturnLines(
     unit: string | null;
     spec: string | null;
     qty: string;
-    preDiscountUnitPrice?: string;
+    preDiscountUnitPrice: string;
     finalUnitPrice: string;
     discountRate: number;
     taxRate: number;
@@ -63,19 +63,21 @@ export async function buildReturnLines(
   assertProductsPresent(stdIds, products.map((p) => p.id));
   const byId = new Map(products.map((p) => [p.id, p]));
   return items.map((i) => {
-    if (i.preDiscountUnitPrice == null && i.discountRate !== 100) {
-      throw new BizException(ERR.VALIDATION.FAILED, '存在折扣但缺少折前退回单价');
+    const expectedFinal = moneyText(applyDiscountRate(i.preDiscountUnitPrice, i.discountRate));
+    if (expectedFinal !== moneyText(i.finalUnitPrice)) {
+      throw new BizException(ERR.VALIDATION.FAILED, '折前价、折扣率、折后价不一致');
     }
     const amount = moneyText(lineAmount(i.finalUnitPrice, i.qty));
     const taxAmount = moneyText(taxOf(amount, i.taxRate));
     const qty = qtyText(i.qty);
-    const preDiscountUnitPrice = moneyText(i.preDiscountUnitPrice ?? i.finalUnitPrice);
+    const preDiscountUnitPrice = moneyText(i.preDiscountUnitPrice);
     const finalUnitPrice = moneyText(i.finalUnitPrice);
     const taxRate = i.taxRate.toFixed(2);
     const discountRate = i.discountRate.toFixed(2);
     if (i.productId == null) {
       const name = (i.name ?? '').trim();
-      const unitName = i.unit?.trim() || null;
+      const unitName = i.unit?.trim() || '';
+      if (unitName === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写单位');
       const spec = i.spec?.trim() || null;
       return {
         productId: null,
@@ -103,7 +105,13 @@ export async function buildReturnLines(
       productCode: p.code,
       brandName: p.brand?.name ?? null,
       spec: p.spec,
-      unitName: p.unit?.name ?? null,
+      unitName: (() => {
+        const unitName = p.unit?.name ?? null;
+        if (unitName == null || unitName.trim() === '') {
+          throw new BizException(ERR.VALIDATION.FAILED, `商品 ${p.name} 缺少单位，不能退货`);
+        }
+        return unitName;
+      })(),
       searchText: buildItemSearchText({
         name: p.name,
         code: p.code,

@@ -81,7 +81,7 @@ export function saleToDto(row: SaleDetailRow) {
       spec: i.spec,
       unitName: i.unitName,
       qty: qtyText(i.qty),
-      preDiscountUnitPrice: i.preDiscountUnitPrice != null ? moneyText(i.preDiscountUnitPrice) : null,
+      preDiscountUnitPrice: moneyText(i.preDiscountUnitPrice),
       finalUnitPrice: moneyText(i.finalUnitPrice),
       discountRate: Number(i.discountRate),
       lineAmount: moneyText(i.lineAmount),

@@ -99,7 +99,7 @@ export function returnItemsOf(lines: ReturnLine[]) {
     unit: isStd(l) ? null : l.unit?.trim() || null,
     spec: isStd(l) ? null : l.spec?.trim() || null,
     qty: l.qty!,
-    preDiscountUnitPrice: l.listPrice ?? undefined,
+    preDiscountUnitPrice: l.listPrice ?? l.unitPrice ?? '0',
     finalUnitPrice: l.unitPrice!,
     discountRate: normRate(l.discountRate),
     taxRate: normTaxRate(l.taxRate),
@@ -122,7 +122,7 @@ export function returnCellMarks(
   for (const d of e.details as Array<{ field?: string; message?: string }>) {
     const m =
       typeof d.field === 'string'
-        ? /^items\.(\d+)\.(qty|unitPrice|discountRate|taxRate|productId|name|unit|spec|remark)$/.exec(d.field)
+        ? /^items\.(\d+)\.(qty|preDiscountUnitPrice|finalUnitPrice|discountRate|taxRate|productId|name|unit|spec|remark)$/.exec(d.field)
         : null;
     if (!m) continue;
     const rowIdx = lines.indexOf(filled[Number(m[1])]);

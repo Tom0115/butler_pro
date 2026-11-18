@@ -41,7 +41,7 @@ async function main() {
     productId = BigInt(product.id);
     const sale = await saleSvc.create({
       idempotencyKey: crypto.randomUUID(), customerId: null, saleDate: today, remark: null,
-      items: [{ productId: Number(productId), qty: '2', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId: Number(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
       discountAmount: '0', settlement: 'cash',
     } as never, operator);
     saleId = BigInt(sale.id);
@@ -63,7 +63,7 @@ async function main() {
     const ret = await returnSvc.create({
       idempotencyKey: crypto.randomUUID(), salesOrderId: Number(saleId), customerId: null,
       settlement: 'cash', returnDate: today, remark: null,
-      items: [{ productId: Number(productId), qty: '1', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId: Number(productId), qty: '1', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
     } as never, operator);
     returnId = BigInt(ret.id);
     const returnList = await returnQuery.list({ page: 1, pageSize: 20 } as never);

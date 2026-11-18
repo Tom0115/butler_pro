@@ -11,8 +11,8 @@ const unitOverLimit = 'u'.repeat(TEXT_LIMITS.unitName + 1);
 
 test('销售/退货自定义行单位名上限 = TEXT_LIMITS.unitName', () => {
   for (const schema of [SalesItemInputSchema, SaleReturnItemInputSchema]) {
-    assert.equal(schema.safeParse({ qty: '1', finalUnitPrice: '1', unit: unitAtLimit }).success, true);
-    assert.equal(schema.safeParse({ qty: '1', finalUnitPrice: '1', unit: unitOverLimit }).success, false);
+    assert.equal(schema.safeParse({ qty: '1', preDiscountUnitPrice: '1', finalUnitPrice: '1', unit: unitAtLimit }).success, true);
+    assert.equal(schema.safeParse({ qty: '1', preDiscountUnitPrice: '1', finalUnitPrice: '1', unit: unitOverLimit }).success, false);
   }
 });
 
