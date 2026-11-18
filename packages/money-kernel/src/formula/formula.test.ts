@@ -1,0 +1,183 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { Money, Quantity, Rate } from '../types.js';
+import { MoneyError } from '../errors.js';
+import { lineAmount } from './line.js';
+import { applyDiscountRate, applyOrderDiscount } from './discount.js';
+import { taxOf, grossOf, inclusiveSplit } from './tax.js';
+import { allocate } from './allocate.js';
+import { invoiceReference } from './invoice.js';
+import { sumMoney } from './sum.js';
+
+function makeRng(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 0xffffffff;
+  };
+}
+
+describe('lineAmount', () => {
+  it('rounds price times quantity to two decimals', () => {
+    assert.equal(lineAmount(Money.from('99.99'), Quantity.from('3')).toWire(), '299.97');
+    assert.equal(lineAmount(Money.from('12.80'), Quantity.from('0.5')).toWire(), '6.40');
+  });
+});
+
+describe('applyDiscountRate', () => {
+  it('applies percent discount at the discount price boundary', () => {
+    assert.equal(applyDiscountRate(Money.from('100.00'), Rate.percent('88')).toWire(), '88.00');
+    assert.equal(applyDiscountRate(Money.from('100.00'), Rate.percent('100')).toWire(), '100.00');
+    assert.equal(applyDiscountRate(Money.from('10000.00'), Rate.percent('0.01')).toWire(), '1.00');
+    assert.equal(applyDiscountRate(Money.from('100.00'), Rate.percent('27.7')).toWire(), '27.70');
+  });
+
+  it('rejects a zero discount rate', () => {
+    assert.throws(
+      () => applyDiscountRate(Money.from('100.00'), Rate.percent('0')),
+      (e: unknown) => e instanceof MoneyError && e.code === 'RATE_OUT_OF_RANGE',
+    );
+  });
+});
+
+describe('applyOrderDiscount', () => {
+  it('clamps the discount into [0, gross]', () => {
+    const high = applyOrderDiscount(Money.from('100.00'), Money.from('150.00'));
+    assert.equal(high.discount.toWire(), '100.00');
+    assert.equal(high.net.toWire(), '0.00');
+
+    const low = applyOrderDiscount(Money.from('100.00'), Money.from('-5.00'));
+    assert.equal(low.discount.toWire(), '0.00');
+    assert.equal(low.net.toWire(), '100.00');
+
+    const normal = applyOrderDiscount(Money.from('113.00'), Money.from('10.00'));
+    assert.equal(normal.net.toWire(), '103.00');
+  });
+
+  it('rejects negative gross', () => {
+    assert.throws(
+      () => applyOrderDiscount(Money.from('-1.00'), Money.from('0')),
+      (e: unknown) => e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED',
+    );
+  });
+});
+
+describe('tax', () => {
+  it('computes tax-exclusive amount', () => {
+    assert.equal(taxOf(Money.from('100.00'), Rate.percent('13')).toWire(), '13.00');
+    assert.equal(grossOf(Money.from('100.00'), Money.from('13.00')).toWire(), '113.00');
+  });
+
+  it('splits gross into net and tax with identity', () => {
+    const split = inclusiveSplit(Money.from('113.00'), Rate.percent('13'));
+    assert.equal(split.net.toWire(), '100.00');
+    assert.equal(split.tax.toWire(), '13.00');
+    assert.equal(split.net.plus(split.tax).toWire(), '113.00');
+
+    const zero = inclusiveSplit(Money.from('0'), Rate.percent('13'));
+    assert.equal(zero.net.toWire(), '0.00');
+    assert.equal(zero.tax.toWire(), '0.00');
+
+    const noTax = inclusiveSplit(Money.from('113.00'), Rate.percent('0'));
+    assert.equal(noTax.net.toWire(), '113.00');
+    assert.equal(noTax.tax.toWire(), '0.00');
+  });
+
+  it('rejects negative gross', () => {
+    assert.throws(
+      () => inclusiveSplit(Money.from('-1.00'), Rate.percent('13')),
+      (e: unknown) => e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED',
+    );
+  });
+});
+
+describe('allocate', () => {
+  it('conserves the total with largest remainder', () => {
+    const parts = allocate(Money.from('100.00'), ['1', '1', '1']);
+    assert.deepEqual(parts.map((p) => p.toWire()), ['33.34', '33.33', '33.33']);
+    assert.equal(sumMoney(...parts).toWire(), '100.00');
+  });
+
+  it('gives zero share to a zero weight', () => {
+    const parts = allocate(Money.from('10.00'), ['0', '1']);
+    assert.deepEqual(parts.map((p) => p.toWire()), ['0.00', '10.00']);
+  });
+
+  it('supports decimal weights', () => {
+    const parts = allocate(Money.from('1.00'), ['0.5', '0.5']);
+    assert.deepEqual(parts.map((p) => p.toWire()), ['0.50', '0.50']);
+  });
+
+  it('rejects negative total, negative weight and empty weights', () => {
+    assert.throws(
+      () => allocate(Money.from('-1.00'), ['1']),
+      (e: unknown) => e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED',
+    );
+    assert.throws(
+      () => allocate(Money.from('1.00'), ['-1']),
+      (e: unknown) => e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED',
+    );
+    assert.throws(
+      () => allocate(Money.from('1.00'), []),
+      (e: unknown) => e instanceof MoneyError && e.code === 'INVALID_AMOUNT',
+    );
+  });
+
+  it('always conserves the total for random weights', () => {
+    const rng = makeRng(2026);
+    for (let i = 0; i < 300; i++) {
+      const total = Money.from(String(Math.floor(rng() * 100000)) + '.00');
+      const count = 1 + Math.floor(rng() * 8);
+      const weights: string[] = [];
+      for (let j = 0; j < count; j++) weights.push(String(1 + Math.floor(rng() * 1000)));
+      const parts = allocate(total, weights);
+      assert.equal(sumMoney(...parts).toWire(), total.toWire());
+      for (const p of parts) assert.ok(!p.toDecimal().isNegative());
+    }
+  });
+});
+
+describe('invoiceReference', () => {
+  const itemA = { netAmount: Money.from('100.00'), taxAmount: Money.from('13.00'), taxRate: Rate.percent('13') };
+  const itemB = { netAmount: Money.from('200.00'), taxAmount: Money.from('18.00'), taxRate: Rate.percent('9') };
+
+  it('returns line snapshots when there is no discount', () => {
+    const ref = invoiceReference([itemA, itemB], Money.from('0'));
+    assert.equal(ref.net.toWire(), '300.00');
+    assert.equal(ref.tax.toWire(), '31.00');
+    assert.equal(ref.gross.toWire(), '331.00');
+    assert.equal(ref.lines.length, 2);
+  });
+
+  it('keeps net + tax identical to gross when discount is applied', () => {
+    const ref = invoiceReference([itemA, itemB], Money.from('10.00'));
+    assert.equal(ref.gross.toWire(), '321.00');
+    assert.equal(ref.net.plus(ref.tax).toWire(), '321.00');
+    assert.equal(ref.lines.length, 2);
+    assert.equal(sumMoney(...ref.lines.map((l) => l.gross)).toWire(), '321.00');
+  });
+
+  it('handles full discount and all-zero orders', () => {
+    const full = invoiceReference([itemA, itemB], Money.from('331.00'));
+    assert.equal(full.net.toWire(), '0.00');
+    assert.equal(full.tax.toWire(), '0.00');
+    assert.equal(full.gross.toWire(), '0.00');
+
+    const empty = invoiceReference([], Money.from('0'));
+    assert.equal(empty.gross.toWire(), '0.00');
+    assert.deepEqual(empty.lines, []);
+
+    const zeroItem = { netAmount: Money.from('0'), taxAmount: Money.from('0'), taxRate: Rate.percent('13') };
+    const zero = invoiceReference([zeroItem], Money.from('0'));
+    assert.equal(zero.net.toWire(), '0.00');
+    assert.equal(zero.gross.toWire(), '0.00');
+    assert.equal(zero.lines.length, 1);
+  });
+});
+
+describe('sumMoney', () => {
+  it('sums money values', () => {
+    assert.equal(sumMoney().toWire(), '0.00');
+    assert.equal(sumMoney(Money.from('1.10'), Money.from('2.20')).toWire(), '3.30');
+  });
+});

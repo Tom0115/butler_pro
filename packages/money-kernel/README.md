@@ -61,6 +61,18 @@
     toCents / fromCents                      整数分桥
     Money / Quantity / Rate                  量纲化值对象
 
+## 公式层（P2）
+
+- lineAmount(折后单价, 数量) = round2(单价 × 数量)
+- applyDiscountRate(单价, 折扣率) = round2(单价 × 折扣率/100)，折扣率 0.01–100
+- applyOrderDiscount(折前价税合计, 优惠) => 钳制 [0, gross] 后的 discount 与 net
+- taxOf(行金额, 税率) = round2(金额 × 税率/100)，价外税
+- grossOf(net, tax) = net + tax
+- inclusiveSplit(价税合计, 税率) => net = round2(价税合计/(1+税率))，tax = 价税合计 − net
+- allocate(总额, 权重) => 最大余数法，Σ份额 ≡ 总额
+- invoiceReference(行快照, 优惠) => net/tax/gross 与逐行净额，net + tax ≡ gross
+- sumMoney(...) => Σ
+
 ## 出口约定
 
 - 计算用 toRatio() / toDecimal()；序列化唯一出口 toWire()。

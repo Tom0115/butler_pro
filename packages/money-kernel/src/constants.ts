@@ -21,4 +21,5 @@ export const MAX_COST = '99999999.9999';
 
 export const MIN_RATE = '0';
 export const MAX_RATE = '100';
+export const MIN_DISCOUNT_RATE = '0.01';
 
