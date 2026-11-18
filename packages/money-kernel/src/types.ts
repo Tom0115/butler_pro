@@ -97,6 +97,7 @@ export class Quantity {
   }
 }
 
+// 内部存的是百分数，也就是百分比%
 export class Rate {
   private readonly percentValue: Decimal;
 
@@ -104,8 +105,10 @@ export class Rate {
     this.percentValue = value;
   }
 
+  // 按百分数构造
   static percent(value: DecInput): Rate {
     const d = assertScaleWithin(dec(value), RATE_SCALE);
+    // lt：小于
     if (d.lt(MIN_RATE) || d.gt(MAX_RATE)) {
       throw new MoneyError(
         'RATE_OUT_OF_RANGE',
@@ -116,10 +119,12 @@ export class Rate {
     return new Rate(quantize(d, RATE_SCALE));
   }
 
+  // 按比率构造
   static ratio(value: DecInput): Rate {
     return Rate.percent(dec(value).times(100));
   }
 
+  // 百分数 -> 比率
   toRatio(): Decimal {
     return this.percentValue.div(100);
   }

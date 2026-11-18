@@ -6,7 +6,10 @@ export const ROUNDING = Decimal.ROUND_HALF_UP;
 
 export const MONEY_SCALE = 2;
 export const QUANTITY_SCALE = 2;
+
+// 每单位金额小数位精度
 export const UNIT_PRICE_SCALE = 2;
+// 百分比值的小数位精度，符号：%
 export const RATE_SCALE = 2;
 export const COST_SCALE = 4;
 
