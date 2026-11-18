@@ -47,6 +47,9 @@ describe('value objects', () => {
     assert.equal(Rate.percent('13').toWire(), '13.00');
     assert.equal(Rate.ratio('0.13').toWire(), '13.00');
     assert.equal(Rate.percent('100').toRatio().toFixed(2), '1.00');
+    assert.equal(Rate.percent('13').equals(Rate.percent('13.00')), true);
+    assert.equal(Rate.percent('13').compare(Rate.percent('9')), 1);
+    assert.equal(JSON.stringify(Rate.percent('13')), '"13.00"');
   });
 
   it('Rate rejects out of range and extra decimals', () => {

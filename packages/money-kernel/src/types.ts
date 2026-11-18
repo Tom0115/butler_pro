@@ -145,6 +145,7 @@ export class Rate {
 
   private constructor(value: Decimal) {
     this.percentValue = value;
+    Object.freeze(this);
   }
 
   // 按百分数构造
@@ -158,7 +159,7 @@ export class Rate {
         '费率须在 ' + MIN_RATE + '–' + MAX_RATE + ' 之间: ' + d.toFixed(),
       );
     }
-    return new Rate(quantize(d, RATE_SCALE));
+    return new Rate(d);
   }
 
   // 按比率构造
@@ -171,7 +172,23 @@ export class Rate {
     return this.percentValue.div(100);
   }
 
+  // 判等：百分数精确相等
+  equals(other: Rate): boolean {
+    return this.percentValue.equals(other.percentValue);
+  }
+
+  // 比较：-1 / 0 / 1
+  compare(other: Rate): number {
+    return this.percentValue.comparedTo(other.percentValue);
+  }
+
+  // 百分数 canonical 文本
   toWire(): string {
     return this.percentValue.toFixed(RATE_SCALE);
+  }
+
+  // JSON 序列化输出 canonical 文本
+  toJSON(): string {
+    return this.toWire();
   }
 }
