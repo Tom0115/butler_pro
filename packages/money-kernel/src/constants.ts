@@ -23,5 +23,5 @@ export const RATE_SPEC = defineSpec(5, 2);
 // 费率通用值域（百分比语义）
 export const MIN_RATE = '0';
 export const MAX_RATE = '100';
-// 折扣率下限（免费/负折扣不合法）
-export const MIN_DISCOUNT_RATE = '0.01';
+// 折扣率下限（比率口径：0.0001 = 0.01%，免费/负折扣不合法）
+export const MIN_DISCOUNT_RATIO = '0.0001';

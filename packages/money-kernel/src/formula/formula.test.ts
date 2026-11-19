@@ -59,9 +59,13 @@ describe('applyOrderDiscount', () => {
     assert.equal(high.discount.toWire(), '100.00');
     assert.equal(high.net.toWire(), '0.00');
 
-    const low = applyOrderDiscount(Money.from('100.00'), Money.from('-5.00'));
-    assert.equal(low.discount.toWire(), '0.00');
-    assert.equal(low.net.toWire(), '100.00');
+    assert.throws(
+      () => applyOrderDiscount(Money.from('100.00'), Money.from('-5.00')),
+      (e: unknown) => e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED',
+    );
+
+    const zero = applyOrderDiscount(Money.from('100.00'), Money.from('0'));
+    assert.equal(zero.net.toWire(), '100.00');
 
     const normal = applyOrderDiscount(Money.from('113.00'), Money.from('10.00'));
     assert.equal(normal.net.toWire(), '103.00');
