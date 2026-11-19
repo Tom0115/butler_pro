@@ -61,7 +61,8 @@
 
 ## 公式层（P2）
 
-- lineAmount(折后单价, 数量) = round2(单价 × 数量)
+- lineAmount(折后单价, 数量) = round2(单价 × 数量)（底层，入参须已折后）
+- lineAmountFromPrice(不含税单价, 折扣率, 数量) = lineAmount(applyDiscountRate(单价, 折扣率), 数量)（组合，推荐对外用）
 - applyDiscountRate(单价, 折扣率) = round2(单价 × 折扣率/100)，折扣率 0.01–100
 - applyOrderDiscount(折前价税合计, 优惠) => 钳制 [0, gross] 后的 discount 与 net
 - taxOf(行金额, 税率) = round2(金额 × 税率/100)，价外税

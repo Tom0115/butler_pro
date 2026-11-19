@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Money, Quantity, Rate } from '../types.js';
 import { MoneyError } from '../errors.js';
-import { lineAmount } from './line.js';
+import { lineAmount, lineAmountFromPrice } from './line.js';
 import { applyDiscountRate, applyOrderDiscount } from './discount.js';
 import { taxOf, grossOf, inclusiveSplit } from './tax.js';
 import { allocate } from './allocate.js';
@@ -20,6 +20,20 @@ describe('lineAmount', () => {
   it('rounds price times quantity to two decimals', () => {
     assert.equal(lineAmount(Money.from('99.99'), Quantity.from('3')).toWire(), '299.97');
     assert.equal(lineAmount(Money.from('12.80'), Quantity.from('0.5')).toWire(), '6.40');
+  });
+});
+
+describe('lineAmountFromPrice', () => {
+  it('applies discount then quantity in one step', () => {
+    assert.equal(lineAmountFromPrice(Money.from('100.00'), Rate.percent('88'), Quantity.from('2')).toWire(), '176.00');
+    assert.equal(lineAmountFromPrice(Money.from('100.00'), Rate.percent('100'), Quantity.from('3')).toWire(), '300.00');
+  });
+
+  it('rejects an out-of-range discount rate', () => {
+    assert.throws(
+      () => lineAmountFromPrice(Money.from('100.00'), Rate.percent('0'), Quantity.from('1')),
+      (e: unknown) => e instanceof MoneyError && e.code === 'RATE_OUT_OF_RANGE',
+    );
   });
 });
 
