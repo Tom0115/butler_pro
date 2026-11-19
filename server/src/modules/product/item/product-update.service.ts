@@ -5,7 +5,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { dec } from '../../../common/utils/money.js';
+import { dec } from '@butler/money-kernel/decimal';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { assertCasVersion, requireCasRow } from '../../../common/crud/cas.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';

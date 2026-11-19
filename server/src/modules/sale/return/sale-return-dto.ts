@@ -1,5 +1,5 @@
 import type { Prisma } from '../../../generated/prisma-client/client.js';
-import { moneyText, qtyText } from '../../../common/utils/money.js';
+import { money, quantityWire } from '../../../common/money/index.js';
 import { formatDate, formatDateTime } from '../../../common/utils/date.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 
@@ -35,7 +35,7 @@ export function saleReturnHeadDto(row: ReturnRow) {
     customerName: row.customer?.name ?? null,
     status: row.status,
     settlement: row.settlement,
-    returnAmount: moneyText(row.returnAmount),
+    returnAmount: money(row.returnAmount).toWire(),
     returnDate: formatDate(row.returnDate),
     remark: row.remark,
     operatorName: row.operator.name,
@@ -59,14 +59,14 @@ export function saleReturnToDto(row: ReturnRow) {
       brand: i.brandName,
       spec: i.spec,
       unitName: i.unitName,
-      qty: qtyText(i.qty),
-      preDiscountUnitPrice: moneyText(i.preDiscountUnitPrice),
-      finalUnitPrice: moneyText(i.finalUnitPrice),
-      discountRate: moneyText(String(i.discountRate)),
-      lineAmount: moneyText(i.lineAmount),
+      qty: quantityWire(i.qty),
+      preDiscountUnitPrice: money(i.preDiscountUnitPrice).toWire(),
+      finalUnitPrice: money(i.finalUnitPrice).toWire(),
+      discountRate: money(i.discountRate).toWire(),
+      lineAmount: money(i.lineAmount).toWire(),
       remark: i.remark,
-      taxRate: moneyText(String(i.taxRate)),
-      taxAmount: moneyText(i.taxAmount),
+      taxRate: money(i.taxRate).toWire(),
+      taxAmount: money(i.taxAmount).toWire(),
     })),
   };
 }

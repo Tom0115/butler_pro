@@ -1,5 +1,5 @@
 
-import { add, moneyText, qtyText } from '../../../common/utils/money.js';
+import { moneyWire, quantityWire, sumMoney } from '../../../common/money/index.js';
 import type { PricedSaleLine } from '../order/sale-line-builder.js';
 
 export function saleItemCreateData(l: PricedSaleLine) {
@@ -12,8 +12,8 @@ export function saleItemCreateData(l: PricedSaleLine) {
     productCode: l.productCode ?? null,
     searchText: l.searchText ?? null,
     preDiscountUnitPrice: l.preDiscountUnitPrice,
-    qty: qtyText(l.qty),
-    finalUnitPrice: moneyText(l.finalUnitPrice),
+    qty: quantityWire(l.qty),
+    finalUnitPrice: moneyWire(l.finalUnitPrice),
     discountRate: l.discountRate.toFixed(2),
     taxRate: l.taxRate.toFixed(2),
     lineAmount: l.lineAmount,
@@ -24,7 +24,7 @@ export function saleItemCreateData(l: PricedSaleLine) {
 
 export function computeSaleTotals(lines: PricedSaleLine[]): { gross: string; taxTotal: string } {
   return {
-    gross: moneyText(add(...lines.map((l) => add(l.lineAmount, l.taxAmount)))),
-    taxTotal: moneyText(add(...lines.map((l) => l.taxAmount))),
+    gross: sumMoney([...lines.map((l) => l.lineAmount), ...lines.map((l) => l.taxAmount)]).toWire(),
+    taxTotal: sumMoney(lines.map((l) => l.taxAmount)).toWire(),
   };
 }

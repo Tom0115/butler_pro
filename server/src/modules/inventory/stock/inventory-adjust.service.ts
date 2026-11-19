@@ -11,7 +11,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from './inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import { dec } from '../../../common/utils/money.js';
+import { dec } from '@butler/money-kernel/decimal';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
 import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';

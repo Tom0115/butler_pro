@@ -1,5 +1,6 @@
 import { ERR } from '@butler/api-contracts';
-import { dec, moneyText, round2, sub, type DecInput } from '../../../common/utils/money.js';
+import { moneyRounded } from '../../../common/money/index.js';
+import type { DecInput } from '@butler/money-kernel';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
 export function applyOrderDiscount(grossInput: DecInput, discountInput: DecInput): {
@@ -7,16 +8,16 @@ export function applyOrderDiscount(grossInput: DecInput, discountInput: DecInput
   discount: string;
   net: string;
 } {
-  const gross = round2(grossInput);
+  const gross = moneyRounded(grossInput);
   if (gross.isNegative()) {
     throw new BizException(ERR.VALIDATION.FAILED, '折前金额不能为负');
   }
-  let discount = round2(discountInput);
-  if (discount.isNegative()) discount = dec('0');
-  if (discount.gt(gross)) discount = gross;
+  let discount = moneyRounded(discountInput);
+  if (discount.isNegative()) discount = moneyRounded('0');
+  if (discount.compare(gross) > 0) discount = gross;
   return {
-    gross: moneyText(gross),
-    discount: moneyText(discount),
-    net: moneyText(sub(gross, discount)),
+    gross: gross.toWire(),
+    discount: discount.toWire(),
+    net: gross.minus(discount).toWire(),
   };
 }

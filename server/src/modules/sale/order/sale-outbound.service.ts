@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
-import { neg } from '../../../common/utils/money.js';
+import { quantity } from '../../../common/money/index.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -23,7 +23,7 @@ export class SaleOutboundService {
     for (const l of ordered) {
       await this.inventory.changeStock(tx, {
         productId: BigInt(l.productId),
-        changeQty: neg(l.qty),
+        changeQty: quantity(l.qty).negated().toDecimal().toString(),
         bizType: INVENTORY_BIZ_TYPES.SALE_OUT,
         bizId: orderId,
         operatorId,

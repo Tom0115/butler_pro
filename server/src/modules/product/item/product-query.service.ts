@@ -7,7 +7,7 @@ import { withStatementBudget } from '../../../common/db/statement-budget.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../../../common/utils/category-subtree.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { moneyText } from '../../../common/utils/money.js';
+import { moneyWire } from '../../../common/money/index.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
 import { buildProductSearchPlan, buildProductSearchOrder, buildProductSearchWhere, type ProductSearchPlan } from './product-search-core.js';
 import { toProductDto, type ProductListRow } from './product-shared.js';
@@ -71,8 +71,8 @@ export class ProductQueryService {
     return {
       list: rows.map((row) => ({
         productId: toWireId(row.id),
-        salePrice: moneyText(row.salePrice),
-        purchasePrice: row.purchasePrice == null ? null : moneyText(row.purchasePrice),
+        salePrice: moneyWire(row.salePrice),
+        purchasePrice: row.purchasePrice == null ? null : moneyWire(row.purchasePrice),
       })),
     };
   }
@@ -295,8 +295,8 @@ export class ProductQueryService {
       list: items.slice(0, limit).map((r) => ({
         id: toWireId(r.id),
         target: r.target,
-        fromPrice: r.fromPrice != null ? moneyText(r.fromPrice) : null,
-        toPrice: r.toPrice != null ? moneyText(r.toPrice) : null,
+        fromPrice: r.fromPrice != null ? moneyWire(r.fromPrice) : null,
+        toPrice: r.toPrice != null ? moneyWire(r.toPrice) : null,
         username: r.username,
         createdAt: formatDateTime(r.createdAt),
       })),

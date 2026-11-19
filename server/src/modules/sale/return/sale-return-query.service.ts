@@ -4,7 +4,7 @@ import { toWireId } from '../../../common/utils/wire-id.js';
 import { ERR, type SaleReturnListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { moneyText } from '../../../common/utils/money.js';
+import { money } from '../../../common/money/index.js';
 import { saleReturnHeadDto, saleReturnToDto, type ReturnRow } from './sale-return-dto.js';
 import { buildReturnKeywordWhere, buildSaleSearchPlan } from '../order/sale-search-core.js';
 
@@ -129,7 +129,7 @@ export class SaleReturnQueryService {
       total,
       totals: [
         { label: '单数', value: String(total) },
-        { label: '退款金额', value: moneyText(rows[0]?.sumReturn ?? '0') },
+        { label: '退款金额', value: money(rows[0]?.sumReturn ?? '0').toWire() },
       ],
     };
   }

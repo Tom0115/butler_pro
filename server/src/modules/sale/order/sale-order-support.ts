@@ -8,7 +8,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withBusinessTx } from '../../../common/db/business-tx.js';
 import { lockProductsForEdit } from '../../../common/db/lock-products.js';
 import { parseDate } from '../../../common/utils/date.js';
-import { add, qtyText } from '../../../common/utils/money.js';
+import { sumQuantities } from '../../../common/money/index.js';
 import { computeSaleTotals, saleItemCreateData } from '../rules/sale-items.js';
 import { applyOrderDiscount } from '../rules/sale-discount.rules.js';
 import { isCompletedSalesOrder } from './sale-status.js';
@@ -96,7 +96,7 @@ export function calculateSaleOrderTotals(lines: PricedSaleLine[], discountAmount
 }
 
 export function sumSaleQty(items: Array<{ qty: string | Prisma.Decimal }>): string {
-  return qtyText(add('0', ...items.map((item) => item.qty)));
+  return sumQuantities(items.map((item) => item.qty)).toWire();
 }
 
 export async function reverseSaleStock(

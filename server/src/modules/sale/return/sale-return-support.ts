@@ -5,7 +5,7 @@ import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { PRODUCT_DELETED_ON_WRITE } from '../../../common/utils/product-assert.js';
-import { add, moneyText, neg, qtyText } from '../../../common/utils/money.js';
+import { money, quantity, sumMoney, sumQuantities } from '../../../common/money/index.js';
 import { parseDate } from '../../../common/utils/date.js';
 import { withSaleWriteTx, collectProductIds, lockSaleProducts } from '../order/sale-order-support.js';
 import type { ReturnLine } from './sale-return-line-builder.js';
@@ -67,11 +67,11 @@ export async function lockEditableSaleReturnOrder(
 }
 
 export function calculateSaleReturnAmount(lines: ReturnLine[]): string {
-  return moneyText(add(...lines.map((line) => add(line.lineAmount, line.taxAmount))));
+  return sumMoney([...lines.map((line) => line.lineAmount), ...lines.map((line) => line.taxAmount)]).toWire();
 }
 
 export function sumReturnQty(items: Array<{ qty: string | Prisma.Decimal }>): string {
-  return qtyText(add('0', ...items.map((item) => item.qty)));
+  return sumQuantities(items.map((item) => item.qty)).toWire();
 }
 
 export function saleReturnOrderCommonData(input: {
@@ -122,7 +122,7 @@ export async function reverseReturnStock(
     if (item.productId == null) continue;
     await inventory.changeStock(tx, {
       productId: item.productId,
-      changeQty: neg(item.qty),
+      changeQty: quantity(item.qty).negated().toDecimal().toString(),
       bizType: INVENTORY_BIZ_TYPES.REVERSE_RETURN,
       bizId: returnOrderId,
       operatorId,

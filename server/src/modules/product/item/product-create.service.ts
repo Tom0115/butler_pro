@@ -3,7 +3,7 @@ import { LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type { ProductCreateDto, ProductDto } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { qtyText } from '../../../common/utils/money.js';
+import { quantityWire } from '../../../common/money/index.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -81,7 +81,7 @@ export class ProductCreateService {
         targetId: detail.id,
         targetDesc: `商品 ${detail.name}（${detail.code}）`,
         detail: {
-          ...(dto.initialQty != null ? { initialQty: qtyText(dto.initialQty) } : {}),
+          ...(dto.initialQty != null ? { initialQty: quantityWire(dto.initialQty) } : {}),
           ...(codeGenerated ? { codeAutoAssigned: true } : {}),
           after: productAuditSnapshot(detail),
         },

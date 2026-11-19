@@ -1,4 +1,4 @@
-export { lineAmountFromPrice } from './line.js';
+export { lineAmount, lineAmountFromPrice } from './line.js';
 export * from './discount.js';
 export * from './tax.js';
 export * from './allocate.js';
