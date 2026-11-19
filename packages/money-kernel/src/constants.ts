@@ -17,7 +17,6 @@ export function defineSpec(precision: number, scale: number): DecimalSpec {
 // 金额值类型 = DB 数值类型 (precision, scale)；上限由 precision/scale 推导（见 numeric.maxOf）
 export const MONEY_SPEC = defineSpec(12, 2);
 export const QUANTITY_SPEC = defineSpec(12, 2);
-export const COST_SPEC = defineSpec(12, 4);
 export const RATE_SPEC = defineSpec(5, 2);
 
 // 费率通用值域（百分比语义）

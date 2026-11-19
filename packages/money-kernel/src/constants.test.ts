@@ -1,13 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { COST_SPEC, MONEY_SPEC, QUANTITY_SPEC, RATE_SPEC, defineSpec } from './constants.js';
+import { MONEY_SPEC, QUANTITY_SPEC, RATE_SPEC, defineSpec } from './constants.js';
 
 describe('DecimalSpec', () => {
   it('defines frozen specs', () => {
     assert.equal(MONEY_SPEC.precision, 12);
     assert.equal(MONEY_SPEC.scale, 2);
     assert.equal(QUANTITY_SPEC.scale, 2);
-    assert.equal(COST_SPEC.scale, 4);
     assert.equal(RATE_SPEC.precision, 5);
     assert.equal(Object.isFrozen(MONEY_SPEC), true);
     assert.throws(() => {

@@ -13,7 +13,7 @@
 - 包形态：独立包 @butler/money-kernel（不并入 api-contracts）。
 - 币种：无币种概念，金额为纯数值（不做多币种、不做 FX）。
 - 舍入：half-up（商业口径），全内核唯一舍入模式。
-- 位宽：金额、单价、数量、费率统一 2 位小数；成本/均价预留 4 位能力，默认不启用。
+- 位宽：金额、单价、数量、费率统一 2 位小数；当前无 4 位小数场景。
 - 负数：内核允许负数（支持冲正、盘点差异），业务层再约束。
 - 错误：编程错误抛异常（MoneyError），用户输入校验走错误码；不依赖框架。
 - 迁移：新内核验证通过后走影子对比，再灰度切换。
@@ -25,8 +25,7 @@
     | 单价/成交单价                | 2     | 9999999999.99        |
     | 数量                         | 2     | 9999999999.99        |
     | 折扣率/税率                  | 2     | 0 ~ 100（百分比）     |
-    | 成本/均价（预留，不启用）     | 4     | 99999999.9999        |
-
+    
 对应数据库现状：金额/数量列均为 decimal(12,2)，费率列 decimal(5,2)，无 4 位小数金额列。
 
 ## 不变量（可执行断言）
@@ -52,12 +51,11 @@
 
 ## 公共 API 一览
 
-    const MoneyDecimal: typeof Decimal       隔离实例（precision 50, half-up）
-    dec(value: DecInput): Decimal            任意输入归一，禁止 number
-    quantize / assertFits                    量化 / 位宽+量级组合校验
-    textOf(value, spec, strict?)             canonical 文本唯一出口（严格模式拒绝超位宽）
-    （arithmetic 为包内底层，不对外导出；业务只用 Money/Quantity 与公式）
-    Money / Quantity / Rate                  量纲化值对象
+    Money / Quantity / Rate                  值对象（业务唯一入口）
+    lineAmountFromPrice / applyDiscountRate / applyOrderDiscount / taxOf / grossOf / inclusiveSplit / allocate / invoiceReference   公式层
+    MoneyError / MoneyErrorCode              错误类型与错误码
+    DecimalSpec / MONEY_SPEC 等              位宽描述符（constants）
+    （decimal / numeric / text / arithmetic 均为包内内部层，不对外导出）
 
 ## 公式层（P2）
 

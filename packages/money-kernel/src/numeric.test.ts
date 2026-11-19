@@ -2,7 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { assertFits, maxOf, quantize } from './numeric.js';
 import { textOf } from './text.js';
-import { COST_SPEC, MONEY_SPEC } from './constants.js';
+import { defineSpec, MONEY_SPEC } from './constants.js';
+
+const COST_SPEC = defineSpec(12, 4);
 import { dec } from './decimal.js';
 import { MoneyError } from './errors.js';
 
