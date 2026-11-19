@@ -116,7 +116,7 @@ butler-pro/
 │   ├── api-contracts/       # @butler/api-contracts：全部 API 契约（zod schema + 端点 + 错误码/权限码常量）
 │   │   └── src/             #  纯 zod/TS，无框架依赖；tsc 预构建输出 dist（main/types 指向 dist）
 │   │       ├── core/        # 跨域公共原语（endpoint / date-field / errors / validation / text-field / money / constants / permissions / password-policy / zod-locale）
-│   │       │   └── money-core/   # 金额内核（常量/形态校验/Decimal 运算/公式），原 @butler/money-core 并入；纯 decimal.js/TS，无框架无 zod
+│   │       │   └── money-core/   # 仅保留金额常量/形态校验（契约事实源）；运算内核在 @butler/money-kernel
 │   │       ├── master-data/ product/ sales/ inventory/   # 业务子域文件夹（>=300 行或多子实体即升级，子文件 + 聚合 index）
 │   │       ├── tests/       # 全部 *.test.ts + schema 收集器（见 testing.md「测试文件放哪」）
 │   │       └── *.ts         # 单实体域：auth / health / customer / purchase / system + 包根 index
@@ -148,8 +148,8 @@ butler-pro/
 - 包 scope 统一 `@butler/*`，包间依赖用 `workspace:*` 协议；TypeScript strict 全局开启；ESLint + Prettier 统一风格；`.gitignore` 覆盖 node_modules / dist / .env。
 - **watch 边界**：contracts 变更后 client（Vite）热更自动生效；server 需手动重启（schema 变更低频，接受此成本）。
 - **api-contracts 是标准预构建包**（`tsc` 输出 dist，main/types 指向 dist）——server 的 NestJS 构建只认编译产物，不预构建会导致类型解析失败；开发用 `pnpm -r --parallel dev`。
-- **金额内核在 api-contracts 的 `core/money-core/`**：常量（MAX_MONEY_2/4、折扣率范围）+ 金额文本形态校验 + Decimal 计算内核（隔离实例 precision 50 + half-up，**端上展示适配层必须复用其导出的 MoneyDecimal，禁止自行 clone**）+ 业务公式（折扣价/行金额/最大余数法分摊）+ MoneyError；原独立包 @butler/money-core 已并入，构建与 watch 随 contracts。
-- **分层口径**：wire 语义（zod schema、错误码）与数值规则同归 contracts——契约包 money.ts 只留 zod 工厂并再导出常量/谓词（契约面稳定），数值内核在包内 `core/money-core/`；server `common/utils/money.ts` 是 `export * from '@butler/api-contracts'` 的再导出垫片（MoneyError 由全局异常过滤器 instanceof 消费，类身份全局唯一）；前端 `utils/money.ts` 是宽容展示适配层（非法/空输入归 0 而非 fail-fast，页面禁止直接 import 内核）。依赖方向：`server / client → api-contracts`（金额内核在包内，无额外跨包依赖）。
+- **金额内核在 `@butler/money-kernel`**：Decimal 计算内核（隔离实例 precision 50 + half-up，**端上展示适配层必须复用其导出的 MoneyDecimal，禁止自行 clone**）+ 业务公式（折扣价/行金额/最大余数法分摊）+ MoneyError；原独立包 @butler/money-core 已并入，构建与 watch 随 contracts。
+- **分层口径**：wire 语义（zod schema、错误码）在 api-contracts/money-contract；数值内核在独立包 @butler/money-kernel；server `common/utils/money.ts` 是 `export * from '@butler/api-contracts'` 的再导出垫片（MoneyError 由全局异常过滤器 instanceof 消费，类身份全局唯一）；前端 `utils/money.ts` 是宽容展示适配层（非法/空输入归 0 而非 fail-fast，页面禁止直接 import 内核）。依赖方向：`server / client → api-contracts`（金额内核在包内，无额外跨包依赖）。
 - 所有 API 的 zod schema **只**存在于 `@butler/api-contracts`，server 模块与 client 一律从该包 import，禁止复制粘贴 schema。
 - **契约包内部禁止循环导入**（已踩坑 ③：子模块从 index 导入公共件形成循环，CJS 打包产物求值顺序错乱致 server 启动即崩）：公共构件下沉独立文件（endpoint.ts / constants.ts），子模块之间、子模块与 index 之间一律从**具体文件**导入。
 - `GET /api/health` 健康检查端点（compose healthcheck 用）；dev 模式下 client 的 Vite 将 `/api` 代理到本地 server。

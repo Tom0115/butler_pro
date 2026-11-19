@@ -1,67 +1,44 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  add as oldAdd,
-  allocate as oldAllocate,
-  applyDiscountRate as oldApplyDiscountRate,
-  inclusiveSplit as oldInclusiveSplit,
-  invoiceReference as oldInvoiceReference,
-  lineAmount as oldLineAmount,
-  moneyText as oldMoneyText,
-  neg as oldNeg,
-  qtyText as oldQtyText,
-  round2 as oldRound2,
-  sub as oldSub,
-  taxOf as oldTaxOf,
-} from '@butler/api-contracts';
 import * as compat from './money.js';
 
-const cases: Array<[string, () => unknown, () => unknown]> = [
-  ['round2', () => oldRound2('1.005').toString(), () => compat.round2('1.005').toString()],
-  ['moneyText', () => oldMoneyText('1.2'), () => compat.moneyText('1.2')],
-  ['qtyText', () => oldQtyText('0.5'), () => compat.qtyText('0.5')],
-  ['add', () => oldAdd('0.1', '0.2').toString(), () => compat.add('0.1', '0.2').toString()],
-  ['sub', () => oldSub('1.00', '0.30').toString(), () => compat.sub('1.00', '0.30').toString()],
-  ['neg', () => oldNeg('1.23').toString(), () => compat.neg('1.23').toString()],
-  ['lineAmount', () => oldLineAmount('99.99', '3').toString(), () => compat.lineAmount('99.99', '3').toString()],
-  ['applyDiscountRate', () => oldApplyDiscountRate('100.00', 88).toString(), () => compat.applyDiscountRate('100.00', 88).toString()],
-  ['taxOf', () => oldTaxOf('100.00', 13).toString(), () => compat.taxOf('100.00', 13).toString()],
-  ['allocate', () => oldAllocate('100.00', ['1', '1', '1']).map((x) => x.toString()).join(','), () => compat.allocate('100.00', ['1', '1', '1']).map((x) => x.toString()).join(',')],
-];
-
-describe('money compat parity', () => {
-  for (const [name, oldFn, newFn] of cases) {
-    it(name, () => assert.deepEqual(newFn(), oldFn()));
+describe('money compat snapshots', () => {
+  const cases: Array<[string, () => string, string]> = [
+    ['round2', () => compat.round2('1.005').toString(), '1.01'],
+    ['moneyText', () => compat.moneyText('1.2'), '1.20'],
+    ['qtyText', () => compat.qtyText('0.5'), '0.50'],
+    ['add', () => compat.add('0.1', '0.2').toString(), '0.3'],
+    ['sub', () => compat.sub('1.00', '0.30').toString(), '0.7'],
+    ['neg', () => compat.neg('1.23').toString(), '-1.23'],
+    ['lineAmount', () => compat.lineAmount('99.99', '3').toString(), '299.97'],
+    ['applyDiscountRate', () => compat.applyDiscountRate('100.00', 88).toString(), '88'],
+    ['taxOf', () => compat.taxOf('100.00', 13).toString(), '13'],
+  ];
+  for (const [name, fn, expected] of cases) {
+    it(name, () => assert.equal(fn(), expected));
   }
 
   it('inclusiveSplit', () => {
-    const oldValue = oldInclusiveSplit('113.00', 13);
-    const newValue = compat.inclusiveSplit('113.00', 13);
-    assert.deepEqual(
-      { net: newValue.net.toString(), tax: newValue.tax.toString() },
-      { net: oldValue.net.toString(), tax: oldValue.tax.toString() },
+    const split = compat.inclusiveSplit('113.00', 13);
+    assert.equal(split.net.toString(), '100');
+    assert.equal(split.tax.toString(), '13');
+  });
+
+  it('allocate largest remainder', () => {
+    const parts = compat.allocate('100.00', ['1', '1', '1']).map((x) => x.toString());
+    assert.deepEqual(parts, ['33.34', '33.33', '33.33']);
+  });
+
+  it('invoiceReference invariants', () => {
+    const ref = compat.invoiceReference(
+      [
+        { amount: '100.00', taxAmount: '13.00', taxRate: 13 },
+        { amount: '200.00', taxAmount: '18.00', taxRate: 9 },
+      ],
+      '10.00',
     );
-  });
-
-  it('invoiceReference', () => {
-    const items = [
-      { amount: '100.00', taxAmount: '13.00', taxRate: 13 },
-      { amount: '200.00', taxAmount: '18.00', taxRate: 9 },
-    ];
-    assert.deepEqual(compat.invoiceReference(items, '10.00'), oldInvoiceReference(items, '10.00'));
-  });
-
-  it('random lineAmount/taxOf/inclusiveSplit parity', () => {
-    for (let i = 1; i <= 300; i++) {
-      const price = String((i * 37) % 100000) + '.00';
-      const qty = String(1 + (i % 50));
-      const rate = i % 101;
-      assert.equal(compat.lineAmount(price, qty).toString(), oldLineAmount(price, qty).toString());
-      assert.equal(compat.taxOf(price, rate).toString(), oldTaxOf(price, rate).toString());
-      const oldSplit = oldInclusiveSplit(price, rate);
-      const newSplit = compat.inclusiveSplit(price, rate);
-      assert.equal(newSplit.net.toString(), oldSplit.net.toString());
-      assert.equal(newSplit.tax.toString(), oldSplit.tax.toString());
-    }
+    assert.equal(ref.lines.length, 2);
+    assert.equal(compat.add(ref.net, ref.tax).toFixed(2), ref.gross);
+    for (const line of ref.lines) assert.equal(compat.add(line.net, line.tax).toFixed(2), line.gross);
   });
 });

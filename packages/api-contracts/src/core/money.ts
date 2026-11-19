@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, type MoneyScale } from './money-core/constants.js';
 import { isCanonicalMoneyText, isMoneyTextInRange, isMoneyTextShape } from './money-core/shape.js';
-import { MoneyDecimal } from './money-core/engine.js';
+import { dec } from '@butler/money-kernel/compat';
 
 export {
   MAX_MONEY_2,
@@ -35,7 +35,7 @@ export const quantitySchema = (msg = '数量必须是最多两位小数的数字
 
 function isRateText(value: string, min: string | number, max: string | number): boolean {
   if (!isMoneyTextShape(value, 2) || value.startsWith('-')) return false;
-  const d = new MoneyDecimal(value);
+  const d = dec(value);
   return d.gte(min) && d.lte(max);
 }
 

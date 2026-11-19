@@ -275,7 +275,7 @@
 ## D. 金额设计（原 money.md）
 
 
-> 金额口径的**实现层**在 `@butler/api-contracts` 的 `core/money-core`。
+> 金额口径的**实现层**在 `@butler/money-kernel`（wire 契约在 `@butler/money-contract`，经 api-contracts 再导出）。
 > 范围：金额与价税口径。成本/毛利/均价未采用（进货价纯人工参考价，见 `backend.md`）。
 > 目标：钱的正确性不依赖「写代码时小心」，靠**结构保证 + 主动校验**。
 
@@ -295,7 +295,7 @@
 - **折扣率例外**：比率是计算参数非计量值，wire 保持 number。
 - **序列化唯一出口**：server money.ts 的 `moneyText`/`qtyText`/`costText`（= round2/round4 后 toFixed）；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（坑 ⑩）。
 
-### 金额内核（core/money-core）防御契约
+### 金额内核（@butler/money-kernel）防御契约
 
 - **MoneyError 领域错误**：所有函数对非法输入 fail-fast 抛 `MoneyError`（错误码即契约 `ERR.MONEY` 叶子值 `MONEY_INVALID`/`MONEY_OUT_OF_RANGE`），绝不产出 NaN/Infinity/超位宽值；**全局异常过滤器统一承接**（MoneyError → HTTP 200 + 对应 ERR.MONEY 码），服务层无需散写 try/catch，避免泛化 500。
 - **Decimal.clone 隔离配置**：`Decimal.clone({ precision: 50, rounding: HALF_UP })`，不用全局 `Decimal.set`（会污染进程内其他 decimal.js 使用方）；precision 50 保证中间乘除不被静默舍入。
@@ -316,7 +316,7 @@
 
 ### 价税计算链（价外税口径，应收 = 价税合计）
 
-- **行链（前后端同源，金额内核 core/money-core）**：不含税单价 → 折扣价 → 行不含税金额 A（lineAmount）→ **行税额 T = round2(A × 税率/100)（taxOf，计入应收）** → 行价税合计 G = A + T（两位精确加法）。系统不判断税率合法性（0–100 自由输入，默认 0 = 不加收），填几客户多付几。
+- **行链（前后端同源，金额内核 @butler/money-kernel）**：不含税单价 → 折扣价 → 行不含税金额 A（lineAmount）→ **行税额 T = round2(A × 税率/100)（taxOf，计入应收）** → 行价税合计 G = A + T（两位精确加法）。系统不判断税率合法性（0–100 自由输入，默认 0 = 不加收），填几客户多付几。
 - **头链**：折前价税合计 = ΣG；**应收 = totalAmount = ΣG − 整单优惠**（applyOrderDiscount，钳 0 ≤ 优惠 ≤ ΣG）；`tax_total` = ΣT 表头快照。退回/换出/差价同为价税合计口径。
 - **开票参考（纯展示派生不落库）**：金额内核 `invoiceReference(items, discount)`——无优惠 = 不含税/税额/价税直接取行快照；有优惠 = 优惠按行价税占比 allocate 分摊到行、行内 `inclusiveSplit` 倒挤（不含税 = round2(净价税 ÷ (1+税率))、税额 = 净价税 − 不含税），恒等 **net + tax ≡ 价税合计 ≡ 应收** 一分不差。开单页预览与 detail 服务端同一函数，预览 = 展示。
 - **报表口径（已随 report 模块下线，2026-11-08）**：库存变动汇总/销售报表两页及 report 模块已整体删除；保留的恒等式 **net + tax ≡ 价税合计 ≡ 应收** 仍由开票参考 `invoiceReference` 保证（见上）。原报表特有的维度汇总规则（LEFT JOIN 自定义行、COUNT DISTINCT 单数、数值排序）随模块一并移除。
@@ -374,7 +374,7 @@
 
 ### 改动纪律
 
-- 金额内核（core/money-core）/ `common/utils/money.ts` 属「改必须带测试」核心服务：单测必含尾差用例（分摊除不尽、边界钳制）；改金额口径必须带测试。
+- 金额内核（@butler/money-kernel）/ `common/utils/money.ts` 属「改必须带测试」核心服务：单测必含尾差用例（分摊除不尽、边界钳制）；改金额口径必须带测试。
 - **派生值选舍入函数的两条判据**（2026-10-21 审计）：① 落库/外显的**金额**才用 `round2`（含值域护栏）；② **比率/百分数/偏差**类派生值用 Decimal 自身 `toDecimalPlaces(2)`，不套 `guard2`。用错会把正常业务值误判成「金额超范围」而 500。
 - **契约层已校验 ≠ 内核可跳过**：`invoiceReference` 的「无优惠」与「有优惠」两条分支曾对同一非法税率行为不一致（前者从不校验）。凡同一函数的多个分支读同一入参，校验必须前置到分支之前。
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MoneyDecimal } from '@butler/api-contracts';
+import { moneyKernelCompat } from '@butler/api-contracts';
+const { MoneyDecimal } = moneyKernelCompat;
 import {
   cmpMoney,
   discountPriceText,
@@ -52,7 +53,7 @@ function randQty(rand: () => number): string {
 }
 
 /** 与内核同口径的参考实现（直接调内核，作为唯一真值） */
-import { lineAmount, round2, taxOf } from '@butler/api-contracts';
+const { lineAmount, round2, taxOf } = moneyKernelCompat;
 describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
   it('行金额：lineAmountText ≡ kernel.lineAmount（500 组含小数数量）', () => {
     const rand = makeRand(20261022);

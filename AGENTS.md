@@ -25,7 +25,7 @@
 1. **API 全 POST**：`POST /api/<模块>/<动作>`；GET 例外仅 `/api/health`（协议端点），不设其他例外
 2. **响应协议四字段**：`{ code, message, data, details? }`；401/403/500 保留真实状态码
 3. **错误码用 `ERR.*` 常量**（嵌套组织、叶子值扁平），禁止散写字符串
-4. **跨端常量唯一来源 = api-contracts**（constants.ts 等），前后端禁止散写字面量；金额域常量/口径的物理源在 api-contracts 的 `core/money-core`（随契约包发布）
+4. **跨端常量唯一来源 = api-contracts**（constants.ts 等），前后端禁止散写字面量；金额域内核 = `@butler/money-kernel`，wire 契约 = `@butler/money-contract`（api-contracts 再导出）
 5. **契约包内部禁止循环导入**：公共件下沉独立文件，一律从具体文件导入，不从 index 导入
 6. **schema 只在 api-contracts**：前后端 import，禁止复制粘贴
 7. **库存唯一入口**：改动库存必须走 inventory 服务（事务 + 行锁 + 流水），禁止直写 inventories 表
@@ -70,7 +70,7 @@ pnpm dev / lint / gate / gate:full   # 三包并行：dev 起全栈；lint 提�
 | **代码审查基准**（审查器视角：什么算错 / 风险分级 / 必跑命令 / 意见格式 / 收敛；AI 审代码前必读） | REVIEW.md（canonical） |
 | 前端重构结论 / 抽象层复用入口 / 遗留项（已结项，再动前端结构时先读） | docs/archive/refactor-backlog.md |
 | 部署（compose / 备份 / 恢复 / 打印 / 针打坑 / 工程红线） | docs/DEPLOY.md |
-| 金额域设计（口径 / wire 格式 / 分摊 / 对账） | docs/conventions/backend.md（实现层 api-contracts 的 core/money-core） |
+| 金额域设计（口径 / wire 格式 / 分摊 / 对账） | docs/conventions/backend.md（内核 @butler/money-kernel / wire @butler/money-contract） |
 | 踩坑速览（现行，一行式） | docs/pitfalls-index.md |
 | 踩坑全文（历史归档，症状 / 根因 / 处置 / 教训） | docs/archive/pitfalls.md |
 | Naive UI 组件 API/示例存疑 | 官方文档 naiveui.com（中文）；写不熟的组件先查再写，注意 prop 名差异（allowClear→clearable、showSearch→filterable 等） |
