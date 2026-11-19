@@ -1,10 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { Money, MoneyError } from '@butler/money-kernel';
+import { Money, MoneyError, Quantity, Rate } from '@butler/money-kernel';
 import { isMoneyError, toWireViolation } from './wire-errors.js';
 import { parseMoney, parseRate, safeParseMoney, safeParseQuantity, safeParseRate, serializeMoney } from './codec.js';
 import { discountRateInputSchema, moneyInputSchema, quantityInputSchema, signedMoneyInputSchema, taxRateInputSchema } from './schemas.js';
 import { moneyDtoSchema, quantityDtoSchema, rateDtoSchema, signedMoneyDtoSchema } from './dto.js';
+import { toMoneyDto, toQuantityDto, toRateDto } from './map.js';
 
 describe('input schemas', () => {
   it('validates money text', () => {
@@ -58,6 +59,20 @@ describe('dto schemas', () => {
     assert.equal(rateDtoSchema().safeParse('13.00').success, true);
     assert.equal(rateDtoSchema().safeParse('13').success, false);
     assert.equal(rateDtoSchema().safeParse('13.5').success, false);
+  });
+});
+
+describe('dto mapping & messages', () => {
+  it('maps value objects to canonical text', () => {
+    assert.equal(toMoneyDto(Money.from('12.3')), '12.30');
+    assert.equal(toQuantityDto(Quantity.from('1.5')), '1.50');
+    assert.equal(toRateDto(Rate.percent('13.5')), '13.50');
+  });
+
+  it('supports custom messages', () => {
+    const result = moneyDtoSchema('单价必须是规范的两位小数').safeParse('1.2');
+    assert.equal(result.success, false);
+    if (!result.success) assert.equal(result.error.issues[0]?.message, '单价必须是规范的两位小数');
   });
 });
 

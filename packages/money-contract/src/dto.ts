@@ -29,18 +29,18 @@ function isCanonicalRate(value: unknown): boolean {
   }
 }
 
-export function moneyDtoSchema() {
-  return z.string().refine((value) => isCanonicalMoney(value, false), '金额文本必须是规范的两位小数（如 "12.30"）');
+export function moneyDtoSchema(msg = '金额文本必须是规范的两位小数（如 "12.30"）') {
+  return z.string({ error: '金额必须为字符串文本（禁止 number）' }).refine((value) => isCanonicalMoney(value, false), msg);
 }
 
-export function signedMoneyDtoSchema() {
-  return z.string().refine((value) => isCanonicalMoney(value, true), '金额文本必须是规范的两位小数');
+export function signedMoneyDtoSchema(msg = '金额文本必须是规范的两位小数') {
+  return z.string({ error: '金额必须为字符串文本（禁止 number）' }).refine((value) => isCanonicalMoney(value, true), msg);
 }
 
-export function quantityDtoSchema() {
-  return z.string().refine(isCanonicalQuantity, '数量文本必须是规范的两位小数');
+export function quantityDtoSchema(msg = '数量文本必须是规范的两位小数') {
+  return z.string({ error: '数量必须为字符串文本（禁止 number）' }).refine(isCanonicalQuantity, msg);
 }
 
-export function rateDtoSchema() {
-  return z.string().refine(isCanonicalRate, '费率文本必须是规范的两位小数（如 "13.00"）');
+export function rateDtoSchema(msg = '费率文本必须是规范的两位小数（如 "13.00"）') {
+  return z.string({ error: '费率必须为字符串文本（禁止 number）' }).refine(isCanonicalRate, msg);
 }
