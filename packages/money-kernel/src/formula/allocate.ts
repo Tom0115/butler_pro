@@ -1,5 +1,5 @@
 import type { Decimal } from 'decimal.js';
-import { dec, MoneyDecimal, type DecInput } from '../decimal.js';
+import { dec, DECIMAL_PRECISION, MoneyDecimal, type DecInput } from '../decimal.js';
 import { MoneyError } from '../errors.js';
 import { Money } from '../types.js';
 
@@ -19,10 +19,19 @@ export function allocate(total: Money, weights: DecInput[]): Money[] {
   }
   let scale = 0;
   for (const d of ds) {
-    if (d.dp() > scale) scale = d.dp();
+    if (!d.isZero() && d.dp() > scale) scale = d.dp();
   }
-  if (scale > 30) {
-    throw new MoneyError('SCALE_EXCEEDED', '分摊权重小数位过多（> 30 位）: ' + scale, { weightScale: scale });
+  for (const d of ds) {
+    if (d.isZero()) continue;
+    const scaledDigits = d.precision() + (scale - d.dp());
+    if (scaledDigits > DECIMAL_PRECISION) {
+      throw new MoneyError('INVALID_WEIGHT', '分摊权重精度过高，无法精确升整', {
+        weight: d.toFixed(),
+        weightScale: scale,
+        scaledDigits,
+        precision: DECIMAL_PRECISION,
+      });
+    }
   }
   const w = ds.map((d) => scaleToBigInt(d, scale));
   const sumW = w.reduce<bigint>((acc, x) => acc + x, 0n);

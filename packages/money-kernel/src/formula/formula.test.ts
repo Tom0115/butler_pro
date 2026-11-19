@@ -185,6 +185,40 @@ describe('allocate', () => {
       for (const p of parts) assert.ok(!p.isNegative());
     }
   });
+
+  it('handles zero total and a single weight', () => {
+    const zero = allocate(Money.from('0'), ['1', '2']);
+    assert.deepEqual(zero.map((p) => p.toWire()), ['0.00', '0.00']);
+    const one = allocate(Money.from('100.00'), ['7']);
+    assert.deepEqual(one.map((p) => p.toWire()), ['100.00']);
+  });
+
+  it('rejects weights whose scaled digits exceed engine precision', () => {
+    assert.throws(
+      () => allocate(Money.from('100.00'), ['1'.repeat(60) + '.1']),
+      (e: unknown) => e instanceof MoneyError && e.code === 'INVALID_WEIGHT',
+    );
+  });
+
+  it('conserves total for random decimal weights and cent totals', () => {
+    const rng = makeRng(777);
+    for (let i = 0; i < 300; i++) {
+      const totalCents = Math.floor(rng() * 10000000);
+      const whole = Math.floor(totalCents / 100);
+      const frac = totalCents % 100;
+      const total = Money.from(String(whole) + '.' + (frac < 10 ? '0' + String(frac) : String(frac)));
+      const count = 1 + Math.floor(rng() * 6);
+      const weights: string[] = [];
+      for (let j = 0; j < count; j++) {
+        const wInt = 1 + Math.floor(rng() * 1000);
+        const wFrac = Math.floor(rng() * 100);
+        weights.push(String(wInt) + '.' + (wFrac < 10 ? '0' + String(wFrac) : String(wFrac)));
+      }
+      const parts = allocate(total, weights);
+      assert.equal(Money.sum(parts).toWire(), total.toWire());
+      for (const p of parts) assert.ok(!p.isNegative());
+    }
+  });
 });
 
 describe('invoiceReference', () => {
