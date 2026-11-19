@@ -62,10 +62,10 @@ export function saleReturnToDto(row: ReturnRow) {
       qty: qtyText(i.qty),
       preDiscountUnitPrice: moneyText(i.preDiscountUnitPrice),
       finalUnitPrice: moneyText(i.finalUnitPrice),
-      discountRate: Number(i.discountRate),
+      discountRate: moneyText(i.discountRate),
       lineAmount: moneyText(i.lineAmount),
       remark: i.remark,
-      taxRate: Number(i.taxRate),
+      taxRate: moneyText(i.taxRate),
       taxAmount: moneyText(i.taxAmount),
     })),
   };

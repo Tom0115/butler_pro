@@ -32,8 +32,8 @@ export type SaleLineInput = {
   qty: string;
   preDiscountUnitPrice: string;
   finalUnitPrice: string;
-  discountRate: number;
-  taxRate: number;
+  discountRate: string;
+  taxRate: string;
   remark: string | null;
 };
 
@@ -61,12 +61,12 @@ export async function buildSaleLines(
   );
   const byId = new Map(products.map((p) => [p.id, p]));
   return items.map((i) => {
-    const expectedFinal = moneyText(applyDiscountRate(i.preDiscountUnitPrice, i.discountRate));
+    const expectedFinal = moneyText(applyDiscountRate(i.preDiscountUnitPrice, Number(i.discountRate)));
     if (expectedFinal !== moneyText(i.finalUnitPrice)) {
       throw new BizException(ERR.VALIDATION.FAILED, '折前价、折扣率、折后价不一致');
     }
     const amount = lineAmount(i.finalUnitPrice, i.qty);
-    const taxAmount = moneyText(taxOf(amount, i.taxRate));
+    const taxAmount = moneyText(taxOf(amount, Number(i.taxRate)));
     if (i.productId == null) {
       const name = (i.name ?? '').trim();
       if (name === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写名称');
@@ -85,8 +85,8 @@ export async function buildSaleLines(
         preDiscountUnitPrice: i.preDiscountUnitPrice,
         qty: i.qty,
         finalUnitPrice: i.finalUnitPrice,
-        discountRate: i.discountRate,
-        taxRate: i.taxRate,
+        discountRate: Number(i.discountRate),
+        taxRate: Number(i.taxRate),
         lineAmount: moneyText(amount),
         taxAmount,
         remark: i.remark,
@@ -119,8 +119,8 @@ export async function buildSaleLines(
       preDiscountUnitPrice: i.preDiscountUnitPrice,
       qty: i.qty,
       finalUnitPrice: i.finalUnitPrice,
-      discountRate: i.discountRate,
-      taxRate: i.taxRate,
+      discountRate: Number(i.discountRate),
+      taxRate: Number(i.taxRate),
       lineAmount: moneyText(amount),
       taxAmount,
       remark: i.remark,

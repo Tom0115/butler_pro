@@ -171,13 +171,13 @@ function onCancel() {
           <template #taxRate="{ row }">
             <span
               class="tabular-nums"
-              :class="{ 'text-weak': row.taxRate === 0 }"
+              :class="{ 'text-weak': Number(row.taxRate) === 0 }"
             >{{ row.taxRate }}%</span>
           </template>
           <template #taxAmount="{ row }">
             <span
               class="tabular-nums"
-              :class="{ 'text-weak': row.taxRate === 0 }"
+              :class="{ 'text-weak': Number(row.taxRate) === 0 }"
             >{{ money(row.taxAmount) }}</span>
           </template>
         </pro-table>

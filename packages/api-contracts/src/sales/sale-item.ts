@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { discountRateSchema, moneyDtoSchema, moneySchema, taxRateSchema, DEFAULT_TAX_RATE } from '../core/money.js';
+import { discountRateDtoSchema, discountRateSchema, moneyDtoSchema, moneySchema, taxRateDtoSchema, taxRateSchema, DEFAULT_TAX_RATE } from '../core/money.js';
 import { idField, nullableIdField } from '../core/number-field.js';
 import { nullableTextField } from '../core/text-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
@@ -17,9 +17,9 @@ export const SaleItemDtoSchema = z.object({
   qty: moneyDtoSchema(),
   preDiscountUnitPrice: moneyDtoSchema(),
   finalUnitPrice: moneyDtoSchema(),
-  discountRate: z.number(),
+  discountRate: discountRateDtoSchema(),
   lineAmount: moneyDtoSchema(),
-  taxRate: z.number(),
+  taxRate: taxRateDtoSchema(),
   taxAmount: moneyDtoSchema(),
   remark: z.string().nullable(),
 });
@@ -34,8 +34,8 @@ export const SaleItemInputSchema = z.object({
   finalUnitPrice: amount('单价必须是数字'),
   unit: nullableTextField('单位', TEXT_LIMITS.unitName).default(null),
   spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
-  discountRate: discountRateSchema().default(100),
-  taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
+  discountRate: discountRateSchema().default('100.00'),
+  taxRate: taxRateSchema().default(String(DEFAULT_TAX_RATE)),
   remark: nullableTextField('备注', 200).default(null),
 }).superRefine((value, ctx) => {
   if (value.productId == null) {

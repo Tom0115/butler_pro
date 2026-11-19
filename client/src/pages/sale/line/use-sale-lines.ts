@@ -7,6 +7,7 @@ import { productMissingMarks } from './product-missing-marks';
 import {
   cmpMoney,
   lineAmountText,
+  rateText,
   MoneyDecimal,
   sumText,
   taxText,
@@ -86,8 +87,8 @@ export function saleItemsOf(lines: PosLine[]) {
     qty: l.qty!,
     preDiscountUnitPrice: l.listPrice ?? l.unitPrice ?? '0',
     finalUnitPrice: l.unitPrice!,
-    discountRate: Number(l.discountRate),
-    taxRate: normTax(l.taxRate),
+    discountRate: rateText(Number(l.discountRate)),
+    taxRate: rateText(normTax(l.taxRate)),
     remark: l.remark?.trim() || null,
   }));
 }

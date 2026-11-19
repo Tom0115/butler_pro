@@ -26,8 +26,8 @@ export function dtoToLine(it: SalesOrderItemDto): PosLine {
     listPrice: it.preDiscountUnitPrice,
     qty: it.qty,
     unitPrice: it.finalUnitPrice,
-    discountRate: it.discountRate,
-    taxRate: it.taxRate,
+    discountRate: Number(it.discountRate),
+    taxRate: Number(it.taxRate),
     remark: it.remark,
   };
 }
@@ -48,6 +48,6 @@ export function orderBackfill(d: SalesOrderDto): {
       d.discountAmount != null && cmpMoney(d.discountAmount, '0') > 0 ? d.discountAmount : null,
     remark: d.remark ?? '',
     // 开票列开关不变式（税率>0 ⟺ 开票模式）：回填含税单自动点亮税列，否则税率列不可见
-    taxVisible: (d.items ?? []).some((i) => i.taxRate > 0),
+    taxVisible: (d.items ?? []).some((i) => Number(i.taxRate) > 0),
   };
 }

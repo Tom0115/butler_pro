@@ -79,10 +79,10 @@ describe('折扣率范围常量（schema 与 server 共用的单一事实源）'
   });
 
   it('discountRateSchema 边界与常量一致', () => {
-    assert.equal(ok(discountRateSchema(), MIN_DISCOUNT_RATE), 0.01);
-    assert.equal(ok(discountRateSchema(), MAX_DISCOUNT_RATE), 100);
-    bad(discountRateSchema(), 0.009);
-    bad(discountRateSchema(), 100.01);
+    assert.equal(ok(discountRateSchema(), '0.01'), '0.01');
+    assert.equal(ok(discountRateSchema(), '100'), '100');
+    bad(discountRateSchema(), '0.009');
+    bad(discountRateSchema(), '100.01');
   });
 });
 
@@ -153,22 +153,21 @@ describe('signedMoneySchema / quantitySchema（带符号输入）', () => {
   });
 });
 
-describe('discountRateSchema（保持 number）', () => {
-  it('接受合法 number 且原样输出', () => {
-    assert.equal(ok(discountRateSchema(), 80), 80);
-    assert.equal(ok(discountRateSchema(), 100), 100);
-    assert.equal(ok(discountRateSchema(), 0.01), 0.01);
-    assert.equal(ok(discountRateSchema(), 88.88), 88.88);
+describe('discountRateSchema（wire 文本）', () => {
+  it('接受合法百分比文本且原样输出', () => {
+    assert.equal(ok(discountRateSchema(), '80'), '80');
+    assert.equal(ok(discountRateSchema(), '100'), '100');
+    assert.equal(ok(discountRateSchema(), '0.01'), '0.01');
+    assert.equal(ok(discountRateSchema(), '88.88'), '88.88');
   });
 
-  it('拒绝字符串与越界/超精度值', () => {
-    bad(discountRateSchema(), '80'); // string 不得混入比率
-    bad(discountRateSchema(), 0);
-    bad(discountRateSchema(), -5);
-    bad(discountRateSchema(), 100.01);
-    bad(discountRateSchema(), 33.333);
-    bad(discountRateSchema(), Number.NaN); // z.number() 直接拒绝
-    bad(discountRateSchema(), 80.001); // 三位小数（String(v) 文本判断，含浮点污染值）
+  it('拒绝 number 与越界/超精度值', () => {
+    bad(discountRateSchema(), 80);
+    bad(discountRateSchema(), '0');
+    bad(discountRateSchema(), '-5');
+    bad(discountRateSchema(), '100.01');
+    bad(discountRateSchema(), '33.333');
+    bad(discountRateSchema(), 'abc');
   });
 });
 

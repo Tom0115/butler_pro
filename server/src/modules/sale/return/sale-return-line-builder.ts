@@ -33,8 +33,8 @@ export async function buildReturnLines(
     qty: string;
     preDiscountUnitPrice: string;
     finalUnitPrice: string;
-    discountRate: number;
-    taxRate: number;
+    discountRate: string;
+    taxRate: string;
     remark: string | null;
   }>,
   db: Pick<Prisma.TransactionClient, 'product'>,
@@ -63,17 +63,17 @@ export async function buildReturnLines(
   assertProductsPresent(stdIds, products.map((p) => p.id));
   const byId = new Map(products.map((p) => [p.id, p]));
   return items.map((i) => {
-    const expectedFinal = moneyText(applyDiscountRate(i.preDiscountUnitPrice, i.discountRate));
+    const expectedFinal = moneyText(applyDiscountRate(i.preDiscountUnitPrice, Number(i.discountRate)));
     if (expectedFinal !== moneyText(i.finalUnitPrice)) {
       throw new BizException(ERR.VALIDATION.FAILED, '折前价、折扣率、折后价不一致');
     }
     const amount = moneyText(lineAmount(i.finalUnitPrice, i.qty));
-    const taxAmount = moneyText(taxOf(amount, i.taxRate));
+    const taxAmount = moneyText(taxOf(amount, Number(i.taxRate)));
     const qty = qtyText(i.qty);
     const preDiscountUnitPrice = moneyText(i.preDiscountUnitPrice);
     const finalUnitPrice = moneyText(i.finalUnitPrice);
-    const taxRate = i.taxRate.toFixed(2);
-    const discountRate = i.discountRate.toFixed(2);
+    const taxRate = moneyText(String(i.taxRate));
+    const discountRate = moneyText(String(i.discountRate));
     if (i.productId == null) {
       const name = (i.name ?? '').trim();
       const unitName = i.unit?.trim() || '';
