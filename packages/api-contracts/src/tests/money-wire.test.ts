@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { MoneyError, moneyInputSchema } from '@butler/money-contract';
+import { MONEY_ERROR_META, MoneyError, moneyInputSchema, type MoneyErrorCode } from '@butler/money-contract';
 import { ERR } from '../core/errors.js';
 import { mapMoneyError } from '../core/money-wire.js';
 
@@ -17,6 +17,21 @@ describe('money-wire bridge', () => {
     const mapped = mapMoneyError(new MoneyError('INVALID_DECIMAL', '非法数值'));
     assert.ok(mapped);
     assert.equal(mapped.code, ERR.MONEY.INVALID);
+  });
+
+  it('maps division by zero to SYSTEM_ERROR', () => {
+    const mapped = mapMoneyError(new MoneyError('DIVISION_BY_ZERO', '除数为 0'));
+    assert.ok(mapped);
+    assert.equal(mapped.code, ERR.SYSTEM.ERROR);
+  });
+
+  it('maps every known code (exhaustive table)', () => {
+    const allowed = [ERR.MONEY.INVALID, ERR.MONEY.OUT_OF_RANGE, ERR.SYSTEM.ERROR];
+    for (const code of Object.keys(MONEY_ERROR_META) as MoneyErrorCode[]) {
+      const mapped = mapMoneyError(new MoneyError(code, 'x'));
+      assert.ok(mapped, code);
+      assert.ok(allowed.includes(mapped.code), code + ' -> ' + mapped.code);
+    }
   });
 
   it('maps invariant violation to SYSTEM_ERROR', () => {
