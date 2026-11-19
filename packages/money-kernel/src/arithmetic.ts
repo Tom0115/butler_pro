@@ -37,7 +37,7 @@ export function mul(a: DecInput, b: DecInput): Decimal {
 // 除法
 export function div(a: DecInput, b: DecInput): Decimal {
   const divisor = dec(b);
-  if (divisor.isZero()) throw new MoneyError('DIVISION_BY_ZERO', '除数为 0');
+  if (divisor.isZero()) throw new MoneyError('DIVISION_BY_ZERO', '除数为 0', { divisor: '0' });
   return dec(a).div(divisor);
 }
 

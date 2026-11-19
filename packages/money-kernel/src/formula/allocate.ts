@@ -6,15 +6,15 @@ import { Money } from '../types.js';
 export function allocate(total: Money, weights: DecInput[]): Money[] {
   const t = total.toDecimal();
   if (t.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '分摊总额不能为负: ' + t.toFixed(2));
+    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '分摊总额不能为负: ' + t.toFixed(2), { total: t.toFixed(2) });
   }
   if (weights.length === 0) {
-    throw new MoneyError('INVALID_WEIGHT', '分摊权重不能为空');
+    throw new MoneyError('INVALID_WEIGHT', '分摊权重不能为空', { weightCount: 0 });
   }
   const ds = weights.map((w) => dec(w));
   for (const d of ds) {
     if (d.isNegative()) {
-      throw new MoneyError('NEGATIVE_NOT_ALLOWED', '分摊权重不能为负: ' + d.toFixed());
+      throw new MoneyError('NEGATIVE_NOT_ALLOWED', '分摊权重不能为负: ' + d.toFixed(), { weight: d.toFixed() });
     }
   }
   let scale = 0;
@@ -22,12 +22,12 @@ export function allocate(total: Money, weights: DecInput[]): Money[] {
     if (d.dp() > scale) scale = d.dp();
   }
   if (scale > 30) {
-    throw new MoneyError('SCALE_EXCEEDED', '分摊权重小数位过多（> 30 位）: ' + scale);
+    throw new MoneyError('SCALE_EXCEEDED', '分摊权重小数位过多（> 30 位）: ' + scale, { weightScale: scale });
   }
   const w = ds.map((d) => scaleToBigInt(d, scale));
   const sumW = w.reduce<bigint>((acc, x) => acc + x, 0n);
   if (sumW <= 0n) {
-    throw new MoneyError('INVALID_WEIGHT', '分摊权重之和须为正');
+    throw new MoneyError('INVALID_WEIGHT', '分摊权重之和须为正', { weightSum: sumW.toString() });
   }
   const totalCents = BigInt(t.times(100).toFixed(0));
   const shares = w.map((x) => {
@@ -42,7 +42,7 @@ export function allocate(total: Money, weights: DecInput[]): Money[] {
   });
   let remainder = totalCents - shares.reduce<bigint>((acc, s) => acc + s.floor, 0n);
   if (remainder < 0n || remainder > BigInt(shares.length)) {
-    throw new MoneyError('INVARIANT_VIOLATION', '分摊守恒校验失败（内部不变量被破坏）');
+    throw new MoneyError('INVARIANT_VIOLATION', '分摊守恒校验失败（内部不变量被破坏）', { totalCents: totalCents.toString(), remainder: remainder.toString() });
   }
   const order = shares.map((_, i) => i).sort((a, b) => {
     const fa = shares[a]!.frac;
@@ -59,7 +59,7 @@ export function allocate(total: Money, weights: DecInput[]): Money[] {
 function scaleToBigInt(d: Decimal, scale: number): bigint {
   const scaled = scale === 0 ? d : d.times(new MoneyDecimal(10).pow(scale));
   if (!scaled.isInteger()) {
-    throw new MoneyError('INVARIANT_VIOLATION', '分摊权重无法精确升整: ' + d.toFixed());
+    throw new MoneyError('INVARIANT_VIOLATION', '分摊权重无法精确升整: ' + d.toFixed(), { weight: d.toFixed() });
   }
   return BigInt(scaled.toFixed(0));
 }

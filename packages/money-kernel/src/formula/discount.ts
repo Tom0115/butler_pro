@@ -7,7 +7,7 @@ import { mul } from '../arithmetic.js';
 // 行级折扣：折扣价 = round2(单价 × 折扣率)，折扣率百分比语义（100 = 无折扣）
 export function applyDiscountRate(unitPrice: Money, rate: Rate): Money {
   if (rate.toRatio().lt(MIN_DISCOUNT_RATIO)) {
-    throw new MoneyError('RATE_OUT_OF_RANGE', '折扣率须在 0.01%–100% 之间: ' + rate.toWire());
+    throw new MoneyError('RATE_OUT_OF_RANGE', '折扣率须在 0.01%–100% 之间: ' + rate.toWire(), { rate: rate.toWire(), minRatio: MIN_DISCOUNT_RATIO });
   }
   return Money.round(mul(unitPrice.toDecimal(), rate.toRatio()));
 }
