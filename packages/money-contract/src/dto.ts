@@ -41,6 +41,12 @@ export function quantityDtoSchema(msg = '数量文本必须是规范的两位小
   return z.string({ error: '数量必须为字符串文本（禁止 number）' }).refine(isCanonicalQuantity, msg);
 }
 
+export function positiveQuantityDtoSchema(msg = '数量文本必须是非负的规范两位小数') {
+  return z
+    .string({ error: '数量必须为字符串文本（禁止 number）' })
+    .refine((value) => typeof value === 'string' && !value.startsWith('-') && isCanonicalQuantity(value), msg);
+}
+
 export function rateDtoSchema(msg = '费率文本必须是规范的两位小数（如 "13.00"）') {
   return z.string({ error: '费率必须为字符串文本（禁止 number）' }).refine(isCanonicalRate, msg);
 }

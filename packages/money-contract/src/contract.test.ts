@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { Money, MoneyError, Quantity, Rate } from '@butler/money-kernel';
 import { isMoneyError, toWireViolation } from './wire-errors.js';
 import { parseMoney, parseRate, safeParseMoney, safeParseQuantity, safeParseRate, serializeMoney } from './codec.js';
-import { discountRateInputSchema, moneyInputSchema, quantityInputSchema, signedMoneyInputSchema, taxRateInputSchema } from './schemas.js';
-import { moneyDtoSchema, quantityDtoSchema, rateDtoSchema, signedMoneyDtoSchema } from './dto.js';
+import { discountRateInputSchema, moneyInputSchema, positiveQuantityInputSchema, quantityInputSchema, signedMoneyInputSchema, taxRateInputSchema } from './schemas.js';
+import { moneyDtoSchema, positiveQuantityDtoSchema, quantityDtoSchema, rateDtoSchema, signedMoneyDtoSchema } from './dto.js';
 import { toMoneyDto, toQuantityDto, toRateDto } from './map.js';
 
 describe('input schemas', () => {
@@ -23,6 +23,12 @@ describe('input schemas', () => {
     assert.equal(quantityInputSchema().safeParse('0.5').success, true);
     assert.equal(quantityInputSchema().safeParse('-1.00').success, true);
     assert.equal(quantityInputSchema().safeParse('1.234').success, false);
+    assert.equal(quantityInputSchema().safeParse('-0.00').success, false);
+    assert.equal(quantityInputSchema().safeParse('-1.00').success, true);
+    assert.equal(positiveQuantityInputSchema().safeParse('1.00').success, true);
+    assert.equal(positiveQuantityInputSchema().safeParse('0').success, true);
+    assert.equal(positiveQuantityInputSchema().safeParse('-1.00').success, false);
+    assert.equal(positiveQuantityInputSchema().safeParse('-0.00').success, false);
   });
 
   it('validates rate text', () => {
@@ -34,6 +40,7 @@ describe('input schemas', () => {
     assert.equal(discount.safeParse('100.01').success, false);
     assert.equal(discount.safeParse('13.456').success, false);
     assert.equal(discount.safeParse(88).success, false);
+    assert.equal(discount.safeParse('-0.00').success, false);
 
     const tax = taxRateInputSchema();
     assert.equal(tax.safeParse('0').success, true);
@@ -42,6 +49,7 @@ describe('input schemas', () => {
     assert.equal(tax.safeParse('101').success, false);
     assert.equal(tax.safeParse('-1').success, false);
     assert.equal(tax.safeParse(13).success, false);
+    assert.equal(tax.safeParse('-0.00').success, false);
   });
 });
 
@@ -56,6 +64,9 @@ describe('dto schemas', () => {
     assert.equal(signedMoneyDtoSchema().safeParse('-0.00').success, false);
     assert.equal(quantityDtoSchema().safeParse('1.50').success, true);
     assert.equal(quantityDtoSchema().safeParse('1.5').success, false);
+    assert.equal(positiveQuantityDtoSchema().safeParse('1.50').success, true);
+    assert.equal(positiveQuantityDtoSchema().safeParse('-1.50').success, false);
+    assert.equal(positiveQuantityDtoSchema().safeParse('-0.00').success, false);
     assert.equal(rateDtoSchema().safeParse('13.00').success, true);
     assert.equal(rateDtoSchema().safeParse('13').success, false);
     assert.equal(rateDtoSchema().safeParse('13.5').success, false);

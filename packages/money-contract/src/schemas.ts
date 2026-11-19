@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { MIN_DISCOUNT_RATIO, Money, Quantity, Rate } from '@butler/money-kernel';
 
+function isNegativeZeroText(value: string): boolean {
+  return /^-0+(\.0+)?$/.test(value);
+}
+
 function isMoneyText(value: unknown, signed: boolean): boolean {
   if (typeof value !== 'string') return false;
   if (!signed && value.startsWith('-')) return false;
@@ -14,6 +18,7 @@ function isMoneyText(value: unknown, signed: boolean): boolean {
 
 function isQuantityText(value: unknown): boolean {
   if (typeof value !== 'string') return false;
+  if (isNegativeZeroText(value)) return false;
   try {
     Quantity.from(value);
     return true;
@@ -24,6 +29,7 @@ function isQuantityText(value: unknown): boolean {
 
 function isRateText(value: unknown, discount: boolean): boolean {
   if (typeof value !== 'string') return false;
+  if (value.startsWith('-')) return false;
   try {
     const rate = Rate.percent(value);
     if (discount && rate.toRatio().lt(MIN_DISCOUNT_RATIO)) return false;
@@ -43,6 +49,12 @@ export function signedMoneyInputSchema(msg = '金额必须是 ≤2 位小数且�
 
 export function quantityInputSchema(msg = '数量必须是 ≤2 位小数且范围内的十进制文本') {
   return z.string({ error: '数量必须为字符串文本（禁止 number）' }).refine(isQuantityText, msg);
+}
+
+export function positiveQuantityInputSchema(msg = '数量必须是非负、≤2 位小数的十进制文本') {
+  return z
+    .string({ error: '数量必须为字符串文本（禁止 number）' })
+    .refine((value) => typeof value === 'string' && !value.startsWith('-') && isQuantityText(value), msg);
 }
 
 export function discountRateInputSchema(msg = '折扣率须为 0.01–100 的百分比文本（最多两位小数）') {
