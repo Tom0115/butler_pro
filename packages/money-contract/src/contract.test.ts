@@ -1,0 +1,100 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { Money, MoneyError } from '@butler/money-kernel';
+import { isMoneyError, toWireViolation } from './wire-errors.js';
+import { parseMoney, parseRate, safeParseMoney, safeParseQuantity, serializeMoney } from './codec.js';
+import { discountRateInputSchema, moneyInputSchema, quantityInputSchema, signedMoneyInputSchema, taxRateInputSchema } from './schemas.js';
+import { moneyDtoSchema, quantityDtoSchema, signedMoneyDtoSchema } from './dto.js';
+
+describe('input schemas', () => {
+  it('validates money text', () => {
+    const schema = moneyInputSchema();
+    assert.equal(schema.safeParse('12.30').success, true);
+    assert.equal(schema.safeParse('12.3').success, true);
+    assert.equal(schema.safeParse('0').success, true);
+    assert.equal(schema.safeParse('12.345').success, false);
+    assert.equal(schema.safeParse('-1.00').success, false);
+    assert.equal(schema.safeParse(12.3).success, false);
+  });
+
+  it('validates signed money and quantity', () => {
+    assert.equal(signedMoneyInputSchema().safeParse('-1.00').success, true);
+    assert.equal(quantityInputSchema().safeParse('0.5').success, true);
+    assert.equal(quantityInputSchema().safeParse('-1.00').success, true);
+    assert.equal(quantityInputSchema().safeParse('1.234').success, false);
+  });
+
+  it('validates rate numbers', () => {
+    const discount = discountRateInputSchema();
+    assert.equal(discount.safeParse(88).success, true);
+    assert.equal(discount.safeParse(27.7).success, true);
+    assert.equal(discount.safeParse(0.01).success, true);
+    assert.equal(discount.safeParse(0).success, false);
+    assert.equal(discount.safeParse(100.01).success, false);
+    assert.equal(discount.safeParse(13.456).success, false);
+    assert.equal(discount.safeParse(NaN).success, false);
+
+    const tax = taxRateInputSchema();
+    assert.equal(tax.safeParse(0).success, true);
+    assert.equal(tax.safeParse(13).success, true);
+    assert.equal(tax.safeParse(100).success, true);
+    assert.equal(tax.safeParse(101).success, false);
+    assert.equal(tax.safeParse(-1).success, false);
+  });
+});
+
+describe('dto schemas', () => {
+  it('accepts only canonical text', () => {
+    assert.equal(moneyDtoSchema().safeParse('12.30').success, true);
+    assert.equal(moneyDtoSchema().safeParse('0.00').success, true);
+    assert.equal(moneyDtoSchema().safeParse('12.3').success, false);
+    assert.equal(moneyDtoSchema().safeParse('-0.00').success, false);
+    assert.equal(moneyDtoSchema().safeParse('12.345').success, false);
+    assert.equal(signedMoneyDtoSchema().safeParse('-1.00').success, true);
+    assert.equal(signedMoneyDtoSchema().safeParse('-0.00').success, false);
+    assert.equal(quantityDtoSchema().safeParse('1.50').success, true);
+    assert.equal(quantityDtoSchema().safeParse('1.5').success, false);
+  });
+});
+
+describe('codec', () => {
+  it('parses and serializes money', () => {
+    assert.equal(serializeMoney(parseMoney('12.3')), '12.30');
+  });
+
+  it('returns wire violations instead of throwing', () => {
+    const scale = safeParseMoney('12.345');
+    assert.equal(scale.ok, false);
+    if (!scale.ok) assert.equal(scale.error.code, 'SCALE_EXCEEDED');
+    const range = safeParseMoney('999999999999.99');
+    assert.equal(range.ok, false);
+    if (!range.ok) assert.equal(range.error.code, 'OUT_OF_RANGE');
+    const invalid = safeParseMoney('abc');
+    assert.equal(invalid.ok, false);
+    if (!invalid.ok) assert.equal(invalid.error.code, 'INVALID_DECIMAL');
+    assert.equal(safeParseQuantity('1.234').ok, false);
+  });
+
+  it('parse helpers throw MoneyError for programmer misuse', () => {
+    assert.throws(() => parseMoney(12 as unknown as string), (e: unknown) => isMoneyError(e));
+    assert.throws(() => parseRate('abc'), (e: unknown) => isMoneyError(e));
+  });
+
+  it('maps MoneyError to wire violation with category', () => {
+    try {
+      Money.from('12.345');
+      assert.fail('should throw');
+    } catch (error) {
+      assert.equal(isMoneyError(error), true);
+      if (isMoneyError(error)) {
+        const violation = toWireViolation(error);
+        assert.equal(violation.code, 'SCALE_EXCEEDED');
+        assert.equal(violation.category, 'INPUT');
+      }
+    }
+  });
+
+  it('exposes MoneyError type for consumers', () => {
+    assert.equal(typeof MoneyError, 'function');
+  });
+});

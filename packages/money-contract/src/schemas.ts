@@ -1,0 +1,64 @@
+import { z } from 'zod';
+import { MIN_DISCOUNT_RATIO, Money, Quantity, Rate } from '@butler/money-kernel';
+
+function isMoneyText(value: unknown, signed: boolean): boolean {
+  if (typeof value !== 'string') return false;
+  if (!signed && value.startsWith('-')) return false;
+  try {
+    Money.from(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isQuantityText(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  try {
+    Quantity.from(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isRateNumber(value: unknown, discount: boolean): boolean {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+  try {
+    const rate = Rate.percent(String(value));
+    if (discount && rate.toRatio().lt(MIN_DISCOUNT_RATIO)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function moneyInputSchema() {
+  return z
+    .string({ error: '金额必须为字符串文本（禁止 number）' })
+    .refine((value) => isMoneyText(value, false), '金额必须是 ≤2 位小数、非负且在范围内的十进制文本');
+}
+
+export function signedMoneyInputSchema() {
+  return z
+    .string({ error: '金额必须为字符串文本（禁止 number）' })
+    .refine((value) => isMoneyText(value, true), '金额必须是 ≤2 位小数且范围内的十进制文本');
+}
+
+export function quantityInputSchema() {
+  return z
+    .string({ error: '数量必须为字符串文本（禁止 number）' })
+    .refine(isQuantityText, '数量必须是 ≤2 位小数且范围内的十进制文本');
+}
+
+export function discountRateInputSchema() {
+  return z
+    .number({ error: '折扣率必须为数字' })
+    .refine((value) => isRateNumber(value, true), '折扣率须在 0.01–100、最多两位小数');
+}
+
+export function taxRateInputSchema() {
+  return z
+    .number({ error: '税率必须为数字' })
+    .refine((value) => isRateNumber(value, false), '税率须在 0–100、最多两位小数');
+}
