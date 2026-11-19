@@ -33,18 +33,34 @@ export function describe(value: unknown): string {
   return typeof value === 'object' ? Object.prototype.toString.call(value) : String(value);
 }
 
-// 金额统一入口函数：Decimal 归一，string 校验形态与长度；禁止 number
+// 金额统一入口函数：Decimal 归一，拒绝非有限数/number，string 校验形态与长度
 export function dec(value: DecInput): Decimal {
+  let result: Decimal;
   if (Decimal.isDecimal(value)) {
     const d = value as Decimal;
-    if ((d.constructor as unknown) === MoneyDecimal) return d;
-    return new MoneyDecimal(d.toString());
-  }
-  if (typeof value === 'string') {
+    if ((d.constructor as unknown) === MoneyDecimal) {
+      result = d;
+    } else {
+      try {
+        result = new MoneyDecimal(d.toString());
+      } catch {
+        throw new MoneyError('INVALID_DECIMAL', '非法数值: ' + describe(value), { input: describe(value) });
+      }
+    }
+  } else if (typeof value === 'string') {
     if (value.length > MAX_DECIMAL_TEXT_LENGTH || !isDecimalText(value)) {
       throw new MoneyError('INVALID_DECIMAL', '非法数值: ' + value, { value });
     }
-    return new MoneyDecimal(value);
+    try {
+      result = new MoneyDecimal(value);
+    } catch {
+      throw new MoneyError('INVALID_DECIMAL', '非法数值: ' + value, { value });
+    }
+  } else {
+    throw new MoneyError('INVALID_DECIMAL', '非法数值入参（禁止 number）: ' + describe(value), { input: describe(value) });
   }
-  throw new MoneyError('INVALID_DECIMAL', '非法数值入参（禁止 number）: ' + describe(value), { input: describe(value) });
+  if (!result.isFinite()) {
+    throw new MoneyError('INVALID_DECIMAL', '非法数值（必须为有限数）: ' + describe(value), { input: describe(value) });
+  }
+  return result;
 }

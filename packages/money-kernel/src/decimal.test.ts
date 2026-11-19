@@ -36,6 +36,17 @@ describe('dec', () => {
     assert.equal(normalized.toFixed(2), '9999999999.99');
   });
 
+  it('rejects non-finite Decimal instances', () => {
+    assert.throws(
+      () => dec(new Decimal(NaN)),
+      (e: unknown) => e instanceof MoneyError && e.code === 'INVALID_DECIMAL',
+    );
+    assert.throws(
+      () => dec(new Decimal(Infinity)),
+      (e: unknown) => e instanceof MoneyError && e.code === 'INVALID_DECIMAL',
+    );
+  });
+
   it('validates text shape', () => {
     assert.equal(isDecimalText('12.30'), true);
     assert.equal(isDecimalText('-0.01'), true);

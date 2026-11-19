@@ -65,6 +65,15 @@ describe('value objects', () => {
     assert.equal(JSON.stringify(Rate.percent('13')), '"13.00"');
   });
 
+  it('Rate handles boundaries and ratio round-trip', () => {
+    assert.equal(Rate.percent('0').toWire(), '0.00');
+    assert.equal(Rate.percent('0.01').toWire(), '0.01');
+    assert.equal(Rate.percent('100').toWire(), '100.00');
+    assert.equal(Rate.ratio('0.13').toWire(), '13.00');
+    assert.equal(Rate.percent('27.75').toRatio().toFixed(4), '0.2775');
+    assert.equal(Rate.percent('9').compare(Rate.percent('13')), -1);
+  });
+
   it('Rate rejects out of range and extra decimals', () => {
     assert.throws(
       () => Rate.percent('101'),
