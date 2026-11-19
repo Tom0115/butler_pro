@@ -6,7 +6,7 @@ import { Money } from '../types.js';
 export function allocate(total: Money, weights: DecInput[]): Money[] {
   const t = total.toDecimal();
   if (t.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '分摊总额不能为负: ' + t.toFixed(2), { total: t.toFixed(2) });
+    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '分摊总额不能为负: ' + total.toWire(), { total: total.toWire() });
   }
   if (weights.length === 0) {
     throw new MoneyError('INVALID_WEIGHT', '分摊权重不能为空', { weightCount: 0 });

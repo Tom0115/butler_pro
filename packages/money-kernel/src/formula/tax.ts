@@ -19,7 +19,7 @@ export function grossOf(net: Money, tax: Money): Money {
 export function inclusiveSplit(gross: Money, rate: Rate): { net: Money; tax: Money } {
   const g = gross.toDecimal();
   if (g.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '价税合计不能为负: ' + g.toFixed(2), { gross: g.toFixed(2) });
+    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '价税合计不能为负: ' + gross.toWire(), { gross: gross.toWire() });
   }
   if (g.isZero()) {
     return { net: Money.zero(), tax: Money.zero() };
