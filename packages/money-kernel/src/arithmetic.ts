@@ -4,6 +4,7 @@ import { MoneyError } from './errors.js';
 
 // 包内纯十进制运算：只做入参归一与零归一，不做量级/位宽护栏
 // 量级/位宽护栏由值对象（按 spec）与公式层（Money.round）负责
+
 function normZero(value: Decimal): Decimal {
   return value.isZero() ? new MoneyDecimal(0) : value;
 }
