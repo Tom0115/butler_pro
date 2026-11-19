@@ -84,7 +84,7 @@
 | options | 选择面默认只给启用（服务端兜底 `status='enabled'`）；`includeDisabled` 显式放开；**已选停用项按 `selectedIds` 回填并带 `status`**（前端灰显），绝不静默丢引用 | 默认全量返回停用；或只给启用却不回填已选 → 编辑时静默清空引用 |
 | detail | 按 id 单取；行不存在报 `NOT_FOUND` | 拿列表行猜版本 |
 
-- **多语句读取的收敛落点（2026-11-17）**：`list` 的「行 + total」与 `detail` 的多关联装配一律收敛为**单条 SQL**（CTE + `row_number()` + `LATERAL`/`jsonb_agg`），不要用 Prisma `include` 逐关系拼装——READ COMMITTED 下每条 SELECT 各取各的快照，且 adapter-pg 在事务内 ≥3 include 会并发子查询（§5）。商品详情、进货单详情/写后回读、开票清单、日志列表、用户列表、客户引用预检、导入主数据预取与查重已按此收敛；关键词检索的品牌解析仍保留两段式（跨表 OR 会退化，§A），属有意保留。
+- **多语句读取的收敛落点（2026-11-17）**：`list` 的「行 + total」与 `detail` 的多关联装配一律收敛为**单条 SQL**（CTE + `row_number()` + `LATERAL`/`jsonb_agg`），不要用 Prisma `include` 逐关系拼装——READ COMMITTED 下每条 SELECT 各取各的快照，且 adapter-pg 在事务内 ≥3 include 会并发子查询（§5）。商品详情、进货单详情/写后回读、日志列表、用户列表、客户引用预检、导入主数据预取与查重已按此收敛；关键词检索的品牌解析仍保留两段式（跨表 OR 会退化，§A），属有意保留。
 
 ### 3. 防重复提交（DB 唯一键 + CAS）
 
