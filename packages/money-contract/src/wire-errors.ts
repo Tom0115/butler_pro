@@ -1,4 +1,6 @@
-import { MONEY_ERROR_META, MoneyError, type MoneyErrorCategory, type MoneyErrorCode } from '@butler/money-kernel';
+import { MONEY_ERROR_META, isMoneyError, type MoneyError, type MoneyErrorCategory, type MoneyErrorCode } from '@butler/money-kernel';
+
+export { isMoneyError };
 
 export interface WireViolation {
   code: MoneyErrorCode;
@@ -8,10 +10,6 @@ export interface WireViolation {
 }
 
 export type WireResult<T> = { ok: true; value: T } | { ok: false; error: WireViolation };
-
-export function isMoneyError(value: unknown): value is MoneyError {
-  return value instanceof MoneyError;
-}
 
 export function toWireViolation(error: MoneyError): WireViolation {
   const out: WireViolation = {

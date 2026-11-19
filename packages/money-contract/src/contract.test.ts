@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Money, MoneyError } from '@butler/money-kernel';
 import { isMoneyError, toWireViolation } from './wire-errors.js';
+
 import { parseMoney, parseRate, safeParseMoney, safeParseQuantity, serializeMoney } from './codec.js';
 import { discountRateInputSchema, moneyInputSchema, quantityInputSchema, signedMoneyInputSchema, taxRateInputSchema } from './schemas.js';
 import { moneyDtoSchema, quantityDtoSchema, signedMoneyDtoSchema } from './dto.js';
@@ -96,5 +97,15 @@ describe('codec', () => {
 
   it('exposes MoneyError type for consumers', () => {
     assert.equal(typeof MoneyError, 'function');
+  });
+
+  it('recognizes a branded error from another module copy', () => {
+    const forged = {
+      [Symbol.for('@butler/money-kernel/MoneyError')]: true,
+      code: 'OUT_OF_RANGE',
+      category: 'INPUT',
+      message: 'x',
+    };
+    assert.equal(isMoneyError(forged), true);
   });
 });
