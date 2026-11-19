@@ -20,6 +20,7 @@ describe('input schemas', () => {
 
   it('validates signed money and quantity', () => {
     assert.equal(signedMoneyInputSchema().safeParse('-1.00').success, true);
+    assert.equal(signedMoneyInputSchema().safeParse('-0.00').success, false);
     assert.equal(quantityInputSchema().safeParse('0.5').success, true);
     assert.equal(quantityInputSchema().safeParse('-1.00').success, true);
     assert.equal(quantityInputSchema().safeParse('1.234').success, false);

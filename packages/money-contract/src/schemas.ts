@@ -8,6 +8,7 @@ function isNegativeZeroText(value: string): boolean {
 function isMoneyText(value: unknown, signed: boolean): boolean {
   if (typeof value !== 'string') return false;
   if (!signed && value.startsWith('-')) return false;
+  if (signed && isNegativeZeroText(value)) return false;
   try {
     Money.from(value);
     return true;
