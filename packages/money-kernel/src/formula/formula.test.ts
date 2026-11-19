@@ -107,6 +107,38 @@ describe('tax', () => {
       (e: unknown) => e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED',
     );
   });
+
+  it('allows negative net amount (reversal) with identity', () => {
+    assert.equal(taxOf(Money.from('-100.00'), Rate.percent('13')).toWire(), '-13.00');
+    assert.equal(grossOf(Money.from('-100.00'), Money.from('-13.00')).toWire(), '-113.00');
+  });
+
+  it('handles 100% rate and tiny amounts', () => {
+    const half = inclusiveSplit(Money.from('200.00'), Rate.percent('100'));
+    assert.equal(half.net.toWire(), '100.00');
+    assert.equal(half.tax.toWire(), '100.00');
+
+    const tiny = inclusiveSplit(Money.from('0.01'), Rate.percent('13'));
+    assert.equal(tiny.net.toWire(), '0.01');
+    assert.equal(tiny.tax.toWire(), '0.00');
+    assert.equal(tiny.net.plus(tiny.tax).toWire(), '0.01');
+  });
+
+  it('keeps identity and non-negative for random gross/rate', () => {
+    const rng = makeRng(4321);
+    for (let i = 0; i < 300; i++) {
+      const integer = Math.floor(rng() * 100000);
+      const cents = Math.floor(rng() * 100);
+      const grossText = String(integer) + '.' + (cents < 10 ? '0' + String(cents) : String(cents));
+      const rateText = String(Math.floor(rng() * 101));
+      const gross = Money.from(grossText);
+      const split = inclusiveSplit(gross, Rate.percent(rateText));
+      assert.equal(split.net.plus(split.tax).toWire(), gross.toWire());
+      assert.ok(!split.net.isNegative());
+      assert.ok(!split.tax.isNegative());
+      assert.ok(split.net.compare(gross) <= 0);
+    }
+  });
 });
 
 describe('allocate', () => {

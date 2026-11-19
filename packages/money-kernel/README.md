@@ -68,6 +68,8 @@
 - taxOf(行金额, 税率) = round2(金额 × 税率/100)，价外税
 - grossOf(net, tax) = net + tax
 - inclusiveSplit(价税合计, 税率) => net = round2(价税合计/(1+税率))，tax = 价税合计 − net
+- taxOf / grossOf：净额可为负（冲正/红字），税额随符号；开票要求净额非负由业务层保证
+- inclusiveSplit：极小金额下 net 舍入可能使 tax=0，但 net + tax ≡ 价税合计 恒成立
 - allocate(总额, 权重) => 最大余数法，Σ份额 ≡ 总额
 - invoiceReference(行快照, 优惠) => net/tax/gross 与逐行净额，net + tax ≡ gross
 - sumMoney(...) => Σ
