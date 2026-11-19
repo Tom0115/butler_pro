@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Money, Quantity } from '@butler/money-kernel';
+import { Money, Quantity, Rate } from '@butler/money-kernel';
 
 function isCanonicalMoney(value: unknown, signed: boolean): boolean {
   if (typeof value !== 'string') return false;
@@ -20,6 +20,15 @@ function isCanonicalQuantity(value: unknown): boolean {
   }
 }
 
+function isCanonicalRate(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  try {
+    return Rate.percent(value).toWire() === value;
+  } catch {
+    return false;
+  }
+}
+
 export function moneyDtoSchema() {
   return z.string().refine((value) => isCanonicalMoney(value, false), '金额文本必须是规范的两位小数（如 "12.30"）');
 }
@@ -30,4 +39,8 @@ export function signedMoneyDtoSchema() {
 
 export function quantityDtoSchema() {
   return z.string().refine(isCanonicalQuantity, '数量文本必须是规范的两位小数');
+}
+
+export function rateDtoSchema() {
+  return z.string().refine(isCanonicalRate, '费率文本必须是规范的两位小数（如 "13.00"）');
 }

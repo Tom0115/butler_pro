@@ -22,10 +22,10 @@ function isQuantityText(value: unknown): boolean {
   }
 }
 
-function isRateNumber(value: unknown, discount: boolean): boolean {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+function isRateText(value: unknown, discount: boolean): boolean {
+  if (typeof value !== 'string') return false;
   try {
-    const rate = Rate.percent(String(value));
+    const rate = Rate.percent(value);
     if (discount && rate.toRatio().lt(MIN_DISCOUNT_RATIO)) return false;
     return true;
   } catch {
@@ -53,12 +53,12 @@ export function quantityInputSchema() {
 
 export function discountRateInputSchema() {
   return z
-    .number({ error: '折扣率必须为数字' })
-    .refine((value) => isRateNumber(value, true), '折扣率须在 0.01–100、最多两位小数');
+    .string({ error: '折扣率必须为字符串文本（禁止 number）' })
+    .refine((value) => isRateText(value, true), '折扣率须为 0.01–100 的百分比文本（最多两位小数）');
 }
 
 export function taxRateInputSchema() {
   return z
-    .number({ error: '税率必须为数字' })
-    .refine((value) => isRateNumber(value, false), '税率须在 0–100、最多两位小数');
+    .string({ error: '税率必须为字符串文本（禁止 number）' })
+    .refine((value) => isRateText(value, false), '税率须为 0–100 的百分比文本（最多两位小数）');
 }

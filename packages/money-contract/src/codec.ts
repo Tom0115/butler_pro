@@ -1,28 +1,35 @@
-import { Money, Quantity, Rate, type DecInput } from '@butler/money-kernel';
+import { Money, MoneyError, Quantity, Rate } from '@butler/money-kernel';
 import { isMoneyError, toWireViolation, type WireResult } from './wire-errors.js';
 
-export function parseMoney(value: DecInput): Money {
-  return Money.from(value);
+function requireText(value: unknown, label: string): string {
+  if (typeof value !== 'string') {
+    throw new MoneyError('INVALID_DECIMAL', label + '必须为十进制文本', { inputType: typeof value });
+  }
+  return value;
 }
 
-export function parseQuantity(value: DecInput): Quantity {
-  return Quantity.from(value);
+export function parseMoney(value: string): Money {
+  return Money.from(requireText(value, '金额'));
 }
 
-export function parseRate(percent: number | string): Rate {
-  return Rate.percent(String(percent));
+export function parseQuantity(value: string): Quantity {
+  return Quantity.from(requireText(value, '数量'));
 }
 
-export function safeParseMoney(value: DecInput): WireResult<Money> {
-  return attempt(() => Money.from(value));
+export function parseRate(value: string): Rate {
+  return Rate.percent(requireText(value, '费率'));
 }
 
-export function safeParseQuantity(value: DecInput): WireResult<Quantity> {
-  return attempt(() => Quantity.from(value));
+export function safeParseMoney(value: unknown): WireResult<Money> {
+  return attempt(() => Money.from(requireText(value, '金额')));
 }
 
-export function safeParseRate(percent: number | string): WireResult<Rate> {
-  return attempt(() => Rate.percent(String(percent)));
+export function safeParseQuantity(value: unknown): WireResult<Quantity> {
+  return attempt(() => Quantity.from(requireText(value, '数量')));
+}
+
+export function safeParseRate(value: unknown): WireResult<Rate> {
+  return attempt(() => Rate.percent(requireText(value, '费率')));
 }
 
 export function serializeMoney(value: Money): string {
