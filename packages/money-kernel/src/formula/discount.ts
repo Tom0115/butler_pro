@@ -22,18 +22,22 @@ export function applyOrderDiscount(
 ): { gross: Money; discount: Money; net: Money } {
   // isNegative：是否为负
   if (gross.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '折前金额不能为负: ' + gross.toWire());
+    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '金额不能为负: ' + gross.toWire(), {
+      gross: gross.toWire(),
+    });
   }
   if (discountAmount.isNegative()) {
     throw new MoneyError(
       'NEGATIVE_NOT_ALLOWED',
       '优惠金额不能为负: ' + discountAmount.toWire(),
+      { discount: discountAmount.toWire() },
     );
   }
   if (discountAmount.compare(gross) > 0) {
     throw new MoneyError(
       'OUT_OF_RANGE',
-      '优惠金额不能超过折前价税合计: ' + discountAmount.toWire() + ' > ' + gross.toWire(),
+      '优惠金额不能超过上限: ' + discountAmount.toWire() + ' > ' + gross.toWire(),
+      { discount: discountAmount.toWire(), gross: gross.toWire() },
     );
   }
   return { gross, discount: discountAmount, net: gross.minus(discountAmount) };
