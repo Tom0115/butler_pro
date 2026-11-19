@@ -16,7 +16,7 @@ export const MONEY_ERROR_META = Object.freeze({
   INVALID_WEIGHT: { category: 'INPUT' },
   OUT_OF_RANGE: { category: 'INPUT' },
   SCALE_EXCEEDED: { category: 'INPUT' },
-  DIVISION_BY_ZERO: { category: 'DOMAIN' },
+  DIVISION_BY_ZERO: { category: 'INTERNAL' },
   RATE_OUT_OF_RANGE: { category: 'INPUT' },
   NEGATIVE_NOT_ALLOWED: { category: 'DOMAIN' },
   INVARIANT_VIOLATION: { category: 'INTERNAL' },
