@@ -23,7 +23,6 @@ export interface MoneyErrorMapping {
   code: MoneyWireCode;
   category: MoneyErrorCategory;
   message: string;
-  diagnostic: string;
   context?: Record<string, unknown>;
 }
 
@@ -35,7 +34,6 @@ export function mapMoneyError(error: unknown): MoneyErrorMapping | null {
       code: ERR.SYSTEM.ERROR,
       category: 'INTERNAL',
       message: INTERNAL_MESSAGE,
-      diagnostic: error.message ?? '未知金额错误',
     };
     if (error.context) fallback.context = error.context;
     return fallback;
@@ -45,7 +43,6 @@ export function mapMoneyError(error: unknown): MoneyErrorMapping | null {
     code: wire,
     category,
     message: category === 'INTERNAL' ? INTERNAL_MESSAGE : error.message,
-    diagnostic: error.message,
   };
   if (error.context) out.context = error.context;
   return out;

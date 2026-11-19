@@ -7,13 +7,13 @@ import { mapMoneyError } from '../core/money-wire.js';
 const INTERNAL_MESSAGE = '系统错误，请稍后重试';
 
 describe('money-wire bridge', () => {
-  it('maps OUT_OF_RANGE to MONEY_OUT_OF_RANGE with diagnostic/context', () => {
+  it('maps OUT_OF_RANGE to MONEY_OUT_OF_RANGE with context and no internal fields', () => {
     const mapped = mapMoneyError(new MoneyError('OUT_OF_RANGE', '超范围', { scale: 2 }));
     assert.ok(mapped);
     assert.equal(mapped.code, ERR.MONEY.OUT_OF_RANGE);
     assert.equal(mapped.category, 'INPUT');
     assert.equal(mapped.message, '超范围');
-    assert.equal(mapped.diagnostic, '超范围');
+    assert.equal('diagnostic' in mapped, false);
     assert.deepEqual(mapped.context, { scale: 2 });
   });
 
@@ -31,7 +31,7 @@ describe('money-wire bridge', () => {
     assert.equal(mapped.code, ERR.SYSTEM.ERROR);
     assert.equal(mapped.category, 'INTERNAL');
     assert.equal(mapped.message, INTERNAL_MESSAGE);
-    assert.equal(mapped.diagnostic, '除数为 0');
+    assert.equal('diagnostic' in mapped, false);
   });
 
   it('maps invariant violation to SYSTEM_ERROR with generic message', () => {
@@ -40,7 +40,7 @@ describe('money-wire bridge', () => {
     assert.equal(mapped.code, ERR.SYSTEM.ERROR);
     assert.equal(mapped.category, 'INTERNAL');
     assert.equal(mapped.message, INTERNAL_MESSAGE);
-    assert.equal(mapped.diagnostic, '不变量');
+    assert.equal('diagnostic' in mapped, false);
   });
 
   it('maps every known code (exhaustive table) with consistent category', () => {
