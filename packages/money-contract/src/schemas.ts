@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MIN_DISCOUNT_RATIO, Money, Quantity, Rate } from '@butler/money-kernel';
+import { isMoneyError, MIN_DISCOUNT_RATIO, Money, Quantity, Rate } from '@butler/money-kernel';
 
 function isNegativeZeroText(value: string): boolean {
   return /^-0+(\.0+)?$/.test(value);
@@ -12,8 +12,9 @@ function isMoneyText(value: unknown, signed: boolean): boolean {
   try {
     Money.from(value);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMoneyError(error)) return false;
+    throw error;
   }
 }
 
@@ -23,8 +24,9 @@ function isQuantityText(value: unknown): boolean {
   try {
     Quantity.from(value);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMoneyError(error)) return false;
+    throw error;
   }
 }
 
@@ -35,8 +37,9 @@ function isRateText(value: unknown, discount: boolean): boolean {
     const rate = Rate.percent(value);
     if (discount && rate.toRatio().lt(MIN_DISCOUNT_RATIO)) return false;
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMoneyError(error)) return false;
+    throw error;
   }
 }
 

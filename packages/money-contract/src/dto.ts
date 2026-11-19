@@ -1,13 +1,14 @@
 import { z } from 'zod';
-import { Money, Quantity, Rate } from '@butler/money-kernel';
+import { isMoneyError, Money, Quantity, Rate } from '@butler/money-kernel';
 
 function isCanonicalMoney(value: unknown, signed: boolean): boolean {
   if (typeof value !== 'string') return false;
   try {
     const text = Money.from(value).toWire();
     return text === value && (signed || !value.startsWith('-'));
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMoneyError(error)) return false;
+    throw error;
   }
 }
 
@@ -15,8 +16,9 @@ function isCanonicalQuantity(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   try {
     return Quantity.from(value).toWire() === value;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMoneyError(error)) return false;
+    throw error;
   }
 }
 
@@ -24,8 +26,9 @@ function isCanonicalRate(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   try {
     return Rate.percent(value).toWire() === value;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMoneyError(error)) return false;
+    throw error;
   }
 }
 
