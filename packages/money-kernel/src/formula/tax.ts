@@ -1,12 +1,16 @@
 import { Money } from '../types.js';
 import type { Rate } from '../types.js';
 import { MoneyError } from '../errors.js';
-import { dec } from '../decimal.js';
+import { dec, type DecInput } from '../decimal.js';
 import { div, mul } from '../arithmetic.js';
 
 // 税额：净额 × 税率。净额可为负（冲正/红字），税额随符号；开票要求净额非负由业务层保证
 export function taxOf(netAmount: Money, rate: Rate): Money {
   return Money.round(mul(netAmount.toDecimal(), rate.toRatio()));
+}
+
+export function taxOfRaw(amount: DecInput, ratePercent: number): Money {
+  return Money.round(mul(dec(amount), dec(String(ratePercent)).div(100)));
 }
 
 // 价税合计：净额 + 税额

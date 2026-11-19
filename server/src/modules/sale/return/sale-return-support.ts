@@ -5,7 +5,7 @@ import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { PRODUCT_DELETED_ON_WRITE } from '../../../common/utils/product-assert.js';
-import { money, quantity, sumMoney, sumQuantities } from '../../../common/money/index.js';
+import { quantity, sumMoney, sumQuantities } from '../../../common/money/index.js';
 import { parseDate } from '../../../common/utils/date.js';
 import { withSaleWriteTx, collectProductIds, lockSaleProducts } from '../order/sale-order-support.js';
 import type { ReturnLine } from './sale-return-line-builder.js';

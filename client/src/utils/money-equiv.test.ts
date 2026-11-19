@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { moneyKernelCompat } from '@butler/api-contracts';
-const { MoneyDecimal } = moneyKernelCompat;
+import { lineAmountRaw as lineAmount, taxOfRaw as taxOf } from '@butler/money-kernel';
+import { MoneyDecimal, round2 } from '@butler/money-kernel/decimal';
 import {
   cmpMoney,
   discountPriceText,
@@ -53,7 +53,7 @@ function randQty(rand: () => number): string {
 }
 
 /** 与内核同口径的参考实现（直接调内核，作为唯一真值） */
-const { lineAmount, round2, taxOf } = moneyKernelCompat;
+
 describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
   it('行金额：lineAmountText ≡ kernel.lineAmount（500 组含小数数量）', () => {
     const rand = makeRand(20261022);
@@ -62,7 +62,7 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
       const qty = randQty(rand);
       assert.equal(
         lineAmountText(price, qty),
-        lineAmount(price, qty).toFixed(2),
+        lineAmount(price, qty).toWire(),
         `price=${price} qty=${qty}`,
       );
     }
@@ -74,7 +74,7 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
     for (let i = 0; i < 500; i++) {
       const amount = randMoney(rand, 500_000);
       const rate = rates[Math.floor(rand() * rates.length)]!;
-      assert.equal(taxText(amount, rate), taxOf(amount, rate).toFixed(2), `amount=${amount} rate=${rate}`);
+      assert.equal(taxText(amount, rate), taxOf(amount, rate).toWire(), `amount=${amount} rate=${rate}`);
     }
   });
 

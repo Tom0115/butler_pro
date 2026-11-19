@@ -6,7 +6,7 @@ import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { GlobalExceptionFilter } from './http-exception.filter.js';
 import { BizException } from '../exceptions/biz.exception.js';
-import { MoneyError } from '../utils/money.js';
+import { MoneyError } from '@butler/money-kernel';
 
 function createHost() {
   const captured: { status?: number; body?: Record<string, unknown> } = {};
