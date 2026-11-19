@@ -155,7 +155,6 @@ export class Rate {
     if (d.lt(MIN_RATE) || d.gt(MAX_RATE)) {
       throw new MoneyError(
         'RATE_OUT_OF_RANGE',
-        'INPUT',
         '费率须在 ' + MIN_RATE + '–' + MAX_RATE + ' 之间: ' + d.toFixed(),
       );
     }

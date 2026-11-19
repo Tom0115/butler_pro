@@ -9,7 +9,6 @@ export function applyDiscountRate(unitPrice: Money, rate: Rate): Money {
   if (percent.lt(MIN_DISCOUNT_RATE)) {
     throw new MoneyError(
       'RATE_OUT_OF_RANGE',
-      'INPUT',
       '折扣率须在 ' + MIN_DISCOUNT_RATE + '–100 之间: ' + percent.toFixed(2),
     );
   }
@@ -21,7 +20,7 @@ export function applyOrderDiscount(
   discountAmount: Money,
 ): { gross: Money; discount: Money; net: Money } {
   if (gross.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', 'DOMAIN', '折前金额不能为负: ' + gross.toWire());
+    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '折前金额不能为负: ' + gross.toWire());
   }
   let applied = discountAmount;
   if (applied.isNegative()) applied = Money.zero();

@@ -42,9 +42,9 @@ export function dec(value: DecInput): Decimal {
   }
   if (typeof value === 'string') {
     if (value.length > MAX_DECIMAL_TEXT_LENGTH || !isDecimalText(value)) {
-      throw new MoneyError('INVALID_DECIMAL', 'INPUT', '非法数值: ' + value);
+      throw new MoneyError('INVALID_DECIMAL', '非法数值: ' + value);
     }
     return new MoneyDecimal(value);
   }
-  throw new MoneyError('INVALID_DECIMAL', 'INPUT', '非法数值入参（禁止 number）: ' + describe(value));
+  throw new MoneyError('INVALID_DECIMAL', '非法数值入参（禁止 number）: ' + describe(value));
 }

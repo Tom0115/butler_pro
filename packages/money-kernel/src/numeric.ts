@@ -26,7 +26,7 @@ function norm(value: Decimal): Decimal {
 export function guardMagnitude(value: Decimal, spec: DecimalSpec): Decimal {
   const v = norm(value);
   if (v.abs().gt(maxOf(spec))) {
-    throw new MoneyError('OUT_OF_RANGE', 'INPUT', '数值超出允许范围: ' + v.toFixed(), {
+    throw new MoneyError('OUT_OF_RANGE', '数值超出允许范围: ' + v.toFixed(), {
       precision: spec.precision,
       scale: spec.scale,
     });
@@ -40,7 +40,6 @@ export function assertScaleWithin(value: Decimal, spec: DecimalSpec): Decimal {
   if (v.decimalPlaces() > spec.scale) {
     throw new MoneyError(
       'SCALE_EXCEEDED',
-      'INPUT',
       '小数位过多（最多 ' + spec.scale + ' 位，实际 ' + v.decimalPlaces() + ' 位）: ' + v.toFixed(),
       { scale: spec.scale },
     );

@@ -61,7 +61,7 @@ export function invoiceReference(items: InvoiceItem[], discountAmount: Money): I
   items.forEach((item, index) => {
     const netGross = grosses[index]!.minus(shares[index]!);
     if (netGross.isNegative()) {
-      throw new MoneyError('INVARIANT_VIOLATION', 'INTERNAL', '开票参考分摊出现负净额（内部不变量被破坏）');
+      throw new MoneyError('INVARIANT_VIOLATION', '开票参考分摊出现负净额（内部不变量被破坏）');
     }
     const split = inclusiveSplit(netGross, item.taxRate);
     netSum = netSum.plus(split.net);

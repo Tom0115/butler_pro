@@ -118,7 +118,7 @@ describe('allocate', () => {
     );
     assert.throws(
       () => allocate(Money.from('1.00'), []),
-      (e: unknown) => e instanceof MoneyError && e.code === 'INVALID_AMOUNT',
+      (e: unknown) => e instanceof MoneyError && e.code === 'INVALID_WEIGHT',
     );
   });
 
