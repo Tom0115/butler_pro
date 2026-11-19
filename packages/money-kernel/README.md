@@ -91,6 +91,11 @@
 - 禁止对访问器结果自行 toFixed 拼接输出，避免格式口径散写。
 - Rate 只暴露 toRatio() 与 toWire()，不暴露百分数访问器。
 
+## 品牌与类型识别
+
+- Money / Quantity / Rate / MoneyError 均带 `Symbol.for` 全局品牌，`instanceof` / `isX` 跨 ESM·CJS、跨打包副本安全。
+- 品牌仅用于**类型收窄**，不是安全边界；不可信数据一律走 wire（字符串）+ `from` 重建，勿信任反序列化对象。
+
 ## 错误码
 
 INVALID_DECIMAL、INVALID_WEIGHT、OUT_OF_RANGE、SCALE_EXCEEDED、DIVISION_BY_ZERO、RATE_OUT_OF_RANGE、NEGATIVE_NOT_ALLOWED、INVARIANT_VIOLATION。
