@@ -241,6 +241,17 @@ describe('invoiceReference', () => {
     assert.equal(Money.sum(ref.lines.map((l) => l.gross)).toWire(), '321.00');
   });
 
+  it('rejects negative or over-total discount', () => {
+    assert.throws(
+      () => invoiceReference([itemA, itemB], Money.from('-1.00')),
+      (e: unknown) => e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED',
+    );
+    assert.throws(
+      () => invoiceReference([itemA, itemB], Money.from('400.00')),
+      (e: unknown) => e instanceof MoneyError && e.code === 'OUT_OF_RANGE',
+    );
+  });
+
   it('handles full discount and all-zero orders', () => {
     const full = invoiceReference([itemA, itemB], Money.from('331.00'));
     assert.equal(full.net.toWire(), '0.00');

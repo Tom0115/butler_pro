@@ -3,6 +3,7 @@ import type { Rate } from '../types.js';
 import { MoneyError } from '../errors.js';
 import { allocate } from './allocate.js';
 import { inclusiveSplit } from './tax.js';
+import { applyOrderDiscount } from './discount.js';
 
 export interface InvoiceItem {
   netAmount: Money;
@@ -37,9 +38,7 @@ export function invoiceReference(items: InvoiceItem[], discountAmount: Money): I
       lines: items.map(() => ({ net: Money.zero(), tax: Money.zero(), gross: Money.zero() })),
     };
   }
-  let applied = discountAmount;
-  if (applied.isNegative()) applied = Money.zero();
-  if (applied.compare(sumGross) > 0) applied = sumGross;
+  const { discount: applied, net: netAfterDiscount } = applyOrderDiscount(sumGross, discountAmount);
   if (applied.isZero()) {
     const net = Money.sum(items.map((item) => item.netAmount));
     const tax = Money.sum(items.map((item) => item.taxAmount));
@@ -68,5 +67,5 @@ export function invoiceReference(items: InvoiceItem[], discountAmount: Money): I
     taxSum = taxSum.plus(split.tax);
     lines.push({ net: split.net, tax: split.tax, gross: split.net.plus(split.tax) });
   });
-  return { net: netSum, tax: taxSum, gross: sumGross.minus(applied), lines };
+  return { net: netSum, tax: taxSum, gross: netAfterDiscount, lines };
 }

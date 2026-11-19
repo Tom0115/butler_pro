@@ -71,7 +71,7 @@
 - taxOf / grossOf：净额可为负（冲正/红字），税额随符号；开票要求净额非负由业务层保证
 - inclusiveSplit：极小金额下 net 舍入可能使 tax=0，但 net + tax ≡ 价税合计 恒成立
 - allocate(总额, 权重) => 最大余数法，Σ份额 ≡ 总额
-- invoiceReference(行快照, 优惠) => net/tax/gross 与逐行净额，net + tax ≡ gross
+- invoiceReference(行快照, 优惠) => net/tax/gross 与逐行净额，net + tax ≡ gross；优惠越界报错（与 applyOrderDiscount 同口径）
 - sumMoney(...) => Σ
 - 舍入边界：Money.from 构造即量化到 2 位，公式内部不再重复 round2
 
