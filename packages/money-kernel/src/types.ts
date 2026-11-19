@@ -5,15 +5,17 @@ import { MAX_RATE, MIN_RATE, MONEY_SPEC, QUANTITY_SPEC, RATE_SPEC, type DecimalS
 import { assertFits, assertScaleWithin, guardMagnitude, quantize } from './numeric.js';
 import { textOf } from './text.js';
 
-// 标量金额基类：内部 Decimal 私有；提供同量纲的加减/取负/比较/序列化。
-// Brand 为幻影品牌，保证 Money 与 Quantity 结构不兼容（TS 结构性类型下的量纲隔离）。
+const MONEY_BRAND = Symbol.for('@butler/money-kernel/Money');
+const QUANTITY_BRAND = Symbol.for('@butler/money-kernel/Quantity');
+const RATE_BRAND = Symbol.for('@butler/money-kernel/Rate');
+
+// 基类 和 子类的方法都是同类型进行运算，跨类型的放在formula文件夹
 export abstract class ScaledAmount<Brand extends string, Self extends ScaledAmount<Brand, Self>> {
   declare readonly __brand: Brand;
   protected readonly value: Decimal;
 
   protected constructor(value: Decimal) {
     this.value = value;
-    Object.freeze(this);
   }
 
   // 每个值类型自带一个 DB 数值描述符（位宽 + 量级都来自它）
@@ -76,8 +78,14 @@ export abstract class ScaledAmount<Brand extends string, Self extends ScaledAmou
 
 // 金额：decimal(12,2)
 export class Money extends ScaledAmount<'money', Money> {
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[MONEY_BRAND] === true;
+  }
+
   private constructor(value: Decimal) {
     super(value);
+    Object.defineProperty(this, MONEY_BRAND, { value: true, enumerable: false, configurable: false });
+    Object.freeze(this);
   }
 
   // 严格构造：小数位超 2 位或超量级都报错，不静默舍入
@@ -110,8 +118,14 @@ export class Money extends ScaledAmount<'money', Money> {
 
 // 数量：decimal(12,2)，与金额量纲隔离
 export class Quantity extends ScaledAmount<'quantity', Quantity> {
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[QUANTITY_BRAND] === true;
+  }
+
   private constructor(value: Decimal) {
     super(value);
+    Object.defineProperty(this, QUANTITY_BRAND, { value: true, enumerable: false, configurable: false });
+    Object.freeze(this);
   }
 
   static from(value: DecInput): Quantity {
@@ -143,8 +157,13 @@ export class Quantity extends ScaledAmount<'quantity', Quantity> {
 export class Rate {
   private readonly percentValue: Decimal;
 
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[RATE_BRAND] === true;
+  }
+
   private constructor(value: Decimal) {
     this.percentValue = value;
+    Object.defineProperty(this, RATE_BRAND, { value: true, enumerable: false, configurable: false });
     Object.freeze(this);
   }
 
@@ -191,4 +210,16 @@ export class Rate {
   toJSON(): string {
     return this.toWire();
   }
+}
+
+export function isMoney(value: unknown): value is Money {
+  return value instanceof Money;
+}
+
+export function isQuantity(value: unknown): value is Quantity {
+  return value instanceof Quantity;
+}
+
+export function isRate(value: unknown): value is Rate {
+  return value instanceof Rate;
 }

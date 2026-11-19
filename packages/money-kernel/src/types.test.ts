@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { Money, Quantity, Rate } from './types.js';
+import { isMoney, isQuantity, isRate, Money, Quantity, Rate } from './types.js';
 import { MoneyError } from './errors.js';
 
 describe('value objects', () => {
@@ -72,6 +72,20 @@ describe('value objects', () => {
     assert.equal(Rate.ratio('0.13').toWire(), '13.00');
     assert.equal(Rate.percent('27.75').toRatio().toFixed(4), '0.2775');
     assert.equal(Rate.percent('9').compare(Rate.percent('13')), -1);
+  });
+
+  it('value object brands survive duplicate module copies', () => {
+    const forgedMoney = { [Symbol.for('@butler/money-kernel/Money')]: true };
+    const forgedQuantity = { [Symbol.for('@butler/money-kernel/Quantity')]: true };
+    const forgedRate = { [Symbol.for('@butler/money-kernel/Rate')]: true };
+    assert.equal(forgedMoney instanceof Money, true);
+    assert.equal(isMoney(forgedMoney), true);
+    assert.equal(forgedMoney instanceof Quantity, false);
+    assert.equal(forgedQuantity instanceof Quantity, true);
+    assert.equal(isQuantity(forgedQuantity), true);
+    assert.equal(forgedRate instanceof Rate, true);
+    assert.equal(isRate(forgedRate), true);
+    assert.equal({} instanceof Money, false);
   });
 
   it('Rate rejects out of range and extra decimals', () => {
