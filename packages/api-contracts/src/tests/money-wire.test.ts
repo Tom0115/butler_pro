@@ -9,6 +9,7 @@ describe('money-wire bridge', () => {
     const mapped = mapMoneyError(new MoneyError('OUT_OF_RANGE', '超范围', { scale: 2 }));
     assert.ok(mapped);
     assert.equal(mapped.code, ERR.MONEY.OUT_OF_RANGE);
+    assert.equal(mapped.status, 400);
     assert.equal(mapped.category, 'INPUT');
     assert.deepEqual(mapped.context, { scale: 2 });
   });
@@ -17,12 +18,14 @@ describe('money-wire bridge', () => {
     const mapped = mapMoneyError(new MoneyError('INVALID_DECIMAL', '非法数值'));
     assert.ok(mapped);
     assert.equal(mapped.code, ERR.MONEY.INVALID);
+    assert.equal(mapped.status, 400);
   });
 
   it('maps division by zero to SYSTEM_ERROR', () => {
     const mapped = mapMoneyError(new MoneyError('DIVISION_BY_ZERO', '除数为 0'));
     assert.ok(mapped);
     assert.equal(mapped.code, ERR.SYSTEM.ERROR);
+    assert.equal(mapped.status, 500);
   });
 
   it('maps every known code (exhaustive table)', () => {
@@ -31,6 +34,7 @@ describe('money-wire bridge', () => {
       const mapped = mapMoneyError(new MoneyError(code, 'x'));
       assert.ok(mapped, code);
       assert.ok(allowed.includes(mapped.code), code + ' -> ' + mapped.code);
+      assert.ok(mapped.status === 400 || mapped.status === 500, code + ' status');
     }
   });
 
@@ -38,6 +42,7 @@ describe('money-wire bridge', () => {
     const mapped = mapMoneyError(new MoneyError('INVARIANT_VIOLATION', '不变量'));
     assert.ok(mapped);
     assert.equal(mapped.code, ERR.SYSTEM.ERROR);
+    assert.equal(mapped.status, 500);
     assert.equal(mapped.category, 'INTERNAL');
   });
 

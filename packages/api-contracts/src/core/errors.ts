@@ -119,7 +119,7 @@ export const ERR = {
   },
   MONEY: {
     INVALID: 'MONEY_INVALID', // 金额/折扣率输入非法（money.ts fail-fast，服务层转业务错误）
-    OUT_OF_RANGE: 'MONEY_OUT_OF_RANGE', // 计算结果超出金额值域护栏（DB decimal(12,2)）
+    OUT_OF_RANGE: 'MONEY_OUT_OF_RANGE', // 输入或计算结果超出金额值域护栏（DB decimal(12,2)）
   },
 } as const;
 
