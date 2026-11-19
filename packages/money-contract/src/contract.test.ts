@@ -91,6 +91,9 @@ describe('codec', () => {
         const violation = toWireViolation(error);
         assert.equal(violation.code, 'SCALE_EXCEEDED');
         assert.equal(violation.category, 'INPUT');
+        assert.equal(violation.message, '金额小数位过多');
+        assert.ok(violation.diagnostic.includes('12.345'));
+        assert.deepEqual(violation.context, { scale: 2 });
       }
     }
   });
