@@ -54,10 +54,11 @@ describe('applyDiscountRate', () => {
 });
 
 describe('applyOrderDiscount', () => {
-  it('clamps the discount into [0, gross]', () => {
-    const high = applyOrderDiscount(Money.from('100.00'), Money.from('150.00'));
-    assert.equal(high.discount.toWire(), '100.00');
-    assert.equal(high.net.toWire(), '0.00');
+  it('validates discount within [0, gross]', () => {
+    assert.throws(
+      () => applyOrderDiscount(Money.from('100.00'), Money.from('150.00')),
+      (e: unknown) => e instanceof MoneyError && e.code === 'OUT_OF_RANGE',
+    );
 
     assert.throws(
       () => applyOrderDiscount(Money.from('100.00'), Money.from('-5.00')),

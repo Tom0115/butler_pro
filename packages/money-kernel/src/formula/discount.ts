@@ -12,17 +12,29 @@ export function applyDiscountRate(unitPrice: Money, rate: Rate): Money {
   return Money.round(mul(unitPrice.toDecimal(), rate.toRatio()));
 }
 
-// 整单优惠：优惠额钳制到 [0, 折前价税合计]；负优惠视为非法输入
+// 整单优惠：要求 0 ≤ 优惠 ≤ 折前价税合计，越界报错（不做钳制）
+// gross：原折前金额
+// discount：实际生效的优惠金额
+// net：折后净额（gross - discount）
 export function applyOrderDiscount(
   gross: Money,
   discountAmount: Money,
 ): { gross: Money; discount: Money; net: Money } {
+  // isNegative：是否为负
   if (gross.isNegative()) {
     throw new MoneyError('NEGATIVE_NOT_ALLOWED', '折前金额不能为负: ' + gross.toWire());
   }
   if (discountAmount.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '优惠金额不能为负: ' + discountAmount.toWire());
+    throw new MoneyError(
+      'NEGATIVE_NOT_ALLOWED',
+      '优惠金额不能为负: ' + discountAmount.toWire(),
+    );
   }
-  const applied = discountAmount.compare(gross) > 0 ? gross : discountAmount;
-  return { gross, discount: applied, net: gross.minus(applied) };
+  if (discountAmount.compare(gross) > 0) {
+    throw new MoneyError(
+      'OUT_OF_RANGE',
+      '优惠金额不能超过折前价税合计: ' + discountAmount.toWire() + ' > ' + gross.toWire(),
+    );
+  }
+  return { gross, discount: discountAmount, net: gross.minus(discountAmount) };
 }
