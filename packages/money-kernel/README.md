@@ -44,7 +44,8 @@
     src/constants.ts    位宽 spec（defineSpec 冻结）与费率域常量
     src/errors.ts       MoneyError 与错误码
     src/decimal.ts      隔离十进制实例、引擎精度/舍入、dec 归一、文本形态
-    src/rounding.ts     量化、round2/round4、canonical 出口、严格出口
+    src/rounding.ts     量化与边界校验（maxOf/quantize/guard/assertFits）
+    src/text.ts         canonical 文本唯一出口（textOf）
     src/arithmetic.ts   包内纯算术（不对外导出；加/减/负/绝对/乘/除/比较）
     src/cents.ts        整数分桥（全模块唯一 number 出口）
     src/types.ts        Money / Quantity / Rate 值对象
@@ -54,9 +55,8 @@
 
     const MoneyDecimal: typeof Decimal       隔离实例（precision 50, half-up）
     dec(value: DecInput): Decimal            任意输入归一，禁止 number
-    round2 / round4                          量化到 2 / 4 位
-    moneyText / costText                     canonical 文本出口
-    moneyTextStrict / costTextStrict         落库出口，拒绝超位宽
+    quantize / assertFits                    量化 / 位宽+量级组合校验
+    textOf(value, spec, strict?)             canonical 文本唯一出口（严格模式拒绝超位宽）
     （arithmetic 为包内底层，不对外导出；业务只用 Money/Quantity 与公式）
     toCents / fromCents                      整数分桥
     Money / Quantity / Rate                  量纲化值对象

@@ -2,7 +2,8 @@ import type { Decimal } from 'decimal.js';
 import { dec, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
 import { MAX_RATE, MIN_RATE, MONEY_SPEC, QUANTITY_SPEC, RATE_SPEC, type DecimalSpec } from './constants.js';
-import { assertScaleWithin, guardMagnitude, quantize } from './rounding.js';
+import { assertFits, assertScaleWithin, guardMagnitude, quantize } from './rounding.js';
+import { textOf } from './text.js';
 
 // 标量金额基类：内部 Decimal 私有；提供同量纲的加减/取负/比较/序列化。
 // Brand 为幻影品牌，保证 Money 与 Quantity 结构不兼容（TS 结构性类型下的量纲隔离）。
@@ -64,7 +65,7 @@ export abstract class ScaledAmount<Brand extends string, Self extends ScaledAmou
 
   // 序列化唯一出口：按本类型 spec.scale 输出 canonical 文本
   toWire(): string {
-    return this.value.toFixed(this.spec.scale);
+    return textOf(this.value, this.spec);
   }
 
   // JSON 序列化输出 canonical 文本，避免暴露内部结构
@@ -81,7 +82,7 @@ export class Money extends ScaledAmount<'money', Money> {
 
   // 严格构造：小数位超 2 位或超量级都报错，不静默舍入
   static from(value: DecInput): Money {
-    return new Money(guardMagnitude(assertScaleWithin(dec(value), MONEY_SPEC), MONEY_SPEC));
+    return new Money(assertFits(dec(value), MONEY_SPEC));
   }
 
   // 显式舍入构造：half-up 量化到 2 位（公式结果专用）
@@ -114,7 +115,7 @@ export class Quantity extends ScaledAmount<'quantity', Quantity> {
   }
 
   static from(value: DecInput): Quantity {
-    return new Quantity(guardMagnitude(assertScaleWithin(dec(value), QUANTITY_SPEC), QUANTITY_SPEC));
+    return new Quantity(assertFits(dec(value), QUANTITY_SPEC));
   }
 
   static round(value: DecInput): Quantity {
@@ -183,7 +184,7 @@ export class Rate {
 
   // 百分数 canonical 文本
   toWire(): string {
-    return this.percentValue.toFixed(RATE_SPEC.scale);
+    return textOf(this.percentValue, RATE_SPEC);
   }
 
   // JSON 序列化输出 canonical 文本

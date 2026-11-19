@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { add, cmp, neg, sub } from './arithmetic.js';
-import { moneyText, quantize } from './rounding.js';
+import { quantize } from './rounding.js';
+import { textOf } from './text.js';
 import { MONEY_SPEC } from './constants.js';
 
 function makeRng(seed: number): () => number {
@@ -52,7 +53,7 @@ describe('invariants', () => {
   it('moneyText always emits canonical two-decimal text', () => {
     const rng = makeRng(555);
     for (let i = 0; i < 500; i++) {
-      const text = moneyText(randomTwoDecimal(rng));
+      const text = textOf(randomTwoDecimal(rng), MONEY_SPEC);
       assert.match(text, /^-?\d+\.\d{2}$/);
       assert.notEqual(text, '-0.00');
     }

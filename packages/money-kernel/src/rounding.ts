@@ -1,11 +1,11 @@
 import type { Decimal } from 'decimal.js';
-import { COST_SPEC, MONEY_SPEC, type DecimalSpec } from './constants.js';
+import type { DecimalSpec } from './constants.js';
 import { dec, MoneyDecimal, ROUNDING, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
 
 const MAX_CACHE = new Map<string, Decimal>();
 
-// 由 (precision, scale) 推导上限，按 spec 缓存
+// 位宽上限：由 (precision, scale) 推导，按 spec 缓存
 export function maxOf(spec: DecimalSpec): Decimal {
   const key = spec.precision + ':' + spec.scale;
   const cached = MAX_CACHE.get(key);
@@ -26,7 +26,7 @@ function norm(value: Decimal): Decimal {
 export function guardMagnitude(value: Decimal, spec: DecimalSpec): Decimal {
   const v = norm(value);
   if (v.abs().gt(maxOf(spec))) {
-    throw new MoneyError('OUT_OF_RANGE', 'INPUT', '金额超出允许范围: ' + v.toFixed(), {
+    throw new MoneyError('OUT_OF_RANGE', 'INPUT', '数值超出允许范围: ' + v.toFixed(), {
       precision: spec.precision,
       scale: spec.scale,
     });
@@ -54,34 +54,7 @@ export function quantize(value: DecInput, spec: DecimalSpec): Decimal {
   return guardMagnitude(rounded, spec);
 }
 
-// 舍入到金额两位
-export function round2(value: DecInput): Decimal {
-  return quantize(value, MONEY_SPEC);
-}
-
-// 舍入到成本四位
-export function round4(value: DecInput): Decimal {
-  return quantize(value, COST_SPEC);
-}
-
-// 金额 canonical 文本
-export function moneyText(value: DecInput): string {
-  return quantize(value, MONEY_SPEC).toFixed(MONEY_SPEC.scale);
-}
-
-// 成本 canonical 文本
-export function costText(value: DecInput): string {
-  return quantize(value, COST_SPEC).toFixed(COST_SPEC.scale);
-}
-
-// 金额落库/外显严格出口：超位宽报错
-export function moneyTextStrict(value: DecInput): string {
-  const v = assertScaleWithin(dec(value), MONEY_SPEC);
-  return guardMagnitude(v, MONEY_SPEC).toFixed(MONEY_SPEC.scale);
-}
-
-// 成本落库/外显严格出口
-export function costTextStrict(value: DecInput): string {
-  const v = assertScaleWithin(dec(value), COST_SPEC);
-  return guardMagnitude(v, COST_SPEC).toFixed(COST_SPEC.scale);
+// 组合校验：位宽 + 量级一次过
+export function assertFits(value: Decimal, spec: DecimalSpec): Decimal {
+  return guardMagnitude(assertScaleWithin(value, spec), spec);
 }

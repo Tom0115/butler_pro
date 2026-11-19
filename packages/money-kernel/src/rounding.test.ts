@@ -1,47 +1,61 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { costText, costTextStrict, maxOf, moneyText, moneyTextStrict, quantize, round2, round4 } from './rounding.js';
+import { assertFits, maxOf, quantize } from './rounding.js';
+import { textOf } from './text.js';
 import { COST_SPEC, MONEY_SPEC } from './constants.js';
+import { dec } from './decimal.js';
 import { MoneyError } from './errors.js';
 
 describe('rounding', () => {
   it('rounds money half-up to two decimals', () => {
-    assert.equal(moneyText('1.005'), '1.01');
-    assert.equal(moneyText('1.004'), '1.00');
-    assert.equal(moneyText('-1.005'), '-1.01');
-    assert.equal(moneyText('12.3'), '12.30');
+    assert.equal(textOf('1.005', MONEY_SPEC), '1.01');
+    assert.equal(textOf('1.004', MONEY_SPEC), '1.00');
+    assert.equal(textOf('-1.005', MONEY_SPEC), '-1.01');
+    assert.equal(textOf('12.3', MONEY_SPEC), '12.30');
   });
 
   it('normalizes negative zero', () => {
-    assert.equal(moneyText('-0'), '0.00');
-    assert.equal(round2('-0.00').toFixed(2), '0.00');
+    assert.equal(textOf('-0', MONEY_SPEC), '0.00');
+    assert.equal(quantize('-0.00', MONEY_SPEC).toFixed(2), '0.00');
   });
 
   it('rounds cost to four decimals', () => {
-    assert.equal(costText('1.23456'), '1.2346');
-    assert.equal(round4('1.2345').toFixed(4), '1.2345');
+    assert.equal(textOf('1.23456', COST_SPEC), '1.2346');
+    assert.equal(quantize('1.2345', COST_SPEC).toFixed(4), '1.2345');
   });
 
   it('rejects values beyond range', () => {
     assert.throws(
-      () => round2('10000000000'),
+      () => quantize('10000000000', MONEY_SPEC),
       (e: unknown) => e instanceof MoneyError && e.code === 'OUT_OF_RANGE',
     );
   });
 
-  it('strict export rejects extra decimals', () => {
+  it('strict text rejects extra decimals', () => {
     assert.throws(
-      () => moneyTextStrict('1.234'),
+      () => textOf('1.234', MONEY_SPEC, true),
       (e: unknown) => e instanceof MoneyError && e.code === 'SCALE_EXCEEDED',
     );
-    assert.equal(moneyTextStrict('12.3'), '12.30');
-    assert.equal(costTextStrict('1.2345'), '1.2345');
-    assert.throws(() => costTextStrict('1.23456'), MoneyError);
+    assert.equal(textOf('12.3', MONEY_SPEC, true), '12.30');
+    assert.equal(textOf('1.2345', COST_SPEC, true), '1.2345');
+    assert.throws(() => textOf('1.23456', COST_SPEC, true), MoneyError);
   });
 
   it('derives max from spec', () => {
     assert.equal(maxOf(MONEY_SPEC).toFixed(2), '9999999999.99');
     assert.equal(maxOf(COST_SPEC).toFixed(4), '99999999.9999');
+  });
+
+  it('assertFits checks scale and magnitude together', () => {
+    assert.equal(assertFits(dec('12.30'), MONEY_SPEC).toFixed(2), '12.30');
+    assert.throws(
+      () => assertFits(dec('12.345'), MONEY_SPEC),
+      (e: unknown) => e instanceof MoneyError && e.code === 'SCALE_EXCEEDED',
+    );
+    assert.throws(
+      () => assertFits(dec('999999999999.99'), MONEY_SPEC),
+      (e: unknown) => e instanceof MoneyError && e.code === 'OUT_OF_RANGE',
+    );
   });
 
   it('quantize is idempotent', () => {
