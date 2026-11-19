@@ -126,6 +126,9 @@ importers:
 
   packages/api-contracts:
     dependencies:
+      '@butler/money-contract':
+        specifier: workspace:*
+        version: link:../money-contract
       decimal.js:
         specifier: ^10.6.0
         version: 10.6.0
