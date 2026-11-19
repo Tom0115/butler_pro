@@ -24,14 +24,23 @@ const DEFAULT_MESSAGES: Record<MoneyErrorCode, string> = {
   INVARIANT_VIOLATION: '金额计算内部错误',
 };
 
-export function toWireViolation(error: MoneyError): WireViolation {
-  const category = error.category ?? MONEY_ERROR_META[error.code]?.category ?? 'INTERNAL';
+export function violationOf(
+  code: MoneyErrorCode,
+  diagnostic: string,
+  context?: Record<string, unknown>,
+): WireViolation {
   const out: WireViolation = {
-    code: error.code,
-    category,
-    message: DEFAULT_MESSAGES[error.code] ?? '金额计算错误',
-    diagnostic: error.message,
+    code,
+    category: MONEY_ERROR_META[code]?.category ?? 'INTERNAL',
+    message: DEFAULT_MESSAGES[code] ?? '金额计算错误',
+    diagnostic,
   };
-  if (error.context) out.context = error.context;
+  if (context) out.context = context;
+  return out;
+}
+
+export function toWireViolation(error: MoneyError): WireViolation {
+  const out = violationOf(error.code, error.message, error.context);
+  out.category = error.category ?? out.category;
   return out;
 }

@@ -89,7 +89,10 @@ describe('codec', () => {
     for (const input of [12, null, undefined, { value: '1.00' }, Money.from('1.00')]) {
       const result = safeParseMoney(input);
       assert.equal(result.ok, false);
-      if (!result.ok) assert.equal(result.error.code, 'INVALID_DECIMAL');
+      if (!result.ok) {
+        assert.equal(result.error.code, 'INVALID_DECIMAL');
+        assert.ok(result.error.diagnostic.includes('必须为十进制文本'));
+      }
     }
     assert.equal(safeParseRate(13).ok, false);
   });
