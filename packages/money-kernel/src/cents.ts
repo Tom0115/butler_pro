@@ -2,7 +2,7 @@ import type { Decimal } from 'decimal.js';
 import { MONEY_SPEC } from './constants.js';
 import { MoneyDecimal, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
-import { quantize } from './rounding.js';
+import { quantize } from './numeric.js';
 
 // 金额 -> 整数分
 export function toCents(value: DecInput): number {

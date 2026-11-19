@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { add, cmp, neg, sub } from './arithmetic.js';
-import { quantize } from './rounding.js';
+import { quantize } from './numeric.js';
 import { textOf } from './text.js';
 import { MONEY_SPEC } from './constants.js';
 

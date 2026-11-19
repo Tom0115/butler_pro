@@ -1,12 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { assertFits, maxOf, quantize } from './rounding.js';
+import { assertFits, maxOf, quantize } from './numeric.js';
 import { textOf } from './text.js';
 import { COST_SPEC, MONEY_SPEC } from './constants.js';
 import { dec } from './decimal.js';
 import { MoneyError } from './errors.js';
 
-describe('rounding', () => {
+describe('numeric', () => {
   it('rounds money half-up to two decimals', () => {
     assert.equal(textOf('1.005', MONEY_SPEC), '1.01');
     assert.equal(textOf('1.004', MONEY_SPEC), '1.00');

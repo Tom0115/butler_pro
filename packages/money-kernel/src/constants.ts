@@ -14,7 +14,7 @@ export function defineSpec(precision: number, scale: number): DecimalSpec {
   return Object.freeze({ precision, scale });
 }
 
-// 金额值类型 = DB 数值类型 (precision, scale)；上限由 precision/scale 推导（见 rounding.maxOf）
+// 金额值类型 = DB 数值类型 (precision, scale)；上限由 precision/scale 推导（见 numeric.maxOf）
 export const MONEY_SPEC = defineSpec(12, 2);
 export const QUANTITY_SPEC = defineSpec(12, 2);
 export const COST_SPEC = defineSpec(12, 4);

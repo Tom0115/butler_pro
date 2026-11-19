@@ -2,7 +2,7 @@ import type { Decimal } from 'decimal.js';
 import { dec, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
 import { MAX_RATE, MIN_RATE, MONEY_SPEC, QUANTITY_SPEC, RATE_SPEC, type DecimalSpec } from './constants.js';
-import { assertFits, assertScaleWithin, guardMagnitude, quantize } from './rounding.js';
+import { assertFits, assertScaleWithin, guardMagnitude, quantize } from './numeric.js';
 import { textOf } from './text.js';
 
 // 标量金额基类：内部 Decimal 私有；提供同量纲的加减/取负/比较/序列化。
