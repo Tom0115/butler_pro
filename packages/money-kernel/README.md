@@ -41,9 +41,9 @@
 
 ## 目录
 
-    src/constants.ts    位宽、上限、精度、舍入模式
+    src/constants.ts    位宽 spec（defineSpec 冻结）与费率域常量
     src/errors.ts       MoneyError 与错误码
-    src/decimal.ts      隔离十进制实例、dec 归一、文本形态
+    src/decimal.ts      隔离十进制实例、引擎精度/舍入、dec 归一、文本形态
     src/rounding.ts     量化、round2/round4、canonical 出口、严格出口
     src/arithmetic.ts   包内纯算术（不对外导出；加/减/负/绝对/乘/除/比较）
     src/cents.ts        整数分桥（全模块唯一 number 出口）

@@ -1,9 +1,12 @@
 import { Decimal } from 'decimal.js';
-import { DECIMAL_PRECISION, ROUNDING } from './constants.js';
 import { MoneyError } from './errors.js';
 
 // 严格校验入参必须是规范十进制字符串
 const DECIMAL_TEXT = /^-?\d+(\.\d+)?$/;
+
+// 引擎配置：精度与舍入模式（唯一来源）
+export const DECIMAL_PRECISION = 50;
+export const ROUNDING = Decimal.ROUND_HALF_UP;
 
 export const MoneyDecimal = Decimal.clone({ precision: DECIMAL_PRECISION, rounding: ROUNDING });
 

@@ -1,19 +1,24 @@
-import { Decimal } from 'decimal.js';
-
-export const DECIMAL_PRECISION = 50;
-export const ROUNDING = Decimal.ROUND_HALF_UP;
-
-// 金额值类型 = 一个 DB 数值类型 (precision, scale)；上限由这两者推导，不再手写
 export interface DecimalSpec {
-  precision: number;
-  scale: number;
+  readonly precision: number;
+  readonly scale: number;
 }
 
-export const MONEY_SPEC: DecimalSpec = { precision: 12, scale: 2 };
-export const QUANTITY_SPEC: DecimalSpec = { precision: 12, scale: 2 };
-export const UNIT_PRICE_SPEC: DecimalSpec = { precision: 12, scale: 2 };
-export const COST_SPEC: DecimalSpec = { precision: 12, scale: 4 };
-export const RATE_SPEC: DecimalSpec = { precision: 5, scale: 2 };
+// 统一校验并冻结：precision、scale 必须为整数，且 precision > scale >= 0
+export function defineSpec(precision: number, scale: number): DecimalSpec {
+  if (!Number.isInteger(precision) || !Number.isInteger(scale)) {
+    throw new Error('DecimalSpec 的 precision/scale 必须是整数: ' + precision + '/' + scale);
+  }
+  if (scale < 0 || precision <= scale) {
+    throw new Error('DecimalSpec 需满足 precision > scale >= 0: ' + precision + '/' + scale);
+  }
+  return Object.freeze({ precision, scale });
+}
+
+// 金额值类型 = DB 数值类型 (precision, scale)；上限由 precision/scale 推导（见 rounding.maxOf）
+export const MONEY_SPEC = defineSpec(12, 2);
+export const QUANTITY_SPEC = defineSpec(12, 2);
+export const COST_SPEC = defineSpec(12, 4);
+export const RATE_SPEC = defineSpec(5, 2);
 
 // 费率通用值域（百分比语义）
 export const MIN_RATE = '0';
