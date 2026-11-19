@@ -58,7 +58,7 @@ export function quantityInputSchema(msg = '数量必须是 ≤2 位小数且范�
 export function positiveQuantityInputSchema(msg = '数量必须是非负、≤2 位小数的十进制文本') {
   return z
     .string({ error: '数量必须为字符串文本（禁止 number）' })
-    .refine((value) => typeof value === 'string' && !value.startsWith('-') && isQuantityText(value), msg);
+    .refine((value) => !value.startsWith('-') && isQuantityText(value), msg);
 }
 
 export function discountRateInputSchema(msg = '折扣率须为 0.01–100 的百分比文本（最多两位小数）') {
