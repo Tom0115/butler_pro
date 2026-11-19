@@ -1,4 +1,6 @@
-import { MoneyDecimal } from '@butler/api-contracts';
+import { moneyKernelCompat } from '@butler/api-contracts';
+
+const { MoneyDecimal } = moneyKernelCompat;
 import type { Decimal } from 'decimal.js';
 
 // ---------------------------------------------------------------------------
