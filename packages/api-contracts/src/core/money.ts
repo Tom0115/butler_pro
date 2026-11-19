@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, type MoneyScale } from './money-core/constants.js';
 import { isCanonicalMoneyText, isMoneyTextInRange, isMoneyTextShape } from './money-core/shape.js';
-import { dec } from '@butler/money-kernel/compat';
+import { dec } from '@butler/money-kernel/decimal';
 
 export {
   MAX_MONEY_2,

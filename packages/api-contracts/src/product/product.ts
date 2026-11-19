@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dec } from '@butler/money-kernel/compat';
+import { dec } from '@butler/money-kernel/decimal';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema, quantitySchema } from '../core/money.js';
 import {

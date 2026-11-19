@@ -15,14 +15,19 @@
       "types": "./dist/compat.d.ts",
       "import": "./dist/compat.js",
       "require": "./dist/compat.cjs"
+    },
+    "./decimal": {
+      "types": "./dist/decimal-pub.d.ts",
+      "import": "./dist/decimal-pub.js",
+      "require": "./dist/decimal-pub.cjs"
     }
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsup src/index.ts src/compat.ts --format esm,cjs --dts --clean",
-    "dev": "tsup src/index.ts src/compat.ts --format esm,cjs --dts --watch",
+    "build": "tsup src/index.ts src/compat.ts src/decimal-pub.ts --format esm,cjs --dts --clean",
+    "dev": "tsup src/index.ts src/compat.ts src/decimal-pub.ts --format esm,cjs --dts --watch",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "test": "node --import tsx --test \"src/**/*.test.ts\""
