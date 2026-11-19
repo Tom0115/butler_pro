@@ -2,6 +2,7 @@ export type MoneyErrorCategory = 'INPUT' | 'DOMAIN' | 'INTERNAL';
 
 export type MoneyErrorCode =
   | 'INVALID_AMOUNT'
+  | 'INVALID_DECIMAL'
   | 'OUT_OF_RANGE'
   | 'SCALE_EXCEEDED'
   | 'DIVISION_BY_ZERO'

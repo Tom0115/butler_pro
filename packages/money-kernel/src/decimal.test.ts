@@ -12,7 +12,7 @@ describe('dec', () => {
   it('rejects number at runtime', () => {
     assert.throws(
       () => dec(12.34 as unknown as string),
-      (e: unknown) => e instanceof MoneyError && e.code === 'INVALID_AMOUNT',
+      (e: unknown) => e instanceof MoneyError && e.code === 'INVALID_DECIMAL',
     );
   });
 
@@ -22,6 +22,10 @@ describe('dec', () => {
     assert.throws(() => dec('+1'), MoneyError);
     assert.throws(() => dec(''), MoneyError);
     assert.throws(() => dec('.5'), MoneyError);
+    assert.throws(
+      () => dec('1'.repeat(101)),
+      (e: unknown) => e instanceof MoneyError && e.code === 'INVALID_DECIMAL',
+    );
   });
 
   it('normalizes a foreign precision instance', () => {

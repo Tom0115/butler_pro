@@ -84,6 +84,7 @@
 - toDecimal：计算访问器（计算用，禁止用于格式化输出；全仓 lint 校验禁止 .toDecimal().toFixed/.toNumber 绕过出口）。
 - 位宽与上限由 DecimalSpec(precision, scale) 统一描述，上限经 maxOf 推导。
 - 底层 arithmetic 不对外导出：业务只通过 Money/Quantity 方法与公式函数运算。
+- decimal.ts 是唯一值导入 decimal.js 的文件；其余文件只用 import type（全仓脚本校验）。
 
 ## 出口约定
 
