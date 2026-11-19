@@ -35,7 +35,7 @@ describe('GlobalExceptionFilter', () => {
   it('MoneyError → HTTP 200 + ERR.MONEY 叶子值（协议化业务错误，不落 500）', () => {
     const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
-    filter.catch(new MoneyError('金额超出允许范围: 99999999999.99', 'MONEY_OUT_OF_RANGE'), host);
+    filter.catch(new MoneyError('OUT_OF_RANGE', '金额超出允许范围: 99999999999.99'), host);
     assert.equal(captured.status, 200);
     assert.deepEqual(captured.body, {
       code: 'MONEY_OUT_OF_RANGE',
@@ -47,9 +47,21 @@ describe('GlobalExceptionFilter', () => {
   it('MoneyError 默认码 MONEY_INVALID 同样承接', () => {
     const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
-    filter.catch(new MoneyError('非法金额: 1e3'), host);
+    filter.catch(new MoneyError('INVALID_DECIMAL', '非法金额: 1e3'), host);
     assert.equal(captured.status, 200);
     assert.equal((captured.body?.code as string), 'MONEY_INVALID');
+  });
+
+  it('MoneyError INTERNAL → HTTP 500 + 通用文案', () => {
+    const filter = new GlobalExceptionFilter();
+    const { host, captured } = createHost();
+    filter.catch(new MoneyError('DIVISION_BY_ZERO', '除数为 0'), host);
+    assert.equal(captured.status, 500);
+    assert.deepEqual(captured.body, {
+      code: ERR.SYSTEM.ERROR,
+      message: '系统错误，请稍后重试',
+      data: null,
+    });
   });
 
   it('BizException → HTTP 200 + 业务错误码（带 details）', () => {

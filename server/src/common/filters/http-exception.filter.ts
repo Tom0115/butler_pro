@@ -6,9 +6,8 @@ import {
   type ExceptionFilter,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { ERR } from '@butler/api-contracts';
+import { ERR, isMoneyError, mapMoneyError } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
-import { MoneyError } from '../utils/money.js';
 import { logger } from '../logger/index.js';
 import {
   isConcurrencyConflict,
@@ -46,15 +45,19 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    if (exception instanceof MoneyError) {
-
-      logger.warn(`MoneyError: ${exception.message}`);
-      res.status(HttpStatus.OK).json({
-        code: exception.code,
-        message: exception.message,
-        data: null,
-      });
-      return;
+    if (isMoneyError(exception)) {
+      const mapped = mapMoneyError(exception);
+      if (mapped) {
+        const status = mapped.category === 'INTERNAL' ? HttpStatus.INTERNAL_SERVER_ERROR : HttpStatus.OK;
+        logger.warn(`MoneyError: ${exception.message}`);
+        res.status(status).json({
+          code: mapped.code,
+          message: mapped.message,
+          data: null,
+          ...(mapped.context !== undefined ? { details: mapped.context } : {}),
+        });
+        return;
+      }
     }
 
     if (exception instanceof HttpException) {

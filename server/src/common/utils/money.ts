@@ -1,2 +1,1 @@
-
-export * from '@butler/api-contracts';
+export * from '@butler/money-kernel/compat';
