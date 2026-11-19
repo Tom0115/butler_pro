@@ -171,7 +171,7 @@ test.describe.serial('品牌域业务契约', () => {
       idempotencyKey: crypto.randomUUID(),
       remark: 'e2e 品牌快照锚点单（自动清理）',
       discountAmount: '0',
-      items: [{ productId, name: null, qty: '1', preDiscountUnitPrice: '10', finalUnitPrice: '10', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId, name: null, qty: '1', preDiscountUnitPrice: '10', finalUnitPrice: '10', discountRate: '100.00', taxRate: '0.00', remark: null }],
     });
     expect(sale.code).toBe('OK');
     await expect(stockOf(page)).resolves.toBe('-1.00'); // 允许为负台账（C2）
