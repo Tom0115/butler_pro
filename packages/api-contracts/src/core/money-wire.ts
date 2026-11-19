@@ -23,4 +23,5 @@ export {
   type MoneyErrorCode,
   type MoneyErrorCategory,
 } from '@butler/money-contract';
+export * as moneyKernelCompat from '@butler/money-kernel/compat';
 export * from './money-error-map.js';

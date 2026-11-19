@@ -129,6 +129,9 @@ importers:
       '@butler/money-contract':
         specifier: workspace:*
         version: link:../money-contract
+      '@butler/money-kernel':
+        specifier: workspace:*
+        version: link:../money-kernel
       decimal.js:
         specifier: ^10.6.0
         version: 10.6.0

@@ -1,5 +1,7 @@
 import Decimal from 'decimal.js';
-import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, MoneyDecimal } from '@butler/api-contracts';
+import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, moneyKernelCompat } from '@butler/api-contracts';
+
+const { invoiceReference, MoneyDecimal } = moneyKernelCompat;
 
 // ---------------------------------------------------------------------------
 // 前端金额展示适配层（宽容入参）：预览合计/行金额/折扣价必须与服务端
@@ -18,12 +20,12 @@ import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, MoneyDecimal } from '@butler/api-
 // - 经 MoneyDecimal 而非自行 clone 的实例：内核改舍入配置时本层自动跟随
 // ---------------------------------------------------------------------------
 
-// 开票参考公式：页面经本层消费，禁止直引内核（structure.md 60）；契约包未再导出此公式
-export { invoiceReference } from '@butler/api-contracts';
+// 开票参考公式：页面经本层消费，禁止直引内核（structure.md 60）
+export { invoiceReference };
 
 // 共享 Decimal 实例（precision 50 + half-up）：页面需要显式舍入时复用，
 // 禁止自行 Decimal.clone（口径会漂移）。经本层再导出，页面不必直引内核。
-export { MoneyDecimal } from '@butler/api-contracts';
+export { MoneyDecimal };
 
 export type MoneyInput = Decimal | number | string | null | undefined;
 
@@ -70,7 +72,7 @@ export function moneyText(v: MoneyInput): string {
 
 // 行金额 = round2(单价 × 数量)（与内核 lineAmount 同规则，唯一取整点）
 export function lineAmountText(unitPrice: MoneyInput, qty: MoneyInput): string {
-  return moneyText(dec(unitPrice).times(dec(qty)));
+  return moneyText(moneyKernelCompat.lineAmount(dec(unitPrice), dec(qty)));
 }
 
 // 合计 = Σ行（Decimal 连加后一次性 half-up，与内核 add 同规则）
@@ -104,7 +106,11 @@ export function ratioPriceText(price: MoneyInput, numerator: MoneyInput, denomin
 // 折扣价 = round2(单价 × 折扣率 / 100)（与内核 applyDiscountRate 同规则）
 export function discountPriceText(unitPrice: MoneyInput, ratePercent: number): string {
   if (!Number.isFinite(ratePercent)) return moneyText(unitPrice);
-  return moneyText(dec(unitPrice).times(String(ratePercent)).div(100));
+  try {
+    return moneyText(moneyKernelCompat.applyDiscountRate(dec(unitPrice), ratePercent));
+  } catch {
+    return moneyText(0);
+  }
 }
 
 // 行税额 = round2(不含税金额 × 税率 / 100)（与内核 taxOf 同规则；价外税计入应收——
@@ -114,7 +120,7 @@ export function discountPriceText(unitPrice: MoneyInput, ratePercent: number): s
 // 却不成立。现在上下界都拦，与内核 assertTaxRate 的范围完全对齐。
 export function taxText(amount: MoneyInput, ratePercent: number): string {
   if (!Number.isFinite(ratePercent) || ratePercent < 0 || ratePercent > 100) return moneyText(0);
-  return moneyText(dec(amount).times(String(ratePercent)).div(100));
+  return moneyText(moneyKernelCompat.taxOf(dec(amount), ratePercent));
 }
 
 /** 由折后价反算折扣率（百分比语义；单价非正返回 100，结果钳制 0.01–100，两位 half-up；
