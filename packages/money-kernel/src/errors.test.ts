@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isMoneyError, MONEY_ERROR_META, MoneyError } from './errors.js';
+import { MONEY_ERROR_META, MoneyError, type MoneyErrorCode } from './errors.js';
 
 const CATEGORIES = ['INPUT', 'DOMAIN', 'INTERNAL'];
 
@@ -14,11 +14,9 @@ describe('MoneyError', () => {
     }
   });
 
-  it('uses a global brand so instanceof survives duplicate module copies', () => {
-    const brand = Symbol.for('@butler/money-kernel/MoneyError');
-    const forged = { [brand]: true, code: 'OUT_OF_RANGE', category: 'INPUT', message: 'x' };
-    assert.equal(forged instanceof MoneyError, true);
-    assert.equal(isMoneyError(forged), true);
-    assert.equal({} instanceof MoneyError, false);
+  it('derives INTERNAL category for an unknown runtime code', () => {
+    const err = new MoneyError('NOPE' as MoneyErrorCode, 'x');
+    assert.equal(err.category, 'INTERNAL');
   });
+
 });

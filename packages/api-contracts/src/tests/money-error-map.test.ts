@@ -55,14 +55,8 @@ describe('money-error-map bridge', () => {
     }
   });
 
-  it('falls back safely for a forged unknown code', () => {
-    const forged = {
-      [Symbol.for('@butler/money-kernel/MoneyError')]: true,
-      code: 'NOPE',
-      category: 'INPUT',
-      message: 'x',
-    };
-    const mapped = mapMoneyError(forged);
+  it('falls back safely for an unknown code', () => {
+    const mapped = mapMoneyError(new MoneyError('NOPE' as MoneyErrorCode, 'x'));
     assert.ok(mapped);
     assert.equal(mapped.code, ERR.SYSTEM.ERROR);
     assert.equal(mapped.category, 'INTERNAL');

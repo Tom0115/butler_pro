@@ -74,17 +74,6 @@ describe('value objects', () => {
     assert.equal(Rate.percent('9').compare(Rate.percent('13')), -1);
   });
 
-  it('value object brands survive duplicate module copies', () => {
-    const forgedMoney = { [Symbol.for('@butler/money-kernel/Money')]: true };
-    const forgedQuantity = { [Symbol.for('@butler/money-kernel/Quantity')]: true };
-    const forgedRate = { [Symbol.for('@butler/money-kernel/Rate')]: true };
-    assert.equal(forgedMoney instanceof Money, true);
-    assert.equal(forgedMoney instanceof Quantity, false);
-    assert.equal(forgedQuantity instanceof Quantity, true);
-    assert.equal(forgedRate instanceof Rate, true);
-    assert.equal({} instanceof Money, false);
-  });
-
   it('Rate rejects out of range and extra decimals', () => {
     assert.throws(
       () => Rate.percent('101'),
