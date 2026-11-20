@@ -11,9 +11,9 @@ import {
   RATE_MAX_TEXT,
   RATE_MIN_TEXT,
   RATE_SCALE,
-} from './registry.js';
+} from './constants.js';
 
-describe('money registry', () => {
+describe('money constants', () => {
   it('pins scales', () => {
     assert.equal(MONEY_SCALE, 2);
     assert.equal(QUANTITY_SCALE, 2);

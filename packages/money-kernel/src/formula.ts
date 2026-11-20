@@ -1,7 +1,7 @@
 import type { Decimal } from 'decimal.js';
 import { dec, MoneyDecimal, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
-import { isNegMoney, roundMoney, subMoney, sumMoney } from './units.js';
+import { isNegMoney, roundMoney, subMoney, sumMoney } from './values.js';
 import {
   DISCOUNT_RATE_MAX_TEXT,
   DISCOUNT_RATE_MIN_TEXT,
@@ -9,7 +9,7 @@ import {
   RATE_MAX_TEXT,
   RATE_MIN_TEXT,
   RATE_SCALE,
-} from './registry.js';
+} from './constants.js';
 
 const ONE_HUNDRED = new MoneyDecimal(100);
 

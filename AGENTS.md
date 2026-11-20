@@ -25,7 +25,7 @@
 1. **API 全 POST**：`POST /api/<模块>/<动作>`；GET 例外仅 `/api/health`（协议端点），不设其他例外
 2. **响应协议四字段**：`{ code, message, data, details? }`；401/403/500 保留真实状态码
 3. **错误码用 `ERR.*` 常量**（嵌套组织、叶子值扁平），禁止散写字符串
-4. **跨端常量唯一来源 = api-contracts**（constants.ts 等），前后端禁止散写字面量；金额域唯一包 = `@butler/money-kernel`（纯函数：值文本/公式/常量登记册 registry.ts），wire 金额 schema 在 api-contracts `core/money-field.ts`
+4. **跨端常量唯一来源 = api-contracts**（constants.ts 等），前后端禁止散写字面量；金额域唯一包 = `@butler/money-kernel`（纯函数：值函数层 values / 公式层 formula / 常量层 constants.ts），wire 金额 schema 在 api-contracts `core/money-field.ts`（边界常量一跳再导出内核）
 5. **契约包内部禁止循环导入**：公共件下沉独立文件，一律从具体文件导入，不从 index 导入
 6. **schema 只在 api-contracts**：前后端 import，禁止复制粘贴
 7. **库存唯一入口**：改动库存必须走 inventory 服务（事务 + 行锁 + 流水），禁止直写 inventories 表

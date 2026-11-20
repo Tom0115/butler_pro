@@ -11,7 +11,7 @@ import {
   subMoney,
   sumMoney,
   sumQuantity,
-} from './units.js';
+} from './values.js';
 import { MoneyError } from './errors.js';
 
 function throwsCode(code: string, fn: () => unknown): void {

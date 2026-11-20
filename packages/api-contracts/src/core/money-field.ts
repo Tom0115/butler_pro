@@ -1,11 +1,13 @@
 import { z } from 'zod';
-import { cmpMoney, exactMoney, exactQuantity, isMoneyError, rateText } from '@butler/money-kernel';
+import { DISCOUNT_RATE_MIN_TEXT, cmpMoney, exactMoney, exactQuantity, isMoneyError, rateText } from '@butler/money-kernel';
 
-export const MONEY_MAX_TEXT = '9999999999.99';
-export const RATE_MIN_TEXT = '0.00';
-export const RATE_MAX_TEXT = '100.00';
-export const DISCOUNT_RATE_MIN_TEXT = '0.01';
-export const DISCOUNT_RATE_MAX_TEXT = '100.00';
+export {
+  DISCOUNT_RATE_MAX_TEXT,
+  DISCOUNT_RATE_MIN_TEXT,
+  MONEY_MAX_TEXT,
+  RATE_MAX_TEXT,
+  RATE_MIN_TEXT,
+} from '@butler/money-kernel';
 
 function isNegativeZeroText(value: string): boolean {
   return /^-0+(\.0+)?$/.test(value);

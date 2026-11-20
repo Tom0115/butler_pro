@@ -9,7 +9,7 @@ import {
   RATE_MAX_TEXT,
   RATE_MIN_TEXT,
   RATE_SCALE,
-} from './registry.js';
+} from './constants.js';
 
 // 校验小数位不超过指定位数，超出抛 SCALE_EXCEEDED（不静默舍入）
 function toScale(value: DecInput, scale: number): Decimal {

@@ -275,7 +275,7 @@
 ## D. 金额设计（原 money.md）
 
 
-> 金额口径的**实现层**在 `@butler/money-kernel`（纯函数内核：值文本层 units / 公式层 formula / 常量登记册 registry；wire 金额 schema 在 api-contracts `core/money-field.ts`）。金额/数量/率前后端**全链路字符串**（canonical 两位文本），number 不进金额域。
+> 金额口径的**实现层**在 `@butler/money-kernel`（纯函数内核：值函数层 values / 公式层 formula / 常量层 constants；wire 金额 schema 在 api-contracts `core/money-field.ts`，边界常量一跳再导出内核）。金额/数量/率前后端**全链路字符串**（canonical 两位文本），number 不进金额域。
 > 范围：金额与价税口径。成本/毛利/均价未采用（进货价纯人工参考价，见 `backend.md`）。
 > 目标：钱的正确性不依赖「写代码时小心」，靠**结构保证 + 主动校验**。
 
@@ -292,7 +292,7 @@
 - **canonical 形态**：金额/数量 = `^-?\d+\.\d{2}$` 固定两位，拒绝 `"12"`/`"-0.00"`/科学计数。金额字段恒非负；可为负的计量值（库存/流水）用 `quantityInputSchema`/`quantityDtoSchema`（允许负数、拒绝 `-0.00`）。
 - **输入输出均 strict string**：输入工厂 `moneyInputSchema`/`quantityInputSchema`/`discountRateInputSchema`/`taxRateInputSchema` 只接受字符串文本（最多两位小数），**number 一律拒绝不归一**；响应 DTO 工厂 `moneyDtoSchema`/`quantityDtoSchema`/`discountRateDtoSchema`/`taxRateDtoSchema` 只接受 canonical 文本**绝不归一**——两侧任何一处漏改在 dev 运行时校验立即暴露。
 - **形态与值域单源**：schema 的 refine 直接调用内核值文本函数（`exactMoney`/`exactQuantity` 拒超位宽与超量级，`rateText` 拒 0–100 之外），没有第二套字符串谓词；失败文案由契约层给出。
-- **折扣率/税率**：wire 与页面状态均为百分比十进制文本（税率 0–100、折扣率 0.01–100，两位小数），**全链路不转 number**——DB 列 `Decimal(5,2)` 两侧直接文本/Decimal 精确存取；内核公式率入参恒 string（`discountPrice`/`taxOf`），边界常量 = 登记册 `DISCOUNT_RATE_MIN/MAX_TEXT`/`RATE_MIN/MAX_TEXT`（内核 registry，api-contracts core/money-field 同值钉测试）。默认值 `TAX_RATE_DEFAULT_TEXT='0.00'`/`DISCOUNT_RATE_DEFAULT_TEXT='100.00'` 在 api-contracts core/constants。
+- **折扣率/税率**：wire 与页面状态均为百分比十进制文本（税率 0–100、折扣率 0.01–100，两位小数），**全链路不转 number**——DB 列 `Decimal(5,2)` 两侧直接文本/Decimal 精确存取；内核公式率入参恒 string（`discountPrice`/`taxOf`），边界常量 = 内核 constants `DISCOUNT_RATE_MIN/MAX_TEXT`/`RATE_MIN/MAX_TEXT`（api-contracts core/money-field 一跳再导出，单源）。默认值 `TAX_RATE_DEFAULT_TEXT='0.00'`/`DISCOUNT_RATE_DEFAULT_TEXT='100.00'` 在 api-contracts core/constants。
 - **序列化唯一出口**：内核值文本函数（`exactMoney`/`exactQuantity`/`rateText`，canonical 两位、-0 归一）；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（坑 ⑩）。
 
 ### 金额内核（@butler/money-kernel）防御契约

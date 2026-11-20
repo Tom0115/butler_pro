@@ -10,7 +10,7 @@ import {
   splitOrderDiscount,
   taxOf,
 } from './formula.js';
-import { sumMoney } from './units.js';
+import { sumMoney } from './values.js';
 
 function throwsCode(code: string, fn: () => unknown): void {
   assert.throws(fn, (e: unknown) => e instanceof MoneyError && e.code === code);
