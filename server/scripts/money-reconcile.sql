@@ -35,7 +35,7 @@ SELECT o.order_no, o.status::text AS status,
        COALESCE(s.item_gross, 0) AS item_gross
 FROM sales_orders o
 LEFT JOIN (
-  SELECT sales_order_id, SUM(tax_amount) AS item_tax, SUM(amount + tax_amount) AS item_gross
+  SELECT sales_order_id, SUM(tax_amount) AS item_tax, SUM(line_amount + tax_amount) AS item_gross
   FROM sales_order_items
   GROUP BY sales_order_id
 ) s ON s.sales_order_id = o.id
@@ -47,7 +47,7 @@ SELECT o.return_no, o.status::text AS status, o.return_amount,
        COALESCE(s.item_gross, 0) AS item_gross
 FROM sale_return_orders o
 LEFT JOIN (
-  SELECT return_order_id, SUM(amount + tax_amount) AS item_gross
+  SELECT return_order_id, SUM(line_amount + tax_amount) AS item_gross
   FROM sale_return_items
   GROUP BY return_order_id
 ) s ON s.return_order_id = o.id
@@ -114,12 +114,12 @@ BEGIN
     failed := failed || ('① 库存恒等式：inventories.qty = Σ inventory_records.change_qty → ' || n || ' 行差异');
     RAISE WARNING '% % 存在 % 行差异', '①', '库存恒等式：inventories.qty = Σ inventory_records.change_qty', n;
   END IF;
-  SELECT count(*) INTO n FROM (SELECT o.order_no, o.status::text AS status, o.total_amount, o.tax_total, o.discount_amount, COALESCE(s.item_tax, 0) AS item_tax, COALESCE(s.item_gross, 0) AS item_gross FROM sales_orders o LEFT JOIN ( SELECT sales_order_id, SUM(tax_amount) AS item_tax, SUM(amount + tax_amount) AS item_gross FROM sales_order_items GROUP BY sales_order_id ) s ON s.sales_order_id = o.id WHERE o.tax_total <> COALESCE(s.item_tax, 0) OR (o.total_amount + o.discount_amount) <> COALESCE(s.item_gross, 0)) diff;
+  SELECT count(*) INTO n FROM (SELECT o.order_no, o.status::text AS status, o.total_amount, o.tax_total, o.discount_amount, COALESCE(s.item_tax, 0) AS item_tax, COALESCE(s.item_gross, 0) AS item_gross FROM sales_orders o LEFT JOIN ( SELECT sales_order_id, SUM(tax_amount) AS item_tax, SUM(line_amount + tax_amount) AS item_gross FROM sales_order_items GROUP BY sales_order_id ) s ON s.sales_order_id = o.id WHERE o.tax_total <> COALESCE(s.item_tax, 0) OR (o.total_amount + o.discount_amount) <> COALESCE(s.item_gross, 0)) diff;
   IF n <> 0 THEN
     failed := failed || ('② 销售价税恒等式：tax_total = Σ行税额 且 total+discount = Σ行(amount+tax) → ' || n || ' 行差异');
     RAISE WARNING '% % 存在 % 行差异', '②', '销售价税恒等式：tax_total = Σ行税额 且 total+discount = Σ行(amount+tax)', n;
   END IF;
-  SELECT count(*) INTO n FROM (SELECT o.return_no, o.status::text AS status, o.return_amount, COALESCE(s.item_gross, 0) AS item_gross FROM sale_return_orders o LEFT JOIN ( SELECT return_order_id, SUM(amount + tax_amount) AS item_gross FROM sale_return_items GROUP BY return_order_id ) s ON s.return_order_id = o.id WHERE o.return_amount <> COALESCE(s.item_gross, 0)) diff;
+  SELECT count(*) INTO n FROM (SELECT o.return_no, o.status::text AS status, o.return_amount, COALESCE(s.item_gross, 0) AS item_gross FROM sale_return_orders o LEFT JOIN ( SELECT return_order_id, SUM(line_amount + tax_amount) AS item_gross FROM sale_return_items GROUP BY return_order_id ) s ON s.return_order_id = o.id WHERE o.return_amount <> COALESCE(s.item_gross, 0)) diff;
   IF n <> 0 THEN
     failed := failed || ('③ 退货退款恒等式：return_amount = Σ行(amount+tax) → ' || n || ' 行差异');
     RAISE WARNING '% % 存在 % 行差异', '③', '退货退款恒等式：return_amount = Σ行(amount+tax)', n;

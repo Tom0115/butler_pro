@@ -38,7 +38,7 @@ WHERE i.qty <> COALESCE(s.flow_qty, 0)`,
        COALESCE(s.item_gross, 0) AS item_gross
 FROM sales_orders o
 LEFT JOIN (
-  SELECT sales_order_id, SUM(tax_amount) AS item_tax, SUM(amount + tax_amount) AS item_gross
+  SELECT sales_order_id, SUM(tax_amount) AS item_tax, SUM(line_amount + tax_amount) AS item_gross
   FROM sales_order_items
   GROUP BY sales_order_id
 ) s ON s.sales_order_id = o.id
@@ -52,7 +52,7 @@ WHERE o.tax_total <> COALESCE(s.item_tax, 0)
        COALESCE(s.item_gross, 0) AS item_gross
 FROM sale_return_orders o
 LEFT JOIN (
-  SELECT return_order_id, SUM(amount + tax_amount) AS item_gross
+  SELECT return_order_id, SUM(line_amount + tax_amount) AS item_gross
   FROM sale_return_items
   GROUP BY return_order_id
 ) s ON s.return_order_id = o.id
