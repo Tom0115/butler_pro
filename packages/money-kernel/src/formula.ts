@@ -13,6 +13,7 @@ import {
 
 const ONE_HUNDRED = new MoneyDecimal(100);
 
+// 率入参公卫：校验 ≤2 位小数并返回归一 Decimal（值域由各公式另判）
 function ratePercent(value: string): Decimal {
   const d = dec(value);
   if (d.decimalPlaces() > RATE_SCALE) {
@@ -23,6 +24,7 @@ function ratePercent(value: string): Decimal {
   return d;
 }
 
+// 折扣率域检：0.01–100 之外抛 RATE_OUT_OF_RANGE（免费与负折扣不合法）
 function discountPercent(value: string): Decimal {
   const rate = ratePercent(value);
   if (rate.lt(DISCOUNT_RATE_MIN_TEXT) || rate.gt(DISCOUNT_RATE_MAX_TEXT)) {
@@ -33,6 +35,7 @@ function discountPercent(value: string): Decimal {
   return rate;
 }
 
+// 税率域检：0–100 之外抛 RATE_OUT_OF_RANGE（0 = 不加收）
 function taxPercent(value: string): Decimal {
   const rate = ratePercent(value);
   if (rate.lt(RATE_MIN_TEXT) || rate.gt(RATE_MAX_TEXT)) {
@@ -43,20 +46,24 @@ function taxPercent(value: string): Decimal {
   return rate;
 }
 
+// 折后单价 = round2(单价 × 折扣率/100)——折扣链唯一取整点
 export function discountPrice(unitPrice: DecInput, discountRate: string): string {
   const rate = discountPercent(discountRate);
   return roundMoney(dec(unitPrice).times(rate).div(ONE_HUNDRED));
 }
 
+// 行金额 = round2(折后单价 × 数量)，数量支持两位小数（如 0.5kg）
 export function lineAmount(finalUnitPrice: DecInput, qty: DecInput): string {
   return roundMoney(dec(finalUnitPrice).times(dec(qty)));
 }
 
+// 价外税行税额 = round2(不含税净额 × 税率/100)，净额可为负（冲正随符号）
 export function taxOf(netAmount: DecInput, taxRate: string): string {
   const rate = taxPercent(taxRate);
   return roundMoney(dec(netAmount).times(rate).div(ONE_HUNDRED));
 }
 
+// 整单优惠拆分：要求 0 ≤ 优惠 ≤ 折前合计，越界抛错不钳制，返回全 canonical 文本
 export function splitOrderDiscount(
   gross: DecInput,
   discount: DecInput,
@@ -82,6 +89,7 @@ export function splitOrderDiscount(
   return { gross: roundMoney(g), discount: roundMoney(d), net: subMoney(g, d) };
 }
 
+// 最大余数法分摊：权重 ×100 升 BigInt 分币、尾差按小数降序补 1 分，保证 Σ分摊 ≡ 总额一分不差
 export function allocate(total: DecInput, weights: readonly DecInput[]): string[] {
   const t = dec(roundMoney(total));
   if (t.isNegative()) {
@@ -137,6 +145,7 @@ export function allocate(total: DecInput, weights: readonly DecInput[]): string[
   return cents.map((c) => roundMoney(new MoneyDecimal(c.toString()).div(100)));
 }
 
+// 含税倒挤：净额 = round2(价税 ÷ (1+税率))、税额 = 价税 − 净额，恒等 net+tax ≡ gross
 function inclusiveSplit(gross: string, taxRate: string): { net: string; tax: string } {
   const rate = taxPercent(taxRate);
   const g = dec(gross);
@@ -183,6 +192,7 @@ export interface InvoiceReferenceResult {
   lines: InvoiceLineResult[];
 }
 
+// 开票参考：无优惠取行快照，有优惠按行价税占比分摊 + 行内倒挤，恒等 net+tax ≡ gross ≡ 应收
 export function invoiceReference(
   items: readonly InvoiceItemInput[],
   discount: DecInput,

@@ -7,6 +7,7 @@ export const ROUNDING: Decimal.Rounding = Decimal.ROUND_HALF_UP;
 
 export const MoneyDecimal = Decimal.clone({ precision: DECIMAL_PRECISION, rounding: ROUNDING });
 
+// 零归一：负零与零统一为正零，杜绝 "-0" 落库/外显
 export function normZero(value: Decimal): Decimal {
   return value.isZero() ? new MoneyDecimal(0) : value;
 }
@@ -18,11 +19,13 @@ const DECIMAL_TEXT = /^-?\d+(\.\d+)?$/;
 export type DecInput = string | Decimal;
 
 // 判断一个字符串是否是合法的规范十进制文本
+// 判断字符串是否为合法十进制文本（可选负号 + 整数 + 可选小数，禁科学计数）
 export function isDecimalText(value: string): boolean {
   return DECIMAL_TEXT.test(value);
 }
 
 // 把任意值转成人类可读的字符串，专门用于错误信息
+// 把任意值转成人类可读字符串，专用于错误信息
 export function describe(value: unknown): string {
   if (Decimal.isDecimal(value)) {
     const d = value as Decimal;
@@ -37,6 +40,7 @@ export function describe(value: unknown): string {
   return typeof value === 'object' ? Object.prototype.toString.call(value) : String(value);
 }
 
+// 判断异常是否 decimal.js 的解析错误（区分可转译的输入错误与内部错误）
 function isDecimalParseError(error: unknown): boolean {
   return error instanceof Error && error.message.includes('DecimalError');
 }

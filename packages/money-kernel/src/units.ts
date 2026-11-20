@@ -11,6 +11,7 @@ import {
   RATE_SCALE,
 } from './registry.js';
 
+// 校验小数位不超过指定位数，超出抛 SCALE_EXCEEDED（不静默舍入）
 function toScale(value: DecInput, scale: number): Decimal {
   const d = dec(value);
   if (d.decimalPlaces() > scale) {
@@ -23,6 +24,7 @@ function toScale(value: DecInput, scale: number): Decimal {
   return d;
 }
 
+// 零归一后校验绝对值不超上界，超出抛 OUT_OF_RANGE
 function guardMax(value: Decimal, max: string, label: string): Decimal {
   const v = normZero(value);
   if (v.abs().gt(max)) {
@@ -31,50 +33,61 @@ function guardMax(value: Decimal, max: string, label: string): Decimal {
   return v;
 }
 
+// 按指定位数输出 canonical 定点文本（如 2 位 → "12.30"）
 function text2(value: Decimal, scale: number): string {
   return value.toFixed(scale);
 }
 
+// 金额严格文本化：校验 ≤2 位小数与 decimal(12,2) 量级后输出 canonical 两位文本，拒静默舍入（落库/外发用）
 export function exactMoney(value: DecInput): string {
   return text2(guardMax(toScale(value, MONEY_SCALE), MONEY_MAX_TEXT, '金额'), MONEY_SCALE);
 }
 
+// 金额舍入文本化：half-up 量化到两位再校验量级（公式结果专用）
 export function roundMoney(value: DecInput): string {
   const rounded = normZero(dec(value).toDecimalPlaces(MONEY_SCALE, ROUNDING));
   return text2(guardMax(rounded, MONEY_MAX_TEXT, '金额'), MONEY_SCALE);
 }
 
+// 数量严格文本化：允许负值（库存/流水），校验 ≤2 位与量级后输出 canonical 两位文本
 export function exactQuantity(value: DecInput): string {
   return text2(guardMax(toScale(value, QUANTITY_SCALE), QUANTITY_MAX_TEXT, '数量'), QUANTITY_SCALE);
 }
 
+// 数量舍入文本化：half-up 两位再校验量级，允许负值
 export function roundQuantity(value: DecInput): string {
   const rounded = normZero(dec(value).toDecimalPlaces(QUANTITY_SCALE, ROUNDING));
   return text2(guardMax(rounded, QUANTITY_MAX_TEXT, '数量'), QUANTITY_SCALE);
 }
 
+// 金额求和：逐项先经 exactMoney 校验再精确相加，出口 canonical 两位文本
 export function sumMoney(values: readonly DecInput[]): string {
   const total = values.reduce<Decimal>((acc, v) => acc.plus(dec(exactMoney(v))), new MoneyDecimal(0));
   return text2(guardMax(total, MONEY_MAX_TEXT, '金额'), MONEY_SCALE);
 }
 
+// 数量求和：逐项先经 exactQuantity 校验再精确相加，允许负值
 export function sumQuantity(values: readonly DecInput[]): string {
   const total = values.reduce<Decimal>((acc, v) => acc.plus(dec(exactQuantity(v))), new MoneyDecimal(0));
   return text2(guardMax(total, QUANTITY_MAX_TEXT, '数量'), QUANTITY_SCALE);
 }
 
+// 金额差值 a − b：half-up 两位文本（差额类派生：抹零反算、余额变动）
 export function subMoney(a: DecInput, b: DecInput): string {
   return roundMoney(dec(a).minus(dec(b)));
 }
 
+// 金额精确比较：返回 -1/0/1，禁止文本直接比较或转 number 后比较
 export function cmpMoney(a: DecInput, b: DecInput): -1 | 0 | 1 {
   return dec(a).cmp(dec(b)) as -1 | 0 | 1;
 }
 
+// 是否为负（负库存/负余额等着色分支判断）
 export function isNegMoney(value: DecInput): boolean {
   return dec(value).isNegative();
 }
 
+// 率文本化：校验 ≤2 位小数与 0–100 值域后输出 canonical 两位百分数文本
 export function rateText(value: DecInput): string {
   const v = normZero(toScale(value, RATE_SCALE));
   if (v.lt(RATE_MIN_TEXT) || v.gt(RATE_MAX_TEXT)) {
