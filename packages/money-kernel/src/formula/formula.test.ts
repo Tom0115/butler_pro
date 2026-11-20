@@ -179,9 +179,9 @@ describe('allocate', () => {
     assert.deepEqual(one.map((p) => p.toWire()), ['100.00']);
   });
 
-  it('rejects weights whose scaled digits exceed engine precision', () => {
+  it('rejects weights with more than two decimals', () => {
     assert.throws(
-      () => allocate(Money.from('100.00'), ['1'.repeat(60) + '.1']),
+      () => allocate(Money.from('1.00'), ['0.001']),
       (e: unknown) => e instanceof MoneyError && e.code === 'INVALID_WEIGHT',
     );
   });
