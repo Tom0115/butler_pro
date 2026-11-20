@@ -8,22 +8,21 @@ import {
   applyDiscountRateRaw as kernelApplyDiscountRateRaw,
   taxOfRaw as kernelTaxOfRaw,
 } from '@butler/money-kernel';
-import { MoneyDecimal } from '@butler/money-kernel/decimal';
+import { dec as kernelDec, MoneyDecimal } from '@butler/money-kernel/decimal';
 
 // ---------------------------------------------------------------------------
 // 前端金额展示适配层（宽容入参）：预览合计/行金额/折扣价必须与服务端
 // half-up 规则完全一致，保证"预览 = 落库"。一切金额算术经本模块，
 // 页面禁止散写 Math.round(v * 100) / 100。
 //
-// 计算内核唯一来源 = @butler/api-contracts（2026-09-20 下沉）：MoneyDecimal 共享
-// 隔离实例（precision 50 + half-up）锁定舍入口径，折扣率范围常量同源消费——
-// 与服务端算术的差异只剩"入参宽容度"这一层有意设计（本层面向展示，
-// 非法/空输入归 0 而非 fail-fast），公式逐条镜像内核规则。
+// 计算内核唯一来源 = @butler/money-kernel：MoneyDecimal 共享隔离实例（precision 50 + half-up）
+// 锁定舍入口径，入参归一复用内核 dec——与服务端算术的差异只剩"入参宽容度"这一层有意设计
+// （本层面向展示，非法/空输入归 0 而非 fail-fast）。
 //
-// backend.md string 模式：wire 上金额/数量均为 canonical 十进制文本（"12.30"，成本 "1.2345"），
+// backend.md string 模式：wire 上金额/数量均为 canonical 两位小数文本（"12.30"），
 // 本模块出口与之一致（toFixed 文本）；页面状态一律存文本，比较用 cmpMoney。
 //
-// - number 输入经 toString 进 Decimal，按十进制语义精确计算
+// - number 输入按十进制语义精确计算
 // - 经 MoneyDecimal 而非自行 clone 的实例：内核改舍入配置时本层自动跟随
 // ---------------------------------------------------------------------------
 
@@ -55,31 +54,15 @@ export { MoneyDecimal };
 export type MoneyInput = Decimal | number | string | null | undefined;
 
 // 入参归一（本层是"宽容适配层"：非法/空输入归 0，不 fail-fast）。
-//
-// 2026-10-22 加固：外部 Decimal 实例必须归一为 MoneyDecimal。
-// 原来写的是 `if (v instanceof Decimal) return v`——decimal.js 的所有 clone 共享同一
-// prototype，`instanceof` 对任意 clone 恒为 true，无法区分配置；一旦有调用方传进来别的
-// precision 实例（如某处 new Decimal(...) 或跨包对象），后续 times/div 就按那个实例的
-// precision 静默舍入（实测 precision-20 实例算 9999999999.99² 丢 .0001）。
-// 与服务端 engine.dec() 同款修法：比 constructor。
+// 字符串/Decimal 归一交给内核 dec（外部 Decimal 实例按 constructor 重建，防低精度实例污染）；
+// number 是展示层专属入参，内核禁止，这里按有限数直接构造。
 function dec(v: MoneyInput): Decimal {
-  if (v instanceof Decimal) {
-    const d = v as Decimal;
-    if ((d.constructor as unknown) === MoneyDecimal) return d;
-    // 外部实例：按十进制文本重建，避免继承低精度配置
-    try {
-      return new MoneyDecimal(d.toString());
-    } catch {
-      return new MoneyDecimal(0);
-    }
+  if (typeof v === 'number') {
+    return Number.isFinite(v) ? new MoneyDecimal(v) : new MoneyDecimal(0);
   }
   if (v == null) return new MoneyDecimal(0);
-  if (typeof v === 'number') {
-    if (!Number.isFinite(v)) return new MoneyDecimal(0);
-    return new MoneyDecimal(v.toString());
-  }
   try {
-    return new MoneyDecimal(v);
+    return kernelDec(v);
   } catch {
     return new MoneyDecimal(0);
   }
