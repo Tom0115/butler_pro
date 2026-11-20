@@ -17,8 +17,8 @@ function line(over: Partial<PricedSaleLine>): PricedSaleLine {
     preDiscountUnitPrice: '10.00',
     qty: '3.00',
     finalUnitPrice: '10.00',
-    discountRate: 100,
-    taxRate: 0,
+    discountRate: '100.00',
+    taxRate: '0.00',
     lineAmount: '30.00',
     taxAmount: '0.00',
     remark: null,
@@ -41,7 +41,7 @@ test('computeSaleTotals：空行集合计为 0.00（add 空参返回 0 的口径
 
 test('saleItemCreateData：行 → 落库映射（id 转 bigint、canonical 两位落 qty、比率两位文本）', () => {
   const d = saleItemCreateData(
-    line({ productId: 42, qty: '3', finalUnitPrice: '10', discountRate: 95, taxRate: 13 }),
+    line({ productId: 42, qty: '3', finalUnitPrice: '10', discountRate: '95.00', taxRate: '13.00' }),
   );
   assert.equal(d.productId, 42n);
   assert.equal(d.qty, '3.00');
