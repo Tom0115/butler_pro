@@ -53,8 +53,8 @@ export function discountPrice(unitPrice: DecInput, discountRate: string): string
 }
 
 // 行金额 = round2(折后单价 × 数量)，数量支持两位小数（如 0.5kg）
-export function lineAmount(finalUnitPrice: DecInput, qty: DecInput): string {
-  return roundMoney(dec(finalUnitPrice).times(dec(qty)));
+export function lineAmount(discountedUnitPrice: DecInput, qty: DecInput): string {
+  return roundMoney(dec(discountedUnitPrice).times(dec(qty)));
 }
 
 // 价外税行税额 = round2(不含税净额 × 税率/100)，净额可为负（冲正随符号）
