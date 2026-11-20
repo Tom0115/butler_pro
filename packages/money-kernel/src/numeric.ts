@@ -1,6 +1,6 @@
 import type { Decimal } from 'decimal.js';
 import type { DecimalSpec } from './constants.js';
-import { dec, MoneyDecimal, ROUNDING, type DecInput } from './decimal.js';
+import { dec, MoneyDecimal, normZero, ROUNDING, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
 
 const MAX_CACHE = new Map<string, Decimal>();
@@ -17,14 +17,9 @@ export function maxOf(spec: DecimalSpec): Decimal {
   return max;
 }
 
-// 归一化零
-function norm(value: Decimal): Decimal {
-  return value.isZero() ? new MoneyDecimal(0) : value;
-}
-
 // 量级校验：按 spec 推导的上限
 export function guardMagnitude(value: Decimal, spec: DecimalSpec): Decimal {
-  const v = norm(value);
+  const v = normZero(value);
   if (v.abs().gt(maxOf(spec))) {
     throw new MoneyError('OUT_OF_RANGE', '数值超出允许范围: ' + v.toFixed(), {
       precision: spec.precision,
@@ -36,7 +31,7 @@ export function guardMagnitude(value: Decimal, spec: DecimalSpec): Decimal {
 
 // 小数位校验：按 spec.scale
 export function assertScaleWithin(value: Decimal, spec: DecimalSpec): Decimal {
-  const v = norm(value);
+  const v = normZero(value);
   if (v.decimalPlaces() > spec.scale) {
     throw new MoneyError(
       'SCALE_EXCEEDED',

@@ -7,6 +7,10 @@ export const ROUNDING: Decimal.Rounding = Decimal.ROUND_HALF_UP;
 
 export const MoneyDecimal = Decimal.clone({ precision: DECIMAL_PRECISION, rounding: ROUNDING });
 
+export function normZero(value: Decimal): Decimal {
+  return value.isZero() ? new MoneyDecimal(0) : value;
+}
+
 // 入参文本上限，防御超长字符串构造
 const MAX_DECIMAL_TEXT_LENGTH = 100;
 const DECIMAL_TEXT = /^-?\d+(\.\d+)?$/;
