@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DISCOUNT_RATE_MIN_TEXT, cmpMoney, exactMoney, exactQuantity, isMoneyError, rateText } from '@butler/money-kernel';
+import { assertDiscountRate, assertTaxRate, exactMoney, exactQuantity, exactRate, isMoneyError } from '@butler/money-kernel';
 
 export {
   DISCOUNT_RATE_MAX_TEXT,
@@ -36,12 +36,23 @@ function isQuantityText(value: unknown): boolean {
   }
 }
 
-function isRateText(value: unknown, discount: boolean): boolean {
-  if (typeof value !== 'string') return false;
-  if (value.startsWith('-')) return false;
+// 折扣率输入谓词：负号文本拒收 + 公式层同源域校验（位数 + 0.01–100）
+function isDiscountRateText(value: unknown): boolean {
+  if (typeof value !== 'string' || value.startsWith('-')) return false;
   try {
-    const rate = rateText(value);
-    if (discount && cmpMoney(rate, DISCOUNT_RATE_MIN_TEXT) < 0) return false;
+    assertDiscountRate(value as string);
+    return true;
+  } catch (error) {
+    if (isMoneyError(error)) return false;
+    throw error;
+  }
+}
+
+// 税率输入谓词：负号文本拒收（'-0.00' 值等 0，须按文本形态拒）+ 公式层同源域校验（位数 + 0–100）
+function isTaxRateText(value: unknown): boolean {
+  if (typeof value !== 'string' || value.startsWith('-')) return false;
+  try {
+    assertTaxRate(value);
     return true;
   } catch (error) {
     if (isMoneyError(error)) return false;
@@ -61,11 +72,11 @@ export function quantityInputSchema(msg = '数量必须是 ≤2 位小数且范�
 }
 
 export function discountRateInputSchema(msg = '折扣率须为 0.01–100 的百分比文本（最多两位小数）') {
-  return z.string({ error: '折扣率必须为字符串文本（禁止 number）' }).refine((value) => isRateText(value, true), msg);
+  return z.string({ error: '折扣率必须为字符串文本（禁止 number）' }).refine(isDiscountRateText, msg);
 }
 
 export function taxRateInputSchema(msg = '税率须为 0–100 的百分比文本（最多两位小数）') {
-  return z.string({ error: '税率必须为字符串文本（禁止 number）' }).refine((value) => isRateText(value, false), msg);
+  return z.string({ error: '税率必须为字符串文本（禁止 number）' }).refine(isTaxRateText, msg);
 }
 
 function isCanonicalMoney(value: unknown): boolean {
@@ -88,10 +99,11 @@ function isCanonicalQuantity(value: unknown): boolean {
   }
 }
 
-function isCanonicalRate(value: unknown): boolean {
+// 税率 canonical 谓词：合法税率且已是 canonical 两位文本（绝不归一）
+function isCanonicalTaxRate(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   try {
-    return rateText(value) === value;
+    return exactRate(value) === value;
   } catch (error) {
     if (isMoneyError(error)) return false;
     throw error;
@@ -106,9 +118,16 @@ export function quantityDtoSchema(msg = '数量文本必须是规范的两位小
   return z.string({ error: '数量必须为字符串文本（禁止 number）' }).refine(isCanonicalQuantity, msg);
 }
 
+// 折扣率 canonical 谓词：canonical 税率形态 + 公式层同源下界校验（0.01–100）
 function isCanonicalDiscountRate(value: unknown): boolean {
-  if (!isCanonicalRate(value)) return false;
-  return cmpMoney(value as string, DISCOUNT_RATE_MIN_TEXT) >= 0;
+  if (!isCanonicalTaxRate(value)) return false;
+  try {
+    assertDiscountRate(value as string);
+    return true;
+  } catch (error) {
+    if (isMoneyError(error)) return false;
+    throw error;
+  }
 }
 
 export function discountRateDtoSchema(msg = '折扣率文本必须是规范的两位小数（0.01–100）') {
@@ -116,5 +135,5 @@ export function discountRateDtoSchema(msg = '折扣率文本必须是规范的�
 }
 
 export function taxRateDtoSchema(msg = '税率文本必须是规范的两位小数（0–100）') {
-  return z.string({ error: '税率必须为字符串文本（禁止 number）' }).refine(isCanonicalRate, msg);
+  return z.string({ error: '税率必须为字符串文本（禁止 number）' }).refine(isCanonicalTaxRate, msg);
 }

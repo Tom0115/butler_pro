@@ -4,7 +4,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { assertNoDuplicateProductIds } from '../../../common/utils/order-items.js';
 import { assertProductsPresent } from '../../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
-import { discountPrice, exactMoney, lineAmount, rateText, taxOf } from '@butler/money-kernel';
+import { discountPrice, exactMoney, lineAmount, exactRate, taxOf } from '@butler/money-kernel';
 export type PricedSaleLine = {
   kind: 'standard' | 'custom';
   productId: number | null;
@@ -85,8 +85,8 @@ export async function buildSaleLines(
         preDiscountUnitPrice: i.preDiscountUnitPrice,
         qty: i.qty,
         finalUnitPrice: i.finalUnitPrice,
-        discountRate: rateText(i.discountRate),
-        taxRate: rateText(i.taxRate),
+        discountRate: exactRate(i.discountRate),
+        taxRate: exactRate(i.taxRate),
         lineAmount: amount,
         taxAmount,
         remark: i.remark,
@@ -119,8 +119,8 @@ export async function buildSaleLines(
       preDiscountUnitPrice: i.preDiscountUnitPrice,
       qty: i.qty,
       finalUnitPrice: i.finalUnitPrice,
-      discountRate: rateText(i.discountRate),
-      taxRate: rateText(i.taxRate),
+      discountRate: exactRate(i.discountRate),
+      taxRate: exactRate(i.taxRate),
       lineAmount: amount,
       taxAmount,
       remark: i.remark,

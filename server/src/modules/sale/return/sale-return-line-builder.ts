@@ -9,7 +9,7 @@ import {
   exactMoney,
   exactQuantity,
   lineAmount,
-  rateText,
+  exactRate,
   sumQuantity,
   taxOf,
 } from '@butler/money-kernel';
@@ -80,8 +80,8 @@ export async function buildReturnLines(
     const qty = exactQuantity(i.qty);
     const preDiscountUnitPrice = exactMoney(i.preDiscountUnitPrice);
     const finalUnitPrice = exactMoney(i.finalUnitPrice);
-    const taxRate = rateText(i.taxRate);
-    const discountRate = rateText(i.discountRate);
+    const taxRate = exactRate(i.taxRate);
+    const discountRate = exactRate(i.discountRate);
     if (i.productId == null) {
       const name = (i.name ?? '').trim();
       const unitName = i.unit?.trim() || '';

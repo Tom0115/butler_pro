@@ -5,7 +5,7 @@ import {
   exactMoney,
   exactQuantity,
   isNegMoney,
-  rateText,
+  exactRate,
   roundMoney,
   roundQuantity,
   subMoney,
@@ -93,17 +93,17 @@ describe('subMoney / cmpMoney / isNegMoney', () => {
   });
 });
 
-describe('rateText', () => {
+describe('exactRate', () => {
   it('canonicalizes percent text within 0-100', () => {
-    assert.equal(rateText('13'), '13.00');
-    assert.equal(rateText('13.5'), '13.50');
-    assert.equal(rateText('0'), '0.00');
-    assert.equal(rateText('100'), '100.00');
+    assert.equal(exactRate('13'), '13.00');
+    assert.equal(exactRate('13.5'), '13.50');
+    assert.equal(exactRate('0'), '0.00');
+    assert.equal(exactRate('100'), '100.00');
   });
 
   it('rejects out-of-range and extra decimals', () => {
-    throwsCode('RATE_OUT_OF_RANGE', () => rateText('100.01'));
-    throwsCode('RATE_OUT_OF_RANGE', () => rateText('-1'));
-    throwsCode('SCALE_EXCEEDED', () => rateText('13.456'));
+    throwsCode('RATE_OUT_OF_RANGE', () => exactRate('100.01'));
+    throwsCode('RATE_OUT_OF_RANGE', () => exactRate('-1'));
+    throwsCode('SCALE_EXCEEDED', () => exactRate('13.456'));
   });
 });

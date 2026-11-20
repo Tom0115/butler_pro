@@ -282,7 +282,7 @@
 ### 五条底线
 
 1. **十进制运算，全程无浮点；wire 恒为字符串**——钱的算术只发生在 `@butler/money-kernel`（隔离的 decimal.js 实例 `MoneyDecimal`，precision 50 + half-up）。API 传输层金额/数量/费率**一律 canonical 十进制文本**（两位小数固定 `"12.30"`）。JS number 只允许出现在前端展示终点（图表可在组件内自行转换）。
-2. **计算收口**——所有金额算术收口在 money-kernel 的值文本函数与公式（string 进 canonical 两位文本出，Decimal 只在函数体内存活），业务代码禁止散写 `qty * price`，server 直引内核（`exactMoney`/`exactQuantity`/`rateText`/`sumMoney`/公式），无门面。业务侧传入 canonical 文本/Decimal，**禁止** `Number(decimal)` 后再算术。前端算术收口 `client/src/utils/money.ts`（同口径），页面禁止散写 `Math.round(v * 100) / 100`。
+2. **计算收口**——所有金额算术收口在 money-kernel 的值文本函数与公式（string 进 canonical 两位文本出，Decimal 只在函数体内存活），业务代码禁止散写 `qty * price`，server 直引内核（`exactMoney`/`exactQuantity`/`exactRate`/`sumMoney`/公式），无门面。业务侧传入 canonical 文本/Decimal，**禁止** `Number(decimal)` 后再算术。前端算术收口 `client/src/utils/money.ts`（同口径），页面禁止散写 `Math.round(v * 100) / 100`。
 3. **舍入策略显式且唯一**——四舍五入（half-up）；行金额 = 数量 × 单价后**立即 round2**，单据总额 = 各行金额相加；同一链路绝不混用「先舍入再求和」与「先求和再舍入」。
 4. **计算结果不落库**——金额合计/税额由服务层算，前端不传不存计算结果（不落库、不缓存派生值）。
 5. **每笔钱可对账**——恒等式随时可验，不一致即 bug 停手排查（见「对账防线」）。
@@ -291,9 +291,9 @@
 
 - **canonical 形态**：金额/数量 = `^-?\d+\.\d{2}$` 固定两位，拒绝 `"12"`/`"-0.00"`/科学计数。金额字段恒非负；可为负的计量值（库存/流水）用 `quantityInputSchema`/`quantityDtoSchema`（允许负数、拒绝 `-0.00`）。
 - **输入输出均 strict string**：输入工厂 `moneyInputSchema`/`quantityInputSchema`/`discountRateInputSchema`/`taxRateInputSchema` 只接受字符串文本（最多两位小数），**number 一律拒绝不归一**；响应 DTO 工厂 `moneyDtoSchema`/`quantityDtoSchema`/`discountRateDtoSchema`/`taxRateDtoSchema` 只接受 canonical 文本**绝不归一**——两侧任何一处漏改在 dev 运行时校验立即暴露。
-- **形态与值域单源**：schema 的 refine 直接调用内核值文本函数（`exactMoney`/`exactQuantity` 拒超位宽与超量级，`rateText` 拒 0–100 之外），没有第二套字符串谓词；失败文案由契约层给出。
+- **形态与值域单源**：schema 的 refine 直接调用内核值文本函数（`exactMoney`/`exactQuantity` 拒超位宽与超量级，`exactRate` 拒 0–100 之外），没有第二套字符串谓词；失败文案由契约层给出。
 - **折扣率/税率**：wire 与页面状态均为百分比十进制文本（税率 0–100、折扣率 0.01–100，两位小数），**全链路不转 number**——DB 列 `Decimal(5,2)` 两侧直接文本/Decimal 精确存取；内核公式率入参恒 string（`discountPrice`/`taxOf`），边界常量 = 内核 constants `DISCOUNT_RATE_MIN/MAX_TEXT`/`RATE_MIN/MAX_TEXT`（api-contracts core/money-field 一跳再导出，单源）。默认值 `TAX_RATE_DEFAULT_TEXT='0.00'`/`DISCOUNT_RATE_DEFAULT_TEXT='100.00'` 在 api-contracts core/constants。
-- **序列化唯一出口**：内核值文本函数（`exactMoney`/`exactQuantity`/`rateText`，canonical 两位、-0 归一）；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（坑 ⑩）。
+- **序列化唯一出口**：内核值文本函数（`exactMoney`/`exactQuantity`/`exactRate`，canonical 两位、-0 归一）；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（坑 ⑩）。
 
 ### 金额内核（@butler/money-kernel）防御契约
 

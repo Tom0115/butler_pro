@@ -1,7 +1,7 @@
 
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import type { Settlement } from '@butler/api-contracts';
-import { exactMoney, exactQuantity, invoiceReference, rateText } from '@butler/money-kernel';
+import { exactMoney, exactQuantity, invoiceReference, exactRate } from '@butler/money-kernel';
 import type { DecInput } from '@butler/money-kernel';
 import { formatDate, formatDateTime } from '../../../common/utils/date.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
@@ -84,9 +84,9 @@ export function saleToDto(row: SaleDetailRow) {
       qty: exactQuantity(i.qty),
       preDiscountUnitPrice: exactMoney(i.preDiscountUnitPrice),
       finalUnitPrice: exactMoney(i.finalUnitPrice),
-      discountRate: rateText(i.discountRate),
+      discountRate: exactRate(i.discountRate),
       lineAmount: exactMoney(i.lineAmount),
-      taxRate: rateText(i.taxRate),
+      taxRate: exactRate(i.taxRate),
       taxAmount: exactMoney(i.taxAmount),
       remark: i.remark,
     })),

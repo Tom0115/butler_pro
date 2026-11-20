@@ -71,10 +71,6 @@ export function moneyText(v: MoneyInput): string {
   return norm(dec(v).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)).toFixed(2);
 }
 
-export function rateText(v: MoneyInput): string {
-  return moneyText(v);
-}
-
 // 行金额 = round2(单价 × 数量)（与内核 lineAmount 同规则，唯一取整点）
 export function lineAmountText(unitPrice: MoneyInput, qty: MoneyInput): string {
   return lineAmount(dec(unitPrice), dec(qty));

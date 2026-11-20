@@ -76,6 +76,15 @@ export function exactQuantity(value: DecInput): string {
   return exactOf(value, QUANTITY_SCALE, QUANTITY_MAX_TEXT, '数量');
 }
 
+// 率严格文本化：校验 ≤2 位小数与 0–100 值域后输出 canonical 两位百分数文本（落库/外发用）
+export function exactRate(value: DecInput): string {
+  const v = normZero(toScale(value, RATE_SCALE));
+  if (v.lt(RATE_MIN_TEXT) || v.gt(RATE_MAX_TEXT)) {
+    throw new MoneyError('RATE_OUT_OF_RANGE', '率须在 0–100 之间: ' + v.toFixed(), { rate: v.toFixed() });
+  }
+  return text2(v, RATE_SCALE);
+}
+
 // 数量舍入文本化：half-up 两位再校验量级，允许负值
 export function roundQuantity(value: DecInput): string {
   return roundOf(value, QUANTITY_SCALE, QUANTITY_MAX_TEXT, '数量');
@@ -106,11 +115,3 @@ export function isNegMoney(value: DecInput): boolean {
   return dec(value).isNegative();
 }
 
-// 率文本化：校验 ≤2 位小数与 0–100 值域后输出 canonical 两位百分数文本
-export function rateText(value: DecInput): string {
-  const v = normZero(toScale(value, RATE_SCALE));
-  if (v.lt(RATE_MIN_TEXT) || v.gt(RATE_MAX_TEXT)) {
-    throw new MoneyError('RATE_OUT_OF_RANGE', '率须在 0–100 之间: ' + v.toFixed(), { rate: v.toFixed() });
-  }
-  return text2(v, RATE_SCALE);
-}

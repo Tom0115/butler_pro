@@ -25,7 +25,7 @@ function assertRateScale(value: string): Decimal {
 }
 
 // 折扣率域检：0.01–100 之外抛 RATE_OUT_OF_RANGE（免费与负折扣不合法）
-function assertDiscountRate(value: string): Decimal {
+export function assertDiscountRate(value: string): Decimal {
   const rate = assertRateScale(value);
   if (rate.lt(DISCOUNT_RATE_MIN_TEXT) || rate.gt(DISCOUNT_RATE_MAX_TEXT)) {
     throw new MoneyError('RATE_OUT_OF_RANGE', '折扣率须在 0.01–100 之间: ' + rate.toFixed(), {
@@ -36,7 +36,7 @@ function assertDiscountRate(value: string): Decimal {
 }
 
 // 税率域检：0–100 之外抛 RATE_OUT_OF_RANGE（0 = 不加收）
-function assertTaxRate(value: string): Decimal {
+export function assertTaxRate(value: string): Decimal {
   const rate = assertRateScale(value);
   if (rate.lt(RATE_MIN_TEXT) || rate.gt(RATE_MAX_TEXT)) {
     throw new MoneyError('RATE_OUT_OF_RANGE', '税率须在 0–100 之间: ' + rate.toFixed(), {

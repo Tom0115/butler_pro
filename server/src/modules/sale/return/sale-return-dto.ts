@@ -1,5 +1,5 @@
 import type { Prisma } from '../../../generated/prisma-client/client.js';
-import { exactMoney, exactQuantity, rateText } from '@butler/money-kernel';
+import { exactMoney, exactQuantity, exactRate } from '@butler/money-kernel';
 import { formatDate, formatDateTime } from '../../../common/utils/date.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 
@@ -62,10 +62,10 @@ export function saleReturnToDto(row: ReturnRow) {
       qty: exactQuantity(i.qty),
       preDiscountUnitPrice: exactMoney(i.preDiscountUnitPrice),
       finalUnitPrice: exactMoney(i.finalUnitPrice),
-      discountRate: rateText(i.discountRate),
+      discountRate: exactRate(i.discountRate),
       lineAmount: exactMoney(i.lineAmount),
       remark: i.remark,
-      taxRate: rateText(i.taxRate),
+      taxRate: exactRate(i.taxRate),
       taxAmount: exactMoney(i.taxAmount),
     })),
   };
