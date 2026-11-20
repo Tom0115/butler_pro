@@ -1,9 +1,5 @@
-import { dec, MAX_RATE, MIN_DISCOUNT_RATIO, MONEY_SPEC } from '@butler/money-kernel';
+import { DISCOUNT_RATE_MAX_TEXT, DISCOUNT_RATE_MIN_TEXT, MONEY_MAX_TEXT } from '@butler/money-kernel';
 
-function maxTextOfSpec(precision: number, scale: number): string {
-  return '9'.repeat(precision - scale) + (scale > 0 ? '.' + '9'.repeat(scale) : '');
-}
-
-export const MAX_MONEY_TEXT = maxTextOfSpec(MONEY_SPEC.precision, MONEY_SPEC.scale);
-export const MIN_DISCOUNT_PERCENT = dec(MIN_DISCOUNT_RATIO).times(100).toNumber();
-export const MAX_DISCOUNT_PERCENT = Number(MAX_RATE);
+export const MAX_MONEY_TEXT = MONEY_MAX_TEXT;
+export const MIN_DISCOUNT_PERCENT = Number(DISCOUNT_RATE_MIN_TEXT);
+export const MAX_DISCOUNT_PERCENT = Number(DISCOUNT_RATE_MAX_TEXT);

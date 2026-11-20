@@ -1,5 +1,5 @@
 
-import { moneyWire, quantityWire, sumMoney } from '../../../common/money/index.js';
+import { exactMoney, exactQuantity, sumMoney } from '@butler/money-kernel';
 import type { PricedSaleLine } from '../order/sale-line-builder.js';
 
 export function saleItemCreateData(l: PricedSaleLine) {
@@ -12,8 +12,8 @@ export function saleItemCreateData(l: PricedSaleLine) {
     productCode: l.productCode ?? null,
     searchText: l.searchText ?? null,
     preDiscountUnitPrice: l.preDiscountUnitPrice,
-    qty: quantityWire(l.qty),
-    finalUnitPrice: moneyWire(l.finalUnitPrice),
+    qty: exactQuantity(l.qty),
+    finalUnitPrice: exactMoney(l.finalUnitPrice),
     discountRate: l.discountRate.toFixed(2),
     taxRate: l.taxRate.toFixed(2),
     lineAmount: l.lineAmount,
@@ -24,7 +24,7 @@ export function saleItemCreateData(l: PricedSaleLine) {
 
 export function computeSaleTotals(lines: PricedSaleLine[]): { gross: string; taxTotal: string } {
   return {
-    gross: sumMoney([...lines.map((l) => l.lineAmount), ...lines.map((l) => l.taxAmount)]).toWire(),
-    taxTotal: sumMoney(lines.map((l) => l.taxAmount)).toWire(),
+    gross: sumMoney([...lines.map((l) => l.lineAmount), ...lines.map((l) => l.taxAmount)]),
+    taxTotal: sumMoney(lines.map((l) => l.taxAmount)),
   };
 }

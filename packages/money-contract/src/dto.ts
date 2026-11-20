@@ -1,10 +1,17 @@
 import { z } from 'zod';
-import { isMoneyError, MIN_DISCOUNT_RATIO, Money, Quantity, Rate } from '@butler/money-kernel';
+import {
+  DISCOUNT_RATE_MIN_TEXT,
+  cmpMoney,
+  exactMoney,
+  exactQuantity,
+  isMoneyError,
+  rateText,
+} from '@butler/money-kernel';
 
 function isCanonicalMoney(value: unknown): boolean {
   if (typeof value !== 'string' || value.startsWith('-')) return false;
   try {
-    return Money.from(value).toWire() === value;
+    return exactMoney(value) === value;
   } catch (error) {
     if (isMoneyError(error)) return false;
     throw error;
@@ -14,7 +21,7 @@ function isCanonicalMoney(value: unknown): boolean {
 function isCanonicalQuantity(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   try {
-    return Quantity.from(value).toWire() === value;
+    return exactQuantity(value) === value;
   } catch (error) {
     if (isMoneyError(error)) return false;
     throw error;
@@ -24,7 +31,7 @@ function isCanonicalQuantity(value: unknown): boolean {
 function isCanonicalRate(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   try {
-    return Rate.percent(value).toWire() === value;
+    return rateText(value) === value;
   } catch (error) {
     if (isMoneyError(error)) return false;
     throw error;
@@ -41,12 +48,7 @@ export function quantityDtoSchema(msg = '数量文本必须是规范的两位小
 
 function isCanonicalDiscountRate(value: unknown): boolean {
   if (!isCanonicalRate(value)) return false;
-  try {
-    return Rate.percent(value as string).toRatio().gte(MIN_DISCOUNT_RATIO);
-  } catch (error) {
-    if (isMoneyError(error)) return false;
-    throw error;
-  }
+  return cmpMoney(value as string, DISCOUNT_RATE_MIN_TEXT) >= 0;
 }
 
 export function discountRateDtoSchema(msg = '折扣率文本必须是规范的两位小数（0.01–100）') {

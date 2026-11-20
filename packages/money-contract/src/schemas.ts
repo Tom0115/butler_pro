@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { isMoneyError, MIN_DISCOUNT_RATIO, Money, Quantity, Rate } from '@butler/money-kernel';
+import {
+  DISCOUNT_RATE_MIN_TEXT,
+  cmpMoney,
+  exactMoney,
+  exactQuantity,
+  isMoneyError,
+  rateText,
+} from '@butler/money-kernel';
 
 function isNegativeZeroText(value: string): boolean {
   return /^-0+(\.0+)?$/.test(value);
@@ -8,7 +15,7 @@ function isNegativeZeroText(value: string): boolean {
 function isMoneyText(value: unknown): boolean {
   if (typeof value !== 'string' || value.startsWith('-')) return false;
   try {
-    Money.from(value);
+    exactMoney(value);
     return true;
   } catch (error) {
     if (isMoneyError(error)) return false;
@@ -20,7 +27,7 @@ function isQuantityText(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   if (isNegativeZeroText(value)) return false;
   try {
-    Quantity.from(value);
+    exactQuantity(value);
     return true;
   } catch (error) {
     if (isMoneyError(error)) return false;
@@ -32,8 +39,8 @@ function isRateText(value: unknown, discount: boolean): boolean {
   if (typeof value !== 'string') return false;
   if (value.startsWith('-')) return false;
   try {
-    const rate = Rate.percent(value);
-    if (discount && rate.toRatio().lt(MIN_DISCOUNT_RATIO)) return false;
+    const rate = rateText(value);
+    if (discount && cmpMoney(rate, DISCOUNT_RATE_MIN_TEXT) < 0) return false;
     return true;
   } catch (error) {
     if (isMoneyError(error)) return false;

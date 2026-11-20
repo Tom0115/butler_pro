@@ -1,5 +1,5 @@
 import type { Prisma } from '../../../generated/prisma-client/client.js';
-import { moneyWire } from '../../../common/money/index.js';
+import { exactMoney } from '@butler/money-kernel';
 
 export interface PriceChange {
   target: 'sale' | 'purchase';
@@ -16,8 +16,8 @@ export async function recordPriceHistory(
   const rows = changes
     .map((c) => ({
       target: c.target,
-      from: c.from != null ? moneyWire(c.from) : null,
-      to: c.to != null ? moneyWire(c.to) : null,
+      from: c.from != null ? exactMoney(c.from) : null,
+      to: c.to != null ? exactMoney(c.to) : null,
     }))
     .filter((c) => c.from !== c.to);
   if (!rows.length) return;

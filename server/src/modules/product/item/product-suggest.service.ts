@@ -4,7 +4,7 @@ import type { ProductSuggestItem, ProductSuggestQuery, ProductSuggestResult } fr
 import { PRODUCT_STATUS } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { withStatementBudget } from '../../../common/db/statement-budget.js';
-import { moneyWire, quantityWire } from '../../../common/money/index.js';
+import { exactMoney, exactQuantity } from '@butler/money-kernel';
 import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPlan } from './product-search-core.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
 
@@ -49,9 +49,9 @@ export class ProductSuggestService {
       spec: row.spec,
       brandName: row.brandName,
       unitName: row.unitName,
-      salePrice: moneyWire(row.salePrice),
-      purchasePrice: row.purchasePrice == null ? null : moneyWire(row.purchasePrice),
-      qty: row.qty == null ? '0.00' : quantityWire(row.qty),
+      salePrice: exactMoney(row.salePrice),
+      purchasePrice: row.purchasePrice == null ? null : exactMoney(row.purchasePrice),
+      qty: row.qty == null ? '0.00' : exactQuantity(row.qty),
       status: row.status as ProductSuggestItem['status'],
     }));
     return { list, hasMore };

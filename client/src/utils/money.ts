@@ -1,14 +1,12 @@
 import Decimal from 'decimal.js';
 import { MAX_DISCOUNT_PERCENT, MIN_DISCOUNT_PERCENT } from '@butler/api-contracts';
 import {
-  Money,
   MoneyDecimal,
-  Rate,
   dec as kernelDec,
+  discountPrice,
   invoiceReference as kernelInvoiceReference,
-  lineAmountRaw as kernelLineAmountRaw,
-  applyDiscountRateRaw as kernelApplyDiscountRateRaw,
-  taxOfRaw as kernelTaxOfRaw,
+  lineAmount,
+  taxOf,
 } from '@butler/money-kernel';
 
 // ---------------------------------------------------------------------------
@@ -32,20 +30,14 @@ export function invoiceReference(
   items: ReadonlyArray<{ amount: MoneyInput; taxAmount: MoneyInput; taxRate: number }>,
   discount: MoneyInput,
 ): { net: string; tax: string; gross: string; lines: Array<{ net: string; tax: string; gross: string }> } {
-  const ref = kernelInvoiceReference(
+  return kernelInvoiceReference(
     items.map((item) => ({
-      netAmount: Money.from(dec(item.amount)),
-      taxAmount: Money.from(dec(item.taxAmount)),
-      taxRate: Rate.percent(String(item.taxRate)),
+      netAmount: dec(item.amount),
+      taxAmount: dec(item.taxAmount),
+      taxRate: String(item.taxRate),
     })),
-    Money.from(dec(discount)),
+    dec(discount),
   );
-  return {
-    net: ref.net.toWire(),
-    tax: ref.tax.toWire(),
-    gross: ref.gross.toWire(),
-    lines: ref.lines.map((line) => ({ net: line.net.toWire(), tax: line.tax.toWire(), gross: line.gross.toWire() })),
-  };
 }
 
 // 共享 Decimal 实例（precision 50 + half-up）：页面需要显式舍入时复用，
@@ -85,7 +77,7 @@ export function rateText(v: MoneyInput): string {
 
 // 行金额 = round2(单价 × 数量)（与内核 lineAmount 同规则，唯一取整点）
 export function lineAmountText(unitPrice: MoneyInput, qty: MoneyInput): string {
-  return kernelLineAmountRaw(dec(unitPrice), dec(qty)).toWire();
+  return lineAmount(dec(unitPrice), dec(qty));
 }
 
 // 合计 = Σ行（Decimal 连加后一次性 half-up，与内核 add 同规则）
@@ -116,11 +108,19 @@ export function ratioPriceText(price: MoneyInput, numerator: MoneyInput, denomin
   return moneyText(dec(price).times(dec(numerator)).div(den));
 }
 
-// 折扣价 = round2(单价 × 折扣率 / 100)（与内核 applyDiscountRate 同规则）
+// 率入参两位 half-up 归一为文本（v1 Raw 公式不查位数；内核 v2 严格 ≤2 位，
+// 展示层先归一再进内核，超位税率预览不崩——与"落格前一次到位"同哲学）
+function rateTextOf(v: number): string {
+  return new MoneyDecimal(Number.isFinite(v) ? v : 0)
+    .toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP)
+    .toFixed(2);
+}
+
+// 折扣价 = round2(单价 × 折扣率 / 100)（与内核 discountPrice 同规则）
 export function discountPriceText(unitPrice: MoneyInput, ratePercent: number): string {
   if (!Number.isFinite(ratePercent)) return moneyText(unitPrice);
   try {
-    return kernelApplyDiscountRateRaw(dec(unitPrice), ratePercent).toWire();
+    return discountPrice(dec(unitPrice), rateTextOf(ratePercent));
   } catch {
     return moneyText(0);
   }
@@ -133,7 +133,7 @@ export function discountPriceText(unitPrice: MoneyInput, ratePercent: number): s
 // 却不成立。现在上下界都拦，与内核 assertTaxRate 的范围完全对齐。
 export function taxText(amount: MoneyInput, ratePercent: number): string {
   if (!Number.isFinite(ratePercent) || ratePercent < 0 || ratePercent > 100) return moneyText(0);
-  return kernelTaxOfRaw(dec(amount), ratePercent).toWire();
+  return taxOf(dec(amount), rateTextOf(ratePercent));
 }
 
 /** 由折后价反算折扣率（百分比语义；单价非正返回 100，结果钳制 0.01–100，两位 half-up；

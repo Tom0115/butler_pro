@@ -2,7 +2,7 @@ import type { InventoryBizType, ProductDto, ProductStatus } from '@butler/api-co
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { dec } from '@butler/money-kernel';
-import { moneyWire, quantityWire } from '../../../common/money/index.js';
+import { exactMoney, exactQuantity } from '@butler/money-kernel';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import { buildSearchText, compactKey } from '../../../common/utils/search-text.js';
 import { formatDateTime } from '../../../common/utils/date.js';
@@ -63,9 +63,9 @@ export function toProductData(dto: ProductEditableInput) {
     brandId: dto.brandId ?? null,
     spec: dto.spec,
     unitId: dto.unitId,
-    salePrice: moneyWire(dto.salePrice),
-    minStock: dto.minStock != null ? moneyWire(dto.minStock) : null,
-    maxStock: dto.maxStock != null ? moneyWire(dto.maxStock) : null,
+    salePrice: exactMoney(dto.salePrice),
+    minStock: dto.minStock != null ? exactMoney(dto.minStock) : null,
+    maxStock: dto.maxStock != null ? exactMoney(dto.maxStock) : null,
     status: dto.status,
     remark: dto.remark,
   };
@@ -93,7 +93,7 @@ export function canonicalSearchText(parts: {
 
 export function purchasePriceInput(value: string | null | undefined): { purchasePrice?: string | null } {
   if (value === undefined) return {};
-  return { purchasePrice: value != null ? moneyWire(value) : null };
+  return { purchasePrice: value != null ? exactMoney(value) : null };
 }
 
 export type ProductListRow = Prisma.ProductGetPayload<{
@@ -134,18 +134,18 @@ export function toProductDto(r: ProductListRow | ProductDetailRow): ProductDto {
     spec: r.spec,
     unitId: toWireId(r.unitId),
     unitName: r.unit?.name ?? '',
-    salePrice: moneyWire(r.salePrice),
-    minStock: r.minStock != null ? moneyWire(r.minStock) : null,
-    maxStock: r.maxStock != null ? moneyWire(r.maxStock) : null,
+    salePrice: exactMoney(r.salePrice),
+    minStock: r.minStock != null ? exactMoney(r.minStock) : null,
+    maxStock: r.maxStock != null ? exactMoney(r.maxStock) : null,
     status: r.status,
 
     version: r.version,
     remark: r.remark,
 
-    purchasePrice: r.purchasePrice != null ? moneyWire(r.purchasePrice) : null,
-    qty: r.inventory ? quantityWire(r.inventory.qty) : '0.00',
+    purchasePrice: r.purchasePrice != null ? exactMoney(r.purchasePrice) : null,
+    qty: r.inventory ? exactQuantity(r.inventory.qty) : '0.00',
 
-    initialQty: records == null ? undefined : records[0] != null ? quantityWire(records[0].changeQty) : '0.00',
+    initialQty: records == null ? undefined : records[0] != null ? exactQuantity(records[0].changeQty) : '0.00',
     createdAt: formatDateTime(r.createdAt),
   };
 }

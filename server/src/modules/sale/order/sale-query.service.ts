@@ -4,7 +4,7 @@ import { toWireId } from '../../../common/utils/wire-id.js';
 import { ERR, type SaleLastPriceQuery, type SalesListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { money, quantityWire } from '../../../common/money/index.js';
+import { exactMoney, exactQuantity } from '@butler/money-kernel';
 import { formatDate } from '../../../common/utils/date.js';
 import { lastPriceRowsSql } from '../rules/sale-last-price.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow, type SaleHeadRow } from './sale-dto.js';
@@ -179,8 +179,8 @@ export class SaleQueryService {
       total,
       totals: [
         { label: '单数', value: String(total) },
-        { label: '应收', value: money(rows[0]?.sumTotal ?? '0').toWire() },
-        { label: '优惠', value: money(rows[0]?.sumDiscount ?? '0').toWire() },
+        { label: '应收', value: exactMoney(rows[0]?.sumTotal ?? '0') },
+        { label: '优惠', value: exactMoney(rows[0]?.sumDiscount ?? '0') },
       ],
     };
   }
@@ -251,8 +251,8 @@ export class SaleQueryService {
     return {
       list: rows.map((r) => ({
         productId: toWireId(r.product_id),
-        unitPrice: money(r.unit_price.toString()).toWire(),
-        qty: quantityWire(r.qty.toString()),
+        unitPrice: exactMoney(r.unit_price.toString()),
+        qty: exactQuantity(r.qty.toString()),
         saleDate: formatDate(r.sale_date),
         orderNo: r.order_no,
       })),

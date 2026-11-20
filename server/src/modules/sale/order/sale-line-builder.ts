@@ -4,8 +4,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { assertNoDuplicateProductIds } from '../../../common/utils/order-items.js';
 import { assertProductsPresent } from '../../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
-import { applyDiscountRate, lineAmount, taxOf } from '@butler/money-kernel';
-import { money, quantity, rate } from '../../../common/money/index.js';
+import { discountPrice, exactMoney, lineAmount, taxOf } from '@butler/money-kernel';
 export type PricedSaleLine = {
   kind: 'standard' | 'custom';
   productId: number | null;
@@ -62,12 +61,12 @@ export async function buildSaleLines(
   );
   const byId = new Map(products.map((p) => [p.id, p]));
   return items.map((i) => {
-    const expectedFinal = applyDiscountRate(money(i.preDiscountUnitPrice), rate(i.discountRate)).toWire();
-    if (expectedFinal !== money(i.finalUnitPrice).toWire()) {
+    const expectedFinal = discountPrice(i.preDiscountUnitPrice, i.discountRate);
+    if (expectedFinal !== exactMoney(i.finalUnitPrice)) {
       throw new BizException(ERR.VALIDATION.FAILED, '折前价、折扣率、折后价不一致');
     }
-    const amount = lineAmount(money(i.finalUnitPrice), quantity(i.qty));
-    const taxAmount = taxOf(amount, rate(i.taxRate)).toWire();
+    const amount = lineAmount(i.finalUnitPrice, i.qty);
+    const taxAmount = taxOf(amount, i.taxRate);
     if (i.productId == null) {
       const name = (i.name ?? '').trim();
       if (name === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写名称');
@@ -88,7 +87,7 @@ export async function buildSaleLines(
         finalUnitPrice: i.finalUnitPrice,
         discountRate: Number(i.discountRate),
         taxRate: Number(i.taxRate),
-        lineAmount: amount.toWire(),
+        lineAmount: amount,
         taxAmount,
         remark: i.remark,
       };
@@ -122,7 +121,7 @@ export async function buildSaleLines(
       finalUnitPrice: i.finalUnitPrice,
       discountRate: Number(i.discountRate),
       taxRate: Number(i.taxRate),
-      lineAmount: amount.toWire(),
+      lineAmount: amount,
       taxAmount,
       remark: i.remark,
     };

@@ -1,8 +1,7 @@
 
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import type { Settlement } from '@butler/api-contracts';
-import { invoiceReference } from '@butler/money-kernel';
-import { money, quantityWire, rate } from '../../../common/money/index.js';
+import { exactMoney, exactQuantity, invoiceReference, rateText } from '@butler/money-kernel';
 import type { DecInput } from '@butler/money-kernel';
 import { formatDate, formatDateTime } from '../../../common/utils/date.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
@@ -37,9 +36,9 @@ export function saleHeadDto(r: SaleHeadRow) {
     customerName: r.customer?.name ?? null,
     status: r.status,
     settlement: r.settlement,
-    totalAmount: money(r.totalAmount).toWire(),
-    taxTotal: money(r.taxTotal).toWire(),
-    discountAmount: money(r.discountAmount).toWire(),
+    totalAmount: exactMoney(r.totalAmount),
+    taxTotal: exactMoney(r.taxTotal),
+    discountAmount: exactMoney(r.discountAmount),
 
     invoiceStatus: r.invoiceType !== 'none' ? 'invoiced' : 'none',
     saleDate: formatDate(r.saleDate),
@@ -82,13 +81,13 @@ export function saleToDto(row: SaleDetailRow) {
       brand: i.brandName,
       spec: i.spec,
       unitName: i.unitName,
-      qty: quantityWire(i.qty),
-      preDiscountUnitPrice: money(i.preDiscountUnitPrice).toWire(),
-      finalUnitPrice: money(i.finalUnitPrice).toWire(),
-      discountRate: money(i.discountRate).toWire(),
-      lineAmount: money(i.lineAmount).toWire(),
-      taxRate: money(i.taxRate).toWire(),
-      taxAmount: money(i.taxAmount).toWire(),
+      qty: exactQuantity(i.qty),
+      preDiscountUnitPrice: exactMoney(i.preDiscountUnitPrice),
+      finalUnitPrice: exactMoney(i.finalUnitPrice),
+      discountRate: rateText(i.discountRate),
+      lineAmount: exactMoney(i.lineAmount),
+      taxRate: rateText(i.taxRate),
+      taxAmount: exactMoney(i.taxAmount),
       remark: i.remark,
     })),
   };
@@ -98,23 +97,17 @@ export function invoiceSummaryOf(
   items: Array<{
     amount: DecInput;
     taxAmount: DecInput;
-    taxRate: { toNumber(): number } | number | string;
+    taxRate: { toString(): string } | string;
   }>,
   discountAmount: DecInput,
 ): { netAmount: string; taxAmount: string; amountWithTax: string } {
   const ref = invoiceReference(
     items.map((i) => ({
-      netAmount: money(i.amount),
-      taxAmount: money(i.taxAmount),
-      taxRate: rate(
-        typeof i.taxRate === 'number'
-          ? i.taxRate
-          : typeof i.taxRate === 'string'
-            ? Number(i.taxRate)
-            : i.taxRate.toNumber(),
-      ),
+      netAmount: i.amount,
+      taxAmount: i.taxAmount,
+      taxRate: typeof i.taxRate === 'string' ? i.taxRate : i.taxRate.toString(),
     })),
-    money(discountAmount),
+    discountAmount,
   );
-  return { netAmount: ref.net.toWire(), taxAmount: ref.tax.toWire(), amountWithTax: ref.gross.toWire() };
+  return { netAmount: ref.net, taxAmount: ref.tax, amountWithTax: ref.gross };
 }

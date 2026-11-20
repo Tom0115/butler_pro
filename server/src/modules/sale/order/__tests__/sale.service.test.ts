@@ -10,7 +10,7 @@ import { hashIdempotencyRequest } from '../../../../common/idempotency-lite/requ
 const operator = { sub: '1', username: 't', name: 't', tokenVersion: 0 } as JwtUserPayload;
 
 const items = [
-  { productId: 1, name: null, unit: null, spec: null, qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
+  { productId: 1, name: null, unit: null, spec: null, qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100', taxRate: '0', remark: null },
 ];
 
 function makeHarness(options: { existing?: unknown; customerStatus?: string } = {}) {

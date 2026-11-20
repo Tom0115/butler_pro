@@ -4,7 +4,7 @@ import type { ProductDto, ProductUpdatePriceDto } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { moneyWire } from '../../../common/money/index.js';
+import { exactMoney } from '@butler/money-kernel';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -76,8 +76,8 @@ export class ProductPriceService {
     }
     return {
       id,
-      saleFrom: moneyWire(current.sale_price),
-      purchaseFrom: current.purchase_price != null ? moneyWire(current.purchase_price) : null,
+      saleFrom: exactMoney(current.sale_price),
+      purchaseFrom: current.purchase_price != null ? exactMoney(current.purchase_price) : null,
     };
   }
 
@@ -108,11 +108,11 @@ export class ProductPriceService {
     let purchaseTo = ctx.purchaseFrom;
 
     if (dto.salePrice !== undefined && !moneyEquals(dto.salePrice, ctx.saleFrom)) {
-      saleTo = moneyWire(dto.salePrice);
+      saleTo = exactMoney(dto.salePrice);
       data.salePrice = saleTo;
     }
     if (dto.purchasePrice !== undefined) {
-      const next = dto.purchasePrice == null ? null : moneyWire(dto.purchasePrice);
+      const next = dto.purchasePrice == null ? null : exactMoney(dto.purchasePrice);
       if (!moneyEquals(next, ctx.purchaseFrom)) {
         purchaseTo = next;
         data.purchasePrice = next;
@@ -140,7 +140,7 @@ export class ProductPriceService {
     const row = await loadProductDetailRow(tx, updated.id);
 
     let afterPurchasePrice: string | null = null;
-    if (row.purchasePrice != null) afterPurchasePrice = moneyWire(row.purchasePrice.toString());
+    if (row.purchasePrice != null) afterPurchasePrice = exactMoney(row.purchasePrice.toString());
 
     await this.opLog.log(
       {
@@ -153,7 +153,7 @@ export class ProductPriceService {
         detail: {
           before: { salePrice: ctx.saleFrom, purchasePrice: ctx.purchaseFrom },
           after: {
-            salePrice: moneyWire(row.salePrice.toString()),
+            salePrice: exactMoney(row.salePrice.toString()),
             purchasePrice: afterPurchasePrice,
           },
         },

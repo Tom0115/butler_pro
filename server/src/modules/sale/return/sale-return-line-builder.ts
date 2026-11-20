@@ -4,8 +4,15 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { assertNoDuplicateProductIds } from '../../../common/utils/order-items.js';
 import { assertProductsPresent } from '../../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
-import { applyDiscountRate, lineAmount, taxOf } from '@butler/money-kernel';
-import { money, quantity, quantityWire, rate } from '../../../common/money/index.js';
+import {
+  discountPrice,
+  exactMoney,
+  exactQuantity,
+  lineAmount,
+  rateText,
+  sumQuantity,
+  taxOf,
+} from '@butler/money-kernel';
 
 export interface ReturnLine {
   productId: number | null;
@@ -64,17 +71,17 @@ export async function buildReturnLines(
   assertProductsPresent(stdIds, products.map((p) => p.id));
   const byId = new Map(products.map((p) => [p.id, p]));
   return items.map((i) => {
-    const expectedFinal = applyDiscountRate(money(i.preDiscountUnitPrice), rate(i.discountRate)).toWire();
-    if (expectedFinal !== money(i.finalUnitPrice).toWire()) {
+    const expectedFinal = discountPrice(i.preDiscountUnitPrice, i.discountRate);
+    if (expectedFinal !== exactMoney(i.finalUnitPrice)) {
       throw new BizException(ERR.VALIDATION.FAILED, '折前价、折扣率、折后价不一致');
     }
-    const amount = lineAmount(money(i.finalUnitPrice), quantity(i.qty));
-    const taxAmount = taxOf(amount, rate(i.taxRate)).toWire();
-    const qty = quantityWire(i.qty);
-    const preDiscountUnitPrice = money(i.preDiscountUnitPrice).toWire();
-    const finalUnitPrice = money(i.finalUnitPrice).toWire();
-    const taxRate = rate(i.taxRate).toWire();
-    const discountRate = rate(i.discountRate).toWire();
+    const amount = lineAmount(i.finalUnitPrice, i.qty);
+    const taxAmount = taxOf(amount, i.taxRate);
+    const qty = exactQuantity(i.qty);
+    const preDiscountUnitPrice = exactMoney(i.preDiscountUnitPrice);
+    const finalUnitPrice = exactMoney(i.finalUnitPrice);
+    const taxRate = rateText(i.taxRate);
+    const discountRate = rateText(i.discountRate);
     if (i.productId == null) {
       const name = (i.name ?? '').trim();
       const unitName = i.unit?.trim() || '';
@@ -93,7 +100,7 @@ export async function buildReturnLines(
         finalUnitPrice,
         discountRate,
         taxRate,
-        lineAmount: amount.toWire(),
+        lineAmount: amount,
         taxAmount,
         remark: i.remark?.trim() || null,
       };
@@ -126,7 +133,7 @@ export async function buildReturnLines(
       finalUnitPrice,
       discountRate,
       taxRate,
-      lineAmount: amount.toWire(),
+      lineAmount: amount,
       taxAmount,
       remark: i.remark?.trim() || null,
     };
@@ -134,11 +141,12 @@ export async function buildReturnLines(
 }
 
 export function mergeQtyByProduct(lines: ReturnLine[]): Map<number, string> {
-  const m = new Map<number, ReturnType<typeof quantity>>();
+  const m = new Map<number, string[]>();
   for (const line of lines) {
     if (line.productId == null) continue;
-    const current = m.get(line.productId);
-    m.set(line.productId, current ? current.plus(quantity(line.qty)) : quantity(line.qty));
+    const list = m.get(line.productId);
+    if (list) list.push(line.qty);
+    else m.set(line.productId, [line.qty]);
   }
-  return new Map([...m.entries()].map(([productId, qty]) => [productId, qty.toWire()]));
+  return new Map([...m.entries()].map(([productId, qtys]) => [productId, sumQuantity(qtys)]));
 }

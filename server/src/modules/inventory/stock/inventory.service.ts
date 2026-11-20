@@ -6,8 +6,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { dec, type DecInput } from '@butler/money-kernel';
-import { quantityWire } from '../../../common/money/index.js';
+import { dec, exactQuantity, type DecInput } from '@butler/money-kernel';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
 import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPlan } from '../../product/item/product-search-core.js';
@@ -74,20 +73,20 @@ export class InventoryService {
 
     await tx.inventory.update({
       where: { id: inventoryId },
-      data: { qty: quantityWire(after) },
+      data: { qty: exactQuantity(after) },
     });
     await tx.inventoryRecord.create({
       data: {
         productId: input.productId,
-        changeQty: quantityWire(input.changeQty),
-        afterQty: quantityWire(after),
+        changeQty: exactQuantity(input.changeQty),
+        afterQty: exactQuantity(after),
         bizType: input.bizType,
         bizId: input.bizId ?? null,
         operatorId: input.operatorId ?? null,
         remark: input.remark ?? null,
       },
     });
-    return { beforeQty: quantityWire(currentQty), afterQty: quantityWire(after) };
+    return { beforeQty: exactQuantity(currentQty), afterQty: exactQuantity(after) };
   }
 
   async lockStockRow(
@@ -138,7 +137,7 @@ export class InventoryService {
   ): Promise<void> {
     const qty = dec(args.qty);
     if (qty.isZero()) return;
-    const changeQty = quantityWire(qty);
+    const changeQty = exactQuantity(qty);
 
     const rows = await tx.$queryRaw<Array<{ qty: string }>>`
       INSERT INTO inventories (product_id, qty, updated_at)
@@ -271,7 +270,7 @@ export class InventoryService {
     const list = rows
       .filter((row): row is StockPageRawRow & { id: bigint } => row.id != null)
       .map((row) => this.toStockItemRow(row));
-    return { list, total, totals: { totalQty: quantityWire(rows[0]?.totalQty ?? '0') } };
+    return { list, total, totals: { totalQty: exactQuantity(rows[0]?.totalQty ?? '0') } };
   }
 
   private toStockItemRow(row: StockPageRawRow & { id: bigint }) {
@@ -294,9 +293,9 @@ export class InventoryService {
       categoryName: row.categoryName,
       unitName: row.unitName,
       status: row.status!,
-      qty: quantityWire(qty),
-      minStock: min != null ? quantityWire(min) : null,
-      maxStock: max != null ? quantityWire(max) : null,
+      qty: exactQuantity(qty),
+      minStock: min != null ? exactQuantity(min) : null,
+      maxStock: max != null ? exactQuantity(max) : null,
       warningType,
     };
   }
@@ -386,8 +385,8 @@ export class InventoryService {
       productCode: row.productCode!,
       productName: row.productName!,
       spec: row.spec,
-      changeQty: quantityWire(row.changeQty ?? '0'),
-      afterQty: quantityWire(row.afterQty ?? '0'),
+      changeQty: exactQuantity(row.changeQty ?? '0'),
+      afterQty: exactQuantity(row.afterQty ?? '0'),
       bizType: row.bizType!,
       bizTypeName: INVENTORY_BIZ_TYPE_NAMES[row.bizType as keyof typeof INVENTORY_BIZ_TYPE_NAMES] ?? row.bizType,
       bizId: toWireIdOrNull(row.bizId),

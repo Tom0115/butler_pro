@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MoneyDecimal, lineAmountRaw as lineAmount, round2, taxOfRaw as taxOf } from '@butler/money-kernel';
+import { MoneyDecimal, lineAmount, roundMoney, taxOf } from '@butler/money-kernel';
 import {
   cmpMoney,
   discountPriceText,
@@ -58,7 +58,7 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
       const qty = randQty(rand);
       assert.equal(
         lineAmountText(price, qty),
-        lineAmount(price, qty).toWire(),
+        lineAmount(price, qty),
         `price=${price} qty=${qty}`,
       );
     }
@@ -70,7 +70,7 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
     for (let i = 0; i < 500; i++) {
       const amount = randMoney(rand, 500_000);
       const rate = rates[Math.floor(rand() * rates.length)]!;
-      assert.equal(taxText(amount, rate), taxOf(amount, rate).toWire(), `amount=${amount} rate=${rate}`);
+      assert.equal(taxText(amount, rate), taxOf(amount, String(rate)), `amount=${amount} rate=${rate}`);
     }
   });
 
@@ -80,9 +80,9 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
       const price = randMoney(rand);
       // 折扣率 0.01–100，两位小数
       const rate = Math.max(0.01, Math.round(rand() * 10000) / 100);
-      const expected = round2(
+      const expected = roundMoney(
         new MoneyDecimal(price).times(String(rate)).div(100),
-      ).toFixed(2);
+      );
       assert.equal(discountPriceText(price, rate), expected, `price=${price} rate=${rate}`);
     }
   });
@@ -92,9 +92,9 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
     for (let i = 0; i < 500; i++) {
       const n = 1 + Math.floor(rand() * 5);
       const vals = Array.from({ length: n }, () => randMoney(rand, 300_000));
-      const expected = round2(
+      const expected = roundMoney(
         vals.reduce((acc, v) => acc.plus(new MoneyDecimal(v)), new MoneyDecimal(0)),
-      ).toFixed(2);
+      );
       assert.equal(sumText(...vals), expected, `vals=${vals.join(',')}`);
     }
   });
@@ -104,7 +104,7 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
     for (let i = 0; i < 500; i++) {
       const a = randMoney(rand);
       const b = randMoney(rand);
-      const expected = round2(new MoneyDecimal(a).minus(new MoneyDecimal(b))).toFixed(2);
+      const expected = roundMoney(new MoneyDecimal(a).minus(new MoneyDecimal(b)));
       assert.equal(subText(a, b), expected, `a=${a} b=${b}`);
     }
   });
