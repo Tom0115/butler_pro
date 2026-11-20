@@ -118,12 +118,12 @@ export function quantityDtoSchema(msg = '数量文本必须是规范的两位小
   return z.string({ error: '数量必须为字符串文本（禁止 number）' }).refine(isCanonicalQuantity, msg);
 }
 
-// 折扣率 canonical 谓词：canonical 税率形态 + 公式层同源下界校验（0.01–100）
+// 折扣率 canonical 谓词：合法折扣率（0.01–100，公式层同源）且已是 canonical 两位文本（绝不归一）
 function isCanonicalDiscountRate(value: unknown): boolean {
-  if (!isCanonicalTaxRate(value)) return false;
+  if (typeof value !== 'string') return false;
   try {
-    assertDiscountRate(value as string);
-    return true;
+    assertDiscountRate(value);
+    return exactRate(value) === value;
   } catch (error) {
     if (isMoneyError(error)) return false;
     throw error;
