@@ -19,6 +19,7 @@ export * from './core/password-policy.js';
 export * from './core/constants.js';
 export * from '@butler/money-contract';
 export * from './core/money-error-map.js';
+export { isMoneyError } from '@butler/money-kernel';
 export * from './core/text-field.js';
 export * from './core/normalize-dup.js';
 export * from './core/batch-result.js';

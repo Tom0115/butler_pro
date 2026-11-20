@@ -1,4 +1,4 @@
-import { isMoneyError, type MoneyErrorCategory, type MoneyErrorCode } from '@butler/money-contract';
+import { isMoneyError, type MoneyErrorCategory, type MoneyErrorCode } from '@butler/money-kernel';
 import { ERR } from './errors.js';
 
 export type MoneyWireCode =
