@@ -25,7 +25,6 @@ export function isDecimalText(value: string): boolean {
 }
 
 // 把任意值转成人类可读的字符串，专门用于错误信息
-// 把任意值转成人类可读字符串，专用于错误信息
 export function describe(value: unknown): string {
   if (Decimal.isDecimal(value)) {
     const d = value as Decimal;
