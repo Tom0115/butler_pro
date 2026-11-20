@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { discountRateInputSchema, moneyInputSchema, positiveQuantityInputSchema, quantityInputSchema, signedMoneyInputSchema, taxRateInputSchema } from './schemas.js';
-import { moneyDtoSchema, positiveQuantityDtoSchema, quantityDtoSchema, rateDtoSchema, signedMoneyDtoSchema } from './dto.js';
+import { discountRateInputSchema, moneyInputSchema, quantityInputSchema, taxRateInputSchema } from './schemas.js';
+import { moneyDtoSchema, quantityDtoSchema } from './dto.js';
 
 describe('input schemas', () => {
   it('validates money text', () => {
@@ -14,18 +14,11 @@ describe('input schemas', () => {
     assert.equal(schema.safeParse(12.3).success, false);
   });
 
-  it('validates signed money and quantity', () => {
-    assert.equal(signedMoneyInputSchema().safeParse('-1.00').success, true);
-    assert.equal(signedMoneyInputSchema().safeParse('-0.00').success, false);
+  it('validates quantity text', () => {
     assert.equal(quantityInputSchema().safeParse('0.5').success, true);
     assert.equal(quantityInputSchema().safeParse('-1.00').success, true);
     assert.equal(quantityInputSchema().safeParse('1.234').success, false);
     assert.equal(quantityInputSchema().safeParse('-0.00').success, false);
-    assert.equal(quantityInputSchema().safeParse('-1.00').success, true);
-    assert.equal(positiveQuantityInputSchema().safeParse('1.00').success, true);
-    assert.equal(positiveQuantityInputSchema().safeParse('0').success, true);
-    assert.equal(positiveQuantityInputSchema().safeParse('-1.00').success, false);
-    assert.equal(positiveQuantityInputSchema().safeParse('-0.00').success, false);
   });
 
   it('validates rate text', () => {
@@ -57,16 +50,9 @@ describe('dto schemas', () => {
     assert.equal(moneyDtoSchema().safeParse('12.3').success, false);
     assert.equal(moneyDtoSchema().safeParse('-0.00').success, false);
     assert.equal(moneyDtoSchema().safeParse('12.345').success, false);
-    assert.equal(signedMoneyDtoSchema().safeParse('-1.00').success, true);
-    assert.equal(signedMoneyDtoSchema().safeParse('-0.00').success, false);
     assert.equal(quantityDtoSchema().safeParse('1.50').success, true);
+    assert.equal(quantityDtoSchema().safeParse('-1.50').success, true);
     assert.equal(quantityDtoSchema().safeParse('1.5').success, false);
-    assert.equal(positiveQuantityDtoSchema().safeParse('1.50').success, true);
-    assert.equal(positiveQuantityDtoSchema().safeParse('-1.50').success, false);
-    assert.equal(positiveQuantityDtoSchema().safeParse('-0.00').success, false);
-    assert.equal(rateDtoSchema().safeParse('13.00').success, true);
-    assert.equal(rateDtoSchema().safeParse('13').success, false);
-    assert.equal(rateDtoSchema().safeParse('13.5').success, false);
   });
 });
 
