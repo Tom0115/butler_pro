@@ -27,14 +27,14 @@ pnpm dev              # 全 workspace 并行（三个契约包 watch + server:33
 pnpm lint             # 全 workspace lint（提交前必跑；含 check-crud 九段骨架门禁）
 pnpm typecheck        # 全 workspace 类型检查 + e2e（提交前必跑；e2e 段 = e2e/tsconfig.json，
                       # strict 关闭只做契约漂移检测，API 级护栏族的契约 body 类型在此把关）
-pnpm build            # 全量构建（拓扑序：money-kernel → money-contract → api-contracts → server/client）
+pnpm build            # 全量构建（拓扑序：money-kernel → api-contracts → server/client）
 pnpm test             # 各包单测（server 用 node --test，api-contracts 含契约测试）
 ```
 
 ### 质量门禁与真库探针（需 dev PG 在线）
 
 ```bash
-pnpm test:packages      # 包级单测：@butler/api-contracts（契约）+ @butler/money-contract（金额 wire 契约）
+pnpm test:packages      # 包级单测：@butler/api-contracts（契约，含金额 wire schema）+ @butler/money-kernel
 pnpm test:tz            # 双时区跑 server 单测（TZ=Asia/Shanghai 与 TZ=UTC，期望值逐字节一致）
 pnpm probe:tz           # 真库日界：会话时区/写入往返/时刻列与 date 列窗口分桶（坑 73/⑪）
 pnpm probe:lock         # 真库并发：version CAS 互斥、编辑 vs 作废、过期令牌重放（坑 74）
@@ -90,7 +90,7 @@ pnpm db:up            # 起开发库 PostgreSQL 17（docker-compose.dev.yml）
 pnpm db:down          # 停开发库
 pnpm tokens:build     # tokens/registry.ts → theme-vars.css + theme-bridge.css
                       #（dev 下 vite 插件已自动跑；忘跑会被 lint 拦）
-pnpm -r build         # 金额/契约包改动后构建（kernel → money-contract → api-contracts；server 需重启）
+pnpm -r build         # 金额/契约包改动后构建（kernel → api-contracts；server 需重启）
 cd server && pnpm exec prisma migrate dev --create-only --name add_xxx  # 建表/改表：只导出 SQL
 cd server && pnpm exec prisma migrate status           # 迁移状态（按域拆分后共 11 个）
 cd server && pnpm exec prisma db seed                  # 系统初始化数据（角色/admin）
@@ -114,7 +114,6 @@ butler-pro/
 ├── scripts/                 # backup / check-*.mjs 守护族（design-tokens、deploy-artifacts、contract-drift、comment-style=server 注释风格）
 ├── packages/
 │   ├── money-kernel/        # @butler/money-kernel：Decimal 内核（值对象/公式/错误码），零框架依赖
-│   ├── money-contract/      # @butler/money-contract：金额 wire 契约（zod 输入/DTO 工厂 + 位宽常量）
 │   ├── api-contracts/       # @butler/api-contracts：全部 API 契约（zod schema + 端点 + 错误码/权限码常量）
 │   │   └── src/             #  纯 zod/TS，无框架依赖；tsup 预构建输出 dist（main/types 指向 dist）
 │   │       ├── core/        # 跨域公共原语（endpoint / date-field / errors / validation / text-field / money-error-map / constants / password-policy / zod-locale）
@@ -144,14 +143,14 @@ butler-pro/
 
 ## monorepo 与包规则
 
-- **纯 pnpm workspace，不用 Turborepo/nx**——包数少、全量构建秒级、单人开发，编排工具的缓存与任务图无收益；`pnpm -r build` 原生拓扑序自动保证 money-kernel → money-contract → api-contracts 先构建。升级触发条件（任一满足再引入 Turborepo，迁移仅需加 turbo.json、零结构改动）：包数 > 5、全量构建 > 1 分钟、多人协作。
+- **纯 pnpm workspace，不用 Turborepo/nx**——包数少、全量构建秒级、单人开发，编排工具的缓存与任务图无收益；`pnpm -r build` 原生拓扑序自动保证 money-kernel → api-contracts 先构建。升级触发条件（任一满足再引入 Turborepo，迁移仅需加 turbo.json、零结构改动）：包数 > 5、全量构建 > 1 分钟、多人协作。
 - 根 `package.json` 聚合脚本：`dev`（`pnpm -r --parallel dev`，契约包 watch + server + client 并行）/ `build` / `lint` / `typecheck` / `test` / `tokens:build` / `db:up` / `db:down` / `e2e*`。
 - 包 scope 统一 `@butler/*`，包间依赖用 `workspace:*` 协议；TypeScript strict 全局开启；ESLint + Prettier 统一风格；`.gitignore` 覆盖 node_modules / dist / .env。
 - **watch 边界**：packages/* 变更后 client（Vite）热更自动生效；server 需手动重启（契约变更低频，接受此成本）。
-- **三个契约包都是标准预构建包**（`tsup` 输出 dist，main/types 指向 dist）——server 的 NestJS 构建只认编译产物，不预构建会导致类型解析失败；开发用 `pnpm -r --parallel dev`。
-- **金额内核在 `@butler/money-kernel`**（独立包，零框架依赖）：`MoneyDecimal` 隔离实例（precision 50 + half-up，端上展示适配层必须复用，禁止自行 clone）+ `Money/Quantity/Rate` 值对象 + 折扣/行金额/价税/分摊公式 + `MoneyError`；wire 契约（zod 输入/DTO 工厂/位宽常量）在 `@butler/money-contract`。
-- **分层口径**：数值内核 money-kernel；wire 语义 money-contract；api-contracts 再导出前者并定义 `MoneyError → ERR.MONEY` 映射。server `common/money/index.ts` 是薄门面（`money/quantity/rate/moneyWire/sumMoney`），业务也可直引内核值对象；`MoneyError` 由全局异常过滤器经 `mapMoneyError` 消费。前端 `utils/money.ts` 是宽容展示适配层（非法/空输入归 0，页面只经该层、不直引内核）。依赖方向：`money-contract → money-kernel`、`api-contracts → 两者`、`server/client → api-contracts`（server/client 另依赖 money-kernel）。
-- 所有 API 的 zod schema **只**存在于 `@butler/api-contracts` 与 `@butler/money-contract`（前者再导出后者），server 模块与 client 一律从 api-contracts import，禁止复制粘贴 schema。
+- **两个契约包都是标准预构建包**（`tsup` 输出 dist，main/types 指向 dist）——server 的 NestJS 构建只认编译产物，不预构建会导致类型解析失败；开发用 `pnpm -r --parallel dev`。
+- **金额内核在 `@butler/money-kernel`**（独立包，零框架依赖，纯函数无类）：`MoneyDecimal` 隔离实例（precision 50 + half-up，端上展示适配层必须复用，禁止自行 clone）+ 值文本层（exactMoney/roundMoney/exactQuantity/sumMoney/cmpMoney/rateText，string 进 canonical 两位文本出）+ 公式层（discountPrice/lineAmount/taxOf/splitOrderDiscount/allocate/invoiceReference，率入参恒 string）+ 常量登记册 `registry.ts`（域前缀 + _TEXT 后缀，同值不同域不共享）+ `MoneyError`。wire 金额 schema（zod 输入/DTO 工厂 + 位宽常量）在 api-contracts `core/money-field.ts`（谓词直调内核，limits 字面量由测试钉住与登记册一致）。
+- **分层口径**：数值内核 money-kernel（string 进 string 出，Decimal 只在函数体内存活）；api-contracts 再导出内核并定义 `MoneyError → ERR.MONEY` 映射（`core/money-error-map.ts`）。server 业务直引内核函数（exactMoney/exactQuantity/rateText/sumMoney/公式），无门面；前端 `utils/money.ts` 是宽容展示适配层（非法/空输入归 0，页面只经该层、不直引内核）。依赖方向：`api-contracts → money-kernel`、`server/client → api-contracts`（另依赖 money-kernel）。
+- 所有 API 的 zod schema **只**存在于 `@butler/api-contracts`（金额/数量/率字段族在 `core/money-field.ts`），server 模块与 client 一律从 api-contracts import，禁止复制粘贴 schema。
 - **契约包内部禁止循环导入**（已踩坑 ③：子模块从 index 导入公共件形成循环，CJS 打包产物求值顺序错乱致 server 启动即崩）：公共构件下沉独立文件（endpoint.ts / constants.ts），子模块之间、子模块与 index 之间一律从**具体文件**导入。
 - `GET /api/health` 健康检查端点（compose healthcheck 用）；dev 模式下 client 的 Vite 将 `/api` 代理到本地 server。
 

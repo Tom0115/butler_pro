@@ -6,6 +6,7 @@
 > 注：文中涉及「盘点 / stocktake」的条目（如坑 125/123/92/91/61b）对应功能已于 2026-11-08 下线，条目仅存历史教训（`probe:stocktake` 等判据随之下线）。
 
 ## 环境与工具链
+- 196 契约包 dts 里 `export { X } from '@butler/xxx'` 的跨包**值**再导出会被 tsup dts 静默丢弃；一旦子包 dts 带此类再导出，父包 dts 只能整包 `export *` 透传，而 pnpm 严格依赖下消费端 node_modules 没有该子包 → 下游 `TS2305: no exported member`（C5 并包动因）→ 跨包常量在消费侧包内用**本地 const 字面量 + 测试钉住与源头一致**，或干脆内联同包；纯函数/type 再导出不受影响
 - 195 探针自造的脏状态（压 0 测自愈、临时改名等）必须 finally 兜底恢复，且断言助手不得 `process.exit`（不走 finally）——auto-code-probe 曾崩在「压 0 之后」把 seq=0 留库，毒化后续每次重跑；scripts/ 已纳入 typecheck（`tsconfig.scripts.json`，2026-11-15），搬函数导致的烂 import 由门禁直接拦截
 - 194 删端点的 commit 漏重校 `probe:validation` 阈值（d771621a 删 SaleHold -5 端点只改了 MIN_NESTED，MIN_ENDPOINTS/MIN_PROBED 仍 77/75 > 实际 72/70，枚举自检直接 throw，逐端点投毒 4 天零用例）→ 契约端点数变动的 commit 必须同步核对这两个阈值与真实计数（endpoints − 白名单 = probed）
 - 105 pnpm 11 内置 `ci` 命令（clean-install）静默遮蔽根 package.json 同名脚本——`pnpm ci` 只重装依赖就退出 0，全量门禁根本没跑（假绿）→ 脚本已改名 `pnpm gate`；自定义脚本名避开包管理器内置命令名，门禁"成功"要核对本该出现的测试/探针日志

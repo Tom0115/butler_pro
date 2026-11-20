@@ -275,14 +275,14 @@
 ## D. 金额设计（原 money.md）
 
 
-> 金额口径的**实现层**在 `@butler/money-kernel`（wire 契约在 `@butler/money-contract`，经 api-contracts 再导出）。
+> 金额口径的**实现层**在 `@butler/money-kernel`（纯函数内核：值文本层 units / 公式层 formula / 常量登记册 registry；wire 金额 schema 在 api-contracts `core/money-field.ts`）。金额/数量/率前后端**全链路字符串**（canonical 两位文本），number 不进金额域。
 > 范围：金额与价税口径。成本/毛利/均价未采用（进货价纯人工参考价，见 `backend.md`）。
 > 目标：钱的正确性不依赖「写代码时小心」，靠**结构保证 + 主动校验**。
 
 ### 五条底线
 
 1. **十进制运算，全程无浮点；wire 恒为字符串**——钱的算术只发生在 `@butler/money-kernel`（隔离的 decimal.js 实例 `MoneyDecimal`，precision 50 + half-up）。API 传输层金额/数量/费率**一律 canonical 十进制文本**（两位小数固定 `"12.30"`）。JS number 只允许出现在前端展示终点（图表可在组件内自行转换）。
-2. **计算收口**——所有金额算术收口在 money-kernel 的值对象与公式，业务代码禁止散写 `qty * price`；server 侧 `common/money/index.ts` 只是薄门面（`money/quantity/rate/moneyWire/sumMoney`）。业务侧传入 canonical 文本/Decimal，**禁止** `Number(decimal)` 后再算术。前端算术收口 `client/src/utils/money.ts`（同口径），页面禁止散写 `Math.round(v * 100) / 100`。
+2. **计算收口**——所有金额算术收口在 money-kernel 的值文本函数与公式（string 进 canonical 两位文本出，Decimal 只在函数体内存活），业务代码禁止散写 `qty * price`，server 直引内核（`exactMoney`/`exactQuantity`/`rateText`/`sumMoney`/公式），无门面。业务侧传入 canonical 文本/Decimal，**禁止** `Number(decimal)` 后再算术。前端算术收口 `client/src/utils/money.ts`（同口径），页面禁止散写 `Math.round(v * 100) / 100`。
 3. **舍入策略显式且唯一**——四舍五入（half-up）；行金额 = 数量 × 单价后**立即 round2**，单据总额 = 各行金额相加；同一链路绝不混用「先舍入再求和」与「先求和再舍入」。
 4. **计算结果不落库**——金额合计/税额由服务层算，前端不传不存计算结果（不落库、不缓存派生值）。
 5. **每笔钱可对账**——恒等式随时可验，不一致即 bug 停手排查（见「对账防线」）。
@@ -291,26 +291,26 @@
 
 - **canonical 形态**：金额/数量 = `^-?\d+\.\d{2}$` 固定两位，拒绝 `"12"`/`"-0.00"`/科学计数。金额字段恒非负；可为负的计量值（库存/流水）用 `quantityInputSchema`/`quantityDtoSchema`（允许负数、拒绝 `-0.00`）。
 - **输入输出均 strict string**：输入工厂 `moneyInputSchema`/`quantityInputSchema`/`discountRateInputSchema`/`taxRateInputSchema` 只接受字符串文本（最多两位小数），**number 一律拒绝不归一**；响应 DTO 工厂 `moneyDtoSchema`/`quantityDtoSchema`/`discountRateDtoSchema`/`taxRateDtoSchema` 只接受 canonical 文本**绝不归一**——两侧任何一处漏改在 dev 运行时校验立即暴露。
-- **形态与值域单源**：schema 的 refine 直接调用内核构造函数（`Money.from`/`Quantity.from` 拒超位宽与超量级，`Rate.percent` 拒 0–100 之外），没有第二套字符串谓词；失败文案由契约层给出。
-- **折扣率/税率**：wire 为百分比十进制文本（税率 0–100、折扣率 0.01–100，两位小数），服务层落库前转 number；内核公式收 `Rate` 或 `*Raw(price, ratePercent)`，边界常量 `MIN_DISCOUNT_RATIO`（内核）与 `MIN/MAX_DISCOUNT_PERCENT`（money-contract）同源。
-- **序列化唯一出口**：值对象 `toWire()`（canonical 两位、-0 归一），server 常用出口 `moneyWire()`；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（坑 ⑩）。
+- **形态与值域单源**：schema 的 refine 直接调用内核值文本函数（`exactMoney`/`exactQuantity` 拒超位宽与超量级，`rateText` 拒 0–100 之外），没有第二套字符串谓词；失败文案由契约层给出。
+- **折扣率/税率**：wire 与页面状态均为百分比十进制文本（税率 0–100、折扣率 0.01–100，两位小数），**全链路不转 number**——DB 列 `Decimal(5,2)` 两侧直接文本/Decimal 精确存取；内核公式率入参恒 string（`discountPrice`/`taxOf`），边界常量 = 登记册 `DISCOUNT_RATE_MIN/MAX_TEXT`/`RATE_MIN/MAX_TEXT`（内核 registry，api-contracts core/money-field 同值钉测试）。默认值 `TAX_RATE_DEFAULT_TEXT='0.00'`/`DISCOUNT_RATE_DEFAULT_TEXT='100.00'` 在 api-contracts core/constants。
+- **序列化唯一出口**：内核值文本函数（`exactMoney`/`exactQuantity`/`rateText`，canonical 两位、-0 归一）；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（坑 ⑩）。
 
 ### 金额内核（@butler/money-kernel）防御契约
 
-- **MoneyError 领域错误**：非法输入 fail-fast 抛 `MoneyError`，绝不产出 NaN/Infinity/超位宽值；**全局异常过滤器经 `mapMoneyError` 统一承接**——INPUT/DOMAIN 类 → HTTP 200 + `ERR.MONEY.INVALID`/`ERR.MONEY.OUT_OF_RANGE`，INTERNAL 类（除零、不变量破坏）→ 500 + 通用文案，服务层无需散写 try/catch。
+- **MoneyError 领域错误**：非法输入 fail-fast 抛 `MoneyError`，绝不产出 NaN/Infinity/超位宽值；**全局异常过滤器经 `mapMoneyError` 统一承接**——输入类码（非法数值/超位数/率越界/负值）→ HTTP 200 + `ERR.MONEY.INVALID`/`ERR.MONEY.OUT_OF_RANGE`，除零/不变量破坏/未知码 → `ERR.SYSTEM.ERROR` + 500 通用文案（INTERNAL 判定 = 映射表 SYSTEM 出口，无 category 字段），服务层无需散写 try/catch。
 - **Decimal.clone 隔离配置**：`Decimal.clone({ precision: 50, rounding: HALF_UP })`（`decimal.ts` 的 `MoneyDecimal`），不用全局 `Decimal.set`（会污染进程内其他 decimal.js 使用方）；precision 50 保证中间乘除不被静默舍入。
 - **外部 Decimal 实例必须归一（2026-10-22 审计）**：`dec()` 对 `Decimal.isDecimal(v)` 的入参**不能原样放行**——decimal.js 的 `times/div` 结果精度取接收者实例的构造器配置，而 Prisma 的 Decimal 是默认 precision 20 的另一个 clone。原样放行时 `mul(Prisma('9999999999.99'), '9999999999.99')` 得 `99999999999800000000`（丢 .0001），string 入参才是 `...0000.0001`。现在 `dec()` 用 `constructor === MoneyDecimal` 判定并 `new MoneyDecimal(v.toString())` 归一（**注意各 clone 共享 prototype，`instanceof` 恒真，无法区分**）；客户端 `utils/money.ts` 直接复用内核 `dec`，不再手抄。
-- **前端适配层不是第二份公式**：`client/src/utils/money.ts` 的 `lineAmountText`/`taxText`/`discountPriceText`/`invoiceReference` 直接调用内核 `lineAmountRaw`/`taxOfRaw`/`applyDiscountRateRaw`/`invoiceReference`，只保留宽容入参（非法/空归 0）；`money-equiv.test.ts` 仍用固定种子随机 2000+ 组对拍，红了说明适配层与内核分叉。
+- **前端适配层不是第二份公式**：`client/src/utils/money.ts` 的 `lineAmountText`/`taxText`/`discountPriceText`/`invoiceReference` 直接调用内核同名公式（`lineAmount`/`taxOf`/`discountPrice`/`invoiceReference`），只保留宽容入参（非法/空归 0）；`money-equiv.test.ts` 仍用固定种子随机对拍，红了说明适配层与内核分叉。
 - **页面禁止浮点金额算术（2026-10-22）**：金额/数量的一切乘除取整必须走 `utils/money`（`moneyText`/`lineAmountText`/`sumText`/`subText`，内核 half-up），**禁 `Number(x).toFixed(2)` 与 `Math.round(n*100)/100`**。`pnpm lint` 的 check-design-tokens 已加规则十一自动拦（豁免 `utils/money.ts`/`format.ts`/`capital.ts`/演示页）。起因：进货开单预览写浮点乘，`0.15 × 0.10` 预览 `0.01` 而服务端 `lineAmount` 落库 `0.02`——**落库一直对，但用户看到的预览与单据不一致**。
 - **-0 归一**：所有输出出口统一归一，杜绝 `"-0"` 落库/外显。
-- **值域护栏**：位宽上限由 `DecimalSpec(precision, scale)` 推导（`maxOf`；金额/数量 decimal(12,2) → 9999999999.99），`Money.from` 严格构造、`Money.round` 量化，超限抛 `OUT_OF_RANGE`；canonical 文本永不输出指数形式。**比率/百分数派生值不套金额位宽**——用 `Rate` 或 Decimal 自身 `toDecimalPlaces`，否则正常业务值会被误判成「金额超范围」。
-- **number 全域禁入**：`DecInput = string | Decimal`；`dec()` 用 `Decimal.isDecimal` 识别 Prisma 实例并按 constructor 归一，收到 number 一律 `INVALID_DECIMAL`。唯一保留的 number 形参是 `applyDiscountRateRaw`/`taxOfRaw` 的 `ratePercent`（前端预览用，计算参数非金额）。
-- **落库/外发点优先用严格构造**：`Money.from` 拒绝超过 2 位小数的入参，不静默量化；确需容错归一（如整单优惠入口接收 wire 文本）才用 `Money.round`，且只用于计算前归一——避免「内存值已取整、DB 列又静默四舍五入」的双口径。
+- **值域护栏**：上界 = 登记册 `MONEY_MAX_TEXT`/`QUANTITY_MAX_TEXT`（decimal(12,2) → 9999999999.99）；`exactMoney` 严格校验（拒超 2 位/超量级，不静默舍入）、`roundMoney` half-up 量化，超限抛 `OUT_OF_RANGE`；canonical 文本永不输出指数形式。**率（÷100 后的比率）不设常量不设守卫**——百分数 ≤2 位则比率 ≤4 位是数学必然，死守卫防不了任何真实输入。
+- **number 全域禁入**：`DecInput = string | Decimal`，率入参恒 string；`dec()` 用 `Decimal.isDecimal` 识别 Prisma 实例并按 constructor 归一，收到 number 一律 `INVALID_DECIMAL`。页面行状态的率也是 canonical 文本（`normRate`/`normTax` 于 trade-line 单源钳制）。
+- **落库/外发点优先用严格函数**：`exactMoney` 拒绝超过 2 位小数的入参，不静默量化；确需容错归一（如整单优惠入口接收 wire 文本）才用 `roundMoney`，且只用于计算前归一——避免「内存值已取整、DB 列又静默四舍五入」的双口径。
 
 ### 折扣率与行金额
 
-- **折扣率为百分比语义**：`80 = 8 折`、`100 = 无折扣`，合法范围 0.01–100（免费与负折扣不合法）；内核 `applyDiscountRate` 收 `Rate`，前端预览走 `applyDiscountRateRaw(price, ratePercent)`。
-- **唯一取整点在折扣价**：`折扣价 = round2(单价 × 折扣率 / 100)`（`applyDiscountRate`）；**行金额 = round2(折扣价 × 数量)**（`lineAmount`，数量支持两位小数如 0.5kg）。
+- **折扣率为百分比语义**：`80 = 8 折`、`100 = 无折扣`，合法范围 0.01–100（免费与负折扣不合法）；内核 `discountPrice(unitPrice, discountRate)` 率收 string，前后端同一函数（预览 = 落库）。
+- **唯一取整点在折扣价**：`折扣价 = round2(单价 × 折扣率 / 100)`（`discountPrice`）；**行金额 = round2(折扣价 × 数量)**（`lineAmount`，数量支持两位小数如 0.5kg）。
 
 ### 价税计算链（价外税口径，应收 = 价税合计）
 
@@ -362,8 +362,8 @@
 
 ### 契约与前端边界
 
-- 金额/数量校验统一走 `@butler/money-contract`（经 api-contracts 再导出）：输入 `moneyInputSchema`/`quantityInputSchema`/`discountRateInputSchema`/`taxRateInputSchema`，响应 DTO `moneyDtoSchema`/`quantityDtoSchema`/`discountRateDtoSchema`/`taxRateDtoSchema`；各模块禁止散写 `z.number()` 金额字段或 `multipleOf(0.01)`。
-- **形态/值域规则单一事实源**：schema refine 直接调用内核构造函数（`Money.from`/`Quantity.from`/`Rate.percent`），不做第二套正则/位数判断；折扣边界常量 `MIN_DISCOUNT_RATIO` 在内核，`MIN/MAX_DISCOUNT_PERCENT` 在 money-contract。
+- 金额/数量校验统一走 api-contracts `core/money-field.ts`：输入 `moneyInputSchema`/`quantityInputSchema`/`discountRateInputSchema`/`taxRateInputSchema`，响应 DTO `moneyDtoSchema`/`quantityDtoSchema`/`discountRateDtoSchema`/`taxRateDtoSchema`；各模块禁止散写 `z.number()` 金额字段或 `multipleOf(0.01)`。
+- **形态/值域规则单一事实源**：schema refine 直接调用内核值文本函数（`exactMoney`/`exactQuantity`/`rateText`），不做第二套正则/位数判断；折扣边界常量 = 内核登记册 `DISCOUNT_RATE_MIN/MAX_TEXT`（core/money-field 同值字面量由测试钉住一致）。
 - **公共校验面用扁平具名导出**（与 `ERR`/`xxxContracts` 的对象聚合分工：领域契约用对象、公共校验物用具名导出）——不引入命名空间双轨（同一事物两种写法即歧义）。契约消费面显著扩大（多端/多人）时再评估。
 - 前端金额预览统一走 `client/src/utils/money.ts`（`moneyText`/`lineAmountText`/`sumText`/`subText`/`taxText`/`discountPriceText`/`discountRateOf`/`cmpMoney`/`isNegMoney`，内部调内核 half-up 公式），保证「预览 = 落库」；金额/数量输入一律 `MoneyInput` 或 ProTable entry 形态的 decimal 列（字符串受控、出参恒为 string——`n-input-number` 的 number 值违反 strict string 契约禁用，min/max 用字符串字面量）；金额比较只用 `cmpMoney`，禁止文本直接 `<` 比较（字典序会错）或 `Number()` 后算术。计算结果不提交，落库仍以服务端为准。
 - 大写金额转换（送货单打印）收口 `client/src/utils/capital.ts`，输入 canonical 文本、按字符串位取角分，与展示共用同一舍入口径。
@@ -372,8 +372,8 @@
 
 ### 改动纪律
 
-- money-kernel / money-contract / server `common/money` 属「改必须带测试」核心服务：单测必含尾差用例（分摊除不尽、边界钳制）；改金额口径必须带测试。
-- **派生值选舍入函数的两条判据**（2026-10-21 审计）：① 落库/外显的**金额**才用 `Money.round`/`round2`（含位宽护栏）；② **比率/百分数/偏差**类派生值用 Decimal 自身 `toDecimalPlaces(2)`，不套金额位宽。用错会把正常业务值误判成「金额超范围」而 500。
+- money-kernel 与 api-contracts `core/money-field.ts` 属「改必须带测试」核心服务：单测必含尾差用例（分摊除不尽、边界钳制）；改金额口径必须带测试。
+- **派生值选舍入函数的两条判据**（2026-10-21 审计）：① 落库/外显的**金额**才用 `roundMoney`（含位宽护栏）；② **比率/百分数/偏差**类派生值用 Decimal 自身 `toDecimalPlaces(2)`，不套金额位宽。用错会把正常业务值误判成「金额超范围」而 500。
 - **契约层已校验 ≠ 内核可跳过**：`invoiceReference` 的「无优惠」与「有优惠」两条分支曾对同一非法税率行为不一致（前者从不校验）。凡同一函数的多个分支读同一入参，校验必须前置到分支之前。
 
 ---
