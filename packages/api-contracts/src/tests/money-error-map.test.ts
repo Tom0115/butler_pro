@@ -6,7 +6,7 @@ import { mapMoneyError } from '../core/money-error-map.js';
 
 const INTERNAL_MESSAGE = '系统错误，请稍后重试';
 
-describe('money-wire bridge', () => {
+describe('money-error-map bridge', () => {
   it('maps OUT_OF_RANGE to MONEY_OUT_OF_RANGE with context and no internal fields', () => {
     const mapped = mapMoneyError(new MoneyError('OUT_OF_RANGE', '超范围', { scale: 2 }));
     assert.ok(mapped);
