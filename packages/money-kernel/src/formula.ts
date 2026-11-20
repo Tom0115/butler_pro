@@ -2,23 +2,30 @@ import type { Decimal } from 'decimal.js';
 import { dec, MoneyDecimal, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
 import { isNegMoney, roundMoney, subMoney, sumMoney } from './units.js';
+import {
+  DISCOUNT_RATE_MAX_TEXT,
+  DISCOUNT_RATE_MIN_TEXT,
+  MONEY_ZERO_TEXT,
+  RATE_MAX_TEXT,
+  RATE_MIN_TEXT,
+  RATE_SCALE,
+} from './registry.js';
 
-const MIN_DISCOUNT_PERCENT = '0.01';
-const MAX_PERCENT = '100';
-const HUNDRED = new MoneyDecimal(100);
-const ZERO_TEXT = '0.00';
+const ONE_HUNDRED = new MoneyDecimal(100);
 
 function ratePercent(value: string): Decimal {
   const d = dec(value);
-  if (d.decimalPlaces() > 2) {
-    throw new MoneyError('SCALE_EXCEEDED', '率最多两位小数: ' + d.toFixed(), { rate: d.toFixed() });
+  if (d.decimalPlaces() > RATE_SCALE) {
+    throw new MoneyError('SCALE_EXCEEDED', '率最多 ' + RATE_SCALE + ' 位小数: ' + d.toFixed(), {
+      rate: d.toFixed(),
+    });
   }
   return d;
 }
 
 function discountPercent(value: string): Decimal {
   const rate = ratePercent(value);
-  if (rate.lt(MIN_DISCOUNT_PERCENT) || rate.gt(MAX_PERCENT)) {
+  if (rate.lt(DISCOUNT_RATE_MIN_TEXT) || rate.gt(DISCOUNT_RATE_MAX_TEXT)) {
     throw new MoneyError('RATE_OUT_OF_RANGE', '折扣率须在 0.01–100 之间: ' + rate.toFixed(), {
       rate: rate.toFixed(),
     });
@@ -28,7 +35,7 @@ function discountPercent(value: string): Decimal {
 
 function taxPercent(value: string): Decimal {
   const rate = ratePercent(value);
-  if (rate.isNegative() || rate.gt(MAX_PERCENT)) {
+  if (rate.lt(RATE_MIN_TEXT) || rate.gt(RATE_MAX_TEXT)) {
     throw new MoneyError('RATE_OUT_OF_RANGE', '税率须在 0–100 之间: ' + rate.toFixed(), {
       rate: rate.toFixed(),
     });
@@ -38,7 +45,7 @@ function taxPercent(value: string): Decimal {
 
 export function discountPrice(unitPrice: DecInput, discountRate: string): string {
   const rate = discountPercent(discountRate);
-  return roundMoney(dec(unitPrice).times(rate).div(HUNDRED));
+  return roundMoney(dec(unitPrice).times(rate).div(ONE_HUNDRED));
 }
 
 export function lineAmount(finalUnitPrice: DecInput, qty: DecInput): string {
@@ -47,7 +54,7 @@ export function lineAmount(finalUnitPrice: DecInput, qty: DecInput): string {
 
 export function taxOf(netAmount: DecInput, taxRate: string): string {
   const rate = taxPercent(taxRate);
-  return roundMoney(dec(netAmount).times(rate).div(HUNDRED));
+  return roundMoney(dec(netAmount).times(rate).div(ONE_HUNDRED));
 }
 
 export function splitOrderDiscount(
@@ -138,8 +145,8 @@ function inclusiveSplit(gross: string, taxRate: string): { net: string; tax: str
       gross: g.toFixed(),
     });
   }
-  if (g.isZero()) return { net: ZERO_TEXT, tax: ZERO_TEXT };
-  const net = roundMoney(g.div(dec('1').plus(rate.div(HUNDRED))));
+  if (g.isZero()) return { net: MONEY_ZERO_TEXT, tax: MONEY_ZERO_TEXT };
+  const net = roundMoney(g.div(dec('1').plus(rate.div(ONE_HUNDRED))));
   if (isNegMoney(net)) {
     throw new MoneyError('INVARIANT_VIOLATION', '含税拆分出现负净额（内部不变量被破坏）', {
       gross,
@@ -181,20 +188,20 @@ export function invoiceReference(
   discount: DecInput,
 ): InvoiceReferenceResult {
   if (items.length === 0) {
-    return { net: ZERO_TEXT, tax: ZERO_TEXT, gross: ZERO_TEXT, lines: [] };
+    return { net: MONEY_ZERO_TEXT, tax: MONEY_ZERO_TEXT, gross: MONEY_ZERO_TEXT, lines: [] };
   }
   const grosses = items.map((item) => roundMoney(dec(item.netAmount).plus(dec(item.taxAmount))));
   const sumGross = sumMoney(grosses);
-  if (sumGross === ZERO_TEXT) {
+  if (sumGross === MONEY_ZERO_TEXT) {
     return {
-      net: ZERO_TEXT,
-      tax: ZERO_TEXT,
-      gross: ZERO_TEXT,
-      lines: items.map(() => ({ net: ZERO_TEXT, tax: ZERO_TEXT, gross: ZERO_TEXT })),
+      net: MONEY_ZERO_TEXT,
+      tax: MONEY_ZERO_TEXT,
+      gross: MONEY_ZERO_TEXT,
+      lines: items.map(() => ({ net: MONEY_ZERO_TEXT, tax: MONEY_ZERO_TEXT, gross: MONEY_ZERO_TEXT })),
     };
   }
   const applied = splitOrderDiscount(sumGross, discount);
-  if (applied.discount === ZERO_TEXT) {
+  if (applied.discount === MONEY_ZERO_TEXT) {
     return {
       net: sumMoney(items.map((item) => item.netAmount)),
       tax: sumMoney(items.map((item) => item.taxAmount)),

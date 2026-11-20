@@ -1,18 +1,23 @@
 import type { Decimal } from 'decimal.js';
 import { dec, normZero, ROUNDING, MoneyDecimal, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
+import {
+  MONEY_MAX_TEXT,
+  MONEY_SCALE,
+  QUANTITY_MAX_TEXT,
+  QUANTITY_SCALE,
+  RATE_MAX_TEXT,
+  RATE_MIN_TEXT,
+  RATE_SCALE,
+} from './registry.js';
 
-const SCALE = 2;
-const MONEY_MAX = '9999999999.99';
-const QUANTITY_MAX = '9999999999.99';
-
-function toScale(value: DecInput): Decimal {
+function toScale(value: DecInput, scale: number): Decimal {
   const d = dec(value);
-  if (d.decimalPlaces() > SCALE) {
+  if (d.decimalPlaces() > scale) {
     throw new MoneyError(
       'SCALE_EXCEEDED',
-      '小数位过多（最多 ' + SCALE + ' 位，实际 ' + d.decimalPlaces() + ' 位）: ' + d.toFixed(),
-      { scale: SCALE },
+      '小数位过多（最多 ' + scale + ' 位，实际 ' + d.decimalPlaces() + ' 位）: ' + d.toFixed(),
+      { scale },
     );
   }
   return d;
@@ -26,36 +31,36 @@ function guardMax(value: Decimal, max: string, label: string): Decimal {
   return v;
 }
 
-function text2(value: Decimal): string {
-  return value.toFixed(SCALE);
+function text2(value: Decimal, scale: number): string {
+  return value.toFixed(scale);
 }
 
 export function exactMoney(value: DecInput): string {
-  return text2(guardMax(toScale(value), MONEY_MAX, '金额'));
+  return text2(guardMax(toScale(value, MONEY_SCALE), MONEY_MAX_TEXT, '金额'), MONEY_SCALE);
 }
 
 export function roundMoney(value: DecInput): string {
-  const rounded = normZero(dec(value).toDecimalPlaces(SCALE, ROUNDING));
-  return text2(guardMax(rounded, MONEY_MAX, '金额'));
+  const rounded = normZero(dec(value).toDecimalPlaces(MONEY_SCALE, ROUNDING));
+  return text2(guardMax(rounded, MONEY_MAX_TEXT, '金额'), MONEY_SCALE);
 }
 
 export function exactQuantity(value: DecInput): string {
-  return text2(guardMax(toScale(value), QUANTITY_MAX, '数量'));
+  return text2(guardMax(toScale(value, QUANTITY_SCALE), QUANTITY_MAX_TEXT, '数量'), QUANTITY_SCALE);
 }
 
 export function roundQuantity(value: DecInput): string {
-  const rounded = normZero(dec(value).toDecimalPlaces(SCALE, ROUNDING));
-  return text2(guardMax(rounded, QUANTITY_MAX, '数量'));
+  const rounded = normZero(dec(value).toDecimalPlaces(QUANTITY_SCALE, ROUNDING));
+  return text2(guardMax(rounded, QUANTITY_MAX_TEXT, '数量'), QUANTITY_SCALE);
 }
 
 export function sumMoney(values: readonly DecInput[]): string {
   const total = values.reduce<Decimal>((acc, v) => acc.plus(dec(exactMoney(v))), new MoneyDecimal(0));
-  return text2(guardMax(total, MONEY_MAX, '金额'));
+  return text2(guardMax(total, MONEY_MAX_TEXT, '金额'), MONEY_SCALE);
 }
 
 export function sumQuantity(values: readonly DecInput[]): string {
   const total = values.reduce<Decimal>((acc, v) => acc.plus(dec(exactQuantity(v))), new MoneyDecimal(0));
-  return text2(guardMax(total, QUANTITY_MAX, '数量'));
+  return text2(guardMax(total, QUANTITY_MAX_TEXT, '数量'), QUANTITY_SCALE);
 }
 
 export function subMoney(a: DecInput, b: DecInput): string {
@@ -71,9 +76,9 @@ export function isNegMoney(value: DecInput): boolean {
 }
 
 export function rateText(value: DecInput): string {
-  const v = normZero(toScale(value));
-  if (v.isNegative() || v.gt(100)) {
+  const v = normZero(toScale(value, RATE_SCALE));
+  if (v.lt(RATE_MIN_TEXT) || v.gt(RATE_MAX_TEXT)) {
     throw new MoneyError('RATE_OUT_OF_RANGE', '率须在 0–100 之间: ' + v.toFixed(), { rate: v.toFixed() });
   }
-  return text2(v);
+  return text2(v, RATE_SCALE);
 }
