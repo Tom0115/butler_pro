@@ -39,7 +39,7 @@
 
 ### F. 金额与精度
 - 信号：页面浮点算术 `toFixed`/`Math.round`（坑 95）；`dec()` 放行外部 Decimal 继承 precision、用 `instanceof` 判 clone（恒真，坑 84/85）；聚合把折前税与折后净额混基（坑 88）。
-- 查：金额是否全走 `@butler/api-contracts`（金额内核）/ `utils/money`？比较是否数值比较？
+- 查：金额是否全走 `@butler/money-kernel`（server `common/money`）/ `utils/money`？比较是否数值比较？
 
 ### G. 重复提交
 - 信号：前端置灰当防重唯一保证（坑 82）——重提交防线必须落在 DB 唯一索引与 `version` CAS 上，不能靠前端。
@@ -67,7 +67,7 @@
 | :--- | :--- | :--- |
 | **Low** | `docs/**`、纯文案、注释、README | Quick：只看是否自相矛盾 / 过时引用 |
 | **Medium** | 常规功能、`client/**`、`server` 常规 CRUD、缓存 | Standard：跑对应单测 + 相关探针 |
-| **High** | `packages/api-contracts/src/core/money-core/**`（金额）、库存/流水、`auth`、`prisma/migrations/**`、CI/发布/安装脚本 | Deep：`pnpm gate:full`（需 dev PG）+ 迁移红线 + 人工复核验证凭据 |
+| **High** | `packages/money-kernel/**`、`packages/money-contract/**`、`packages/api-contracts/src/core/money-error-map.ts`（金额）、库存/流水、`auth`、`prisma/migrations/**`、CI/发布/安装脚本 | Deep：`pnpm gate:full`（需 dev PG）+ 迁移红线 + 人工复核验证凭据 |
 
 - 风险由**改动内容**决定，不由提交人决定。High 路径永远要人工批准，AI 结论不能顶人工名额。
 - **改表/迁移**：先读 `docs/conventions/database.md`，守六条红线 + 5 条 trgm `DROP INDEX` 误报（坑 61/61b/61c/61d）；验收 = 对象快照 diff 为空。

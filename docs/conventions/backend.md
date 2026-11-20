@@ -12,7 +12,7 @@
 - **库存扣减**：统一走库存服务，事务 + `SELECT ... FOR UPDATE` 行锁（并发同一商品串行化），**负库存照记不拦截**（台账如实，负数 = 待补录入库信号，见规则 C2）；所有库存变动必须产生 inventory_records 流水；**其他代码禁止直接写 inventories 表**（规则 B1）
 - **成本体系未采用**：无均价/成本快照/毛利计算；商品进货价为人工维护参考价（全员可见可写；销售单行在建单时冻结这份快照，供开单低于进货价软警示用——采购单只记事实台账，不回写商品档案价）
 - **无权限码**：登录即用全部功能；`roles.permissions` 列保留但恒空，**不参与任何判定**（别再复活字段级权限——字段门散在读/写/快照 9 条路径上，必然长成"读置空、写丢弃、改价 403"三套语义）。不可逆动作靠 operation_logs 留痕（铁律 10/12）；账号侧三条兜底：不能停用自己、不能停用最后一个启用账号（`SYSTEM_LAST_USER`）、重置密码强制下次改密
-- **日志**：登录、作废、删除、修改已生效单据、库存调整、角色变更等关键操作写 operation_logs。**写侧快照只许一份映射**：商品建档的 `after` 与编辑的 `before/after` 共用 `productAuditSnapshot`（`server/src/modules/product/item/product-shared.ts`），三处各写一遍 = 加字段必漏一处（坑 94）；快照金额不套 `moneyText`，与历史条目同口径（decimal.js 省略末尾零）；**审计与业务同事务的适用范围（哪些必须、哪些不需要、多事务命令归属）见本文件 §B**
+- **日志**：登录、作废、删除、修改已生效单据、库存调整、角色变更等关键操作写 operation_logs。**写侧快照只许一份映射**：商品建档的 `after` 与编辑的 `before/after` 共用 `productAuditSnapshot`（`server/src/modules/product/item/product-shared.ts`），三处各写一遍 = 加字段必漏一处（坑 94）；快照金额不套 `toWire()`，与历史条目同口径（decimal.js 省略末尾零）；**审计与业务同事务的适用范围（哪些必须、哪些不需要、多事务命令归属）见本文件 §B**
 - **模块依赖方向**：模块间只通过对方 service 调用、禁止循环依赖；跨模块常量放对方模块独立常量文件或契约包，禁止从对方 service 文件 import；**common 不反向依赖任何 module**（只允许 type-only import）。库存唯一入口 = inventory 服务的 `changeStock`（规则 B1），sale / purchase / inventory / 商品导入一律经它改库存
 - **数据库入口（PrismaService）**：Prisma 7 经 driver adapter 连接（`@prisma/adapter-pg` + `pg`，连接串取自 ConfigService）；`PrismaModule` 为 `@Global()` 全局模块，PrismaService 是全系统唯一数据库入口，随优雅停机断连
 - **认证体系**：`@nestjs/jwt` + `bcryptjs`（Windows 无原生编译风险）；JwtModule 有效期 7 天，payload 仅身份标识（userId/username/name/tokenVersion），`JwtAuthGuard`（全局，`@Public()` 豁免 login/health）校验签名与 `tokenVersion`（改密/重置密码递增，旧 token 立即失效；改密响应换发新 token 由前端替换）；**手写 Guard 不用 passport**，且没有权限 Guard——`@CurrentUser()` 取请求用户即代表已登录
@@ -252,7 +252,7 @@
   - **可空语义由调用方决定**：`nullableTextField` 只做卫生与长度，差量/全量语义靠调用方包 `.optional()`（编辑差量）或 `.default(null)`（新建/全量），见下一节。
   - **手写副本已全部收口（2026-10-28）**：原先手写 `stripInvisible(s).trim()` 的 4 处（`product/import.ts` 的 `importColumn`、`product/product.ts` 的别名条目与商品编码、`system.ts` 的用户名）已迁入 `requiredTextField`（必填，文案可定制）与 `importColumn`（导入列：允许空串表达"该列没提供"，走与名称入库同一个 `toSingleLine`）；商品编码另有自己的门（`codeText` = `normalizeCodeInput` + 长度 + `codeIssue` 三条判定），不走 `requiredTextField`。现在全仓仅这两个新工厂（`requiredTextField` / `importColumn`）与既有工厂共用 `stripInvisible` 内核、字符集单源，不再有手写副本；导入品牌名走名称归一，避免 "正  泰" 绕过品牌去重入库。
 - **校验文案与失败通路（2026-10-26）**：zod 的 `issue.message` 是**用户可见文本**，两条通路都会原样露出去——服务端 `ZodValidationPipe` 把它拼进 `BizException` 的 message 与 `details`；前端 `defineApi` 在发请求前先 `bodySchema.safeParse`，失败即 toast。因此：① 兜底是 `api-contracts/src/core/zod-locale.ts` 的**自研中文词条**（覆写官方 zhCN 的机翻条目、其余委托官方兜底；裸 `min/max/int/enum/format` 天然输出自然中文，"不写 message"是合法状态；经包 barrel 转发导出、加载即生效，勿给包加 `sideEffects:false` 把它摇掉）；② 显式 message 优先于词条且措辞更好（"品牌名称最长 50 个字符"类），值得写但不再是义务——护栏是 zod-locale.test.ts 矩阵锁 + schema-sweep.test.ts 全仓扫描（189 个 schema × 16 坏输入全检无英文）。③ 前端先行校验失败**不得抛裸 `ZodError`**：它不经过 axios 拦截器、全仓无捕获，最终落进 `main.ts` 的 `unhandledrejection` 只弹一句"页面出现异常"，真实原因只在 console（`client/src/api/zod-error.ts` 负责转成 `RequestError(VALIDATION_FAILED, message, details)` 并就地 toast——`RequestError.handled=true` 让全局兜底跳过，不双弹；details 形状与服务端一致，字段级消费方不区分来源）。响应侧 `responseSchema.parse` 抛原生 ZodError（形状不符 = 契约漂移，该响），**按 DEV 门控**：dev 与 node 测试环境恒开、生产构建（vite 静态替换 `import.meta.env.DEV=false`）关闭——两端 `defineApi`/`authApi` 共用 `define-api.ts` 的 `parseResponse` 唯一入口。④ **失败汇总单源（2026-10-26）**：issues → `{ message, details }` 的拼装（`字段.路径: 消息`、details 截断 20 条 +「另有 N 处」尾注）唯一实现在契约包 `validationSummary`（`validation.ts`），服务端 Pipe 与前端 zod-error 都消费它——此前两端各写一份同构逻辑，任何一端改格式另一端必跟丢（铁律 94）
-- **编辑差量语义（2026-10-24 收敛，用户裁决）**：Update 契约的可选字段统一 **undefined = 不改动、显式 null/[] = 清空**——禁止 `default(null/[])`（它把"不传"静默变成"清空"，差量调用漏传即丢数据，write-paths w2 实证过：商品 update 漏传 brandId 清掉了品牌引用）。首个落地：`ProductUpdateSchema`（服务端实现 = before 终态 + dto 非 undefined 项合并后走同一落库映射，searchText 随终态重建，min≤max 差量下服务端复检）。**逐域收敛进度（2026-10-26）**：品牌/商品/用户 → 销售（remark）/退货（remark）/进货（supplierName、remark）/收款（method、remark）**已改 `.optional()`**；**金额与结算类字段仍保持 `default`**——`PaymentUpdate.writeOffAmount` 改 optional 会把"没改优惠"变成"优惠按 0 入账"（服务层 `moneyText(dto.writeOffAmount ?? '0')`），`customerId`/`settlement`/`discountAmount` 参与散客判定与金额计算，漏传即改语义。判据：**该字段漏传时服务层是"忽略"还是"参与计算"**——前者可 optional，后者必须有确定值。create 场景 default 语义不变（新建必须有确定值）。
+- **编辑差量语义（2026-10-24 收敛，用户裁决）**：Update 契约的可选字段统一 **undefined = 不改动、显式 null/[] = 清空**——禁止 `default(null/[])`（它把"不传"静默变成"清空"，差量调用漏传即丢数据，write-paths w2 实证过：商品 update 漏传 brandId 清掉了品牌引用）。首个落地：`ProductUpdateSchema`（服务端实现 = before 终态 + dto 非 undefined 项合并后走同一落库映射，searchText 随终态重建，min≤max 差量下服务端复检）。**逐域收敛进度（2026-10-26）**：品牌/商品/用户 → 销售（remark）/退货（remark）/进货（supplierName、remark）/收款（method、remark）**已改 `.optional()`**；**金额与结算类字段仍保持 `default`**——`PaymentUpdate.writeOffAmount` 改 optional 会把"没改优惠"变成"优惠按 0 入账"（服务层 `money(dto.writeOffAmount ?? '0')`），`customerId`/`settlement`/`discountAmount` 参与散客判定与金额计算，漏传即改语义。判据：**该字段漏传时服务层是"忽略"还是"参与计算"**——前者可 optional，后者必须有确定值。create 场景 default 语义不变（新建必须有确定值）。
 - **商品域对齐（2026-11-06）**：`product/update` 改真差量（`code/name/unitId/salePrice` 均可省，末链 `.refine(至少一项)`，未传字段不进 `data`）；`product/delete` 必带 `version`（令牌）；`batch-category`/`batch-status` 回 `{ updated, skipped: [{ id, reason: 'already'|'missing' }] }`；并发证据 `pnpm probe:crud-product`。
 - **容量上限（2026-10-26 zod 收口）**：数组入参不设上限 = 允许单请求塞任意长列表，服务端在**一个事务里逐行 insert + 逐商品取库存行锁**，最终撞 `statement_timeout(30s)`/请求预算（默认 45s；2026-11-03 起是贯穿守卫与 handler 的单一 deadline，见 backend.md「请求预算」，耗尽即拒绝并回 `ERR.SYSTEM.REQUEST_TIMEOUT` + `details.stage`）整单回滚——用户看到"系统繁忙"而不是"行数太多"，是最难归因的失败形态。上限常量（`constants.ts` 单源，前后端禁散写）：`ORDER_ITEMS_MAX = 500`（销售/退货/进货的 `items`）。上限值取"业务实录量 × 两个数量级余量"，千行级已属导入场景（走 Excel 导入端点，预检 `ImportValidateRequestSchema.rows` 单次上限 2000、提交 `ImportCommitRequestSchema.rows` 单片 200，前端自动分批）。**已设上限的既有先例**：`ImportValidateRequestSchema.rows.max(PRODUCT_IMPORT_ROWS_MAX=2000)`、`ImportCommitRequestSchema.rows.max(PRODUCT_IMPORT_COMMIT_CHUNK=200)`、`ProductBatchIdsSchema.max(200)`、`SaleLastPriceQuerySchema.productIds.max(50)`。兜底仍是 `BODY_LIMIT = 2mb`（`main.ts`，超限转 413），但它是防线不是规格。
 - **端到端类型安全（契约模式）**：`packages/api-contracts` 定义每个端点的 `{ path, body/query 的 zod schema, response 类型, 可能的业务错误码 }`，为前后端唯一事实源——后端 controller 消费同 schema 校验并按契约约束返回类型，前端类型化 apiClient 按契约推导入参/出参类型并对接 TanStack Query；schema 变更时前后端不一致处直接编译报错。**不用 tRPC**（需换/适配 NestJS，得不偿失）、**不用 OpenAPI codegen**（与 zod 双份定义）；dev 模式下 apiClient 对响应做 zod 运行时校验（后端违约即暴露），生产关闭（见上段 DEV 门控）。**`InferBody` 推导的是 z.input（调用方视角）**：带 `.default()` 的字段在 output 类型里必填、在 input 里可选，请求体类型必须用 input——用错方向会在每个带默认值的端点上出现必填性假阳性（2026-10-26 e2e 契约化时实证）。**e2e 是契约的第三类消费方（2026-10-26）**：API 级护栏族（write-paths/brand-rules/sale-search/return-flow）经 `e2e/helpers/api.ts` 调接口——path 取契约端点常量、body 按 `InferBody` 类型推导，契约字段改名在 `pnpm typecheck`（已并入 `e2e/tsconfig.json`）直接红，根治坑 102 的"e2e 手拼 body 漂移成假失败"；响应侧刻意不 parse（宽形 `{code, data: any}`）——护栏断言业务数字，wire 形状校验是 defineApi 的职责
@@ -281,37 +281,35 @@
 
 ### 五条底线
 
-1. **十进制运算，全程无浮点；wire 恒为字符串**——钱的算术只发生在服务端 decimal.js（Prisma 的 Decimal 即其封装，经 `common/utils/money.ts` 使用）。API 传输层金额/数量**一律 canonical 十进制文本**（两位小数固定 `"12.30"`；内核另保留 4 位成本工厂，当前无 DB 消费字段）。JS number 只允许出现在分摊的整数分内部域（值恒为 2^53 内精确整数）与前端展示终点（如需图表可在组件内自行转换）。
-2. **计算收口**——所有金额算术只存在于 `server/src/common/utils/money.ts`（add/sub/mul/div/round/allocate/applyDiscountRate/lineAmount），业务代码禁止散写 `qty * price`；业务侧传入 string/Decimal，**禁止** `Number(decimal)` 后再算术。前端算术收口 `client/src/utils/money.ts`（同口径），页面禁止散写 `Math.round(v * 100) / 100`。
+1. **十进制运算，全程无浮点；wire 恒为字符串**——钱的算术只发生在 `@butler/money-kernel`（隔离的 decimal.js 实例 `MoneyDecimal`，precision 50 + half-up）。API 传输层金额/数量/费率**一律 canonical 十进制文本**（两位小数固定 `"12.30"`）。JS number 只允许出现在前端展示终点（图表可在组件内自行转换）。
+2. **计算收口**——所有金额算术收口在 money-kernel 的值对象与公式，业务代码禁止散写 `qty * price`；server 侧 `common/money/index.ts` 只是薄门面（`money/quantity/rate/moneyWire/sumMoney`）。业务侧传入 canonical 文本/Decimal，**禁止** `Number(decimal)` 后再算术。前端算术收口 `client/src/utils/money.ts`（同口径），页面禁止散写 `Math.round(v * 100) / 100`。
 3. **舍入策略显式且唯一**——四舍五入（half-up）；行金额 = 数量 × 单价后**立即 round2**，单据总额 = 各行金额相加；同一链路绝不混用「先舍入再求和」与「先求和再舍入」。
 4. **计算结果不落库**——金额合计/税额由服务层算，前端不传不存计算结果（不落库、不缓存派生值）。
 5. **每笔钱可对账**——恒等式随时可验，不一致即 bug 停手排查（见「对账防线」）。
 
 ### wire 格式（string 模式）
 
-- **canonical 形态**：金额/数量 = `^-?\d+\.\d{2}$` 固定两位（内核另保留四位成本工厂 `costDtoSchema`，当前无消费字段），拒绝 `"12"`/`"-0.00"`/科学计数；正负号语义由字段选择（退换差价用带符号工厂）。
-- **输入输出均 strict string**：请求体输入工厂（`moneySchema`/`signedMoneySchema`/`quantitySchema`）只接受字符串文本（1~2 位小数均可），**number 一律拒绝不归一**；响应体 DTO 工厂（`moneyDtoSchema`/`signedMoneyDtoSchema`/`quantityDtoSchema`/`costDtoSchema`）只接受 canonical 文本**绝不归一**——两侧任何一处漏改在 dev 运行时校验立即暴露。
-- **值域护栏纯字符串实现**：正则已锁形态，上限比较 ⟺ 去前导零后整数部分位数 ≤ 上限整数位数（10 位整数最大即 9999999999.99），**契约包零浮点**。
-- **折扣率例外**：比率是计算参数非计量值，wire 保持 number。
-- **序列化唯一出口**：server money.ts 的 `moneyText`/`qtyText`/`costText`（= round2/round4 后 toFixed）；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（坑 ⑩）。
+- **canonical 形态**：金额/数量 = `^-?\d+\.\d{2}$` 固定两位，拒绝 `"12"`/`"-0.00"`/科学计数。金额字段恒非负；可为负的计量值（库存/流水）用 `quantityInputSchema`/`quantityDtoSchema`（允许负数、拒绝 `-0.00`）。
+- **输入输出均 strict string**：输入工厂 `moneyInputSchema`/`quantityInputSchema`/`discountRateInputSchema`/`taxRateInputSchema` 只接受字符串文本（最多两位小数），**number 一律拒绝不归一**；响应 DTO 工厂 `moneyDtoSchema`/`quantityDtoSchema`/`discountRateDtoSchema`/`taxRateDtoSchema` 只接受 canonical 文本**绝不归一**——两侧任何一处漏改在 dev 运行时校验立即暴露。
+- **形态与值域单源**：schema 的 refine 直接调用内核构造函数（`Money.from`/`Quantity.from` 拒超位宽与超量级，`Rate.percent` 拒 0–100 之外），没有第二套字符串谓词；失败文案由契约层给出。
+- **折扣率/税率**：wire 为百分比十进制文本（税率 0–100、折扣率 0.01–100，两位小数），服务层落库前转 number；内核公式收 `Rate` 或 `*Raw(price, ratePercent)`，边界常量 `MIN_DISCOUNT_RATIO`（内核）与 `MIN/MAX_DISCOUNT_PERCENT`（money-contract）同源。
+- **序列化唯一出口**：值对象 `toWire()`（canonical 两位、-0 归一），server 常用出口 `moneyWire()`；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（坑 ⑩）。
 
 ### 金额内核（@butler/money-kernel）防御契约
 
-- **MoneyError 领域错误**：所有函数对非法输入 fail-fast 抛 `MoneyError`（错误码即契约 `ERR.MONEY` 叶子值 `MONEY_INVALID`/`MONEY_OUT_OF_RANGE`），绝不产出 NaN/Infinity/超位宽值；**全局异常过滤器统一承接**（MoneyError → HTTP 200 + 对应 ERR.MONEY 码），服务层无需散写 try/catch，避免泛化 500。
-- **Decimal.clone 隔离配置**：`Decimal.clone({ precision: 50, rounding: HALF_UP })`，不用全局 `Decimal.set`（会污染进程内其他 decimal.js 使用方）；precision 50 保证中间乘除不被静默舍入。
-- **外部 Decimal 实例必须归一（2026-10-22 审计）**：`dec()` 对 `Decimal.isDecimal(v)` 的入参**不能原样放行**——decimal.js 的 `times/div` 结果精度取接收者实例的构造器配置，而 Prisma 的 Decimal 是默认 precision 20 的另一个 clone。原样放行时 `mul(Prisma('9999999999.99'), '9999999999.99')` 得 `99999999999800000000`（丢 .0001），string 入参才是 `...0000.0001`。现在 `dec()` 用 `constructor === MoneyDecimal` 判定并 `new MoneyDecimal(v.toString())` 归一（**注意各 clone 共享 prototype，`instanceof` 恒真，无法区分**）。**客户端 `client/src/utils/money.ts` 的同款判定已同步**（2026-10-22）。
-- **前端镜像层必须有对拍测试（2026-10-22）**：`client/src/utils/money.ts` 是**手抄的第二份公式**（`lineAmountText`/`taxText`/`discountPriceText` 等逐条镜像内核规则，因为要宽容入参、不能直接调内核）。抄得再准也会漂移——`client/src/utils/money-equiv.test.ts` 用固定种子随机 2000+ 组断言「合法输入上客户端 ≡ 内核，逐分一致」，并单独锁住有意的宽松差异（非法输入归 0）。此测试红了就说明两份实现已分叉，按内核为准改客户端。
-- **页面禁止浮点金额算术（2026-10-22）**：金额/数量的一切乘除取整必须走 `utils/money`（`moneyText`/`lineAmountText`/`sumText`/`subText`，Decimal half-up），**禁 `Number(x).toFixed(2)` 与 `Math.round(n*100)/100`**。`pnpm lint` 的 check-design-tokens 已加规则十一自动拦（豁免 `utils/money.ts`/`format.ts`/`capital.ts`/演示页）。起因：进货开单预览写浮点乘，`0.15 × 0.10` 预览 `0.01` 而服务端 `lineAmount` 落库 `0.02`——**落库一直对，但用户看到的预览与单据不一致**。
+- **MoneyError 领域错误**：非法输入 fail-fast 抛 `MoneyError`，绝不产出 NaN/Infinity/超位宽值；**全局异常过滤器经 `mapMoneyError` 统一承接**——INPUT/DOMAIN 类 → HTTP 200 + `ERR.MONEY.INVALID`/`ERR.MONEY.OUT_OF_RANGE`，INTERNAL 类（除零、不变量破坏）→ 500 + 通用文案，服务层无需散写 try/catch。
+- **Decimal.clone 隔离配置**：`Decimal.clone({ precision: 50, rounding: HALF_UP })`（`decimal.ts` 的 `MoneyDecimal`），不用全局 `Decimal.set`（会污染进程内其他 decimal.js 使用方）；precision 50 保证中间乘除不被静默舍入。
+- **外部 Decimal 实例必须归一（2026-10-22 审计）**：`dec()` 对 `Decimal.isDecimal(v)` 的入参**不能原样放行**——decimal.js 的 `times/div` 结果精度取接收者实例的构造器配置，而 Prisma 的 Decimal 是默认 precision 20 的另一个 clone。原样放行时 `mul(Prisma('9999999999.99'), '9999999999.99')` 得 `99999999999800000000`（丢 .0001），string 入参才是 `...0000.0001`。现在 `dec()` 用 `constructor === MoneyDecimal` 判定并 `new MoneyDecimal(v.toString())` 归一（**注意各 clone 共享 prototype，`instanceof` 恒真，无法区分**）；客户端 `utils/money.ts` 直接复用内核 `dec`，不再手抄。
+- **前端适配层不是第二份公式**：`client/src/utils/money.ts` 的 `lineAmountText`/`taxText`/`discountPriceText`/`invoiceReference` 直接调用内核 `lineAmountRaw`/`taxOfRaw`/`applyDiscountRateRaw`/`invoiceReference`，只保留宽容入参（非法/空归 0）；`money-equiv.test.ts` 仍用固定种子随机 2000+ 组对拍，红了说明适配层与内核分叉。
+- **页面禁止浮点金额算术（2026-10-22）**：金额/数量的一切乘除取整必须走 `utils/money`（`moneyText`/`lineAmountText`/`sumText`/`subText`，内核 half-up），**禁 `Number(x).toFixed(2)` 与 `Math.round(n*100)/100`**。`pnpm lint` 的 check-design-tokens 已加规则十一自动拦（豁免 `utils/money.ts`/`format.ts`/`capital.ts`/演示页）。起因：进货开单预览写浮点乘，`0.15 × 0.10` 预览 `0.01` 而服务端 `lineAmount` 落库 `0.02`——**落库一直对，但用户看到的预览与单据不一致**。
 - **-0 归一**：所有输出出口统一归一，杜绝 `"-0"` 落库/外显。
-- **值域护栏**：`round2` 出口按 DB 位宽封顶（decimal(12,2) 上限 9999999999.99）、`round4` 按预留的 4 位工厂上限（999999.9999；当前无 DB 字段消费），超限抛 `MONEY_OUT_OF_RANGE`；护栏同时保证 decimal.js toString 永不输出指数形式（decimal.js 对 ≥1e21 输出 `1e+21`）。**注意百分数/比率类派生值不走 guard2**——比率天然可以比金额上限大两个数量级，套 `round2` 会被误拦成「金额超范围」，应只用 Decimal 自身 `toDecimalPlaces`（2026-10-21 审计）。
-- **number 全域禁入**：`DecInput = string | Decimal`（Prisma decimal 读取值经 `Decimal.isDecimal` 跨实例识别放行），运行时收到 number 一律 MoneyError fail-fast，杜绝双精度尾数污染半入边界。折扣率的 rate 入参是唯一保留的 number 形参（计算参数非金额）。`dec()` 对 string 先过契约同源形态预检（`isMoneyTextShape`，最宽按成本 4 位小数，拒绝 `"1e3"`/`"+5"`/`".5"`/超 4 位小数等非人类可读形态），值域仍由出口 guard2/guard4 按字段位宽把关。
-- **整数分换算**：`toCents`/`fromCents` 是内核**唯一** number 边界——先 round2 归一再乘 100，decimal(12,2) 分值 ≤1e12 在 2^53 内恒精确，超安全整数抛错；当前无内核外消费方（能力与测试保留）。
-- **wire 文本出口**：`moneyText`/`qtyText`（canonical 两位）/`costText`（canonical 四位）是响应组装唯一出口，含 -0 归一与值域护栏；契约 DTO 工厂按此形态强校验。`neg(v)` 供 changeStock 等 DecInput 入参取负（禁止 `-qty` 数字化）。`MAX_MONEY_2/4` 上限常量唯一来源 = 契约包（canonical 文本），server 侧 `new Decimal` 直接消费。
-- **落库出口用 Strict 版（2026-10-22 加固）**：`moneyTextStrict`/`costTextStrict` 与普通出口同值，但**拒绝超过 2/4 位小数的入参**而不是静默 round2。原因：`guard2` 只查量级，`add('1.2345','0')` 这种 4 位小数能一路静默通过，最后交给 `decimal(12,2)` 列**静默四舍五入**——内存算出的值和真正落库的值已不是同一个数，账面上却看不出异常。中间计算照旧用 `round2`/`mul`（那里需要高精度），**只在"这个值必须已经取整过"的落库点上用 Strict**。
+- **值域护栏**：位宽上限由 `DecimalSpec(precision, scale)` 推导（`maxOf`；金额/数量 decimal(12,2) → 9999999999.99），`Money.from` 严格构造、`Money.round` 量化，超限抛 `OUT_OF_RANGE`；canonical 文本永不输出指数形式。**比率/百分数派生值不套金额位宽**——用 `Rate` 或 Decimal 自身 `toDecimalPlaces`，否则正常业务值会被误判成「金额超范围」。
+- **number 全域禁入**：`DecInput = string | Decimal`；`dec()` 用 `Decimal.isDecimal` 识别 Prisma 实例并按 constructor 归一，收到 number 一律 `INVALID_DECIMAL`。唯一保留的 number 形参是 `applyDiscountRateRaw`/`taxOfRaw` 的 `ratePercent`（前端预览用，计算参数非金额）。
+- **落库/外发点优先用严格构造**：`Money.from` 拒绝超过 2 位小数的入参，不静默量化；确需容错归一（如整单优惠入口接收 wire 文本）才用 `Money.round`，且只用于计算前归一——避免「内存值已取整、DB 列又静默四舍五入」的双口径。
 
 ### 折扣率与行金额
 
-- **折扣率为百分比语义**：`80 = 8 折`、`100 = 无折扣`，合法范围 0.01–100（免费与负折扣不合法）；rate 是 number，money.ts 内部经 `String(rate)` 精确计算。
+- **折扣率为百分比语义**：`80 = 8 折`、`100 = 无折扣`，合法范围 0.01–100（免费与负折扣不合法）；内核 `applyDiscountRate` 收 `Rate`，前端预览走 `applyDiscountRateRaw(price, ratePercent)`。
 - **唯一取整点在折扣价**：`折扣价 = round2(单价 × 折扣率 / 100)`（`applyDiscountRate`）；**行金额 = round2(折扣价 × 数量)**（`lineAmount`，数量支持两位小数如 0.5kg）。
 
 ### 价税计算链（价外税口径，应收 = 价税合计）
@@ -325,9 +323,9 @@
 
 ### 分摊算法（最大余数法）
 
-优惠分摊（开票参考按行价税占比摊）等场景统一走 money.ts 的 `allocate`：按比例取理论值（高位小数）→ 全部向下取到分 → 尾差按小数部分降序逐份 +1 分。**保证 Σ分摊 ≡ 被分摊总额，一分不差**；仅接受非负总额，负数场景显式报错。典型守恒用例：100 元分 3 份 = 33.34/33.33/33.33。
+优惠分摊（开票参考按行价税占比摊）等场景统一走内核 `allocate`：按比例取理论值（高位小数）→ 全部向下取到分 → 尾差按小数部分降序逐份 +1 分。**保证 Σ分摊 ≡ 被分摊总额，一分不差**；仅接受非负总额与权重，负数场景显式报错。典型守恒用例：100 元分 3 份 = 33.34/33.33/33.33。
 
-**内部实现 = BigInt 精确整数分**：权重统一 ×10^k（k = 最大小数位，≤30）升为 BigInt 整数，理论份额 `W_i×T/S` 的整除商与余数直接给出 floor 与「小数部分」，零 number、零 precision 近似；权重受 guard2 位宽约束（金额/数量量纲），两者共同保证升整零舍入，余数恒在 `[0, n)` 并有断言兜底。
+**内部实现 = BigInt 精确整数分**：权重统一 ×10^k（k = 最大小数位）升为 BigInt 整数，理论份额 `W_i×T/S` 的整除商与余数直接给出 floor 与「小数部分」，零 number、零 precision 近似；权重和须为正，升整要求可精确表达，余数恒在 `[0, n)` 并有断言兜底。
 
 ### 事务与并发
 
@@ -364,18 +362,18 @@
 
 ### 契约与前端边界
 
-- 契约包金额/数量校验统一走契约包 `money.ts`（常量 + 纯字符串谓词 + schema 工厂三合一，与 server 侧 `common/utils/money.ts` 计算内核成对）：输入 `moneySchema`/`signedMoneySchema`/`quantitySchema`，响应 DTO `moneyDtoSchema`/`signedMoneyDtoSchema`/`quantityDtoSchema`/`costDtoSchema`。形态用正则锁死、值域纯字符串位数判断，附 DB 位宽护栏；各模块禁止再散写 `z.number()` 金额字段或 `multipleOf(0.01)`。
-- **形态/值域规则单一事实源**：`isMoneyTextShape`/`isMoneyTextInRange`/`isCanonicalMoneyText` 纯字符串谓词导出自契约包，schema refine 与 server `dec()` 形态预检共用同一实现，两层规则不可能漂移。**折扣率保持 number**（`discountRateSchema`）；折扣率范围常量 `MIN`/`MAX_DISCOUNT_RATE` 唯一来源亦为契约包，schema 校验与 server `applyDiscountRate` 共用。
+- 金额/数量校验统一走 `@butler/money-contract`（经 api-contracts 再导出）：输入 `moneyInputSchema`/`quantityInputSchema`/`discountRateInputSchema`/`taxRateInputSchema`，响应 DTO `moneyDtoSchema`/`quantityDtoSchema`/`discountRateDtoSchema`/`taxRateDtoSchema`；各模块禁止散写 `z.number()` 金额字段或 `multipleOf(0.01)`。
+- **形态/值域规则单一事实源**：schema refine 直接调用内核构造函数（`Money.from`/`Quantity.from`/`Rate.percent`），不做第二套正则/位数判断；折扣边界常量 `MIN_DISCOUNT_RATIO` 在内核，`MIN/MAX_DISCOUNT_PERCENT` 在 money-contract。
 - **公共校验面用扁平具名导出**（与 `ERR`/`xxxContracts` 的对象聚合分工：领域契约用对象、公共校验物用具名导出）——不引入命名空间双轨（同一事物两种写法即歧义）。契约消费面显著扩大（多端/多人）时再评估。
-- 前端金额预览统一走 `client/src/utils/money.ts`（decimal.js，与服务端 half-up 同口径的 `moneyText`/`lineAmountText`/`sumText`/`subText`/`discountPriceText`/`discountRateOf`/`cmpMoney`/`isNegMoney`），保证「预览 = 落库」；金额/数量输入一律 `MoneyInput` 或 ProTable entry 形态的 decimal 列（字符串受控、出参恒为 string——`n-input-number` 的 number 值违反 strict string 契约禁用，min/max 用字符串字面量）；金额比较只用 `cmpMoney`，禁止文本直接 `<` 比较（字典序会错）或 `Number()` 后算术。计算结果不提交，落库仍以服务端为准。
+- 前端金额预览统一走 `client/src/utils/money.ts`（`moneyText`/`lineAmountText`/`sumText`/`subText`/`taxText`/`discountPriceText`/`discountRateOf`/`cmpMoney`/`isNegMoney`，内部调内核 half-up 公式），保证「预览 = 落库」；金额/数量输入一律 `MoneyInput` 或 ProTable entry 形态的 decimal 列（字符串受控、出参恒为 string——`n-input-number` 的 number 值违反 strict string 契约禁用，min/max 用字符串字面量）；金额比较只用 `cmpMoney`，禁止文本直接 `<` 比较（字典序会错）或 `Number()` 后算术。计算结果不提交，落库仍以服务端为准。
 - 大写金额转换（送货单打印）收口 `client/src/utils/capital.ts`，输入 canonical 文本、按字符串位取角分，与展示共用同一舍入口径。
 - **时间窗口参数形态配列类型**：`@db.Date` 列传 `'YYYY-MM-DD'` 字符串并显式 `::date` 收口；时刻列（timestamptz）raw SQL 传 beijingDayStart 折算的 ISO 带 Z 串 + `::timestamptz` 收口，**禁 `::timestamp`**（裸文本按会话时区解释，坑 ⑪/73）。两类都禁止把 JS Date 直接交给 raw SQL——东八区零点的 Date 经驱动序列化后日期退回一天，「今日」会静默变成「昨日」（坑 ⑪）。
 - **raw SQL 文本出口纪律（坑 ⑬）**：`::text` 输出直接喂 money 链路的，乘法聚合一律 `ROUND(..., 2)` 收口——Postgres numeric 乘法 scale 相加（12,2 × 12,4 = 6 位小数），裸文本会被 `dec()` 形态预检拒绝；Postgres `ROUND(numeric)` 半远离零与 HALF_UP 同口径。
 
 ### 改动纪律
 
-- 金额内核（@butler/money-kernel）/ `common/utils/money.ts` 属「改必须带测试」核心服务：单测必含尾差用例（分摊除不尽、边界钳制）；改金额口径必须带测试。
-- **派生值选舍入函数的两条判据**（2026-10-21 审计）：① 落库/外显的**金额**才用 `round2`（含值域护栏）；② **比率/百分数/偏差**类派生值用 Decimal 自身 `toDecimalPlaces(2)`，不套 `guard2`。用错会把正常业务值误判成「金额超范围」而 500。
+- money-kernel / money-contract / server `common/money` 属「改必须带测试」核心服务：单测必含尾差用例（分摊除不尽、边界钳制）；改金额口径必须带测试。
+- **派生值选舍入函数的两条判据**（2026-10-21 审计）：① 落库/外显的**金额**才用 `Money.round`/`round2`（含位宽护栏）；② **比率/百分数/偏差**类派生值用 Decimal 自身 `toDecimalPlaces(2)`，不套金额位宽。用错会把正常业务值误判成「金额超范围」而 500。
 - **契约层已校验 ≠ 内核可跳过**：`invoiceReference` 的「无优惠」与「有优惠」两条分支曾对同一非法税率行为不一致（前者从不校验）。凡同一函数的多个分支读同一入参，校验必须前置到分支之前。
 
 ---
@@ -453,7 +451,7 @@
 | 可空单行备注（控件不换行） | 采购 500、收款 200、期初 200、报损报溢 200、销售行 200、退货行 200 | `nullableTextField(label, max)` | L1 单行（换行/制表变空格后压空白——多行粘贴会被压平） | 空 → null |
 | 导入列 | 编码/别名/分类路径/品牌名/规格/单位名 | `importColumn(label, max)` | L1 单行（含 L0 转半角，与名称入库同一个函数）；**允许空串**（空=该列没提供）；**行内字段校验全部在服务层逐行执行**（2026-11-02）：端点 body 只守信封（对象数组 + ≤单次上限 300 行），`ProductImportRowSchema` 由服务层逐行 `safeParse`——编码白名单/保留段也在其中，一行脏值只让那一行失败 | 允许空串 |
 | 查询关键词 | 各列表 `keywords` | `searchKeyword(max?)` | L1 单行（L0 转半角 + 换行/制表变空格，**粘贴多列不粘词**） | 空 = 不过滤 |
-| 金额 / 数量 | `salePrice`、`qty` 等 | `moneySchema` / `quantitySchema` | 只认半角数字；全角数字直接拒（**不经 L0**，金额不是文本域） | 按字段定 |
+| 金额 / 数量 | `salePrice`、`qty` 等 | `moneyInputSchema` / `quantityInputSchema` | 只认半角数字；全角数字直接拒（**不经 L0**，金额不是文本域） | 按字段定 |
 | 枚举 / 状态 | `status`、`type` 等 | `z.enum` | 只认契约值 | 拒 |
 
 补充几条：
