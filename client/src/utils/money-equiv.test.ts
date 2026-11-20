@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { lineAmountRaw as lineAmount, taxOfRaw as taxOf } from '@butler/money-kernel';
-import { MoneyDecimal, round2 } from '@butler/money-kernel/decimal';
+import { MoneyDecimal, lineAmountRaw as lineAmount, round2, taxOfRaw as taxOf } from '@butler/money-kernel';
 import {
   cmpMoney,
   discountPriceText,

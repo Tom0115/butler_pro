@@ -1,4 +1,4 @@
-import { MoneyDecimal } from '@butler/money-kernel/decimal';
+import { MoneyDecimal } from '@butler/money-kernel';
 import type { Decimal } from 'decimal.js';
 
 // ---------------------------------------------------------------------------

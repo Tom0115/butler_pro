@@ -43,7 +43,7 @@
     src/constants.ts    位宽 spec（defineSpec 冻结）与费率域常量
     src/errors.ts       MoneyError 与错误码
     src/decimal.ts      隔离十进制实例、引擎精度/舍入、dec 归一、文本形态
-    src/numeric.ts      量化与边界校验（maxOf/quantize/guard/assertFits）
+    src/numeric.ts      量化与边界校验（maxOf/quantize/round2/guard/assertFits）
     src/text.ts         canonical 文本唯一出口（textOf）
     src/arithmetic.ts   包内纯算术（不对外导出；加/减/负/绝对/乘/除/比较）
     src/types.ts        Money / Quantity / Rate 值对象
@@ -55,7 +55,8 @@
     lineAmountFromPrice / applyDiscountRate / applyOrderDiscount / taxOf / grossOf / inclusiveSplit / allocate / invoiceReference   公式层
     MoneyError / MoneyErrorCode              错误类型与错误码
     DecimalSpec / MONEY_SPEC 等              位宽描述符（constants）
-    （decimal / numeric / text / arithmetic 均为包内内部层，不对外导出）
+    dec / MoneyDecimal / round2              物理原语出口（入参归一、共享实例、金额量化；业务路径优先值对象）
+    （text / arithmetic 仍为包内内部层，不对外导出）
 
 ## 公式层（P2）
 

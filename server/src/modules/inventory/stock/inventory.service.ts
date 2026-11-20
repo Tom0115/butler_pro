@@ -6,7 +6,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { dec, type DecInput } from '@butler/money-kernel/decimal';
+import { dec, type DecInput } from '@butler/money-kernel';
 import { quantityWire } from '../../../common/money/index.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';

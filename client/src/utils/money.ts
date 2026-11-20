@@ -2,13 +2,14 @@ import Decimal from 'decimal.js';
 import { MAX_DISCOUNT_PERCENT, MIN_DISCOUNT_PERCENT } from '@butler/api-contracts';
 import {
   Money,
+  MoneyDecimal,
   Rate,
+  dec as kernelDec,
   invoiceReference as kernelInvoiceReference,
   lineAmountRaw as kernelLineAmountRaw,
   applyDiscountRateRaw as kernelApplyDiscountRateRaw,
   taxOfRaw as kernelTaxOfRaw,
 } from '@butler/money-kernel';
-import { dec as kernelDec, MoneyDecimal } from '@butler/money-kernel/decimal';
 
 // ---------------------------------------------------------------------------
 // 前端金额展示适配层（宽容入参）：预览合计/行金额/折扣价必须与服务端

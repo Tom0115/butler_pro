@@ -9,7 +9,7 @@ import type {
   ProductBatchStatusResult,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { dec } from '@butler/money-kernel/decimal';
+import { dec } from '@butler/money-kernel';
 import { toWireId } from '../../../common/utils/wire-id.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';

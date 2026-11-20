@@ -1,7 +1,7 @@
 import type { InventoryBizType, ProductDto, ProductStatus } from '@butler/api-contracts';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { dec } from '@butler/money-kernel/decimal';
+import { dec } from '@butler/money-kernel';
 import { moneyWire, quantityWire } from '../../../common/money/index.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import { buildSearchText, compactKey } from '../../../common/utils/search-text.js';

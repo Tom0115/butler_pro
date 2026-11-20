@@ -1,5 +1,5 @@
 import type { Decimal } from 'decimal.js';
-import type { DecimalSpec } from './constants.js';
+import { MONEY_SPEC, type DecimalSpec } from './constants.js';
 import { dec, MoneyDecimal, normZero, ROUNDING, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
 
@@ -51,4 +51,8 @@ export function quantize(value: DecInput, spec: DecimalSpec): Decimal {
 // 组合校验：位宽 + 量级一次过
 export function assertFits(value: Decimal, spec: DecimalSpec): Decimal {
   return guardMagnitude(assertScaleWithin(value, spec), spec);
+}
+
+export function round2(value: DecInput): Decimal {
+  return quantize(value, MONEY_SPEC);
 }

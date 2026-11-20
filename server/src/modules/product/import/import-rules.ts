@@ -1,6 +1,6 @@
 import { ERR, CATEGORY_MAX_LEVEL, CATEGORY_NAME_MAX, type ImportIssue } from '@butler/api-contracts';
 import type { z } from 'zod';
-import { dec } from '@butler/money-kernel/decimal';
+import { dec } from '@butler/money-kernel';
 import { normalizeForDup } from '../item/product-shared.js';
 
 // 商品导入 v2 纯规则：无 IO、可独立单测；validate 与 commit 共用同一套口径。

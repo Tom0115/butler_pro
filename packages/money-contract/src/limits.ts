@@ -1,5 +1,4 @@
-import { MAX_RATE, MIN_DISCOUNT_RATIO, MONEY_SPEC } from '@butler/money-kernel';
-import { dec } from '@butler/money-kernel/decimal';
+import { dec, MAX_RATE, MIN_DISCOUNT_RATIO, MONEY_SPEC } from '@butler/money-kernel';
 
 function maxTextOfSpec(precision: number, scale: number): string {
   return '9'.repeat(precision - scale) + (scale > 0 ? '.' + '9'.repeat(scale) : '');

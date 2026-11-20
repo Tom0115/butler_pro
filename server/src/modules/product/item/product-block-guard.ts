@@ -1,5 +1,5 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { dec } from '@butler/money-kernel/decimal';
+import { dec } from '@butler/money-kernel';
 import { findReferencedProductIds } from './product-db.js';
 import {
   assertProductNotBlocked,

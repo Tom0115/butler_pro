@@ -4,7 +4,7 @@ import type { ProductStatus } from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
-import { dec } from '@butler/money-kernel/decimal';
+import { dec } from '@butler/money-kernel';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { PRODUCT_FK_GUARD, lockProductBrand, lockProductCategory, lockProductUnit, productUniqueGuard } from './product-reference.js';
