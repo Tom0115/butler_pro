@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Money, Quantity, Rate } from '../types.js';
 import { MoneyError } from '../errors.js';
 import { lineAmount } from './line.js';
-import { applyDiscountRate, applyOrderDiscount } from './discount.js';
+import { applyDiscountRate, splitOrderDiscount } from './discount.js';
 import { taxOf, inclusiveSplit } from './tax.js';
 import { allocate } from './allocate.js';
 import { invoiceReference } from './invoice.js';
@@ -39,28 +39,28 @@ describe('applyDiscountRate', () => {
   });
 });
 
-describe('applyOrderDiscount', () => {
+describe('splitOrderDiscount', () => {
   it('validates discount within [0, gross]', () => {
     assert.throws(
-      () => applyOrderDiscount(Money.from('100.00'), Money.from('150.00')),
+      () => splitOrderDiscount(Money.from('100.00'), Money.from('150.00')),
       (e: unknown) => e instanceof MoneyError && e.code === 'OUT_OF_RANGE',
     );
 
     assert.throws(
-      () => applyOrderDiscount(Money.from('100.00'), Money.from('-5.00')),
+      () => splitOrderDiscount(Money.from('100.00'), Money.from('-5.00')),
       (e: unknown) => e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED',
     );
 
-    const zero = applyOrderDiscount(Money.from('100.00'), Money.from('0'));
+    const zero = splitOrderDiscount(Money.from('100.00'), Money.from('0'));
     assert.equal(zero.net.toWire(), '100.00');
 
-    const normal = applyOrderDiscount(Money.from('113.00'), Money.from('10.00'));
+    const normal = splitOrderDiscount(Money.from('113.00'), Money.from('10.00'));
     assert.equal(normal.net.toWire(), '103.00');
   });
 
   it('rejects negative gross', () => {
     assert.throws(
-      () => applyOrderDiscount(Money.from('-1.00'), Money.from('0')),
+      () => splitOrderDiscount(Money.from('-1.00'), Money.from('0')),
       (e: unknown) => e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED',
     );
   });

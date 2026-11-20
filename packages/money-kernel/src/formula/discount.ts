@@ -25,7 +25,7 @@ export function applyDiscountRateRaw(unitPrice: DecInput, ratePercent: number): 
 // gross：原折前金额
 // discount：实际生效的优惠金额
 // net：折后净额（gross - discount）
-export function applyOrderDiscount(
+export function splitOrderDiscount(
   gross: Money,
   discountAmount: Money,
 ): { gross: Money; discount: Money; net: Money } {
