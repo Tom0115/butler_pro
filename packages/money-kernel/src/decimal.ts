@@ -26,53 +26,23 @@ export function isDecimalText(value: string): boolean {
 
 // 把任意值转成人类可读的字符串，专门用于错误信息
 export function describe(value: unknown): string {
-  if (Decimal.isDecimal(value)) {
-    const d = value as Decimal;
-    try {
-      return 'Decimal(' + d.toString() + ')';
-    } catch {
-      return 'Decimal(<unprintable>)';
-    }
-  }
+  if (Decimal.isDecimal(value)) return 'Decimal(' + (value as Decimal).toString() + ')';
   if (value === null) return 'null';
   if (value === undefined) return 'undefined';
   return typeof value === 'object' ? Object.prototype.toString.call(value) : String(value);
 }
 
-// 判断异常是否 decimal.js 的解析错误（区分可转译的输入错误与内部错误）
-function isDecimalParseError(error: unknown): boolean {
-  return error instanceof Error && error.message.includes('DecimalError');
-}
-
-// 金额统一入口函数：Decimal 归一，拒绝非有限数/number，string 校验形态与长度
+// 金额统一入口函数：Decimal 实例按 constructor 归一（外部低精度实例经 toString 重建，防精度污染），string 先过形态与长度校验再构造（regex 文法 ⊂ decimal.js 文法，构造必成），number 一律拒收
 export function dec(value: DecInput): Decimal {
   let result: Decimal;
   if (Decimal.isDecimal(value)) {
     const d = value as Decimal;
-    if ((d.constructor as unknown) === MoneyDecimal) {
-      result = d;
-    } else {
-      try {
-        result = new MoneyDecimal(d.toString());
-      } catch (error) {
-        if (isDecimalParseError(error)) {
-          throw new MoneyError('INVALID_DECIMAL', '非法数值: ' + describe(value), { input: describe(value) });
-        }
-        throw error;
-      }
-    }
+    result = (d.constructor as unknown) === MoneyDecimal ? d : new MoneyDecimal(d.toString());
   } else if (typeof value === 'string') {
     if (value.length > MAX_DECIMAL_TEXT_LENGTH || !isDecimalText(value)) {
       throw new MoneyError('INVALID_DECIMAL', '非法数值: ' + value, { value });
     }
-    try {
-      result = new MoneyDecimal(value);
-    } catch (error) {
-      if (isDecimalParseError(error)) {
-        throw new MoneyError('INVALID_DECIMAL', '非法数值: ' + value, { value });
-      }
-      throw error;
-    }
+    result = new MoneyDecimal(value);
   } else {
     throw new MoneyError('INVALID_DECIMAL', '非法数值入参（禁止 number）: ' + describe(value), { input: describe(value) });
   }
