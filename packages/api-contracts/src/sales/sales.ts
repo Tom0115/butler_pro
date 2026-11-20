@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageResultSchema } from '../core/endpoint.js';
 import { dateString, refineDateWindow } from '../core/date-field.js';
-import { moneyDtoSchema, moneySchema } from '../core/money.js';
+import { moneyDtoSchema, moneyInputSchema } from '@butler/money-contract';
 import { settlementSchema } from './settlement.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
 import { nullableTextAreaField, nullableTextField } from '../core/text-field.js';
@@ -40,7 +40,7 @@ export type SalesInvoiceStatus = (typeof SALES_INVOICE_STATUSES)[keyof typeof SA
 const salesOrderStatusSchema = saleDocStatusSchema;
 const salesInvoiceStatusSchema = z.enum([SALES_INVOICE_STATUSES.NONE, SALES_INVOICE_STATUSES.INVOICED]);
 
-const amount = moneySchema;
+const amount = moneyInputSchema;
 
 // ---------------- DTO ----------------
 

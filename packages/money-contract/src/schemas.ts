@@ -44,7 +44,10 @@ function isRateText(value: unknown, discount: boolean): boolean {
 }
 
 export function moneyInputSchema(msg = '金额必须是 ≤2 位小数、非负且在范围内的十进制文本') {
-  return z.string({ error: '金额必须为字符串文本（禁止 number）' }).refine((value) => isMoneyText(value, false), msg);
+  return z
+    .string({ error: '金额必须为字符串文本（禁止 number）' })
+    .refine((value) => !value.startsWith('-'), '金额不能为负')
+    .refine((value) => isMoneyText(value, false), msg);
 }
 
 export function signedMoneyInputSchema(msg = '金额必须是 ≤2 位小数且范围内的十进制文本') {

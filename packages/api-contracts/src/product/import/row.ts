@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { moneySchema, quantitySchema } from '../../core/money.js';
+import { moneyInputSchema, quantityInputSchema } from '@butler/money-contract';
 import { countField } from '../../core/number-field.js';
 import { importColumn, requiredTextField } from '../../core/text-field.js';
 import { TEXT_LIMITS } from '../../core/text-limits.js';
@@ -16,13 +16,13 @@ export const ProductImportRowSchema = z.object({
   brandName: importColumn('品牌', TEXT_LIMITS.brandName).default(''),
   spec: importColumn('规格', TEXT_LIMITS.spec).default(''),
   unitName: requiredTextField('单位名称', TEXT_LIMITS.unitName),
-  purchasePrice: moneySchema('进货价须为数字').optional(),
-  salePrice: moneySchema('销售价不能为空且须为数字'),
-  initialQty: quantitySchema('期初库存须为数字')
+  purchasePrice: moneyInputSchema('进货价须为数字').optional(),
+  salePrice: moneyInputSchema('销售价不能为空且须为数字'),
+  initialQty: quantityInputSchema('期初库存须为数字')
     .refine((v) => !v.startsWith('-'), '期初库存不能为负')
     .optional(),
-  minStock: moneySchema('库存下限须为数字').optional(),
-  maxStock: moneySchema('库存上限须为数字').optional(),
+  minStock: moneyInputSchema('库存下限须为数字').optional(),
+  maxStock: moneyInputSchema('库存上限须为数字').optional(),
   remark: importColumn('备注', 500).default(''),
 });
 

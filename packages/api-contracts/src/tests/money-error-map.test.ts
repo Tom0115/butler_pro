@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { MONEY_ERROR_META, MoneyError, moneyInputSchema, type MoneyErrorCode } from '@butler/money-contract';
 import { ERR } from '../core/errors.js';
-import { mapMoneyError } from '../core/money-wire.js';
+import { mapMoneyError } from '../core/money-error-map.js';
 
 const INTERNAL_MESSAGE = '系统错误，请稍后重试';
 

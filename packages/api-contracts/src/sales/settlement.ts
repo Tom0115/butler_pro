@@ -9,7 +9,7 @@ export const SETTLEMENT = {
 
 export type Settlement = z.infer<ReturnType<typeof settlementSchema>>;
 
-// 结算方式（销售/退货单上的成交方式标记；默认现结）：标记是事实，可编辑纠错，不随其他单据变化；工厂函数风格对齐 moneySchema（调用处 settlementSchema()）。
+// 结算方式（销售/退货单上的成交方式标记；默认现结）：标记是事实，可编辑纠错，不随其他单据变化；工厂函数风格对齐 moneyInputSchema（调用处 settlementSchema()）。
 export const settlementSchema = () => z.enum([SETTLEMENT.CASH, SETTLEMENT.CREDIT]);
 
 export const SETTLEMENT_NAMES: Record<Settlement, string> = {

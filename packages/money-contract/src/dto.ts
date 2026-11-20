@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isMoneyError, Money, Quantity, Rate } from '@butler/money-kernel';
+import { isMoneyError, MIN_DISCOUNT_RATIO, Money, Quantity, Rate } from '@butler/money-kernel';
 
 function isCanonicalMoney(value: unknown, signed: boolean): boolean {
   if (typeof value !== 'string') return false;
@@ -52,4 +52,22 @@ export function positiveQuantityDtoSchema(msg = '数量文本必须是非负的�
 
 export function rateDtoSchema(msg = '费率文本必须是规范的两位小数（如 "13.00"）') {
   return z.string({ error: '费率必须为字符串文本（禁止 number）' }).refine(isCanonicalRate, msg);
+}
+
+function isCanonicalDiscountRate(value: unknown): boolean {
+  if (!isCanonicalRate(value)) return false;
+  try {
+    return Rate.percent(value as string).toRatio().gte(MIN_DISCOUNT_RATIO);
+  } catch (error) {
+    if (isMoneyError(error)) return false;
+    throw error;
+  }
+}
+
+export function discountRateDtoSchema(msg = '折扣率文本必须是规范的两位小数（0.01–100）') {
+  return z.string({ error: '折扣率必须为字符串文本（禁止 number）' }).refine(isCanonicalDiscountRate, msg);
+}
+
+export function taxRateDtoSchema(msg = '税率文本必须是规范的两位小数（0–100）') {
+  return z.string({ error: '税率必须为字符串文本（禁止 number）' }).refine(isCanonicalRate, msg);
 }

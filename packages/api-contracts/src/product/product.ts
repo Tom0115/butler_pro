@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { dec } from '@butler/money-kernel/decimal';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
-import { moneyDtoSchema, moneySchema, quantityDtoSchema, quantitySchema } from '../core/money.js';
+import { moneyDtoSchema, moneyInputSchema, quantityDtoSchema, quantityInputSchema } from '@butler/money-contract';
 import {
   foldFullwidth,
   hasSearchableChar,
@@ -244,17 +244,17 @@ const ProductSaveBaseSchema = z.object({
   brandId: nullableIdField().default(null),
   spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
   unitId: idField().int({ message: '请选择单位' }),
-  // 金额/数量字段统一 moneySchema 工厂（string 模式）：拒绝超过两位小数的输入 + 位宽护栏（backend.md 钱相关设计）
-  salePrice: moneySchema('请输入销售价'),
+  // 金额/数量字段统一 moneyInputSchema 工厂（string 模式）：拒绝超过两位小数的输入 + 位宽护栏（backend.md 钱相关设计）
+  salePrice: moneyInputSchema('请输入销售价'),
   // 档案进货价（三态）：undefined = 不改动（编辑表单未提交该字段）、null = 清空、数值 = 写入（收口两位）
-  purchasePrice: moneySchema('进货价须为数字').nullable().optional(),
-  minStock: moneySchema('库存下限须为数字').nullable().default(null),
-  maxStock: moneySchema('库存上限须为数字').nullable().default(null),
+  purchasePrice: moneyInputSchema('进货价须为数字').nullable().optional(),
+  minStock: moneyInputSchema('库存下限须为数字').nullable().default(null),
+  maxStock: moneyInputSchema('库存上限须为数字').nullable().default(null),
   status: productStatusSchema.default(PRODUCT_STATUS.ENABLED),
   remark: nullableTextAreaField('备注', 500).default(null),
   // 仅新建时有效：期初库存（生成"期初"流水）；编辑传了也忽略
-  // 数量域（不是金额域：说成"期初库存须为数字"却用金额工厂，文案/口径两处漂移）；显式拒负——quantitySchema 带符号，负期初会被服务层当"没库存"静默跳过，不如入口就拒
-  initialQty: quantitySchema('期初库存须为数字')
+  // 数量域（不是金额域：说成"期初库存须为数字"却用金额工厂，文案/口径两处漂移）；显式拒负——quantityInputSchema 带符号，负期初会被服务层当"没库存"静默跳过，不如入口就拒
+  initialQty: quantityInputSchema('期初库存须为数字')
     .refine((v) => !v.startsWith('-'), '期初库存不能为负')
     .optional(),
 });
@@ -300,12 +300,12 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
     // 四大业务字段也改成可选（真差量的关键）：不传 = 不动，服务端就不会用旧值把别人刚改的覆盖掉
     name: requiredTextField('商品名称', TEXT_LIMITS.productName).optional(),
     unitId: idField().int({ message: '请选择单位' }).optional(),
-    salePrice: moneySchema('请输入销售价').optional(),
+    salePrice: moneyInputSchema('请输入销售价').optional(),
     aliases: aliasesSchema.optional(),
     brandId: nullableIdField().optional(),
     spec: nullableTextField('规格', TEXT_LIMITS.spec).optional(),
-    minStock: moneySchema('库存下限须为数字').nullable().optional(),
-    maxStock: moneySchema('库存上限须为数字').nullable().optional(),
+    minStock: moneyInputSchema('库存下限须为数字').nullable().optional(),
+    maxStock: moneyInputSchema('库存上限须为数字').nullable().optional(),
     status: productStatusSchema.optional(),
     remark: nullableTextAreaField('备注', 500).optional(),
   })
@@ -384,19 +384,19 @@ export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSc
 
 // 单品快速改价（零售店主路径，取代批量改价向导）：列表行内「点铅笔 → 输新价 → 回车保存」，售价/进货价至少一项、值未变的字段不写；进货价未设置时传值 = 首次设置
 //
-// 价格下界统一为 0（2026-11-02）：建档/编辑表单一直允许 0，只有这条路径要求严格 > 0，于是「0 元商品建得出来、却不能用行内改价改回 0」（清仓/赠品价改不回去）。0 是合法售价（赠品/清仓/待定价），负价才非法——moneySchema 已拒负，不再叠「严格大于 0」这一层。
+// 价格下界统一为 0（2026-11-02）：建档/编辑表单一直允许 0，只有这条路径要求严格 > 0，于是「0 元商品建得出来、却不能用行内改价改回 0」（清仓/赠品价改不回去）。0 是合法售价（赠品/清仓/待定价），负价才非法——moneyInputSchema 已拒负，不再叠「严格大于 0」这一层。
 export const ProductUpdatePriceSchema = z
   .object({
     id: idField(),
-    salePrice: moneySchema('售价须为数字').optional(),
+    salePrice: moneyInputSchema('售价须为数字').optional(),
     // 进货价三态（2026-11-04）：省略 = 不改动、null = 清空回「未设置」、数值 = 首设/改值。与编辑表单的
     // purchasePriceInput 同口径（坑 163）；此前只有 optional()，于是「8.00 清不掉」——表单里置空就 VLIDATION_FAILED，
     // 用户只能绕着走。售价不可清空（列 NOT NULL，0.00 才是「赠品价」的正确表达）
-    purchasePrice: moneySchema('进货价须为数字').nullable().optional(),
+    purchasePrice: moneyInputSchema('进货价须为数字').nullable().optional(),
     // 期望值（2026-11-04，2026-11-14 收紧）：改价一律 compare-and-set，不再后写者胜。
     // 提交哪个价格字段，就必须提交该字段的期望值；锁内不符回 PRODUCT_PRICE_CHANGED 并带当前价。
-    expectedSalePrice: moneySchema('期望售价须为数字').optional(),
-    expectedPurchasePrice: moneySchema('期望进货价须为数字').nullable().optional(),
+    expectedSalePrice: moneyInputSchema('期望售价须为数字').optional(),
+    expectedPurchasePrice: moneyInputSchema('期望进货价须为数字').nullable().optional(),
   })
   .refine((v) => v.salePrice != null || v.purchasePrice !== undefined, {
     message: '请填写新价格',

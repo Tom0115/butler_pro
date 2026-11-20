@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
-import { quantityDtoSchema, quantitySchema } from '../core/money.js';
+import { quantityDtoSchema, quantityInputSchema } from '@butler/money-contract';
 import { nullableTextField } from '../core/text-field.js';
 import { idField } from '../core/number-field.js';
 
@@ -32,7 +32,7 @@ export const InventoryAdjustCreateSchema = z.object({
   /** 幂等键（客户端每次“提交意图”一个 UUID，重试复用、成功后换新；轻量幂等去重） */
   idempotencyKey: z.string().uuid('缺少幂等键'),
   productId: idField(),
-  changeQty: quantitySchema('调整数量必须是数字').refine((v) => !/^-?0+(\.0+)?$/.test(v), '调整数量不能为 0'),
+  changeQty: quantityInputSchema('调整数量必须是数字').refine((v) => !/^-?0+(\.0+)?$/.test(v), '调整数量不能为 0'),
   reason: z.enum(
     Object.values(INVENTORY_ADJUST_REASONS) as [InventoryAdjustReason, ...InventoryAdjustReason[]],
   ),

@@ -1,4 +1,4 @@
-// 改价正数校验回归锁（2026-10-25 改 Number 浮点判定为 money-core Decimal）：
+// 改价正数校验回归锁（金额比较由 money-kernel Decimal 完成）：
 // 关键锁的不是"0 被拒"而是"垃圾输入不炸"——zod v4 链式 refine 前道失败不短路，
 // dec() 对非金额文本抛 MoneyError，若裸用会把 VALIDATION_FAILED 炸成 500。
 import { test } from 'node:test';
