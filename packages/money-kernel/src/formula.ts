@@ -14,7 +14,7 @@ import {
 const ONE_HUNDRED = new MoneyDecimal(100);
 
 // 率入参公卫：校验 ≤2 位小数并返回归一 Decimal（值域由各公式另判）
-function ratePercent(value: string): Decimal {
+function assertRateScale(value: string): Decimal {
   const d = dec(value);
   if (d.decimalPlaces() > RATE_SCALE) {
     throw new MoneyError('SCALE_EXCEEDED', '率最多 ' + RATE_SCALE + ' 位小数: ' + d.toFixed(), {
@@ -25,8 +25,8 @@ function ratePercent(value: string): Decimal {
 }
 
 // 折扣率域检：0.01–100 之外抛 RATE_OUT_OF_RANGE（免费与负折扣不合法）
-function discountPercent(value: string): Decimal {
-  const rate = ratePercent(value);
+function assertDiscountRate(value: string): Decimal {
+  const rate = assertRateScale(value);
   if (rate.lt(DISCOUNT_RATE_MIN_TEXT) || rate.gt(DISCOUNT_RATE_MAX_TEXT)) {
     throw new MoneyError('RATE_OUT_OF_RANGE', '折扣率须在 0.01–100 之间: ' + rate.toFixed(), {
       rate: rate.toFixed(),
@@ -36,8 +36,8 @@ function discountPercent(value: string): Decimal {
 }
 
 // 税率域检：0–100 之外抛 RATE_OUT_OF_RANGE（0 = 不加收）
-function taxPercent(value: string): Decimal {
-  const rate = ratePercent(value);
+function assertTaxRate(value: string): Decimal {
+  const rate = assertRateScale(value);
   if (rate.lt(RATE_MIN_TEXT) || rate.gt(RATE_MAX_TEXT)) {
     throw new MoneyError('RATE_OUT_OF_RANGE', '税率须在 0–100 之间: ' + rate.toFixed(), {
       rate: rate.toFixed(),
@@ -48,7 +48,7 @@ function taxPercent(value: string): Decimal {
 
 // 折后单价 = round2(单价 × 折扣率/100)——折扣链唯一取整点
 export function discountPrice(unitPrice: DecInput, discountRate: string): string {
-  const rate = discountPercent(discountRate);
+  const rate = assertDiscountRate(discountRate);
   return roundMoney(dec(unitPrice).times(rate).div(ONE_HUNDRED));
 }
 
@@ -59,7 +59,7 @@ export function lineAmount(finalUnitPrice: DecInput, qty: DecInput): string {
 
 // 价外税行税额 = round2(不含税净额 × 税率/100)，净额可为负（冲正随符号）
 export function taxOf(netAmount: DecInput, taxRate: string): string {
-  const rate = taxPercent(taxRate);
+  const rate = assertTaxRate(taxRate);
   return roundMoney(dec(netAmount).times(rate).div(ONE_HUNDRED));
 }
 
@@ -147,7 +147,7 @@ export function allocate(total: DecInput, weights: readonly DecInput[]): string[
 
 // 含税倒挤：净额 = round2(价税 ÷ (1+税率))、税额 = 价税 − 净额，恒等 net+tax ≡ gross
 function inclusiveSplit(gross: string, taxRate: string): { net: string; tax: string } {
-  const rate = taxPercent(taxRate);
+  const rate = assertTaxRate(taxRate);
   const g = dec(gross);
   if (g.isNegative()) {
     throw new MoneyError('NEGATIVE_NOT_ALLOWED', '价税合计不能为负: ' + g.toFixed(), {
