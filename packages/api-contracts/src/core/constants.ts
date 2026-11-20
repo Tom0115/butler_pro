@@ -5,8 +5,9 @@
 // 常用税率候选（%，价外税口径）：开单选候选下拉展示清单，非输入约束
 export const TAX_PERCENT_OPTIONS = [13, 9, 6, 3, 1, 0] as const;
 
-// 默认 0 = 默认不加收（业务策略，不是金额规则）
-export const DEFAULT_TAX_PERCENT = 0;
+// 默认税率 0.00 = 默认不加收、默认折扣率 100.00 = 默认无折扣（业务策略，不是金额规则；canonical 两位文本）
+export const TAX_RATE_DEFAULT_TEXT = '0.00';
+export const DISCOUNT_RATE_DEFAULT_TEXT = '100.00';
 
 // ---------------- 容量上限 ----------------
 

@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { MAX_DISCOUNT_PERCENT, MIN_DISCOUNT_PERCENT } from '@butler/api-contracts';
+import { DISCOUNT_RATE_DEFAULT_TEXT, DISCOUNT_RATE_MAX_TEXT, DISCOUNT_RATE_MIN_TEXT } from '@butler/api-contracts';
 import {
   MoneyDecimal,
   dec as kernelDec,
@@ -27,14 +27,14 @@ import {
 
 // 开票参考公式：页面经本层消费，禁止直引内核（structure.md 60）
 export function invoiceReference(
-  items: ReadonlyArray<{ amount: MoneyInput; taxAmount: MoneyInput; taxRate: number }>,
+  items: ReadonlyArray<{ amount: MoneyInput; taxAmount: MoneyInput; taxRate: string }>,
   discount: MoneyInput,
 ): { net: string; tax: string; gross: string; lines: Array<{ net: string; tax: string; gross: string }> } {
   return kernelInvoiceReference(
     items.map((item) => ({
       netAmount: dec(item.amount),
       taxAmount: dec(item.taxAmount),
-      taxRate: String(item.taxRate),
+      taxRate: item.taxRate,
     })),
     dec(discount),
   );
@@ -108,45 +108,39 @@ export function ratioPriceText(price: MoneyInput, numerator: MoneyInput, denomin
   return moneyText(dec(price).times(dec(numerator)).div(den));
 }
 
-// 率入参两位 half-up 归一为文本（v1 Raw 公式不查位数；内核 v2 严格 ≤2 位，
-// 展示层先归一再进内核，超位税率预览不崩——与"落格前一次到位"同哲学）
-function rateTextOf(v: number): string {
-  return new MoneyDecimal(Number.isFinite(v) ? v : 0)
-    .toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP)
-    .toFixed(2);
-}
-
-// 折扣价 = round2(单价 × 折扣率 / 100)（与内核 discountPrice 同规则）
-export function discountPriceText(unitPrice: MoneyInput, ratePercent: number): string {
-  if (!Number.isFinite(ratePercent)) return moneyText(unitPrice);
+// 折扣价 = round2(单价 × 折扣率 / 100)（与内核 discountPrice 同规则；率入参 canonical 文本，
+// 展示层非法/越界归 0 不 fail-fast）
+export function discountPriceText(unitPrice: MoneyInput, rate: string): string {
   try {
-    return discountPrice(dec(unitPrice), rateTextOf(ratePercent));
+    return discountPrice(dec(unitPrice), rate);
   } catch {
     return moneyText(0);
   }
 }
 
 // 行税额 = round2(不含税金额 × 税率 / 100)（与内核 taxOf 同规则；价外税计入应收——
-// 应收 = Σ行(金额 + 税额) − 优惠）。展示层非法率归 0 而非 fail-fast（本层面向预览）。
-// 2026-10-22 修正：原来只拦 `ratePercent < 0`，忘了上限——税率 150 会算出 150.00
-// （比金额还大的"税"），与内核 taxOf（0–100 护栏）口径不一致，且注释声称"非法率归 0"
-// 却不成立。现在上下界都拦，与内核 assertTaxRate 的范围完全对齐。
-export function taxText(amount: MoneyInput, ratePercent: number): string {
-  if (!Number.isFinite(ratePercent) || ratePercent < 0 || ratePercent > 100) return moneyText(0);
-  return taxOf(dec(amount), rateTextOf(ratePercent));
+// 应收 = Σ行(金额 + 税额) − 优惠）。展示层非法/越界率归 0 而非 fail-fast（面向预览），
+// 与内核 0–100 域检对齐。
+export function taxText(amount: MoneyInput, rate: string): string {
+  try {
+    return taxOf(dec(amount), rate);
+  } catch {
+    return moneyText(0);
+  }
 }
 
-/** 由折后价反算折扣率（百分比语义；单价非正返回 100，结果钳制 0.01–100，两位 half-up；
- *  钳制边界 = 内核 MIN/MAX_DISCOUNT_PERCENT，与服务端校验同源） */
-export function discountRateOf(listPrice: MoneyInput, discountedPrice: MoneyInput): number {
+/** 由折后价反算折扣率（canonical 两位文本；单价非正返回 100.00，结果钳制
+ *  0.01–100，两位 half-up；钳制边界 = 内核 DISCOUNT_RATE_MIN/MAX_TEXT，与服务端同源） */
+export function discountRateOf(listPrice: MoneyInput, discountedPrice: MoneyInput): string {
   const lp = dec(listPrice);
-  if (lp.lte(0)) return 100;
+  if (lp.lte(0)) return DISCOUNT_RATE_DEFAULT_TEXT;
   const rate = dec(discountedPrice)
     .div(lp)
     .times(100)
-    .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
-    .toNumber();
-  return Math.min(MAX_DISCOUNT_PERCENT, Math.max(MIN_DISCOUNT_PERCENT, rate));
+    .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  if (rate.lt(DISCOUNT_RATE_MIN_TEXT)) return DISCOUNT_RATE_MIN_TEXT;
+  if (rate.gt(DISCOUNT_RATE_MAX_TEXT)) return DISCOUNT_RATE_MAX_TEXT;
+  return rate.toFixed(2);
 }
 
 // 精确比较（−1/0/1）：金额/数量大小判断唯一入口，禁止文本直接比较或 Number() 后比较

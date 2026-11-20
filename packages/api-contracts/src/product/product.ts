@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { dec } from '@butler/money-kernel';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
-import { moneyDtoSchema, moneyInputSchema, quantityDtoSchema, quantityInputSchema } from '@butler/money-contract';
+import { moneyDtoSchema, moneyInputSchema, quantityDtoSchema, quantityInputSchema } from '../core/money-field.js';
 import {
   foldFullwidth,
   hasSearchableChar,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { moneyInputSchema, quantityInputSchema } from '@butler/money-contract';
+import { moneyInputSchema, quantityInputSchema } from '../../core/money-field.js';
 import { countField } from '../../core/number-field.js';
 import { importColumn, requiredTextField } from '../../core/text-field.js';
 import { TEXT_LIMITS } from '../../core/text-limits.js';

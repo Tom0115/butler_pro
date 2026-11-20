@@ -66,11 +66,11 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
 
   it('行税额：taxText ≡ kernel.taxOf（500 组，税率取候选与自由值）', () => {
     const rand = makeRand(20261023);
-    const rates = [0, 1, 3, 6, 9, 13, 13.5, 16, 100];
+    const rates = ['0', '1', '3', '6', '9', '13', '13.5', '16', '100'];
     for (let i = 0; i < 500; i++) {
       const amount = randMoney(rand, 500_000);
       const rate = rates[Math.floor(rand() * rates.length)]!;
-      assert.equal(taxText(amount, rate), taxOf(amount, String(rate)), `amount=${amount} rate=${rate}`);
+      assert.equal(taxText(amount, rate), taxOf(amount, rate), `amount=${amount} rate=${rate}`);
     }
   });
 
@@ -79,9 +79,9 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
     for (let i = 0; i < 500; i++) {
       const price = randMoney(rand);
       // 折扣率 0.01–100，两位小数
-      const rate = Math.max(0.01, Math.round(rand() * 10000) / 100);
+      const rate = (Math.max(0.01, Math.round(rand() * 10000) / 100)).toFixed(2);
       const expected = roundMoney(
-        new MoneyDecimal(price).times(String(rate)).div(100),
+        new MoneyDecimal(price).times(rate).div(100),
       );
       assert.equal(discountPriceText(price, rate), expected, `price=${price} rate=${rate}`);
     }
@@ -142,10 +142,10 @@ describe('客户端宽松语义（有意与内核不同，锁住边界）', () =
     assert.equal(moneyText(Number.NaN), '0.00');
   });
 
-  it('税率越界归 0（内核会抛错）——预览不崩，但落库端有 zod 把关', () => {
-    assert.equal(taxText('100', 150), '0.00');
-    assert.equal(taxText('100', -1), '0.00');
-    assert.equal(taxText('100', Number.NaN), '0.00');
+  it('税率越界/非法归 0（内核会抛错）——预览不崩，但落库端有 zod 把关', () => {
+    assert.equal(taxText('100', '150'), '0.00');
+    assert.equal(taxText('100', '-1'), '0.00');
+    assert.equal(taxText('100', 'abc'), '0.00');
   });
 
   it('比较与符号判断精确（不走浮点）', () => {
@@ -163,10 +163,10 @@ describe('客户端宽松语义（有意与内核不同，锁住边界）', () =
     assert.equal(ratioPriceText('10', '1', '0'), '10.00'); // 分母 ≤0 → 原价
   });
 
-  it('折扣率反算钳制在 0.01–100', () => {
-    assert.equal(discountRateOf('100', '50'), 50);
-    assert.equal(discountRateOf('0', '50'), 100); // 原价非正 → 100
-    assert.equal(discountRateOf('100', '200'), 100); // 超 100 钳到 100
-    assert.equal(discountRateOf('100', '0'), 0.01); // 0 钳到下界
+  it('折扣率反算钳制在 0.01–100（canonical 文本出口）', () => {
+    assert.equal(discountRateOf('100', '50'), '50.00');
+    assert.equal(discountRateOf('0', '50'), '100.00'); // 原价非正 → 100.00
+    assert.equal(discountRateOf('100', '200'), '100.00'); // 超 100 钳到 100.00
+    assert.equal(discountRateOf('100', '0'), '0.01'); // 0 钳到下界
   });
 });

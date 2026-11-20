@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageResultSchema } from '../core/endpoint.js';
 import { dateString, refineDateWindow } from '../core/date-field.js';
-import { moneyDtoSchema, moneyInputSchema } from '@butler/money-contract';
+import { moneyDtoSchema, moneyInputSchema } from '../core/money-field.js';
 import { settlementSchema } from './settlement.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
 import { nullableTextAreaField, nullableTextField } from '../core/text-field.js';

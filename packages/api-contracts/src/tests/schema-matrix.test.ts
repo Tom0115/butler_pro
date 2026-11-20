@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { discountRateInputSchema, moneyInputSchema, quantityInputSchema, taxRateInputSchema } from './schemas.js';
-import { moneyDtoSchema, quantityDtoSchema } from './dto.js';
+import { discountRateInputSchema, moneyInputSchema, quantityInputSchema, taxRateInputSchema } from '../core/money-field.js';
+import { moneyDtoSchema, quantityDtoSchema } from '../core/money-field.js';
 
 type Case = [string, { safeParse: (value: unknown) => { success: boolean } }, unknown, boolean];
 

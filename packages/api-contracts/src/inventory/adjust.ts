@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
-import { quantityDtoSchema, quantityInputSchema } from '@butler/money-contract';
+import { quantityDtoSchema, quantityInputSchema } from '../core/money-field.js';
 import { nullableTextField } from '../core/text-field.js';
 import { idField } from '../core/number-field.js';
 

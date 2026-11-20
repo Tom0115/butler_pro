@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { MONEY_ERROR_META, MoneyError, moneyInputSchema, type MoneyErrorCode } from '@butler/money-contract';
+import { MONEY_ERROR_META, MoneyError, type MoneyErrorCode } from '@butler/money-kernel';
+import { moneyInputSchema } from '../core/money-field.js';
 import { ERR } from '../core/errors.js';
 import { mapMoneyError } from '../core/money-error-map.js';
 

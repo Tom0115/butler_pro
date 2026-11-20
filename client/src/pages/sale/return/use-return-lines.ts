@@ -1,19 +1,13 @@
-import { DEFAULT_TAX_PERCENT } from '@butler/api-contracts';
+import { DISCOUNT_RATE_DEFAULT_TEXT, TAX_RATE_DEFAULT_TEXT } from '@butler/api-contracts';
 import { ERR } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
 import { productMissingMarks } from '../line/product-missing-marks';
-import {
-  cmpMoney,
-  lineAmountText,
-  rateText,
-  MoneyDecimal,
-  sumText,
-  taxText,
-} from '@/utils/money';
+import { MoneyDecimal, cmpMoney, lineAmountText, sumText, taxText } from '@/utils/money';
 import {
   deriveRateFromUnitPrice,
   normRate,
+  normTax,
   recalcDiscountedPrice,
 } from '../line/trade-line';
 
@@ -33,15 +27,15 @@ export interface ReturnLine extends ProRow {
   price?: string;
   /** 单价（录入的销售价，计算器输入） */
   listPrice?: string | null;
-  /** 折扣率（默认 100 = 无折扣） */
-  discountRate: number;
+  /** 折扣率（canonical 文本，默认 100.00 = 无折扣） */
+  discountRate: string;
   /** 进货价快照（选品时捕获，可能为 null——单价参考"进货价"行数据源） */
   purchasePrice?: string | null;
   qty: string | null;
   /** 折后退回单价（= 单价 × 折扣率，最终退回口径，可改） */
   unitPrice: string | null;
-  /** 行级税率（原单带入行继承原销售行；手选/自定义行默认 0 = 不加收） */
-  taxRate: number;
+  /** 行级税率（canonical 文本，原单带入行继承原销售行；手选/自定义行默认 0.00 = 不加收） */
+  taxRate: string;
   /** 行备注（对齐销售明细行备注，2026-10-10） */
   remark?: string | null;
 }
@@ -50,10 +44,10 @@ let lineKeySeq = 1;
 const emptyLine = (): ReturnLine => ({
   key: lineKeySeq++,
   listPrice: null,
-  discountRate: 100,
+  discountRate: DISCOUNT_RATE_DEFAULT_TEXT,
   qty: null,
   unitPrice: null,
-  taxRate: DEFAULT_TAX_PERCENT,
+  taxRate: TAX_RATE_DEFAULT_TEXT,
   remark: null,
 });
 
@@ -65,12 +59,8 @@ export function makeReturnLine(init?: Partial<Omit<ReturnLine, 'key'>>): ReturnL
   return { ...emptyLine(), ...init };
 }
 
-/** 税率归一（与 use-sale-lines normTax 同口径）：自由输入钳进 [0, 100]，非法回默认 0 */
-export function normTaxRate(v: unknown): number {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return DEFAULT_TAX_PERCENT;
-  return Math.min(100, Math.max(0, n));
-}
+/** 税率归一（与 use-sale-lines normTax 同源同口径，trade-line 单源）：钳进 [0, 100] 两位文本 */
+export const normTaxRate = normTax;
 
 /** 行生效（"行有数据"的唯一判据，与列显示时机门/派生列共用）：标准行已选商品 /
  *  自定义行已手打名称（2026-10-10 灵活退货模型，与 use-sale-lines 同口径） */
@@ -102,8 +92,8 @@ export function returnItemsOf(lines: ReturnLine[]) {
     qty: l.qty!,
     preDiscountUnitPrice: l.listPrice ?? l.unitPrice ?? '0',
     finalUnitPrice: l.unitPrice!,
-    discountRate: rateText(normRate(l.discountRate)),
-    taxRate: rateText(normTaxRate(l.taxRate)),
+    discountRate: normRate(l.discountRate),
+    taxRate: normTaxRate(l.taxRate),
     remark: l.remark?.trim() || null,
   }));
 }
@@ -173,17 +163,15 @@ export function useReturnLines(options?: { initialRows?: number }) {
   // 批量涂刷输入归一（与销售 useSaleLines 同款）：空串显式拒绝、非数拒绝；两位小数
   // 四舍五入对齐契约精度——涂出来的值必能提交。
   // 2026-10-22：MoneyDecimal half-up，不用 `Math.round(n*100)/100`（1.005 会错成 1.00）
-  function parseBatchRate(raw: string): number | null {
+  function parseBatchRate(raw: string): string | null {
     const t = raw.trim();
-    if (t === '') return null;
-    const n = Number(t);
-    if (!Number.isFinite(n)) return null;
-    return new MoneyDecimal(t).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP).toNumber();
+    if (t === '' || !/^-?\d+(\.\d+)?$/.test(t)) return null;
+    return new MoneyDecimal(t).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP).toFixed(2);
   }
 
   /** 批量涂刷折扣率：仅刷行生效行；有面价的被刷行重算折后（直改折后的抹零值被新率
    *  覆盖 = 覆盖语义）。返回落格值，入参非法返回 null 交调用方提示 */
-  function batchSetDiscountRate(raw: string): number | null {
+  function batchSetDiscountRate(raw: string): string | null {
     const n = parseBatchRate(raw);
     if (n == null) return null;
     const applied = normRate(n);
@@ -196,7 +184,7 @@ export function useReturnLines(options?: { initialRows?: number }) {
   }
 
   /** 批量涂刷税率：仅刷行生效行写 normTaxRate 钳后值，无行内联动 */
-  function batchSetTaxRate(raw: string): number | null {
+  function batchSetTaxRate(raw: string): string | null {
     const n = parseBatchRate(raw);
     if (n == null) return null;
     const applied = normTaxRate(n);

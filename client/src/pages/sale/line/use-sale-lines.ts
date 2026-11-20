@@ -1,25 +1,16 @@
 import type { ProductDto } from '@butler/api-contracts';
 import { ERR } from '@butler/api-contracts';
-import { DEFAULT_TAX_PERCENT } from '@butler/api-contracts';
+import { DISCOUNT_RATE_DEFAULT_TEXT, TAX_RATE_DEFAULT_TEXT } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
 import { productMissingMarks } from './product-missing-marks';
-import {
-  cmpMoney,
-  lineAmountText,
-  rateText,
-  MoneyDecimal,
-  sumText,
-  taxText,
-} from '@/utils/money';
-import {
-  deriveRateFromUnitPrice,
-  normRate,
-  recalcDiscountedPrice,
-} from './trade-line';
+import { MoneyDecimal, cmpMoney, lineAmountText, sumText, taxText } from '@/utils/money';
+import { deriveRateFromUnitPrice, normRate, normTax, recalcDiscountedPrice } from './trade-line';
 
-/** 开单行状态（金额/数量为 canonical 文本，backend.md string 模式；折扣率/税率为百分比
- *  number，格子里存的是原始输入文本，计算与提交前分别经 normRate/normTax 归一）。
+export { normTax };
+
+/** 开单行状态（金额/数量/率全 canonical 文本，backend.md string 模式；率在格子里存
+ *  原始输入中间态，计算与提交前分别经 normRate/normTax 归一为两位文本）。
  *  extends ProRow = 行对象即表格行 */
 export interface PosLine extends ProRow {
   key: number;
@@ -41,10 +32,10 @@ export interface PosLine extends ProRow {
   qty: string | null;
   /** 折后成交单价（canonical 文本，可直改抹零）——不含税口径 */
   unitPrice: string | null;
-  discountRate: number;
+  discountRate: string;
   /** 行级税率（自由输入 0–100 两位小数，0 = 不加收；候选下拉展示常用法定档）：价外税
    *  计入应收（填几客户多付几），换商品保留手改值（税率跟交易性质不跟商品档案） */
-  taxRate: number;
+  taxRate: string;
   remark?: string | null;
 }
 
@@ -54,18 +45,10 @@ const emptyLine = (): PosLine => ({
   listPrice: null,
   qty: null,
   unitPrice: null,
-  discountRate: 100,
-  taxRate: DEFAULT_TAX_PERCENT,
+  discountRate: DISCOUNT_RATE_DEFAULT_TEXT,
+  taxRate: TAX_RATE_DEFAULT_TEXT,
   remark: null,
 });
-
-/** 税率归一：自由输入钳进 [0, 100]（两位小数精度由契约 taxRateSchema 把关，与 normRate
- *  同哲学——兜底在提交前，非法值回默认税率 0）；供列定义与提交映射共用 */
-export function normTax(v: unknown): number {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return DEFAULT_TAX_PERCENT;
-  return Math.min(100, Math.max(0, n));
-}
 
 /** 行生效（"行有数据"的唯一判据）：标准行已选商品 / 自定义行已手打名称。列显示时机门
  *  （pos-line-columns）与批量涂刷作用域（2026-10-06 二次定稿）共用——列里看得见的率
@@ -87,8 +70,8 @@ export function saleItemsOf(lines: PosLine[]) {
     qty: l.qty!,
     preDiscountUnitPrice: l.listPrice ?? l.unitPrice ?? '0',
     finalUnitPrice: l.unitPrice!,
-    discountRate: rateText(Number(l.discountRate)),
-    taxRate: rateText(normTax(l.taxRate)),
+    discountRate: normRate(l.discountRate),
+    taxRate: normTax(l.taxRate),
     remark: l.remark?.trim() || null,
   }));
 }
@@ -189,19 +172,17 @@ export function useSaleLines(options?: { initialRows?: number }) {
   // 服务端拒，批量路径落格前一次到位，涂出来的值必能提交。
   // 2026-10-22：用 MoneyDecimal 的 half-up 而非 `Math.round(n*100)/100`——后者对
   // 1.005 这类值算出 1.00（浮点表示是 100.49999…），正确应是 1.01。
-  function parseBatchRate(raw: string): number | null {
+  function parseBatchRate(raw: string): string | null {
     const t = raw.trim();
-    if (t === '') return null;
-    const n = Number(t);
-    if (!Number.isFinite(n)) return null;
-    return new MoneyDecimal(t).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP).toNumber();
+    if (t === '' || !/^-?\d+(\.\d+)?$/.test(t)) return null;
+    return new MoneyDecimal(t).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP).toFixed(2);
   }
 
   /** 批量涂刷折扣率（2026-10-06 定稿：一键覆盖、无护栏；二次定稿：仅刷行生效行——
    *  已选商品或已手打名称的行，空行/未生效行不写值回基线，后录入的行需重开弹层补刷）：
    *  有基准价的被刷行重算折后单价（直改折后单价的抹零值被新率覆盖 = 覆盖语义），
    *  无基准价（未录单价）的行无从计算只落率。返回落格值，入参非法返回 null 交调用方提示 */
-  function batchSetDiscountRate(raw: string): number | null {
+  function batchSetDiscountRate(raw: string): string | null {
     const n = parseBatchRate(raw);
     if (n == null) return null;
     const applied = normRate(n);
@@ -215,7 +196,7 @@ export function useSaleLines(options?: { initialRows?: number }) {
 
   /** 批量涂刷税率：仅刷行生效行写 normTax 钳后值，无行内联动（税率不参与单价链）——
    *  合计/税额/应收/开票参考全为 computed 自动重算 */
-  function batchSetTaxRate(raw: string): number | null {
+  function batchSetTaxRate(raw: string): string | null {
     const n = parseBatchRate(raw);
     if (n == null) return null;
     const applied = normTax(n);

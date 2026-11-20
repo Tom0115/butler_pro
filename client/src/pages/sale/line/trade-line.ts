@@ -1,23 +1,48 @@
-import { cmpMoney, discountPriceText, discountRateOf } from '@/utils/money';
+import {
+  DISCOUNT_RATE_DEFAULT_TEXT,
+  DISCOUNT_RATE_MAX_TEXT,
+  DISCOUNT_RATE_MIN_TEXT,
+  RATE_MAX_TEXT,
+  RATE_MIN_TEXT,
+  TAX_RATE_DEFAULT_TEXT,
+} from '@butler/api-contracts';
+import { MoneyDecimal, cmpMoney, discountPriceText, discountRateOf } from '@/utils/money';
 
 // 交易明细行价格三段计算器（2026-10-10 自销售/退货两处合并）：单价 × 折扣率 = 折后单价
 // 的联动算式单源——销售与退货行模型共同实现 TradePriceFields 形状，联动只消费这三个
 // 字段，两边各自的 onBaseChange/onUnitPriceChange 均委托至此，改算式只动本文件。
+// 率全程 canonical 两位文本（全字符串口径），归一/钳制走 MoneyDecimal half-up，零 number。
 
 /** 交易行价格三段字段（销售/退货行模型的公共形状） */
 export interface TradePriceFields {
   /** 单价（录入的销售价） */
   listPrice?: string | null;
-  /** 折扣率（默认 100 = 无折扣） */
-  discountRate: number;
+  /** 折扣率（canonical 文本，默认 100.00 = 无折扣） */
+  discountRate: string;
   /** 折后单价（= 单价 × 折扣率，最终成交/退回口径） */
   unitPrice: string | null;
 }
 
-/** 折扣率归一：原始输入钳进 [0.01, 100]；非法按无折扣 100 */
-export function normRate(v: unknown): number {
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.min(100, Math.max(0.01, n)) : 100;
+const RATE_INPUT = /^-?\d+(\.\d+)?$/;
+
+/** 率归一：文本 → 两位 half-up → 钳制 [min, max]，非法回 fallback；出口恒 canonical 两位 */
+function clampRateText(v: unknown, min: string, max: string, fallback: string): string {
+  const t = typeof v === 'string' ? v.trim() : v == null ? '' : String(v);
+  if (t === '' || !RATE_INPUT.test(t)) return fallback;
+  const d = new MoneyDecimal(t).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP);
+  if (d.lt(min)) return min;
+  if (d.gt(max)) return max;
+  return d.toFixed(2);
+}
+
+/** 折扣率归一：钳进 [0.01, 100]；非法按无折扣 100.00 */
+export function normRate(v: unknown): string {
+  return clampRateText(v, DISCOUNT_RATE_MIN_TEXT, DISCOUNT_RATE_MAX_TEXT, DISCOUNT_RATE_DEFAULT_TEXT);
+}
+
+/** 税率归一：钳进 [0, 100]；非法回默认 0.00（不加收） */
+export function normTax(v: unknown): string {
+  return clampRateText(v, RATE_MIN_TEXT, RATE_MAX_TEXT, TAX_RATE_DEFAULT_TEXT);
 }
 
 /** 单价/折扣率改动 → 折后单价重算（单价 0 = 赠品行，折后同样落 canonical '0.00'） */
@@ -29,11 +54,11 @@ export function recalcDiscountedPrice(line: TradePriceFields): void {
       : '0.00';
 }
 
-/** 折后单价直改 → 反推折扣率（单价 0/空按无折扣 100） */
+/** 折后单价直改 → 反推折扣率（单价 0/空按无折扣 100.00） */
 export function deriveRateFromUnitPrice(line: TradePriceFields): void {
   const listPrice = line.listPrice || '0';
   line.discountRate =
     line.unitPrice != null && cmpMoney(listPrice, '0') > 0
       ? discountRateOf(listPrice, line.unitPrice)
-      : 100;
+      : DISCOUNT_RATE_DEFAULT_TEXT;
 }

@@ -108,7 +108,7 @@ const columns = returnLineColumns({
 });
 
 // ---------------- 批量涂刷 ----------------
-function applyBatchDiscount(raw: string): number | null {
+function applyBatchDiscount(raw: string): string | null {
   const applied = batchSetDiscountRate(raw);
   if (applied == null) {
     toastWarning('请输入折扣率（0.01–100，如 75 = 七五折）');
@@ -118,7 +118,7 @@ function applyBatchDiscount(raw: string): number | null {
   return applied;
 }
 
-function applyBatchTax(raw: string): number | null {
+function applyBatchTax(raw: string): string | null {
   const applied = batchSetTaxRate(raw);
   if (applied == null) {
     toastWarning('请输入税率（0–100，如 13）');

@@ -23,7 +23,7 @@ const props = defineProps<{
   /** 行生效行数 = 作用范围实时提示；0 = 无可刷行（应用禁用） */
   count: number;
   /** 应用回调：入参原始输入文本，返回钳后落格值或 null（非法） */
-  apply: (raw: string) => number | null;
+  apply: (raw: string) => string | null;
 }>();
 
 const show = ref(false);

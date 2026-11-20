@@ -1,7 +1,12 @@
 import type { ProColumn, ProSuggest } from '@/components/ui/pro-table';
-import { DEFAULT_TAX_PERCENT, MAX_DISCOUNT_PERCENT, MIN_DISCOUNT_PERCENT } from '@butler/api-contracts';
+import {
+  DISCOUNT_RATE_DEFAULT_TEXT,
+  DISCOUNT_RATE_MAX_TEXT,
+  DISCOUNT_RATE_MIN_TEXT,
+  TAX_RATE_DEFAULT_TEXT,
+} from '@butler/api-contracts';
 import { groupDigits } from '@/utils/format';
-import { lineAmountText, taxText } from '@/utils/money';
+import { cmpMoney, lineAmountText, taxText } from '@/utils/money';
 import { isEffectiveLine, normTaxRate, type ReturnLine } from './use-return-lines';
 
 /** 退货明细列（2026-10-09 开单页整页化；2026-10-10 价格改三段计算器对齐销售开单）：
@@ -75,12 +80,12 @@ export function returnLineColumns(fns: {
       align: 'right',
       inputMode: 'decimal',
       minimalDecimal: true,
-      emptyDefault: '100',
+      emptyDefault: DISCOUNT_RATE_DEFAULT_TEXT,
       baselineBlankWhen: (row) => !isEffectiveLine(row as ReturnLine),
-      min: MIN_DISCOUNT_PERCENT,
-      max: MAX_DISCOUNT_PERCENT,
+      min: DISCOUNT_RATE_MIN_TEXT,
+      max: DISCOUNT_RATE_MAX_TEXT,
       onChange: (row) => fns.onBaseChange(row as ReturnLine),
-      weakWhen: (row) => String((row as ReturnLine).discountRate ?? '').trim() === '100',
+      weakWhen: (row) => cmpMoney(String((row as ReturnLine).discountRate ?? '0'), '100') === 0,
       format: (row) => {
         const v = String((row as ReturnLine).discountRate ?? '').trim();
         return v === '' ? '' : `${v}%`;
@@ -120,16 +125,16 @@ export function returnLineColumns(fns: {
       align: 'right',
       inputMode: 'decimal',
       minimalDecimal: true,
-      emptyDefault: String(DEFAULT_TAX_PERCENT),
-      min: 0,
-      max: 100,
+      emptyDefault: TAX_RATE_DEFAULT_TEXT,
+      min: '0.00',
+      max: '100.00',
       suggest: fns.taxRateSuggest,
-      weakWhen: (row) => String((row as ReturnLine).taxRate ?? '').trim() === '0',
+      weakWhen: (row) => cmpMoney(String((row as ReturnLine).taxRate ?? '0'), '0') === 0,
       format: (row) => {
         const l = row as ReturnLine;
         const v = String(l.taxRate ?? '').trim();
         if (v === '') return '';
-        if (!isEffectiveLine(l) && v === '0') return '';
+        if (!isEffectiveLine(l) && cmpMoney(v, '0') === 0) return '';
         return `${v}%`;
       },
     },
@@ -139,7 +144,7 @@ export function returnLineColumns(fns: {
       width: 90,
       align: 'right',
       editable: false,
-      weakWhen: (row) => String((row as ReturnLine).taxRate ?? '').trim() === '0',
+      weakWhen: (row) => cmpMoney(String((row as ReturnLine).taxRate ?? '0'), '0') === 0,
       format: (row) => {
         const l = row as ReturnLine;
         return isEffectiveLine(l)

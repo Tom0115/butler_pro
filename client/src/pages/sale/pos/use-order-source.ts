@@ -26,8 +26,8 @@ export function dtoToLine(it: SalesOrderItemDto): PosLine {
     listPrice: it.preDiscountUnitPrice,
     qty: it.qty,
     unitPrice: it.finalUnitPrice,
-    discountRate: Number(it.discountRate),
-    taxRate: Number(it.taxRate),
+    discountRate: it.discountRate,
+    taxRate: it.taxRate,
     remark: it.remark,
   };
 }

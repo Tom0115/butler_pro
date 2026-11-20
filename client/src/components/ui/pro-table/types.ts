@@ -166,8 +166,8 @@ export interface ProColumn {
   // 噪声的列启用（数量/单价/折后单价/折扣率）；税率不用（基线 0 与"0%（免税）"面板配套可见）
   baselineBlankWhen?: (row: ProRow) => boolean;
   // decimal 列的语义值域：退出激活归一时把值钳制进 [min, max]（先舍入后钳制）
-  min?: number;
-  max?: number;
+  min?: number | string;
+  max?: number | string;
   // 零值警示（0 可疑的 decimal 列）：浏览态数字为 0 时染红——0 合法但可疑（赠品/漏录价），
   // 红字是"请确认你是有意的"软提示；值驱动，非 0 即消，编辑态不标
   warnZero?: boolean;

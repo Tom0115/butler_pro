@@ -1,5 +1,5 @@
 import { nextTick, ref, shallowRef, toRaw, watch, watchEffect } from 'vue';
-import { MAX_MONEY_TEXT } from '@butler/api-contracts';
+import { MONEY_MAX_TEXT } from '@butler/api-contracts';
 import { normalizeMoneyBlurValue } from '@/utils/money-input';
 import { writeCell } from './cell';
 import type { ProColumn, ProRow } from './types';
@@ -138,8 +138,8 @@ export function useActiveCell<Row extends ProRow>(options: {
     const opts = {
       precision: 2,
       // 声明侧以语义值域替换位宽边界（生产声明必窄于位宽）；未声明侧维持 ±decimal(12,2)
-      min: col.min != null ? String(col.min) : `-${MAX_MONEY_TEXT}`,
-      max: col.max != null ? String(col.max) : MAX_MONEY_TEXT,
+      min: col.min != null ? String(col.min) : `-${MONEY_MAX_TEXT}`,
+      max: col.max != null ? String(col.max) : MONEY_MAX_TEXT,
       minimalDecimal: col.minimalDecimal === true,
     };
     let next: string | null;

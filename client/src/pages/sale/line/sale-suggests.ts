@@ -122,7 +122,7 @@ export function tradeTaxSuggest(): ProSuggest {
       return r === 0 ? '0%（免税）' : `${r}%`;
     },
     onPick: (it, row) => {
-      (row as { taxRate: number }).taxRate = (it as TaxRateItem).rate;
+      (row as { taxRate: string }).taxRate = String((it as TaxRateItem).rate);
     },
     openOnActivate: true,
     activateOnBaseline: true,

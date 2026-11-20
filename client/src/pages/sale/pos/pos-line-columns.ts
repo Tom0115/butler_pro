@@ -1,5 +1,10 @@
 import type { ProColumn, ProSuggest } from '@/components/ui/pro-table';
-import { DEFAULT_TAX_PERCENT, MAX_DISCOUNT_PERCENT, MIN_DISCOUNT_PERCENT } from '@butler/api-contracts';
+import {
+  DISCOUNT_RATE_DEFAULT_TEXT,
+  DISCOUNT_RATE_MAX_TEXT,
+  DISCOUNT_RATE_MIN_TEXT,
+  TAX_RATE_DEFAULT_TEXT,
+} from '@butler/api-contracts';
 import { groupDigits } from '@/utils/format';
 import { cmpMoney, lineAmountText, taxText } from '@/utils/money';
 import { isEffectiveLine, normTax, type PosLine } from '../line/use-sale-lines';
@@ -94,18 +99,18 @@ export function posLineColumns(fns: {
       align: 'right',
       inputMode: 'decimal',
       minimalDecimal: true,
-      emptyDefault: '100',
+      emptyDefault: DISCOUNT_RATE_DEFAULT_TEXT,
       baselineBlankWhen: (row) => !isEffectiveLine(row as PosLine),
       // 语义值域落格钳制（与 normRate/契约 discountRateSchema 同口径 0.01–100）：显示=生效，
       // 消除"输 150% 显示 150、生效 100"的分裂
-      min: MIN_DISCOUNT_PERCENT,
-      max: MAX_DISCOUNT_PERCENT,
+      min: DISCOUNT_RATE_MIN_TEXT,
+      max: DISCOUNT_RATE_MAX_TEXT,
       onChange: (row) => fns.onBaseChange(row as PosLine),
       // 基线输入列显示时机（2026-09-29 二次定稿）：空行（isEffectiveLine 为假）基线不算数据
       // ——显示空白，行生效即显示基线（弱色 100%）；用户改过的非基线值任何时候都显示
       // （空行先录 88% 再打名称是合法流，藏用户数据是错误）。基线悬停可见——组件原生
       // data-placeholder=emptyDefault 落格提示。浏览带 % 编辑裸值；存储/契约仍是裸百分比
-      weakWhen: (row) => String((row as PosLine).discountRate ?? '').trim() === '100',
+      weakWhen: (row) => cmpMoney(String((row as PosLine).discountRate ?? '0'), '100') === 0,
       format: (row) => {
         const v = String((row as PosLine).discountRate ?? '').trim();
         return v === '' ? '' : `${v}%`;
@@ -143,7 +148,7 @@ export function posLineColumns(fns: {
       },
     },
     // 税率（2026-09-26 价外税口径）：价外加收的税率，自由输入 0–100 两位小数（候选下拉
-    // 展示常用法定档，纯参考同单价格面板）；默认 0 = 不加收（DEFAULT_TAX_PERCENT 唯一事实源，
+    // 展示常用法定档，纯参考同单价格面板）；默认 0 = 不加收（TAX_RATE_DEFAULT_TEXT 唯一事实源，
     // 系统不判断税率合法性——填几客户多付几）；换商品保留手改值（税率跟交易性质不跟档案）。
     // 显示时机与折扣率同款（2026-09-29 二次定稿）：空行基线 0 不算数据留白（悬停提示 0）、
     // 行生效即弱色实显 0%；非基线值任何时候都显示。列序位于金额之后、税额之前
@@ -159,20 +164,20 @@ export function posLineColumns(fns: {
       hideable: false,
       inputMode: 'decimal',
       minimalDecimal: true,
-      emptyDefault: String(DEFAULT_TAX_PERCENT),
+      emptyDefault: TAX_RATE_DEFAULT_TEXT,
       // 语义值域落格钳制（与 normTax/契约 taxRateSchema 同口径 0–100）：输 150 落格即 100，
       // 显示=生效（此前 normTax 只在提交时静默钳制，格子仍显示 150）
-      min: 0,
-      max: 100,
+      min: '0.00',
+      max: '100.00',
       suggest: fns.taxRateSuggest,
       // 浏览态带 % 后缀（与折扣率同款"浏览带格式、编辑裸值"）；0 为默认不加收 → 弱色实显；
       // 存储/契约是裸百分比数字
-      weakWhen: (row) => String((row as PosLine).taxRate ?? '').trim() === '0',
+      weakWhen: (row) => cmpMoney(String((row as PosLine).taxRate ?? '0'), '0') === 0,
       format: (row) => {
         const l = row as PosLine;
         const v = String(l.taxRate ?? '').trim();
         if (v === '') return '';
-        if (!isEffectiveLine(l) && v === '0') return '';
+        if (!isEffectiveLine(l) && cmpMoney(v, '0') === 0) return '';
         return `${v}%`;
       },
     },
@@ -188,7 +193,7 @@ export function posLineColumns(fns: {
       editable: false,
       // 派生列显示时机同金额（行生效才显示）；免税行（税率 0）的真零税额弱色——对齐详情页
       // （有值但无业务含义），非免税行实色
-      weakWhen: (row) => String((row as PosLine).taxRate ?? '').trim() === '0',
+      weakWhen: (row) => cmpMoney(String((row as PosLine).taxRate ?? '0'), '0') === 0,
       format: (row) => {
         const l = row as PosLine;
         return isEffectiveLine(l)

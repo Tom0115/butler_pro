@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
-import { quantityDtoSchema } from '@butler/money-contract';
+import { quantityDtoSchema } from '../core/money-field.js';
 import { searchKeyword } from '../core/text-field.js';
 import { idField, optionalIdField } from '../core/number-field.js';
 import { inventoryBizTypeSchema } from './biz-types.js';

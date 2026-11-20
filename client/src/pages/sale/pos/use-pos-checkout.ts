@@ -31,8 +31,8 @@ export interface PosCheckoutContext {
   qtyTotalPreview: ComputedRef<string>;
   taxTotalPreview: ComputedRef<string>;
   effectiveCount: ComputedRef<number>;
-  batchSetDiscountRate: (raw: string) => number | null;
-  batchSetTaxRate: (raw: string) => number | null;
+  batchSetDiscountRate: (raw: string) => string | null;
+  batchSetTaxRate: (raw: string) => string | null;
 }
 
 /**
@@ -57,7 +57,7 @@ export function usePosCheckout(ctx: PosCheckoutContext) {
   // ---------------- 开票列开关 ----------------
   const taxVisible = ref(false);
   const taxedLineCount = computed(
-    () => lines.value.filter((l) => isEffectiveLine(l) && normTax(l.taxRate) > 0).length,
+    () => lines.value.filter((l) => isEffectiveLine(l) && cmpMoney(normTax(l.taxRate), '0') > 0).length,
   );
   function toggleTaxCols() {
     taxVisible.value = !taxVisible.value;
@@ -68,7 +68,7 @@ export function usePosCheckout(ctx: PosCheckoutContext) {
   }
 
   // ---------------- 批量涂刷 ----------------
-  function applyBatchDiscount(raw: string): number | null {
+  function applyBatchDiscount(raw: string): string | null {
     const applied = ctx.batchSetDiscountRate(raw);
     if (applied == null) {
       toastWarning('请输入折扣率（0.01–100，如 75 = 七五折）');
@@ -78,7 +78,7 @@ export function usePosCheckout(ctx: PosCheckoutContext) {
     return applied;
   }
 
-  function applyBatchTax(raw: string): number | null {
+  function applyBatchTax(raw: string): string | null {
     const applied = ctx.batchSetTaxRate(raw);
     if (applied == null) {
       toastWarning('请输入税率（0–100，如 13）');
