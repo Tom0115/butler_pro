@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE } from '@butler/api-contracts';
+import { MAX_DISCOUNT_PERCENT, MIN_DISCOUNT_PERCENT } from '@butler/api-contracts';
 import {
   Money,
   Rate,
@@ -153,7 +153,7 @@ export function taxText(amount: MoneyInput, ratePercent: number): string {
 }
 
 /** 由折后价反算折扣率（百分比语义；单价非正返回 100，结果钳制 0.01–100，两位 half-up；
- *  钳制边界 = 内核 MIN/MAX_DISCOUNT_RATE，与服务端校验同源） */
+ *  钳制边界 = 内核 MIN/MAX_DISCOUNT_PERCENT，与服务端校验同源） */
 export function discountRateOf(listPrice: MoneyInput, discountedPrice: MoneyInput): number {
   const lp = dec(listPrice);
   if (lp.lte(0)) return 100;
@@ -162,7 +162,7 @@ export function discountRateOf(listPrice: MoneyInput, discountedPrice: MoneyInpu
     .times(100)
     .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
     .toNumber();
-  return Math.min(MAX_DISCOUNT_RATE, Math.max(MIN_DISCOUNT_RATE, rate));
+  return Math.min(MAX_DISCOUNT_PERCENT, Math.max(MIN_DISCOUNT_PERCENT, rate));
 }
 
 // 精确比较（−1/0/1）：金额/数量大小判断唯一入口，禁止文本直接比较或 Number() 后比较

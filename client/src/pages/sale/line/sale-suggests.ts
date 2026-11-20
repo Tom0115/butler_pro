@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/vue-query';
 import type { ProductDto, SaleLastPriceItem } from '@butler/api-contracts';
-import { TAX_RATE_OPTIONS } from '@butler/api-contracts';
+import { TAX_PERCENT_OPTIONS } from '@butler/api-contracts';
 import { productSuggest } from '@/components/domain/product-suggest';
 import type { ProSuggest } from '@/components/ui/pro-table';
 import { salesApi } from '@/api/sales';
@@ -115,7 +115,7 @@ export function tradePriceSuggest(deps: {
 export function tradeTaxSuggest(): ProSuggest {
   type TaxRateItem = { rate: number };
   return {
-    search: () => TAX_RATE_OPTIONS.map((rate) => ({ rate })),
+    search: () => TAX_PERCENT_OPTIONS.map((rate) => ({ rate })),
     itemKey: (it) => String((it as TaxRateItem).rate),
     render: (it) => {
       const r = (it as TaxRateItem).rate;

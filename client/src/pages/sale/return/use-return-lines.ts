@@ -1,4 +1,4 @@
-import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
+import { DEFAULT_TAX_PERCENT } from '@butler/api-contracts';
 import { ERR } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
@@ -53,7 +53,7 @@ const emptyLine = (): ReturnLine => ({
   discountRate: 100,
   qty: null,
   unitPrice: null,
-  taxRate: DEFAULT_TAX_RATE,
+  taxRate: DEFAULT_TAX_PERCENT,
   remark: null,
 });
 
@@ -68,7 +68,7 @@ export function makeReturnLine(init?: Partial<Omit<ReturnLine, 'key'>>): ReturnL
 /** 税率归一（与 use-sale-lines normTax 同口径）：自由输入钳进 [0, 100]，非法回默认 0 */
 export function normTaxRate(v: unknown): number {
   const n = Number(v);
-  if (!Number.isFinite(n)) return DEFAULT_TAX_RATE;
+  if (!Number.isFinite(n)) return DEFAULT_TAX_PERCENT;
   return Math.min(100, Math.max(0, n));
 }
 

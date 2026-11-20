@@ -1,6 +1,6 @@
 import type { ProductDto } from '@butler/api-contracts';
 import { ERR } from '@butler/api-contracts';
-import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
+import { DEFAULT_TAX_PERCENT } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
 import { productMissingMarks } from './product-missing-marks';
@@ -55,7 +55,7 @@ const emptyLine = (): PosLine => ({
   qty: null,
   unitPrice: null,
   discountRate: 100,
-  taxRate: DEFAULT_TAX_RATE,
+  taxRate: DEFAULT_TAX_PERCENT,
   remark: null,
 });
 
@@ -63,7 +63,7 @@ const emptyLine = (): PosLine => ({
  *  同哲学——兜底在提交前，非法值回默认税率 0）；供列定义与提交映射共用 */
 export function normTax(v: unknown): number {
   const n = Number(v);
-  if (!Number.isFinite(n)) return DEFAULT_TAX_RATE;
+  if (!Number.isFinite(n)) return DEFAULT_TAX_PERCENT;
   return Math.min(100, Math.max(0, n));
 }
 

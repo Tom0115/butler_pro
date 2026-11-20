@@ -1,18 +1,12 @@
 // 跨端常量与枚举：一切跨端字符串常量的唯一事实源（封闭小集合在 DB 层用 Prisma enum 约束，开放增长集合用 varchar、取值与中文名的唯一来源在本文件）；禁止前后端业务代码散写字面量；结算方式常量在 fund.ts。
 
-// ---------------- 金额/费率业务常量 ----------------
-
-// 金额值域上限（canonical 文本，decimal(12,2)）：前端输入格上下界等展示/校验用
-export const MAX_MONEY_2 = '9999999999.99';
-
-// 折扣率合法范围（百分比语义，100 = 无折扣）
-export const MIN_DISCOUNT_RATE = 0.01;
-export const MAX_DISCOUNT_RATE = 100;
+// ---------------- 税率业务常量 ----------------
 
 // 常用税率候选（%，价外税口径）：开单选候选下拉展示清单，非输入约束
-export const TAX_RATE_OPTIONS = [13, 9, 6, 3, 1, 0] as const;
-export type TaxRate = (typeof TAX_RATE_OPTIONS)[number];
-export const DEFAULT_TAX_RATE = 0;
+export const TAX_PERCENT_OPTIONS = [13, 9, 6, 3, 1, 0] as const;
+
+// 默认 0 = 默认不加收（业务策略，不是金额规则）
+export const DEFAULT_TAX_PERCENT = 0;
 
 // ---------------- 容量上限 ----------------
 

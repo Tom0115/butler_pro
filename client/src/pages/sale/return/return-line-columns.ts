@@ -1,5 +1,5 @@
 import type { ProColumn, ProSuggest } from '@/components/ui/pro-table';
-import { DEFAULT_TAX_RATE, MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE } from '@butler/api-contracts';
+import { DEFAULT_TAX_PERCENT, MAX_DISCOUNT_PERCENT, MIN_DISCOUNT_PERCENT } from '@butler/api-contracts';
 import { groupDigits } from '@/utils/format';
 import { lineAmountText, taxText } from '@/utils/money';
 import { isEffectiveLine, normTaxRate, type ReturnLine } from './use-return-lines';
@@ -77,8 +77,8 @@ export function returnLineColumns(fns: {
       minimalDecimal: true,
       emptyDefault: '100',
       baselineBlankWhen: (row) => !isEffectiveLine(row as ReturnLine),
-      min: MIN_DISCOUNT_RATE,
-      max: MAX_DISCOUNT_RATE,
+      min: MIN_DISCOUNT_PERCENT,
+      max: MAX_DISCOUNT_PERCENT,
       onChange: (row) => fns.onBaseChange(row as ReturnLine),
       weakWhen: (row) => String((row as ReturnLine).discountRate ?? '').trim() === '100',
       format: (row) => {
@@ -120,7 +120,7 @@ export function returnLineColumns(fns: {
       align: 'right',
       inputMode: 'decimal',
       minimalDecimal: true,
-      emptyDefault: String(DEFAULT_TAX_RATE),
+      emptyDefault: String(DEFAULT_TAX_PERCENT),
       min: 0,
       max: 100,
       suggest: fns.taxRateSuggest,

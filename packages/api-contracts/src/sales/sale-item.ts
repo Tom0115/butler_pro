@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { discountRateDtoSchema, discountRateInputSchema, moneyDtoSchema, moneyInputSchema, taxRateDtoSchema, taxRateInputSchema } from '@butler/money-contract';
-import { DEFAULT_TAX_RATE } from '../core/constants.js';
+import { DEFAULT_TAX_PERCENT } from '../core/constants.js';
 import { idField, nullableIdField } from '../core/number-field.js';
 import { nullableTextField } from '../core/text-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
@@ -36,7 +36,7 @@ export const SaleItemInputSchema = z.object({
   unit: nullableTextField('单位', TEXT_LIMITS.unitName).default(null),
   spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
   discountRate: discountRateInputSchema().default('100.00'),
-  taxRate: taxRateInputSchema().default(String(DEFAULT_TAX_RATE)),
+  taxRate: taxRateInputSchema().default(String(DEFAULT_TAX_PERCENT)),
   remark: nullableTextField('备注', 200).default(null),
 }).superRefine((value, ctx) => {
   if (value.productId == null) {

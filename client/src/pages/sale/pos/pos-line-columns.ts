@@ -1,5 +1,5 @@
 import type { ProColumn, ProSuggest } from '@/components/ui/pro-table';
-import { DEFAULT_TAX_RATE, MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE } from '@butler/api-contracts';
+import { DEFAULT_TAX_PERCENT, MAX_DISCOUNT_PERCENT, MIN_DISCOUNT_PERCENT } from '@butler/api-contracts';
 import { groupDigits } from '@/utils/format';
 import { cmpMoney, lineAmountText, taxText } from '@/utils/money';
 import { isEffectiveLine, normTax, type PosLine } from '../line/use-sale-lines';
@@ -98,8 +98,8 @@ export function posLineColumns(fns: {
       baselineBlankWhen: (row) => !isEffectiveLine(row as PosLine),
       // 语义值域落格钳制（与 normRate/契约 discountRateSchema 同口径 0.01–100）：显示=生效，
       // 消除"输 150% 显示 150、生效 100"的分裂
-      min: MIN_DISCOUNT_RATE,
-      max: MAX_DISCOUNT_RATE,
+      min: MIN_DISCOUNT_PERCENT,
+      max: MAX_DISCOUNT_PERCENT,
       onChange: (row) => fns.onBaseChange(row as PosLine),
       // 基线输入列显示时机（2026-09-29 二次定稿）：空行（isEffectiveLine 为假）基线不算数据
       // ——显示空白，行生效即显示基线（弱色 100%）；用户改过的非基线值任何时候都显示
@@ -143,7 +143,7 @@ export function posLineColumns(fns: {
       },
     },
     // 税率（2026-09-26 价外税口径）：价外加收的税率，自由输入 0–100 两位小数（候选下拉
-    // 展示常用法定档，纯参考同单价格面板）；默认 0 = 不加收（DEFAULT_TAX_RATE 唯一事实源，
+    // 展示常用法定档，纯参考同单价格面板）；默认 0 = 不加收（DEFAULT_TAX_PERCENT 唯一事实源，
     // 系统不判断税率合法性——填几客户多付几）；换商品保留手改值（税率跟交易性质不跟档案）。
     // 显示时机与折扣率同款（2026-09-29 二次定稿）：空行基线 0 不算数据留白（悬停提示 0）、
     // 行生效即弱色实显 0%；非基线值任何时候都显示。列序位于金额之后、税额之前
@@ -159,7 +159,7 @@ export function posLineColumns(fns: {
       hideable: false,
       inputMode: 'decimal',
       minimalDecimal: true,
-      emptyDefault: String(DEFAULT_TAX_RATE),
+      emptyDefault: String(DEFAULT_TAX_PERCENT),
       // 语义值域落格钳制（与 normTax/契约 taxRateSchema 同口径 0–100）：输 150 落格即 100，
       // 显示=生效（此前 normTax 只在提交时静默钳制，格子仍显示 150）
       min: 0,
