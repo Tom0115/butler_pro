@@ -1,4 +1,4 @@
-import { isMoneyError, type MoneyErrorCategory, type MoneyErrorCode } from '@butler/money-kernel';
+import { isMoneyError, type MoneyErrorCode } from '@butler/money-kernel';
 import { ERR } from './errors.js';
 
 export type MoneyWireCode =
@@ -21,28 +21,16 @@ const INTERNAL_MESSAGE = '系统错误，请稍后重试';
 
 export interface MoneyErrorMapping {
   code: MoneyWireCode;
-  category: MoneyErrorCategory;
   message: string;
   context?: Record<string, unknown>;
 }
 
 export function mapMoneyError(error: unknown): MoneyErrorMapping | null {
   if (!isMoneyError(error)) return null;
-  const wire = MONEY_ERROR_TO_WIRE[error.code];
-  if (!wire) {
-    const fallback: MoneyErrorMapping = {
-      code: ERR.SYSTEM.ERROR,
-      category: 'INTERNAL',
-      message: INTERNAL_MESSAGE,
-    };
-    if (error.context) fallback.context = error.context;
-    return fallback;
-  }
-  const category = error.category ?? 'INTERNAL';
+  const wire = MONEY_ERROR_TO_WIRE[error.code] ?? ERR.SYSTEM.ERROR;
   const out: MoneyErrorMapping = {
     code: wire,
-    category,
-    message: category === 'INTERNAL' ? INTERNAL_MESSAGE : error.message,
+    message: wire === ERR.SYSTEM.ERROR ? INTERNAL_MESSAGE : error.message,
   };
   if (error.context) out.context = error.context;
   return out;

@@ -1,22 +1,20 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { MONEY_ERROR_META, MoneyError, type MoneyErrorCode } from './errors.js';
-
-const CATEGORIES = ['INPUT', 'DOMAIN', 'INTERNAL'];
+import { isMoneyError, MoneyError, type MoneyErrorCode } from './errors.js';
 
 describe('MoneyError', () => {
-  it('derives category from code for every code', () => {
-    for (const [code, meta] of Object.entries(MONEY_ERROR_META)) {
-      assert.ok(CATEGORIES.includes(meta.category), code + ' 的 category 非法');
-      const err = new MoneyError(code as keyof typeof MONEY_ERROR_META, 'x');
-      assert.equal(err.category, meta.category);
-      assert.equal(err.code, code);
-    }
+  it('carries code, message and context', () => {
+    const err = new MoneyError('OUT_OF_RANGE', '超范围', { scale: 2 });
+    assert.equal(err.code, 'OUT_OF_RANGE');
+    assert.equal(err.message, '超范围');
+    assert.deepEqual(err.context, { scale: 2 });
+    assert.equal(isMoneyError(err), true);
+    assert.equal(isMoneyError(new Error('x')), false);
   });
 
-  it('derives INTERNAL category for an unknown runtime code', () => {
+  it('keeps unknown runtime codes for the wire mapping fallback', () => {
     const err = new MoneyError('NOPE' as MoneyErrorCode, 'x');
-    assert.equal(err.category, 'INTERNAL');
+    assert.equal(err.code, 'NOPE');
+    assert.equal(isMoneyError(err), true);
   });
-
 });

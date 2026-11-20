@@ -48,7 +48,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     if (isMoneyError(exception)) {
       const mapped = mapMoneyError(exception);
       if (mapped) {
-        const status = mapped.category === 'INTERNAL' ? HttpStatus.INTERNAL_SERVER_ERROR : HttpStatus.OK;
+        const status = mapped.code === ERR.SYSTEM.ERROR ? HttpStatus.INTERNAL_SERVER_ERROR : HttpStatus.OK;
         logger.warn(`MoneyError: ${exception.message}`);
         res.status(status).json({
           code: mapped.code,
