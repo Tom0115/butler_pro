@@ -38,38 +38,57 @@ function text2(value: Decimal, scale: number): string {
   return value.toFixed(scale);
 }
 
+// 严格文本化核心：≤scale 位小数 + 绝对值 ≤max，不静默舍入（各域公开函数按本域 spec 调用）
+function exactOf(value: DecInput, scale: number, max: string, label: string): string {
+  return text2(guardMax(toScale(value, scale), max, label), scale);
+}
+
+// 舍入文本化核心：half-up 到 scale 位再校绝对值 ≤max
+function roundOf(value: DecInput, scale: number, max: string, label: string): string {
+  const rounded = normZero(dec(value).toDecimalPlaces(scale, ROUNDING));
+  return text2(guardMax(rounded, max, label), scale);
+}
+
+// 求和文本化核心：逐项先经 canonicalize 校验再精确相加，总量再校量级
+function sumOf(
+  values: readonly DecInput[],
+  canonicalize: (value: DecInput) => string,
+  scale: number,
+  max: string,
+  label: string,
+): string {
+  const total = values.reduce<Decimal>((acc, v) => acc.plus(dec(canonicalize(v))), new MoneyDecimal(0));
+  return text2(guardMax(total, max, label), scale);
+}
+
 // 金额严格文本化：校验 ≤2 位小数与 decimal(12,2) 量级后输出 canonical 两位文本，拒静默舍入（落库/外发用）
 export function exactMoney(value: DecInput): string {
-  return text2(guardMax(toScale(value, MONEY_SCALE), MONEY_MAX_TEXT, '金额'), MONEY_SCALE);
+  return exactOf(value, MONEY_SCALE, MONEY_MAX_TEXT, '金额');
 }
 
 // 金额舍入文本化：half-up 量化到两位再校验量级（公式结果专用）
 export function roundMoney(value: DecInput): string {
-  const rounded = normZero(dec(value).toDecimalPlaces(MONEY_SCALE, ROUNDING));
-  return text2(guardMax(rounded, MONEY_MAX_TEXT, '金额'), MONEY_SCALE);
+  return roundOf(value, MONEY_SCALE, MONEY_MAX_TEXT, '金额');
 }
 
 // 数量严格文本化：允许负值（库存/流水），校验 ≤2 位与量级后输出 canonical 两位文本
 export function exactQuantity(value: DecInput): string {
-  return text2(guardMax(toScale(value, QUANTITY_SCALE), QUANTITY_MAX_TEXT, '数量'), QUANTITY_SCALE);
+  return exactOf(value, QUANTITY_SCALE, QUANTITY_MAX_TEXT, '数量');
 }
 
 // 数量舍入文本化：half-up 两位再校验量级，允许负值
 export function roundQuantity(value: DecInput): string {
-  const rounded = normZero(dec(value).toDecimalPlaces(QUANTITY_SCALE, ROUNDING));
-  return text2(guardMax(rounded, QUANTITY_MAX_TEXT, '数量'), QUANTITY_SCALE);
+  return roundOf(value, QUANTITY_SCALE, QUANTITY_MAX_TEXT, '数量');
 }
 
 // 金额求和：逐项先经 exactMoney 校验再精确相加，出口 canonical 两位文本
 export function sumMoney(values: readonly DecInput[]): string {
-  const total = values.reduce<Decimal>((acc, v) => acc.plus(dec(exactMoney(v))), new MoneyDecimal(0));
-  return text2(guardMax(total, MONEY_MAX_TEXT, '金额'), MONEY_SCALE);
+  return sumOf(values, exactMoney, MONEY_SCALE, MONEY_MAX_TEXT, '金额');
 }
 
 // 数量求和：逐项先经 exactQuantity 校验再精确相加，允许负值
 export function sumQuantity(values: readonly DecInput[]): string {
-  const total = values.reduce<Decimal>((acc, v) => acc.plus(dec(exactQuantity(v))), new MoneyDecimal(0));
-  return text2(guardMax(total, QUANTITY_MAX_TEXT, '数量'), QUANTITY_SCALE);
+  return sumOf(values, exactQuantity, QUANTITY_SCALE, QUANTITY_MAX_TEXT, '数量');
 }
 
 // 金额差值 a − b：half-up 两位文本（差额类派生：抹零反算、余额变动）
