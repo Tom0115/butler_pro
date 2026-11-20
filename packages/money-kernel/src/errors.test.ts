@@ -21,15 +21,4 @@ describe('MoneyError', () => {
     assert.equal(isMoneyError(forged), true);
     assert.equal({} instanceof MoneyError, false);
   });
-
-  it('serializes to JSON with code/category/message/context', () => {
-    const err = new MoneyError('OUT_OF_RANGE', '超范围', { scale: 2 });
-    assert.deepEqual(err.toJSON(), {
-      name: 'MoneyError',
-      code: 'OUT_OF_RANGE',
-      category: 'INPUT',
-      message: '超范围',
-      context: { scale: 2 },
-    });
-  });
 });

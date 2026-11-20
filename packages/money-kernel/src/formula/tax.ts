@@ -13,11 +13,6 @@ export function taxOfRaw(amount: DecInput, ratePercent: number): Money {
   return Money.round(mul(dec(amount), dec(String(ratePercent)).div(100)));
 }
 
-// 价税合计：净额 + 税额
-export function grossOf(net: Money, tax: Money): Money {
-  return net.plus(tax);
-}
-
 // 含税倒挤：net = round2(gross / (1+税率))，tax = gross - net（减法倒挤保证恒等）；
 // 极小金额下 net 舍入可能使 tax=0，但 net + tax ≡ gross 仍成立
 export function inclusiveSplit(gross: Money, rate: Rate): { net: Money; tax: Money } {

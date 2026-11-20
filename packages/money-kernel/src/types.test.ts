@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isMoney, isQuantity, isRate, Money, Quantity, Rate } from './types.js';
+import { Money, Quantity, Rate } from './types.js';
 import { MoneyError } from './errors.js';
 
 describe('value objects', () => {
@@ -79,12 +79,9 @@ describe('value objects', () => {
     const forgedQuantity = { [Symbol.for('@butler/money-kernel/Quantity')]: true };
     const forgedRate = { [Symbol.for('@butler/money-kernel/Rate')]: true };
     assert.equal(forgedMoney instanceof Money, true);
-    assert.equal(isMoney(forgedMoney), true);
     assert.equal(forgedMoney instanceof Quantity, false);
     assert.equal(forgedQuantity instanceof Quantity, true);
-    assert.equal(isQuantity(forgedQuantity), true);
     assert.equal(forgedRate instanceof Rate, true);
-    assert.equal(isRate(forgedRate), true);
     assert.equal({} instanceof Money, false);
   });
 

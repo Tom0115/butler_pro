@@ -211,15 +211,3 @@ export class Rate {
     return this.toWire();
   }
 }
-
-export function isMoney(value: unknown): value is Money {
-  return value instanceof Money;
-}
-
-export function isQuantity(value: unknown): value is Quantity {
-  return value instanceof Quantity;
-}
-
-export function isRate(value: unknown): value is Rate {
-  return value instanceof Rate;
-}

@@ -42,24 +42,6 @@ export class MoneyError extends Error {
     this.context = context;
     Object.defineProperty(this, MONEY_ERROR_BRAND, { value: true, enumerable: false, configurable: false });
   }
-
-  toJSON(): {
-    name: string;
-    code: MoneyErrorCode;
-    category: MoneyErrorCategory;
-    message: string;
-    context?: Record<string, unknown>;
-  } {
-    const out: {
-      name: string;
-      code: MoneyErrorCode;
-      category: MoneyErrorCategory;
-      message: string;
-      context?: Record<string, unknown>;
-    } = { name: this.name, code: this.code, category: this.category, message: this.message };
-    if (this.context) out.context = this.context;
-    return out;
-  }
 }
 
 export function isMoneyError(value: unknown): value is MoneyError {
