@@ -5,6 +5,9 @@ export async function runInSavepoint<T>(
   name: string,
   fn: () => Promise<T>,
 ): Promise<T> {
+  if (!/^[A-Za-z0-9_]+$/.test(name)) {
+    throw new Error(`非法 savepoint 名: ${JSON.stringify(name)}`);
+  }
   const sp = `sp_${name}`;
   await tx.$executeRawUnsafe(`SAVEPOINT ${sp}`);
   try {

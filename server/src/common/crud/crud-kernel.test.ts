@@ -32,22 +32,6 @@ describe('withWriteTx', () => {
     assert.deepEqual(calls[0], { maxWait: 2_000, timeout: 31_000 });
   });
 
-  it('config.txOptions 覆盖默认（需要更长事务的调用方显式传参）', async () => {
-    let seen: unknown;
-    const db = {
-      $transaction: async <R>(fn: (tx: unknown) => Promise<R>, opts?: unknown) => {
-        seen = opts;
-        return fn({});
-      },
-    };
-    await withWriteTx(
-      db as never,
-      { context: 't', txOptions: { maxWait: 3_000, timeout: 10_000 } },
-      async () => 1,
-    );
-    assert.deepEqual(seen, { maxWait: 3_000, timeout: 10_000 });
-  });
-
   it('guardDb 的映射生效：P2002 翻成登记的 BizException', async () => {
     const db = {
       $transaction: async () => {

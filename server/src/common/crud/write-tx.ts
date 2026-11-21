@@ -5,7 +5,6 @@ import { guardDb, type DbGuardMap } from '../prisma/guard-db.js';
 
 export type WriteTxOptions = DbGuardMap & {
   context: string;
-  txOptions?: { maxWait: number; timeout: number };
 };
 
 export async function withWriteTx<T>(
@@ -14,7 +13,7 @@ export async function withWriteTx<T>(
   work: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   return guardDb(
-    () => withBusinessTx(db, work, opts.txOptions),
+    () => withBusinessTx(db, work),
     opts,
   );
 }

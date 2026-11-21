@@ -10,25 +10,25 @@ export interface CasDomain {
 export async function requireCasRow<TRow>(
   row: TRow | null,
   reload: () => Promise<{ version: number } | null>,
-  dom: CasDomain,
+  domain: CasDomain,
   expectedVersion: number,
 ): Promise<TRow> {
   if (row) return row;
   const still = await reload();
-  return throwCasMiss(still, dom, expectedVersion);
+  return throwCasMiss(still, domain, expectedVersion);
 }
 
 export function assertCasVersion<T extends { version: number }>(
   before: T | null,
-  dom: CasDomain,
+  domain: CasDomain,
   expectedVersion: number,
 ): asserts before is T {
-  if (!before) throw new BizException(dom.notFound.code, dom.notFound.message);
+  if (!before) throw new BizException(domain.notFound.code, domain.notFound.message);
   if (before.version !== expectedVersion) {
     throwVersionConflict({
-      domain: dom.domain,
-      code: dom.conflict.code,
-      message: dom.conflict.message,
+      domain: domain.domain,
+      code: domain.conflict.code,
+      message: domain.conflict.message,
       currentVersion: before.version,
       expectedVersion,
     });
@@ -37,14 +37,14 @@ export function assertCasVersion<T extends { version: number }>(
 
 function throwCasMiss(
   still: { version: number } | null,
-  dom: CasDomain,
+  domain: CasDomain,
   expectedVersion: number,
 ): never {
-  if (!still) throw new BizException(dom.notFound.code, dom.notFound.message);
+  if (!still) throw new BizException(domain.notFound.code, domain.notFound.message);
   throwVersionConflict({
-    domain: dom.domain,
-    code: dom.conflict.code,
-    message: dom.conflict.message,
+    domain: domain.domain,
+    code: domain.conflict.code,
+    message: domain.conflict.message,
     currentVersion: still.version,
     expectedVersion,
   });
