@@ -1,6 +1,5 @@
 import { ERR, type ErrorCode } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
-import { metrics } from '../metrics/metrics.js';
 
 export interface CasDomain {
   domain: string;
@@ -60,7 +59,6 @@ export interface VersionConflictSpec {
 }
 
 export function throwVersionConflict(spec: VersionConflictSpec): never {
-  metrics.inc('version_conflict_total', { domain: spec.domain });
   throw new BizException(spec.code, spec.message, {
     currentVersion: spec.currentVersion,
     expectedVersion: spec.expectedVersion,

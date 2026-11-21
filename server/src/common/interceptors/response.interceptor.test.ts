@@ -20,9 +20,8 @@ function ctxWith(): ExecutionContext {
   } as unknown as ExecutionContext;
 }
 
-function interceptor(raw = false) {
-  const reflector = { getAllAndOverride: () => raw };
-  return new ResponseInterceptor(reflector as never);
+function interceptor() {
+  return new ResponseInterceptor();
 }
 
 describe('ResponseInterceptor', () => {
@@ -41,14 +40,6 @@ describe('ResponseInterceptor', () => {
       interceptor().intercept(ctx, { handle: () => of(null) } as CallHandler),
     );
     assert.equal(res.statusCode, 200);
-  });
-
-  it('RAW 标记直接透传，不包信封', async () => {
-    const raw = { ok: true };
-    const payload = await firstValueFrom(
-      interceptor(true).intercept(ctxWith(), { handle: () => of(raw) } as CallHandler),
-    );
-    assert.equal(payload, raw);
   });
 
   it('StreamableFile 原样透传，不包信封', async () => {

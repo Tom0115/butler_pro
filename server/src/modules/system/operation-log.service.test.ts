@@ -1,7 +1,6 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
-import { metrics } from '../../common/metrics/metrics.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { OperationLogService } from './operation-log.service.js';
 
@@ -10,7 +9,6 @@ describe('OperationLogService.log 失败路径', () => {
   const originalError = console.error;
 
   beforeEach(() => {
-    metrics.reset();
     lines.length = 0;
 
     console.error = ((line?: unknown) => {
@@ -22,7 +20,7 @@ describe('OperationLogService.log 失败路径', () => {
     console.error = originalError;
   });
 
-  it('写库失败：不抛、msg 固定、ctx 带明细、指标 +1', async () => {
+  it('写库失败：不抛、msg 固定、ctx 带明细', async () => {
     const prisma = {
       operationLog: {
         create: async () => {
@@ -55,17 +53,9 @@ describe('OperationLogService.log 失败路径', () => {
     assert.equal(line.ctx.targetDesc, '商品 水杯（P1001）');
     assert.equal(line.ctx.username, 'admin');
     assert.equal(line.err.message, 'db down');
-
-    assert.match(
-      metrics.render(),
-      new RegExp(
-        `audit_log_write_failures_total\\{action="${LOG_ACTIONS.PRODUCT_CREATE}",module="${LOG_MODULES.PRODUCT}"\\} 1`,
-      ),
-      '失败必须进指标：只看日志等于等人发现',
-    );
   });
 
-  it('写库成功：不产生错误日志、不涨失败计数', async () => {
+  it('写库成功：不产生错误日志', async () => {
     const prisma = {
       operationLog: { create: async () => ({ id: 1n }) },
     } as unknown as PrismaService;
@@ -74,6 +64,5 @@ describe('OperationLogService.log 失败路径', () => {
     await service.log({ username: 'admin', module: LOG_MODULES.SYSTEM, action: LOG_ACTIONS.USER_UPDATE });
 
     assert.equal(lines.length, 0);
-    assert.ok(!metrics.render().includes('audit_log_write_failures_total'), '成功路径不该出现失败计数');
   });
 });

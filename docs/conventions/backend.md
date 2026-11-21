@@ -109,7 +109,7 @@
 ### 5. 事务与审计
 
 - 事务形状只有一种：写方法一律 `withWriteTx(prisma, map, async tx => …)`（`common/crud/write-tx.ts` 把事务 + `businessTxOptions()` + `applyStatementBudget(tx)` + `guardDb` 四件合一）；直接手写 `$transaction(fn)` 等于把 5s 硬编码回去（坑 169）。判据：方法体里出现 `$transaction(async (tx)` 反而不是模板。
-- CAS 空数组的回查、`version_conflict_total` 计数与 `details{currentVersion,expectedVersion}` 统一走 `requireCasRow` / `throwVersionConflict`（`common/crud/cas.ts`），四个域不再各写一遍。
+- CAS 空数组的回查与 `details{currentVersion,expectedVersion}` 统一走 `requireCasRow` / `throwVersionConflict`（`common/crud/cas.ts`），四个域不再各写一遍。
 - **简单编辑骨架统一走 `updateWithCas`（2026-11-13）**：品牌/单位/客户的 `update` 用 `common/crud/update-with-cas.ts` 的 `updateWithCas`（内部 `assertCasVersion` → buildPatch → `updateManyAndReturn` 的 WHERE 带 `{id,version}` 且 `version:{increment:1}` → `requireCasRow`；空改动不写库、不涨版本，但陈旧令牌仍报冲突）；商品/分类/单据（销售/退货/进货）的 `update` **保持显式**——它们与库存冲正、加锁顺序、状态机、分类树移动耦合，塞进通用 helper 只增间接层、不减规则。`check-crud` 对已接入域钉 `updateWithCas(`，对保留显式域仍钉手写 `where { id, version }` 字面量。
 - 事务内不调持 `this.prisma` 的 service 方法（另开池连接，持锁等连接 → P2024）；被调用方一律收 `tx` 参数。
 - 事务内单条查询的 `include` 不超过 2 个——Prisma 7 + `@prisma/adapter-pg` 会在同一事务连接上并发发各关系子查询，≥3 个即触发 pg「client already executing a query」弃用警告（pg@9 会硬报错）；需要更多关联时拆成多条顺序查询（同事务内**串行** await，不要 `Promise.all`）再在内存装配。读端点在只读 `RepeatableRead` 事务里同样适用。
@@ -123,7 +123,6 @@
 - 批量启停（按状态幂等）也要逐行交代「没改成」的原因：`{ updated, skipped: [{ id, reason: 'already' | 'missing' }] }`。只回 `updated:0` 会让「本来就是目标状态」和「行已被删」混成一句话，前端既无法提示刷新、也看不出是数据变了。
 - **算增量必须先拿到 CAS 成功，再用 before**：version 单调，`updateManyAndReturn` 返回非空即证明事务外读到的 before 就是写入前那一版，此后同一事务里用它算 `from→to`、库存差值、`dup_key` 是安全的；反过来「先算增量、后 CAS」才是把过期读数固化成变更（坑 92）。CAS 表达不了的跨行聚合才需要锁读或 SQL 原子表达式（`qty = qty + $1`）。
 - **审计 detail 只记真变了的字段**：`before/after` 只在 `nameChanged` 时才带，否则只改备注也留一对「改前=改后」的噪声，「detail 里的字段 = 这次确实变更」这个口径就没了。
-- **版本冲突要计数**：`metrics.inc('version_conflict_total', { domain })`（标签只放域，不放 id）。没有计数就只能靠用户抱怨来判断要不要动并发设计。
 
 ### 6. 契约与校验
 
@@ -239,7 +238,7 @@
 > 铁律速查（AGENTS.md）是底线摘要，细则在此。
 
 
-- **全 POST + RPC 风格路径**：所有请求统一 `POST /api/<模块>/<动作>`（如 `/api/product/list`、`/api/sale/create`），参数一律放 body——内部系统无缓存/第三方对接需求，统一格式换取最低出错率；**防重复提交**：提交类按钮点击后立即 loading 置灰，关键单据由单号唯一约束兜底。**GET 例外清单（协议端点，非业务端点）：仅 `GET /api/health` 与 `GET /api/metrics`**——探活需被 compose healthcheck/浏览器/运维 curl 消费；metrics 因 Prometheus 只支持 GET 且必须返回纯文本 exposition format（用 `@RawResponse()` 跳过 JSON 信封）。任何新增业务端点（含只读查询）一律 POST，不设其他例外
+- **全 POST + RPC 风格路径**：所有请求统一 `POST /api/<模块>/<动作>`（如 `/api/product/list`、`/api/sale/create`），参数一律放 body——内部系统无缓存/第三方对接需求，统一格式换取最低出错率；**防重复提交**：提交类按钮点击后立即 loading 置灰，关键单据由单号唯一约束兜底。**GET 例外清单（协议端点，非业务端点）：仅 `GET /api/health`**——探活需被 compose healthcheck/浏览器/运维 curl 消费。任何新增业务端点（含只读查询）一律 POST，不设其他例外
 - **响应协议**：
   - 成功：`HTTP 200 { code: 'OK', message: '', data }`
   - 业务失败：`HTTP 200 { code: '错误码常量', message: '可直接展示的中文', data: null, details? }`——**message 给人看（默认 toast），details 给程序用（分支/定位字段）**：`details` 可选，仅在需程序化处理时返回；`VALIDATION_FAILED`（zod 校验失败）统一 `details: [{ field, message }]`（与 zod issues 一一对应，前端映射进 naive 表单定位字段）；其他错误码按需自定义 details 结构，需分支处理的在 api-contracts 可选声明 details schema（TS 类型默认宽泛，声明即收窄）；**商品存在性专用码**：`PRODUCT_NOT_FOUND` 的 details 为 `{ missingProductIds: number[] }`（全量去重升序），不归入 `VALIDATION_FAILED`（后者仅 zod 字段校验），message 只列前 5 个 id

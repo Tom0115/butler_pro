@@ -16,7 +16,6 @@ import {
   isTransientTimeout,
   PRISMA_CODES,
 } from '../prisma/prisma-codes.js';
-import { metrics } from '../metrics/metrics.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 
 @Catch()
@@ -106,7 +105,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     if (isPoolConnectTimeout(exception)) {
       logger.warn(`取连接排队超时: ${exception instanceof Error ? exception.message : String(exception)}`);
-      metrics.inc('db_pool_acquire_timeout_total');
       res.status(HttpStatus.OK).json({
         code: ERR.SYSTEM.UNAVAILABLE,
         message: '系统繁忙（数据库连接排队已满），请约 5 秒后重试',
@@ -118,7 +116,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     if (isStatementTimeout(exception)) {
       logger.warn(`语句超时被 PG 取消: ${exception instanceof Error ? exception.message : String(exception)}`);
-      metrics.inc('request_budget_exhausted_total', { stage: 'statement-timeout' });
       res.status(HttpStatus.OK).json({
         code: ERR.SYSTEM.REQUEST_TIMEOUT,
         message: '请求处理超时（数据库语句已被取消），请稍后重试',

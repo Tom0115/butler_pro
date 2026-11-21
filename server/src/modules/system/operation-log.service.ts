@@ -3,7 +3,6 @@ import type { LogAction, LogModule } from '@butler/api-contracts';
 import type { Prisma } from '../../generated/prisma-client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { logger } from '../../common/logger/index.js';
-import { metrics } from '../../common/metrics/metrics.js';
 
 export interface OperationLogEntry {
   userId?: bigint | null;
@@ -41,11 +40,6 @@ export class OperationLogService {
     try {
       await this.prisma.operationLog.create({ data });
     } catch (e) {
-
-      metrics.inc('audit_log_write_failures_total', {
-        module: entry.module,
-        action: entry.action,
-      });
       logger.error('操作日志写入失败（审计缺痕）', {
         module: entry.module,
         action: entry.action,

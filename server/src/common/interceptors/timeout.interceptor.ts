@@ -11,7 +11,6 @@ import type { Request } from 'express';
 import { Observable, throwError, TimeoutError } from 'rxjs';
 import { catchError, timeout } from 'rxjs/operators';
 import { logger } from '../logger/index.js';
-import { metrics } from '../metrics/metrics.js';
 import { remainingMs } from '../middleware/request-deadline.js';
 
 export const REQUEST_TIMEOUT_MS = 45_000;
@@ -45,7 +44,6 @@ export class TimeoutInterceptor implements NestInterceptor {
   }
 
   private timedOut(req: Request, usedMs: number): RequestTimeoutException {
-    metrics.inc('request_budget_exhausted_total', { stage: 'handler' });
     const stage = usedMs === 0 ? '进入业务前预算已耗尽' : `>${usedMs}ms`;
     logger.error(
       `请求超时（${stage}，预算 ${this.timeoutMs}ms）：${req.method ?? '?'} ${req.originalUrl ?? '?'}`,
