@@ -1,5 +1,5 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
+import { containsPattern, escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { type KeywordPhrase, type KeywordUnit, unitNeedles } from '../../../common/utils/search-text.js';
 
 export type BrandKeywordDb = Pick<Prisma.TransactionClient, 'brand'>;
@@ -33,10 +33,10 @@ export function productBrandPhraseMatch(unit: KeywordUnit, brandIds: bigint[]): 
 
 export function phraseMatchSql(alias: string, phrase: KeywordPhrase, brandIds: bigint[]): Prisma.Sql {
   const a = Prisma.raw(alias);
-  const rawPattern = `%${escapeLikePattern(phrase.raw)}%`;
+  const rawPattern = containsPattern(phrase.raw);
   const parts: Prisma.Sql[] = [Prisma.sql`${a}.search_text LIKE ${rawPattern}`];
   if (phrase.compact && phrase.compact !== phrase.raw) {
-    parts.push(Prisma.sql`${a}.search_text LIKE ${`%${escapeLikePattern(phrase.compact)}%`}`);
+    parts.push(Prisma.sql`${a}.search_text LIKE ${containsPattern(phrase.compact)}`);
   }
   if (brandIds.length > 0) {
     parts.push(Prisma.sql`${a}."brand_id" IN (${Prisma.join(brandIds)})`);

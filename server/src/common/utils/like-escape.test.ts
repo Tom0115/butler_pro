@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { containsPattern, escapeLikePattern } from './like-escape.js';
+import { containsPattern, escapeLikePattern, prefixPattern } from './like-escape.js';
 
 describe('escapeLikePattern', () => {
   it('普通文本原样返回', () => {
@@ -23,5 +23,11 @@ describe('escapeLikePattern', () => {
 describe('containsPattern', () => {
   it('转义 + 包裹一次成型', () => {
     assert.equal(containsPattern('a%b'), '%a\\%b%');
+  });
+});
+
+describe('prefixPattern', () => {
+  it('转义 + 前缀包裹一次成型', () => {
+    assert.equal(prefixPattern('a%b'), 'a\\%b%');
   });
 });

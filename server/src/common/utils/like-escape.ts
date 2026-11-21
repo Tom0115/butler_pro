@@ -6,3 +6,7 @@ export function escapeLikePattern(value: string): string {
 export function containsPattern(value: string): string {
   return `%${escapeLikePattern(value)}%`;
 }
+
+export function prefixPattern(value: string): string {
+  return `${escapeLikePattern(value)}%`;
+}

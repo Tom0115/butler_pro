@@ -27,7 +27,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { buildCustomerSearchText, parseKeywordQuery, unitNeedles, type KeywordUnit } from '../../common/utils/search-text.js';
-import { containsPattern, escapeLikePattern } from '../../common/utils/like-escape.js';
+import { containsPattern, prefixPattern } from '../../common/utils/like-escape.js';
 import { resolveArchiveSurface } from '../product/master-data/archive-surface.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { type CasDomain, updateWithCas } from '../../common/crud/cas.js';
@@ -128,7 +128,7 @@ export class CustomerService {
     let orderSql = Prisma.sql`ORDER BY id DESC`;
     if (keyword) {
       const exact = normalizeForDup(keyword);
-      const prefix = `${escapeLikePattern(exact)}%`;
+      const prefix = prefixPattern(exact);
       orderSql = Prisma.sql`ORDER BY (CASE WHEN name_norm = ${exact} THEN 0 WHEN name_norm LIKE ${prefix} THEN 1 ELSE 2 END), id DESC`;
     }
 

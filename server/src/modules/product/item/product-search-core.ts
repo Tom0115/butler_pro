@@ -2,7 +2,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { parseKeywordQuery, splitKeywords, type KeywordPhrase } from '../../../common/utils/search-text.js';
 import { phraseMatchSql, resolveKeywordBrandIds } from '../master-data/brand-keyword.js';
 import { relevanceOrderSql } from './product-rank-sql.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
+import { prefixPattern } from '../../../common/utils/like-escape.js';
 
 export interface ProductSearchPlan {
   q: string;
@@ -25,7 +25,7 @@ export function buildProductSearchPlan(keyword: string): ProductSearchPlan {
     rankExtra: {
       phrase: first?.raw ?? '',
       compact: first?.compact ?? '',
-      codePrefixPattern: `${escapeLikePattern(first?.raw ?? '')}%`,
+      codePrefixPattern: prefixPattern(first?.raw ?? ''),
     },
   };
 }

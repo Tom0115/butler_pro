@@ -1,7 +1,7 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { compactKey } from '../../../common/utils/search-text.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
+import { containsPattern, prefixPattern } from '../../../common/utils/like-escape.js';
 
 const UNMATCHED_POSITION = 2147483647;
 
@@ -14,9 +14,9 @@ export function relevanceOrderSql(
   exact?: { phrase: string; compact: string; codePrefixPattern: string },
 ): Prisma.Sql {
   const nameNorm = normalizeForDup(q);
-  const nameNormPrefix = `${escapeLikePattern(nameNorm)}%`;
+  const nameNormPrefix = prefixPattern(nameNorm);
   const specNorm = compactKey(q);
-  const specNormPrefix = `${escapeLikePattern(specNorm)}%`;
+  const specNormPrefix = prefixPattern(specNorm);
   const specExact = specNorm ? Prisma.sql`WHEN spec_norm = ${specNorm} THEN 0` : Prisma.empty;
   const specPrefix = specNorm ? Prisma.sql`WHEN spec_norm LIKE ${specNormPrefix} THEN 1` : Prisma.empty;
 
@@ -41,10 +41,10 @@ export function relevanceOrderSql(
   if (exact) {
     let t: Prisma.Sql = Prisma.raw('CAST(4 AS int)');
     if (exact.compact) {
-      t = Prisma.sql`CASE WHEN search_text LIKE ${`%${escapeLikePattern(exact.compact)}%`} THEN 3 ELSE ${t} END`;
+      t = Prisma.sql`CASE WHEN search_text LIKE ${containsPattern(exact.compact)} THEN 3 ELSE ${t} END`;
     }
     if (exact.phrase) {
-      t = Prisma.sql`CASE WHEN search_text LIKE ${`%${escapeLikePattern(exact.phrase)}%`} THEN 2 ELSE ${t} END`;
+      t = Prisma.sql`CASE WHEN search_text LIKE ${containsPattern(exact.phrase)} THEN 2 ELSE ${t} END`;
     }
     t = Prisma.sql`CASE WHEN lower(code) LIKE ${exact.codePrefixPattern} THEN 1 ELSE ${t} END`;
     t = Prisma.sql`CASE WHEN lower(code) = ${exact.phrase} THEN 0 ELSE ${t} END`;
