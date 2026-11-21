@@ -203,7 +203,7 @@ export class CustomerService {
       this.prisma,
       { unique: { code: ERR.CUSTOMER.EXISTS, message: CUSTOMER_DUP_UPDATE_MESSAGE }, context: 'customerUpdate' },
       async (tx) => {
-        const { before, row, changed } = await updateWithCas({
+        const outcome = await updateWithCas({
           domain: CUSTOMER_CAS,
           id: BigInt(dto.id),
           expectedVersion: dto.version,
@@ -236,7 +236,8 @@ export class CustomerService {
             }),
           reload: () => tx.customer.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
         });
-        if (!changed) return this.toDto(row);
+        if (!outcome.changed) return this.toDto(outcome.before);
+        const { before, row } = outcome;
 
         const beforeSnap: Record<string, unknown> = {};
         const afterSnap: Record<string, unknown> = {};

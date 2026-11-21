@@ -126,7 +126,7 @@ export class MasterDataBrandService {
       this.prisma,
       { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: BRAND_DUP_UPDATE_MESSAGE }, context: 'brandUpdate' },
       async (tx) => {
-        const { before, row, patch, changed } = await updateWithCas({
+        const outcome = await updateWithCas({
           domain: BRAND_CAS,
           id: BigInt(dto.id),
           expectedVersion: dto.version,
@@ -161,7 +161,8 @@ export class MasterDataBrandService {
           reload: () =>
             tx.brand.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
         });
-        if (!changed) return this.toDto(row);
+        if (!outcome.changed) return this.toDto(outcome.before);
+        const { before, row, patch } = outcome;
         await this.opLog.log(
           {
             userId: BigInt(operator.sub),
