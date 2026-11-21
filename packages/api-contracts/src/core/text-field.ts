@@ -73,13 +73,6 @@ export function isIdentifierCharset(s: string): boolean {
   return !IDENTIFIER_ILLEGAL_RE.test(s);
 }
 
-// 派生的比对键（不落库）：全角换半角 + 小写，放宽到"肉眼看着一样就算同一个"。
-// @deprecated 档案判重已统一用 normalizeForDup（name_norm 列，删全部空白），本函数运行时零调用，保留仅为历史契约测试参考。
-export function toCompareKey(s: unknown): string {
-  if (!s) return '';
-  return foldFullwidth(toSingleLine(s)).toLowerCase();
-}
-
 // 可空短文本（规格等）：L1 单行 + 长度，空串归一 null。
 export function nullableTextField(label: string, max: number) {
   return z

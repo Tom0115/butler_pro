@@ -1,5 +1,5 @@
 // 归一判重键单一来源（2026-11-12 收敛）：档案 name_norm（品牌/单位/客户/分类）与商品 dup_key 共用同一 normalizeForDup，
-// 删全部空白 → "正 泰"与"正泰"视为同一。旧 toCompareKey（保留内部空格）已弃用，运行时零调用，勿再按旧口径改回。
+// 删全部空白 → "正 泰"与"正泰"视为同一。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeForDup } from '../../../../common/utils/name-dup.js';
