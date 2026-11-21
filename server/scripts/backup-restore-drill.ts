@@ -118,7 +118,7 @@ async function main() {
       ['sales_orders', 'total_amount'],
       ['sales_orders', 'tax_total'],
       ['sale_return_orders', 'return_amount'],
-      ['sales_order_items', 'amount'],
+      ['sales_order_items', 'line_amount'],
       ['sales_order_items', 'tax_amount'],
     ];
     let moneyMismatch = 0;
