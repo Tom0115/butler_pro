@@ -1,4 +1,4 @@
-import { toWireId } from '../utils/wire-id.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 
 export type BatchStatusSkipReason = 'already' | 'missing';
 

@@ -1,16 +1,16 @@
 import { type ErrorCode, type LogAction, type LogModule } from '@butler/api-contracts';
-import type { Prisma } from '../../generated/prisma-client/client.js';
-import type { PrismaService } from '../../modules/prisma/prisma.service.js';
-import type { OperationLogService } from '../../modules/system/operation-log.service.js';
-import type { JwtUserPayload } from '../../modules/auth/auth.decorators.js';
-import { BizException } from '../exceptions/biz.exception.js';
-import { withWriteTx } from './write-tx.js';
+import type { Prisma } from '../../../generated/prisma-client/client.js';
+import type { PrismaService } from '../../prisma/prisma.service.js';
+import type { OperationLogService } from '../../system/operation-log.service.js';
+import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { withWriteTx } from '../../../common/crud/write-tx.js';
 import {
   lockRecheckDeleteGuarded,
   type BatchDeleteSkipEntry,
 } from './batch-delete-guarded.js';
 import { applyBatchStatus, type BatchStatusSkipped } from './batch-status.js';
-import { assertCasVersion, casDelete, type CasDomain } from './cas.js';
+import { assertCasVersion, casDelete, type CasDomain } from '../../../common/crud/cas.js';
 
 type ArchiveRowVersioned = { name: string; status: string; version: number };
 

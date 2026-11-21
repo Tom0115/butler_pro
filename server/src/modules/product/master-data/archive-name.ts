@@ -1,6 +1,6 @@
 import type { ErrorCode } from '@butler/api-contracts';
-import { BizException } from '../exceptions/biz.exception.js';
-import { toWireId } from '../utils/wire-id.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 
 export type ArchiveNameConflictDetails = {
   reason: 'archive_disabled_conflict' | 'archive_name_taken';

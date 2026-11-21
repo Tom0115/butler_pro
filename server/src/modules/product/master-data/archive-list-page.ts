@@ -1,5 +1,5 @@
-import { Prisma } from '../../generated/prisma-client/client.js';
-import type { PrismaService } from '../../modules/prisma/prisma.service.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import type { PrismaService } from '../../prisma/prisma.service.js';
 
 export type ArchiveListTable = 'brands' | 'units';
 

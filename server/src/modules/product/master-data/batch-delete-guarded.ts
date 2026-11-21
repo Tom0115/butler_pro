@@ -1,5 +1,5 @@
-import { Prisma } from '../../generated/prisma-client/client.js';
-import { toWireId } from '../utils/wire-id.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import { toWireId } from '../../../common/utils/wire-id.js';
 
 export type BatchDeleteTable = 'brands' | 'units' | 'customers';
 

@@ -102,7 +102,7 @@
 - 唯一键要声明作用域：停用/软删行是否仍占用键，只能靠 partial unique index（`WHERE deleted_at IS NULL`）表达；改硬删或改状态前先回答这个问题（§12）。
 - 隔离级别就用默认 READ COMMITTED，不升 SERIALIZABLE；需要跨行一致判定时显式串行化——`pg_advisory_xact_lock`、把判定折进单条 SQL 的 `WHERE`（如 `UPDATE ... WHERE 启用账号数 > 1`）、或让唯一索引裁决。
 - 商品批量改分类的「目标分类」同样在改商品之前 `lockProductCategory(tx, target)`（`FOR SHARE`）锁住，锁序 `categories → products`（坑 191）。
-- 锁强度：删除/批删/换单位在锁序**最前**对商品行用 `FOR UPDATE`（独占挡改/删；因先于库存锁，开单在商品行排队不成环）；`updatePrice` 这类不在 I/P 环内的单锁用 `FOR NO KEY UPDATE`；库存行 `FOR UPDATE`；树结构写用 `pg_advisory_xact_lock`；「查不到就建」先 `INSERT ... ON CONFLICT DO NOTHING` 再 `FOR UPDATE`（坑 92）；档案域（品牌/单位/客户）批量删除：候选父行 `ORDER BY id FOR UPDATE`（升序独占挡住并发子记录插入）→ 锁内复核引用 → 只删无引用行，统一封装于 `common/crud/batch-delete-guarded.ts` 的 `lockRecheckDeleteGuarded`（禁止降级 `FOR NO KEY UPDATE`——复核后到 `deleteMany` 间若被塞入子记录会撞 FK 致整批回滚）。
+- 锁强度：删除/批删/换单位在锁序**最前**对商品行用 `FOR UPDATE`（独占挡改/删；因先于库存锁，开单在商品行排队不成环）；`updatePrice` 这类不在 I/P 环内的单锁用 `FOR NO KEY UPDATE`；库存行 `FOR UPDATE`；树结构写用 `pg_advisory_xact_lock`；「查不到就建」先 `INSERT ... ON CONFLICT DO NOTHING` 再 `FOR UPDATE`（坑 92）；档案域（品牌/单位/客户）批量删除：候选父行 `ORDER BY id FOR UPDATE`（升序独占挡住并发子记录插入）→ 锁内复核引用 → 只删无引用行，统一封装于 `modules/product/master-data/batch-delete-guarded.ts` 的 `lockRecheckDeleteGuarded`（禁止降级 `FOR NO KEY UPDATE`——复核后到 `deleteMany` 间若被塞入子记录会撞 FK 致整批回滚）。
 - 结构写（分类）全部序列化在同一把咨询锁内，所以「比 version → 写/删」之间没有窗口：`delete` 是**锁内比对 version**而不是 `deleteMany({ where: { id, version } })`，`update` 仍用 CAS（`updateManyAndReturn` 的 WHERE 带 version）——两种形态都对，但同一域里要写清用哪一种，别一半一半。
 - 异常翻译：P2034/P2010 → `DATA_CONFLICT`；等锁超时、事务超时、池超时三种文案分开；57014 → `REQUEST_TIMEOUT`。
 
@@ -110,7 +110,7 @@
 
 - 事务形状只有一种：写方法一律 `withWriteTx(prisma, map, async tx => …)`（`common/crud/write-tx.ts` 把 `withBusinessTx`（31s/2s + 并发重试）+ `guardDb` 两件合一）；直接手写 `$transaction(fn)` 等于把 Prisma 默认 5s 硬编码回去（坑 169）。判据：方法体里出现 `$transaction(async (tx)` 反而不是模板。
 - CAS 空数组的回查与 `details{currentVersion,expectedVersion}` 统一走 `requireCasRow` / `throwVersionConflict`（`common/crud/cas.ts`），四个域不再各写一遍。
-- **简单编辑骨架统一走 `updateWithCas`（2026-11-13）**：品牌/单位/客户的 `update` 用 `common/crud/update-with-cas.ts` 的 `updateWithCas`（内部 `assertCasVersion` → buildPatch → `updateManyAndReturn` 的 WHERE 带 `{id,version}` 且 `version:{increment:1}` → `requireCasRow`；空改动不写库、不涨版本，但陈旧令牌仍报冲突）；商品/分类/单据（销售/退货/进货）的 `update` **保持显式**——它们与库存冲正、加锁顺序、状态机、分类树移动耦合，塞进通用 helper 只增间接层、不减规则。`check-crud` 对已接入域钉 `updateWithCas(`，对保留显式域仍钉手写 `where { id, version }` 字面量。
+- **简单编辑骨架统一走 `updateWithCas`（2026-11-13）**：品牌/单位/客户的 `update` 用 `common/crud/cas.ts` 的 `updateWithCas`（内部 `assertCasVersion` → buildPatch → `updateManyAndReturn` 的 WHERE 带 `{id,version}` 且 `version:{increment:1}` → `requireCasRow`；空改动不写库、不涨版本，但陈旧令牌仍报冲突）；商品/分类/单据（销售/退货/进货）的 `update` **保持显式**——它们与库存冲正、加锁顺序、状态机、分类树移动耦合，塞进通用 helper 只增间接层、不减规则。`check-crud` 对已接入域钉 `updateWithCas(`，对保留显式域仍钉手写 `where { id, version }` 字面量。
 - 事务内不调持 `this.prisma` 的 service 方法（另开池连接，持锁等连接 → P2024）；被调用方一律收 `tx` 参数。
 - 事务内单条查询的 `include` 不超过 2 个——Prisma 7 + `@prisma/adapter-pg` 会在同一事务连接上并发发各关系子查询，≥3 个即触发 pg「client already executing a query」弃用警告（pg@9 会硬报错）；需要更多关联时拆成多条顺序查询（同事务内**串行** await，不要 `Promise.all`）再在内存装配。读端点在只读 `RepeatableRead` 事务里同样适用。
 - 审计同事务、不吞错：日志写不进去就整笔回滚；异常明细进 ctx 不进 msg，bigint 先 `String()`（坑 154）。
