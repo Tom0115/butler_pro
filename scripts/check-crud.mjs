@@ -45,7 +45,7 @@ const REGISTRY = [
     methods: {},
   },
   {
-    file: 'server/src/common/crud/update-with-cas.ts',
+    file: 'server/src/common/crud/cas.ts',
     fileRules: [
       [/assertCasVersion\(/, '更新前必须比对 version（assertCasVersion：不存在→NOT_FOUND，不符→VERSION_CONFLICT）'],
       [/id: args\.id, version: args\.expectedVersion/, 'CAS 的 where 必须同时带 id 与 version'],
