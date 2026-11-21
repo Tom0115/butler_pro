@@ -67,6 +67,7 @@
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 ## 后端与工程
+- 197 单 SQL 收敛（jsonb_agg/jsonb_build_object）里的 numeric 列漏 `::text` 会被 jsonb 变 JS number 直落内核——`be8f9978` 销售详情漏 `discount_rate`/`tax_rate` 两处，`6b24ac3d` 内核 v2 `exactRate` 拒收 number 后 POS 开单/退货详情回读必炸 MONEY_INVALID（gate:full 无 create 全链探针、e2e 不在 gate，4 天零发现）→ 单 SQL 里 **numeric 一律 ::text**（与同段 qty/金额对齐）；判据 GUI 开单 + sale.service.test（现有桩不覆盖 jsonb 形态，靠 197 号教训守住写法）
 - 193 退货单 create/update 未锁/校验客户：可给停用客户新开退货单，且与删客户并发时只能靠 FK 兜底报错不稳 → sale-return create/update 事务内先 `lockCustomerRow`（FOR SHARE）+ `assertCustomerEnabled`（update 用订单原 customerId 判 retained）；客户锁 helper 收口 `common/db/lock-customer.ts` 与销售单共用；判据 sale-return.service.test.ts + probe:sale-return-standalone
 - 187 商品单删在锁外做引用/库存/流水预检，锁后到 deleteMany 之间新挂单据/库存只能撞 FK 被统一映射 PRODUCT_IN_USE，报错原因不精确 → deleteProductsCore 增加 assertEligible 回调，在 products FOR UPDATE + inventory 行锁 + version 校验之后、purge/delete 之前重算 referenced/has_stock/has_records 并抛精确码；单删复用 classifyProductDeleteBlock；判据 product.service.delete.test.ts + probe:crud-product
 - 188 别名按 DTO 顺序 join 后字符串比较，同一集合换序被判 changed、白涨 version 并多审计；searchText 同步伪变更 → canonicalAliases（trim/去空/Set/字符排序）统一写库，product-update-patch 用 canonical 比较 aliases，searchText 只在真 stale 时变更；判据 product-update-patch.test.ts
