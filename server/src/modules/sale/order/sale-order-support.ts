@@ -6,7 +6,7 @@ import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withBusinessTx } from '../../../common/db/business-tx.js';
-import { lockProductsForEdit } from '../../../common/db/lock-products.js';
+import { lockProductsForEdit } from '../../product/item/lock-products.js';
 import { parseDate } from '../../../common/utils/date.js';
 import { sumQuantity } from '@butler/money-kernel';
 import { computeSaleTotals, saleItemCreateData } from '../rules/sale-items.js';

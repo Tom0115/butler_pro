@@ -12,7 +12,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { dec } from '@butler/money-kernel';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { lockProductForEdit } from '../../../common/db/lock-products.js';
+import { lockProductForEdit } from '../../product/item/lock-products.js';
 import { withBusinessTx } from '../../../common/db/business-tx.js';
 
 @Injectable()

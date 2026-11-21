@@ -14,7 +14,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleOutboundService } from './sale-outbound.service.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type JwtUserPayload } from '../../auth/auth.decorators.js';
-import { assertCustomerEnabled, lockCustomerRow } from '../../../common/db/lock-customer.js';
+import { assertCustomerEnabled, lockCustomerRow } from '../../customer/lock-customer.js';
 import { withBusinessTx } from '../../../common/db/business-tx.js';
 import { buildSaleLines } from './sale-line-builder.js';
 import {

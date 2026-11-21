@@ -1,4 +1,4 @@
-import { Prisma } from '../../generated/prisma-client/client.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 
 export async function lockProductsForEdit(
   tx: Prisma.TransactionClient,

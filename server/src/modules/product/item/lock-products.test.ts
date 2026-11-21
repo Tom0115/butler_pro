@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Prisma } from '../../generated/prisma-client/client.js';
+import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { lockProductsForEdit } from './lock-products.js';
 
 type Captured = { text: string; values: unknown[] };

@@ -1,6 +1,6 @@
 import type { Prisma } from '../../generated/prisma-client/client.js';
 import { CUSTOMER_STATUS, ERR } from '@butler/api-contracts';
-import { BizException } from '../exceptions/biz.exception.js';
+import { BizException } from '../../common/exceptions/biz.exception.js';
 
 export type CustomerLockRow = { id: bigint; status: string };
 

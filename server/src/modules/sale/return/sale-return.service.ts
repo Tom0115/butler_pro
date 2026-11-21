@@ -13,7 +13,7 @@ import { SaleReturnQueryService } from './sale-return-query.service.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { nextOrderNo } from '../../../common/utils/order-no.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { assertCustomerEnabled, lockCustomerRow } from '../../../common/db/lock-customer.js';
+import { assertCustomerEnabled, lockCustomerRow } from '../../customer/lock-customer.js';
 import { withBusinessTx } from '../../../common/db/business-tx.js';
 import { buildReturnLines, mergeQtyByProduct } from './sale-return-line-builder.js';
 import {

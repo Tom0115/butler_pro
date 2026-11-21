@@ -16,8 +16,8 @@
 | `business-tx.ts` | **唯一事务入口** `withBusinessTx`：默认 maxWait 2s / timeout 31s（> 连接级 statement_timeout 30s，保 57014 先于 P2028）+ 冲突自动重试包裹；`TransactionRunner` 类型在此 |
 | `tx-retry.ts` | `runWithConcurrencyRetry`：40P01/40001 三次退避重试 |
 | `savepoint.ts` | `runInSavepoint`：事务内行级回滚（导入逐行隔离） |
-| `lock-products.ts` | 商品行锁，**升序** `FOR NO KEY UPDATE`——商品/库存锁序（P→I）的唯一来源 |
-| `lock-customer.ts` | 客户行锁 `FOR SHARE` + 存在/停用断言 |
+
+商品行锁在 `modules/product/item/lock-products.ts`、客户行锁在 `modules/customer/lock-customer.ts`（域件随域走）。
 
 ## crud/（模式层：在机制上拼写命令）
 
@@ -31,7 +31,7 @@
 
 - **普通 CRUD 写**（重提交防线 = 唯一索引 + version CAS）：走 `withWriteTx`，自动获得事务 + P2002/P2025 翻译。
 - **单据域大事务**（sale / sale-return / inventory-adjust / import-commit）：直连 `withBusinessTx`，错误翻译在事务内逐调用 `guardDb` 定制（fkByField 分流）。
-- **编辑类先锁后写**：涉及商品明细先 `lockProductsForEdit`（保 P→I 锁序，防 40P01 死锁环）；涉及客户校验用 `lockCustomerRow`。
+- **编辑类先锁后写**：涉及商品明细先 `lockProductsForEdit`（`modules/product/item/lock-products.ts`，保 P→I 锁序，防 40P01 死锁环）；涉及客户校验用 `lockCustomerRow`（`modules/customer/lock-customer.ts`）。
 - **逐行隔离**（导入行级失败不拖整片）：事务内 `runInSavepoint`。
 - **取号**（`utils/order-no.ts`）一律在**事务外**独立短事务执行，允许跳号（坑 83/185）。
 - **编辑回传 version**：加载后 `assertCasVersion`；标准编辑用 `updateWithCas`；删除用 `casDelete`。

@@ -4,7 +4,7 @@ import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
 import { deleteProductsCore } from '../src/modules/product/item/product-db.js';
-import { lockProductsForEdit } from '../src/common/db/lock-products.js';
+import { lockProductsForEdit } from '../src/modules/product/item/lock-products.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
 
