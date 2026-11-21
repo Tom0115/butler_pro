@@ -77,16 +77,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         });
         return;
       }
-      if (status === HttpStatus.REQUEST_TIMEOUT) {
-
-        logger.warn(`请求超时: ${exception.message}`);
-        res.status(HttpStatus.OK).json({
-          code: ERR.SYSTEM.REQUEST_TIMEOUT,
-          message: '请求处理超时，请稍后重试；若反复出现请联系管理员',
-          data: null,
-        });
-        return;
-      }
       if (status !== HttpStatus.INTERNAL_SERVER_ERROR) {
 
         const payload = exception.getResponse();

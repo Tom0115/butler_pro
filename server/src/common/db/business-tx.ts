@@ -1,6 +1,14 @@
 import type { Prisma } from '../../generated/prisma-client/client.js';
-import { applyStatementBudget, businessTxOptions, type TransactionRunner } from './statement-budget.js';
 import { runWithConcurrencyRetry } from './tx-retry.js';
+
+export interface TransactionRunner {
+  $transaction<R>(
+    fn: (tx: Prisma.TransactionClient) => Promise<R>,
+    options?: { maxWait?: number; timeout?: number },
+  ): Promise<R>;
+}
+
+const DEFAULT_TX_OPTIONS = { maxWait: 2_000, timeout: 31_000 };
 
 export function withBusinessTx<T>(
   db: TransactionRunner,
@@ -8,9 +16,6 @@ export function withBusinessTx<T>(
   txOptions?: { maxWait: number; timeout: number },
 ): Promise<T> {
   return runWithConcurrencyRetry(() =>
-    db.$transaction(async (tx) => {
-      await applyStatementBudget(tx);
-      return work(tx);
-    }, txOptions ?? businessTxOptions()),
+    db.$transaction(work, txOptions ?? DEFAULT_TX_OPTIONS),
   );
 }

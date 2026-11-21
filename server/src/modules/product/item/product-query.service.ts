@@ -3,7 +3,6 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { ERR, PRODUCT_PRICE_HISTORY_LIMIT } from '@butler/api-contracts';
 import type { ProductDto, ProductListQuery, ProductPriceRefsQuery, ProductPriceRefsResult } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { withStatementBudget } from '../../../common/db/statement-budget.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../../../common/utils/category-subtree.js';
 import { formatDateTime } from '../../../common/utils/date.js';
@@ -189,11 +188,11 @@ export class ProductQueryService {
     orderSql: Prisma.Sql,
     query: ProductListQuery,
   ) {
-    const rows = await withStatementBudget(this.prisma, async (tx) => {
-      const categoryIds = await this.resolveCategoryIds(query, tx);
-      const whereSql = await buildWhere(tx, categoryIds);
-      const offset = (query.page - 1) * query.pageSize;
-      return tx.$queryRaw<PageRow[]>`
+    const tx = this.prisma;
+    const categoryIds = await this.resolveCategoryIds(query, tx);
+    const whereSql = await buildWhere(tx, categoryIds);
+    const offset = (query.page - 1) * query.pageSize;
+    const rows = await tx.$queryRaw<PageRow[]>`
       WITH matched AS (
         SELECT * FROM products WHERE ${whereSql}
       ),
@@ -233,7 +232,6 @@ export class ProductQueryService {
       LEFT JOIN inventories i ON i.product_id = p.id
       ORDER BY page.rn
     `;
-    });
     const total = Number(rows[0]?.totalCount ?? 0);
     const list = rows
       .filter((row): row is PageRow & { id: bigint } => row.id != null)

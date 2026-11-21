@@ -6,7 +6,6 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { ProductPriceService } from '../src/modules/product/item/product-price.service.js';
 import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
-import { businessTxOptions } from '../src/common/db/statement-budget.js';
 import type { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import type { JwtUserPayload } from '../src/modules/auth/auth.decorators.js';
 
@@ -80,11 +79,6 @@ async function main() {
       select: { id: true },
     });
     pid = created.id;
-    check('事务 options 无预算时回落到默认 5s/2s', (() => {
-      const o = businessTxOptions();
-      return o.timeout === 5_000 && o.maxWait === 2_000;
-    })());
-
     const lockHeld = holder.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT id FROM products WHERE id = ${pid} FOR UPDATE`;
       await sleep(500);

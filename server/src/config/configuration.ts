@@ -1,6 +1,4 @@
 
-import { REQUEST_TIMEOUT_MS } from '../common/interceptors/timeout.interceptor.js';
-
 function parsePort(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === '') return 3000;
   const port = Number(raw.trim());
@@ -28,17 +26,6 @@ function parseDbConnectTimeout(raw: string | undefined): number {
   return ms;
 }
 
-function parseRequestTimeout(raw: string | undefined): number {
-  if (raw === undefined || raw.trim() === '') return REQUEST_TIMEOUT_MS;
-  const ms = Number(raw.trim());
-  if (!Number.isInteger(ms) || ms < 1 || ms > 600_000) {
-    throw new Error(
-      `启动失败：REQUEST_TIMEOUT_MS 不合法（收到 ${JSON.stringify(raw)}，应为 1~600000 的整数毫秒）`,
-    );
-  }
-  return ms;
-}
-
 export default () => {
   const jwtSecret = process.env.JWT_SECRET;
   const databaseUrl = process.env.DATABASE_URL;
@@ -56,7 +43,6 @@ export default () => {
 
     dbConnectTimeoutMs: parseDbConnectTimeout(process.env.DB_CONNECT_TIMEOUT_MS),
 
-    requestTimeoutMs: parseRequestTimeout(process.env.REQUEST_TIMEOUT_MS),
     jwtSecret,
 
     httpsEnabled: process.env.HTTPS_ENABLED === 'true',

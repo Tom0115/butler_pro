@@ -8,8 +8,9 @@ import { sleep, unavailableRetryWait } from './retry';
 /**
  * 类型化请求实例（frontend.md 请求封装：token 注入 / 唯一弹点 / 401 跳登录）
  *
- * 超时必须比服务端的请求超时（REQUEST_TIMEOUT_MS = 45s）更长：服务端 45s 一定会给出结论（408 或正常响应），
- * 客户端更早放弃只会让用户看到「超时」而服务端其实还在处理——此时重试会出现「超时 → 重试 → 服务端仍在处理同一请求」的连锁误解（2026-11-03 审查；此前是 30s）
+ * 服务端连接级 statement_timeout=30s 会刹住失控 SQL 并给出结论（SYSTEM_REQUEST_TIMEOUT），
+ * 客户端 60s 只是外层兜底：更早放弃会让用户看到「超时」而服务端其实还在处理——
+ * 此时重试会出现「超时 → 重试 → 服务端仍在处理同一请求」的连锁误解（2026-11-03 审查；此前是 30s）
  */
 export const http = axios.create({
   baseURL: '/api',

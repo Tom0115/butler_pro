@@ -15,7 +15,7 @@ function uniqueError(target = 'name') {
 }
 
 describe('withWriteTx', () => {
-  it('把 tx 交给 work，并按 businessTxOptions() 开事务；返回值透传', async () => {
+  it('把 tx 交给 work，并按内核默认 31s/2s 开事务；返回值透传', async () => {
     const calls: Array<{ maxWait?: number; timeout?: number }> = [];
     const db = {
       $transaction: async <R>(fn: (tx: unknown) => Promise<R>, opts?: { maxWait?: number; timeout?: number }) => {
@@ -29,10 +29,10 @@ describe('withWriteTx', () => {
     });
     assert.equal(out, 42);
 
-    assert.deepEqual(calls[0], { maxWait: 2_000, timeout: 5_000 });
+    assert.deepEqual(calls[0], { maxWait: 2_000, timeout: 31_000 });
   });
 
-  it('config.txOptions 覆盖默认（分类结构锁用它把 lock_timeout 纳入 timeout）', async () => {
+  it('config.txOptions 覆盖默认（需要更长事务的调用方显式传参）', async () => {
     let seen: unknown;
     const db = {
       $transaction: async <R>(fn: (tx: unknown) => Promise<R>, opts?: unknown) => {

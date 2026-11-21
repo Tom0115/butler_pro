@@ -1,5 +1,5 @@
 // CRUD 骨架守护（挂 pnpm lint）：把「写命令九段」里最容易被手滑删掉、而单测/探针都发现不了的那几行钉住。
-// 判据是一条：删掉 CAS 的 version、把 opLog 挪出事务、去掉 businessTxOptions()/applyStatementBudget()——本检查必红。
+// 判据是一条：删掉 CAS 的 version、把 opLog 挪出事务、绕开 withBusinessTx/withWriteTx 内核——本检查必红。
 // 它只检查方法体里还有没有这些结构，不判断写法优劣；
 // 有意重构（比如换掉事务封装）时改 REGISTRY 是一步显式动作，而不是让门禁静默放行。
 //
@@ -11,18 +11,16 @@ import { join } from 'node:path';
 const ROOT = join(import.meta.dirname, '..');
 
 const TX = [/\$transaction\(async \(tx\)/, '写操作必须包在 $transaction 里'];
-const TX_OPTS = [/businessTxOptions\(\)/, '事务必须传 businessTxOptions()（等待/超时上界）'];
-const BUDGET = [/applyStatementBudget\(tx\)/, '事务开头必须 applyStatementBudget(tx)'];
-// 2026-11-06 起，四域写方法统一走 common/crud 的 withWriteTx：它内部就是 $transaction + businessTxOptions()
-// + applyStatementBudget(tx) + guardDb。方法体里看不到那三行是对的（封装在核心里），所以这里改判「有没有走内核」，
-// 而内核本身由下面的 KERNEL 条目单独钉住——否则把三行删了没人发现。
+// 业务事务内核 business-tx.ts 统一 maxWait 2s / timeout 31s（> 连接级 statement_timeout=30s）+ 并发重试；
+// 写方法统一走 common/crud 的 withWriteTx（withBusinessTx + guardDb）。方法体里看不到这些是对的（封装在核心里），
+// 所以这里改判「有没有走内核」，而内核本身由下面的条目单独钉住——否则把封装删了没人发现。
 const WRITE_TX = [
   /withWriteTx\(/,
-  '写操作必须包在 withWriteTx 里（事务 + businessTxOptions + applyStatementBudget + guardDb）',
+  '写操作必须包在 withWriteTx 里（事务 + guardDb）',
 ];
 const WRITE_BUSINESS_TX = [
   /withBusinessTx\(/,
-  '事务必须走 withBusinessTx（统一事务预算与重试）',
+  '事务必须走 withBusinessTx（统一事务超时与并发重试）',
 ];
 const AUDIT_TX = [/\{ tx \}/, '审计必须与写同事务（opLog.log(entry, { tx })）'];
 // 分类/结构树域的事务入口是 withStructureLock（咨询锁 + 事务参数都在里面），方法体里看不到 $transaction
@@ -31,7 +29,11 @@ const STRUCT = [/withStructureLock\(async \(tx\)/, '结构写必须走 withStruc
 const REGISTRY = [
   {
     file: 'server/src/common/db/business-tx.ts',
-    fileRules: [TX, TX_OPTS, BUDGET],
+    fileRules: [
+      [/\$transaction\(/, '业务事务必须仍由本内核发起（裸写 $transaction 会把 5s 硬编码带回各处）'],
+      [/runWithConcurrencyRetry\(/, '事务必须包并发重试（P2010/P2034 序列化失败重试）'],
+      [/timeout: 31_000/, '事务默认超时必须 > 连接级 statement_timeout=30s（保证 57014 先于 P2028 触发）'],
+    ],
     methods: {},
   },
   {
@@ -131,8 +133,7 @@ const REGISTRY = [
     // 分类是结构树：事务参数与咨询锁统一收在 withStructureLock 里，方法体里只有 STRUCT；
     // 没有批量端点、也没有 ensure（树是全量快照，不需要按 id 单取详情）。
     fileRules: [
-      TX_OPTS,
-      // 事务 + 预算下推 + guardDb 收在 withWriteTx 里（withStructureLock 调它）
+      // 事务 + guardDb 收在 withWriteTx 里（withStructureLock 调它）
       WRITE_TX,
       [/pg_advisory_xact_lock/, '结构写必须在事务内拿咨询锁（防并发成环/超深）'],
       [/set_config\('lock_timeout'/, '等锁必须设 lock_timeout（否则抢锁陪着跑到事务超时、占满连接池）'],

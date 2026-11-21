@@ -279,7 +279,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
     assert.equal(state.logs[0]?.targetDesc, '商品 得力 A4 复印纸（T2001）');
   });
 
-  it('删除事务带 businessTxOptions（第二参），不是 Prisma 默认 5s/2s', async () => {
+  it('删除事务带超时 options（第二参），不是 Prisma 默认 5s/2s', async () => {
 
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
     await service.delete({ id: 42, version: 1 }, operator);

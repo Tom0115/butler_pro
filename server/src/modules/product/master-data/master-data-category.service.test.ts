@@ -809,12 +809,12 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
 });
 
 describe('withStructureLock 事务预算（P2-2）', () => {
-  it('显式声明 timeout/maxWait：等锁时间计入 timeout，不能吃框架默认 5s/2s', async () => {
+  it('事务走内核默认 31s/2s（等锁由事务内 lock_timeout 单独收口）', async () => {
     const captured: { txOptions?: unknown; lockTimeout?: unknown } = {};
     const { service } = stubService({ rows: [row(1, null, '家电')], captured });
     await service.delete({ id: 1, version: 0 }, operator);
 
-    assert.deepEqual(captured.txOptions, { timeout: 10_000, maxWait: 3_000 });
+    assert.deepEqual(captured.txOptions, { timeout: 31_000, maxWait: 2_000 });
   });
 
   it('事务内先设等锁上限 5s：抢不到锁就让路，不陪跑到事务过期', async () => {
@@ -826,11 +826,11 @@ describe('withStructureLock 事务预算（P2-2）', () => {
     assert.equal(state.lockCalls, 1);
   });
 
-  it('四个结构写共用同一份预算（新建也走 withStructureLock，不各自为政）', async () => {
+  it('四个结构写共用同一份事务参数（新建也走 withStructureLock，不各自为政）', async () => {
     const captured: { txOptions?: unknown } = {};
     const { service } = stubService({ rows: [row(1, null, '家电')], captured });
     await service.create({ name: '插座', parentId: 1 }, operator);
-    assert.deepEqual(captured.txOptions, { timeout: 10_000, maxWait: 3_000 });
+    assert.deepEqual(captured.txOptions, { timeout: 31_000, maxWait: 2_000 });
   });
 });
 

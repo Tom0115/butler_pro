@@ -326,7 +326,7 @@ describe('batchDelete 并发双删的一致性', () => {
     assert.deepEqual(state.purged, [], '有库存的行不能清库存');
   });
 
-  it('删除事务带 businessTxOptions（第二参）', async () => {
+  it('删除事务带超时 options（第二参）', async () => {
     const logs: LogEntry[] = [];
     const { service, state } = makeDeleteService({
       products: [{ id: 1n, name: '铅笔' }],

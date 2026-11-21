@@ -28,7 +28,6 @@
     "probe:price-lock": "pnpm --filter @butler/server probe:price-lock",
     "probe:time": "pnpm --filter @butler/server probe:time",
     "probe:orderno": "pnpm --filter @butler/server probe:orderno",
-    "probe:statement-budget": "pnpm --filter @butler/server probe:statement-budget",
     "probe:inventory": "pnpm --filter @butler/server probe:inventory",
     "probe:deadlock": "pnpm --filter @butler/server probe:deadlock",
     "reconcile": "pnpm --filter @butler/server reconcile",

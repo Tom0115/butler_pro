@@ -27,7 +27,6 @@ import {
   categorySubtreeDepthOf,
   maxSiblingSortOrder,
 } from '../../../common/utils/category-descendants.js';
-import { businessTxOptions } from '../../../common/db/statement-budget.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { assertCasVersion, casDelete, requireCasRow, type CasDomain } from '../../../common/crud/cas.js';
 
@@ -329,16 +328,10 @@ export class MasterDataCategoryService {
   private async withStructureLock<T>(
     fn: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
-
-    const budget = businessTxOptions();
     return withWriteTx(
       this.prisma,
       {
         context: 'categoryStructure',
-        txOptions: {
-          maxWait: Math.max(3_000, budget.maxWait),
-          timeout: Math.max(10_000, budget.timeout),
-        },
       },
       async (tx) => {
 
