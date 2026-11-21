@@ -67,7 +67,7 @@ describe('GlobalExceptionFilter', () => {
   it('BizException → HTTP 200 + 业务错误码（带 details）', () => {
     const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
-    filter.catch(new BizException('PRODUCT_IN_USE', '商品已被使用', [{ field: 'id', message: '被引用' }]), host);
+    filter.catch(new BizException(ERR.PRODUCT.IN_USE, '商品已被使用', [{ field: 'id', message: '被引用' }]), host);
     assert.equal(captured.status, 200);
     assert.deepEqual(captured.body, {
       code: 'PRODUCT_IN_USE',
