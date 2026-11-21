@@ -1,8 +1,8 @@
 
-const CST_OFFSET_MS = 8 * 60 * 60 * 1000;
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
 
-function cstParts(date: Date) {
-  const t = new Date(date.getTime() + CST_OFFSET_MS);
+function beijingParts(date: Date) {
+  const t = new Date(date.getTime() + BEIJING_OFFSET_MS);
   const p = (n: number) => String(n).padStart(2, '0');
   return {
     ymd: `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`,
@@ -11,12 +11,12 @@ function cstParts(date: Date) {
 }
 
 export function formatDateTime(date: Date): string {
-  const { ymd, hms } = cstParts(date);
+  const { ymd, hms } = beijingParts(date);
   return `${ymd} ${hms}`;
 }
 
 export function formatDate(date: Date): string {
-  return cstParts(date).ymd;
+  return beijingParts(date).ymd;
 }
 
 export function parseDate(s: string): Date {
