@@ -1,0 +1,37 @@
+# common 分层地图
+
+事务与 CAS 相关件呈**严格单向分层**：`crud → db → prisma`（上层 import 下层，禁止反向）。本文件是代码地图（哪个文件是什么、该 import 谁）；写命令九段执行序、锁序依据、防重复提交等**约定见 `docs/conventions/backend.md`（canonical）**。
+
+## prisma/（词汇层：与 Prisma 错误对话）
+
+| 文件 | 职责 |
+|---|---|
+| `prisma-codes.ts` | 错误分类词汇：P2002/P2025/P2034/40P01/40001/57014 判定谓词，被 retry/guardDb/过滤器三方共用 |
+| `guard-db.ts` | `guardDb()`：把 P2002/P2025 翻成域业务码（fkByField 按约束名分流），铁律 13 的 check-then-act 兜底 |
+
+## db/（机制层：事务与锁）
+
+| 文件 | 职责 |
+|---|---|
+| `business-tx.ts` | **唯一事务入口** `withBusinessTx`：默认 maxWait 2s / timeout 31s（> 连接级 statement_timeout 30s，保 57014 先于 P2028）+ 冲突自动重试包裹；`TransactionRunner` 类型在此 |
+| `tx-retry.ts` | `runWithConcurrencyRetry`：40P01/40001 三次退避重试 |
+| `savepoint.ts` | `runInSavepoint`：事务内行级回滚（导入逐行隔离） |
+| `lock-products.ts` | 商品行锁，**升序** `FOR NO KEY UPDATE`——商品/库存锁序（P→I）的唯一来源 |
+| `lock-customer.ts` | 客户行锁 `FOR SHARE` + 存在/停用断言 |
+
+## crud/（模式层：在机制上拼写命令）
+
+| 文件 | 职责 |
+|---|---|
+| `write-tx.ts` | `withWriteTx` = `withBusinessTx` + `guardDb` 错误翻译的**组合点**——普通 CRUD 写命令默认入口 |
+| `cas.ts` | 乐观锁语义全集：`assertCasVersion` / `requireCasRow` / `casDelete` / `updateWithCas`（version CAS 编辑骨架） |
+| `archive-*.ts` ×4、`batch-*.ts` ×2 | 档案域总装套件（品牌/单位/分类共用），**不是内核**：type-import 了 modules 侧服务，属历史落位，动结构时再议 |
+
+## 新写命令选入口
+
+- **普通 CRUD 写**（重提交防线 = 唯一索引 + version CAS）：走 `withWriteTx`，自动获得事务 + P2002/P2025 翻译。
+- **单据域大事务**（sale / sale-return / inventory-adjust / import-commit）：直连 `withBusinessTx`，错误翻译在事务内逐调用 `guardDb` 定制（fkByField 分流）。
+- **编辑类先锁后写**：涉及商品明细先 `lockProductsForEdit`（保 P→I 锁序，防 40P01 死锁环）；涉及客户校验用 `lockCustomerRow`。
+- **逐行隔离**（导入行级失败不拖整片）：事务内 `runInSavepoint`。
+- **取号**（`utils/order-no.ts`）一律在**事务外**独立短事务执行，允许跳号（坑 83/185）。
+- **编辑回传 version**：加载后 `assertCasVersion`；标准编辑用 `updateWithCas`；删除用 `casDelete`。
