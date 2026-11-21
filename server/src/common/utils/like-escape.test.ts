@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeLikePattern } from './like-escape.js';
+import { containsPattern, escapeLikePattern } from './like-escape.js';
 
 describe('escapeLikePattern', () => {
   it('普通文本原样返回', () => {
@@ -17,5 +17,11 @@ describe('escapeLikePattern', () => {
 
   it('空串保持空串', () => {
     assert.equal(escapeLikePattern(''), '');
+  });
+});
+
+describe('containsPattern', () => {
+  it('转义 + 包裹一次成型', () => {
+    assert.equal(containsPattern('a%b'), '%a\\%b%');
   });
 });

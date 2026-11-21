@@ -1,11 +1,11 @@
-import { BRAND_STATUS, ERR } from '@butler/api-contracts';
+import { ERR } from '@butler/api-contracts';
 import type { CasDomain } from '../../../common/crud/cas.js';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import type { DbGuardMap } from '../../../common/prisma/guard-db.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import {
-  assertArchiveReferenceUsable,
+  assertBrandUsable,
   assertUnitUsable,
   lockArchiveReference,
   type ArchiveLockDb,
@@ -49,14 +49,7 @@ export async function lockProductBrand(
   retained = false,
 ): Promise<void> {
   const brand = await lockArchiveReference(db, 'brand', BigInt(brandId));
-  assertArchiveReferenceUsable(brand, {
-    notFoundCode: ERR.PRODUCT.BRAND_NOT_FOUND,
-    notFoundMessage: '所选品牌不存在',
-    disabledCode: ERR.PRODUCT.BRAND_DISABLED,
-    disabledStatus: BRAND_STATUS.DISABLED,
-    label: '品牌',
-    retained,
-  });
+  assertBrandUsable(brand, { retained });
 }
 
 export async function lockProductUnit(

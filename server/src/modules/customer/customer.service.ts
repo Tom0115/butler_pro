@@ -27,7 +27,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { buildCustomerSearchText, parseKeywordQuery, unitNeedles, type KeywordUnit } from '../../common/utils/search-text.js';
-import { escapeLikePattern } from '../../common/utils/like-escape.js';
+import { containsPattern, escapeLikePattern } from '../../common/utils/like-escape.js';
 import { resolveArchiveSurface } from '../product/master-data/archive-surface.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { type CasDomain, updateWithCas } from '../../common/crud/cas.js';
@@ -113,8 +113,8 @@ export class CustomerService {
     }
     for (const unit of units) {
       const ors: Prisma.Sql[] = [];
-      for (const n of unitNeedles(unit).map((v) => escapeLikePattern(v))) {
-        const pattern = `%${n}%`;
+      for (const n of unitNeedles(unit)) {
+        const pattern = containsPattern(n);
         ors.push(Prisma.sql`search_token LIKE ${pattern}`);
         ors.push(Prisma.sql`name ILIKE ${pattern}`);
         ors.push(Prisma.sql`phone ILIKE ${pattern}`);

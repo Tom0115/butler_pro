@@ -21,7 +21,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain, updateWithCas } from '../../../common/crud/cas.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
+import { containsPattern } from '../../../common/utils/like-escape.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -31,7 +31,7 @@ import { listArchivePage } from './archive-list-page.js';
 function brandKeywordSql(keyword?: string): Prisma.Sql | null {
   const term = keyword?.trim().toLowerCase();
   if (!term) return null;
-  const pattern = `%${escapeLikePattern(term)}%`;
+  const pattern = containsPattern(term);
   return Prisma.sql`(search_token LIKE ${pattern} OR name ILIKE ${pattern})`;
 }
 

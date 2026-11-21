@@ -19,7 +19,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
+import { containsPattern } from '../../../common/utils/like-escape.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from './archive-write.js';
 import { listArchivePage } from './archive-list-page.js';
@@ -58,7 +58,7 @@ export class MasterDataUnitService {
     const conds: Prisma.Sql[] = [];
     if (query.status) conds.push(Prisma.sql`status = ${query.status}::"UnitStatus"`);
     if (query.keyword) {
-      const pattern = `%${escapeLikePattern(query.keyword)}%`;
+      const pattern = containsPattern(query.keyword);
       conds.push(Prisma.sql`name ILIKE ${pattern}`);
     }
     const whereSql =
