@@ -17,7 +17,6 @@ async function createAnchor(page: Page, token: string): Promise<{ id: number; or
   const r = await api(page, salesContracts.salesCreate, {
     customerId: null,
     saleDate: today,
-    idempotencyKey: crypto.randomUUID(),
     remark: 'e2e 检索语义锚点单（自动清理）',
     discountAmount: '0',
     items: [

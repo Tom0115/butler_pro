@@ -29,8 +29,6 @@ export const INVENTORY_ADJUST_REMARK_MAX = 200 - ADJUST_REMARK_PREFIX_MAX;
 
 // 报损报溢（库存调整）：管理员手工 ± 数量 + 原因 + 备注，adjust 流水留痕（B1 唯一入口）；changeQty 带符号——负 = 报损 / 正 = 报溢（允许负库存，见 C2：负数即待补录入库信号）；不设调整单表（5.3），原因与说明由服务端合并写入流水 remark。
 export const InventoryAdjustCreateSchema = z.object({
-  /** 幂等键（客户端每次“提交意图”一个 UUID，重试复用、成功后换新；轻量幂等去重） */
-  idempotencyKey: z.string().uuid('缺少幂等键'),
   productId: idField(),
   changeQty: quantityInputSchema('调整数量必须是数字').refine((v) => !/^-?0+(\.0+)?$/.test(v), '调整数量不能为 0'),
   reason: z.enum(

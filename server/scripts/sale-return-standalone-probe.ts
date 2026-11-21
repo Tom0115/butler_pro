@@ -83,9 +83,8 @@ async function main() {
     return Number(rows[0]?.qty ?? '0');
   };
 
-  const saleDto = (productId: bigint, qty: string, key: string) =>
+  const saleDto = (productId: bigint, qty: string) =>
     ({
-      idempotencyKey: key,
       customerId: null,
       saleDate: today,
       remark: null,
@@ -96,9 +95,8 @@ async function main() {
       settlement: 'cash',
     }) as never;
 
-  const returnDto = (productId: bigint, qty: string, key: string, salesOrderId: number | null) =>
+  const returnDto = (productId: bigint, qty: string, salesOrderId: number | null) =>
     ({
-      idempotencyKey: key,
       salesOrderId,
       customerId: null,
       settlement: 'cash',
@@ -137,13 +135,13 @@ async function main() {
     productIds.push(productId);
     check('初始库存 10', (await stockOf(productId)) === 10, String(await stockOf(productId)));
 
-    const saleA = await saleSvc.create(saleDto(productId, '1', crypto.randomUUID()), operator);
+    const saleA = await saleSvc.create(saleDto(productId, '1'), operator);
     saleIds.push(BigInt((saleA as { id: number }).id));
     await saleSvc.cancel({ id: saleA.id, cancelReason: null } as never, operator);
     check('原销售单已作废后库存回到 10', (await stockOf(productId)) === 10, String(await stockOf(productId)));
 
     const retA = await returnSvc.create(
-      returnDto(productId, '1', crypto.randomUUID(), (saleA as { id: number }).id),
+      returnDto(productId, '1', (saleA as { id: number }).id),
       operator,
     );
     const retAId = BigInt(retA.id);
@@ -153,7 +151,7 @@ async function main() {
     check('退货后库存 11', (await stockOf(productId)) === 11, String(await stockOf(productId)));
 
     const retB = await returnSvc.create(
-      returnDto(productId, '1', crypto.randomUUID(), null),
+      returnDto(productId, '1', null),
       operator,
     );
     const retBId = BigInt(retB.id);
@@ -182,13 +180,13 @@ async function main() {
     await returnSvc.cancel({ id: Number(retBId), cancelReason: 'probe' } as never, operator);
     check('作废无原单退货后库存 12', (await stockOf(productId)) === 12, String(await stockOf(productId)));
 
-    const saleC = await saleSvc.create(saleDto(productId, '1', crypto.randomUUID()), operator);
+    const saleC = await saleSvc.create(saleDto(productId, '1'), operator);
     saleIds.push(BigInt((saleC as { id: number }).id));
     check('并发前库存 11', (await stockOf(productId)) === 11, String(await stockOf(productId)));
 
     const [cancelC, retC] = await Promise.allSettled([
       saleSvc.cancel({ id: saleC.id, cancelReason: null } as never, operator),
-      returnSvc.create(returnDto(productId, '1', crypto.randomUUID(), (saleC as { id: number }).id), operator),
+      returnSvc.create(returnDto(productId, '1', (saleC as { id: number }).id), operator),
     ]);
     check('并发作废销售/独立退货均成功', cancelC.status === 'fulfilled' && retC.status === 'fulfilled', `cancel=${cancelC.status}, return=${retC.status}`);
     if (retC.status === 'fulfilled') returnIds.push(BigInt(retC.value.id));

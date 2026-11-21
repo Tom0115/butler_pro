@@ -168,7 +168,6 @@ test.describe.serial('品牌域业务契约', () => {
     const sale = await api(page, salesContracts.salesCreate, {
       customerId: null,
       saleDate: today(),
-      idempotencyKey: crypto.randomUUID(),
       remark: 'e2e 品牌快照锚点单（自动清理）',
       discountAmount: '0',
       items: [{ productId, name: null, qty: '1', preDiscountUnitPrice: '10', finalUnitPrice: '10', discountRate: '100.00', taxRate: '0.00', remark: null }],
@@ -345,7 +344,6 @@ test.describe.serial('品牌域业务契约', () => {
     const imp1 = await api(page, productImportCommitContract, {
       rows: [{ name: IMP_PRODUCT, brandName: IMP_BRAND, unitName, salePrice: '10' }],
       options: {},
-      idempotencyKey: `e2e-brand-${Date.now()}-a`,
     });
     expect(imp1.code).toBe('OK');
     expect(imp1.data.summary.imported).toBe(1);
@@ -365,7 +363,6 @@ test.describe.serial('品牌域业务契约', () => {
     const imp2 = await api(page, productImportCommitContract, {
       rows: [{ name: IMP_PRODUCT2, brandName: IMP_BRAND2, unitName, salePrice: '10' }],
       options: {},
-      idempotencyKey: `e2e-brand-${Date.now()}-b`,
     });
     expect(imp2.data.summary.imported).toBe(1);
     const hits2 = await api(page, productContracts.productList, { page: 1, pageSize: 20, keywords: IMP_PRODUCT2 });
@@ -382,7 +379,6 @@ test.describe.serial('品牌域业务契约', () => {
     const imp3 = await api(page, productImportCommitContract, {
       rows: [{ name: 'e2e 导入解析品丙', brandName: IMP_BRAND2, unitName, salePrice: '10' }],
       options: {},
-      idempotencyKey: `e2e-brand-${Date.now()}-c`,
     });
     expect(imp3.data.summary.failed).toBe(1);
     expect(

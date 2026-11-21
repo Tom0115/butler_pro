@@ -5,7 +5,6 @@ import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
 import { SaleService } from '../sale.service.js';
-import { hashIdempotencyRequest } from '../../../../common/idempotency-lite/request-hash.js';
 
 const operator = { sub: '1', username: 't', name: 't', tokenVersion: 0 } as JwtUserPayload;
 
@@ -65,10 +64,6 @@ function makeHarness(options: { existing?: unknown; customerStatus?: string } = 
         return products;
       },
     },
-    idempotencyKey: {
-      findUnique: async () => null,
-      create: async () => ({}),
-    },
     salesOrder: {
       create: async () => {
         events.push('insert');
@@ -92,7 +87,6 @@ function makeHarness(options: { existing?: unknown; customerStatus?: string } = 
   };
 
   const prisma = {
-    idempotencyKey: { findUnique: async () => options.existing ?? null },
     $transaction: async (cb: (t: unknown) => Promise<unknown>) => cb(tx),
     $queryRaw: async () => {
       events.push('orderNo');
@@ -152,7 +146,6 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
         discountAmount: '0',
         saleDate: '2026-11-13 10:00:00',
         remark: null,
-        idempotencyKey: 'k1',
       } as never,
       operator,
     );
@@ -178,7 +171,6 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
         discountAmount: '0',
         saleDate: '2026-11-13 10:00:00',
         remark: null,
-        idempotencyKey: 'k-customer',
       } as never,
       operator,
     );
@@ -199,7 +191,6 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
             discountAmount: '0',
             saleDate: '2026-11-13 10:00:00',
             remark: null,
-            idempotencyKey: 'k-disabled',
           } as never,
           operator,
         ),
@@ -208,24 +199,6 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
     assert.ok(disabled.events.includes('customerLock'));
     assert.ok(!disabled.events.includes('lock'), `停用客户不应锁商品，事件=${disabled.events.join(',')}`);
     assert.ok(!disabled.events.includes('insert'), `停用客户不应落单，事件=${disabled.events.join(',')}`);
-  });
-
-  it('create：同一幂等键重放不执行取号与客户校验', async () => {
-    const dto = {
-      items,
-      customerId: 5,
-      settlement: 'credit',
-      discountAmount: '0',
-      saleDate: '2026-11-13 10:00:00',
-      remark: null,
-      idempotencyKey: 'k-replay',
-    };
-    const { service, events } = makeHarness({
-      existing: { requestHash: hashIdempotencyRequest(dto), responseJson: { id: 88 } },
-    });
-    const result = await service.create(dto as never, operator);
-    assert.deepEqual(result, { id: 88 });
-    assert.deepEqual(events, [], `幂等重放不应进入业务事务，事件=${events.join(',')}`);
   });
 
   it('update：客户行 FOR SHARE 早于销售单单头锁', async () => {

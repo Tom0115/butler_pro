@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, IDEMPOTENCY_SCOPE, LOG_ACTIONS } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import type {
   SaleReturnCancelDto,
   SaleReturnCreateDto,
@@ -12,10 +12,9 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { nextOrderNo } from '../../../common/utils/order-no.js';
-import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
-import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../../common/db/lock-customer.js';
+import { withBusinessTx } from '../../../common/db/business-tx.js';
 import { buildReturnLines, mergeQtyByProduct } from './sale-return-line-builder.js';
 import {
   addReturnStock,
@@ -41,65 +40,56 @@ export class SaleReturnService {
   ) {}
 
   async create(dto: SaleReturnCreateDto, operator: JwtUserPayload) {
-    return withIdempotency(
-      this.prisma,
-      {
-        userId: BigInt(operator.sub),
-        scope: IDEMPOTENCY_SCOPE.SALE_RETURN_CREATE,
-        key: dto.idempotencyKey,
-        requestHash: hashIdempotencyRequest(dto),
-      },
-      async (tx, returnNo) => {
-        const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
-        if (customer) assertCustomerEnabled(customer);
-        await lockSaleProducts(tx, collectProductIds(dto.items));
-        const lines = await buildReturnLines(dto.items, tx);
-        const requested = mergeQtyByProduct(lines);
-        const returnAmount = calculateSaleReturnAmount(lines);
-        const customerId = dto.customerId != null ? BigInt(dto.customerId) : null;
-        const settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
-        const created = await guardDb(
-          () =>
-            tx.saleReturnOrder.create({
-              data: {
-                returnNo,
-                salesOrderId: dto.salesOrderId != null ? BigInt(dto.salesOrderId) : null,
-                status: 'completed',
-                operatorId: BigInt(operator.sub),
-                ...saleReturnOrderCommonData({
-                  customerId,
-                  settlement,
-                  returnAmount,
-                  returnDate: dto.returnDate,
-                  remark: dto.remark,
-                  lines,
-                }),
-              },
-              select: { id: true },
-            }),
-          saleReturnFkGuard('saleReturnCreate'),
-        );
-        await addReturnStock(tx, this.inventory, created.id, requested, BigInt(operator.sub));
-        await logSaleReturnAction(
-          this.opLog,
-          operator,
-          tx,
-          LOG_ACTIONS.SALES_RETURN_CREATE,
-          created.id,
-          returnNo,
-          {
-            returnAmount,
-            returnDate: dto.returnDate,
-            salesOrderId: dto.salesOrderId,
-            settlement,
-            lines: lines.length,
-            confirmOverReturn: dto.confirmOverReturn || undefined,
-          },
-        );
-        return { response: { returnNo, id: toWireId(created.id), settlement } };
-      },
-      () => nextOrderNo(this.prisma, 'sale_return_orders'),
-    );
+    const returnNo = await nextOrderNo(this.prisma, 'sale_return_orders');
+    return withBusinessTx(this.prisma, async (tx) => {
+      const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
+      if (customer) assertCustomerEnabled(customer);
+      await lockSaleProducts(tx, collectProductIds(dto.items));
+      const lines = await buildReturnLines(dto.items, tx);
+      const requested = mergeQtyByProduct(lines);
+      const returnAmount = calculateSaleReturnAmount(lines);
+      const customerId = dto.customerId != null ? BigInt(dto.customerId) : null;
+      const settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
+      const created = await guardDb(
+        () =>
+          tx.saleReturnOrder.create({
+            data: {
+              returnNo,
+              salesOrderId: dto.salesOrderId != null ? BigInt(dto.salesOrderId) : null,
+              status: 'completed',
+              operatorId: BigInt(operator.sub),
+              ...saleReturnOrderCommonData({
+                customerId,
+                settlement,
+                returnAmount,
+                returnDate: dto.returnDate,
+                remark: dto.remark,
+                lines,
+              }),
+            },
+            select: { id: true },
+          }),
+        saleReturnFkGuard('saleReturnCreate'),
+      );
+      await addReturnStock(tx, this.inventory, created.id, requested, BigInt(operator.sub));
+      await logSaleReturnAction(
+        this.opLog,
+        operator,
+        tx,
+        LOG_ACTIONS.SALES_RETURN_CREATE,
+        created.id,
+        returnNo,
+        {
+          returnAmount,
+          returnDate: dto.returnDate,
+          salesOrderId: dto.salesOrderId,
+          settlement,
+          lines: lines.length,
+          confirmOverReturn: dto.confirmOverReturn || undefined,
+        },
+      );
+      return { returnNo, id: toWireId(created.id), settlement };
+    });
   }
 
   async update(dto: SaleReturnUpdateDto, operator: JwtUserPayload) {

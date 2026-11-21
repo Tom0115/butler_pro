@@ -84,9 +84,8 @@ async function main() {
       select: { productId: true, unitName: true, qty: true },
     });
 
-  const mkSaleDto = (productId: bigint, qty: string, key: string) =>
+  const mkSaleDto = (productId: bigint, qty: string) =>
     ({
-      idempotencyKey: key,
       customerId: null,
       saleDate: new Date().toISOString().slice(0, 10),
       remark: null,
@@ -112,7 +111,7 @@ async function main() {
       operator,
     );
     await sleep(70);
-    const saleP = saleSvc.create(mkSaleDto(BigInt(p1.id), '1', crypto.randomUUID()), operator);
+    const saleP = saleSvc.create(mkSaleDto(BigInt(p1.id), '1'), operator);
     await hold1;
 
     const [unitR, saleR] = await Promise.allSettled([unitP, saleP]);
@@ -142,7 +141,7 @@ async function main() {
       await sleep(450);
     });
     await sleep(80);
-    const saleP2 = saleSvc.create(mkSaleDto(BigInt(p2.id), '2', crypto.randomUUID()), operator);
+    const saleP2 = saleSvc.create(mkSaleDto(BigInt(p2.id), '2'), operator);
     await sleep(70);
     const unitP2 = updateSvc.update(
       { id: p2.id, version: v2, unitId: Number(unitB) } as never,

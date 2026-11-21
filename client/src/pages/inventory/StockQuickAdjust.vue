@@ -125,11 +125,6 @@ const afterDir = computed(() => cmpMoney(afterQty.value, props.target?.row.qty ?
 
 // ---------------- 提交 ----------------
 const queryClient = useQueryClient();
-let idemKey: { key: string; sig: string } | null = null;
-function idemKeyFor(sig: string): string {
-  if (idemKey == null || idemKey.sig !== sig) idemKey = { key: crypto.randomUUID(), sig };
-  return idemKey.key;
-}
 const { mutateAsync: adjustAsync, isPending: submitting } = useMutation({
   mutationFn: (values: {
     productId: number;
@@ -142,11 +137,9 @@ const { mutateAsync: adjustAsync, isPending: submitting } = useMutation({
       changeQty: values.changeQty,
       reason: values.reason,
       remark: values.remark,
-      idempotencyKey: idemKeyFor(JSON.stringify(values)),
     });
   },
   onSuccess: ({ afterQty: after }) => {
-    idemKey = null;
     toastSuccess(`已调整，调整后库存 ${after}`);
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     void queryClient.invalidateQueries({ queryKey: ['product'] });

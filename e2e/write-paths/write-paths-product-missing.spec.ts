@@ -3,7 +3,6 @@ import { salesContracts, saleReturnContracts } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 
 const MISSING_ID = 9007199254740990;
-const UUID = '00000000-0000-4000-8000-000000000001';
 const today = () => new Date().toISOString().slice(0, 10);
 
 test.describe('商品不存在统一错误码护栏', () => {
@@ -14,7 +13,6 @@ test.describe('商品不存在统一错误码护栏', () => {
 
   test('销售 create/update：PRODUCT_NOT_FOUND + missingProductIds', async ({ page }) => {
     const created = await api(page, salesContracts.salesCreate, {
-      idempotencyKey: UUID,
       saleDate: today(),
       items: [{ productId: MISSING_ID, qty: '1', preDiscountUnitPrice: '1.00' , finalUnitPrice: '1.00' }],
     });
@@ -33,7 +31,6 @@ test.describe('商品不存在统一错误码护栏', () => {
 
   test('退货 create/update：PRODUCT_NOT_FOUND + missingProductIds', async ({ page }) => {
     const created = await api(page, saleReturnContracts.saleReturnCreate, {
-      idempotencyKey: UUID,
       returnDate: today(),
       items: [{ productId: MISSING_ID, qty: '1', preDiscountUnitPrice: '1.00' , finalUnitPrice: '1.00' }],
     });

@@ -5,7 +5,7 @@ import { PRODUCT_IMPORT_COMMIT_CHUNK } from './constants.js';
 import { ImportIssueSchema } from './error.js';
 import { ImportOptionsSchema } from './options.js';
 
-// 提交（幂等分片）：每片 ≤200 行，带 idempotencyKey；返回每行 imported/failed/skipped 与 productId/code。
+// 提交（分片）：每片 ≤200 行；返回每行 imported/failed/skipped 与 productId/code。
 
 export const ImportCommitRequestSchema = z.object({
   rows: z
@@ -16,7 +16,6 @@ export const ImportCommitRequestSchema = z.object({
       `单片最多提交 ${PRODUCT_IMPORT_COMMIT_CHUNK} 行，请拆分后分批提交`,
     ),
   options: ImportOptionsSchema,
-  idempotencyKey: z.string().min(1, '缺少幂等键').max(255, '幂等键过长'),
 });
 export type ImportCommitRequest = z.infer<typeof ImportCommitRequestSchema>;
 

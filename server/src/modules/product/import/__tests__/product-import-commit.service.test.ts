@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
 import { ProductImportCommitService } from '../product-import-commit.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
-import { hashIdempotencyRequest } from '../../../../common/idempotency-lite/request-hash.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import type { ProductInsertService } from '../../item/product-insert.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
@@ -18,10 +17,7 @@ interface Harness {
   counterInMain: () => boolean;
 }
 
-function build(
-  existing?: { requestHash: string; responseJson: unknown },
-  failFirstInsert = false,
-): Harness {
+function build(failFirstInsert = false): Harness {
   const events: string[] = [];
   const codes: string[] = [];
   let txCount = 0;
@@ -54,18 +50,9 @@ function build(
       return Promise.resolve(1);
     },
     $executeRawUnsafe: () => Promise.resolve(1),
-    idempotencyKey: {
-      create: async () => {
-        events.push('idem:create');
-        return {};
-      },
-    },
   };
 
   const prisma = {
-    idempotencyKey: {
-      findUnique: async () => existing ?? null,
-    },
     $transaction: async (cb: (t: unknown) => Promise<unknown>) => {
       txCount += 1;
       events.push('tx:begin');
@@ -115,7 +102,7 @@ describe('ProductImportCommitService · 自动编码预分配', () => {
   it('自动行在 prepare 短事务里预分配号段，主事务不碰计数器', async () => {
     const h = build();
     const res = await h.service.commit(
-      { rows: [row('', '导入A'), row('', '导入B')], options: { duplicatePolicy: 'error' }, idempotencyKey: 'k1' },
+      { rows: [row('', '导入A'), row('', '导入B')], options: { duplicatePolicy: 'error' } },
       operator as never,
     );
 
@@ -131,7 +118,7 @@ describe('ProductImportCommitService · 自动编码预分配', () => {
   it('手填编码不预分配、不额外开短事务', async () => {
     const h = build();
     const res = await h.service.commit(
-      { rows: [row('A-1', '导入A')], options: { duplicatePolicy: 'error' }, idempotencyKey: 'k2' },
+      { rows: [row('A-1', '导入A')], options: { duplicatePolicy: 'error' } },
       operator as never,
     );
 
@@ -141,22 +128,6 @@ describe('ProductImportCommitService · 自动编码预分配', () => {
     assert.equal(res.summary.imported, 1);
   });
 
-  it('同键重放直接返回快照，不预分配、不开事务', async () => {
-    const dto = {
-      rows: [row('', '导入A')],
-      options: { duplicatePolicy: 'error' as const },
-      idempotencyKey: 'k3',
-    };
-    const snapshot = { results: [], summary: { total: 0, imported: 0, failed: 0, skipped: 0 } };
-    const h = build({
-      requestHash: hashIdempotencyRequest({ ...dto, options: dto.options, idempotencyKey: undefined }),
-      responseJson: snapshot,
-    });
-    const res = await h.service.commit(dto, operator as never);
-    assert.deepEqual(res, snapshot);
-    assert.equal(h.txCount(), 0);
-    assert.ok(!h.events.some((e) => e.startsWith('counter:')));
-  });
 });
 
 describe('ProductImportCommitService · 文件内重复判定不连坐', () => {
@@ -169,7 +140,6 @@ describe('ProductImportCommitService · 文件内重复判定不连坐', () => {
           row('', '同名导入品', 3),
         ],
         options: { duplicatePolicy: 'error' },
-        idempotencyKey: 'k4',
       },
       operator as never,
     );
@@ -190,7 +160,6 @@ describe('ProductImportCommitService · 文件内重复判定不连坐', () => {
           row('A-1', '编码导入乙', 3),
         ],
         options: { duplicatePolicy: 'error' },
-        idempotencyKey: 'k5',
       },
       operator as never,
     );
@@ -203,12 +172,11 @@ describe('ProductImportCommitService · 文件内重复判定不连坐', () => {
   });
 
   it('失败：文件内同名 skip 时首行插入失败，后续行仍尝试导入', async () => {
-    const h = build(undefined, true);
+    const h = build(true);
     const res = await h.service.commit(
       {
         rows: [row('', '首行失败重名品', 2), row('', '首行失败重名品', 3)],
         options: { duplicatePolicy: 'skip' },
-        idempotencyKey: 'k7',
       },
       operator as never,
     );
@@ -224,7 +192,6 @@ describe('ProductImportCommitService · 文件内重复判定不连坐', () => {
       {
         rows: [row('', '重复导入品', 2), row('', '重复导入品', 3)],
         options: { duplicatePolicy: 'skip' },
-        idempotencyKey: 'k6',
       },
       operator as never,
     );

@@ -28,7 +28,6 @@
     "probe:sale-last-price-bench": "node --import tsx scripts/sale-last-price-bench.ts",
     "probe:time": "node --import tsx scripts/timestamp-order-probe.ts",
     "probe:orderno": "node --import tsx scripts/order-no-probe.ts",
-    "probe:statement-budget": "node --import tsx scripts/statement-budget-probe.ts",
     "probe:inventory": "node --import tsx scripts/inventory-concurrency-probe.ts",
     "probe:deadlock": "node --import tsx scripts/deadlock-probe.ts",
     "drill:backup": "node --import tsx scripts/backup-restore-drill.ts",
@@ -50,8 +49,7 @@
     "db:backfill:product-spec-norm": "node --import tsx scripts/backfill-product-spec-norm.ts",
     "probe:dup-key": "node --import tsx scripts/dup-key-probe.ts",
     "probe:auto-code": "node --import tsx scripts/auto-code-probe.ts",
-    "probe:create-atomic": "node --import tsx scripts/create-atomic-probe.ts",
-    "probe:idempotency-lite": "node --import tsx scripts/idempotency-lite-probe.ts"
+    "probe:create-atomic": "node --import tsx scripts/create-atomic-probe.ts"
   },
   "dependencies": {
     "@butler/api-contracts": "workspace:*",

@@ -24,12 +24,6 @@ const WRITE_BUSINESS_TX = [
   /withBusinessTx\(/,
   '事务必须走 withBusinessTx（统一事务预算与重试）',
 ];
-// 创建型写命令（2026-11-08 起）改走 withIdempotency：事务 + 预算下推 + guardDb + 去重行同事务全在核心里，
-// 与 withWriteTx 同构但多一层幂等仲裁。方法体里同样看不到那三行——判「有没有走幂等内核」。
-const WRITE_IDEM = [
-  /withIdempotency\(/,
-  '创建型写必须包在 withIdempotency 里（事务 + 预算 + guardDb + 去重行同事务）',
-];
 const AUDIT_TX = [/\{ tx \}/, '审计必须与写同事务（opLog.log(entry, { tx })）'];
 // 分类/结构树域的事务入口是 withStructureLock（咨询锁 + 事务参数都在里面），方法体里看不到 $transaction
 const STRUCT = [/withStructureLock\(async \(tx\)/, '结构写必须走 withStructureLock（咨询锁串行化 + 统一事务参数）'];
@@ -46,11 +40,6 @@ const REGISTRY = [
       WRITE_BUSINESS_TX,
       [/guardDb\(/, 'withWriteTx 必须用 guardDb 包整段（错误翻译的单一出口）'],
     ],
-    methods: {},
-  },
-  {
-    file: 'server/src/common/idempotency-lite/with-idempotency.ts',
-    fileRules: [WRITE_BUSINESS_TX],
     methods: {},
   },
   {

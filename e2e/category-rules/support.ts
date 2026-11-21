@@ -246,7 +246,7 @@ export async function importRows(page: Page, rows: Array<Record<string, unknown>
   const commit = await apiRetry<unknown>(page, productImportCommitContract, {
     rows,
     options: {},
-    idempotencyKey: `e2e-import-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+
   });
   return {
     code: commit.code,

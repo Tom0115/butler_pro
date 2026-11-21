@@ -1,5 +1,4 @@
 import 'dotenv/config';
-import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
@@ -69,12 +68,11 @@ async function main(): Promise<void> {
     salePrice: '1',
     initialQty: '1',
   }));
-  const key = randomUUID();
 
   try {
     const importStarted = performance.now();
     const importPromise = commitSvc
-      .commit({ rows, options: { duplicatePolicy: 'error' }, idempotencyKey: key }, OPERATOR)
+      .commit({ rows, options: { duplicatePolicy: 'error' } }, OPERATOR)
       .then((r) => ({ r, ms: performance.now() - importStarted }));
 
     await new Promise((resolve) => setTimeout(resolve, 150));
@@ -134,7 +132,6 @@ async function main(): Promise<void> {
       await prisma.productPriceHistory.deleteMany({ where: { productId: { in: ids } } });
       await prisma.product.deleteMany({ where: { id: { in: ids } } });
     }
-    await prisma.idempotencyKey.deleteMany({ where: { key } });
     const left = await prisma.product.count({ where: { name: { startsWith: NAME_PREFIX } } });
     await prisma.$disconnect();
     if (left > 0) fail(`清理不干净，残留 ${left} 条探针商品`);

@@ -13,7 +13,6 @@ import type {
 } from '../import-types';
 import { PRODUCT_IMPORT_COMMIT_CHUNK, PRODUCT_IMPORT_FILE_MAX_BYTES, PRODUCT_IMPORT_ROWS_MAX } from '../import-types';
 import { parseWorkbook, toImportRows, type ParsedRow } from '../import-parse';
-import { chunkIdempotencyKey, newImportRunId } from '../import-fingerprint';
 
 export type ImportStep = 'upload' | 'preview' | 'committing' | 'done';
 
@@ -137,7 +136,6 @@ export function useImportFlow() {
       chunks.push(candidates.slice(i, i + PRODUCT_IMPORT_COMMIT_CHUNK));
     }
 
-    const runId = newImportRunId();
     const collected: ImportRowCommitResult[] = [];
 
     for (let i = 0; i < chunks.length; i += 1) {
@@ -148,7 +146,6 @@ export function useImportFlow() {
           productApi.productImportCommit({
             rows: toImportRows(chunk),
             options: { duplicatePolicy: duplicatePolicy.value },
-            idempotencyKey: chunkIdempotencyKey(runId, i),
           }),
         );
         collected.push(...result.results);

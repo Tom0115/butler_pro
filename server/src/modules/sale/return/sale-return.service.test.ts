@@ -46,10 +46,6 @@ function makeHarness(
         return products;
       },
     },
-    idempotencyKey: {
-      findUnique: async () => null,
-      create: async () => ({}),
-    },
     saleReturnOrder: {
       create: async (args: { data: { salesOrderId?: unknown; customerId?: unknown; settlement?: unknown } }) => {
         createData = args.data;
@@ -75,7 +71,6 @@ function makeHarness(
 
   const prisma = {
     product: { findMany: async () => products },
-    idempotencyKey: { findUnique: async () => null },
     $transaction: async (cb: (t: unknown) => Promise<unknown>) => cb(tx),
     $queryRaw: async () => {
       events.push('orderNo');
@@ -118,7 +113,6 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
         items,
         returnDate: '2026-11-13',
         remark: null,
-        idempotencyKey: 'k1',
       } as never,
       operator,
     );
@@ -143,7 +137,6 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
         settlement: 'credit',
         returnDate: '2026-11-13',
         remark: null,
-        idempotencyKey: 'k2',
       } as never,
       operator,
     );
@@ -210,7 +203,6 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
             settlement: 'credit',
             returnDate: '2026-11-13',
             remark: null,
-            idempotencyKey: 'k3',
           } as never,
           operator,
         ),

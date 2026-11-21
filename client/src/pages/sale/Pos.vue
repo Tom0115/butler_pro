@@ -132,12 +132,6 @@ const continueAfterSave = ref(localStorage.getItem('butler-pos-continue-save') =
 watch(continueAfterSave, (v) => localStorage.setItem('butler-pos-continue-save', v ? '1' : '0'));
 let printWindow: Window | null = null;
 
-let idemKey: { key: string; sig: string } | null = null;
-function idemKeyFor(sig: string): string {
-  if (idemKey == null || idemKey.sig !== sig) idemKey = { key: crypto.randomUUID(), sig };
-  return idemKey.key;
-}
-
 const submitMut = useMutation({
   mutationFn: (_vars: { print: boolean }) => {
     const body = {
@@ -150,10 +144,9 @@ const submitMut = useMutation({
     };
     return sourceMode.value === 'edit'
       ? salesApi.salesUpdate({ ...body, id: sourceId.value!, expectedVersion: expectedVersion.value! })
-      : salesApi.salesCreate({ ...body, idempotencyKey: idemKeyFor(JSON.stringify(body)) });
+      : salesApi.salesCreate(body);
   },
   onSuccess: (data, vars) => {
-    idemKey = null;
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
     if (sourceMode.value === 'edit') {
       toastSuccess(`已保存修改（${data.orderNo}，库存已冲正重出）`);

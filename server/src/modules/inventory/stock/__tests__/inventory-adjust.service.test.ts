@@ -13,10 +13,8 @@ function build(product: { id: bigint; name: string } | null) {
   const stockInputs: Array<Record<string, unknown>> = [];
   const tx = {
     $queryRaw: async () => (product ? [product] : []),
-    idempotencyKey: { create: async () => ({}) },
   };
   const prisma = {
-    idempotencyKey: { findUnique: async () => null },
     $transaction: async (cb: (t: unknown) => Promise<unknown>) => cb(tx),
   } as unknown as PrismaService;
   const inventory = {
@@ -33,7 +31,6 @@ function build(product: { id: bigint; name: string } | null) {
 }
 
 const dto = {
-  idempotencyKey: '00000000-0000-4000-8000-000000000001',
   productId: 42,
   changeQty: '2',
   reason: '破损' as const,

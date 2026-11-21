@@ -1,5 +1,4 @@
 import 'dotenv/config';
-import { randomUUID } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
@@ -41,13 +40,6 @@ const OPERATOR = {
 const PFX = '__probe_import_v2_';
 const NAME_PREFIX = '探针导入v2';
 const sfx = Math.random().toString(36).slice(2, 8);
-const usedKeys: string[] = [];
-const mkKey = (): string => {
-  const k = randomUUID();
-  usedKeys.push(k);
-  return k;
-};
-
 async function main(): Promise<void> {
   const unit = await prisma.unit.findFirst({ where: { status: 'enabled' }, select: { id: true, name: true } });
   if (!unit) fail('库里没有启用单位，无法构造导入行');
@@ -131,9 +123,8 @@ async function main(): Promise<void> {
       },
       { row: 2, code: `${PFX}c_${sfx}`, name: `${NAME_PREFIX}提交乙${sfx}`, unitName: unit.name, salePrice: '1' },
     ];
-    const key1 = mkKey();
     const c1 = await commitSvc.commit(
-      { rows: commitRows, options: { duplicatePolicy: 'error' }, idempotencyKey: key1 },
+      { rows: commitRows, options: { duplicatePolicy: 'error' } },
       OPERATOR,
     );
     expect(c1.summary.imported === 2 && c1.summary.failed === 0 && c1.summary.skipped === 0, `提交成功 2 行（imported=${c1.summary.imported} failed=${c1.summary.failed} skipped=${c1.summary.skipped}）`);
@@ -164,23 +155,9 @@ async function main(): Promise<void> {
     const logs = await prisma.operationLog.findMany({ where: { action: LOG_ACTIONS.PRODUCT_IMPORT }, orderBy: { id: 'desc' }, take: 3, select: { targetDesc: true, detail: true } });
     expect(logs.some((l) => (l.targetDesc ?? '').includes('商品批量导入')), '导入写审计日志（product_import）');
 
-    const countBefore = await prisma.product.count({ where: { name: { startsWith: NAME_PREFIX } } });
-    const c2 = await commitSvc.commit(
-      { rows: commitRows, options: { duplicatePolicy: 'error' }, idempotencyKey: key1 },
-      OPERATOR,
-    );
-    const countAfter = await prisma.product.count({ where: { name: { startsWith: NAME_PREFIX } } });
-    const sig = (r: typeof c1): string => r.results.map((x) => `${x.row}:${x.status}:${x.code ?? ''}`).join('|');
-    expect(
-      c2.summary.total === c1.summary.total && c2.summary.imported === c1.summary.imported && c2.summary.failed === c1.summary.failed && c2.summary.skipped === c1.summary.skipped,
-      '幂等重放 summary 一致',
-    );
-    expect(sig(c2) === sig(c1), `幂等重放 results 一致（${sig(c1)}）`);
-    expect(countAfter === countBefore, `幂等重放不新增商品（before=${countBefore} after=${countAfter}）`);
-
     const eName = `${NAME_PREFIX}重复${sfx}`;
     const e1 = await commitSvc.commit(
-      { rows: [{ row: 1, code: '', name: eName, unitName: unit.name, salePrice: '1' }], options: { duplicatePolicy: 'error' }, idempotencyKey: mkKey() },
+      { rows: [{ row: 1, code: '', name: eName, unitName: unit.name, salePrice: '1' }], options: { duplicatePolicy: 'error' } },
       OPERATOR,
     );
     expect(e1.summary.imported === 1, '预置重复样本成功');
@@ -192,18 +169,18 @@ async function main(): Promise<void> {
     expect(vSkip.rows[0].status === 'warning' && vSkip.rows[0].issues.some((i) => i.code === ERR.PRODUCT.NAME_DUPLICATED), 'skip 策略下预检为 warning+NAME_DUPLICATED');
 
     const skipRes = await commitSvc.commit(
-      { rows: [{ row: 1, code: '', name: eName, unitName: unit.name, salePrice: '1' }], options: { duplicatePolicy: 'skip' }, idempotencyKey: mkKey() },
+      { rows: [{ row: 1, code: '', name: eName, unitName: unit.name, salePrice: '1' }], options: { duplicatePolicy: 'skip' } },
       OPERATOR,
     );
     expect(skipRes.summary.skipped === 1 && skipRes.results[0].status === 'skipped', 'skip 策略提交：重复行 skipped');
 
     const errRes = await commitSvc.commit(
-      { rows: [{ row: 1, code: '', name: eName, unitName: unit.name, salePrice: '1' }], options: { duplicatePolicy: 'error' }, idempotencyKey: mkKey() },
+      { rows: [{ row: 1, code: '', name: eName, unitName: unit.name, salePrice: '1' }], options: { duplicatePolicy: 'error' } },
       OPERATOR,
     );
     expect(errRes.summary.failed === 1 && errRes.results[0].issues.some((i) => i.code === ERR.PRODUCT.NAME_DUPLICATED), 'error 策略提交：重复行 failed+NAME_DUPLICATED');
 
-    console.log(`probe:import-v2 PASS — 校验(${okCount} 断言)：预检逐行状态/缺失清单/文件内重名/同码；提交：自动编码+手填码落库、别名拆分、期初库存 init 流水、双价格史、审计日志、幂等重放不重复、skip/error 重复策略`);
+    console.log(`probe:import-v2 PASS — 校验(${okCount} 断言)：预检逐行状态/缺失清单/文件内重名/同码；提交：自动编码+手填码落库、别名拆分、期初库存 init 流水、双价格史、审计日志、skip/error 重复策略`);
   } finally {
     const prods = await prisma.product.findMany({
       where: { OR: [{ name: { startsWith: NAME_PREFIX } }, { code: { startsWith: PFX } }] },
@@ -216,7 +193,6 @@ async function main(): Promise<void> {
       await prisma.productPriceHistory.deleteMany({ where: { productId: { in: ids } } });
       await prisma.product.deleteMany({ where: { id: { in: ids } } });
     }
-    if (usedKeys.length) await prisma.idempotencyKey.deleteMany({ where: { key: { in: usedKeys } } });
     const left = await prisma.product.count({ where: { OR: [{ name: { startsWith: NAME_PREFIX } }, { code: { startsWith: PFX } }] } });
     await prisma.$disconnect();
     if (left > 0) fail(`清理不干净，残留 ${left} 条探针商品`);

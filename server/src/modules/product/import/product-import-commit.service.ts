@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
   ERR,
-  IDEMPOTENCY_SCOPE,
   LOG_ACTIONS,
   LOG_MODULES,
   PRODUCT_STATUS,
@@ -21,9 +20,7 @@ import {
   type InsertProductInput,
 } from '../item/product-insert.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
 import { withBusinessTx } from '../../../common/db/business-tx.js';
-import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
 import { logger } from '../../../common/logger/index.js';
 import { runInSavepoint } from '../../../common/db/savepoint.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -55,160 +52,148 @@ export class ProductImportCommitService {
     operator: JwtUserPayload,
   ): Promise<ImportCommitResult> {
     const policy = dto.options.duplicatePolicy ?? 'error';
-    const requestHash = hashIdempotencyRequest(dto);
+    const reservedCodes = await this.reserveImportCodes(dto);
 
-    return withIdempotency(
-      this.prisma,
-      {
-        userId: BigInt(operator.sub),
-        scope: IDEMPOTENCY_SCOPE.PRODUCT_IMPORT_COMMIT,
-        key: dto.idempotencyKey,
-        requestHash,
-      },
-      async (tx, reservedCodes) => {
-        const { rows: states } = await analyzeImportRows(tx, dto.rows, policy);
+    return withBusinessTx(this.prisma, async (tx) => {
+      const { rows: states } = await analyzeImportRows(tx, dto.rows, policy);
 
-        const results: ImportRowCommitResult[] = [];
-        const importedNameKeys = new Set<string>();
-        const importedCodes = new Set<string>();
-        let autoCursor = 0;
-        for (let i = 0; i < states.length; i += 1) {
-          const state = states[i];
-          const data = state.data;
-          if (!data || importRowHasError(state.issues)) {
+      const results: ImportRowCommitResult[] = [];
+      const importedNameKeys = new Set<string>();
+      const importedCodes = new Set<string>();
+      let autoCursor = 0;
+      for (let i = 0; i < states.length; i += 1) {
+        const state = states[i];
+        const data = state.data;
+        if (!data || importRowHasError(state.issues)) {
+          results.push({
+            row: state.row,
+            status: 'failed',
+            code: null,
+            productId: null,
+            issues: state.issues.length
+              ? state.issues
+              : [
+                  {
+                    severity: 'error',
+                    column: '_row',
+                    code: ERR.PRODUCT.IMPORT_FIELD_INVALID,
+                    message: '数据不完整',
+                  },
+                ],
+          });
+          continue;
+        }
+        if (state.duplicate && policy === 'skip') {
+          const alreadyImported =
+            (state.duplicateKind === 'name' &&
+              state.duplicateKey != null &&
+              importedNameKeys.has(state.duplicateKey)) ||
+            (state.duplicateKind === 'code' &&
+              state.duplicateKey != null &&
+              importedCodes.has(state.duplicateKey));
+          if (alreadyImported) {
+            results.push({
+              row: state.row,
+              status: 'skipped',
+              code: state.codeNorm || null,
+              productId: null,
+              issues: state.issues,
+            });
+            continue;
+          }
+        }
+
+        const codeGenerated = state.codeNorm === '';
+        const code = codeGenerated ? reservedCodes[autoCursor++] : state.codeNorm;
+        const input = this.buildImportInput(state, data, code, BigInt(operator.sub));
+        try {
+          const written = await runInSavepoint(tx, String(i), () =>
+            this.inserter.insert(tx, input, { codeGenerated }, operator),
+          );
+          if (state.dupKey != null) importedNameKeys.add(state.dupKey);
+          if (state.codeNorm) importedCodes.add(state.codeNorm.toLowerCase());
+          results.push({
+            row: state.row,
+            status: 'imported',
+            code: written.code,
+            productId: String(written.id),
+            issues: state.issues,
+          });
+        } catch (e) {
+          if (e instanceof BizException) {
+            const duplicateSkipped =
+              policy === 'skip' &&
+              state.duplicate &&
+              (e.bizCode === ERR.PRODUCT.NAME_DUPLICATED || e.bizCode === ERR.PRODUCT.CODE_EXISTS);
+            const column = COLUMN_BY_CODE[e.bizCode] ?? '商品名称';
+            results.push({
+              row: state.row,
+              status: duplicateSkipped ? 'skipped' : 'failed',
+              code: duplicateSkipped ? state.codeNorm || null : null,
+              productId: null,
+              issues: [
+                ...state.issues,
+                {
+                  severity: duplicateSkipped ? 'warning' : 'error',
+                  column,
+                  code: e.bizCode,
+                  message: e.bizMessage,
+                },
+              ],
+            });
+          } else {
+            logger.error('商品导入提交行处理失败（系统错误，该行未导入）', {
+              row: state.row,
+              name: data.name,
+              error: e instanceof Error ? e.message : String(e),
+            });
             results.push({
               row: state.row,
               status: 'failed',
               code: null,
               productId: null,
-              issues: state.issues.length
-                ? state.issues
-                : [
-                    {
-                      severity: 'error',
-                      column: '_row',
-                      code: ERR.PRODUCT.IMPORT_FIELD_INVALID,
-                      message: '数据不完整',
-                    },
-                  ],
+              issues: [
+                ...state.issues,
+                {
+                  severity: 'error',
+                  column: '_row',
+                  code: ERR.PRODUCT.IMPORT_SYSTEM_ERROR,
+                  message: '系统处理失败，请稍后重试（该行未导入）',
+                },
+              ],
             });
-            continue;
-          }
-          if (state.duplicate && policy === 'skip') {
-            const alreadyImported =
-              (state.duplicateKind === 'name' &&
-                state.duplicateKey != null &&
-                importedNameKeys.has(state.duplicateKey)) ||
-              (state.duplicateKind === 'code' &&
-                state.duplicateKey != null &&
-                importedCodes.has(state.duplicateKey));
-            if (alreadyImported) {
-              results.push({
-                row: state.row,
-                status: 'skipped',
-                code: state.codeNorm || null,
-                productId: null,
-                issues: state.issues,
-              });
-              continue;
-            }
-          }
-
-          const codeGenerated = state.codeNorm === '';
-          const code = codeGenerated ? reservedCodes[autoCursor++] : state.codeNorm;
-          const input = this.buildImportInput(state, data, code, BigInt(operator.sub));
-          try {
-            const written = await runInSavepoint(tx, String(i), () =>
-              this.inserter.insert(tx, input, { codeGenerated }, operator),
-            );
-            if (state.dupKey != null) importedNameKeys.add(state.dupKey);
-            if (state.codeNorm) importedCodes.add(state.codeNorm.toLowerCase());
-            results.push({
-              row: state.row,
-              status: 'imported',
-              code: written.code,
-              productId: String(written.id),
-              issues: state.issues,
-            });
-          } catch (e) {
-            if (e instanceof BizException) {
-              const duplicateSkipped =
-                policy === 'skip' &&
-                state.duplicate &&
-                (e.bizCode === ERR.PRODUCT.NAME_DUPLICATED || e.bizCode === ERR.PRODUCT.CODE_EXISTS);
-              const column = COLUMN_BY_CODE[e.bizCode] ?? '商品名称';
-              results.push({
-                row: state.row,
-                status: duplicateSkipped ? 'skipped' : 'failed',
-                code: duplicateSkipped ? state.codeNorm || null : null,
-                productId: null,
-                issues: [
-                  ...state.issues,
-                  {
-                    severity: duplicateSkipped ? 'warning' : 'error',
-                    column,
-                    code: e.bizCode,
-                    message: e.bizMessage,
-                  },
-                ],
-              });
-            } else {
-              logger.error('商品导入提交行处理失败（系统错误，该行未导入）', {
-                row: state.row,
-                name: data.name,
-                error: e instanceof Error ? e.message : String(e),
-              });
-              results.push({
-                row: state.row,
-                status: 'failed',
-                code: null,
-                productId: null,
-                issues: [
-                  ...state.issues,
-                  {
-                    severity: 'error',
-                    column: '_row',
-                    code: ERR.PRODUCT.IMPORT_SYSTEM_ERROR,
-                    message: '系统处理失败，请稍后重试（该行未导入）',
-                  },
-                ],
-              });
-            }
           }
         }
+      }
 
-        results.sort((a, b) => a.row - b.row);
-        const imported = results.filter((r) => r.status === 'imported').length;
-        const failed = results.filter((r) => r.status === 'failed').length;
-        const skipped = results.filter((r) => r.status === 'skipped').length;
+      results.sort((a, b) => a.row - b.row);
+      const imported = results.filter((r) => r.status === 'imported').length;
+      const failed = results.filter((r) => r.status === 'failed').length;
+      const skipped = results.filter((r) => r.status === 'skipped').length;
 
-        await this.opLog.log(
-          {
-            userId: BigInt(operator.sub),
-            username: operator.username,
-            module: LOG_MODULES.PRODUCT,
-            action: LOG_ACTIONS.PRODUCT_IMPORT,
-            targetDesc: `商品批量导入（本片：成功 ${imported} / 失败 ${failed} / 跳过 ${skipped}）`,
-            detail: {
-              chunkTotal: results.length,
-              imported,
-              failed,
-              skipped,
-              duplicatePolicy: policy,
-            },
+      await this.opLog.log(
+        {
+          userId: BigInt(operator.sub),
+          username: operator.username,
+          module: LOG_MODULES.PRODUCT,
+          action: LOG_ACTIONS.PRODUCT_IMPORT,
+          targetDesc: `商品批量导入（本片：成功 ${imported} / 失败 ${failed} / 跳过 ${skipped}）`,
+          detail: {
+            chunkTotal: results.length,
+            imported,
+            failed,
+            skipped,
+            duplicatePolicy: policy,
           },
-          { tx },
-        );
+        },
+        { tx },
+      );
 
-        return {
-          response: {
-            results,
-            summary: { total: results.length, imported, failed, skipped },
-          },
-        };
-      },
-      () => this.reserveImportCodes(dto),
-    );
+      return {
+        results,
+        summary: { total: results.length, imported, failed, skipped },
+      };
+    });
   }
 
   private buildImportInput(

@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
   ERR,
-  IDEMPOTENCY_SCOPE,
   INVENTORY_BIZ_TYPES,
   LOG_ACTIONS,
   LOG_MODULES,
@@ -13,9 +12,8 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { dec } from '@butler/money-kernel';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
-import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
 import { lockProductForEdit } from '../../../common/db/lock-products.js';
+import { withBusinessTx } from '../../../common/db/business-tx.js';
 
 @Injectable()
 export class InventoryAdjustService {
@@ -35,44 +33,35 @@ export class InventoryAdjustService {
       throw new BizException(ERR.VALIDATION.FAILED, '备注过长，请缩短后重试');
     }
 
-    return withIdempotency(
-      this.prisma,
-      {
-        userId: BigInt(operator.sub),
-        scope: IDEMPOTENCY_SCOPE.INVENTORY_ADJUST_CREATE,
-        key: dto.idempotencyKey,
-        requestHash: hashIdempotencyRequest(dto),
-      },
-      async (tx) => {
-        const product = await lockProductForEdit(tx, productId);
-        if (!product) throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在');
-        const { beforeQty, afterQty } = await this.inventory.changeStock(tx, {
-          productId,
-          changeQty: dto.changeQty,
-          bizType: INVENTORY_BIZ_TYPES.ADJUST,
-          operatorId: BigInt(operator.sub),
-          remark,
-        });
-        await this.opLog.log(
-          {
-            userId: BigInt(operator.sub),
-            username: operator.username,
-            module: LOG_MODULES.INVENTORY,
-            action: LOG_ACTIONS.ADJUST_CREATE,
-            targetId: productId,
-            targetDesc: `商品「${product.name}」${remark}`,
-            detail: {
-              before: { qty: beforeQty },
-              after: { qty: afterQty },
-              changeQty: dto.changeQty,
-              reason: dto.reason,
-              remark: dto.remark ?? null,
-            },
+    return withBusinessTx(this.prisma, async (tx) => {
+      const product = await lockProductForEdit(tx, productId);
+      if (!product) throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在');
+      const { beforeQty, afterQty } = await this.inventory.changeStock(tx, {
+        productId,
+        changeQty: dto.changeQty,
+        bizType: INVENTORY_BIZ_TYPES.ADJUST,
+        operatorId: BigInt(operator.sub),
+        remark,
+      });
+      await this.opLog.log(
+        {
+          userId: BigInt(operator.sub),
+          username: operator.username,
+          module: LOG_MODULES.INVENTORY,
+          action: LOG_ACTIONS.ADJUST_CREATE,
+          targetId: productId,
+          targetDesc: `商品「${product.name}」${remark}`,
+          detail: {
+            before: { qty: beforeQty },
+            after: { qty: afterQty },
+            changeQty: dto.changeQty,
+            reason: dto.reason,
+            remark: dto.remark ?? null,
           },
-          { tx },
-        );
-        return { response: { afterQty } };
-      },
-    );
+        },
+        { tx },
+      );
+      return { afterQty };
+    });
   }
 }

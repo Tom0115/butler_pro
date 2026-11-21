@@ -40,7 +40,7 @@ async function main() {
     } as never, operator);
     productId = BigInt(product.id);
     const sale = await saleSvc.create({
-      idempotencyKey: crypto.randomUUID(), customerId: null, saleDate: today, remark: null,
+      customerId: null, saleDate: today, remark: null,
       items: [{ productId: Number(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
       discountAmount: '0', settlement: 'cash',
     } as never, operator);
@@ -61,7 +61,7 @@ async function main() {
     check('商品改名后销售详情保持快照', renamedDetail.items[0]?.productName === snapshotName, 'got=' + String(renamedDetail.items[0]?.productName) + ', expected=' + String(snapshotName));
 
     const ret = await returnSvc.create({
-      idempotencyKey: crypto.randomUUID(), salesOrderId: Number(saleId), customerId: null,
+      salesOrderId: Number(saleId), customerId: null,
       settlement: 'cash', returnDate: today, remark: null,
       items: [{ productId: Number(productId), qty: '1', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
     } as never, operator);

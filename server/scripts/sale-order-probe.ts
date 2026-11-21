@@ -26,7 +26,6 @@ async function main() {
   let productId: bigint | null = null;
   let unitId: bigint | null = null;
   const saleDto = (qty: string) => ({
-    idempotencyKey: crypto.randomUUID(),
     customerId: null,
     saleDate: today,
     remark: null,

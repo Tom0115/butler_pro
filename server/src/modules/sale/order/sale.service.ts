@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, IDEMPOTENCY_SCOPE, LOG_ACTIONS } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import type {
   SalesCancelDto,
   SalesCreateDto,
@@ -14,9 +14,8 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleOutboundService } from './sale-outbound.service.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type JwtUserPayload } from '../../auth/auth.decorators.js';
-import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
-import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../../common/db/lock-customer.js';
+import { withBusinessTx } from '../../../common/db/business-tx.js';
 import { buildSaleLines } from './sale-line-builder.js';
 import {
   calculateSaleOrderTotals,
@@ -42,57 +41,48 @@ export class SaleService {
   ) {}
 
   async create(dto: SalesCreateDto, operator: JwtUserPayload) {
-    return withIdempotency(
-      this.prisma,
-      {
-        userId: BigInt(operator.sub),
-        scope: IDEMPOTENCY_SCOPE.SALE_CREATE,
-        key: dto.idempotencyKey,
-        requestHash: hashIdempotencyRequest(dto),
-      },
-      async (tx, orderNo) => {
-        const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
-        if (customer) assertCustomerEnabled(customer);
-        await lockSaleProducts(tx, collectProductIds(dto.items));
-        const lines = await buildSaleLines(dto.items, tx);
-        const totals = calculateSaleOrderTotals(lines, dto.discountAmount);
-        const customerId = dto.customerId != null ? BigInt(dto.customerId) : null;
-        const settlement = dto.customerId == null ? 'cash' : dto.settlement;
-        const created = await guardDb(
-          () =>
-            tx.salesOrder.create({
-              data: {
-                orderNo,
-                status: 'completed',
-                creatorId: BigInt(operator.sub),
-                ...saleOrderCommonData({
-                  customerId,
-                  settlement,
-                  totalAmount: totals.totalAmount,
-                  taxTotal: totals.taxTotal,
-                  discountAmount: totals.discount,
-                  saleDate: dto.saleDate,
-                  remark: dto.remark,
-                  lines,
-                }),
-              },
-            }),
-          saleOrderFkGuard('salesCreate'),
-        );
-        await this.outboundSvc.outbound(tx, created.id, lines, BigInt(operator.sub));
-        await logSaleAction(
-          this.opLog,
-          operator,
-          tx,
-          LOG_ACTIONS.SALES_CREATE,
-          created.id,
-          `销售单 ${created.orderNo}`,
-          { totalAmount: totals.totalAmount, discountAmount: totals.discount, lines: lines.length },
-        );
-        return { response: await this.querySvc.detail(created.id, tx) };
-      },
-      () => nextOrderNo(this.prisma, 'sales_orders'),
-    );
+    const orderNo = await nextOrderNo(this.prisma, 'sales_orders');
+    return withBusinessTx(this.prisma, async (tx) => {
+      const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
+      if (customer) assertCustomerEnabled(customer);
+      await lockSaleProducts(tx, collectProductIds(dto.items));
+      const lines = await buildSaleLines(dto.items, tx);
+      const totals = calculateSaleOrderTotals(lines, dto.discountAmount);
+      const customerId = dto.customerId != null ? BigInt(dto.customerId) : null;
+      const settlement = dto.customerId == null ? 'cash' : dto.settlement;
+      const created = await guardDb(
+        () =>
+          tx.salesOrder.create({
+            data: {
+              orderNo,
+              status: 'completed',
+              creatorId: BigInt(operator.sub),
+              ...saleOrderCommonData({
+                customerId,
+                settlement,
+                totalAmount: totals.totalAmount,
+                taxTotal: totals.taxTotal,
+                discountAmount: totals.discount,
+                saleDate: dto.saleDate,
+                remark: dto.remark,
+                lines,
+              }),
+            },
+          }),
+        saleOrderFkGuard('salesCreate'),
+      );
+      await this.outboundSvc.outbound(tx, created.id, lines, BigInt(operator.sub));
+      await logSaleAction(
+        this.opLog,
+        operator,
+        tx,
+        LOG_ACTIONS.SALES_CREATE,
+        created.id,
+        `销售单 ${created.orderNo}`,
+        { totalAmount: totals.totalAmount, discountAmount: totals.discount, lines: lines.length },
+      );
+      return await this.querySvc.detail(created.id, tx);
+    });
   }
 
   async update(dto: SalesUpdateDto, operator: JwtUserPayload) {
