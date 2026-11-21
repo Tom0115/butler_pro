@@ -30,16 +30,16 @@ export function assertCasVersion<T extends { version: number }>(
 }
 
 function throwCasMiss(
-  still: { version: number } | null,
+  currentRow: { version: number } | null,
   domain: CasDomain,
   expectedVersion: number,
 ): never {
-  if (!still) throw new BizException(domain.notFound.code, domain.notFound.message);
+  if (!currentRow) throw new BizException(domain.notFound.code, domain.notFound.message);
   throwVersionConflict({
     domain: domain.domain,
     code: domain.conflict.code,
     message: domain.conflict.message,
-    currentVersion: still.version,
+    currentVersion: currentRow.version,
     expectedVersion,
   });
 }
