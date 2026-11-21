@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// 数值主键 / 乐观锁版本号契约原语（单一来源：全仓 id 入参出参与 version 一律走本文件，禁止散写 z.number().int()——散写会导致一处有 positive/max、一处没有）；id 必须 max(Number.MAX_SAFE_INTEGER)：wire 上 id 是 JS number，DB 的 BigInt 可达 2^63，超 2^53-1 会丢精度，拿「看起来对」的 id 去改删实际指向另一条记录。
+// 数值主键 / 乐观锁版本号契约原语（单一来源：全仓 id 入参出参与 version 一律走本文件，禁止散写 z.number().int()——散写会导致一处有 positive/max、一处没有，由 scripts/check-id-field.mjs 钉死）；id 必须 max(Number.MAX_SAFE_INTEGER)：wire 上 id 是 JS number，DB 的 BigInt 可达 2^63，超 2^53-1 会丢精度，拿「看起来对」的 id 去改删实际指向另一条记录。
 
 export const ID_MAX = Number.MAX_SAFE_INTEGER;
 

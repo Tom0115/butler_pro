@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { quantityDtoSchema } from '../core/money-field.js';
 import { searchKeyword } from '../core/text-field.js';
-import { idField, optionalIdField } from '../core/number-field.js';
+import { idField, nullableIdField, optionalIdField } from '../core/number-field.js';
 import { inventoryBizTypeSchema } from './biz-types.js';
 
 // ---------------- 出入库流水 / 库存预警 ----------------
@@ -17,7 +17,7 @@ export const InventoryRecordDtoSchema = z.object({
   bizType: inventoryBizTypeSchema,
   bizTypeName: z.string(),
   /** 来源单据 id（多态引用：按 bizType 分派到对应单据详情路由；期初/调整无单据为空） */
-  bizId: z.number().nullable(),
+  bizId: nullableIdField(),
   /** 来源单据号（销售出库/冲正 = 销售单号；退货 = 退货单号；盘点 = 盘点单号；期初/调整无单据为空） */
   orderNo: z.string().nullable(),
   /** 客户（仅销售出库/退货/冲正；散客/其他类型为空） */

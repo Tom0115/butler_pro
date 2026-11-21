@@ -34,7 +34,7 @@ export type SaleReturnItemDto = SaleItemDto;
 export const SaleReturnHeadDtoSchema = z.object({
   id: idField(),
   returnNo: z.string(),
-  salesOrderId: z.number().nullable(),
+  salesOrderId: nullableIdField(),
   salesOrderNo: z.string().nullable(),
   customerId: idField().nullable(),
   customerName: z.string().nullable(),
