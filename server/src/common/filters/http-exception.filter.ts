@@ -18,6 +18,21 @@ import {
 } from '../prisma/prisma-codes.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 
+function respond(
+  res: Response,
+  status: number,
+  code: string,
+  message: string,
+  details?: unknown,
+): void {
+  res.status(status).json({
+    code,
+    message,
+    data: null,
+    ...(details !== undefined ? { details } : {}),
+  });
+}
+
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
@@ -33,14 +48,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     }
 
     if (exception instanceof BizException) {
-      res.status(HttpStatus.OK).json({
-        code: exception.bizCode,
-        message: exception.bizMessage,
-        data: null,
-        ...(exception.bizDetails !== undefined
-          ? { details: exception.bizDetails }
-          : {}),
-      });
+      respond(res, HttpStatus.OK, exception.bizCode, exception.bizMessage, exception.bizDetails);
       return;
     }
 
@@ -48,13 +56,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       const mapped = mapMoneyError(exception);
       if (mapped) {
         const status = mapped.code === ERR.SYSTEM.ERROR ? HttpStatus.INTERNAL_SERVER_ERROR : HttpStatus.OK;
-        logger.warn(`MoneyError: ${exception.message}`);
-        res.status(status).json({
-          code: mapped.code,
-          message: mapped.message,
-          data: null,
-          ...(mapped.context !== undefined ? { details: mapped.context } : {}),
-        });
+        if (status === HttpStatus.INTERNAL_SERVER_ERROR) logger.error(`MoneyError: ${exception.message}`);
+        else logger.warn(`MoneyError: ${exception.message}`);
+        respond(res, status, mapped.code, mapped.message, mapped.context);
         return;
       }
     }
@@ -62,19 +66,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       if (status === HttpStatus.UNAUTHORIZED) {
-        res.status(status).json({
-          code: ERR.AUTH.UNAUTHORIZED,
-          message: '登录已过期，请重新登录',
-          data: null,
-        });
+        respond(res, status, ERR.AUTH.UNAUTHORIZED, '登录已过期，请重新登录');
         return;
       }
       if (status === HttpStatus.FORBIDDEN) {
-        res.status(status).json({
-          code: ERR.AUTH.FORBIDDEN,
-          message: '没有执行此操作的权限',
-          data: null,
-        });
+        respond(res, status, ERR.AUTH.FORBIDDEN, '没有执行此操作的权限');
         return;
       }
       if (status !== HttpStatus.INTERNAL_SERVER_ERROR) {
@@ -84,83 +80,54 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           typeof payload === 'string'
             ? payload
             : ((payload as { message?: string }).message ?? '请求无效');
-        res.status(status).json({
-          code: status === HttpStatus.NOT_FOUND ? ERR.SYSTEM.ROUTE_NOT_FOUND : ERR.SYSTEM.REQUEST_INVALID,
-          message: status === HttpStatus.NOT_FOUND ? '接口不存在' : message,
-          data: null,
-        });
+        respond(
+          res,
+          status,
+          status === HttpStatus.NOT_FOUND ? ERR.SYSTEM.ROUTE_NOT_FOUND : ERR.SYSTEM.REQUEST_INVALID,
+          status === HttpStatus.NOT_FOUND ? '接口不存在' : message,
+        );
         return;
       }
     }
 
     if (isPoolAcquireTimeout(exception)) {
       logger.warn(`取连接排队超时: ${exception instanceof Error ? exception.message : String(exception)}`);
-      res.status(HttpStatus.OK).json({
-        code: ERR.SYSTEM.UNAVAILABLE,
-        message: '系统繁忙（数据库连接排队已满），请约 5 秒后重试',
-        data: null,
-        details: { retryAfterMs: 5_000 },
-      });
+      respond(res, HttpStatus.OK, ERR.SYSTEM.UNAVAILABLE, '系统繁忙（数据库连接排队已满），请约 5 秒后重试', { retryAfterMs: 5_000 });
       return;
     }
 
     if (isStatementTimeout(exception)) {
       logger.warn(`语句超时被 PG 取消: ${exception instanceof Error ? exception.message : String(exception)}`);
-      res.status(HttpStatus.OK).json({
-        code: ERR.SYSTEM.REQUEST_TIMEOUT,
-        message: '请求处理超时（数据库语句已被取消），请稍后重试',
-        data: null,
-        details: { stage: 'statement-timeout' },
-      });
+      respond(res, HttpStatus.OK, ERR.SYSTEM.REQUEST_TIMEOUT, '请求处理超时（数据库语句已被取消），请稍后重试', { stage: 'statement-timeout' });
       return;
     }
 
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       if (exception.code === PRISMA_CODES.UNIQUE) {
         logger.warn(`兜底唯一性冲突: ${exception.message}`);
-        res.status(HttpStatus.OK).json({
-          code: ERR.SYSTEM.DATA_CONFLICT,
-          message: '数据已存在或与现有数据冲突，请刷新后重试',
-          data: null,
-        });
+        respond(res, HttpStatus.OK, ERR.SYSTEM.DATA_CONFLICT, '数据已存在或与现有数据冲突，请刷新后重试');
         return;
       }
       if (exception.code === PRISMA_CODES.NOT_FOUND) {
         logger.warn(`兜底记录不存在: ${exception.message}`);
-        res.status(HttpStatus.OK).json({
-          code: ERR.SYSTEM.DATA_NOT_FOUND,
-          message: '数据不存在或已被删除，请刷新后重试',
-          data: null,
-        });
+        respond(res, HttpStatus.OK, ERR.SYSTEM.DATA_NOT_FOUND, '数据不存在或已被删除，请刷新后重试');
         return;
       }
       if (exception.code === PRISMA_CODES.FK) {
         logger.warn(`兜底外键约束: ${exception.message}`);
-        res.status(HttpStatus.OK).json({
-          code: ERR.SYSTEM.DATA_CONFLICT,
-          message: '数据正在被使用，无法完成操作，请刷新后重试',
-          data: null,
-        });
+        respond(res, HttpStatus.OK, ERR.SYSTEM.DATA_CONFLICT, '数据正在被使用，无法完成操作，请刷新后重试');
         return;
       }
 
       if (isConcurrencyConflict(exception)) {
         logger.warn(`兜底并发写冲突: ${exception.message}`);
-        res.status(HttpStatus.OK).json({
-          code: ERR.SYSTEM.DATA_CONFLICT,
-          message: '数据正被其他操作修改，请稍后重试',
-          data: null,
-        });
+        respond(res, HttpStatus.OK, ERR.SYSTEM.DATA_CONFLICT, '数据正被其他操作修改，请稍后重试');
         return;
       }
 
       if (isWaitTimeout(exception)) {
         logger.warn(`兜底排队超时: ${exception.message}`);
-        res.status(HttpStatus.OK).json({
-          code: ERR.SYSTEM.DATA_CONFLICT,
-          message: '操作繁忙，请稍后重试',
-          data: null,
-        });
+        respond(res, HttpStatus.OK, ERR.SYSTEM.DATA_CONFLICT, '操作繁忙，请稍后重试');
         return;
       }
     }
@@ -169,11 +136,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       ?? (exception as { statusCode?: unknown })?.statusCode;
     if (errStatus === HttpStatus.PAYLOAD_TOO_LARGE) {
       logger.warn(`请求体超限: ${exception instanceof Error ? exception.message : String(exception)}`);
-      res.status(HttpStatus.PAYLOAD_TOO_LARGE).json({
-        code: ERR.SYSTEM.REQUEST_INVALID,
-        message: '提交的数据过大，请减少单次提交的行数后重试',
-        data: null,
-      });
+      respond(res, HttpStatus.PAYLOAD_TOO_LARGE, ERR.SYSTEM.REQUEST_INVALID, '提交的数据过大，请减少单次提交的行数后重试');
       return;
     }
 
@@ -182,12 +145,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     );
 
     const shortId = requestId.slice(-8);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
-      code: ERR.SYSTEM.ERROR,
-      message: shortId
-        ? `系统繁忙，请稍后重试（编号 ${shortId}）`
-        : '系统繁忙，请稍后重试',
-      data: null,
-    });
+    respond(
+      res,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      ERR.SYSTEM.ERROR,
+      shortId ? `系统繁忙，请稍后重试（编号 ${shortId}）` : '系统繁忙，请稍后重试',
+    );
   }
 }
