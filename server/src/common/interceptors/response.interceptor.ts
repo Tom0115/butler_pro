@@ -13,7 +13,7 @@ export class ResponseInterceptor implements NestInterceptor {
 
     return next.handle().pipe(
       map((data) =>
-        data instanceof StreamableFile ? data : { code: ERR.OK, message: '', data },
+        data instanceof StreamableFile ? data : { code: ERR.OK, message: '', data: data ?? null },
       ),
     );
   }

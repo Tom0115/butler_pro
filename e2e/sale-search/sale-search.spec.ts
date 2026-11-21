@@ -24,6 +24,7 @@ async function createAnchor(page: Page, token: string): Promise<{ id: number; or
     ],
   });
   expect(r.code).toBe('OK');
+  expect(r.httpStatus).toBe(200);
   return { id: r.data.id, orderNo: r.data.orderNo };
 }
 

@@ -49,4 +49,11 @@ describe('ResponseInterceptor', () => {
     );
     assert.equal(payload, file);
   });
+
+  it('handler 返回 undefined 时 data 落 null（四字段不缺键）', async () => {
+    const payload = await firstValueFrom(
+      interceptor().intercept(ctxWith(), { handle: () => of(undefined) } as CallHandler),
+    );
+    assert.deepEqual(payload, { code: 'OK', message: '', data: null });
+  });
 });

@@ -24,6 +24,7 @@ export interface ApiResult {
   data: any;
   message?: string;
   details?: unknown;
+  httpStatus: number;
 }
 
 /** 页内带登录态按契约调 API（token 在 localStorage，storageState 已恢复）。
@@ -47,11 +48,11 @@ export async function api<E extends { path: string; bodySchema?: unknown }>(
       // 环境抖动伪装成业务失败、还看不出是哪个端点。这里回一个可读哨兵，
       // 断言失败时的 message 直接说明「没拿到响应」，不重试（重试会重复写入）
       const text = await res.text();
-      if (!text) return { code: 'EMPTY_RESPONSE', message: `HTTP ${res.status} 空响应`, data: null };
+      if (!text) return { code: 'EMPTY_RESPONSE', message: `HTTP ${res.status} 空响应`, data: null, httpStatus: res.status };
       try {
-        return JSON.parse(text);
+        return { ...JSON.parse(text), httpStatus: res.status };
       } catch {
-        return { code: 'INVALID_JSON', message: `HTTP ${res.status} 非 JSON 响应`, data: text };
+        return { code: 'INVALID_JSON', message: `HTTP ${res.status} 非 JSON 响应`, data: text, httpStatus: res.status };
       }
     },
     { p: endpoint.path, b: body },
