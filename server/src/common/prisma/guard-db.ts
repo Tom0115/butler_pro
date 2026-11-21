@@ -1,7 +1,7 @@
 import type { ErrorCode } from '@butler/api-contracts';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
-import { logger } from '../logger';
+import { logger } from '../logger/index.js';
 import { isConcurrencyConflict, isLockTimeout, isPoolAcquireTimeout, isPrismaKnownError, isWaitTimeout, isUniqueViolation, PRISMA_CODES } from './prisma-codes.js';
 
 export interface DbGuardMap {
@@ -16,16 +16,13 @@ export interface DbGuardMap {
 
   fkByField?: (fieldName: string) => { code: ErrorCode; message: string } | undefined;
 
-  writeConflict?: { code: ErrorCode; message: string };
-
   context?: string;
 }
 
 export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<T> {
   const tag = on.context ? `[guardDb:${on.context}] ` : '[guardDb] ';
-  let result: T;
   try {
-    result = await op();
+    return await op();
   } catch (e) {
 
     if ((on.unique || on.uniqueByField) && isUniqueViolation(e)) {
@@ -49,12 +46,8 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
     }
 
     if (isConcurrencyConflict(e)) {
-      const mapping = on.writeConflict ?? {
-        code: ERR.SYSTEM.DATA_CONFLICT,
-        message: '数据正被其他操作修改，请稍后重试',
-      };
       logger.warn(`${tag}并发写冲突: ${e instanceof Error ? e.message : String(e)}`);
-      throw new BizException(mapping.code, mapping.message);
+      throw new BizException(ERR.SYSTEM.DATA_CONFLICT, '数据正被其他操作修改，请稍后重试');
     }
 
     if (isWaitTimeout(e)) {
@@ -77,7 +70,6 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
     }
     throw e;
   }
-  return result;
 }
 
 function uniqueTarget(e: unknown): string {
@@ -86,18 +78,19 @@ function uniqueTarget(e: unknown): string {
   const target = meta.target;
   if (Array.isArray(target)) return target.map((t) => String(t)).join(',');
   if (typeof target === 'string') return target;
-  const cause = (meta.driverAdapterError as { cause?: { constraint?: { index?: unknown } } } | undefined)
-    ?.cause;
-  const index = cause?.constraint?.index;
-  return typeof index === 'string' ? index : '';
+  return constraintIndex(e) ?? '';
 }
 
 function fkFieldName(e: unknown): string {
   const meta = (e as { meta?: Record<string, unknown> }).meta;
   if (!meta) return '';
   if (typeof meta.field_name === 'string') return meta.field_name;
-  const cause = (meta.driverAdapterError as { cause?: { constraint?: { index?: unknown } } } | undefined)
-    ?.cause;
+  return constraintIndex(e) ?? '';
+}
+
+function constraintIndex(e: unknown): string | null {
+  const meta = (e as { meta?: Record<string, unknown> }).meta;
+  const cause = (meta?.driverAdapterError as { cause?: { constraint?: { index?: unknown } } } | undefined)?.cause;
   const index = cause?.constraint?.index;
-  return typeof index === 'string' ? index : '';
+  return typeof index === 'string' ? index : null;
 }

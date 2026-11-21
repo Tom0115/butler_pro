@@ -165,7 +165,7 @@ describe('guardDb', () => {
     );
   });
 
-  it('P2034 死锁（未声明 writeConflict）→ 默认映射为 DATA_CONFLICT 业务码', async () => {
+  it('P2034 死锁 → 默认映射为 DATA_CONFLICT 业务码', async () => {
     await assert.rejects(
       guardDb(async () => {
         throw new Prisma.PrismaClientKnownRequestError('deadlock', {
@@ -198,24 +198,6 @@ describe('guardDb', () => {
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.SYSTEM.DATA_CONFLICT);
-        return true;
-      },
-    );
-  });
-
-  it('声明 writeConflict 映射 → 用调用方文案（优先级高于默认）', async () => {
-    await assert.rejects(
-      guardDb(async () => {
-        throw new Prisma.PrismaClientKnownRequestError('deadlock', {
-          code: 'P2034',
-          clientVersion: '0.0.0-test',
-          meta: { driverAdapterError: { cause: { originalCode: '40P01' } } },
-        });
-      }, { writeConflict: { code: ERR.SYSTEM.REQUEST_TIMEOUT, message: '盘点正被其他操作占用，请稍后重试' } }),
-      (e: unknown) => {
-        assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.SYSTEM.REQUEST_TIMEOUT);
-        assert.equal(e.bizMessage, '盘点正被其他操作占用，请稍后重试');
         return true;
       },
     );
@@ -261,20 +243,6 @@ describe('guardDb 排队超时（P2028/P2024）', () => {
         assert.equal(e.bizCode, ERR.SYSTEM.UNAVAILABLE);
         assert.equal(e.bizMessage, '系统繁忙（数据库连接排队），请稍后重试');
         assert.deepEqual(e.bizDetails, { retryAfterMs: 5_000 });
-        return true;
-      },
-    );
-  });
-
-  it('声明了 writeConflict 领域文案也不覆盖超时：排队 ≠ 这条数据被人改了', async () => {
-    await assert.rejects(
-      guardDb(async () => {
-        throw prismaError(PRISMA_CODES.TX_TIMEOUT);
-      }, { writeConflict: { code: ERR.SYSTEM.REQUEST_TIMEOUT, message: '分类结构已变化，请刷新后重试' } }),
-      (e: unknown) => {
-        assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.SYSTEM.DATA_CONFLICT);
-        assert.equal(e.bizMessage, '操作等待超时，请稍后重试');
         return true;
       },
     );
