@@ -1,29 +1,16 @@
-
-function parsePort(raw: string | undefined): number {
-  if (raw === undefined || raw.trim() === '') return 3000;
-  const port = Number(raw.trim());
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`启动失败：PORT 不是合法端口（收到 ${JSON.stringify(raw)}，应为 1~65535 的整数）`);
+function parseIntEnv(
+  raw: string | undefined,
+  env: string,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const value = Number(raw.trim());
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`启动失败：${env} 不合法（收到 ${JSON.stringify(raw)}，应为 ${min}~${max} 的整数）`);
   }
-  return port;
-}
-
-function parsePoolMax(raw: string | undefined): number {
-  if (raw === undefined || raw.trim() === '') return 10;
-  const max = Number(raw.trim());
-  if (!Number.isInteger(max) || max < 1 || max > 100) {
-    throw new Error(`启动失败：DB_POOL_MAX 不是合法连接数（收到 ${JSON.stringify(raw)}，应为 1~100 的整数）`);
-  }
-  return max;
-}
-
-function parseDbConnectTimeout(raw: string | undefined): number {
-  if (raw === undefined || raw.trim() === '') return 2000;
-  const ms = Number(raw.trim());
-  if (!Number.isInteger(ms) || ms < 50 || ms > 60_000) {
-    throw new Error(`启动失败：DB_CONNECT_TIMEOUT_MS 不合法（收到 ${JSON.stringify(raw)}，应为 50~60000 的整数毫秒）`);
-  }
-  return ms;
+  return value;
 }
 
 export default () => {
@@ -36,12 +23,12 @@ export default () => {
     throw new Error('启动失败：DATABASE_URL 未配置或不是 postgresql:// 连接串');
   }
   return {
-    port: parsePort(process.env.PORT),
+    port: parseIntEnv(process.env.PORT, 'PORT', 3000, 1, 65535),
     databaseUrl,
 
-    dbPoolMax: parsePoolMax(process.env.DB_POOL_MAX),
+    dbPoolMax: parseIntEnv(process.env.DB_POOL_MAX, 'DB_POOL_MAX', 10, 1, 100),
 
-    dbConnectTimeoutMs: parseDbConnectTimeout(process.env.DB_CONNECT_TIMEOUT_MS),
+    dbConnectTimeoutMs: parseIntEnv(process.env.DB_CONNECT_TIMEOUT_MS, 'DB_CONNECT_TIMEOUT_MS', 2000, 50, 60_000),
 
     jwtSecret,
 

@@ -12,6 +12,7 @@
    - `JWT_SECRET`：随机 ≥16 字符（如 `openssl rand -hex 32`）
    - `HTTPS_ENABLED`：内网 HTTP 部署保持 `false`
    - `DB_POOL_MAX`：连接池上限，默认 `10` 通常够用；上调时记住**总连接数 = 本值 × server 实例数**，须低于 PG 的 `max_connections` 减运维预留（默认 100）
+   - `DB_CONNECT_TIMEOUT_MS`：取数据库连接的排队超时，默认 `2000` 通常够用；池被长事务占满时到点即失败并回 `SYSTEM_UNAVAILABLE`
 2. **构建并启动**：`docker compose up -d --build`
    - server 容器启动时**先用超级用户跑 `prisma migrate deploy`**（建全部表，并创建
      `butler_app` / `butler_migrate` 两个业务角色），再校验业务账号连接、最后启动应用。
@@ -129,7 +130,7 @@ docker compose up -d --build     # 重建镜像；server 启动时自动 migrate
 - **超时护栏（2026-11-21 起请求级预算体系下线）**：连接级 `statement_timeout=30s` 刹住失控 SQL（57014 → `SYSTEM_REQUEST_TIMEOUT` 业务码）；业务事务统一 `withBusinessTx` 默认 31s/2s（> 30s，保证 57014 先于 P2028 触发）
 - **结构化日志**：`logger` 输出 **JSON Lines**（`{ts,level,msg,rid,ctx,err}`），rid 经 AsyncLocalStorage 贯穿全链路。能用 `docker logs` + `jq` 按字段查（`| jq 'select(.level=="error")'`、按 rid 捞一条请求的全部日志），而不是正则抠文本。调用方式不变（第三参数放 ctx）
 - **可观测性栈已下线（方案5）**：Prometheus / Grafana / Loki / Promtail / Alertmanager 与 `/api/metrics` 端点均已移除（原 `deploy/observability/`、`error_aggregates` 表已删除——迁移 20261108000033_drop_error_aggregates）；残余的进程内计数器 `common/metrics`（含各处 inc 调用点）与只为它服务的 `@RawResponse()` 装饰器也已删除（2026-11-21，读不到的计数不是可观测性）。排障改靠三件套：`/api/health`（探活）+ `docker logs`（JSON Lines，含 rid）+ 对账十式（账目自洽）。这是 2 人本地/内网使用的有意简化；不再维护指标基数、告警阈值与通知渠道
-- **环境变量**（.env，不进仓库）：`DATABASE_URL`（应用运行时，用 `butler_app`）、`MIGRATE_DATABASE_URL`（仅迁移/备份用 `butler_migrate`）、`JWT_SECRET`、`POSTGRES_PASSWORD`、`PORT`、`HTTPS_ENABLED`（站点是否走 TLS，默认 false）、`DB_POOL_MAX`（连接池上限 1~100，默认 10；总连接数 = 本值 × 实例数，须低于 PG `max_connections` 减预留）；dev/prod 各一份
+- **环境变量**（.env，不进仓库）：`DATABASE_URL`（应用运行时，用 `butler_app`）、`MIGRATE_DATABASE_URL`（仅迁移/备份用 `butler_migrate`）、`JWT_SECRET`、`POSTGRES_PASSWORD`、`PORT`、`HTTPS_ENABLED`（站点是否走 TLS，默认 false）、`DB_POOL_MAX`（连接池上限 1~100，默认 10；总连接数 = 本值 × 实例数，须低于 PG `max_connections` 减预留）、`DB_CONNECT_TIMEOUT_MS`（取连接排队超时 50~60000 毫秒，默认 2000）；dev/prod 各一份
 - **只增表的数据级不可篡改（2026-10-21 审计加固，兑现 B4 的"双重保证"）**：`operation_logs` / `inventory_records` 除应用层禁改外，**数据库层也禁止** UPDATE/DELETE/TRUNCATE。三个前提必须理解：① `butler` 是 superuser，**superuser 无条件绕过 ACL**（实测 REVOKE 后 `has_table_privilege` 仍 true）；② **表属主同样绕过 ACL**（实测属主 DELETE 成功、非属主被拒）；③ 所以唯一有效形态 = **应用用非属主的普通角色 `butler_app` 连接**，属主保留给迁移账号。迁移 `20261021080000_append_only_grants` 已把两张表属主转给 `butler_migrate` 并授好权限
   - 部署侧必须做：`ALTER ROLE butler_app PASSWORD '<强口令>'` + `ALTER ROLE butler_migrate PASSWORD '<强口令>'`，并把 `DATABASE_URL` 指向 `butler_app`、迁移命令用 `MIGRATE_DATABASE_URL`
   - 验证方式（上线后必做一次）：用 `butler_app` 执行 `DELETE FROM operation_logs WHERE id=1` 应返回 `permission denied`

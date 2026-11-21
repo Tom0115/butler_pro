@@ -46,6 +46,9 @@ services:
       # 数据库连接池上限：默认 10。总连接数 = 本值 × server 实例数，须低于
       # PG 的 max_connections 减运维预留。
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      # 取数据库连接的排队超时：50~60000 毫秒，默认 2000。池被长事务占满时到点即失败
+      # 并回 SYSTEM_UNAVAILABLE，而不是无限等待把整站挂住。
+      DB_CONNECT_TIMEOUT_MS: ${DB_CONNECT_TIMEOUT_MS:-2000}
       # 进程时钟本地化（server 自身日志观感）；时区正确性不依赖它（date.ts 固定 +08，坑 72）
       TZ: Asia/Shanghai
     depends_on:
