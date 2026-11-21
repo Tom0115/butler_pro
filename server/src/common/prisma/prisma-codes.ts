@@ -4,11 +4,8 @@ export const PRISMA_CODES = {
   UNIQUE: 'P2002',
   NOT_FOUND: 'P2025',
   FK: 'P2003',
-
   WRITE_CONFLICT: 'P2034',
-
   RAW_QUERY: 'P2010',
-
   TX_TIMEOUT: 'P2028',
   POOL_TIMEOUT: 'P2024',
 } as const;
@@ -29,9 +26,7 @@ export function isUniqueViolation(e: unknown): boolean {
 }
 
 export const PG_TRANSIENT_CODES = {
-
   LOCK_NOT_AVAILABLE: '55P03',
-
   STATEMENT_CANCELED: '57014',
 } as const;
 

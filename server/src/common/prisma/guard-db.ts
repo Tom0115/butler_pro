@@ -1,21 +1,15 @@
 import type { ErrorCode } from '@butler/api-contracts';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
-import { logger } from '../logger/index.js';
+import { logger } from '../logger';
 import { isConcurrencyConflict, isLockTimeout, isPoolAcquireTimeout, isPrismaKnownError, isWaitTimeout, isUniqueViolation, PRISMA_CODES } from './prisma-codes.js';
 
 export interface DbGuardMap {
-
   unique?: { code: ErrorCode; message: string; details?: unknown };
-
   uniqueByField?: (target: string) => { code: ErrorCode; message: string; details?: unknown } | undefined;
-
   notFound?: { code: ErrorCode; message: string };
-
   fk?: { code: ErrorCode; message: string };
-
   fkByField?: (fieldName: string) => { code: ErrorCode; message: string } | undefined;
-
   context?: string;
 }
 
@@ -24,9 +18,7 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
   try {
     return await op();
   } catch (e) {
-
     if ((on.unique || on.uniqueByField) && isUniqueViolation(e)) {
-
       const target = uniqueTarget(e);
       logger.warn(`${tag}唯一性冲突(${target || '未知约束'}): ${e instanceof Error ? e.message : String(e)}`);
       const mapped = on.uniqueByField?.(target) ?? on.unique;
