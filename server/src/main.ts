@@ -1,9 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { createApp } from './create-app.js';
 import { logger } from './common/logger/index.js';
-import { installProcessGuards } from './common/logger/process-guards.js';
-
-installProcessGuards();
 
 async function bootstrap(): Promise<void> {
   const app = await createApp();
