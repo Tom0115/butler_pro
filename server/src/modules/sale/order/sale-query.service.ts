@@ -46,9 +46,9 @@ type SaleDetailItemRaw = {
   qty: string;
   preDiscountUnitPrice: string | null;
   finalUnitPrice: string;
-  discountRate: string | number;
+  discountRate: string;
   lineAmount: string;
-  taxRate: string | number;
+  taxRate: string;
   taxAmount: string;
   remark: string | null;
 };
@@ -211,8 +211,8 @@ export class SaleQueryService {
                'qty', soi.qty::text,
                'preDiscountUnitPrice', soi.pre_discount_unit_price::text,
                'finalUnitPrice', soi.final_unit_price::text,
-               'discountRate', soi.discount_rate, 'lineAmount', soi.line_amount::text,
-               'taxRate', soi.tax_rate, 'taxAmount', soi.tax_amount::text, 'remark', soi.remark
+               'discountRate', soi.discount_rate::text, 'lineAmount', soi.line_amount::text,
+               'taxRate', soi.tax_rate::text, 'taxAmount', soi.tax_amount::text, 'remark', soi.remark
              ) ORDER BY soi.id) FILTER (WHERE soi.id IS NOT NULL), '[]'::jsonb) AS items
       FROM sales_orders so
       LEFT JOIN customers c ON c.id = so.customer_id
