@@ -2,7 +2,7 @@ import type { ErrorCode } from '@butler/api-contracts';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { logger } from '../logger';
-import { isConcurrencyConflict, isLockTimeout, isPoolConnectTimeout, isPrismaKnownError, isTransientTimeout, isUniqueViolation, PRISMA_CODES } from './prisma-codes.js';
+import { isConcurrencyConflict, isLockTimeout, isPoolAcquireTimeout, isPrismaKnownError, isWaitTimeout, isUniqueViolation, PRISMA_CODES } from './prisma-codes.js';
 
 export interface DbGuardMap {
 
@@ -57,7 +57,7 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
       throw new BizException(mapping.code, mapping.message);
     }
 
-    if (isTransientTimeout(e)) {
+    if (isWaitTimeout(e)) {
       const code = isLockTimeout(e)
         ? '等锁超时（lock_timeout）'
         : isPrismaKnownError(e, PRISMA_CODES.TX_TIMEOUT)
@@ -65,7 +65,7 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
           : '连接池取连接超时';
       logger.warn(`${tag}${code}: ${e instanceof Error ? e.message : String(e)}`);
 
-      if (isPoolConnectTimeout(e)) {
+      if (isPoolAcquireTimeout(e)) {
         throw new BizException(ERR.SYSTEM.UNAVAILABLE, '系统繁忙（数据库连接排队），请稍后重试', {
           retryAfterMs: 5_000,
         });

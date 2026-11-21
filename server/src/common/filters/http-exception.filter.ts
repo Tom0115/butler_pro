@@ -11,9 +11,9 @@ import { BizException } from '../exceptions/biz.exception.js';
 import { logger } from '../logger/index.js';
 import {
   isConcurrencyConflict,
-  isPoolConnectTimeout,
+  isPoolAcquireTimeout,
   isStatementTimeout,
-  isTransientTimeout,
+  isWaitTimeout,
   PRISMA_CODES,
 } from '../prisma/prisma-codes.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
@@ -93,7 +93,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       }
     }
 
-    if (isPoolConnectTimeout(exception)) {
+    if (isPoolAcquireTimeout(exception)) {
       logger.warn(`取连接排队超时: ${exception instanceof Error ? exception.message : String(exception)}`);
       res.status(HttpStatus.OK).json({
         code: ERR.SYSTEM.UNAVAILABLE,
@@ -154,7 +154,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         return;
       }
 
-      if (isTransientTimeout(exception)) {
+      if (isWaitTimeout(exception)) {
         logger.warn(`兜底排队超时: ${exception.message}`);
         res.status(HttpStatus.OK).json({
           code: ERR.SYSTEM.DATA_CONFLICT,

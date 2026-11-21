@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import {
   isConcurrencyConflict,
-  isPoolConnectTimeout,
+  isPoolAcquireTimeout,
   isPrismaKnownError,
   isStatementTimeout,
   originalSqlState,
@@ -140,18 +140,18 @@ describe('语句超时 / 取连接超时识别（2026-11-03 预算下推后新�
     assert.equal(isStatementTimeout(null), false);
   });
 
-  it('pg 取连接排队超时（普通 Error）→ isPoolConnectTimeout true', () => {
-    assert.equal(isPoolConnectTimeout(new Error('timeout exceeded when trying to connect')), true);
+  it('pg 取连接排队超时（普通 Error）→ isPoolAcquireTimeout true', () => {
+    assert.equal(isPoolAcquireTimeout(new Error('timeout exceeded when trying to connect')), true);
   });
 
-  it('P2024（Prisma 侧取连接超时）→ isPoolConnectTimeout true，且仍算瞬时超时', () => {
+  it('P2024（Prisma 侧取连接超时）→ isPoolAcquireTimeout true，且仍算瞬时超时', () => {
     const e = prismaError('P2024');
-    assert.equal(isPoolConnectTimeout(e), true);
+    assert.equal(isPoolAcquireTimeout(e), true);
     assert.equal(isStatementTimeout(e), false);
   });
 
   it('其它错误不误判成取连接超时', () => {
-    assert.equal(isPoolConnectTimeout(prismaError('P2002')), false);
-    assert.equal(isPoolConnectTimeout(new Error('connection refused')), false);
+    assert.equal(isPoolAcquireTimeout(prismaError('P2002')), false);
+    assert.equal(isPoolAcquireTimeout(new Error('connection refused')), false);
   });
 });

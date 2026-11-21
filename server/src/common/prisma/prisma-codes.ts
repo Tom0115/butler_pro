@@ -73,13 +73,13 @@ export function isStatementTimeout(e: unknown): boolean {
   return /canceling statement due to statement timeout/i.test(message);
 }
 
-export function isPoolConnectTimeout(e: unknown): boolean {
+export function isPoolAcquireTimeout(e: unknown): boolean {
   if (isPrismaKnownError(e, PRISMA_CODES.POOL_TIMEOUT)) return true;
   const message = e instanceof Error ? e.message : '';
   return /timeout exceeded when trying to connect/i.test(message);
 }
 
-export function isTransientTimeout(e: unknown): boolean {
+export function isWaitTimeout(e: unknown): boolean {
   return (
     isPrismaKnownError(e, PRISMA_CODES.TX_TIMEOUT) ||
     isPrismaKnownError(e, PRISMA_CODES.POOL_TIMEOUT) ||

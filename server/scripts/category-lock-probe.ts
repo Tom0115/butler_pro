@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { guardDb } from '../src/common/prisma/guard-db.js';
-import { isConcurrencyConflict, isLockTimeout, isTransientTimeout } from '../src/common/prisma/prisma-codes.js';
+import { isConcurrencyConflict, isLockTimeout, isWaitTimeout } from '../src/common/prisma/prisma-codes.js';
 import { ERR } from '@butler/api-contracts';
 
 const LOCK_KEY = 83001n;
@@ -84,7 +84,7 @@ async function main() {
     );
     check('失败原因是 55P03（锁等待超时）', isLockTimeout(caught), String(caught));
     check('不被误判为写冲突（死锁/序列化失败）', isConcurrencyConflict(caught) === false);
-    check('被识别为可重试的瞬时节流', isTransientTimeout(caught));
+    check('被识别为可重试的瞬时节流', isWaitTimeout(caught));
 
     let mapped: unknown = null;
     try {
