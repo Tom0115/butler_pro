@@ -12,7 +12,7 @@ import { sumQuantity } from '@butler/money-kernel';
 import { computeSaleTotals, saleItemCreateData } from '../rules/sale-items.js';
 import { applyOrderDiscount } from '../rules/sale-discount.rules.js';
 import { isCompletedSalesOrder } from './sale-status.js';
-import { PRODUCT_DELETED_ON_WRITE } from '../../../common/utils/product-assert.js';
+import { PRODUCT_DELETED_ON_WRITE } from '../product-assert.js';
 import type { PricedSaleLine } from './sale-line-builder.js';
 
 export type LockedSaleOrder = {

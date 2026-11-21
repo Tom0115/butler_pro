@@ -6,7 +6,7 @@ import {
   productBrandPhraseMatch,
   type BrandKeywordDb,
 } from './brand-keyword.js';
-import { planKeyword, unitNeedles } from './search-text.js';
+import { planKeyword, unitNeedles } from '../../../common/utils/search-text.js';
 
 describe('resolveKeywordBrandIds', () => {
   it('单查询把每个词映射为 id 数组（按 search_token 切分，词序无关）', async () => {

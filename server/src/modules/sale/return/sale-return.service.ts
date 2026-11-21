@@ -11,7 +11,7 @@ import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
-import { nextOrderNo } from '../../../common/utils/order-no.js';
+import { nextOrderNo } from '../order-no.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/lock-customer.js';
 import { withBusinessTx } from '../../../common/db/business-tx.js';

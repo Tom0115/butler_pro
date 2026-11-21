@@ -6,7 +6,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { toWireId } from '../../common/utils/wire-id.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
-import { passwordCrypto } from '../../common/utils/crypto.js';
+import { passwordCrypto } from './crypto.js';
 import { logger } from '../../common/logger/index.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from './auth.decorators.js';

@@ -1,6 +1,6 @@
 import { ERR, type ProductNotFoundDetails } from '@butler/api-contracts';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { toWireId } from './wire-id.js';
+import { toWireId } from '../../common/utils/wire-id.js';
 
 export const PRODUCT_DELETED_ON_WRITE = {
   code: ERR.PRODUCT.NOT_FOUND,

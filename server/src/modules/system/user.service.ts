@@ -11,7 +11,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
-import { passwordCrypto } from '../../common/utils/crypto.js';
+import { passwordCrypto } from '../auth/crypto.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from './operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';

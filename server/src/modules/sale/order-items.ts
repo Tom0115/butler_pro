@@ -1,5 +1,5 @@
 import { ERR } from '@butler/api-contracts';
-import { BizException } from '../exceptions/biz.exception.js';
+import { BizException } from '../../common/exceptions/biz.exception.js';
 
 export function assertNoDuplicateProductIds(
   productIds: number[],

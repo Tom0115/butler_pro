@@ -26,7 +26,7 @@
 | `write-tx.ts` | `withWriteTx` = `withBusinessTx` + `guardDb` 错误翻译的**组合点**——普通 CRUD 写命令默认入口 |
 | `cas.ts` | 乐观锁语义全集：`assertCasVersion` / `requireCasRow` / `casDelete` / `updateWithCas`（version CAS 编辑骨架） |
 
-档案套件（archive-*/batch-*，品牌/单位/客户共用）在 `modules/product/master-data/`，属域件随域走。
+档案套件（archive-*/batch-*，品牌/单位/客户共用）在 `modules/product/master-data/`，属域件随域走。`utils/` 只收跨域通用原子件（date / like-escape / name-dup / search-text / wire-id）；域件已归域：销售取号/行项目在 `modules/sale/`，品牌检索与分类树在 `modules/product/master-data/`，密码原语在 `modules/auth/`。
 
 ## 新写命令选入口
 
@@ -34,5 +34,5 @@
 - **单据域大事务**（sale / sale-return / inventory-adjust / import-commit）：直连 `withBusinessTx`，错误翻译在事务内逐调用 `guardDb` 定制（fkByField 分流）。
 - **编辑类先锁后写**：涉及商品明细先 `lockProductsForEdit`（`modules/product/item/lock-products.ts`，保 P→I 锁序，防 40P01 死锁环）；涉及客户校验用 `lockCustomerRow`（`modules/customer/lock-customer.ts`）。
 - **逐行隔离**（导入行级失败不拖整片）：事务内 `runInSavepoint`。
-- **取号**（`utils/order-no.ts`）一律在**事务外**独立短事务执行，允许跳号（坑 83/185）。
+- **取号**（`modules/sale/order-no.ts`）一律在**事务外**独立短事务执行，允许跳号（坑 83/185）。
 - **编辑回传 version**：加载后 `assertCasVersion`；标准编辑用 `updateWithCas`；删除用 `casDelete`。

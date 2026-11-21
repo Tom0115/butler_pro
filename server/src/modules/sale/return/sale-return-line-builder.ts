@@ -1,8 +1,8 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { assertNoDuplicateProductIds } from '../../../common/utils/order-items.js';
-import { assertProductsPresent } from '../../../common/utils/product-assert.js';
+import { assertNoDuplicateProductIds } from '../order-items.js';
+import { assertProductsPresent } from '../product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
 import {
   discountPrice,

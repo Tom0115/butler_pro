@@ -1,5 +1,5 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
-import { formatDate } from './date.js';
+import { formatDate } from '../../common/utils/date.js';
 
 const SCOPES = {
   sales_orders: 'XS',

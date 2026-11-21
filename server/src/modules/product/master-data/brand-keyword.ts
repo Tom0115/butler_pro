@@ -1,6 +1,6 @@
-import { Prisma } from '../../generated/prisma-client/client.js';
-import { escapeLikePattern } from './like-escape.js';
-import { type KeywordPhrase, type KeywordUnit, unitNeedles } from './search-text.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import { escapeLikePattern } from '../../../common/utils/like-escape.js';
+import { type KeywordPhrase, type KeywordUnit, unitNeedles } from '../../../common/utils/search-text.js';
 
 export type BrandKeywordDb = Pick<Prisma.TransactionClient, 'brand'>;
 

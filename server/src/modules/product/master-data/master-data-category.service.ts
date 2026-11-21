@@ -26,7 +26,7 @@ import {
   categoryInSubtreeOf,
   categorySubtreeDepthOf,
   maxSiblingSortOrder,
-} from '../../../common/utils/category-descendants.js';
+} from './category-descendants.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { assertCasVersion, casDelete, requireCasRow, type CasDomain } from '../../../common/crud/cas.js';
 

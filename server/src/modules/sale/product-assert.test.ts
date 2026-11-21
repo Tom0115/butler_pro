@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
-import { BizException } from '../exceptions/biz.exception.js';
+import { BizException } from '../../common/exceptions/biz.exception.js';
 import { assertProductsPresent, missingProductIds } from './product-assert.js';
 
 describe('missingProductIds（商品存在性纯函数）', () => {

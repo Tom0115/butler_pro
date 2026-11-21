@@ -9,7 +9,7 @@ import type {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
-import { nextOrderNo } from '../../../common/utils/order-no.js';
+import { nextOrderNo } from '../order-no.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleOutboundService } from './sale-outbound.service.js';
 import { SaleQueryService } from './sale-query.service.js';

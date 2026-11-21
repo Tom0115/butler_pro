@@ -48,7 +48,7 @@ describe('nextOrderNo（计数器取号）', () => {
   });
 
   it('日期段与 formatDate（东八区）一致', async () => {
-    const { formatDate } = await import('./date.js');
+    const { formatDate } = await import('../../common/utils/date.js');
     const no = await nextOrderNo(fakeDb(1).db as never, 'sales_orders');
     const ymd = formatDate(new Date()).replace(/-/g, '');
     assert.equal(no, `XS${ymd}-0001`);

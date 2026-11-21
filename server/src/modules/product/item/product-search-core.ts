@@ -1,6 +1,6 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { parseKeywordQuery, splitKeywords, type KeywordPhrase } from '../../../common/utils/search-text.js';
-import { phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
+import { phraseMatchSql, resolveKeywordBrandIds } from '../master-data/brand-keyword.js';
 import { relevanceOrderSql } from './product-rank-sql.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 
