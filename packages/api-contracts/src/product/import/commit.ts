@@ -19,7 +19,17 @@ export const ImportCommitRequestSchema = z.object({
 });
 export type ImportCommitRequest = z.infer<typeof ImportCommitRequestSchema>;
 
-export const ImportRowCommitStatusSchema = z.enum(['imported', 'failed', 'skipped']);
+export const IMPORT_ROW_COMMIT_STATUS = {
+  IMPORTED: 'imported',
+  FAILED: 'failed',
+  SKIPPED: 'skipped',
+} as const;
+
+export const ImportRowCommitStatusSchema = z.enum([
+  IMPORT_ROW_COMMIT_STATUS.IMPORTED,
+  IMPORT_ROW_COMMIT_STATUS.FAILED,
+  IMPORT_ROW_COMMIT_STATUS.SKIPPED,
+]);
 export type ImportRowCommitStatus = z.infer<typeof ImportRowCommitStatusSchema>;
 
 export const ImportRowCommitResultSchema = z.object({

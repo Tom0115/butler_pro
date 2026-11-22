@@ -1,4 +1,4 @@
-import { ERR, type ProductImportRowDto } from '@butler/api-contracts';
+import { ERR, IMPORT_DUPLICATE_POLICY, IMPORT_ISSUE_SEVERITY, type ImportDuplicatePolicy, type ProductImportRowDto } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import type { ImportAnalysisRow } from './product-import-analysis.js';
 import {
@@ -15,7 +15,7 @@ type ImportDuplicateDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
 export async function applyExistingDuplicates(
   db: ImportDuplicateDb,
   works: readonly WorkRow[],
-  policy: 'error' | 'skip',
+  policy: ImportDuplicatePolicy,
 ): Promise<void> {
   const codeValues = Array.from(
     new Set(
@@ -52,16 +52,16 @@ export async function applyExistingDuplicates(
 
   for (const work of works) {
     if (work.codeNorm && !work.codeInvalid && usedCodes.has(work.codeNorm.toLowerCase())) {
-      addImportIssue(work.issues, 'error', '编码', ERR.PRODUCT.CODE_EXISTS, `编码"${work.codeNorm}"已存在`);
+      addImportIssue(work.issues, IMPORT_ISSUE_SEVERITY.ERROR, '编码', ERR.PRODUCT.CODE_EXISTS, `编码"${work.codeNorm}"已存在`);
     }
 
     if (work.dupKey != null && existingDupKeys.has(work.dupKey)) {
       addImportIssue(
         work.issues,
-        policy === 'skip' ? 'warning' : 'error',
+        policy === IMPORT_DUPLICATE_POLICY.SKIP ? IMPORT_ISSUE_SEVERITY.WARNING : IMPORT_ISSUE_SEVERITY.ERROR,
         '商品名称',
         ERR.PRODUCT.NAME_DUPLICATED,
-        policy === 'skip'
+        policy === IMPORT_DUPLICATE_POLICY.SKIP
           ? '已存在同名同规格商品，将跳过该行'
           : '已存在同名同规格商品，请修改规格/品牌，或改用跳过策略',
       );
@@ -74,7 +74,7 @@ export async function applyExistingDuplicates(
 
 export function applyFileDuplicates(
   works: readonly WorkRow[],
-  policy: 'error' | 'skip',
+  policy: ImportDuplicatePolicy,
 ): void {
   const fileDups = detectFileDuplicates(
     works.map((work) => ({
@@ -87,7 +87,7 @@ export function applyFileDuplicates(
 
   for (const group of fileDups.nameGroups) {
     group.forEach((index, position) => {
-      if (policy === 'skip' && position === 0) return;
+      if (policy === IMPORT_DUPLICATE_POLICY.SKIP && position === 0) return;
       const work = works[index];
       const others = group
         .filter((other) => other !== index)
@@ -98,11 +98,11 @@ export function applyFileDuplicates(
       work.duplicateKey = work.dupKey ?? undefined;
       addImportIssue(
         work.issues,
-        policy === 'skip' ? 'warning' : 'error',
+        policy === IMPORT_DUPLICATE_POLICY.SKIP ? IMPORT_ISSUE_SEVERITY.WARNING : IMPORT_ISSUE_SEVERITY.ERROR,
         '商品名称',
         ERR.PRODUCT.IMPORT_DUP_IN_FILE,
         `与文件内第 ${others.join('、')} 行重名（同名同规格同品牌）${
-          policy === 'skip' ? '，将跳过' : '，请合并或修正'
+          policy === IMPORT_DUPLICATE_POLICY.SKIP ? '，将跳过' : '，请合并或修正'
         }`,
       );
     });
@@ -115,10 +115,10 @@ export function applyFileDuplicates(
     work.duplicateKey = work.codeNorm.toLowerCase();
     addImportIssue(
       work.issues,
-      policy === 'skip' ? 'warning' : 'error',
+      policy === IMPORT_DUPLICATE_POLICY.SKIP ? IMPORT_ISSUE_SEVERITY.WARNING : IMPORT_ISSUE_SEVERITY.ERROR,
       '编码',
       ERR.PRODUCT.CODE_EXISTS,
-      `与文件内第 ${prevRow} 行编码重复${policy === 'skip' ? '，将跳过' : ''}`,
+      `与文件内第 ${prevRow} 行编码重复${policy === IMPORT_DUPLICATE_POLICY.SKIP ? '，将跳过' : ''}`,
     );
   }
 }

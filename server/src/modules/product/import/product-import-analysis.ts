@@ -1,7 +1,10 @@
 import {
   ERR,
+  IMPORT_ISSUE_SEVERITY,
+  IMPORT_ROW_STATUS,
   ProductImportRowSchema,
   normalizeCodeInput,
+  type ImportDuplicatePolicy,
   type ImportIssue,
   type ImportMissingMasterData,
   type ImportRowPreview,
@@ -56,7 +59,7 @@ export interface ImportAnalysisResult {
 export async function analyzeImportRows(
   db: ImportAnalysisDb,
   rawRows: readonly Record<string, unknown>[],
-  policy: 'error' | 'skip',
+  policy: ImportDuplicatePolicy,
 ): Promise<ImportAnalysisResult> {
   const rows: ImportAnalysisRow[] = [];
 
@@ -76,7 +79,7 @@ export async function analyzeImportRows(
         categoryId: null,
         unitId: null,
         dupKey: null,
-        status: 'error',
+        status: IMPORT_ROW_STATUS.ERROR,
       });
       return;
     }
@@ -101,7 +104,7 @@ export async function analyzeImportRows(
         unitName: data.unitName,
         salePrice: data.salePrice,
       },
-      status: 'valid',
+      status: IMPORT_ROW_STATUS.VALID,
     });
   });
 
@@ -121,7 +124,7 @@ export async function analyzeImportRows(
     if (isMinGreaterThanMax(data.minStock, data.maxStock)) {
       addImportIssue(
         work.issues,
-        'error',
+        IMPORT_ISSUE_SEVERITY.ERROR,
         '库存下限',
         ERR.PRODUCT.IMPORT_MIN_GT_MAX,
         '库存下限不能大于上限',
@@ -137,7 +140,7 @@ export async function analyzeImportRows(
         work.codeInvalid = true;
         addImportIssue(
           work.issues,
-          'error',
+          IMPORT_ISSUE_SEVERITY.ERROR,
           '编码',
           ERR.PRODUCT.CODE_INVALID,
           e instanceof BizException ? e.bizMessage : '编码不合法',
@@ -156,12 +159,16 @@ export async function analyzeImportRows(
   for (const row of rows) {
     const hasError = importRowHasError(row.issues);
     const hasWarning = importRowHasWarning(row.issues);
-    row.status = hasError ? 'error' : hasWarning ? 'warning' : 'valid';
+    row.status = hasError
+      ? IMPORT_ROW_STATUS.ERROR
+      : hasWarning
+        ? IMPORT_ROW_STATUS.WARNING
+        : IMPORT_ROW_STATUS.VALID;
   }
 
-  const valid = rows.filter((row) => row.status === 'valid').length;
-  const warning = rows.filter((row) => row.status === 'warning').length;
-  const error = rows.filter((row) => row.status === 'error').length;
+  const valid = rows.filter((row) => row.status === IMPORT_ROW_STATUS.VALID).length;
+  const warning = rows.filter((row) => row.status === IMPORT_ROW_STATUS.WARNING).length;
+  const error = rows.filter((row) => row.status === IMPORT_ROW_STATUS.ERROR).length;
 
   return {
     rows,

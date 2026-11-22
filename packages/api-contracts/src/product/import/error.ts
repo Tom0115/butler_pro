@@ -2,7 +2,15 @@ import { z } from 'zod';
 
 // 行级问题（预检与提交共用）：severity 区分阻断/提示，column 供前端回写 Excel 列，code 走业务错误码，message 可直接展示。
 
-export const ImportIssueSeveritySchema = z.enum(['error', 'warning']);
+export const IMPORT_ISSUE_SEVERITY = {
+  ERROR: 'error',
+  WARNING: 'warning',
+} as const;
+
+export const ImportIssueSeveritySchema = z.enum([
+  IMPORT_ISSUE_SEVERITY.ERROR,
+  IMPORT_ISSUE_SEVERITY.WARNING,
+]);
 export type ImportIssueSeverity = z.infer<typeof ImportIssueSeveritySchema>;
 
 export const ImportIssueSchema = z.object({

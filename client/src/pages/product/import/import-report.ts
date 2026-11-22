@@ -1,4 +1,5 @@
 import type { ImportCommitResult, ImportRowCommitResult } from './import-types';
+import { IMPORT_ROW_COMMIT_STATUS } from './import-types';
 
 const FORMULA_PREFIX = /^[=+\-@]/;
 
@@ -8,8 +9,8 @@ function safeCell(value: string | null | undefined): string {
 }
 
 function rowLabel(row: ImportRowCommitResult): string {
-  if (row.status === 'imported') return '成功';
-  if (row.status === 'skipped') return '跳过';
+  if (row.status === IMPORT_ROW_COMMIT_STATUS.IMPORTED) return '成功';
+  if (row.status === IMPORT_ROW_COMMIT_STATUS.SKIPPED) return '跳过';
   return '失败';
 }
 
@@ -21,7 +22,7 @@ export async function downloadErrorReport(
   const header = ['行号', '状态', '编码', '商品ID', '问题列', '问题原因'];
   const body: Array<Array<string>> = [];
   for (const row of result.results) {
-    if (row.status === 'imported') continue;
+    if (row.status === IMPORT_ROW_COMMIT_STATUS.IMPORTED) continue;
     if (row.issues.length === 0) {
       body.push([String(row.row), rowLabel(row), safeCell(row.code), safeCell(row.productId), '', '']);
       continue;

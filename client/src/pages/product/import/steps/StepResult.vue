@@ -5,7 +5,7 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import ImportSummaryCards from '../components/ImportSummaryCards.vue';
 import { downloadErrorReport } from '../import-report';
-import type { ImportCommitResult } from '../import-types';
+import { IMPORT_ROW_COMMIT_STATUS, type ImportCommitResult, type ImportRowCommitStatus } from '../import-types';
 
 defineOptions({ name: 'StepResult' });
 
@@ -18,16 +18,16 @@ const emit = defineEmits<{ restart: []; close: [] }>();
 
 type RowView = {
   row: number;
-  status: 'imported' | 'failed' | 'skipped';
+  status: ImportRowCommitStatus;
   statusText: string;
   code: string;
   issueText: string;
 };
 
 const statusMeta: Record<RowView['status'], { text: string; cls: string }> = {
-  imported: { text: '成功', cls: 'text-[var(--success-color)]' },
-  failed: { text: '失败', cls: 'text-[var(--error-color)]' },
-  skipped: { text: '跳过', cls: 'text-[var(--text-color-3)]' },
+  [IMPORT_ROW_COMMIT_STATUS.IMPORTED]: { text: '成功', cls: 'text-[var(--success-color)]' },
+  [IMPORT_ROW_COMMIT_STATUS.FAILED]: { text: '失败', cls: 'text-[var(--error-color)]' },
+  [IMPORT_ROW_COMMIT_STATUS.SKIPPED]: { text: '跳过', cls: 'text-[var(--text-color-3)]' },
 };
 
 const summaryItems = computed(() => [

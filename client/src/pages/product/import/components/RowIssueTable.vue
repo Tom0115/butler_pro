@@ -1,25 +1,31 @@
 <script setup lang="ts">
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
+import {
+  IMPORT_ROW_COMMIT_STATUS,
+  IMPORT_ROW_STATUS,
+  type ImportRowCommitStatus,
+  type ImportRowStatus,
+} from '../import-types';
 
 defineOptions({ name: 'RowIssueTable' });
 
 export type RowIssueRow = {
   row: number;
   name: string;
-  status: 'valid' | 'warning' | 'error' | 'imported' | 'failed' | 'skipped';
+  status: ImportRowStatus | ImportRowCommitStatus;
   issueText: string;
 };
 
 const props = defineProps<{ rows: RowIssueRow[]; caption?: string }>();
 
 const statusMeta: Record<RowIssueRow['status'], { text: string; cls: string }> = {
-  valid: { text: '正常', cls: 'text-[var(--success-color)]' },
-  warning: { text: '警告', cls: 'text-[var(--warning-color)]' },
-  error: { text: '错误', cls: 'text-[var(--error-color)]' },
-  imported: { text: '成功', cls: 'text-[var(--success-color)]' },
-  failed: { text: '失败', cls: 'text-[var(--error-color)]' },
-  skipped: { text: '跳过', cls: 'text-[var(--text-color-3)]' },
+  [IMPORT_ROW_STATUS.VALID]: { text: '正常', cls: 'text-[var(--success-color)]' },
+  [IMPORT_ROW_STATUS.WARNING]: { text: '警告', cls: 'text-[var(--warning-color)]' },
+  [IMPORT_ROW_STATUS.ERROR]: { text: '错误', cls: 'text-[var(--error-color)]' },
+  [IMPORT_ROW_COMMIT_STATUS.IMPORTED]: { text: '成功', cls: 'text-[var(--success-color)]' },
+  [IMPORT_ROW_COMMIT_STATUS.FAILED]: { text: '失败', cls: 'text-[var(--error-color)]' },
+  [IMPORT_ROW_COMMIT_STATUS.SKIPPED]: { text: '跳过', cls: 'text-[var(--text-color-3)]' },
 };
 
 const columns: ProColumn[] = [

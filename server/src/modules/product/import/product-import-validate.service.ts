@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  ImportRowValidation,
-  ImportValidateRequest,
-  ImportValidateResult,
+import {
+  IMPORT_DUPLICATE_POLICY,
+  type ImportRowValidation,
+  type ImportValidateRequest,
+  type ImportValidateResult,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { formatDateTime } from '../../../common/utils/date.js';
@@ -22,7 +23,7 @@ export class ProductImportValidateService {
   constructor(private readonly prisma: PrismaService) {}
 
   async validate(dto: ImportValidateRequest): Promise<ImportValidateResult> {
-    const policy = dto.options?.duplicatePolicy ?? 'error';
+    const policy = dto.options?.duplicatePolicy ?? IMPORT_DUPLICATE_POLICY.ERROR;
     const analysis = await analyzeImportRows(this.prisma, dto.rows, policy);
     const rows = analysis.rows
       .map(toImportRowValidation)

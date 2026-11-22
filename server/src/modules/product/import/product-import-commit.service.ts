@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import {
   ERR,
+  IMPORT_DUPLICATE_POLICY,
+  IMPORT_ISSUE_SEVERITY,
+  IMPORT_ROW_COMMIT_STATUS,
   LOG_ACTIONS,
   LOG_MODULES,
   PRODUCT_STATUS,
@@ -51,7 +54,7 @@ export class ProductImportCommitService {
     dto: ImportCommitRequest,
     operator: JwtUserPayload,
   ): Promise<ImportCommitResult> {
-    const policy = dto.options.duplicatePolicy ?? 'error';
+    const policy = dto.options.duplicatePolicy ?? IMPORT_DUPLICATE_POLICY.ERROR;
     const reservedCodes = await this.reserveImportCodes(dto);
 
     return withBusinessTx(this.prisma, async (tx) => {
@@ -67,14 +70,14 @@ export class ProductImportCommitService {
         if (!data || importRowHasError(state.issues)) {
           results.push({
             row: state.row,
-            status: 'failed',
+            status: IMPORT_ROW_COMMIT_STATUS.FAILED,
             code: null,
             productId: null,
             issues: state.issues.length
               ? state.issues
               : [
                   {
-                    severity: 'error',
+                    severity: IMPORT_ISSUE_SEVERITY.ERROR,
                     column: '_row',
                     code: ERR.PRODUCT.IMPORT_FIELD_INVALID,
                     message: '数据不完整',
@@ -83,7 +86,7 @@ export class ProductImportCommitService {
           });
           continue;
         }
-        if (state.duplicate && policy === 'skip') {
+        if (state.duplicate && policy === IMPORT_DUPLICATE_POLICY.SKIP) {
           const alreadyImported =
             (state.duplicateKind === 'name' &&
               state.duplicateKey != null &&
@@ -94,7 +97,7 @@ export class ProductImportCommitService {
           if (alreadyImported) {
             results.push({
               row: state.row,
-              status: 'skipped',
+              status: IMPORT_ROW_COMMIT_STATUS.SKIPPED,
               code: state.codeNorm || null,
               productId: null,
               issues: state.issues,
@@ -114,7 +117,7 @@ export class ProductImportCommitService {
           if (state.codeNorm) importedCodes.add(state.codeNorm.toLowerCase());
           results.push({
             row: state.row,
-            status: 'imported',
+            status: IMPORT_ROW_COMMIT_STATUS.IMPORTED,
             code: written.code,
             productId: String(written.id),
             issues: state.issues,
@@ -122,19 +125,19 @@ export class ProductImportCommitService {
         } catch (e) {
           if (e instanceof BizException) {
             const duplicateSkipped =
-              policy === 'skip' &&
+              policy === IMPORT_DUPLICATE_POLICY.SKIP &&
               state.duplicate &&
               (e.bizCode === ERR.PRODUCT.NAME_DUPLICATED || e.bizCode === ERR.PRODUCT.CODE_EXISTS);
             const column = COLUMN_BY_CODE[e.bizCode] ?? '商品名称';
             results.push({
               row: state.row,
-              status: duplicateSkipped ? 'skipped' : 'failed',
+              status: duplicateSkipped ? IMPORT_ROW_COMMIT_STATUS.SKIPPED : IMPORT_ROW_COMMIT_STATUS.FAILED,
               code: duplicateSkipped ? state.codeNorm || null : null,
               productId: null,
               issues: [
                 ...state.issues,
                 {
-                  severity: duplicateSkipped ? 'warning' : 'error',
+                  severity: duplicateSkipped ? IMPORT_ISSUE_SEVERITY.WARNING : IMPORT_ISSUE_SEVERITY.ERROR,
                   column,
                   code: e.bizCode,
                   message: e.bizMessage,
@@ -149,13 +152,13 @@ export class ProductImportCommitService {
             });
             results.push({
               row: state.row,
-              status: 'failed',
+              status: IMPORT_ROW_COMMIT_STATUS.FAILED,
               code: null,
               productId: null,
               issues: [
                 ...state.issues,
                 {
-                  severity: 'error',
+                  severity: IMPORT_ISSUE_SEVERITY.ERROR,
                   column: '_row',
                   code: ERR.PRODUCT.IMPORT_SYSTEM_ERROR,
                   message: '系统处理失败，请稍后重试（该行未导入）',
@@ -167,9 +170,9 @@ export class ProductImportCommitService {
       }
 
       results.sort((a, b) => a.row - b.row);
-      const imported = results.filter((r) => r.status === 'imported').length;
-      const failed = results.filter((r) => r.status === 'failed').length;
-      const skipped = results.filter((r) => r.status === 'skipped').length;
+      const imported = results.filter((r) => r.status === IMPORT_ROW_COMMIT_STATUS.IMPORTED).length;
+      const failed = results.filter((r) => r.status === IMPORT_ROW_COMMIT_STATUS.FAILED).length;
+      const skipped = results.filter((r) => r.status === IMPORT_ROW_COMMIT_STATUS.SKIPPED).length;
 
       await this.opLog.log(
         {

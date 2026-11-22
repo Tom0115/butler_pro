@@ -11,7 +11,15 @@ import type {
   ImportRowCommitResult,
   ImportValidateResult,
 } from '../import-types';
-import { PRODUCT_IMPORT_COMMIT_CHUNK, PRODUCT_IMPORT_FILE_MAX_BYTES, PRODUCT_IMPORT_ROWS_MAX } from '../import-types';
+import {
+  IMPORT_DUPLICATE_POLICY,
+  IMPORT_ISSUE_SEVERITY,
+  IMPORT_ROW_COMMIT_STATUS,
+  IMPORT_ROW_STATUS,
+  PRODUCT_IMPORT_COMMIT_CHUNK,
+  PRODUCT_IMPORT_FILE_MAX_BYTES,
+  PRODUCT_IMPORT_ROWS_MAX,
+} from '../import-types';
 import { parseWorkbook, toImportRows, type ParsedRow } from '../import-parse';
 
 export type ImportStep = 'upload' | 'preview' | 'committing' | 'done';
@@ -29,7 +37,7 @@ export function useImportFlow() {
   const fileName = ref('');
   const parsedRows = ref<ParsedRow[]>([]);
   const validateResult = ref<ImportValidateResult | null>(null);
-  const duplicatePolicy = ref<ImportDuplicatePolicy>('error');
+  const duplicatePolicy = ref<ImportDuplicatePolicy>(IMPORT_DUPLICATE_POLICY.ERROR);
   const validating = ref(false);
   const parseError = ref('');
   const committing = ref(false);
@@ -44,7 +52,7 @@ export function useImportFlow() {
     fileName.value = '';
     parsedRows.value = [];
     validateResult.value = null;
-    duplicatePolicy.value = 'error';
+    duplicatePolicy.value = IMPORT_DUPLICATE_POLICY.ERROR;
     validating.value = false;
     parseError.value = '';
     committing.value = false;
@@ -106,7 +114,7 @@ export function useImportFlow() {
   function errorRows(): Set<number> {
     const set = new Set<number>();
     for (const row of validateResult.value?.rows ?? []) {
-      if (row.status === 'error') set.add(row.row);
+      if (row.status === IMPORT_ROW_STATUS.ERROR) set.add(row.row);
     }
     return set;
   }
@@ -154,10 +162,10 @@ export function useImportFlow() {
         for (const r of chunk) {
           collected.push({
             row: r.__row,
-            status: 'failed',
+            status: IMPORT_ROW_COMMIT_STATUS.FAILED,
             code: null,
             productId: null,
-            issues: [{ severity: 'error', column: '', code: ERR.PRODUCT.IMPORT_SYSTEM_ERROR, message }],
+            issues: [{ severity: IMPORT_ISSUE_SEVERITY.ERROR, column: '', code: ERR.PRODUCT.IMPORT_SYSTEM_ERROR, message }],
           });
         }
       }
@@ -166,9 +174,9 @@ export function useImportFlow() {
     }
 
     const results = collected.sort((a, b) => a.row - b.row);
-    const imported = results.filter((r) => r.status === 'imported').length;
-    const failed = results.filter((r) => r.status === 'failed').length;
-    const skipped = results.filter((r) => r.status === 'skipped').length;
+    const imported = results.filter((r) => r.status === IMPORT_ROW_COMMIT_STATUS.IMPORTED).length;
+    const failed = results.filter((r) => r.status === IMPORT_ROW_COMMIT_STATUS.FAILED).length;
+    const skipped = results.filter((r) => r.status === IMPORT_ROW_COMMIT_STATUS.SKIPPED).length;
     commitResult.value = {
       results,
       summary: { total: results.length, imported, failed, skipped },

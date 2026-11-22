@@ -1,6 +1,7 @@
 import {
   BRAND_STATUS,
   ERR,
+  IMPORT_ISSUE_SEVERITY,
   UNIT_STATUS,
   type ImportMissingCategory,
   type ImportMissingMasterData,
@@ -96,7 +97,7 @@ export function applyMasterDataValidation(
   const categoryShapeIssue = categoryPathShapeIssue(segs);
   if (categoryShapeIssue) {
     work.issues.push({
-      severity: 'error',
+      severity: IMPORT_ISSUE_SEVERITY.ERROR,
       column: '分类',
       code: categoryShapeIssue.code,
       message: categoryShapeIssue.message,
@@ -118,7 +119,7 @@ export function applyMasterDataValidation(
     }
     if (missingAt > 0) {
       work.issues.push({
-        severity: 'error',
+        severity: IMPORT_ISSUE_SEVERITY.ERROR,
         column: '分类',
         code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
         message: `分类路径"${data.categoryPath}"不存在（第 ${missingAt} 级「${missingName}」缺失）`,
@@ -136,7 +137,7 @@ export function applyMasterDataValidation(
   const unit = index.unitByKey.get(normalizeForDup(data.unitName));
   if (!unit) {
     work.issues.push({
-      severity: 'error',
+      severity: IMPORT_ISSUE_SEVERITY.ERROR,
       column: '单位名称',
       code: ERR.PRODUCT.UNIT_NOT_FOUND,
       message: `单位"${data.unitName}"不存在，请先在单位管理中添加`,
@@ -144,7 +145,7 @@ export function applyMasterDataValidation(
     pushUniqueStrings(missing.units, seen.units, data.unitName);
   } else if (unit.status === UNIT_STATUS.DISABLED) {
     work.issues.push({
-      severity: 'error',
+      severity: IMPORT_ISSUE_SEVERITY.ERROR,
       column: '单位名称',
       code: ERR.PRODUCT.UNIT_DISABLED,
       message: disabledMessage('单位', data.unitName),
@@ -159,7 +160,7 @@ export function applyMasterDataValidation(
   if (!brand) {
     work.brandOk = false;
     work.issues.push({
-      severity: 'error',
+      severity: IMPORT_ISSUE_SEVERITY.ERROR,
       column: '品牌',
       code: ERR.PRODUCT.BRAND_NOT_FOUND,
       message: `品牌"${brandName}"不存在，请先在品牌管理中添加`,
@@ -168,7 +169,7 @@ export function applyMasterDataValidation(
   } else if (brand.status === BRAND_STATUS.DISABLED) {
     work.brandOk = false;
     work.issues.push({
-      severity: 'error',
+      severity: IMPORT_ISSUE_SEVERITY.ERROR,
       column: '品牌',
       code: ERR.PRODUCT.BRAND_DISABLED,
       message: disabledMessage('品牌', brandName),

@@ -16,7 +16,17 @@ export const ImportValidateRequestSchema = z.object({
 });
 export type ImportValidateRequest = z.infer<typeof ImportValidateRequestSchema>;
 
-export const ImportRowStatusSchema = z.enum(['valid', 'warning', 'error']);
+export const IMPORT_ROW_STATUS = {
+  VALID: 'valid',
+  WARNING: 'warning',
+  ERROR: 'error',
+} as const;
+
+export const ImportRowStatusSchema = z.enum([
+  IMPORT_ROW_STATUS.VALID,
+  IMPORT_ROW_STATUS.WARNING,
+  IMPORT_ROW_STATUS.ERROR,
+]);
 export type ImportRowStatus = z.infer<typeof ImportRowStatusSchema>;
 
 export const ImportRowPreviewSchema = z.object({
