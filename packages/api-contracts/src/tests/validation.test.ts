@@ -28,6 +28,14 @@ test('validationSummary：字段路径点号拼接，空路径归 (root)', () =>
   assert.equal(root.details[0].field, '(root)');
 });
 
+test('validationSummary：path 含 symbol 不抛（zod v4 PropertyKey 边界）', () => {
+  const sym = Symbol('列');
+  const r = z.record(z.symbol(), z.string()).safeParse({ [sym]: 1 });
+  assert.equal(r.success, false);
+  const s = validationSummary(r.error);
+  assert.equal(s.details[0]?.field, String(sym));
+});
+
 test('validationSummary：不超过上限时全量列出，message 只有 head', () => {
   const s = validationSummary(missingFieldsSchema(5).safeParse({}).error!);
   assert.equal(s.details.length, 5);

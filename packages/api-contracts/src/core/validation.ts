@@ -11,15 +11,12 @@ interface ValidationSummary {
   details: FieldError[];
 }
 
-export function validationSummary(
-  error: z.ZodError,
-  max: number = VALIDATION_DETAILS_MAX,
-): ValidationSummary {
+export function validationSummary(error: z.ZodError): ValidationSummary {
   const all: FieldError[] = error.issues.map((issue) => ({
-    field: issue.path.join('.') || '(root)',
+    field: issue.path.map((p) => String(p)).join('.') || '(root)',
     message: issue.message,
   }));
-  const details = all.slice(0, max);
+  const details = all.slice(0, VALIDATION_DETAILS_MAX);
   const omitted = all.length - details.length;
   const head = details.map((d) => `${d.field}: ${d.message}`).join('；');
   return {
