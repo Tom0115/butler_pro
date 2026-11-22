@@ -17,6 +17,8 @@ export const USER_STATUS = {
 
 export type UserStatus = (typeof USER_STATUS)[keyof typeof USER_STATUS];
 
+export const USER_NAME_MAX = 50;
+
 export const USER_STATUS_NAMES: Record<UserStatus, string> = {
   enabled: '启用',
   disabled: '停用',
@@ -182,12 +184,12 @@ export type UserDto = z.infer<typeof UserDtoSchema>;
 
 export const UserCreateSchema = z.object({
   // 登录名：剥不可见字符 + trim（防视觉同名实异），长度护栏保留
-  username: tightTextField('用户名', 50, {
+  username: tightTextField('用户名', TEXT_LIMITS.username, {
     min: 2,
     minMessage: '用户名至少 2 位',
     maxMessage: '用户名最长 50 位',
   }),
-  name: requiredTextField('用户名称', 50),
+  name: requiredTextField('用户名称', USER_NAME_MAX),
   password: newPasswordSchema,
   remark: nullableTextAreaField('备注', TEXT_LIMITS.remark).optional(),
 });
@@ -196,7 +198,7 @@ export type UserCreateDto = z.infer<typeof UserCreateSchema>;
 
 export const UserUpdateSchema = z.object({
   id: idField(),
-  name: requiredTextField('用户名称', 50),
+  name: requiredTextField('用户名称', USER_NAME_MAX),
   remark: nullableTextAreaField('备注', TEXT_LIMITS.remark).optional(),
 });
 

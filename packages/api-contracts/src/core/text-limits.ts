@@ -7,4 +7,5 @@ export const TEXT_LIMITS = {
   unitName: 50,
   remark: 200,
   longRemark: 500,
+  username: 50,
 } as const;

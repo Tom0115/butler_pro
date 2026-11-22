@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { TEXT_LIMITS } from '@butler/api-contracts';
+import { CUSTOMER_TEXT_LIMITS, TEXT_LIMITS, USER_NAME_MAX } from '@butler/api-contracts';
 
 interface VarCharColumn {
   model: string;
@@ -56,7 +56,7 @@ const REMARK_200 = [
 ];
 const REMARK_500 = ['products', 'sales_orders', 'sale_return_orders'];
 
-test('TEXT_LIMITS ↔ VarChar 显式映射（名称/编码/规格六条）', () => {
+test('TEXT_LIMITS ↔ VarChar 显式映射（17 条）', () => {
   const pairs: Array<[model: string, field: string, limit: number]> = [
     ['Brand', 'name', TEXT_LIMITS.brandName],
     ['Category', 'name', TEXT_LIMITS.categoryName],
@@ -64,6 +64,17 @@ test('TEXT_LIMITS ↔ VarChar 显式映射（名称/编码/规格六条）', () 
     ['Product', 'code', TEXT_LIMITS.productCode],
     ['Product', 'name', TEXT_LIMITS.productName],
     ['Product', 'spec', TEXT_LIMITS.spec],
+    ['Customer', 'name', CUSTOMER_TEXT_LIMITS.name],
+    ['Customer', 'contact', CUSTOMER_TEXT_LIMITS.contact],
+    ['Customer', 'phone', CUSTOMER_TEXT_LIMITS.phone],
+    ['Customer', 'address', CUSTOMER_TEXT_LIMITS.address],
+    ['Customer', 'email', CUSTOMER_TEXT_LIMITS.email],
+    ['Customer', 'wechat', CUSTOMER_TEXT_LIMITS.wechat],
+    ['Customer', 'taxNo', CUSTOMER_TEXT_LIMITS.taxNo],
+    ['Customer', 'bankName', CUSTOMER_TEXT_LIMITS.bankName],
+    ['Customer', 'bankAccount', CUSTOMER_TEXT_LIMITS.bankAccount],
+    ['User', 'username', TEXT_LIMITS.username],
+    ['User', 'name', USER_NAME_MAX],
   ];
   for (const [model, field, limit] of pairs) {
     const col = columns.find((c) => c.model === model && c.field === field);

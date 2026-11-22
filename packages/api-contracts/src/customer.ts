@@ -102,16 +102,28 @@ export const CustomerBatchStatusResultSchema = BatchStatusResultSchema;
 
 export type CustomerBatchStatusResult = BatchStatusResult;
 
+export const CUSTOMER_TEXT_LIMITS = {
+  name: 100,
+  contact: 50,
+  phone: 20,
+  address: 200,
+  email: 100,
+  wechat: 50,
+  taxNo: 50,
+  bankName: 100,
+  bankAccount: 50,
+} as const;
+
 export const CustomerSaveSchema = z.object({
-  name: requiredTextField('客户名称', 100),
-  contact: nullableTextField('联系人', 50).optional(),
-  phone: nullableTightTextField('电话', 20).optional(),
-  address: nullableTextField('地址', 200).optional(),
-  email: nullableTightTextField('邮箱', 100).optional(),
-  wechat: nullableTightTextField('微信号', 50).optional(),
-  taxNo: nullableTightTextField('税号', 50).optional(),
-  bankName: nullableTextField('开户行', 100).optional(),
-  bankAccount: nullableTightTextField('银行账号', 50).optional(),
+  name: requiredTextField('客户名称', CUSTOMER_TEXT_LIMITS.name),
+  contact: nullableTextField('联系人', CUSTOMER_TEXT_LIMITS.contact).optional(),
+  phone: nullableTightTextField('电话', CUSTOMER_TEXT_LIMITS.phone).optional(),
+  address: nullableTextField('地址', CUSTOMER_TEXT_LIMITS.address).optional(),
+  email: nullableTightTextField('邮箱', CUSTOMER_TEXT_LIMITS.email).optional(),
+  wechat: nullableTightTextField('微信号', CUSTOMER_TEXT_LIMITS.wechat).optional(),
+  taxNo: nullableTightTextField('税号', CUSTOMER_TEXT_LIMITS.taxNo).optional(),
+  bankName: nullableTextField('开户行', CUSTOMER_TEXT_LIMITS.bankName).optional(),
+  bankAccount: nullableTightTextField('银行账号', CUSTOMER_TEXT_LIMITS.bankAccount).optional(),
   remark: nullableTextAreaField('备注', TEXT_LIMITS.remark).optional(),
 });
 
@@ -129,7 +141,7 @@ export const CUSTOMER_UPDATE_FIELDS = [
 ] as const;
 
 export const CustomerUpdateSchema = CustomerSaveSchema.extend({
-  name: requiredTextField('客户名称', 100).optional(),
+  name: requiredTextField('客户名称', CUSTOMER_TEXT_LIMITS.name).optional(),
   id: idField(),
   status: customerStatusSchema.optional(),
   version: versionField(),
@@ -142,7 +154,7 @@ export type CustomerUpdateDto = z.infer<typeof CustomerUpdateSchema>;
 // ---------------- 客户随手建（2026-09-24，客户域增强④；开单发现客户未建档时顺手建，与品牌 ensure 同构） ----------------
 
 export const CustomerEnsureSchema = z.object({
-  name: requiredTextField('客户名称', 100),
+  name: requiredTextField('客户名称', CUSTOMER_TEXT_LIMITS.name),
 });
 
 export type CustomerEnsureDto = z.infer<typeof CustomerEnsureSchema>;

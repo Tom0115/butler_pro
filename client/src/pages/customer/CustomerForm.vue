@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NButton, NForm, NFormItem, NInput } from 'naive-ui';
 import FormShell from '@/components/shells/FormShell.vue';
-import { TEXT_LIMITS } from '@butler/api-contracts';
+import { CUSTOMER_TEXT_LIMITS, TEXT_LIMITS } from '@butler/api-contracts';
 import { dialog } from '@/api/toast';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { useCustomerForm } from './use-customer-form';
@@ -68,7 +68,7 @@ function cancel() {
         >
           <n-input
             v-model:value="formModel.name"
-            :maxlength="100"
+            :maxlength="CUSTOMER_TEXT_LIMITS.name"
             clearable
           />
         </n-form-item>
@@ -78,7 +78,7 @@ function cancel() {
         >
           <n-input
             v-model:value="formModel.contact"
-            :maxlength="50"
+            :maxlength="CUSTOMER_TEXT_LIMITS.contact"
           />
         </n-form-item>
         <n-form-item
@@ -87,7 +87,7 @@ function cancel() {
         >
           <n-input
             v-model:value="formModel.phone"
-            :maxlength="20"
+            :maxlength="CUSTOMER_TEXT_LIMITS.phone"
           />
         </n-form-item>
         <n-form-item
@@ -96,7 +96,7 @@ function cancel() {
         >
           <n-input
             v-model:value="formModel.email"
-            :maxlength="100"
+            :maxlength="CUSTOMER_TEXT_LIMITS.email"
           />
         </n-form-item>
         <n-form-item
@@ -105,7 +105,7 @@ function cancel() {
         >
           <n-input
             v-model:value="formModel.address"
-            :maxlength="200"
+            :maxlength="CUSTOMER_TEXT_LIMITS.address"
             placeholder="请输入详细地址"
           />
         </n-form-item>
@@ -121,7 +121,7 @@ function cancel() {
         >
           <n-input
             v-model:value="formModel.taxNo"
-            :maxlength="50"
+            :maxlength="CUSTOMER_TEXT_LIMITS.taxNo"
           />
         </n-form-item>
         <n-form-item
@@ -130,7 +130,7 @@ function cancel() {
         >
           <n-input
             v-model:value="formModel.bankName"
-            :maxlength="100"
+            :maxlength="CUSTOMER_TEXT_LIMITS.bankName"
           />
         </n-form-item>
         <n-form-item
@@ -139,7 +139,7 @@ function cancel() {
         >
           <n-input
             v-model:value="formModel.bankAccount"
-            :maxlength="50"
+            :maxlength="CUSTOMER_TEXT_LIMITS.bankAccount"
           />
         </n-form-item>
         <n-form-item
@@ -148,7 +148,7 @@ function cancel() {
         >
           <n-input
             v-model:value="formModel.wechat"
-            :maxlength="50"
+            :maxlength="CUSTOMER_TEXT_LIMITS.wechat"
           />
         </n-form-item>
         <n-form-item

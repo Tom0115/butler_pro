@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from './core/endpoint.js';
 import { tightTextField } from './core/text-field.js';
+import { TEXT_LIMITS } from './core/text-limits.js';
 import { countField, idField } from './core/number-field.js';
 
 // Auth 契约（登录/改密/重置）；JWT payload 声明见下（tokenVersion 用于改密/重置后使旧 token 立即失效）。
@@ -20,7 +21,7 @@ export const newPasswordSchema = z
 
 export const LoginRequestSchema = z.object({
   // 用户名与创建口径同源（去全部空白 + 长度护栏），避免登录输入与建档口径不一致
-  username: tightTextField('用户名', 50, { min: 1, minMessage: '请输入用户名' }),
+  username: tightTextField('用户名', TEXT_LIMITS.username, { min: 1, minMessage: '请输入用户名' }),
   // 密码是逐字节凭据：不做任何清洗/归一（会改变合法密码），只校验非空
   password: z.string().min(1, '请输入密码'),
 });
