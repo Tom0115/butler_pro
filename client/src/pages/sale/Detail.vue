@@ -6,6 +6,7 @@ defineOptions({ name: 'SaleDetail' });
 import { NButton, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
+  SALES_INVOICE_STATUSES,
   SALES_ORDER_STATUS,
   SALES_ORDER_STATUS_NAMES,
 } from '@butler/api-contracts';
@@ -122,7 +123,7 @@ const { mutate: invoiceMutate } = useMutation({
       expectedVersion: detail.value!.version,
     }),
   onSuccess: (d) => {
-    toastSuccess(d.invoiceStatus === 'invoiced' ? '已标记开票' : '已取消开票标记');
+    toastSuccess(d.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED ? '已标记开票' : '已取消开票标记');
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
   },
 });
@@ -247,16 +248,16 @@ const { mutate: invoiceMutate } = useMutation({
           <span
             v-if="detail.canEdit"
             class="ml-3 cursor-pointer text-sm font-normal text-primary"
-            @click="invoiceMutate({ invoiced: detail.invoiceStatus !== 'invoiced' })"
+            @click="invoiceMutate({ invoiced: detail.invoiceStatus !== SALES_INVOICE_STATUSES.INVOICED })"
           >
-            {{ detail.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记已开票' }}
+            {{ detail.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED ? '取消开票标记' : '标记已开票' }}
           </span>
         </h4>
         <div class="flex flex-wrap items-center gap-x-[28px] gap-y-1.5 text-sm">
           <span class="inline-flex items-center gap-1.5">
             <span class="text-weak">状态</span>
             <n-tag
-              v-if="detail.invoiceStatus === 'invoiced'"
+              v-if="detail.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED"
               type="success"
               size="small"
               :bordered="false"
@@ -296,9 +297,9 @@ const { mutate: invoiceMutate } = useMutation({
       </n-button>
       <n-button
         v-if="detail?.canEdit"
-        @click="invoiceMutate({ invoiced: detail!.invoiceStatus !== 'invoiced' })"
+        @click="invoiceMutate({ invoiced: detail!.invoiceStatus !== SALES_INVOICE_STATUSES.INVOICED })"
       >
-        {{ detail!.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记已开票' }}
+        {{ detail!.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED ? '取消开票标记' : '标记已开票' }}
       </n-button>
       <n-button
         v-if="detail?.status === SALES_ORDER_STATUS.COMPLETED"

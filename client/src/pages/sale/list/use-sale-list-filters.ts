@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/vue-query';
 import type { SalesListQuery } from '@butler/api-contracts';
+import { SALES_INVOICE_STATUSES, type SalesInvoiceStatus } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { dateWindowParams, optionalText, pageParams } from '@/utils/list-query';
 import {
@@ -50,11 +51,11 @@ export function useSaleListFilters(resetPage: () => void) {
   // 筛选下拉「无筛选」态惯例（2026-10-07 用户定稿）：显式「全部」选项（value 'all'，
   // formSnapshot 出口折叠为 undefined），不用「不限」占位符 + clearable——空态语义
   // 可见可点击
-  const invoiceFilter = ref<string | 'all'>('all');
+  const invoiceFilter = ref<'all' | SalesInvoiceStatus>('all');
   const invoiceFilterOptions = [
     { label: '全部', value: 'all' },
-    { label: '已开票', value: 'invoiced' },
-    { label: '未开票', value: 'none' },
+    { label: '已开票', value: SALES_INVOICE_STATUSES.INVOICED },
+    { label: '未开票', value: SALES_INVOICE_STATUSES.NONE },
   ];
   // 折叠区结构化筛选（2026-10-07 终版：客户/商品名称/商品编号/规格型号/业务员/状态/
   // 开票/打印）：客户精确（CustomerSelect 领域组件，includeDisabled——对账要能选到
@@ -133,8 +134,9 @@ export function useSaleListFilters(resetPage: () => void) {
       customerId: applied.value.customerId ?? undefined,
       creatorId: applied.value.creatorId ?? undefined,
       invoiceStatus:
-        applied.value.invoiceFilter === 'none' || applied.value.invoiceFilter === 'invoiced'
-          ? (applied.value.invoiceFilter as 'none' | 'invoiced')
+        applied.value.invoiceFilter === SALES_INVOICE_STATUSES.NONE ||
+        applied.value.invoiceFilter === SALES_INVOICE_STATUSES.INVOICED
+          ? applied.value.invoiceFilter
           : undefined,
       ...dateWindowParams(applied.value.dateRange),
     };

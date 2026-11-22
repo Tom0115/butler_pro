@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
-import { ERR, type SaleLastPriceQuery, type SalesListQuery } from '@butler/api-contracts';
+import { ERR, SALES_INVOICE_STATUSES, type SaleLastPriceQuery, type SalesListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
@@ -90,9 +90,9 @@ export class SaleQueryService {
     if (query.dateTo) conditions.push(Prisma.sql`so.sale_date <= ${query.dateTo}::date`);
     if (query.customerId != null) conditions.push(Prisma.sql`so.customer_id = ${BigInt(query.customerId)}`);
     if (query.creatorId != null) conditions.push(Prisma.sql`so.creator_id = ${BigInt(query.creatorId)}`);
-    if (query.invoiceStatus === 'none') {
+    if (query.invoiceStatus === SALES_INVOICE_STATUSES.NONE) {
       conditions.push(Prisma.sql`so.invoice_type = 'none'::"SalesInvoiceType"`);
-    } else if (query.invoiceStatus === 'invoiced') {
+    } else if (query.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED) {
       conditions.push(Prisma.sql`so.invoice_type <> 'none'::"SalesInvoiceType"`);
     }
     return conditions;

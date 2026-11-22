@@ -1,4 +1,5 @@
 import {
+  SALES_INVOICE_STATUSES,
   SALES_ORDER_STATUS_NAMES,
   type SalesOrderDto,
 } from '@butler/api-contracts';
@@ -19,7 +20,7 @@ import { SALES_STATUS_COLOR, statusTag, type StatusTone } from '@/utils/status-c
 // 开票 slot 取值（2026-10-08 标记终版）：未开票 灰 / 已开票 绿
 export function invoiceViewOf(row: ProRow): { kind: 'none' | 'invoiced' } {
   const r = row as SalesOrderDto;
-  if (r.invoiceStatus === 'invoiced') return { kind: 'invoiced' };
+  if (r.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED) return { kind: 'invoiced' };
   return { kind: 'none' };
 }
 

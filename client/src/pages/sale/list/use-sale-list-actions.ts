@@ -2,7 +2,7 @@ import { h } from 'vue';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { DropdownOption } from 'naive-ui';
 import type { SalesOrderDto } from '@butler/api-contracts';
-import { SALES_ORDER_STATUS } from '@butler/api-contracts';
+import { SALES_INVOICE_STATUSES, SALES_ORDER_STATUS } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import type { ProRow } from '@/components/ui/pro-table';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
@@ -70,7 +70,7 @@ export function useSaleListActions() {
     mutationFn: (args: { id: number; invoiced: boolean; expectedVersion: number }) =>
       salesApi.salesInvoiceUpdate(args),
     onSuccess: (d) => {
-      toastSuccess(d.invoiceStatus === 'invoiced' ? '已标记开票' : '已取消开票标记');
+      toastSuccess(d.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED ? '已标记开票' : '已取消开票标记');
       void queryClient.invalidateQueries({ queryKey: ['sale'] });
     },
   });
@@ -82,7 +82,7 @@ export function useSaleListActions() {
     if (r.status !== SALES_ORDER_STATUS.COMPLETED) return [];
     const options: DropdownOption[] = [
       {
-        label: r.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记开票',
+        label: r.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED ? '取消开票标记' : '标记开票',
         key: 'invoice',
       },
       { label: () => h('span', { class: 'text-error' }, '作废'), key: 'void' },
@@ -120,7 +120,7 @@ export function useSaleListActions() {
     const r = row as SalesOrderDto;
     invoiceMutate({
       id: r.id,
-      invoiced: r.invoiceStatus !== 'invoiced',
+      invoiced: r.invoiceStatus !== SALES_INVOICE_STATUSES.INVOICED,
       expectedVersion: r.version,
     });
   }
