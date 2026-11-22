@@ -235,21 +235,21 @@ export class ProductBatchService {
             recordCount: records,
             refCount: refs,
           });
-          if (block === 'referenced') {
+          if (block === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
             skipped.push({
               id: toWireId(r.id),
               name: r.name,
               reason: `已被 ${refs} 条单据明细引用（销售/退货）`,
               reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED,
             });
-          } else if (block === 'has_stock') {
+          } else if (block === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
             skipped.push({
               id: toWireId(r.id),
               name: r.name,
               reason: '仍有库存',
               reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK,
             });
-          } else if (block === 'has_records') {
+          } else if (block === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS) {
             skipped.push({
               id: toWireId(r.id),
               name: r.name,
