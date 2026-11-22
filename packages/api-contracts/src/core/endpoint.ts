@@ -61,5 +61,3 @@ export type InferResponse<E> = E extends { responseSchema?: infer R }
     ? T
     : unknown
   : unknown;
-
-// 日期校验器（dateString / refineDateWindow）已迁至 core/date-field.ts——它们是字段级校验器、与端点定义无关，只是最早建在这里；此处不再留代码，避免两处都能加、最后分裂成两份（坑 94）
