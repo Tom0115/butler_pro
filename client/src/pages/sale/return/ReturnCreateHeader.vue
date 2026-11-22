@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { NDatePicker, NSelect } from 'naive-ui';
+import { SETTLEMENT, SETTLEMENT_NAMES, type Settlement } from '@butler/api-contracts';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 
@@ -8,7 +9,7 @@ defineOptions({ name: 'ReturnCreateHeader' });
 defineProps<{
   salesOrderId: number | null;
   customerId: number | null;
-  settlement: 'cash' | 'credit';
+  settlement: Settlement;
   returnDate: string;
   sourceMode: 'new' | 'from' | 'copy' | 'edit';
   editTarget: { returnNo: string } | null;
@@ -20,7 +21,7 @@ const emit = defineEmits<{
   'update:salesOrderId': [value: number | null];
   'update:customerId': [value: number | null];
   'update:returnDate': [value: string];
-  'update:settlement': [value: 'cash' | 'credit'];
+  'update:settlement': [value: Settlement];
   search: [keyword: string];
   select: [id: number];
   clear: [];
@@ -74,11 +75,11 @@ function onOrderValue(v: number | null) {
         :value="settlement"
         :disabled="customerId == null"
         :options="[
-          { label: '现结', value: 'cash' },
-          { label: '赊账', value: 'credit' },
+          { label: SETTLEMENT_NAMES[SETTLEMENT.CASH], value: SETTLEMENT.CASH },
+          { label: SETTLEMENT_NAMES[SETTLEMENT.CREDIT], value: SETTLEMENT.CREDIT },
         ]"
         style="width: 100px"
-        @update:value="(v: 'cash' | 'credit') => emit('update:settlement', v)"
+        @update:value="(v: Settlement) => emit('update:settlement', v)"
       />
     </field-row>
     <!-- 编辑横幅（对齐 POS 编辑态）：单号徽标 + 修单语义提示 -->

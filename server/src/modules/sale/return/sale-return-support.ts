@@ -1,5 +1,5 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { ERR, INVENTORY_BIZ_TYPES, LOG_MODULES, SALE_RETURN_STATUS, type ErrorCode, type LogAction, type SaleReturnStatus } from '@butler/api-contracts';
+import { ERR, INVENTORY_BIZ_TYPES, LOG_MODULES, SALE_RETURN_STATUS, type ErrorCode, type LogAction, type SaleReturnStatus, type Settlement } from '@butler/api-contracts';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -18,7 +18,7 @@ export type LockedSaleReturnOrder = {
   status: SaleReturnStatus;
   version: number;
   customerId: bigint | null;
-  settlement: 'cash' | 'credit';
+  settlement: Settlement;
   returnAmount: string;
 };
 
@@ -32,7 +32,7 @@ export async function lockSaleReturnOrder(
       status: SaleReturnStatus;
       version: number;
       customerId: bigint | null;
-      settlement: 'cash' | 'credit';
+      settlement: Settlement;
       returnAmount: string;
     }>
   >`
@@ -76,7 +76,7 @@ export function sumReturnQty(items: Array<{ qty: string | Prisma.Decimal }>): st
 
 export function saleReturnOrderCommonData(input: {
   customerId: bigint | null;
-  settlement: 'cash' | 'credit';
+  settlement: Settlement;
   returnAmount: string;
   returnDate: string;
   remark: string | null | undefined;

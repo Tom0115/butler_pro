@@ -1,5 +1,5 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { ERR, INVENTORY_BIZ_TYPES, LOG_MODULES, type ErrorCode, type LogAction } from '@butler/api-contracts';
+import { ERR, INVENTORY_BIZ_TYPES, LOG_MODULES, type ErrorCode, type LogAction, type Settlement } from '@butler/api-contracts';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
@@ -19,7 +19,7 @@ export type LockedSaleOrder = {
   status: string;
   orderNo: string;
   customerId: bigint | null;
-  settlement: 'cash' | 'credit';
+  settlement: Settlement;
   totalAmount: string;
   discountAmount: string;
   invoiceType: string;
@@ -39,7 +39,7 @@ export async function lockSaleOrder(tx: Prisma.TransactionClient, id: number): P
       status: string;
       order_no: string;
       customer_id: bigint | null;
-      settlement: 'cash' | 'credit';
+      settlement: Settlement;
       total_amount: string;
       discount_amount: string;
       invoice_type: string;
@@ -142,7 +142,7 @@ export async function logSaleAction(
 
 export function saleOrderCommonData(input: {
   customerId: bigint | null;
-  settlement: 'cash' | 'credit';
+  settlement: Settlement;
   totalAmount: string;
   taxTotal: string;
   discountAmount: string;

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { NButton, NButtonGroup, NDropdown, NInput } from 'naive-ui';
+import { SETTLEMENT, SETTLEMENT_NAMES, type Settlement } from '@butler/api-contracts';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
@@ -15,7 +16,7 @@ defineProps<{
   netTotal: string;
   invoiceRef: { net: string; tax: string };
   hasTax: boolean;
-  settlement: 'cash' | 'credit';
+  settlement: Settlement;
   canCredit: boolean;
   remark: string;
   roundOffOptions: Array<{ key: string; label: string; disabled: boolean }>;
@@ -24,7 +25,7 @@ defineProps<{
 
 const emit = defineEmits<{
   'update:discountAmount': [value: string];
-  'update:settlement': [value: 'cash' | 'credit'];
+  'update:settlement': [value: Settlement];
   'update:remark': [value: string];
   roundOffMain: [];
   roundOff: [tier: 'jiao' | 'yuan'];
@@ -100,22 +101,22 @@ const emit = defineEmits<{
     >
       <n-button-group size="small">
         <n-button
-          :type="settlement === 'cash' ? 'primary' : 'default'"
-          @click="emit('update:settlement', 'cash')"
+          :type="settlement === SETTLEMENT.CASH ? 'primary' : 'default'"
+          @click="emit('update:settlement', SETTLEMENT.CASH)"
         >
-          现结
+          {{ SETTLEMENT_NAMES[SETTLEMENT.CASH] }}
         </n-button>
         <n-button
-          :type="settlement === 'credit' ? 'primary' : 'default'"
+          :type="settlement === SETTLEMENT.CREDIT ? 'primary' : 'default'"
           :disabled="!canCredit"
           :title="!canCredit ? '散客不支持赊账，选客户后可挂账' : '挂账待收（赊账）'"
-          @click="emit('update:settlement', 'credit')"
+          @click="emit('update:settlement', SETTLEMENT.CREDIT)"
         >
-          赊账
+          {{ SETTLEMENT_NAMES[SETTLEMENT.CREDIT] }}
         </n-button>
       </n-button-group>
       <span class="ml-2 text-xs text-muted">
-        {{ settlement === 'credit' ? '挂账待收（赊账）' : '当场两清' }}
+        {{ settlement === SETTLEMENT.CREDIT ? '挂账待收（赊账）' : '当场两清' }}
       </span>
     </field-row>
     <field-row

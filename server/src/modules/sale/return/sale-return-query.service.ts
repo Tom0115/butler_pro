@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
-import { ERR, type SaleReturnListQuery } from '@butler/api-contracts';
+import { ERR, type SaleReturnListQuery, type Settlement } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney } from '@butler/money-kernel';
@@ -34,7 +34,7 @@ type ReturnPageRaw = {
   customerId: bigint | null;
   customerName: string | null;
   status: string | null;
-  settlement: 'cash' | 'credit' | null;
+  settlement: Settlement | null;
   returnAmount: string | null;
   returnDate: Date | null;
   remark: string | null;

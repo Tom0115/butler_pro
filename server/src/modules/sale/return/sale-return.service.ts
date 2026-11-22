@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, SETTLEMENT, type Settlement } from '@butler/api-contracts';
 import type {
   SaleReturnCancelDto,
   SaleReturnCreateDto,
@@ -49,7 +49,7 @@ export class SaleReturnService {
       const requested = mergeQtyByProduct(lines);
       const returnAmount = calculateSaleReturnAmount(lines);
       const customerId = dto.customerId != null ? BigInt(dto.customerId) : null;
-      const settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
+      const settlement: Settlement = dto.customerId == null ? SETTLEMENT.CASH : dto.settlement;
       const created = await guardDb(
         () =>
           tx.saleReturnOrder.create({
@@ -116,8 +116,8 @@ export class SaleReturnService {
           : dto.customerId === null
             ? null
             : BigInt(dto.customerId);
-      const settlement: 'cash' | 'credit' =
-        customerId == null ? 'cash' : (dto.settlement ?? order.settlement);
+      const settlement: Settlement =
+        customerId == null ? SETTLEMENT.CASH : (dto.settlement ?? order.settlement);
       await reverseReturnStock(tx, this.inventory, BigInt(dto.id), oldItems, BigInt(operator.sub), '退货单修改冲正重出');
       await tx.saleReturnItem.deleteMany({ where: { returnOrderId: BigInt(dto.id) } });
       await guardDb(

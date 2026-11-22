@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
-import { ERR, SALES_INVOICE_STATUSES, type SaleLastPriceQuery, type SalesListQuery } from '@butler/api-contracts';
+import { ERR, SALES_INVOICE_STATUSES, type SaleLastPriceQuery, type SalesListQuery, type Settlement } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
@@ -16,7 +16,7 @@ type SalePageRaw = {
   customerId: bigint | null;
   customerName: string | null;
   status: string | null;
-  settlement: 'cash' | 'credit' | null;
+  settlement: Settlement | null;
   totalAmount: string | null;
   taxTotal: string | null;
   discountAmount: string | null;
@@ -59,7 +59,7 @@ type SaleDetailRaw = {
   customerId: bigint | null;
   customerName: string | null;
   status: string;
-  settlement: 'cash' | 'credit';
+  settlement: Settlement;
   totalAmount: string;
   taxTotal: string;
   discountAmount: string;
