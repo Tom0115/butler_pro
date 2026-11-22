@@ -6,5 +6,3 @@ export const TEXT_LIMITS = {
   brandName: 50,
   unitName: 50,
 } as const;
-
-export type TextLimitKey = keyof typeof TEXT_LIMITS;

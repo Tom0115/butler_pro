@@ -32,11 +32,6 @@ export function versionField(opts: { minMessage?: string } = {}) {
     .min(0, opts.minMessage ?? '版本号不能为负');
 }
 
-// 可缺省的版本号（如删除入参：带 = 看到即删，不带 = 无条件幂等删除）
-export function optionalVersionField() {
-  return versionField().optional();
-}
-
 // 主键数组（批量操作选中 id）：每个元素走 idField，整体带 .max 上限，末尾按集合去重——批量语义是「选中的这些行」，重复元素会让响应与审计把同一行说两遍；上限按去重前长度判（护栏是「一次请求最多带多少个 id」，不是集合大小）。
 export function idListField(opts: { max: number; emptyMessage?: string; maxMessage?: string }) {
   return z
@@ -53,9 +48,4 @@ export function countField(label = '数量') {
     .max(ID_MAX, `${label}超出安全范围`)
     .int(`${label}须为整数`)
     .min(0, `${label}不能为负`);
-}
-
-// 排序号：非负整数、不超安全范围（与 countField 同构，语义独立便于单独配文案）
-export function sortOrderField() {
-  return countField('排序号');
 }

@@ -23,5 +23,3 @@ export const newPasswordSchema = z
     `密码最长 ${PASSWORD_MAX_BYTES} 字节（1 个汉字占 3 字节）`,
   )
   .refine((v) => !/^\d+$/.test(v), '密码不能是纯数字，请混合字母或符号');
-
-export type NewPassword = z.infer<typeof newPasswordSchema>;

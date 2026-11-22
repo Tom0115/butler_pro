@@ -6,10 +6,8 @@ import {
   optionalIdField,
   nullableIdField,
   versionField,
-  optionalVersionField,
   idListField,
   countField,
-  sortOrderField,
   ID_MAX,
 } from '../core/number-field.js';
 import { BrandIdSchema, BrandUpdateSchema } from '../master-data/brand.js';
@@ -51,9 +49,6 @@ test('optional / nullable 变体', () => {
   assert.equal(nullableIdField().safeParse(null).success, true);
   assert.equal(nullableIdField().safeParse(3).success, true);
   assert.equal(messageAt(nullableIdField().safeParse(0), []), 'ID 须为正整数');
-  assert.equal(optionalVersionField().safeParse(undefined).success, true);
-  assert.equal(optionalVersionField().safeParse(0).success, true);
-  assert.equal(messageAt(optionalVersionField().safeParse(-1), []), '版本号不能为负');
 });
 
 test('品牌/单位/分类：id 与 version 约束一致生效（回归参差）', () => {
@@ -75,7 +70,7 @@ test('品牌/单位/分类：id 与 version 约束一致生效（回归参差）
   assert.equal(messageAt(CategorySaveSchema.safeParse({ name: '类', parentId: -1 }), ['parentId']), 'ID 须为正整数');
 });
 
-test('countField / sortOrderField：非负整数 + 安全上限（允许 0）', () => {
+test('countField：非负整数 + 安全上限（允许 0）', () => {
   assert.equal(countField('删除行数').safeParse(0).success, true);
   assert.equal(countField('删除行数').safeParse(5).success, true);
   assert.equal(messageAt(countField('删除行数').safeParse(-1), []), '删除行数不能为负');
@@ -83,8 +78,6 @@ test('countField / sortOrderField：非负整数 + 安全上限（允许 0）', 
   assert.equal(messageAt(countField('删除行数').safeParse(ID_MAX + 1), []), '删除行数超出安全范围');
   assert.equal(messageAt(countField('删除行数').safeParse('x'), []), '删除行数须为数字');
   assert.equal(messageAt(countField().safeParse(-1), []), '数量不能为负');
-  assert.equal(sortOrderField().safeParse(0).success, true);
-  assert.equal(messageAt(sortOrderField().safeParse(-1), []), '排序号不能为负');
 });
 
 test('idListField：元素走 idField + 整体上限与文案', () => {
