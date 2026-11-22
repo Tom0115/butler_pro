@@ -1,4 +1,4 @@
-import type { ProductSuggestItem } from '@butler/api-contracts';
+import type { ProductSuggestItemDto } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
 import { defineSuggest } from '@/components/ui/pro-table';
 import { money } from '@/utils/format';
@@ -33,7 +33,7 @@ const PURCHASE_PRICE_COL_WIDTH = 84;
 // 主/副行单行省略、悬停 title 全文、命中词高亮均为 EntryTable 通用层能力。选中把 ProductLineFields 写进行
 export function productSuggest(options: ProductSuggestOptions = {}) {
   const priceField = options.price ?? 'salePrice';
-  return defineSuggest<ProductSuggestItem>({
+  return defineSuggest<ProductSuggestItemDto>({
     search: async (keyword) => {
       const res = await productApi.productSuggest({
         keywords: keyword,

@@ -5,9 +5,9 @@ import { validationFailure } from './zod-error';
 import {
   authContracts,
   type ChangePasswordDto,
-  type LoginDto,
+  type LoginRequest,
   type LoginResult,
-  type UserInfo,
+  type UserInfoDto,
 } from '@butler/api-contracts';
 
 /**
@@ -21,21 +21,21 @@ import {
  * 响应侧 parse 走 define-api 的 `parseResponse`（DEV 门控唯一入口，2026-10-26 收口）。
  */
 export const authApi = {
-  async login(dto: LoginDto): Promise<LoginResult> {
+  async login(dto: LoginRequest): Promise<LoginResult> {
     const { bodySchema, path } = authContracts.login;
     const body = parseAuthBody(bodySchema, dto);
     const data = await http.post<never, unknown>(path, body);
     return parseResponse<LoginResult>(authContracts.login, data);
   },
-  async me(): Promise<UserInfo> {
+  async me(): Promise<UserInfoDto> {
     const data = await http.post<never, unknown>(authContracts.me.path);
-    return parseResponse<UserInfo>(authContracts.me, data);
+    return parseResponse<UserInfoDto>(authContracts.me, data);
   },
-  async changePassword(dto: ChangePasswordDto): Promise<{ success: true; token: string; user: UserInfo }> {
+  async changePassword(dto: ChangePasswordDto): Promise<{ success: true; token: string; user: UserInfoDto }> {
     const { bodySchema, path } = authContracts.changePassword;
     const body = parseAuthBody(bodySchema, dto);
     const data = await http.post<never, unknown>(path, body);
-    return parseResponse<{ success: true; token: string; user: UserInfo }>(
+    return parseResponse<{ success: true; token: string; user: UserInfoDto }>(
       authContracts.changePassword,
       data,
     );

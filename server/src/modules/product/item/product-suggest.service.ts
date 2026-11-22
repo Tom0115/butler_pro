@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import type { ProductSuggestItem, ProductSuggestQuery, ProductSuggestResult } from '@butler/api-contracts';
+import type { ProductSuggestItemDto, ProductSuggestQuery, ProductSuggestResult } from '@butler/api-contracts';
 import { PRODUCT_STATUS } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
@@ -41,7 +41,7 @@ export class ProductSuggestService {
     const rows = await this.queryPhase(db, plan, limit);
     const hasMore = rows.length > limit;
     const pageRows = rows.slice(0, limit);
-    const list: ProductSuggestItem[] = pageRows.map((row) => ({
+    const list: ProductSuggestItemDto[] = pageRows.map((row) => ({
       id: toWireId(row.id),
       code: row.code,
       name: row.name,
@@ -51,7 +51,7 @@ export class ProductSuggestService {
       salePrice: exactMoney(row.salePrice),
       purchasePrice: row.purchasePrice == null ? null : exactMoney(row.purchasePrice),
       qty: row.qty == null ? '0.00' : exactQuantity(row.qty),
-      status: row.status as ProductSuggestItem['status'],
+      status: row.status as ProductSuggestItemDto['status'],
     }));
     return { list, hasMore };
   }

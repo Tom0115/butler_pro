@@ -1,17 +1,17 @@
-import type { UserInfo } from '@butler/api-contracts';
+import type { UserInfoDto } from '@butler/api-contracts';
 
 /** 登录态持久化（localStorage，key butler-auth） */
 export const useAuthStore = defineStore(
   'butler-auth',
   () => {
     const token = ref<string | null>(null);
-    const user = ref<UserInfo | null>(null);
+    const user = ref<UserInfoDto | null>(null);
 
-    function setAuth(t: string, u: UserInfo) {
+    function setAuth(t: string, u: UserInfoDto) {
       token.value = t;
       user.value = u;
     }
-    function setUser(u: UserInfo) {
+    function setUser(u: UserInfoDto) {
       user.value = u;
     }
     function clear() {

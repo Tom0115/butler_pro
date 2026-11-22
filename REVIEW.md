@@ -48,6 +48,7 @@
 ### H. 契约断层（编译过、单测绿、上线才炸）
 - 信号：`ZodValidationPipe` 被删照样编译过测（需 `probe:validation`，坑 117）；`z.array` 无 `.max()`（坑 116）；refine 里裸抛错把 VALIDATION_FAILED 炸成 500（坑 104/121）；全角字母数字没在 L0 转半角（坑 144）；含 refine 的 object 做 `omit/pick/partial/merge`（坑 ⑧）。
 - 查：改契约端点就跑 `pnpm probe:validation` + `pnpm typecheck`（e2e 段会红在字段漂移）。
+- 新增/改名 `*Schema` 时核对收尾词在词表内（动作族=请求；名词族封闭 4 token=响应；词表在 backend.md C 节），不在表内 = 意见。
 
 ### I. 删除 / 引用一致性 / 只增表
 - 信号：可空外键默认 SET NULL 抹掉余额/库存推导（坑 90/165）；单删与批删引用口径不一致；`findMany({distinct})` 不是 SQL DISTINCT（坑 172）；`deleteMany` 的 `deleted` 用了 findMany 行数而非 count（坑 134/170）；只增表被 superuser/属主绕过 ACL（坑 79）。

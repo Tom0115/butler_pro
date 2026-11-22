@@ -1,4 +1,4 @@
-import { ERR, CATEGORY_MAX_LEVEL, CATEGORY_NAME_MAX, IMPORT_ISSUE_SEVERITY, type ImportIssue, type ImportIssueSeverity } from '@butler/api-contracts';
+import { ERR, CATEGORY_MAX_LEVEL, CATEGORY_NAME_MAX, IMPORT_ISSUE_SEVERITY, type ImportIssueDto, type ImportIssueSeverity } from '@butler/api-contracts';
 import type { z } from 'zod';
 import { dec } from '@butler/money-kernel';
 import { normalizeForDup } from '../item/product-shared.js';
@@ -22,16 +22,16 @@ const IMPORT_COLUMN_LABELS: Record<string, string> = {
   remark: '备注',
 };
 
-export function importRowHasError(issues: readonly ImportIssue[]): boolean {
+export function importRowHasError(issues: readonly ImportIssueDto[]): boolean {
   return issues.some((issue) => issue.severity === IMPORT_ISSUE_SEVERITY.ERROR);
 }
 
-export function importRowHasWarning(issues: readonly ImportIssue[]): boolean {
+export function importRowHasWarning(issues: readonly ImportIssueDto[]): boolean {
   return issues.some((issue) => issue.severity === IMPORT_ISSUE_SEVERITY.WARNING);
 }
 
 export function addImportIssue(
-  issues: ImportIssue[],
+  issues: ImportIssueDto[],
   severity: ImportIssueSeverity,
   column: string,
   code: string,
@@ -55,7 +55,7 @@ export function excelRowOf(raw: unknown, index: number): number {
 }
 
 // zod 行内校验失败 → 行级 issue（一条失败一行，绝不整批 400）。
-export function mapZodIssues(error: z.ZodError): ImportIssue[] {
+export function mapZodIssues(error: z.ZodError): ImportIssueDto[] {
   return error.issues.map((it) => ({
     severity: IMPORT_ISSUE_SEVERITY.ERROR,
     column: importColumnLabel(it.path[0] as string | undefined),

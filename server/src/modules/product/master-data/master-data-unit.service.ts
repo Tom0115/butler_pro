@@ -8,7 +8,7 @@ import type {
   UnitBatchStatusDto,
   UnitBatchStatusResult,
   UnitCreateDto,
-  UnitDetailDto,
+  UnitDetailQuery,
   UnitDto,
   UnitIdDto,
   UnitListQuery,
@@ -74,7 +74,7 @@ export class MasterDataUnitService {
     return { list: rows.map((r) => this.toDto(r)), total };
   }
 
-  async detail(query: UnitDetailDto): Promise<UnitDto> {
+  async detail(query: UnitDetailQuery): Promise<UnitDto> {
     const row = await this.prisma.unit.findUnique({
       where: { id: BigInt(query.id) },
       select: { id: true, name: true, status: true, version: true, createdAt: true },

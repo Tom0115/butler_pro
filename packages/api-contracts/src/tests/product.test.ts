@@ -17,7 +17,7 @@ import {
   ProductUpdatePriceSchema,
   ProductUpdateSchema,
 } from '../product/product.js';
-import { ProductImportRowSchema } from '../product/import.js';
+import { ProductImportRowDtoSchema } from '../product/import.js';
 import { IDENTIFIER_CHARSET_MESSAGE } from '../core/text-field.js';
 
 const parse = (input: unknown) => ProductUpdatePriceSchema.safeParse(input);
@@ -49,11 +49,11 @@ test('规格卫生（nullableTextField，2026-10-25）：剥除+trim 入库、�
   assert.equal(ProductUpdateSchema.parse({ ...updBase, spec: null }).spec, null);
   // 导入行：'' 口径（unitName/salePrice 为行必填项）
   assert.equal(
-    ProductImportRowSchema.parse({ name: '测试品', unitName: '个', salePrice: '5', spec: ' \u200B500g ' }).spec,
+    ProductImportRowDtoSchema.parse({ name: '测试品', unitName: '个', salePrice: '5', spec: ' \u200B500g ' }).spec,
     '500g',
   );
   assert.equal(
-    ProductImportRowSchema.parse({ name: '测试品', unitName: '个', salePrice: '5', spec: '   ' }).spec,
+    ProductImportRowDtoSchema.parse({ name: '测试品', unitName: '个', salePrice: '5', spec: '   ' }).spec,
     '',
   );
 });
@@ -220,7 +220,7 @@ test('商品域收尾卫生（2026-10-25 P1）：编码/备注/别名条目三�
   const emptyAlias = ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', aliases: ['\u200B'] });
   assert.ok(!emptyAlias.success && emptyAlias.error.issues.some((i) => i.message === '别名不能为空'));
   // 导入行：全列剥除（品牌名/分类路径示例）
-  const row = ProductImportRowSchema.parse({
+  const row = ProductImportRowDtoSchema.parse({
     name: '测试品', unitName: '个', salePrice: '5',
     brandName: ' 农\u200B心 ', categoryPath: ' 食品/饮料 ', code: ' X-2 ', aliases: ' a,b ',
   });

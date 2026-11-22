@@ -1,5 +1,5 @@
 import type { TreeOption, TreeSelectOption } from 'naive-ui';
-import { CATEGORY_MAX_LEVEL, type CategoryNode } from '@butler/api-contracts';
+import { CATEGORY_MAX_LEVEL, type CategoryNodeDto } from '@butler/api-contracts';
 
 /** 虚拟根节点"全部"：不过滤分类 */
 export const ALL_CATEGORY = 0;
@@ -20,8 +20,8 @@ export interface CategoryTreeOption extends TreeOption {
  * 结构：虚拟根"全部"包住"未分类"与全部真实分类（参考图形态：全部可折叠，其余为其子节点）；
  * 真实分类任意级嵌套（5 级封顶由服务端校验），其 parentId 仍为数据层父级（顶层为 null）。
  */
-export function toCategoryTreeOptions(list: CategoryNode[]): CategoryTreeOption[] {
-  const byParent = new Map<number | null, CategoryNode[]>();
+export function toCategoryTreeOptions(list: CategoryNodeDto[]): CategoryTreeOption[] {
+  const byParent = new Map<number | null, CategoryNodeDto[]>();
   for (const n of list) {
     const bucket = byParent.get(n.parentId);
     if (bucket) bucket.push(n);
@@ -68,7 +68,7 @@ export function toCategoryTreeOptions(list: CategoryNode[]): CategoryTreeOption[
 }
 
 /** 扁平收集全部分类 id（判断某个选中项是否仍存在） */
-export function flattenCategoryIds(list: CategoryNode[]): number[] {
+export function flattenCategoryIds(list: CategoryNodeDto[]): number[] {
   return list.map((n) => n.id);
 }
 
@@ -93,7 +93,7 @@ export interface CategoryParentTreeNode extends TreeSelectOption {
  * 不包住它们（包起来会让人以为选中它就是选中"全部"这个分类）。
  */
 export function toParentTreeOptions(
-  list: CategoryNode[],
+  list: CategoryNodeDto[],
   excludeId: number | null,
 ): CategoryParentTreeNode[] {
   const blocked = new Set<number>();
@@ -111,7 +111,7 @@ export function toParentTreeOptions(
       }
     }
   }
-  const byParent = new Map<number | null, CategoryNode[]>();
+  const byParent = new Map<number | null, CategoryNodeDto[]>();
   for (const n of list) {
     if (blocked.has(n.id)) continue;
     const bucket = byParent.get(n.parentId);

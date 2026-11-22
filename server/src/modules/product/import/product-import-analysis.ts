@@ -2,12 +2,12 @@ import {
   ERR,
   IMPORT_ISSUE_SEVERITY,
   IMPORT_ROW_STATUS,
-  ProductImportRowSchema,
+  ProductImportRowDtoSchema,
   normalizeCodeInput,
   type ImportDuplicatePolicy,
-  type ImportIssue,
-  type ImportMissingMasterData,
-  type ImportRowPreview,
+  type ImportIssueDto,
+  type ImportMissingMasterDataDto,
+  type ImportRowPreviewDto,
   type ImportRowStatus,
   type ProductImportRowDto,
 } from '@butler/api-contracts';
@@ -27,7 +27,7 @@ export type ImportAnalysisDb = Pick<
 export interface ImportAnalysisRow {
   row: number;
   data: ProductImportRowDto | null;
-  issues: ImportIssue[];
+  issues: ImportIssueDto[];
   duplicate: boolean;
   duplicateKind?: 'name' | 'code';
   duplicateKey?: string;
@@ -38,13 +38,13 @@ export interface ImportAnalysisRow {
   categoryId: bigint | null;
   unitId: bigint | null;
   dupKey: string | null;
-  preview?: ImportRowPreview;
+  preview?: ImportRowPreviewDto;
   status: ImportRowStatus;
 }
 
 export interface ImportAnalysisResult {
   rows: ImportAnalysisRow[];
-  missing: ImportMissingMasterData;
+  missing: ImportMissingMasterDataDto;
   summary: {
     total: number;
     valid: number;
@@ -65,7 +65,7 @@ export async function analyzeImportRows(
 
   rawRows.forEach((raw, index) => {
     const row = excelRowOf(raw, index);
-    const parsed = ProductImportRowSchema.safeParse(raw);
+    const parsed = ProductImportRowDtoSchema.safeParse(raw);
     if (!parsed.success) {
       rows.push({
         row,
@@ -111,7 +111,7 @@ export async function analyzeImportRows(
   const works = rows.filter(
     (row): row is ImportAnalysisRow & { data: ProductImportRowDto } => row.data != null,
   );
-  const missing: ImportMissingMasterData = { brands: [], units: [], categories: [] };
+  const missing: ImportMissingMasterDataDto = { brands: [], units: [], categories: [] };
   const seen = {
     brands: new Set<string>(),
     units: new Set<string>(),

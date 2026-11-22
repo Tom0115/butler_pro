@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {
   CATEGORY_SORT_ORDER_MAX,
   CategoryIdSchema,
-  CategoryNodeSchema,
+  CategoryNodeDtoSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
 } from '../master-data/category.js';
@@ -55,12 +55,12 @@ test('CategoryIdSchema：删除的 version 必填（不可逆动作不留缺省�
   assert.equal(CategoryIdSchema.safeParse({ id: 1, version: 0 }).success, true);
 });
 
-test('CategoryNodeSchema：读侧必须带 version；sortOrder 受列上界约束', () => {
+test('CategoryNodeDtoSchema：读侧必须带 version；sortOrder 受列上界约束', () => {
   const base = { id: 1, parentId: null, name: '五金', sortOrder: 1 };
-  assert.equal(CategoryNodeSchema.safeParse(base).success, false);
-  assert.equal(CategoryNodeSchema.safeParse({ ...base, version: 0 }).success, true);
+  assert.equal(CategoryNodeDtoSchema.safeParse(base).success, false);
+  assert.equal(CategoryNodeDtoSchema.safeParse({ ...base, version: 0 }).success, true);
   assert.equal(
-    CategoryNodeSchema.safeParse({ ...base, version: 0, sortOrder: CATEGORY_SORT_ORDER_MAX + 1 }).success,
+    CategoryNodeDtoSchema.safeParse({ ...base, version: 0, sortOrder: CATEGORY_SORT_ORDER_MAX + 1 }).success,
     false,
   );
 });

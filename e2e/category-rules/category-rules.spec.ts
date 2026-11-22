@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { categoryContracts, productContracts, type CategoryNode } from '@butler/api-contracts';
+import { categoryContracts, productContracts, type CategoryNodeDto } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 import {
   PREFIX,
@@ -37,12 +37,12 @@ const createdCats: number[] = [];
 const createdProducts: number[] = [];
 
 // 全局夹具：三棵一级 / 两棵子级 / 一条 5 级链；顺序稳定，便于断言序号
-let R1: CategoryNode;
-let R2: CategoryNode;
-let R3: CategoryNode;
-let C1: CategoryNode;
-let C2: CategoryNode;
-let chain: CategoryNode[] = [];
+let R1: CategoryNodeDto;
+let R2: CategoryNodeDto;
+let R3: CategoryNodeDto;
+let C1: CategoryNodeDto;
+let C2: CategoryNodeDto;
+let chain: CategoryNodeDto[] = [];
 
 test.describe.configure({ mode: 'serial' });
 
@@ -269,7 +269,7 @@ test('B5 大小写与零宽字符也算同级重名（服务端归一）', async
   const base = name('Case');
   const first = await api(page, categoryContracts.categoryCreate, { name: `${base}Abc`, parentId: R2.id } as never);
   expect(first.code).toBe('OK');
-  createdCats.push((first.data as CategoryNode).id);
+  createdCats.push((first.data as CategoryNodeDto).id);
 
   const upper = await api(page, categoryContracts.categoryCreate, { name: `${base}ABC`, parentId: R2.id } as never);
   expect(upper.code).toBe('PRODUCT_NAME_DUPLICATED');

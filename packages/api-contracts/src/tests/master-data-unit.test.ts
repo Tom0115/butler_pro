@@ -12,7 +12,7 @@ import {
   UnitBatchStatusSchema,
   UnitBatchStatusResultSchema,
   UnitCreateSchema,
-  UnitDetailSchema,
+  UnitDetailQuerySchema,
   UnitDtoSchema,
   UnitIdSchema,
   UnitListQuerySchema,
@@ -156,5 +156,5 @@ test('unitDetail 端点：只按 id 取，多余的筛选字段被 strip', () =>
   const r = body.safeParse({ id: 7, keyword: '箱' });
   assert.equal(r.success, true);
   assert.deepEqual(r.data, { id: 7 });
-  assert.equal(UnitDetailSchema.safeParse({ id: 0 }).success, false);
+  assert.equal(UnitDetailQuerySchema.safeParse({ id: 0 }).success, false);
 });

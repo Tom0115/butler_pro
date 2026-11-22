@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { defineEndpoint } from '../../core/endpoint.js';
 import { countField } from '../../core/number-field.js';
 import { PRODUCT_IMPORT_COMMIT_CHUNK } from './constants.js';
-import { ImportIssueSchema } from './error.js';
-import { ImportOptionsSchema } from './options.js';
+import { ImportIssueDtoSchema } from './error.js';
+import { ImportOptionsInputSchema } from './options.js';
 
 // 提交（分片）：每片 ≤200 行；返回每行 imported/failed/skipped 与 productId/code。
 
@@ -15,7 +15,7 @@ export const ImportCommitRequestSchema = z.object({
       PRODUCT_IMPORT_COMMIT_CHUNK,
       `单片最多提交 ${PRODUCT_IMPORT_COMMIT_CHUNK} 行，请拆分后分批提交`,
     ),
-  options: ImportOptionsSchema,
+  options: ImportOptionsInputSchema,
 });
 export type ImportCommitRequest = z.infer<typeof ImportCommitRequestSchema>;
 
@@ -37,21 +37,21 @@ export const ImportRowCommitResultSchema = z.object({
   status: ImportRowCommitStatusSchema,
   code: z.string().nullable(),
   productId: z.string().nullable(),
-  issues: z.array(ImportIssueSchema),
+  issues: z.array(ImportIssueDtoSchema),
 });
 export type ImportRowCommitResult = z.infer<typeof ImportRowCommitResultSchema>;
 
-export const ImportCommitSummarySchema = z.object({
+export const ImportCommitSummaryDtoSchema = z.object({
   total: countField('总数'),
   imported: countField('导入数'),
   failed: countField('失败数'),
   skipped: countField('跳过数'),
 });
-export type ImportCommitSummary = z.infer<typeof ImportCommitSummarySchema>;
+export type ImportCommitSummaryDto = z.infer<typeof ImportCommitSummaryDtoSchema>;
 
 export const ImportCommitResultSchema = z.object({
   results: z.array(ImportRowCommitResultSchema),
-  summary: ImportCommitSummarySchema,
+  summary: ImportCommitSummaryDtoSchema,
 });
 export type ImportCommitResult = z.infer<typeof ImportCommitResultSchema>;
 

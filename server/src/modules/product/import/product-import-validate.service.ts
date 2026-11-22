@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   IMPORT_DUPLICATE_POLICY,
-  type ImportRowValidation,
+  type ImportRowValidationDto,
   type ImportValidateRequest,
   type ImportValidateResult,
 } from '@butler/api-contracts';
@@ -9,7 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { analyzeImportRows, type ImportAnalysisRow } from './product-import-analysis.js';
 
-function toImportRowValidation(row: ImportAnalysisRow): ImportRowValidation {
+function toImportRowValidation(row: ImportAnalysisRow): ImportRowValidationDto {
   return {
     row: row.row,
     status: row.status,

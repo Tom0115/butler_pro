@@ -7,7 +7,7 @@ import { CATEGORY_PATH_MAX } from '../../master-data/category.js';
 
 // 导入行（人工可读的名称，模板列序）：服务层逐行 safeParse，一行坏只坏一行；编码字符集/保留段在服务层用 assertCodeShape 判。
 
-export const ProductImportRowSchema = z.object({
+export const ProductImportRowDtoSchema = z.object({
   row: countField('行号').positive('行号须为正整数').optional(),
   code: importColumn('编码', TEXT_LIMITS.productCode).default(''),
   name: requiredTextField('商品名称', TEXT_LIMITS.productName),
@@ -26,4 +26,4 @@ export const ProductImportRowSchema = z.object({
   remark: importColumn('备注', 500).default(''),
 });
 
-export type ProductImportRowDto = z.infer<typeof ProductImportRowSchema>;
+export type ProductImportRowDto = z.infer<typeof ProductImportRowDtoSchema>;

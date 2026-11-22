@@ -1,6 +1,6 @@
 import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { HEALTH_DB_STATUS, HEALTH_STATUS, HealthSchema, type Health, type HealthDbStatus } from '@butler/api-contracts';
+import { HEALTH_DB_STATUS, HEALTH_STATUS, HealthDtoSchema, type HealthDto, type HealthDbStatus } from '@butler/api-contracts';
 import { formatDateTime } from '../../common/utils/date.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { logger } from '../../common/logger/index.js';
@@ -12,7 +12,7 @@ export class HealthController {
 
   @Public()
   @Get()
-  async check(@Res({ passthrough: true }) res: Response): Promise<Health> {
+  async check(@Res({ passthrough: true }) res: Response): Promise<HealthDto> {
     let db: HealthDbStatus = HEALTH_DB_STATUS.OK;
     try {
       await this.prisma.$queryRaw`SELECT 1`;
@@ -26,7 +26,7 @@ export class HealthController {
 
       res.status(HttpStatus.SERVICE_UNAVAILABLE);
     }
-    return HealthSchema.parse({
+    return HealthDtoSchema.parse({
       status: HEALTH_STATUS.OK,
       time: formatDateTime(new Date()),
       version: '0.1.0',

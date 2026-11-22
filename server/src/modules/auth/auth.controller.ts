@@ -1,13 +1,13 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import {
   ChangePasswordSchema,
-  LoginSchema,
+  LoginRequestSchema,
 } from '@butler/api-contracts';
 import type {
   ChangePasswordDto,
-  LoginDto,
+  LoginRequest,
   LoginResult,
-  UserInfo,
+  UserInfoDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { AuthService } from './auth.service.js';
@@ -20,12 +20,12 @@ export class AuthController {
 
   @Public()
   @Post('login')
-  login(@Body(new ZodValidationPipe(LoginSchema)) dto: LoginDto): Promise<LoginResult> {
+  login(@Body(new ZodValidationPipe(LoginRequestSchema)) dto: LoginRequest): Promise<LoginResult> {
     return this.auth.login(dto.username, dto.password);
   }
 
   @Post('me')
-  me(@CurrentUser() user: JwtUserPayload): Promise<UserInfo> {
+  me(@CurrentUser() user: JwtUserPayload): Promise<UserInfoDto> {
     return this.auth.me(user.sub);
   }
 

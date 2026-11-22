@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { PRODUCT_STATUS, categoryContracts, productContracts, type CategoryNode } from '@butler/api-contracts';
+import { PRODUCT_STATUS, categoryContracts, productContracts, type CategoryNodeDto } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 import {
   PREFIX,
@@ -32,9 +32,9 @@ let unitId = 0;
 const createdCats: number[] = [];
 const createdProducts: number[] = [];
 
-let R1: CategoryNode;
-let C1: CategoryNode;
-let C2: CategoryNode;
+let R1: CategoryNodeDto;
+let C1: CategoryNodeDto;
+let C2: CategoryNodeDto;
 let P1: { id: number; name: string };
 let P2: { id: number; name: string };
 

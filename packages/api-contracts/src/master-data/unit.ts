@@ -51,11 +51,11 @@ export const UnitIdSchema = z.object({
 export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 
 // 单条详情：只按 id 取，不带筛选/分页参数——编辑冲突后「重新加载最新数据」用它，避免「那行只是被停用、当前筛选看不见」被误判成已删除
-export const UnitDetailSchema = z.object({
+export const UnitDetailQuerySchema = z.object({
   id: idField(),
 });
 
-export type UnitDetailDto = z.infer<typeof UnitDetailSchema>;
+export type UnitDetailQuery = z.infer<typeof UnitDetailQuerySchema>;
 
 // ---------------- 查询 ----------------
 
@@ -157,7 +157,7 @@ export const unitContracts = {
   }),
   // 单条详情：按 id 实取（编辑回填/冲突恢复用），与列表筛选、分页无关
   unitDetail: defineEndpoint('POST', '/product/unit/detail', {
-    body: UnitDetailSchema,
+    body: UnitDetailQuerySchema,
     response: UnitDtoSchema,
   }),
   unitDelete: defineEndpoint('POST', '/product/unit/delete', {

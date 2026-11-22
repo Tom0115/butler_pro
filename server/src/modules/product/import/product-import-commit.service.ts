@@ -7,7 +7,7 @@ import {
   LOG_ACTIONS,
   LOG_MODULES,
   PRODUCT_STATUS,
-  ProductImportRowSchema,
+  ProductImportRowDtoSchema,
   normalizeCodeInput,
   type ImportCommitRequest,
   type ImportCommitResult,
@@ -228,7 +228,7 @@ export class ProductImportCommitService {
 
   private async reserveImportCodes(dto: ImportCommitRequest): Promise<string[]> {
     const autoCount = dto.rows.reduce((count, raw) => {
-      const parsed = ProductImportRowSchema.safeParse(raw);
+      const parsed = ProductImportRowDtoSchema.safeParse(raw);
       return parsed.success && normalizeCodeInput(parsed.data.code) === '' ? count + 1 : count;
     }, 0);
     if (autoCount === 0) return [];

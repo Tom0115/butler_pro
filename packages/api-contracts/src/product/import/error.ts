@@ -13,12 +13,12 @@ export const ImportIssueSeveritySchema = z.enum([
 ]);
 export type ImportIssueSeverity = z.infer<typeof ImportIssueSeveritySchema>;
 
-export const ImportIssueSchema = z.object({
+export const ImportIssueDtoSchema = z.object({
   severity: ImportIssueSeveritySchema,
   column: z.string(),
   code: z.string(),
   message: z.string(),
 });
-export type ImportIssue = z.infer<typeof ImportIssueSchema>;
+export type ImportIssueDto = z.infer<typeof ImportIssueDtoSchema>;
 
-export const ImportIssueListSchema = z.array(ImportIssueSchema);
+export const ImportIssueListDtoSchema = z.array(ImportIssueDtoSchema);

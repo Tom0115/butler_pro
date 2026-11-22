@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NCascader, type CascaderOption } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
-import { CATEGORY_MAX_LEVEL, type CategoryNode } from '@butler/api-contracts';
+import { CATEGORY_MAX_LEVEL, type CategoryNodeDto } from '@butler/api-contracts';
 import { masterDataApi } from '@/api/master-data';
 defineOptions({ name: 'CategoryCascader' });
 
@@ -30,7 +30,7 @@ const { data } = useQuery({
 });
 
 const byParent = computed(() => {
-  const m = new Map<number | null, CategoryNode[]>();
+  const m = new Map<number | null, CategoryNodeDto[]>();
   for (const n of data.value?.list ?? []) {
     const bucket = m.get(n.parentId);
     if (bucket) bucket.push(n);

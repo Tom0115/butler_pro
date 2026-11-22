@@ -126,7 +126,7 @@ export const ProductSuggestQuerySchema = z.object({
     .default(20),
 });
 
-export const ProductSuggestItemSchema = z.object({
+export const ProductSuggestItemDtoSchema = z.object({
   id: idField(),
   code: z.string(),
   name: z.string(),
@@ -140,30 +140,30 @@ export const ProductSuggestItemSchema = z.object({
 });
 
 export const ProductSuggestResultSchema = z.object({
-  list: z.array(ProductSuggestItemSchema),
+  list: z.array(ProductSuggestItemDtoSchema),
   hasMore: z.boolean(),
 });
 
 export type ProductSuggestQuery = z.infer<typeof ProductSuggestQuerySchema>;
-export type ProductSuggestItem = z.infer<typeof ProductSuggestItemSchema>;
+export type ProductSuggestItemDto = z.infer<typeof ProductSuggestItemDtoSchema>;
 export type ProductSuggestResult = z.infer<typeof ProductSuggestResultSchema>;
 
 export const ProductPriceRefsQuerySchema = z.object({
   productIds: idListField({ max: PRODUCT_BATCH_IDS_MAX, emptyMessage: '至少传一个商品' }),
 });
 
-export const ProductPriceRefSchema = z.object({
+export const ProductPriceRefDtoSchema = z.object({
   productId: idField(),
   salePrice: moneyDtoSchema(),
   purchasePrice: moneyDtoSchema().nullable(),
 });
 
 export const ProductPriceRefsResultSchema = z.object({
-  list: z.array(ProductPriceRefSchema),
+  list: z.array(ProductPriceRefDtoSchema),
 });
 
 export type ProductPriceRefsQuery = z.infer<typeof ProductPriceRefsQuerySchema>;
-export type ProductPriceRef = z.infer<typeof ProductPriceRefSchema>;
+export type ProductPriceRefDto = z.infer<typeof ProductPriceRefDtoSchema>;
 export type ProductPriceRefsResult = z.infer<typeof ProductPriceRefsResultSchema>;
 
 // ---------------- 防重两级提示（3.1 建档防重） ----------------
@@ -443,7 +443,7 @@ export type PriceTarget = (typeof PRICE_TARGET)[keyof typeof PRICE_TARGET];
 export const PRICE_TARGET_NAMES: Record<PriceTarget, string> = { sale: '售价', purchase: '进货价' };
 
 /** 历史行：fromPrice 为 null = 建档首行；toPrice 为 null = 该字段被清空（清空也是一次变更，2026-11-02 起落行留痕）；时间为服务端格式化字符串（铁律 11） */
-export const ProductPriceHistoryRowSchema = z.object({
+export const ProductPriceHistoryRowDtoSchema = z.object({
   id: idField(),
   target: z.enum([PRICE_TARGET.SALE, PRICE_TARGET.PURCHASE]),
   fromPrice: moneyDtoSchema().nullable(),
@@ -452,13 +452,13 @@ export const ProductPriceHistoryRowSchema = z.object({
   createdAt: z.string(),
 });
 
-export type ProductPriceHistoryRowDto = z.infer<typeof ProductPriceHistoryRowSchema>;
+export type ProductPriceHistoryRowDto = z.infer<typeof ProductPriceHistoryRowDtoSchema>;
 
 /** 价格历史一次返回的上限（服务端也按它截断）：超出的行前端看不到，hasMore 会告诉它「还有更早的没显示」 */
 export const PRODUCT_PRICE_HISTORY_LIMIT = 100;
 
 export const ProductPriceHistoryResultSchema = z.object({
-  list: z.array(ProductPriceHistoryRowSchema),
+  list: z.array(ProductPriceHistoryRowDtoSchema),
   // 是否还有更早的记录（服务端多取一行判断，不额外 count）：此前 take 100 无提示，
   // 调价超过 100 次的商品时间线会被静默截断成「最早一条是第 100 次调价」（2026-11-04）
   hasMore: z.boolean(),

@@ -1,12 +1,12 @@
 export type {
   ImportCommitResult,
   ImportDuplicatePolicy,
-  ImportIssue,
-  ImportMissingMasterData,
+  ImportIssueDto,
+  ImportMissingMasterDataDto,
   ImportRowCommitResult,
   ImportRowCommitStatus,
   ImportRowStatus,
-  ImportRowValidation,
+  ImportRowValidationDto,
   ImportValidateResult,
 } from '@butler/api-contracts';
 

@@ -175,7 +175,7 @@ export const SaleLastPriceQuerySchema = z.object({
 });
 export type SaleLastPriceQuery = z.infer<typeof SaleLastPriceQuerySchema>;
 
-export const SaleLastPriceItemSchema = z.object({
+export const SaleLastPriceItemDtoSchema = z.object({
   productId: idField(),
   /** 折后成交单价（canonical 两位文本） */
   unitPrice: z.string(),
@@ -185,7 +185,7 @@ export const SaleLastPriceItemSchema = z.object({
   saleDate: z.string(),
   orderNo: z.string(),
 });
-export type SaleLastPriceItem = z.infer<typeof SaleLastPriceItemSchema>;
+export type SaleLastPriceItemDto = z.infer<typeof SaleLastPriceItemDtoSchema>;
 
 export const salesContracts = {
   salesList: defineEndpoint('POST', '/sale/list', {
@@ -224,6 +224,6 @@ export const salesContracts = {
   /** 最近成交价参考：客户×商品集 → 每品最近一次成交（详见 SaleLastPriceQuerySchema 头注释） */
   saleLastPrice: defineEndpoint('POST', '/sale/last-price', {
     body: SaleLastPriceQuerySchema,
-    response: z.object({ list: z.array(SaleLastPriceItemSchema) }),
+    response: z.object({ list: z.array(SaleLastPriceItemDtoSchema) }),
   }),
 };

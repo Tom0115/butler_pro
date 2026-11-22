@@ -8,7 +8,7 @@ import type {
   BrandBatchStatusDto,
   BrandBatchStatusResult,
   BrandDto,
-  BrandDetailDto,
+  BrandDetailQuery,
   BrandIdDto,
   BrandListQuery,
   BrandOptionsQuery,
@@ -81,7 +81,7 @@ export class MasterDataBrandService {
     return { list: rows.map((r) => this.toDto(r)), total };
   }
 
-  async detail(query: BrandDetailDto): Promise<BrandDto> {
+  async detail(query: BrandDetailQuery): Promise<BrandDto> {
     const row = await this.prisma.brand.findUnique({
       where: { id: BigInt(query.id) },
       select: { id: true, name: true, status: true, remark: true, createdAt: true, version: true },

@@ -5,7 +5,7 @@ import {
   unitContracts,
   productImportValidateContract,
   productImportCommitContract,
-  type CategoryNode,
+  type CategoryNodeDto,
 } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 
@@ -149,13 +149,13 @@ export async function searchProducts(page: Page, keyword: string): Promise<void>
 
 // ---------------- API 帮手（建数 / 核对） ----------------
 
-export async function treeOf(page: Page): Promise<CategoryNode[]> {
-  const r = await apiRetry<{ list: CategoryNode[] }>(page, categoryContracts.categoryTree, {});
+export async function treeOf(page: Page): Promise<CategoryNodeDto[]> {
+  const r = await apiRetry<{ list: CategoryNodeDto[] }>(page, categoryContracts.categoryTree, {});
   expect(r.code).toBe('OK');
-  return r.data.list as CategoryNode[];
+  return r.data.list as CategoryNodeDto[];
 }
 
-export async function byName(page: Page, n: string): Promise<CategoryNode | undefined> {
+export async function byName(page: Page, n: string): Promise<CategoryNodeDto | undefined> {
   return (await treeOf(page)).find((x) => x.name === n);
 }
 
@@ -164,14 +164,14 @@ export async function createCategory(
   n: string,
   parentId: number | null = null,
   sortOrder?: number,
-): Promise<CategoryNode> {
+): Promise<CategoryNodeDto> {
   const r = await apiRetry<unknown>(page, categoryContracts.categoryCreate, {
     name: n,
     parentId,
     ...(sortOrder == null ? {} : { sortOrder }),
   });
   expect(r.code, `建分类失败：${r.code} ${r.message}`).toBe('OK');
-  return r.data as CategoryNode;
+  return r.data as CategoryNodeDto;
 }
 
 export async function updateCategory(
@@ -195,9 +195,9 @@ export async function deleteCategoriesDeepestFirst(page: Page, ids: number[]): P
   if (ids.length === 0) return;
   const all = await treeOf(page);
   const byId = new Map(all.map((n) => [n.id, n] as const));
-  const depthOf = (n: CategoryNode): number => {
+  const depthOf = (n: CategoryNodeDto): number => {
     let d = 0;
-    let cur: CategoryNode | undefined = n;
+    let cur: CategoryNodeDto | undefined = n;
     while (cur != null && cur.parentId != null) {
       d += 1;
       cur = byId.get(cur.parentId);

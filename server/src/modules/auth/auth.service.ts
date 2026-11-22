@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ERR, LOG_ACTIONS, LOG_MODULES, USER_STATUS } from '@butler/api-contracts';
-import type { UserInfo } from '@butler/api-contracts';
+import type { UserInfoDto } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { toWireId } from '../../common/utils/wire-id.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
@@ -63,7 +63,7 @@ export class AuthService {
     };
   }
 
-  async me(userId: string): Promise<UserInfo> {
+  async me(userId: string): Promise<UserInfoDto> {
     const user = await this.prisma.user.findUnique({
       where: { id: BigInt(userId) },
     });
@@ -123,7 +123,7 @@ export class AuthService {
     };
   }
 
-  private toUserInfo(user: { id: bigint; username: string; name: string }): UserInfo {
+  private toUserInfo(user: { id: bigint; username: string; name: string }): UserInfoDto {
     return {
       id: toWireId(user.id),
       username: user.username,

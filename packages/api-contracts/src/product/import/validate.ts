@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { defineEndpoint } from '../../core/endpoint.js';
 import { countField } from '../../core/number-field.js';
 import { PRODUCT_IMPORT_ROWS_MAX } from './constants.js';
-import { ImportIssueSchema } from './error.js';
-import { ImportOptionsSchema } from './options.js';
+import { ImportIssueDtoSchema } from './error.js';
+import { ImportOptionsInputSchema } from './options.js';
 
 // 预检（只读）：整文件一次，返回每行 status+issues、缺失主数据清单与汇总。文件内跨行查重在此完成。
 
@@ -12,7 +12,7 @@ export const ImportValidateRequestSchema = z.object({
     .array(z.record(z.string(), z.unknown()))
     .min(1, '没有可导入的数据')
     .max(PRODUCT_IMPORT_ROWS_MAX, `一次最多导入 ${PRODUCT_IMPORT_ROWS_MAX} 行，请拆分后分批导入`),
-  options: ImportOptionsSchema.optional(),
+  options: ImportOptionsInputSchema.optional(),
 });
 export type ImportValidateRequest = z.infer<typeof ImportValidateRequestSchema>;
 
@@ -29,7 +29,7 @@ export const ImportRowStatusSchema = z.enum([
 ]);
 export type ImportRowStatus = z.infer<typeof ImportRowStatusSchema>;
 
-export const ImportRowPreviewSchema = z.object({
+export const ImportRowPreviewDtoSchema = z.object({
   name: z.string(),
   code: z.string(),
   categoryPath: z.string(),
@@ -37,31 +37,31 @@ export const ImportRowPreviewSchema = z.object({
   unitName: z.string(),
   salePrice: z.string(),
 });
-export type ImportRowPreview = z.infer<typeof ImportRowPreviewSchema>;
+export type ImportRowPreviewDto = z.infer<typeof ImportRowPreviewDtoSchema>;
 
-export const ImportRowValidationSchema = z.object({
+export const ImportRowValidationDtoSchema = z.object({
   row: countField('行号'),
   status: ImportRowStatusSchema,
-  preview: ImportRowPreviewSchema.optional(),
-  issues: z.array(ImportIssueSchema),
+  preview: ImportRowPreviewDtoSchema.optional(),
+  issues: z.array(ImportIssueDtoSchema),
 });
-export type ImportRowValidation = z.infer<typeof ImportRowValidationSchema>;
+export type ImportRowValidationDto = z.infer<typeof ImportRowValidationDtoSchema>;
 
-export const ImportMissingCategorySchema = z.object({
+export const ImportMissingCategoryDtoSchema = z.object({
   path: z.string(),
   missingAt: countField('缺失层级'),
   missingName: z.string(),
 });
-export type ImportMissingCategory = z.infer<typeof ImportMissingCategorySchema>;
+export type ImportMissingCategoryDto = z.infer<typeof ImportMissingCategoryDtoSchema>;
 
-export const ImportMissingMasterDataSchema = z.object({
+export const ImportMissingMasterDataDtoSchema = z.object({
   brands: z.array(z.string()),
   units: z.array(z.string()),
-  categories: z.array(ImportMissingCategorySchema),
+  categories: z.array(ImportMissingCategoryDtoSchema),
 });
-export type ImportMissingMasterData = z.infer<typeof ImportMissingMasterDataSchema>;
+export type ImportMissingMasterDataDto = z.infer<typeof ImportMissingMasterDataDtoSchema>;
 
-export const ImportValidateSummarySchema = z.object({
+export const ImportValidateSummaryDtoSchema = z.object({
   total: countField('总数'),
   valid: countField('有效数'),
   warning: countField('警告数'),
@@ -70,12 +70,12 @@ export const ImportValidateSummarySchema = z.object({
   missingUnits: countField('缺失单位数'),
   missingCategories: countField('缺失分类数'),
 });
-export type ImportValidateSummary = z.infer<typeof ImportValidateSummarySchema>;
+export type ImportValidateSummaryDto = z.infer<typeof ImportValidateSummaryDtoSchema>;
 
 export const ImportValidateResultSchema = z.object({
-  rows: z.array(ImportRowValidationSchema),
-  missing: ImportMissingMasterDataSchema,
-  summary: ImportValidateSummarySchema,
+  rows: z.array(ImportRowValidationDtoSchema),
+  missing: ImportMissingMasterDataDtoSchema,
+  summary: ImportValidateSummaryDtoSchema,
   validatedAt: z.string().optional(),
 });
 export type ImportValidateResult = z.infer<typeof ImportValidateResultSchema>;

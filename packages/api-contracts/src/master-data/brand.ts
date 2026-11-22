@@ -105,11 +105,11 @@ export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
 
 // 单条详情：按 id 取当前行（含最新 version）。编辑保存冲突后的「重新加载最新数据」走这里——不再从列表结果里按 id 捞，
 // 避免目标行因筛选（如「仅启用」）或分页变化而不在结果里、把「只是被停用」误报成「已被删除」。品牌不存在报 BRAND_NOT_FOUND。
-export const BrandDetailSchema = z.object({
+export const BrandDetailQuerySchema = z.object({
   id: idField(),
 });
 
-export type BrandDetailDto = z.infer<typeof BrandDetailSchema>;
+export type BrandDetailQuery = z.infer<typeof BrandDetailQuerySchema>;
 
 // ---------------- 批量操作（列表多选 → 批量启停/删除，与商品/客户批量同构） ----------------
 
@@ -190,7 +190,7 @@ export const brandContracts = {
   }),
   // 单条详情：冲突恢复与只读详情用；读接口，不带幂等键
   brandDetail: defineEndpoint('POST', '/product/brand/detail', {
-    body: BrandDetailSchema,
+    body: BrandDetailQuerySchema,
     response: BrandDtoSchema,
   }),
   // 批量启停：只改品牌行 status/version，不影响历史商品引用；返回实际变更数 + 逐行跳过原因

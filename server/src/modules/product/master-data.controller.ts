@@ -8,7 +8,7 @@ import {
   BrandOptionsQuerySchema,
   BrandSaveSchema,
   BrandUpdateSchema,
-  BrandDetailSchema,
+  BrandDetailQuerySchema,
   type BrandBatchIdsDto,
   type BrandBatchStatusDto,
   type BrandDto,
@@ -17,7 +17,7 @@ import {
   type BrandOptionsQuery,
   type BrandSaveDto,
   type BrandUpdateDto,
-  type BrandDetailDto,
+  type BrandDetailQuery,
   CategoryIdSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
@@ -25,13 +25,13 @@ import {
   UnitBatchIdsSchema,
   UnitBatchStatusSchema,
   UnitCreateSchema,
-  UnitDetailSchema,
+  UnitDetailQuerySchema,
   UnitIdSchema,
   UnitListQuerySchema,
   UnitOptionsQuerySchema,
   UnitUpdateSchema,
   type CategoryIdDto,
-  type CategoryNode,
+  type CategoryNodeDto,
   type CategorySaveDto,
   type CategoryUpdateDto,
   type CategoryTreeQuery,
@@ -40,7 +40,7 @@ import {
   type UnitBatchStatusDto,
   type UnitBatchStatusResult,
   type UnitCreateDto,
-  type UnitDetailDto,
+  type UnitDetailQuery,
   type UnitDto,
   type UnitIdDto,
   type UnitListQuery,
@@ -100,7 +100,7 @@ export class MasterDataController {
   }
 
   @Post('brand/detail')
-  brandDetail(@Body(new ZodValidationPipe(BrandDetailSchema)) dto: BrandDetailDto): Promise<BrandDto> {
+  brandDetail(@Body(new ZodValidationPipe(BrandDetailQuerySchema)) dto: BrandDetailQuery): Promise<BrandDto> {
     return this.brand.detail(dto);
   }
 
@@ -155,7 +155,7 @@ export class MasterDataController {
   }
 
   @Post('unit/detail')
-  unitDetail(@Body(new ZodValidationPipe(UnitDetailSchema)) dto: UnitDetailDto): Promise<UnitDto> {
+  unitDetail(@Body(new ZodValidationPipe(UnitDetailQuerySchema)) dto: UnitDetailQuery): Promise<UnitDto> {
     return this.unit.detail(dto);
   }
 
@@ -190,7 +190,7 @@ export class MasterDataController {
 
   categoryTree(
     @Body(new ZodValidationPipe(CategoryTreeQuerySchema)) _query: CategoryTreeQuery,
-  ): Promise<{ list: CategoryNode[] }> {
+  ): Promise<{ list: CategoryNodeDto[] }> {
     return this.category.tree();
   }
 
@@ -199,7 +199,7 @@ export class MasterDataController {
     @Body(new ZodValidationPipe(CategorySaveSchema)) dto: CategorySaveDto,
     @CurrentUser() operator: JwtUserPayload,
 
-  ): Promise<CategoryNode> {
+  ): Promise<CategoryNodeDto> {
     return this.category.create(dto, operator);
   }
 
@@ -208,7 +208,7 @@ export class MasterDataController {
     @Body(new ZodValidationPipe(CategoryUpdateSchema)) dto: CategoryUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
 
-  ): Promise<CategoryNode> {
+  ): Promise<CategoryNodeDto> {
     return this.category.update(dto, operator);
   }
 

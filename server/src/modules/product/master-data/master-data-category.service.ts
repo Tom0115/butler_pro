@@ -10,7 +10,7 @@ import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import type {
   CategoryIdDto,
-  CategoryNode,
+  CategoryNodeDto,
   CategorySaveDto,
   CategoryUpdateDto,
 } from '@butler/api-contracts';
@@ -64,7 +64,7 @@ export class MasterDataCategoryService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  async tree(): Promise<{ list: CategoryNode[] }> {
+  async tree(): Promise<{ list: CategoryNodeDto[] }> {
     const all = await this.prisma.category.findMany({
 
       select: { id: true, parentId: true, name: true, sortOrder: true, version: true },
@@ -430,7 +430,7 @@ export class MasterDataCategoryService {
     }
   }
 
-  private toNode(r: CategoryRow): CategoryNode {
+  private toNode(r: CategoryRow): CategoryNodeDto {
     return {
       id: toWireId(r.id),
       parentId: toWireIdOrNull(r.parentId),

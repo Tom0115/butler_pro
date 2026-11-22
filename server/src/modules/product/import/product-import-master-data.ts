@@ -3,8 +3,8 @@ import {
   ERR,
   IMPORT_ISSUE_SEVERITY,
   UNIT_STATUS,
-  type ImportMissingCategory,
-  type ImportMissingMasterData,
+  type ImportMissingCategoryDto,
+  type ImportMissingMasterDataDto,
   type ProductImportRowDto,
 } from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
@@ -30,9 +30,9 @@ function pushUniqueStrings(target: string[], seen: Set<string>, value: string): 
 }
 
 function pushUniqueCategory(
-  target: ImportMissingCategory[],
+  target: ImportMissingCategoryDto[],
   seen: Set<string>,
-  item: ImportMissingCategory,
+  item: ImportMissingCategoryDto,
 ): void {
   const key = `${item.path}\u0001${item.missingAt}\u0001${item.missingName}`;
   if (seen.has(key)) return;
@@ -89,7 +89,7 @@ export async function loadImportMasterData(db: ImportMasterDataDb): Promise<Impo
 export function applyMasterDataValidation(
   work: WorkRow,
   index: ImportMasterDataIndex,
-  missing: ImportMissingMasterData,
+  missing: ImportMissingMasterDataDto,
   seen: { brands: Set<string>; units: Set<string>; categories: Set<string> },
 ): void {
   const data = work.data;

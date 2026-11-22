@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ProductImportRowSchema } from '@butler/api-contracts';
+import { ProductImportRowDtoSchema } from '@butler/api-contracts';
 import {
   categoryPathShapeIssue,
   detectFileDuplicates,
@@ -41,7 +41,7 @@ test('fileDupKeyOf 归一空白与全角大小写', () => {
 });
 
 test('mapZodIssues 转行级 issue 并映射中文列名与字段错误码', () => {
-  const parsed = ProductImportRowSchema.safeParse({ name: '', unitName: '个', salePrice: 'abc' });
+  const parsed = ProductImportRowDtoSchema.safeParse({ name: '', unitName: '个', salePrice: 'abc' });
   assert.equal(parsed.success, false);
   const issues = mapZodIssues(parsed.error!);
   assert.ok(issues.length >= 2);

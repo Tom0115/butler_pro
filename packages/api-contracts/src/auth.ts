@@ -18,26 +18,26 @@ export const newPasswordSchema = z
     `密码最长 ${PASSWORD_MAX_BYTES} 字节（1 个汉字占 3 字节）`,
   );
 
-export const LoginSchema = z.object({
+export const LoginRequestSchema = z.object({
   // 用户名与创建口径同源（去全部空白 + 长度护栏），避免登录输入与建档口径不一致
   username: tightTextField('用户名', 50, { min: 1, minMessage: '请输入用户名' }),
   // 密码是逐字节凭据：不做任何清洗/归一（会改变合法密码），只校验非空
   password: z.string().min(1, '请输入密码'),
 });
 
-export type LoginDto = z.infer<typeof LoginSchema>;
+export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
-export const UserInfoSchema = z.object({
+export const UserInfoDtoSchema = z.object({
   id: idField(),
   username: z.string(),
   name: z.string(),
 });
 
-export type UserInfo = z.infer<typeof UserInfoSchema>;
+export type UserInfoDto = z.infer<typeof UserInfoDtoSchema>;
 
 export const LoginResultSchema = z.object({
   token: z.string(),
-  user: UserInfoSchema,
+  user: UserInfoDtoSchema,
 });
 
 export type LoginResult = z.infer<typeof LoginResultSchema>;
@@ -61,17 +61,17 @@ export type ChangePasswordDto = z.infer<typeof ChangePasswordSchema>;
 
 export const authContracts = {
   login: defineEndpoint('POST', '/auth/login', {
-    body: LoginSchema,
+    body: LoginRequestSchema,
     response: LoginResultSchema,
   }),
-  me: defineEndpoint('POST', '/auth/me', { response: UserInfoSchema }),
+  me: defineEndpoint('POST', '/auth/me', { response: UserInfoDtoSchema }),
   // 改密后旧 token 立即失效：响应携带新 token 与最新用户信息，前端直接替换登录态
   changePassword: defineEndpoint('POST', '/auth/change-password', {
     body: ChangePasswordSchema,
     response: z.object({
       success: z.literal(true),
       token: z.string(),
-      user: UserInfoSchema,
+      user: UserInfoDtoSchema,
     }),
   }),
 };

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/vue-query';
-import type { ProductDto, SaleLastPriceItem } from '@butler/api-contracts';
+import type { ProductDto, SaleLastPriceItemDto } from '@butler/api-contracts';
 import { productSuggest } from '@/components/domain/product-suggest';
 import type { ProSuggest } from '@/components/ui/pro-table';
 import { salesApi } from '@/api/sales';
@@ -59,7 +59,7 @@ type TradePriceSuggestItem = {
 export function tradePriceSuggest(deps: {
   lines: () => Array<TradeSuggestLine>;
   customerId: () => number | null;
-  lastPriceList: () => SaleLastPriceItem[];
+  lastPriceList: () => SaleLastPriceItemDto[];
   /** 选用参考价写入单价后的行联动（重算折后） */
   onBaseChange: (row: unknown) => void;
   emptyText?: string;

@@ -27,7 +27,7 @@ const categorySortOrderSchema = z
 // ---------------- DTO（读） ----------------
 
 // 平铺节点：parentId = null 为一级；前端按 parentId 组树（分类无启停态）
-export const CategoryNodeSchema = z.object({
+export const CategoryNodeDtoSchema = z.object({
   id: idField(),
   parentId: nullableIdField(),
   name: z.string().min(1, '分类名称不能为空').max(TEXT_LIMITS.categoryName, `分类名称最长 ${TEXT_LIMITS.categoryName} 个字符`),
@@ -36,7 +36,7 @@ export const CategoryNodeSchema = z.object({
   version: versionField(),
 });
 
-export type CategoryNode = z.infer<typeof CategoryNodeSchema>;
+export type CategoryNodeDto = z.infer<typeof CategoryNodeDtoSchema>;
 
 // 删除入参：id + 必填的乐观锁版本——「看到即删」，用户点删除的那棵树若已被他人改名/移动就版本不符即拒（PRODUCT_CATEGORY_VERSION_CONFLICT），让他刷新看当下状态再决定，而不是删掉一份已经不是他看到的数据；此前可选等于静默关掉防护（不带版本就不校验），可选只给测试与将来的人工调用留了条无须负责的路；品牌/单位 BrandIdSchema/UnitIdSchema 2026-11-04 起同口径必填（删除不可逆，统一不给缺省口子），分类删除只有一个入口
 export const CategoryIdSchema = z.object({
@@ -87,15 +87,15 @@ export type CategoryUpdateDto = z.infer<typeof CategoryUpdateSchema>;
 export const categoryContracts = {
   categoryTree: defineEndpoint('POST', '/product/category/tree', {
     body: CategoryTreeQuerySchema,
-    response: z.object({ list: z.array(CategoryNodeSchema) }),
+    response: z.object({ list: z.array(CategoryNodeDtoSchema) }),
   }),
   categoryCreate: defineEndpoint('POST', '/product/category/create', {
     body: CategorySaveSchema,
-    response: CategoryNodeSchema,
+    response: CategoryNodeDtoSchema,
   }),
   categoryUpdate: defineEndpoint('POST', '/product/category/update', {
     body: CategoryUpdateSchema,
-    response: CategoryNodeSchema,
+    response: CategoryNodeDtoSchema,
   }),
   categoryDelete: defineEndpoint('POST', '/product/category/delete', {
     body: CategoryIdSchema,

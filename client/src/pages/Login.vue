@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NButton, NForm, NFormItem, NInput } from 'naive-ui';
-import { LoginSchema, type LoginDto } from '@butler/api-contracts';
+import { LoginRequestSchema, type LoginRequest } from '@butler/api-contracts';
 import { authApi } from '@/api/auth';
 import { useAuthStore } from '@/store/auth';
 import { RequestError } from '@/api/client';
@@ -11,10 +11,10 @@ const router = useRouter();
 const store = useAuthStore();
 const loading = ref(false);
 const error = ref<string | null>(null);
-const formModel = reactive<LoginDto>({ username: '', password: '' });
+const formModel = reactive<LoginRequest>({ username: '', password: '' });
 
 async function onFinish() {
-  const parsed = LoginSchema.safeParse({ ...formModel });
+  const parsed = LoginRequestSchema.safeParse({ ...formModel });
   if (!parsed.success) {
     error.value = parsed.error.issues[0]?.message ?? '请输入用户名和密码';
     return;
