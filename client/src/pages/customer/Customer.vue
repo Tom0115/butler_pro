@@ -105,8 +105,8 @@ const selectedKeys = ref<number[]>([]);
 const selectedCount = computed(() => selectedKeys.value.length);
 
 const BATCH_ACTIONS: DropdownOption[] = [
-  { label: '启用', key: 'enable' },
-  { label: '停用', key: 'disable' },
+  { label: CUSTOMER_STATUS_NAMES[CUSTOMER_STATUS.ENABLED], key: 'enable' },
+  { label: CUSTOMER_STATUS_NAMES[CUSTOMER_STATUS.DISABLED], key: 'disable' },
   { label: '删除', key: 'delete' },
 ];
 
@@ -132,7 +132,7 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
   mutationFn: (input: { ids: number[]; status: CustomerStatus }) =>
     customerApi.customerBatchStatus(input),
   onSuccess: (r, input) => {
-    const label = input.status === CUSTOMER_STATUS.ENABLED ? '启用' : '停用';
+    const label = CUSTOMER_STATUS_NAMES[input.status];
     const missing = r.skipped.filter((s) => s.reason === BATCH_SKIP_REASON.MISSING).length;
     if (r.updated === 0 && missing === 0) {
       toastSuccess(`所选客户均已是${label}状态，无需变更`);
@@ -186,7 +186,7 @@ const { mutateAsync: toggleStatusMutate } = useMutation({
 function rowMoreActions(row: CustomerDto): DropdownOption[] {
   return [
     { label: '修改', key: 'edit' },
-    { label: row.status === CUSTOMER_STATUS.ENABLED ? '停用' : '启用', key: 'toggle' },
+    { label: CUSTOMER_STATUS_NAMES[row.status === CUSTOMER_STATUS.ENABLED ? CUSTOMER_STATUS.DISABLED : CUSTOMER_STATUS.ENABLED], key: 'toggle' },
     { label: '删除', key: 'delete' },
   ];
 }

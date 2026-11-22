@@ -356,7 +356,7 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
   mutationFn: (input: { ids: number[]; status: BrandStatus }) =>
     masterDataApi.brandBatchStatus({ ids: input.ids, status: input.status }),
   onSuccess: (r, input) => {
-    const label = input.status === BRAND_STATUS.ENABLED ? '启用' : '停用';
+    const label = BRAND_STATUS_NAMES[input.status];
     // skipped 里区分「本来就是目标状态」与「行已经不存在」：后者必须提示刷新，否则用户会对着过期列表反复点
     const missing = r.skipped.filter((s) => s.reason === BATCH_SKIP_REASON.MISSING).length;
     if (r.updated === 0 && missing === 0) {
@@ -536,7 +536,7 @@ const columns = computed<ProColumn[]>(() => [
             :type="(row as BrandListRow).status === BRAND_STATUS.DISABLED ? 'primary' : 'error'"
             @click="toggleStatus(row as BrandListRow)"
           >
-            {{ (row as BrandListRow).status === BRAND_STATUS.DISABLED ? '启用' : '停用' }}
+            {{ BRAND_STATUS_NAMES[(row as BrandListRow).status === BRAND_STATUS.DISABLED ? BRAND_STATUS.ENABLED : BRAND_STATUS.DISABLED] }}
           </n-button>
           <n-popconfirm @positive-click="confirmDelete(row as BrandListRow)">
             删除后不可恢复，确认删除？

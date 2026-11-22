@@ -74,7 +74,7 @@ export function useProductRowActions(nav: ProductRowNav) {
   function moreOptionsOf(row: ProductDto): DropdownOption[] {
     return [
       { label: '复制', key: 'copy' },
-      { label: row.status === PRODUCT_STATUS.ENABLED ? '停用' : '启用', key: 'toggle-status' },
+      { label: PRODUCT_STATUS_NAMES[row.status === PRODUCT_STATUS.ENABLED ? PRODUCT_STATUS.DISABLED : PRODUCT_STATUS.ENABLED], key: 'toggle-status' },
       { label: '删除', key: 'delete' },
     ];
   }
