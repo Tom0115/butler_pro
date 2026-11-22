@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query';
-import { SALES_ORDER_STATUS_NAMES } from '@butler/api-contracts';
+import { SALES_ORDER_STATUS, SALES_ORDER_STATUS_NAMES } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { toCapitalAmount } from '@/utils/capital';
 import { money } from '@/utils/format';
@@ -32,7 +32,7 @@ const { data: detailData } = useQuery({
 const { offsetY, offsetX } = usePrintOffset(OFFSET_KEY);
 
 const d = detailData;
-const hasData = computed(() => d.value != null && d.value.status === 'completed');
+const hasData = computed(() => d.value != null && d.value.status === SALES_ORDER_STATUS.COMPLETED);
 
 const dnCss = `
   .dn-title { text-align: center; font-size: 20px; font-weight: 700; letter-spacing: 8px; margin: 2mm 0; }
@@ -59,7 +59,7 @@ function doPrint() {
       @print="doPrint"
     >
       <span
-        v-if="d && d.status !== 'completed'"
+        v-if="d && d.status !== SALES_ORDER_STATUS.COMPLETED"
         style="color: #ff4d4f"
       >
         仅已出库单据可打印（当前：{{ SALES_ORDER_STATUS_NAMES[d.status] }}）

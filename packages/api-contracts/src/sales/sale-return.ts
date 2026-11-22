@@ -22,7 +22,7 @@ export const SALE_RETURN_STATUS = SALE_DOC_STATUS;
 export type SaleReturnStatus = SaleDocStatus;
 
 export const SALE_RETURN_STATUS_NAMES: Record<SaleReturnStatus, string> = {
-  completed: '已完成',
+  completed: '已确认',
   cancelled: '已作废',
 };
 

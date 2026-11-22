@@ -2,6 +2,7 @@ import { h } from 'vue';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { DropdownOption } from 'naive-ui';
 import type { SalesOrderDto } from '@butler/api-contracts';
+import { SALES_ORDER_STATUS } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import type { ProRow } from '@/components/ui/pro-table';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
@@ -78,7 +79,7 @@ export function useSaleListActions() {
   // NDDropdown 选项体不吃外部 class，函数式 label 自绘节点）；作废行无菜单项
   function moreOptionsOf(row: ProRow): DropdownOption[] {
     const r = row as SalesOrderDto;
-    if (r.status !== 'completed') return [];
+    if (r.status !== SALES_ORDER_STATUS.COMPLETED) return [];
     const options: DropdownOption[] = [
       {
         label: r.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记开票',
@@ -104,11 +105,11 @@ export function useSaleListActions() {
         show: r.canEdit,
         onClick: () => router.push(`/sale/pos?edit=${r.id}`),
       },
-      { key: 'print', label: '打印', show: r.status === 'completed', onClick: () => onPrint(r.id) },
+      { key: 'print', label: '打印', show: r.status === SALES_ORDER_STATUS.COMPLETED, onClick: () => onPrint(r.id) },
       {
         key: 'copy',
         label: '复制开单',
-        show: r.status === 'cancelled',
+        show: r.status === SALES_ORDER_STATUS.CANCELLED,
         title: '按此单明细重开一张新单',
         onClick: () => router.push(`/sale/pos?copyFrom=${r.id}`),
       },

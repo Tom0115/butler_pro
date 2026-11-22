@@ -6,6 +6,7 @@ defineOptions({ name: 'SaleDetail' });
 import { NButton, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
+  SALES_ORDER_STATUS,
   SALES_ORDER_STATUS_NAMES,
 } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
@@ -65,8 +66,8 @@ const showActions = computed(
   () =>
     detail.value != null &&
     (detail.value.canCancel ||
-      detail.value.status === 'completed' ||
-      detail.value.status === 'cancelled' ||
+      detail.value.status === SALES_ORDER_STATUS.COMPLETED ||
+      detail.value.status === SALES_ORDER_STATUS.CANCELLED ||
       detail.value.canEdit),
 );
 
@@ -147,7 +148,7 @@ const { mutate: invoiceMutate } = useMutation({
           </n-tag>
           <!-- 作废原因（2026-10-10 理由恢复可选填，有值才展示） -->
           <span
-            v-if="detail.status === 'cancelled' && detail.cancelReason"
+            v-if="detail.status === SALES_ORDER_STATUS.CANCELLED && detail.cancelReason"
             class="text-sm text-error"
           >作废原因：{{ detail.cancelReason }}</span>
         </div>
@@ -280,7 +281,7 @@ const { mutate: invoiceMutate } = useMutation({
         作废
       </n-button>
       <n-button
-        v-if="detail?.status === 'completed'"
+        v-if="detail?.status === SALES_ORDER_STATUS.COMPLETED"
         @click="router.push(`/sale/return-create?from=${detail!.id}`)"
       >
         退货
@@ -288,7 +289,7 @@ const { mutate: invoiceMutate } = useMutation({
       <!-- 复制开单（2026-10-08 定稿）：老客重复购买同款货 / 错单作废重开——作废单也放行
            （与列表操作列同口径，作废行的唯一动作） -->
       <n-button
-        v-if="detail?.status === 'completed' || detail?.status === 'cancelled'"
+        v-if="detail?.status === SALES_ORDER_STATUS.COMPLETED || detail?.status === SALES_ORDER_STATUS.CANCELLED"
         @click="router.push(`/sale/pos?copyFrom=${detail!.id}`)"
       >
         复制开单
@@ -300,7 +301,7 @@ const { mutate: invoiceMutate } = useMutation({
         {{ detail!.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记已开票' }}
       </n-button>
       <n-button
-        v-if="detail?.status === 'completed'"
+        v-if="detail?.status === SALES_ORDER_STATUS.COMPLETED"
         @click="onPrint"
       >
         打印送货单

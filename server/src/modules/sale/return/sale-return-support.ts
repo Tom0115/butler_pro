@@ -1,5 +1,5 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { ERR, INVENTORY_BIZ_TYPES, LOG_MODULES, type ErrorCode, type LogAction } from '@butler/api-contracts';
+import { ERR, INVENTORY_BIZ_TYPES, LOG_MODULES, SALE_RETURN_STATUS, type ErrorCode, type LogAction, type SaleReturnStatus } from '@butler/api-contracts';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -15,7 +15,7 @@ export const withSaleReturnWriteTx = withSaleWriteTx;
 
 export type LockedSaleReturnOrder = {
   returnNo: string;
-  status: string;
+  status: SaleReturnStatus;
   version: number;
   customerId: bigint | null;
   settlement: 'cash' | 'credit';
@@ -29,7 +29,7 @@ export async function lockSaleReturnOrder(
   const rows = await tx.$queryRaw<
     Array<{
       returnNo: string;
-      status: string;
+      status: SaleReturnStatus;
       version: number;
       customerId: bigint | null;
       settlement: 'cash' | 'credit';
@@ -59,7 +59,7 @@ export async function lockEditableSaleReturnOrder(
   opts: { code: ErrorCode; message: string; versionMessage?: string },
 ): Promise<LockedSaleReturnOrder> {
   const order = await lockSaleReturnOrder(tx, id);
-  if (order.status !== 'completed') throw new BizException(opts.code, opts.message);
+  if (order.status !== SALE_RETURN_STATUS.COMPLETED) throw new BizException(opts.code, opts.message);
   if (expectedVersion !== undefined && order.version !== expectedVersion) {
     throw new BizException(opts.code, opts.versionMessage ?? '单据已被他人修改，请刷新后重试');
   }
