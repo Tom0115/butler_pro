@@ -250,14 +250,11 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
   if (existingUser) {
     userId = existingUser.id;
   } else {
-    const roles = await ok(api(page, '/system/user/role-options', {}));
-    const roleId: number = roles.list[0].id;
     const created = await ok(
       api(page, '/system/user/create', {
         username: FIXTURE.user.username,
         name: FIXTURE.user.name,
         password: '123456',
-        roleId,
         remark: FIXTURE.remark,
       }),
     );

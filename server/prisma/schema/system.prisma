@@ -4,30 +4,15 @@ enum UserStatus {
   disabled
 }
 
-model Role {
-  id          BigInt   @id @default(autoincrement())
-  name        String   @unique @db.VarChar(50)
-  permissions Json
-  remark      String?  @db.VarChar(200)
-  users       User[]
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-
-  @@map("roles")
-}
-
 model User {
   id                    BigInt                @id @default(autoincrement())
   username              String                @unique @db.VarChar(50)
   passwordHash          String                @map("password_hash") @db.VarChar(100)
   name                  String                @db.VarChar(50)
-  roleId                BigInt                @map("role_id")
   status                UserStatus            @default(enabled)
-  mustChangePassword    Boolean               @default(false) @map("must_change_password")
   tokenVersion          Int                   @default(0) @map("token_version")
   lastLoginAt           DateTime?             @map("last_login_at") @db.Timestamptz(3)
   remark                String?               @db.VarChar(200)
-  role                  Role                  @relation(fields: [roleId], references: [id])
   brands                Brand[]
   products              Product[]
   salesOrders           SalesOrder[]
@@ -36,7 +21,6 @@ model User {
   updatedAt             DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
   inventoryRecords      InventoryRecord[]
 
-  @@index([roleId])
   @@map("users")
 }
 

@@ -23,10 +23,7 @@ type UserStatusRow = {
   id: bigint;
   username: string;
   name: string;
-  roleId: bigint;
-  roleName: string;
   status: string;
-  mustChangePassword: boolean;
   lastLoginAt: Date | null;
   remark: string | null;
   createdAt: Date;
@@ -36,10 +33,7 @@ type UserListRow = {
   id: bigint | null;
   username: string;
   name: string;
-  roleId: bigint;
-  roleName: string;
   status: string;
-  mustChangePassword: boolean;
   lastLoginAt: Date | null;
   remark: string | null;
   createdAt: Date;
@@ -62,10 +56,10 @@ export class UserService {
     const offset = (query.page - 1) * query.pageSize;
     const rows = await this.prisma.$queryRaw<UserListRow[]>`
       WITH filtered AS (
-        SELECT u.id, u.username, u.name, u.role_id AS "roleId", u.status::text AS status,
-               u.must_change_password AS "mustChangePassword", u.last_login_at AS "lastLoginAt",
-               u.remark, u.created_at AS "createdAt", r.name AS "roleName"
-        FROM users u JOIN roles r ON r.id = u.role_id
+        SELECT u.id, u.username, u.name, u.status::text AS status,
+               u.last_login_at AS "lastLoginAt",
+               u.remark, u.created_at AS "createdAt"
+        FROM users u
         WHERE ${whereSql}
       ),
       page AS (
@@ -82,24 +76,13 @@ export class UserService {
           id: r.id,
           username: r.username,
           name: r.name,
-          roleId: r.roleId,
-          role: { name: r.roleName },
           status: r.status as UserStatus,
-          mustChangePassword: r.mustChangePassword,
           lastLoginAt: r.lastLoginAt,
           remark: r.remark,
           createdAt: r.createdAt,
         }),
       );
     return { list, total };
-  }
-
-  async roleOptions() {
-    const roles = await this.prisma.role.findMany({
-      select: { id: true, name: true },
-      orderBy: { id: 'asc' },
-    });
-    return { list: roles.map((r) => ({ id: toWireId(r.id), name: r.name })) };
   }
 
   async create(dto: UserCreateDto, operator: JwtUserPayload) {
@@ -110,10 +93,8 @@ export class UserService {
             username: dto.username,
             passwordHash: await passwordCrypto.hash(dto.password),
             name: dto.name,
-            roleId: BigInt(dto.roleId),
             remark: dto.remark,
           },
-          include: { role: true },
         }),
       { unique: USER_UNIQUE },
     );
@@ -124,7 +105,7 @@ export class UserService {
       action: LOG_ACTIONS.USER_CREATE,
       targetId: user.id,
       targetDesc: `用户 ${user.username}（${user.name}）`,
-      detail: { username: user.username, name: user.name, role: user.role.name },
+      detail: { username: user.username, name: user.name },
     });
     return this.toDto(user);
   }
@@ -133,14 +114,12 @@ export class UserService {
 
     const before = await this.prisma.user.findUnique({
       where: { id: BigInt(dto.id) },
-      include: { role: true },
     });
     const user = await guardDb(
       () =>
         this.prisma.user.update({
           where: { id: BigInt(dto.id) },
-          data: { name: dto.name, roleId: BigInt(dto.roleId), remark: dto.remark },
-          include: { role: true },
+          data: { name: dto.name, remark: dto.remark },
         }),
       { notFound: USER_GONE },
     );
@@ -152,8 +131,8 @@ export class UserService {
       targetId: user.id,
       targetDesc: `用户 ${user.username}`,
       detail: {
-        before: { name: before?.name ?? null, role: before?.role.name ?? null, remark: before?.remark ?? null },
-        after: { name: user.name, role: user.role.name, remark: user.remark },
+        before: { name: before?.name ?? null, remark: before?.remark ?? null },
+        after: { name: user.name, remark: user.remark },
       },
     });
     return this.toDto(user);
@@ -166,7 +145,6 @@ export class UserService {
           where: { id: BigInt(dto.id) },
           data: {
             passwordHash: await passwordCrypto.hash(dto.newPassword),
-            mustChangePassword: true,
           },
         }),
       { notFound: USER_GONE },
@@ -205,10 +183,9 @@ export class UserService {
           ${current.status} = ${USER_STATUS.DISABLED}::"UserStatus"
           OR (SELECT count(*) FROM users o WHERE o.status = ${USER_STATUS.ENABLED}::"UserStatus" AND o.id <> u.id) > 0
         )
-      RETURNING u.id, u.username, u.name, u.role_id AS "roleId", u.status::text AS status,
-                u.must_change_password AS "mustChangePassword", u.last_login_at AS "lastLoginAt",
-                u.remark, u.created_at AS "createdAt",
-                (SELECT name FROM roles WHERE roles.id = u.role_id) AS "roleName"
+      RETURNING u.id, u.username, u.name, u.status::text AS status,
+                u.last_login_at AS "lastLoginAt",
+                u.remark, u.created_at AS "createdAt"
     `;
     const updated = rows[0];
     if (!updated) {
@@ -234,10 +211,7 @@ export class UserService {
       id: updated.id,
       username: updated.username,
       name: updated.name,
-      roleId: updated.roleId,
-      role: { name: updated.roleName },
       status: updated.status as UserStatus,
-      mustChangePassword: updated.mustChangePassword,
       lastLoginAt: updated.lastLoginAt,
       remark: updated.remark,
       createdAt: updated.createdAt,
@@ -248,10 +222,7 @@ export class UserService {
     id: bigint;
     username: string;
     name: string;
-    roleId: bigint;
-    role: { name: string };
     status: UserStatus;
-    mustChangePassword: boolean;
     lastLoginAt: Date | null;
     remark: string | null;
     createdAt: Date;
@@ -260,10 +231,7 @@ export class UserService {
       id: toWireId(user.id),
       username: user.username,
       name: user.name,
-      roleId: toWireId(user.roleId),
-      roleName: user.role.name,
       status: user.status,
-      mustChangePassword: user.mustChangePassword,
       lastLoginAt: user.lastLoginAt ? formatDateTime(user.lastLoginAt) : null,
       remark: user.remark,
       createdAt: formatDateTime(user.createdAt),

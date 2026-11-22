@@ -19,8 +19,6 @@ export const UserInfoSchema = z.object({
   id: idField(),
   username: z.string(),
   name: z.string(),
-  role: z.string(),
-  mustChangePassword: z.boolean(),
 });
 
 export type UserInfo = z.infer<typeof UserInfoSchema>;
@@ -44,7 +42,6 @@ export type JwtPayload = z.infer<typeof JwtPayloadSchema>;
 
 export const ChangePasswordSchema = z.object({
   oldPassword: z.string().min(1, '请输入原密码'),
-  // 新密码走统一策略（≥8 位、非纯数字）；原密码只校验非空——存量短密码不受影响
   newPassword: newPasswordSchema,
 });
 

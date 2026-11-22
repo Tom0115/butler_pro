@@ -93,7 +93,7 @@ pnpm tokens:build     # tokens/registry.ts → theme-vars.css + theme-bridge.css
 pnpm -r build         # 金额/契约包改动后构建（kernel → api-contracts；server 需重启）
 cd server && pnpm exec prisma migrate dev --create-only --name add_xxx  # 建表/改表：只导出 SQL
 cd server && pnpm exec prisma migrate status           # 迁移状态（按域拆分后共 11 个）
-cd server && pnpm exec prisma db seed                  # 系统初始化数据（角色/admin）
+cd server && pnpm exec prisma db seed                  # 系统初始化数据（admin/预置单位）
 ```
 
 **改表一律先读 `docs/conventions/database.md`（canonical）**——执行序、身份选择、

@@ -38,10 +38,6 @@ const listQuery = useQuery({
   queryFn: () => systemApi.userList(params),
 });
 const { data: listData, isFetching } = listQuery;
-const roleQuery = useQuery({
-  queryKey: ['system', 'roleOptions'],
-  queryFn: () => systemApi.roleOptions(),
-});
 
 const { mutate: toggleMutate } = useMutation({
   mutationFn: (id: number) => systemApi.userToggleStatus({ id }),
@@ -59,14 +55,9 @@ function submitSearch() {
   Object.assign(params, { page: 1, ...search });
 }
 
-const roleOptions = computed(() =>
-  (roleQuery.data.value?.list ?? []).map((r) => ({ value: r.id, label: r.name })),
-);
-
 const columns = computed<ProColumn[]>(() => [
   { key: 'username', title: '用户名', width: 120 },
   { key: 'name', title: '姓名', width: 120 },
-  { key: 'roleName', title: '角色', width: 100 },
   { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
   { key: 'lastLoginAt', title: '最近登录', width: 170, format: (row) => String(row.lastLoginAt ?? '') },
   { key: 'remark', title: '备注', minWidth: 120 },
@@ -74,7 +65,7 @@ const columns = computed<ProColumn[]>(() => [
 ]);
 
 function onCreateUser() {
-  editing.value = { id: 0, username: '', name: '', roleId: roleOptions.value[0]?.value ?? 0 };
+  editing.value = { id: 0, username: '', name: '' };
 }
 
 // slot 行取值（ProRow → UserDto 一次收窄供模板消费）
@@ -170,7 +161,6 @@ function asUser(row: ProRow): UserDto {
                 id: asUser(row).id,
                 username: asUser(row).username,
                 name: asUser(row).name,
-                roleId: asUser(row).roleId,
                 remark: asUser(row).remark ?? undefined,
               }
             "

@@ -1,25 +1,14 @@
 import { z } from 'zod';
 
-// 密码策略（唯一事实源）：下限 8 位且不能是纯数字，但保留迁移窗口——存量账号可能持 ≤7 位老密码（含 admin 初始 6 位），登录只校验非空，策略只在新设密码（改密/建用户/重置）生效，提长度不会把现有用户锁在门外；弱密码名单 = 初始 seed 密码等公开口令，命中即登录后强制改密。
-
-/** 新密码最小长度 */
-export const PASSWORD_MIN_LENGTH = 8;
-
 // bcrypt 只取前 72 字节，超出静默丢弃（实测 100 个 'a' 与 100 个 'a' + 'XYZ' 对同一 hash 比对全 true）；不设上限则后半段形同虚设且无提示；按字节而非字符（'密' 3 字节，24 个汉字即满 72，卡住字节等于同时卡住字符数）；用 TextEncoder 而非 Buffer（本包也打进前端 bundle）。
 export const PASSWORD_MAX_BYTES = 72;
 
-/** UTF-8 字节数（跨端：浏览器与 Node 都提供 TextEncoder） */
 const byteLength = (v: string): number => new TextEncoder().encode(v).length;
 
-/** 已知弱口令（seed 初始密码 / 常见占位），命中即要求改密 */
-export const WEAK_PASSWORDS: readonly string[] = ['admin123456', '123456', '12345678', 'password', 'admin'];
-
-/** 新密码规则：≥8 位、≤72 字节、不能是纯数字（纯数字即使 8 位熵也太低） */
 export const newPasswordSchema = z
   .string()
-  .min(PASSWORD_MIN_LENGTH, `密码至少 ${PASSWORD_MIN_LENGTH} 位`)
+  .min(1, '请输入密码')
   .refine(
     (v) => byteLength(v) <= PASSWORD_MAX_BYTES,
     `密码最长 ${PASSWORD_MAX_BYTES} 字节（1 个汉字占 3 字节）`,
-  )
-  .refine((v) => !/^\d+$/.test(v), '密码不能是纯数字，请混合字母或符号');
+  );

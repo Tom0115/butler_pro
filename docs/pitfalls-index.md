@@ -14,7 +14,6 @@
 - 102 契约字段改名漏改 e2e 手拼 body（expectedUpdatedAt → expectedVersion）→ 接口返回 VALIDATION_FAILED 而 UI 同操作正常，先怀疑调用方字段名；改契约时 grep 必须覆盖 e2e/
 - 101 `vite:preloadError` 不 `preventDefault()` 会把同一错误重抛一遍（vite 8 的 `if (!e.defaultPrevented) throw err`）→ 监听里先 preventDefault 再用 `e.payload` 自行处置，否则两套处置并行、控制台两条红字
 - 100 e2e auth setup 的 storageState 把「修改密码」页签一起落盘（全部视觉基线多一签、整体右移 500-680px）→ 落盘前 localStorage.removeItem('butler-tabbar')；storageState 是整份 localStorage 快照
-- 99 弱口令强制改密打穿四个 auth.setup（admin/123456 命中 WEAK_PASSWORDS → 跳 /change-password，等 '/' 必超时）→ 判据改「离开登录页」再显式 goto('/')；UPDATE must_change_password 无效
 - 72 时区正确性不依赖进程 TZ（渲染/单号/日界曾走进程本地 getter，生产容器 UTC 即全员慢 8h）→ date.ts 固定 +08 渲染 + beijingDayStart 日界折算；存储侧已 timestamptz 类型级根治（见 73）
 - 71 自包含 e2e 的占位登录态被 App 启动 me() 的 401 打穿（58 例全跳 /login）→ authBoot 内 mock /api/auth/me，再 goto
 - 69 视觉护栏跨跑 37-44px「弧边/线交」噪声=Chromium 局部光栅（单通道差 1、逐字节恒不等，肉眼不可见）→ launchOptions 加 --disable-partial-raster（--num-raster-threads=1 无效）

@@ -11,13 +11,13 @@
 - 所有入参经 zod schema 校验（全局 ZodValidationPipe）：schema 同时是 DTO 的 TS 类型来源（z.infer）；校验失败返回 `code: 'VALIDATION_FAILED'` + `details: [{ field, message }]`（字段级，供前端表单定位）；**不用 class-validator**（维护长期停滞、嵌套校验依赖装饰器易静默失效）；前端 naive Form rules 与后端 schema 规则保持一致（双重校验）；商品是否存在不属于形式校验——单据行引用的商品已被删除属业务事实，服务端在解析明细后统一抛 `PRODUCT_NOT_FOUND`（details.missingProductIds），不混入 `VALIDATION_FAILED`
 - **库存扣减**：统一走库存服务，事务 + `SELECT ... FOR UPDATE` 行锁（并发同一商品串行化），**负库存照记不拦截**（台账如实，负数 = 待补录入库信号，见规则 C2）；所有库存变动必须产生 inventory_records 流水；**其他代码禁止直接写 inventories 表**（规则 B1）
 - **成本体系未采用**：无均价/成本快照/毛利计算；商品进货价为人工维护参考价（全员可见可写；销售单行在建单时冻结这份快照，供开单低于进货价软警示用——采购单只记事实台账，不回写商品档案价）
-- **无权限码**：登录即用全部功能；`roles.permissions` 列保留但恒空，**不参与任何判定**（别再复活字段级权限——字段门散在读/写/快照 9 条路径上，必然长成"读置空、写丢弃、改价 403"三套语义）。不可逆动作靠 operation_logs 留痕（铁律 10/12）；账号侧三条兜底：不能停用自己、不能停用最后一个启用账号（`SYSTEM_LAST_USER`）、重置密码强制下次改密
-- **日志**：登录、作废、删除、修改已生效单据、库存调整、角色变更等关键操作写 operation_logs。**写侧快照只许一份映射**：商品建档的 `after` 与编辑的 `before/after` 共用 `productAuditSnapshot`（`server/src/modules/product/item/product-shared.ts`），三处各写一遍 = 加字段必漏一处（坑 94）；快照金额不套 `toWire()`，与历史条目同口径（decimal.js 省略末尾零）；**审计与业务同事务的适用范围（哪些必须、哪些不需要、多事务命令归属）见本文件 §B**
+- **无权限码**：登录即用全部功能（无角色表，别再复活权限模型——字段门散在读/写/快照 9 条路径上，必然长成"读置空、写丢弃、改价 403"三套语义）。不可逆动作靠 operation_logs 留痕（铁律 10/12）；账号侧两条兜底：不能停用自己、不能停用最后一个启用账号（`SYSTEM_LAST_USER`）
+- **日志**：登录、作废、删除、修改已生效单据、库存调整、账号变更等关键操作写 operation_logs。**写侧快照只许一份映射**：商品建档的 `after` 与编辑的 `before/after` 共用 `productAuditSnapshot`（`server/src/modules/product/item/product-shared.ts`），三处各写一遍 = 加字段必漏一处（坑 94）；快照金额不套 `toWire()`，与历史条目同口径（decimal.js 省略末尾零）；**审计与业务同事务的适用范围（哪些必须、哪些不需要、多事务命令归属）见本文件 §B**
 - **模块依赖方向**：模块间只通过对方 service 调用、禁止循环依赖；跨模块常量放对方模块独立常量文件或契约包，禁止从对方 service 文件 import；**common 不反向依赖任何 module**（只允许 type-only import）。库存唯一入口 = inventory 服务的 `changeStock`（规则 B1），sale / purchase / inventory / 商品导入一律经它改库存
 - **数据库入口（PrismaService）**：Prisma 7 经 driver adapter 连接（`@prisma/adapter-pg` + `pg`，连接串取自 ConfigService）；`PrismaModule` 为 `@Global()` 全局模块，PrismaService 是全系统唯一数据库入口，随优雅停机断连
 - **认证体系**：`@nestjs/jwt` + `bcryptjs`（Windows 无原生编译风险）；JwtModule 有效期 7 天，payload 仅身份标识（userId/username/name/tokenVersion），`JwtAuthGuard`（全局，`@Public()` 豁免 login/health）校验签名与 `tokenVersion`（改密/重置密码递增，旧 token 立即失效；改密响应换发新 token 由前端替换）；**手写 Guard 不用 passport**，且没有权限 Guard——`@CurrentUser()` 取请求用户即代表已登录
 - **登录失败不限次**：本系统仅局域网内实名员工使用、无公网入口，故不设失败计数/账号锁定；若未来暴露公网，必须在 nginx 用 `limit_req` 补回登录限流
-- **密码策略**：`api-contracts/password-policy.ts` 是唯一事实源——新设密码 **≥8 位且非纯数字**；**登录侧只校验非空**（迁移窗口：存量短密码照常登录，不被锁死）；登录成功时若明文命中 `WEAK_PASSWORDS`（含 seed 初始密码）则置 `mustChangePassword` 强制改密——这是唯一能精确判断"是否为已知弱口令"的时机
+- **密码策略**：`api-contracts/password-policy.ts` 是唯一事实源——新设密码非空 + ≤72 字节（bcrypt 物理上限）；**登录侧只校验非空**
 - **安全响应头（helmet）**：`create-app.ts` 的 `createApp()` 启用（`main.ts` 只管 listen/退出码，装配只允许这一处，探针复用同一份）——`nosniff` / `frame-ancestors 'none'` / 自定义 CSP。**HSTS 与 CSP 的 `upgrade-insecure-requests` 由 `HTTPS_ENABLED` 控制**：默认「内网 IP + 80 纯 HTTP」部署下发这两项会让浏览器把同源子资源升级到 https:// 而服务端无 TLS → 整站加载失败。生产环境页面由 nginx 直接返回、不经 NestJS，故 nginx 侧另配同一套头（两侧分工见 docs/DEPLOY.md）
 - **中间件顺序**：`requestIdMiddleware` → `useBodyParser`（json/urlencoded）。Express 严格按注册顺序执行，而 bodyParser 自己会抛 413/400，这两类失败发生在路由与 Guard **之前**——追踪挂在它后面就等于对"提交大包失败"整段失明（无 rid，坑 122）。跨横切关注点（追踪/指标）一律挂最早位置
 - **连接级护栏（2026-11-21 请求预算体系整体下线后的仅存防线）**：①PrismaService 连接串带 `-c statement_timeout=30000 -c idle_in_transaction_session_timeout=60000` + 启动断言——失控 SQL 由 PG 在 30s 取消（SQLSTATE **57014**，过滤器映射成 `ERR.SYSTEM.REQUEST_TIMEOUT`，可重试文案，不掉 500）。②取连接排队有界——`pg.Pool` 默认 `connectionTimeoutMillis=0` **无限等**，池被长事务占满时现象是「整站卡住、日志一片安静」；`DB_CONNECT_TIMEOUT_MS`（默认 2000，50~60000）到点失败并回 **`ERR.SYSTEM.UNAVAILABLE`**（≠`DATA_CONFLICT`，后者前端当幂等/版本冲突渲染）+ `details.retryAfterMs`。③业务事务统一走 `withBusinessTx`（`common/db/business-tx.ts`）：默认 `maxWait 2s / timeout 31s`——31s **必须大于** statement_timeout=30s，保证 57014（可重试）先于 Prisma P2028 触发；并发重试（40P01/40001）由内核里的 `runWithConcurrencyRetry` 承担。裸写 `$transaction(fn)` 会把 Prisma 默认 5s 硬编码回去（坑 169）
@@ -50,7 +50,7 @@
 - **档案改名乐观锁（品牌/单位）**：`version` 整型列；`MasterDataBrandService.update` / `MasterDataUnitService.update` 用 `updateManyAndReturn({ where: { id, version }, data: { ..., version: { increment: 1 } } })` 做 CAS——写与返回是**同一条语句**（PG `RETURNING`），返回空数组即「行已删或 version 陈旧」，再 `findUnique` 区分 `*_NOT_FOUND` / `*_VERSION_CONFLICT`。不要再写「`updateMany` 之后再 `findUnique` 回读」：多一次往返，且回读窗口里被他人再改一次会让审计的 `after` 记成别人的值（禁 `updated_at` 当令牌，坑 74；service 入参 id 只从 dto 取，别让调用点保证两个 id 一致）
 - **停用文案与重名错误码单源**：引用停用档案的提示统一由 `master-data-name.ts` 的 `disabledMessage(label, name)` 产出（此前品牌/单位/导入三处各说一套话）；重名错误码按域取（`PRODUCT_BRAND_EXISTS` / `PRODUCT_UNIT_EXISTS`），`PRODUCT_CODE_EXISTS` 只归商品编码，分类保留 `PRODUCT_NAME_DUPLICATED`（唯一性作用域是同级兄弟）。**品牌/单位唯一性预检不再是写前 check-then-act**——写入口直接 `guardDb`，捕获 P2002 后 `refineNameConflict(db,model,label,name,err[,excludeId])` 回查定位文案（停用/已存在/通用），真正防重仍是 DB 唯一索引；导入路径每行事务内 `lockBrandReference(tx,brandId)` 复检品牌存在性与停用态（不再用批前缓存 map）。**分类是唯一保留内存预检的域**：`assertSiblingNameAvailable` 只是提示层（`rows` 是结构锁内已加载的全表快照，一次比对零额外 SQL，比"P2002 后回查"更快），权威仍是 `(parent_id, lower(name))` 唯一索引；码/文案与 `guardDb` 兜底收敛成 `CATEGORY_NAME_DUPLICATED` 单源。删它的前提只有两条：存量名已归一（迁移 `20261028000012`）+ 所有写入口过 L1 单行归一（`requiredTextField`）
 - **品牌批量（2026-10-29）**：`MasterDataBrandService.batchStatus` 单条 `updateMany({ where: { id: { in } , status: { not: target } }, data: { status, version: { increment: 1 } } })`——只改状态确实变化的行，全已是目标态时返回 `updated: 0`，version 自增防旧编辑把状态改回。`MasterDataBrandService.batchDelete` 预检引用后，事务内 `lockRecheckDeleteGuarded`（内部 `SELECT id, name … ORDER BY id FOR UPDATE`；2026-11-11 由 `FOR NO KEY UPDATE` 修正为 `FOR UPDATE`——只有 `FOR UPDATE` 与并发子记录的 `FOR KEY SHARE` 互斥，锁内复核才权威）锁读，**只有锁住的行走删除**（锁不到的行＝已被另一路删掉，逐行进 `skipped`），`deleted + skipped.length === attempted`；审计 `detail` 固定 `{ attempted, deleted, candidates, skipped }`，`candidates` 只记真正删掉的行（名字从锁读里拿，行删掉再查不到，坑 134/170），FK 兜底 `PRODUCT_IN_USE`。`MasterDataBrandService.list` 的 rows 与 total 走同一只读 `RepeatableRead` 快照事务，行与 DTO 同形（2026-11-05 起无 `productCount`）；`detail` 按 id 单取单行。
-- **系统初始化**（首次部署自动执行）：管理员账号 admin（首登强制改密）、管理员/店员两角色（岗位标签，`permissions` 恒空）、预置常用单位 14 个
+- **系统初始化**（首次部署自动执行）：管理员账号 admin、预置常用单位 14 个
 
 
 ---
@@ -437,7 +437,7 @@
 
 | 类别 | 字段（现有） | 工厂 | 入库动作 | 空值 |
 |---|---|---|---|---|
-| 名称（唯一/按名匹配） | 品牌/单位/分类/商品/客户/角色/用户的 `name` | `requiredTextField('X名称', max)` | L1 单行（L0 全角字母数字转半角 + 剥不可见 + 空白压缩 + `trim`）；**不再要求"至少一个可检索字符"**（2026-11-01 删除，见下方注） | 拒 |
+| 名称（唯一/按名匹配） | 品牌/单位/分类/商品/客户/用户的 `name` | `requiredTextField('X名称', max)` | L1 单行（L0 全角字母数字转半角 + 剥不可见 + 空白压缩 + `trim`）；**不再要求"至少一个可检索字符"**（2026-11-01 删除，见下方注） | 拒 |
 > 名称为什么没有"至少一个可检索字符"这道门（2026-11-01 删除）：三形态索引的 `raw` **保留符号**，
 > `★★★`、`🐛`、`！！！` 这类名字照样进 `search_text`、照样能被精确阶段搜到（实测命中），门守的
 > "建档成功但永远搜不到"已不存在；剩下的"名字难看/难口头核对"是业务与界面的事，不该让建档失败。

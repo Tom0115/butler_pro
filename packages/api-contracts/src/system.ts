@@ -171,19 +171,13 @@ export const UserDtoSchema = z.object({
   id: idField(),
   username: z.string(),
   name: z.string(),
-  roleId: idField(),
-  roleName: z.string(),
   status: userStatusSchema,
-  mustChangePassword: z.boolean(),
   lastLoginAt: z.string().nullable(), // 'YYYY-MM-DD HH:mm:ss'
   remark: z.string().nullable(),
   createdAt: z.string(),
 });
 
 export type UserDto = z.infer<typeof UserDtoSchema>;
-
-export const RoleOptionSchema = z.object({ id: idField(), name: z.string() });
-export type RoleOption = z.infer<typeof RoleOptionSchema>;
 
 export const UserCreateSchema = z.object({
   // 登录名：剥不可见字符 + trim（防视觉同名实异），长度护栏保留
@@ -194,7 +188,6 @@ export const UserCreateSchema = z.object({
   }),
   name: requiredTextField('用户名称', 50),
   password: newPasswordSchema,
-  roleId: idField(),
   remark: nullableTextAreaField('备注', 200).optional(),
 });
 
@@ -203,7 +196,6 @@ export type UserCreateDto = z.infer<typeof UserCreateSchema>;
 export const UserUpdateSchema = z.object({
   id: idField(),
   name: requiredTextField('用户名称', 50),
-  roleId: idField(),
   remark: nullableTextAreaField('备注', 200).optional(),
 });
 
@@ -248,9 +240,6 @@ export const systemContracts = {
   userList: defineEndpoint('POST', '/system/user/list', {
     body: UserListQuerySchema,
     response: PageResultSchema(UserDtoSchema),
-  }),
-  roleOptions: defineEndpoint('POST', '/system/user/role-options', {
-    response: z.object({ list: z.array(RoleOptionSchema) }),
   }),
   userCreate: defineEndpoint('POST', '/system/user/create', {
     body: UserCreateSchema,

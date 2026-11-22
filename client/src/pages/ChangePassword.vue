@@ -8,7 +8,6 @@ import { toastError, toastSuccess } from '@/api/toast';
 
 const router = useRouter();
 const store = useAuthStore();
-const user = store.user;
 const loading = ref(false);
 const formRef = ref<FormInst | null>(null);
 
@@ -71,12 +70,6 @@ async function onFinish() {
         <h4 class="text-lg font-semibold leading-none">
           修改密码
         </h4>
-        <p
-          v-if="user?.mustChangePassword"
-          class="text-sm text-warning"
-        >
-          首次登录（或密码已被重置），请先设置新密码。
-        </p>
       </div>
       <div class="px-6">
         <n-form

@@ -8,11 +8,10 @@ const STATE_PATH = join(__dirname, 'sale-search-auth.json');
 setup('登录并保存 storageState', async ({ page }) => {
   await page.goto('/login');
   await page.getByPlaceholder('用户名').fill('admin');
-  await page.getByPlaceholder('密码').fill('123456');
+  await page.getByPlaceholder('密码').fill('12345678');
   await page.getByRole('button', { name: '登 录' }).click();
-  // 弱口令强制改密（坑 99）：见 visual/auth.setup.ts 同款说明
   await page.waitForURL((u) => !u.pathname.startsWith('/login'));
-  // 页签栏持久化清干净（坑 100）：/change-password 那趟会留「修改密码」签
+  // 页签栏持久化清干净（坑 100）：storageState 是整份 localStorage 快照
   await page.evaluate(() => localStorage.removeItem('butler-tabbar'));
   await page.goto('/');
   await page.waitForLoadState('networkidle');

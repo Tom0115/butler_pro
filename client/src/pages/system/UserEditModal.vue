@@ -4,14 +4,13 @@ export interface UserEditTarget {
   id: number;
   username: string;
   name: string;
-  roleId: number;
   remark?: string;
 }
 </script>
 
 <script setup lang="ts">
-import { NFormItem, NInput, NSelect, type FormItemRule } from 'naive-ui';
-import { useQuery, useQueryClient } from '@tanstack/vue-query';
+import { NFormItem, NInput, type FormItemRule } from 'naive-ui';
+import { useQueryClient } from '@tanstack/vue-query';
 import { systemApi } from '@/api/system';
 import ModalForm from '@/components/ui/ModalForm.vue';
 import { toastSuccess } from '@/api/toast';
@@ -24,19 +23,10 @@ const emit = defineEmits<{ close: [] }>();
 const queryClient = useQueryClient();
 const submitting = ref(false);
 
-const roleQuery = useQuery({
-  queryKey: ['system', 'roleOptions'],
-  queryFn: () => systemApi.roleOptions(),
-});
-const roleOptions = computed(
-  () => (roleQuery.data.value?.list ?? []).map((r) => ({ value: r.id, label: r.name })),
-);
-
-const formModel = reactive<{ username: string; name: string; password: string; roleId: number | null; remark: string }>({
+const formModel = reactive<{ username: string; name: string; password: string; remark: string }>({
   username: '',
   name: '',
   password: '',
-  roleId: null,
   remark: '',
 });
 
@@ -48,7 +38,6 @@ watch(
     formModel.username = editing.username;
     formModel.name = editing.name;
     formModel.password = '';
-    formModel.roleId = editing.roleId;
     formModel.remark = editing.remark ?? '';
   },
   { immediate: true },
@@ -63,7 +52,6 @@ const passwordRules: FormItemRule[] = [
   { required: true, message: '请输入初始密码', trigger: 'blur' },
   { min: 6, message: '密码至少 6 位', trigger: 'blur' },
 ];
-const roleRule: FormItemRule = { required: true, type: 'number', message: '请选择角色', trigger: 'change' };
 
 async function handleOk(): Promise<void> {
   if (!props.editing) return;
@@ -73,7 +61,6 @@ async function handleOk(): Promise<void> {
       await systemApi.userUpdate({
         id: props.editing.id,
         name: formModel.name,
-        roleId: formModel.roleId!,
         remark: formModel.remark || undefined,
       });
       toastSuccess('保存成功');
@@ -82,7 +69,6 @@ async function handleOk(): Promise<void> {
         username: formModel.username,
         name: formModel.name,
         password: formModel.password,
-        roleId: formModel.roleId!,
         remark: formModel.remark || undefined,
       });
       toastSuccess('新增用户成功');
@@ -145,17 +131,6 @@ async function handleOk(): Promise<void> {
         v-model:value="formModel.password"
         type="password"
         show-password-on="click"
-      />
-    </n-form-item>
-    <n-form-item
-      label="角色"
-      path="roleId"
-      :rule="roleRule"
-    >
-      <n-select
-        v-model:value="formModel.roleId"
-        :options="roleOptions"
-        placeholder="选择角色"
       />
     </n-form-item>
     <n-form-item

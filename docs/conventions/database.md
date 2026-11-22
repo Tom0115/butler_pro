@@ -109,8 +109,7 @@ ALTER TYPE "ProductStatus" ADD VALUE IF NOT EXISTS 'xxx';
   `HINT: New enum values must be committed before they can be used.`
   不写 BEGIN 时 Prisma 不包事务，同文件里紧接着使用**可以成功**（实测）；更稳的做法是
   **加值单独一个迁移**，用值的 DDL 放后一个。
-- **角色权限数组不进迁移**：`roles.permissions` 自 2026-11-02 起恒空（无权限码），seed 只写 `[]`；
-  历史库里若残留旧权限码不影响行为（没有消费方），不要为它写纠正性迁移。
+- **roles 表已整体删除（2026-11-22）**：角色自 2026-11-02 起就不参与判定（无权限码），登录极简化把 `roles` + `users.role_id` + `users.must_change_password` 一并 DROP（迁移 `20261122000070_auth_simplify`）；历史迁移里的 roles 建表语句照旧保留（已应用迁移不可回改），挂在 roles 表上的 `roles_name_lower_key` 随表消失、已从登记册移除。
 
 - **`20261028000012_normalize_name_whitespace` 的归一表达式是 `text-field.ts` 的落库副本，必须与其 `normalizeNameText`（2026-11-01 起该口径就是 `toSingleLine`，名字已合并）同口径**：该迁移用 `translate` + `regexp_replace` 折叠名称空白，表达式在同一文件里出现 4 张表 × 3 处（预检 A、预检 B、UPDATE），改一处等于改全部。
   - ⚠️ **已知漂移（2026-10-28 审查）**：该迁移按**修正前**的语义落库——直接删除制表/换行（chr 9/10/11/12/13）与 ZWJ/ZWNJ（chr 8204/8205）；而 `text-field.ts` 现已改为**制表/换行转空格、保留 ZWJ/ZWNJ**。已应用迁移不可回改（第六节红线 1），故存量名字仍是"删除"口径，与新建/比对（"转空格/保留"）分叉——由下一行 `20261028000013` 按新口径重跑修正。
@@ -324,13 +323,14 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 |---|---|---|---|---|
 | 8 | `products_code_lower_key` UNIQUE(lower(code)) | expr-index | Prisma 无函数索引语法 | 同一编码的大小写变体可各自建档（`PROBE-CASE-1` / `probe-case-1` 并存），检索里两条外观完全相同、对账时分不清是哪一条 |
 
-### 20261028000024_name_lower_keys — 客户名 / 角色名 / 用户名大小写唯一
+### 20261028000024_name_lower_keys — 客户名 / 用户名大小写唯一
 
 | 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
 |---|---|---|---|---|
 | 10 | `customers_name_lower_key` UNIQUE(lower(name)) | expr-index | Prisma 无函数索引语法 | `ABC公司` 与 `abc公司` 可并存，赊账按 `customer_id` 聚合把同一客户拆成两份，对账看着凭空少钱 |
-| 11 | `roles_name_lower_key` UNIQUE(lower(name)) | expr-index | 同上 | 角色名大小写变体可并存（`Admin` / `admin`），权限分配挂到不同角色 |
 | 12 | `users_username_lower_key` UNIQUE(lower(username)) | expr-index | 同上 | 用户名大小写变体可并存；登录按 lower 比对后同一个账号出现两条候选，`findFirst` 结果不确定 |
+
+（原行 11 `roles_name_lower_key` 随 roles 表删除而消失，2026-11-22 移出登记册。）
 
 ### 20261111000049_idempotency_keys_grants — 补齐幂等键表的应用角色授权
 
@@ -346,7 +346,7 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 
 - 所有 `CREATE TABLE` / 列 / 默认值 / `CREATE SEQUENCE`
 - 所有枚举 `CREATE TYPE`（枚举在 schema 里，属生成；只是集中建在 000002 以保排序）
-- 普通 btree 索引与普通唯一索引：`brands_name_key`（`@unique` 生成，即上一轮说的冗余索引）、`products_code_key`、`roles_name_key`、`users_username_key`、各 `*_id_idx` 等
+- 普通 btree 索引与普通唯一索引：`brands_name_key`（`@unique` 生成，即上一轮说的冗余索引）、`products_code_key`、`users_username_key`、各 `*_id_idx` 等
 - 全部外键 `ADD CONSTRAINT ... FOREIGN KEY`
 - `error_aggregates` 表已删除（`20261108000033_drop_error_aggregates`，随可观测性下线清理；schema 已无对应 model，无需登记）
 
@@ -367,7 +367,6 @@ index categories_parent_sort_uidx
 index categories_root_sort_uidx
 index products_search_text_trgm_idx
 index products_code_lower_key
-index roles_name_lower_key
 index users_username_lower_key
 index sale_return_items_search_text_trgm_idx
 index sales_order_items_search_text_trgm_idx

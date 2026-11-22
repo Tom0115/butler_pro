@@ -34,11 +34,6 @@ export class SystemController {
     return this.userService.list(query);
   }
 
-  @Post('user/role-options')
-  roleOptions() {
-    return this.userService.roleOptions();
-  }
-
   @Post('user/create')
   create(
     @Body(new ZodValidationPipe(UserCreateSchema)) dto: UserCreateDto,

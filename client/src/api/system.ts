@@ -3,7 +3,6 @@ import { systemContracts } from '@butler/api-contracts';
 
 export const systemApi = {
   userList: defineApi(systemContracts.userList),
-  roleOptions: defineApi(systemContracts.roleOptions),
   userCreate: defineApi(systemContracts.userCreate),
   userUpdate: defineApi(systemContracts.userUpdate),
   userResetPassword: defineApi(systemContracts.userResetPassword),

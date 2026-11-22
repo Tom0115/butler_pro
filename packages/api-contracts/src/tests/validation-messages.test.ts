@@ -109,7 +109,6 @@ test('用户名：过短与过长都给明确中文', () => {
     username: 'x'.repeat(51),
     name: '张三',
     password: 'abc12345',
-    roleId: 1,
   });
   assert.equal(messageAt(tooLong, ['username']), '用户名最长 50 位');
 });

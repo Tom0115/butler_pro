@@ -25,7 +25,7 @@
 
 - **路由守卫**：`router.beforeEach` 统一判 token（未登录跳 `/login`），仅此一项——**没有权限拦截**（2026-11-02 起系统无权限码，登录即达全部页面）。落地件 `router/index.ts`。
 - **不要复活权限判断**：不存在 `usePermission()`，别写 `role === 'admin'` 或按钮级/列级显隐；确需"这操作危险"的表达走二次确认（Popconfirm）与审计，不走权限。
-- **路由树与 auth store**：`/login` + 主布局嵌套路由（各模块懒加载）；pinia + persist 持久化 token/用户（localStorage key `butler-auth`）；登录后按 `mustChangePassword` 引导改密（`pages/Login.vue` → `/change-password`）。
+- **路由树与 auth store**：`/login` + 主布局嵌套路由（各模块懒加载）；pinia + persist 持久化 token/用户（localStorage key `butler-auth`）。
 
 ### 提示与兜底
 

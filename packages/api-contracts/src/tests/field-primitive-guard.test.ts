@@ -91,7 +91,7 @@ test('禁止非 core 手拼 z.array(idField())（同样改用 idListField）', (
 test('禁止非 core 的主键出参用裸 z.number()（DTO id 也要走 idField）', () => {
   // 只认主键键名（id / xxxId），不误伤 refId（多态引用、期初可能为 0）等非主键数字
   const hits = occurrences(
-    /\b(?:id|productId|unitId|roleId|customerId|categoryId|brandId)\s*:\s*z\.number\(\)/,
+    /\b(?:id|productId|unitId|customerId|categoryId|brandId)\s*:\s*z\.number\(\)/,
   );
   assert.deepEqual(
     hits,

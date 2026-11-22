@@ -13,22 +13,6 @@ async function main() {
 
   try {
 
-    await prisma.role.upsert({
-      where: { name: '管理员' },
-      update: { permissions: [] },
-      create: { name: '管理员', permissions: [] },
-    });
-
-    await prisma.role.upsert({
-      where: { name: '店员' },
-      update: { permissions: [] },
-      create: { name: '店员', permissions: [] },
-    });
-
-    const adminRole = await prisma.role.findUniqueOrThrow({
-      where: { name: '管理员' },
-    });
-
     const passwordHash = await bcrypt.hash('admin123456', 10);
     await prisma.user.upsert({
       where: { username: 'admin' },
@@ -37,8 +21,6 @@ async function main() {
         username: 'admin',
         passwordHash,
         name: '管理员',
-        roleId: adminRole.id,
-        mustChangePassword: true,
       },
     });
 
@@ -51,7 +33,7 @@ async function main() {
       });
     }
 
-    console.log('[seed] roles + admin + 常用单位 ready (admin / admin123456, 首登须改密)');
+    console.log('[seed] admin + 常用单位 ready (admin / admin123456)');
   } finally {
     await prisma.$disconnect();
   }

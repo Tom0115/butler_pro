@@ -24,7 +24,7 @@ async function onFinish() {
   try {
     const { token, user } = await authApi.login(parsed.data);
     store.setAuth(token, user);
-    void router.replace(user.mustChangePassword ? '/change-password' : '/');
+    void router.replace('/');
   } catch (e) {
     error.value = e instanceof RequestError ? e.message : '登录失败，请稍后重试';
   } finally {

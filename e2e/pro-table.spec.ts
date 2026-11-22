@@ -30,7 +30,6 @@ const E2E_USER = {
   username: 'e2e',
   name: 'e2e',
   role: 'admin',
-  mustChangePassword: false,
 };
 
 async function authBoot(page: Page, url: string) {
