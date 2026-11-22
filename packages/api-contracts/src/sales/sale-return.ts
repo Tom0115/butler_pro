@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { PageResultSchema } from '../core/pagination.js';
-import { dateString, refineDateWindow } from '../core/date-field.js';
+import { dateStringSchema, refineDateWindow } from '../core/date-field.js';
 import { moneyDtoSchema } from '../core/money-field.js';
 import { SETTLEMENT, settlementSchema } from './settlement.js';
 import { ORDER_ITEMS_MAX } from './constants.js';
@@ -86,7 +86,7 @@ export const SaleReturnCreateSchema = z.object({
   salesOrderId: nullableIdField().default(null), // 可空软引用 = 无关联退货；仅作带数快捷方式/追溯，不参与状态校验、不继承客户/结算、不作超退硬拦截
   customerId: nullableIdField().default(null), // 散客退货可为空
   /** 退货日期（业务日期，可补录昨天退的单；开单页默认今天） */
-  returnDate: dateString,
+  returnDate: dateStringSchema,
   remark: nullableTextAreaField('备注', 500).default(null),
   items: z
     .array(SaleReturnItemInputSchema)
@@ -112,7 +112,7 @@ export const SaleReturnUpdateSchema = z.object({
   /** 省略 = 保持原客户；显式 null = 改为散客 */
   customerId: nullableIdField().optional(),
   /** 退货日期（业务日期，可补录） */
-  returnDate: dateString,
+  returnDate: dateStringSchema,
   remark: nullableTextAreaField('备注', 500).optional(),
   items: z
     .array(SaleReturnItemInputSchema)

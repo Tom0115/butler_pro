@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { PageResultSchema } from '../core/pagination.js';
-import { dateString, refineDateWindow } from '../core/date-field.js';
+import { dateStringSchema, refineDateWindow } from '../core/date-field.js';
 import { moneyDtoSchema, moneyInputSchema } from '../core/money-field.js';
 import { SETTLEMENT, settlementSchema } from './settlement.js';
 import { ORDER_ITEMS_MAX } from './constants.js';
@@ -111,7 +111,7 @@ export type SalesItemInput = SaleItemInputBase;
 
 export const SalesCreateSchema = z.object({
   customerId: nullableIdField().default(null), // null = 散客
-  saleDate: dateString,
+  saleDate: dateStringSchema,
   remark: nullableTextAreaField('备注', 500).default(null),
   items: z
     .array(SalesItemInputSchema)
@@ -130,7 +130,7 @@ export const SalesUpdateSchema = z.object({
   id: idField(),
   /** 省略 = 保持原客户；显式 null = 改为散客 */
   customerId: nullableIdField().optional(),
-  saleDate: dateString,
+  saleDate: dateStringSchema,
   remark: nullableTextAreaField('备注', 500).optional(),
   items: z
     .array(SalesItemInputSchema)

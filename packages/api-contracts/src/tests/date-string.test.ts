@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { z } from 'zod';
-import { dateString, refineDateWindow } from '../core/date-field.js';
+import { dateStringSchema, refineDateWindow } from '../core/date-field.js';
 
-// 日历日入参契约测试：dateString 必须同时约束「字形」与「日历存在性」。
+// 日历日入参契约测试：dateStringSchema 必须同时约束「字形」与「日历存在性」。
 // 背景（2026-10-21 审计）：只校验字形时，'2026-02-31' 会在服务端 new Date() 里宽松
 // 进位成 3 月 3 日（静默改日——财务数据看着正常却是错的），在 raw SQL 侧则抛 PG 22008
 // 变成 500。两条失败路径都由此用例锚定。
 
-const accepts = (v: string) => dateString.safeParse(v).success;
+const accepts = (v: string) => dateStringSchema.safeParse(v).success;
 
 const messagesOf = (v: unknown) => {
-  const r = dateString.safeParse(v);
+  const r = dateStringSchema.safeParse(v);
   return r.success ? [] : r.error.issues.map((i) => i.message);
 };
 
-describe('dateString（日历日入参）', () => {
+describe('dateStringSchema（日历日入参）', () => {
   it('接受真实存在的日历日', () => {
     for (const s of ['2026-10-21', '2026-01-01', '2026-12-31', '2024-02-29', '2000-02-29']) {
       assert.equal(accepts(s), true, `应接受 ${s}`);
@@ -41,20 +41,20 @@ describe('dateString（日历日入参）', () => {
   });
 
   it('保留 .optional() 语义（查询窗可空）', () => {
-    const opt = dateString.optional();
+    const opt = dateStringSchema.optional();
     assert.equal(opt.safeParse(undefined).success, true);
     assert.equal(opt.safeParse('2026-10-21').success, true);
     assert.equal(opt.safeParse('2026-02-31').success, false);
   });
 
   it('包进 object 后仍可 extend/omit（非法日仍被拒绝）', () => {
-    // 真实用法：各域 schema 写成 z.object({ saleDate: dateString, ... })，再 .extend()/.omit()。
+    // 真实用法：各域 schema 写成 z.object({ saleDate: dateStringSchema, ... })，再 .extend()/.omit()。
     // 校验器本身不因此退化——非法日仍被拒绝。
     // 注意：坑 ⑧ 说的是「对**含 refinement 的 object schema** 调 omit/pick 会运行期抛错」，
-    // 而这里 omit 的接收者是 z.object(...) 本身（dateString 是它的**字段值**），不是带 refine
+    // 而这里 omit 的接收者是 z.object(...) 本身（dateStringSchema 是它的**字段值**），不是带 refine
     // 的对象，所以安全。此前注释写成「只禁对 ZodEffects 本身调用」是错的——zod v4 的
     // refine 返回的就是 ZodObject（见下方「refine 之后的方法」用例）。
-    const obj = z.object({ saleDate: dateString, remark: z.string() });
+    const obj = z.object({ saleDate: dateStringSchema, remark: z.string() });
     assert.equal(obj.extend({ id: z.number() }).safeParse({ saleDate: '2026-10-21', remark: '', id: 1 }).success, true);
     assert.equal(obj.omit({ remark: true }).safeParse({ saleDate: '2026-10-21' }).success, true);
     assert.equal(obj.omit({ remark: true }).safeParse({ saleDate: '2026-02-31' }).success, false);
@@ -94,7 +94,7 @@ describe('dateString（日历日入参）', () => {
 describe('refineDateWindow（日期窗口顺序）', () => {
   const makeWindow = () =>
     refineDateWindow(
-      z.object({ dateFrom: dateString.optional(), dateTo: dateString.optional() }),
+      z.object({ dateFrom: dateStringSchema.optional(), dateTo: dateStringSchema.optional() }),
       'dateFrom',
       'dateTo',
     );
