@@ -7,7 +7,7 @@ import ModalForm from '@/components/ui/ModalForm.vue';
 import { toastSuccess } from '@/api/toast';
 defineOptions({ name: 'UserResetPasswordModal' });
 
-/** 重置密码弹窗：重置后用户下次登录须修改密码 */
+/** 重置密码弹窗（管理员直设新密码，用户下次用新密码登录） */
 const props = defineProps<{ target: UserDto | null }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -32,7 +32,7 @@ const passwordRules: FormItemRule[] = [
 const { mutateAsync: resetAsync, isPending: submitting } = useMutation({
   mutationFn: (args: { id: number; newPassword: string }) => systemApi.userResetPassword(args),
   onSuccess: () => {
-    toastSuccess('密码已重置，用户下次登录须修改');
+    toastSuccess('密码已重置');
     emit('close');
     void queryClient.invalidateQueries({ queryKey: ['system', 'users'] });
   },
@@ -59,9 +59,6 @@ async function handleOk(): Promise<void> {
     @update:show="(v: boolean) => !v && emit('close')"
     @confirm="handleOk"
   >
-    <p style="color: var(--bp-warning); margin: 0 0 12px">
-      重置后用户下次登录须修改密码。
-    </p>
     <n-form-item
       label="新密码"
       path="newPassword"
