@@ -202,7 +202,7 @@ export class UserService {
       WHERE u.id = ${targetId}
         AND u.status = ${current.status}::"UserStatus"
         AND (
-          ${current.status} = 'disabled'::"UserStatus"
+          ${current.status} = ${USER_STATUS.DISABLED}::"UserStatus"
           OR (SELECT count(*) FROM users o WHERE o.status = ${USER_STATUS.ENABLED}::"UserStatus" AND o.id <> u.id) > 0
         )
       RETURNING u.id, u.username, u.name, u.role_id AS "roleId", u.status::text AS status,

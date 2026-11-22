@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Settlement } from '@butler/api-contracts';
+import { SETTLEMENT, type Settlement } from '@butler/api-contracts';
 import DocShell from '@/components/shells/DocShell.vue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
@@ -141,7 +141,7 @@ const submitMut = useMutation({
       remark: remark.value.trim() || null,
       discountAmount: discountValue.value,
       items: saleItemsOf(filled.value),
-      settlement: pay.customerId == null ? 'cash' : settlement.value,
+      settlement: pay.customerId == null ? SETTLEMENT.CASH : settlement.value,
     };
     return sourceMode.value === 'edit'
       ? salesApi.salesUpdate({ ...body, id: sourceId.value!, expectedVersion: expectedVersion.value! })
@@ -197,7 +197,7 @@ function resetScene() {
   pay.discountAmount = null;
   remark.value = '';
   saleDate.value = dayjs().format('YYYY-MM-DD');
-  settlement.value = 'cash';
+  settlement.value = SETTLEMENT.CASH;
 }
 
 function hasDraft(): boolean {
@@ -265,7 +265,7 @@ watch(
     pay.discountAmount = fill.discountAmount;
     remark.value = fill.remark;
     taxVisible.value = fill.taxVisible;
-    settlement.value = d.settlement ?? 'cash';
+    settlement.value = d.settlement ?? SETTLEMENT.CASH;
     if (sourceMode.value === 'edit') {
       saleDate.value = d.saleDate;
       editOrderNo.value = d.orderNo;

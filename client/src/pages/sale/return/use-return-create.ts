@@ -66,7 +66,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     const d = await salesApi.salesDetail({ id });
     salesOrderId.value = id;
     customerId.value = d.customerId;
-    settlement.value = d.settlement ?? 'cash';
+    settlement.value = d.settlement ?? SETTLEMENT.CASH;
     ensureOrderOption(id, `${d.orderNo}（${d.customerName ?? '散客'}）`);
     const items = d.items ?? [];
     if (items.length === 0) {
@@ -163,7 +163,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
 
   function applyReturnDetail(d: Awaited<ReturnType<typeof saleReturnApi.saleReturnDetail>>) {
     customerId.value = d.customerId;
-    settlement.value = d.settlement ?? 'cash';
+    settlement.value = d.settlement ?? SETTLEMENT.CASH;
     remark.value = d.remark ?? '';
     if (d.salesOrderId != null) {
       salesOrderId.value = d.salesOrderId;
@@ -232,7 +232,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
         returnDate: returnDate.value,
         remark: remark.value.trim() || null,
         items: returnItemsOf(filled.value),
-        settlement: customerId.value == null ? 'cash' : settlement.value,
+        settlement: customerId.value == null ? SETTLEMENT.CASH : settlement.value,
       };
       if (sourceMode.value === 'edit' && editTarget.value != null) {
         return saleReturnApi.saleReturnUpdate({
@@ -310,7 +310,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     remark.value = '';
     editTarget.value = null;
     returnDate.value = dayjs().format('YYYY-MM-DD');
-    settlement.value = 'cash';
+    settlement.value = SETTLEMENT.CASH;
   }
 
   function clearAll() {

@@ -73,13 +73,13 @@ export async function loadImportMasterData(db: ImportMasterDataDb): Promise<Impo
       unitByKey.set(normalizeForDup(row.name), {
         id: row.id,
         name: row.name,
-        status: row.status ?? 'enabled',
+        status: row.status ?? UNIT_STATUS.ENABLED,
       });
     } else {
       brandByKey.set(normalizeForDup(row.name), {
         id: row.id,
         name: row.name,
-        status: row.status ?? 'enabled',
+        status: row.status ?? BRAND_STATUS.ENABLED,
       });
     }
   }

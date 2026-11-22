@@ -1,6 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'Dashboard' });
 import { NButton, NScrollbar } from 'naive-ui';
+import { STOCK_WARNING } from '@butler/api-contracts';
 import { useQuery } from '@tanstack/vue-query';
 import { inventoryApi } from '@/api/inventory';
 
@@ -22,7 +23,7 @@ const quickLinks = [
 ];
 
 const todos = computed<Array<{ label: string; count: number; path: string }>>(() => [
-  { label: '库存预警商品', count: warningData.value?.count ?? 0, path: '/inventory/stock?warning=warned' },
+  { label: '库存预警商品', count: warningData.value?.count ?? 0, path: `/inventory/stock?warning=${STOCK_WARNING.WARNED}` },
 ]);
 
 function go(path?: string) {
