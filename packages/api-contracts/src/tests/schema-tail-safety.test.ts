@@ -17,7 +17,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { PageQuerySchema } from '../core/endpoint.js';
+import { PageQuerySchema } from '../core/pagination.js';
 import { BrandBatchIdsSchema, BrandBatchStatusSchema, BrandSaveSchema, BrandUpdateSchema } from '../master-data/brand.js';
 import { CategorySaveSchema, CategoryUpdateSchema } from '../master-data/category.js';
 import { UnitBatchIdsSchema, UnitBatchStatusSchema, UnitCreateSchema, UnitUpdateSchema } from '../master-data/unit.js';

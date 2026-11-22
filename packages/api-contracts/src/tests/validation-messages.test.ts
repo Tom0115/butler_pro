@@ -13,7 +13,7 @@ import {
   CategoryUpdateSchema,
 } from '../master-data/category.js';
 import { ORDER_ITEMS_MAX } from '../sales/constants.js';
-import { PAGE_MAX, PageQuerySchema } from '../core/endpoint.js';
+import { PAGE_MAX, PageQuerySchema } from '../core/pagination.js';
 import {
   SaleLastPriceQuerySchema,
   SalesCreateSchema,

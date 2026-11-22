@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR } from '../core/errors.js';
-import { PAGE_SIZE_MAX } from '../core/endpoint.js';
+import { PAGE_SIZE_MAX } from '../core/pagination.js';
 import {
   UnitBatchDeleteResultSchema,
   UnitBatchIdsSchema,

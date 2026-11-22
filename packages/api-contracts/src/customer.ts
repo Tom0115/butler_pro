@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoint.js';
+import { defineEndpoint } from './core/endpoint.js';
+import { PageQuerySchema, PageResultSchema } from './core/pagination.js';
 import { nullableTextAreaField, nullableTextField, nullableTightTextField, requiredTextField, searchKeyword } from './core/text-field.js';
 import { idField, idListField, versionField } from './core/number-field.js';
 import {

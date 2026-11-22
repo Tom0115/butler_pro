@@ -3,15 +3,9 @@
 // zod 全局中文文案：该模块只有一句 z.config(z.locales.zhCN())，属转发导出 + 加载副作用；必须排在最前——其余 schema 的兜底文案依赖它先完成配置，任何入口 import 本 barrel 即生效。
 export * from './core/zod-locale.js';
 
-// 公共分页约定的历史导出位置（显式列出保持 API 兼容；export * 已含同名导出）
-export {
-  PageQuerySchema,
-  PageResultSchema,
-  type PageQuery,
-} from './core/endpoint.js';
-
 // —— core/：跨域公共原语 ——
 export * from './core/endpoint.js';
+export * from './core/pagination.js';
 export * from './core/date-field.js';
 export * from './core/errors.js';
 export * from './core/validation.js';

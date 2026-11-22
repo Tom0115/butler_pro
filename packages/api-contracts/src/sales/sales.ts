@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { defineEndpoint, PageResultSchema } from '../core/endpoint.js';
+import { defineEndpoint } from '../core/endpoint.js';
+import { PageResultSchema } from '../core/pagination.js';
 import { dateString, refineDateWindow } from '../core/date-field.js';
 import { moneyDtoSchema, moneyInputSchema } from '../core/money-field.js';
 import { SETTLEMENT, settlementSchema } from './settlement.js';
