@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { BATCH_SKIP_REASON, ERR, LOG_ACTIONS, LOG_MODULES, PRODUCT_STATUS_NAMES, type BatchSkipReason } from '@butler/api-contracts';
+import { BATCH_SKIP_REASON, ERR, LOG_ACTIONS, LOG_MODULES, PRODUCT_BATCH_DELETE_SKIP_REASON, PRODUCT_STATUS_NAMES, type BatchSkipReason } from '@butler/api-contracts';
 import type {
   ProductBatchCategoryDto,
   ProductBatchCategoryResult,
@@ -179,7 +179,7 @@ export class ProductBatchService {
           id: toWireId(id),
           name: `#${id}`,
           reason: '不存在或已被删除',
-          reasonCode: 'missing',
+          reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.MISSING,
         });
       }
     }
@@ -240,21 +240,21 @@ export class ProductBatchService {
               id: toWireId(r.id),
               name: r.name,
               reason: `已被 ${refs} 条单据明细引用（销售/退货）`,
-              reasonCode: 'referenced',
+              reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED,
             });
           } else if (block === 'has_stock') {
             skipped.push({
               id: toWireId(r.id),
               name: r.name,
               reason: '仍有库存',
-              reasonCode: 'has_stock',
+              reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK,
             });
           } else if (block === 'has_records') {
             skipped.push({
               id: toWireId(r.id),
               name: r.name,
               reason: `有 ${records} 条历史流水`,
-              reasonCode: 'has_records',
+              reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS,
             });
           } else {
             deletable.push(r.id);

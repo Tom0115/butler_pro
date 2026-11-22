@@ -370,11 +370,18 @@ export type ProductBatchStatusResult = BatchStatusResult;
 export const ProductBatchCategoryResultSchema = BatchStatusResultSchema;
 export type ProductBatchCategoryResult = BatchStatusResult;
 
+export const PRODUCT_BATCH_DELETE_SKIP_REASON = {
+  MISSING: 'missing',
+  REFERENCED: 'referenced',
+  HAS_STOCK: 'has_stock',
+  HAS_RECORDS: 'has_records',
+} as const;
+
 export const PRODUCT_BATCH_DELETE_SKIP_REASONS = [
-  'missing',
-  'referenced',
-  'has_stock',
-  'has_records',
+  PRODUCT_BATCH_DELETE_SKIP_REASON.MISSING,
+  PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED,
+  PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK,
+  PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS,
 ] as const;
 export type ProductBatchDeleteSkipReason = (typeof PRODUCT_BATCH_DELETE_SKIP_REASONS)[number];
 

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
 import {
   BATCH_SKIP_REASON,
+  PRODUCT_BATCH_DELETE_SKIP_REASON,
   PRODUCT_BATCH_IDS_MAX,
   PRODUCT_STATUS,
   PRODUCT_STATUS_NAMES,
@@ -134,10 +135,10 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
           .join('、');
         const more = r.skipped.length > 3 ? ` 等 ${r.skipped.length} 个商品` : '';
         const label: Record<string, string> = {
-          referenced: '被单据引用',
-          has_stock: '仍有库存',
-          has_records: '有历史流水',
-          missing: '已不存在',
+          [PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED]: '被单据引用',
+          [PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK]: '仍有库存',
+          [PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS]: '有历史流水',
+          [PRODUCT_BATCH_DELETE_SKIP_REASON.MISSING]: '已不存在',
         };
         const counts = new Map<string, number>();
         for (const s of r.skipped) {
@@ -145,7 +146,7 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
           counts.set(key, (counts.get(key) ?? 0) + 1);
         }
         const parts = [...counts.entries()].map(([k, n]) => `${label[k] ?? '其他原因'} ${n} 个`);
-        const tail = (counts.get('has_records') ?? 0) > 0 ? '；有历史流水的商品可改用「停用」' : '';
+        const tail = (counts.get(PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS) ?? 0) > 0 ? '；有历史流水的商品可改用「停用」' : '';
         toastWarning(`${names}${more}未删除：${parts.join('，')}${tail}`);
       }
       afterBatch();
