@@ -22,6 +22,19 @@ const STATUS_VALUES = new Set([
   'failed',
   'skipped',
   'skip',
+  'already',
+  'missing',
+  'manage',
+  'picker',
+  'ok',
+  'down',
+  'warned',
+  'negative',
+  'low',
+  'high',
+  'normal',
+  'in',
+  'zero',
   'init',
   'purchase_in',
   'sale_out',
@@ -43,7 +56,7 @@ const BIZ_TYPE_VALUES = new Set([
   'reverse_return',
 ]);
 
-const JUDGED_FIELD = /(?:status|invoiceStatus|settlement|target|bizType|severity|duplicatePolicy|policy)\s*(?:===|!==|==|!=)\s*'([^']+)'/g;
+const JUDGED_FIELD = /(?:status|invoiceStatus|settlement|target|bizType|severity|duplicatePolicy|policy|reason|surface|db|warning|warningType|stock|mode)\s*(?:===|!==|==|!=)\s*'([^']+)'/g;
 const BIZ_TYPE_CASE = /case\s+'([^']+)'\s*:/g;
 
 const violations = [];
