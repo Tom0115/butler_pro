@@ -3,7 +3,7 @@ import { defineEndpoint, PageResultSchema } from '../core/endpoint.js';
 import { dateString, refineDateWindow } from '../core/date-field.js';
 import { moneyDtoSchema, moneyInputSchema } from '../core/money-field.js';
 import { settlementSchema } from './settlement.js';
-import { ORDER_ITEMS_MAX } from '../core/constants.js';
+import { ORDER_ITEMS_MAX } from './constants.js';
 import { nullableTextAreaField, nullableTextField } from '../core/text-field.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 import {
@@ -18,7 +18,7 @@ import {
 import { SaleItemDtoSchema, SaleItemInputSchema, type SaleItemDto, type SaleItemInput as SaleItemInputBase } from './sale-item.js';
 import { salesDocListBaseQuerySchema } from './sales-query-base.js';
 
-// 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）：开单即出库（C1 两态化）——提交 = 出库扣库存，一个时刻；结算分现结/赊账（settlement，见 fund.ts）：销售只记应收金额，无实收/付款状态/支付方式字段，赊账进客户往来余额；明细改价不设下限（低于进货价软警示不拦截）；unit_price = 折后成交单价（不含税口径），discount_rate 百分比存档（100 = 无折扣）；整单优惠：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），折前合计 = totalAmount + discountAmount，服务端钳制 0 ≤ 优惠 ≤ 折前价税合计；价税口径（价外税计入应收）：成交价为不含税单价，行级 taxRate 存档 + taxAmount = round2(amount × rate/100) 服务端算落库，应收 = totalAmount = Σ(金额 + 税额) − 优惠，税额合计 taxTotal 单头存档；系统不判断税率合法性、不自动加价——税率填几客户就多付几；开票记录（C8）单头仅一个开票标记（内部复用 invoice_type 列存储），状态推导不落库，与金额链解耦、标记零冲正，开票清单服务端组文本供复制发会计。
+// 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）：开单即出库（C1 两态化）——提交 = 出库扣库存，一个时刻；结算分现结/赊账（settlement，见 settlement.ts）：销售只记应收金额，无实收/付款状态/支付方式字段，赊账进客户往来余额；明细改价不设下限（低于进货价软警示不拦截）；unit_price = 折后成交单价（不含税口径），discount_rate 百分比存档（100 = 无折扣）；整单优惠：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），折前合计 = totalAmount + discountAmount，服务端钳制 0 ≤ 优惠 ≤ 折前价税合计；价税口径（价外税计入应收）：成交价为不含税单价，行级 taxRate 存档 + taxAmount = round2(amount × rate/100) 服务端算落库，应收 = totalAmount = Σ(金额 + 税额) − 优惠，税额合计 taxTotal 单头存档；系统不判断税率合法性、不自动加价——税率填几客户就多付几；开票记录（C8）单头仅一个开票标记（内部复用 invoice_type 列存储），状态推导不落库，与金额链解耦、标记零冲正，开票清单服务端组文本供复制发会计。
 
 export const SALES_ORDER_STATUS = SALE_DOC_STATUS;
 export type SalesOrderStatus = SaleDocStatus;

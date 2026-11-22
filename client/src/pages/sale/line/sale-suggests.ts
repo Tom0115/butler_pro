@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/vue-query';
 import type { ProductDto, SaleLastPriceItem } from '@butler/api-contracts';
-import { TAX_PERCENT_OPTIONS } from '@butler/api-contracts';
 import { productSuggest } from '@/components/domain/product-suggest';
 import type { ProSuggest } from '@/components/ui/pro-table';
 import { salesApi } from '@/api/sales';
+import { TAX_PERCENT_OPTIONS } from '../constants';
 import type { PosLine } from './use-sale-lines';
 
 // 销售明细候选三件套（开单 Pos / 编辑 Edit 共用，2026-09-29 随编辑岛收口从 Pos.vue 抽出）：

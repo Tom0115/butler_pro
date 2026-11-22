@@ -151,7 +151,7 @@ butler-pro/
 - **金额内核在 `@butler/money-kernel`**（独立包，零框架依赖，纯函数无类）：`MoneyDecimal` 隔离实例（precision 50 + half-up，端上展示适配层必须复用，禁止自行 clone）+ 值文本层（exactMoney/exactQuantity/exactRate/roundMoney/roundQuantity/sumMoney/cmpMoney，string 进 canonical 两位文本出）+ 公式层（discountPrice/lineAmount/taxOf/splitOrderDiscount/allocate/invoiceReference，率入参恒 string）+ 常量层 `constants.ts`（域前缀 + _TEXT 后缀，同值不同域不共享，钉值测试锁定）+ `MoneyError`。wire 金额 schema（zod 输入/DTO 工厂 + 位宽常量）在 api-contracts `core/money-field.ts`：谓词直调内核，边界常量**一跳再导出内核 constants**（单源；坑 196 修正后确认安全）。
 - **分层口径**：数值内核 money-kernel（string 进 string 出，Decimal 只在函数体内存活）；api-contracts 再导出内核并定义 `MoneyError → ERR.MONEY` 映射（`core/money-error-map.ts`）。server 业务直引内核函数（exactMoney/exactQuantity/exactRate/sumMoney/公式），无门面；前端 `utils/money.ts` 是宽容展示适配层（非法/空输入归 0，页面只经该层、不直引内核）。依赖方向：`api-contracts → money-kernel`、`server/client → api-contracts`（另依赖 money-kernel）。
 - 所有 API 的 zod schema **只**存在于 `@butler/api-contracts`（金额/数量/率字段族在 `core/money-field.ts`），server 模块与 client 一律从 api-contracts import，禁止复制粘贴 schema。
-- **契约包内部禁止循环导入**（已踩坑 ③：子模块从 index 导入公共件形成循环，CJS 打包产物求值顺序错乱致 server 启动即崩）：公共构件下沉独立文件（endpoint.ts / constants.ts），子模块之间、子模块与 index 之间一律从**具体文件**导入。
+- **契约包内部禁止循环导入**（已踩坑 ③：子模块从 index 导入公共件形成循环，CJS 打包产物求值顺序错乱致 server 启动即崩）：公共构件下沉独立文件（endpoint.ts / number-field.ts），子模块之间、子模块与 index 之间一律从**具体文件**导入。
 - `GET /api/health` 健康检查端点（compose healthcheck 用）；dev 模式下 client 的 Vite 将 `/api` 代理到本地 server。
 
 ## 后端分层与模块规则
