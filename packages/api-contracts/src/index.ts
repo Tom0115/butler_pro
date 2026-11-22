@@ -9,7 +9,6 @@ export * from './core/pagination.js';
 export * from './core/date-field.js';
 export * from './core/errors.js';
 export * from './core/validation.js';
-export * from './core/password-policy.js';
 export * from './core/money-field.js';
 export * from './core/money-error-map.js';
 export { MoneyError, isMoneyError } from '@butler/money-kernel';

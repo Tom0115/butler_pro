@@ -1,10 +1,22 @@
 import { z } from 'zod';
 import { defineEndpoint } from './core/endpoint.js';
-import { newPasswordSchema } from './core/password-policy.js';
 import { tightTextField } from './core/text-field.js';
 import { countField, idField } from './core/number-field.js';
 
 // Auth 契约（登录/改密/重置）；JWT payload 声明见下（tokenVersion 用于改密/重置后使旧 token 立即失效）。
+
+// bcrypt 只取前 72 字节，超出静默丢弃（实测 100 个 'a' 与 100 个 'a' + 'XYZ' 对同一 hash 比对全 true）；不设上限则后半段形同虚设且无提示；按字节而非字符（'密' 3 字节，24 个汉字即满 72，卡住字节等于同时卡住字符数）；用 TextEncoder 而非 Buffer（本包也打进前端 bundle）。
+export const PASSWORD_MAX_BYTES = 72;
+
+const byteLength = (v: string): number => new TextEncoder().encode(v).length;
+
+export const newPasswordSchema = z
+  .string()
+  .min(1, '请输入密码')
+  .refine(
+    (v) => byteLength(v) <= PASSWORD_MAX_BYTES,
+    `密码最长 ${PASSWORD_MAX_BYTES} 字节（1 个汉字占 3 字节）`,
+  );
 
 export const LoginSchema = z.object({
   // 用户名与创建口径同源（去全部空白 + 长度护栏），避免登录输入与建档口径不一致

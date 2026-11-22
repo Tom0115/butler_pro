@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineEndpoint } from './core/endpoint.js';
 import { PageQuerySchema, PageResultSchema } from './core/pagination.js';
 import { dateString, refineDateWindow } from './core/date-field.js';
-import { newPasswordSchema } from './core/password-policy.js';
+import { newPasswordSchema } from './auth.js';
 import { nullableTextAreaField, requiredTextField, searchKeyword, tightTextField } from './core/text-field.js';
 import { idField, optionalIdField } from './core/number-field.js';
 
