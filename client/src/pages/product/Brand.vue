@@ -25,6 +25,7 @@ import {
   ERR,
   type BrandListRow,
   type BrandStatus,
+  TEXT_LIMITS,
 } from '@butler/api-contracts';
 import { masterDataApi } from '@/api/master-data';
 import type { RequestError } from '@/api/client';
@@ -600,7 +601,7 @@ const columns = computed<ProColumn[]>(() => [
             v-model:value="formModel.remark"
             type="textarea"
             :rows="2"
-            :maxlength="200"
+            :maxlength="TEXT_LIMITS.remark"
           />
         </n-form-item>
       </n-form>

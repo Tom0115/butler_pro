@@ -37,7 +37,7 @@ export const SaleItemInputSchema = z.object({
   spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
   discountRate: discountRateInputSchema().default(DISCOUNT_RATE_DEFAULT_TEXT),
   taxRate: taxRateInputSchema().default(TAX_RATE_DEFAULT_TEXT),
-  remark: nullableTextField('备注', 200).default(null),
+  remark: nullableTextField('备注', TEXT_LIMITS.remark).default(null),
 }).superRefine((value, ctx) => {
   if (value.productId == null) {
     if (value.name == null || value.name.trim() === '') {

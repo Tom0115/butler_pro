@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { NFormItem, NInput } from 'naive-ui';
+import { TEXT_LIMITS } from '@butler/api-contracts';
 import ModalForm from '@/components/ui/ModalForm.vue';
 
 defineOptions({ name: 'MasterDataCreateModal' });
@@ -73,7 +74,7 @@ function handleOk() {
         v-model:value="formModel.remark"
         type="textarea"
         :rows="2"
-        :maxlength="200"
+        :maxlength="TEXT_LIMITS.remark"
         placeholder="选填"
       />
     </n-form-item>

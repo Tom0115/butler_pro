@@ -2,7 +2,7 @@
 import { NInput } from 'naive-ui';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { InventoryAdjustReason, StockItemDto } from '@butler/api-contracts';
-import { INVENTORY_ADJUST_REASON_OPTIONS, INVENTORY_ADJUST_REASONS } from '@butler/api-contracts';
+import { INVENTORY_ADJUST_REASON_OPTIONS, INVENTORY_ADJUST_REASONS, INVENTORY_ADJUST_REMARK_MAX } from '@butler/api-contracts';
 import { inventoryAdjustApi } from '@/api/inventory';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
@@ -252,7 +252,7 @@ function submit() {
         <n-input
           v-model:value="remark"
           size="small"
-          maxlength="200"
+          :maxlength="INVENTORY_ADJUST_REMARK_MAX"
           placeholder="补充说明（选填）"
         />
       </div>

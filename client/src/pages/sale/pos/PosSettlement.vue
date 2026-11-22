@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NButton, NButtonGroup, NDropdown, NInput } from 'naive-ui';
-import { SETTLEMENT, SETTLEMENT_NAMES, type Settlement } from '@butler/api-contracts';
+import { SETTLEMENT, SETTLEMENT_NAMES, TEXT_LIMITS, type Settlement } from '@butler/api-contracts';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
@@ -127,7 +127,7 @@ const emit = defineEmits<{
         :value="remark"
         type="textarea"
         class="!w-[610px] h-[80px]"
-        :maxlength="500"
+        :maxlength="TEXT_LIMITS.longRemark"
         show-count
         clearable
         autosize

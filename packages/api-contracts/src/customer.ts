@@ -3,6 +3,7 @@ import { defineEndpoint } from './core/endpoint.js';
 import { PageQuerySchema, PageResultSchema } from './core/pagination.js';
 import { nullableTextAreaField, nullableTextField, nullableTightTextField, requiredTextField, searchKeyword } from './core/text-field.js';
 import { idField, idListField, versionField } from './core/number-field.js';
+import { TEXT_LIMITS } from './core/text-limits.js';
 import {
   BatchDeleteResultSchema,
   BatchStatusResultSchema,
@@ -111,7 +112,7 @@ export const CustomerSaveSchema = z.object({
   taxNo: nullableTightTextField('税号', 50).optional(),
   bankName: nullableTextField('开户行', 100).optional(),
   bankAccount: nullableTightTextField('银行账号', 50).optional(),
-  remark: nullableTextAreaField('备注', 200).optional(),
+  remark: nullableTextAreaField('备注', TEXT_LIMITS.remark).optional(),
 });
 
 export type CustomerSaveDto = z.infer<typeof CustomerSaveSchema>;

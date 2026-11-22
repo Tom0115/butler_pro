@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NButton, NForm, NFormItem, NInput } from 'naive-ui';
 import FormShell from '@/components/shells/FormShell.vue';
+import { TEXT_LIMITS } from '@butler/api-contracts';
 import { dialog } from '@/api/toast';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { useCustomerForm } from './use-customer-form';
@@ -159,7 +160,7 @@ function cancel() {
             v-model:value="formModel.remark"
             type="textarea"
             :rows="2"
-            :maxlength="200"
+            :maxlength="TEXT_LIMITS.remark"
           />
         </n-form-item>
       </div>

@@ -48,6 +48,7 @@ import {
   UNIT_STATUS_NAMES,
   type BatchDeleteResult,
   type BatchSkipReason,
+  TEXT_LIMITS,
 } from '@butler/api-contracts';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProPagination, ProRow } from '@/components/ui/pro-table';
@@ -695,7 +696,7 @@ const actionColumns = computed<ProColumn[]>(() => [
             v-model:value="formModel.remark"
             type="textarea"
             :rows="2"
-            :maxlength="200"
+            :maxlength="TEXT_LIMITS.remark"
           />
         </n-form-item>
       </n-form>

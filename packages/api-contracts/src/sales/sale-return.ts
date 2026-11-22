@@ -7,6 +7,7 @@ import { SETTLEMENT, settlementSchema } from './settlement.js';
 import { ORDER_ITEMS_MAX } from './constants.js';
 import { nullableTextAreaField, nullableTextField } from '../core/text-field.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
+import { TEXT_LIMITS } from '../core/text-limits.js';
 import {
   SALE_DOC_STATUS,
   SalesIdSchema,
@@ -87,7 +88,7 @@ export const SaleReturnCreateSchema = z.object({
   customerId: nullableIdField().default(null), // 散客退货可为空
   /** 退货日期（业务日期，可补录昨天退的单；开单页默认今天） */
   returnDate: dateStringSchema,
-  remark: nullableTextAreaField('备注', 500).default(null),
+  remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).default(null),
   items: z
     .array(SaleReturnItemInputSchema)
     .min(1, '至少一条退货明细')
@@ -113,7 +114,7 @@ export const SaleReturnUpdateSchema = z.object({
   customerId: nullableIdField().optional(),
   /** 退货日期（业务日期，可补录） */
   returnDate: dateStringSchema,
-  remark: nullableTextAreaField('备注', 500).optional(),
+  remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).optional(),
   items: z
     .array(SaleReturnItemInputSchema)
     .min(1, '至少一条退货明细')

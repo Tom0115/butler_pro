@@ -5,6 +5,7 @@ import { dateStringSchema, refineDateWindow } from './core/date-field.js';
 import { newPasswordSchema } from './auth.js';
 import { nullableTextAreaField, requiredTextField, searchKeyword, tightTextField } from './core/text-field.js';
 import { idField, optionalIdField } from './core/number-field.js';
+import { TEXT_LIMITS } from './core/text-limits.js';
 
 // ---------------- 用户状态 ----------------
 
@@ -188,7 +189,7 @@ export const UserCreateSchema = z.object({
   }),
   name: requiredTextField('用户名称', 50),
   password: newPasswordSchema,
-  remark: nullableTextAreaField('备注', 200).optional(),
+  remark: nullableTextAreaField('备注', TEXT_LIMITS.remark).optional(),
 });
 
 export type UserCreateDto = z.infer<typeof UserCreateSchema>;
@@ -196,7 +197,7 @@ export type UserCreateDto = z.infer<typeof UserCreateSchema>;
 export const UserUpdateSchema = z.object({
   id: idField(),
   name: requiredTextField('用户名称', 50),
-  remark: nullableTextAreaField('备注', 200).optional(),
+  remark: nullableTextAreaField('备注', TEXT_LIMITS.remark).optional(),
 });
 
 export type UserUpdateDto = z.infer<typeof UserUpdateSchema>;

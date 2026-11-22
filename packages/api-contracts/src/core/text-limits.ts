@@ -5,4 +5,6 @@ export const TEXT_LIMITS = {
   spec: 50,
   brandName: 50,
   unitName: 50,
+  remark: 200,
+  longRemark: 500,
 } as const;

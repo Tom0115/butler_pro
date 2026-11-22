@@ -7,6 +7,7 @@ import { SETTLEMENT, settlementSchema } from './settlement.js';
 import { ORDER_ITEMS_MAX } from './constants.js';
 import { nullableTextAreaField, nullableTextField } from '../core/text-field.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
+import { TEXT_LIMITS } from '../core/text-limits.js';
 import {
   SALE_DOC_STATUS,
   SalesIdSchema,
@@ -112,7 +113,7 @@ export type SalesItemInput = SaleItemInputBase;
 export const SalesCreateSchema = z.object({
   customerId: nullableIdField().default(null), // null = 散客
   saleDate: dateStringSchema,
-  remark: nullableTextAreaField('备注', 500).default(null),
+  remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).default(null),
   items: z
     .array(SalesItemInputSchema)
     .min(1, '至少一条销售明细')
@@ -131,7 +132,7 @@ export const SalesUpdateSchema = z.object({
   /** 省略 = 保持原客户；显式 null = 改为散客 */
   customerId: nullableIdField().optional(),
   saleDate: dateStringSchema,
-  remark: nullableTextAreaField('备注', 500).optional(),
+  remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).optional(),
   items: z
     .array(SalesItemInputSchema)
     .min(1, '至少一条销售明细')

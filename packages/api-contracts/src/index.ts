@@ -14,6 +14,7 @@ export * from './core/money-error-map.js';
 export { MoneyError, isMoneyError } from '@butler/money-kernel';
 export type { MoneyErrorCode } from '@butler/money-kernel';
 export * from './core/text-field.js';
+export * from './core/text-limits.js';
 export * from './core/normalize-dup.js';
 export * from './core/batch-result.js';
 

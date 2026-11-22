@@ -23,7 +23,7 @@ export const ProductImportRowDtoSchema = z.object({
     .optional(),
   minStock: moneyInputSchema('库存下限须为数字').optional(),
   maxStock: moneyInputSchema('库存上限须为数字').optional(),
-  remark: importColumn('备注', 500).default(''),
+  remark: importColumn('备注', TEXT_LIMITS.longRemark).default(''),
 });
 
 export type ProductImportRowDto = z.infer<typeof ProductImportRowDtoSchema>;

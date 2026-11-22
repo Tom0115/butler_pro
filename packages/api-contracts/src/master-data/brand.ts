@@ -44,7 +44,7 @@ export const BrandDtoSchema = z.object({
   id: idField(),
   name: z.string().min(1, '品牌名称不能为空').max(50, '品牌名称最长 50 个字符'),
   status: brandStatusSchema,
-  remark: z.string().max(200, '备注最长 200 个字符').nullable(),
+  remark: z.string().max(TEXT_LIMITS.remark, '备注最长 200 个字符').nullable(),
   createdAt: z.string(),
   // 乐观锁版本号：编辑时随请求回传，服务端 CAS 比对后自增，防两名用户并发改同一品牌造成「后写盖前写」（丢失更新）
   version: versionField(),
@@ -142,7 +142,7 @@ export type BrandBatchDeleteResult = BatchDeleteResult;
 export const BrandSaveSchema = z.object({
   name: brandNameSchema,
   // 差量语义：undefined = 不改动，显式 null = 清空；此前 z.string().max(200).optional() 收不了 null，客户端把「清空备注」发成 undefined 就变成「不改动」——备注一旦填过就再也删不掉；nullableTextAreaField 同时补上剥不可见字符与 trim，并保留换行
-  remark: nullableTextAreaField('备注', 200).optional(),
+  remark: nullableTextAreaField('备注', TEXT_LIMITS.remark).optional(),
 });
 
 export type BrandSaveDto = z.infer<typeof BrandSaveSchema>;

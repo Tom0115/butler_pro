@@ -10,6 +10,7 @@ export interface UserEditTarget {
 
 <script setup lang="ts">
 import { NFormItem, NInput, type FormItemRule } from 'naive-ui';
+import { TEXT_LIMITS } from '@butler/api-contracts';
 import { useQueryClient } from '@tanstack/vue-query';
 import { systemApi } from '@/api/system';
 import ModalForm from '@/components/ui/ModalForm.vue';
@@ -141,7 +142,7 @@ async function handleOk(): Promise<void> {
         v-model:value="formModel.remark"
         type="textarea"
         :rows="2"
-        :maxlength="200"
+        :maxlength="TEXT_LIMITS.remark"
       />
     </n-form-item>
   </modal-form>

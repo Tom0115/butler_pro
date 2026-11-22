@@ -23,7 +23,7 @@ import { useCategoryActions, type CategorySavePayload } from './category/use-cat
 import { toParentTreeOptions } from './category/category-tree-options';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { toastSuccess } from '@/api/toast';
-import { BRAND_NAME_MAX, UNIT_NAME_MAX } from '@butler/api-contracts';
+import { BRAND_NAME_MAX, TEXT_LIMITS, UNIT_NAME_MAX } from '@butler/api-contracts';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import MasterDataCreateModal from './form/MasterDataCreateModal.vue';
 import { useProductForm } from './form/use-product-form';
@@ -249,7 +249,7 @@ function cancel() {
               v-model:value="formModel.remark"
               type="textarea"
               :rows="2"
-              :maxlength="500"
+              :maxlength="TEXT_LIMITS.longRemark"
               placeholder="请输入"
             />
           </n-form-item>

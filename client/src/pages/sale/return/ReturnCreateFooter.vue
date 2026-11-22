@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NInput } from 'naive-ui';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
+import { TEXT_LIMITS } from '@butler/api-contracts';
 import { money } from '@/utils/format';
 
 defineOptions({ name: 'ReturnCreateFooter' });
@@ -41,7 +42,7 @@ const emit = defineEmits<{ 'update:remark': [value: string] }>();
         :value="remark"
         type="textarea"
         class="!w-[610px] h-[80px]"
-        :maxlength="500"
+        :maxlength="TEXT_LIMITS.longRemark"
         show-count
         clearable
         autosize

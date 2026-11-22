@@ -263,7 +263,7 @@ const ProductSaveBaseSchema = z.object({
   minStock: moneyInputSchema('库存下限须为数字').nullable().default(null),
   maxStock: moneyInputSchema('库存上限须为数字').nullable().default(null),
   status: productStatusSchema.default(PRODUCT_STATUS.ENABLED),
-  remark: nullableTextAreaField('备注', 500).default(null),
+  remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).default(null),
   // 仅新建时有效：期初库存（生成"期初"流水）；编辑传了也忽略
   // 数量域（不是金额域：说成"期初库存须为数字"却用金额工厂，文案/口径两处漂移）；显式拒负——quantityInputSchema 带符号，负期初会被服务层当"没库存"静默跳过，不如入口就拒
   initialQty: quantityInputSchema('期初库存须为数字')
@@ -319,7 +319,7 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
     minStock: moneyInputSchema('库存下限须为数字').nullable().optional(),
     maxStock: moneyInputSchema('库存上限须为数字').nullable().optional(),
     status: productStatusSchema.optional(),
-    remark: nullableTextAreaField('备注', 500).optional(),
+    remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).optional(),
   })
   .refine(minMaxRefine, MIN_MAX_MESSAGE)
   .refine(atLeastOneFieldRefine, AT_LEAST_ONE_MESSAGE);
