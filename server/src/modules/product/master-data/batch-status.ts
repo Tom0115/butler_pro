@@ -1,6 +1,7 @@
+import { BATCH_SKIP_REASON, type BatchSkipReason } from '@butler/api-contracts';
 import { toWireId } from '../../../common/utils/wire-id.js';
 
-export type BatchStatusSkipReason = 'already' | 'missing';
+export type BatchStatusSkipReason = BatchSkipReason;
 
 export interface BatchStatusSkipped {
   id: number;
@@ -28,7 +29,7 @@ export async function applyBatchStatus(spec: BatchStatusSpec): Promise<BatchStat
   const existingSet = new Set(existing.map((r) => toWireId(r.id)));
   const skipped: BatchStatusSkipped[] = rest.map((id) => ({
     id,
-    reason: existingSet.has(id) ? 'already' : 'missing',
+    reason: existingSet.has(id) ? BATCH_SKIP_REASON.ALREADY : BATCH_SKIP_REASON.MISSING,
   }));
   return { updated: changedIds.length, skipped, changedIds };
 }

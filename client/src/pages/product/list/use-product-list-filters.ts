@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/vue-query';
-import { PRODUCT_STATUS } from '@butler/api-contracts';
+import { PRODUCT_STATUS, PRODUCT_STOCK_FILTER, type ProductStockFilter } from '@butler/api-contracts';
 import { masterDataApi } from '@/api/master-data';
 import { optionalText, pageParams } from '@/utils/list-query';
 import { ALL_CATEGORY, UNCATEGORIZED } from '../category/category-tree-options';
@@ -22,7 +22,7 @@ export function useProductListFilters(resetPage: () => void) {
   const ALL_BRAND = -1;
   const ALL_STOCK = 'all';
   const brandId = ref<number>(ALL_BRAND);
-  const stock = ref<'in' | 'zero' | 'negative' | typeof ALL_STOCK>(ALL_STOCK);
+  const stock = ref<ProductStockFilter | typeof ALL_STOCK>(ALL_STOCK);
 
   // ---- 视图开关（checkbox，即改即查；不计入筛选徽标，同实时库存/销售「隐藏作废单据」口径）----
   // 隐藏停用商品：默认勾选（停用 = 不再卖，默认视图只在售商品；残货清理取消勾选可见）
@@ -63,11 +63,11 @@ export function useProductListFilters(resetPage: () => void) {
       searchToken: b.searchToken,
     })),
   ]);
-  const stockOptions: Array<{ label: string; value: typeof ALL_STOCK | 'in' | 'zero' | 'negative' }> = [
+  const stockOptions: Array<{ label: string; value: typeof ALL_STOCK | ProductStockFilter }> = [
     { label: '全部', value: ALL_STOCK },
-    { label: '有库存', value: 'in' },
-    { label: '零库存', value: 'zero' },
-    { label: '负库存', value: 'negative' },
+    { label: '有库存', value: PRODUCT_STOCK_FILTER.IN },
+    { label: '零库存', value: PRODUCT_STOCK_FILTER.ZERO },
+    { label: '负库存', value: PRODUCT_STOCK_FILTER.NEGATIVE },
   ];
 
   // 品牌在管理页被删除后，筛选残留的 id 无匹配选项（naive 显示裸数字），自动清回"全部"

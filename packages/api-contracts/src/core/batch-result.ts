@@ -14,12 +14,19 @@ export const BatchDeleteResultSchema = z.object({
 
 export type BatchDeleteResult = z.infer<typeof BatchDeleteResultSchema>;
 
+export const BATCH_SKIP_REASON = {
+  ALREADY: 'already',
+  MISSING: 'missing',
+} as const;
+
+export type BatchSkipReason = (typeof BATCH_SKIP_REASON)[keyof typeof BATCH_SKIP_REASON];
+
 export const BatchStatusResultSchema = z.object({
   updated: countField('更新行数'),
   skipped: z.array(
     z.object({
       id: idField(),
-      reason: z.enum(['already', 'missing']),
+      reason: z.enum([BATCH_SKIP_REASON.ALREADY, BATCH_SKIP_REASON.MISSING]),
     }),
   ),
 });

@@ -48,7 +48,14 @@ export const CustomerDtoSchema = z.object({
 
 export type CustomerDto = z.infer<typeof CustomerDtoSchema>;
 
-const customerScopeSchema = z.enum(['manage', 'picker']);
+export const CUSTOMER_SCOPE = {
+  MANAGE: 'manage',
+  PICKER: 'picker',
+} as const;
+
+export type CustomerScope = (typeof CUSTOMER_SCOPE)[keyof typeof CUSTOMER_SCOPE];
+
+const customerScopeSchema = z.enum([CUSTOMER_SCOPE.MANAGE, CUSTOMER_SCOPE.PICKER]);
 
 export const CustomerListQuerySchema = PageQuerySchema.extend({
   keyword: searchKeyword(100),

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { NSelect } from 'naive-ui';
+import { CUSTOMER_SCOPE } from '@butler/api-contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { customerApi } from '@/api/customer';
 import { useDebounced } from '@/composables/use-debounced';
@@ -54,7 +55,7 @@ const { data, isFetching } = useQuery({
       page: 1,
       pageSize: 50,
       keyword: debouncedKeyword.value.trim() || undefined,
-      surface: 'picker',
+      surface: CUSTOMER_SCOPE.PICKER,
       includeDisabled: props.includeDisabled,
       selectedIds: props.value != null ? [props.value] : undefined,
     }),

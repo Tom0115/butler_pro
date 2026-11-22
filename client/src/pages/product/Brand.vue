@@ -18,6 +18,7 @@ import {
 } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
+  BATCH_SKIP_REASON,
   BRAND_NAME_MAX,
   BRAND_STATUS,
   BRAND_STATUS_NAMES,
@@ -357,7 +358,7 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
   onSuccess: (r, input) => {
     const label = input.status === BRAND_STATUS.ENABLED ? '启用' : '停用';
     // skipped 里区分「本来就是目标状态」与「行已经不存在」：后者必须提示刷新，否则用户会对着过期列表反复点
-    const missing = r.skipped.filter((s) => s.reason === 'missing').length;
+    const missing = r.skipped.filter((s) => s.reason === BATCH_SKIP_REASON.MISSING).length;
     if (r.updated === 0 && missing === 0) {
       // 只更新状态需变化的行：全部已是目标状态时如实提示，不报「已启用 0 个」
       toastSuccess(`所选品牌均已是${label}状态，无需变更`);

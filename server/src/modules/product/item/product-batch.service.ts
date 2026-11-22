@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, LOG_ACTIONS, LOG_MODULES, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
+import { BATCH_SKIP_REASON, ERR, LOG_ACTIONS, LOG_MODULES, PRODUCT_STATUS_NAMES, type BatchSkipReason } from '@butler/api-contracts';
 import type {
   ProductBatchCategoryDto,
   ProductBatchCategoryResult,
@@ -130,7 +130,7 @@ export class ProductBatchService {
     tx: Prisma.TransactionClient,
     requestedIds: number[],
     changedIds: number[],
-  ): Promise<Array<{ id: number; reason: 'already' | 'missing' }>> {
+  ): Promise<Array<{ id: number; reason: BatchSkipReason }>> {
     const changedSet = new Set(changedIds);
     const rest = requestedIds.filter((id) => !changedSet.has(id));
     if (rest.length === 0) return [];
@@ -141,7 +141,7 @@ export class ProductBatchService {
     const existingSet = new Set(existing.map((r) => toWireId(r.id)));
     return rest.map((id) => ({
       id,
-      reason: existingSet.has(id) ? 'already' : 'missing',
+      reason: existingSet.has(id) ? BATCH_SKIP_REASON.ALREADY : BATCH_SKIP_REASON.MISSING,
     }));
   }
 

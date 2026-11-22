@@ -6,6 +6,7 @@ import { NButton, NTag } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
+  BATCH_SKIP_REASON,
   CUSTOMER_STATUS,
   CUSTOMER_STATUS_NAMES,
   type CustomerDto,
@@ -132,7 +133,7 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
     customerApi.customerBatchStatus(input),
   onSuccess: (r, input) => {
     const label = input.status === CUSTOMER_STATUS.ENABLED ? '启用' : '停用';
-    const missing = r.skipped.filter((s) => s.reason === 'missing').length;
+    const missing = r.skipped.filter((s) => s.reason === BATCH_SKIP_REASON.MISSING).length;
     if (r.updated === 0 && missing === 0) {
       toastSuccess(`所选客户均已是${label}状态，无需变更`);
     } else if (r.updated === 0) {

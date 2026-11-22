@@ -7,11 +7,34 @@ import { idField, optionalIdField } from '../core/number-field.js';
 
 // ---------------- 实时库存（3.3） ----------------
 
+export const STOCK_WARNING = {
+  WARNED: 'warned',
+  NEGATIVE: 'negative',
+  LOW: 'low',
+  HIGH: 'high',
+  NORMAL: 'normal',
+} as const;
+
+export type StockWarning = (typeof STOCK_WARNING)[keyof typeof STOCK_WARNING];
+
+export type StockWarningType =
+  | typeof STOCK_WARNING.NEGATIVE
+  | typeof STOCK_WARNING.LOW
+  | typeof STOCK_WARNING.HIGH;
+
 export const StockListQuerySchema = PageQuerySchema.extend({
   categoryId: optionalIdField(), // 选大类连带子类
   keyword: searchKeyword(), // search_text 多词 AND（名称/编码/规格/品牌/别名/拼音）
   // 预警状态筛选：warned = 预警中（负/低/高三态并集）+ 行内 warningType 三态 + normal（正常或未设阈值，含无库存行按 0 计）
-  warning: z.enum(['warned', 'negative', 'low', 'high', 'normal']).optional(),
+  warning: z
+    .enum([
+      STOCK_WARNING.WARNED,
+      STOCK_WARNING.NEGATIVE,
+      STOCK_WARNING.LOW,
+      STOCK_WARNING.HIGH,
+      STOCK_WARNING.NORMAL,
+    ])
+    .optional(),
   brandId: optionalIdField(),
   status: productStatusSchema.optional(), // 默认不过滤（停用残货仍需可见可清）
   /** 隐藏零库存行（qty = 0；负库存行不受本项影响恒显示——待补录入库强信号不藏） */
@@ -36,7 +59,9 @@ export const StockItemDtoSchema = z.object({
   qty: quantityDtoSchema(),
   minStock: quantityDtoSchema().nullable(),
   maxStock: quantityDtoSchema().nullable(),
-  warningType: z.enum(['negative', 'low', 'high']).nullable(),
+  warningType: z
+    .enum([STOCK_WARNING.NEGATIVE, STOCK_WARNING.LOW, STOCK_WARNING.HIGH])
+    .nullable(),
 });
 export type StockItemDto = z.infer<typeof StockItemDtoSchema>;
 

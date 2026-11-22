@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, INVENTORY_BIZ_TYPES, INVENTORY_BIZ_TYPE_NAMES, PRODUCT_STATUS } from '@butler/api-contracts';
+import { ERR, INVENTORY_BIZ_TYPES, INVENTORY_BIZ_TYPE_NAMES, PRODUCT_STATUS, STOCK_WARNING } from '@butler/api-contracts';
 import type { InventoryBizType, StockListQuery } from '@butler/api-contracts';
 import type Decimal from 'decimal.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
@@ -216,13 +216,13 @@ export class InventoryService {
       const low = Prisma.sql`(${eff} >= 0 AND products.min_stock IS NOT NULL AND ${eff} < products.min_stock)`;
       const high = Prisma.sql`(${eff} >= 0 AND products.max_stock IS NOT NULL AND ${eff} > products.max_stock)`;
       conditions.push(
-        query.warning === 'negative'
+        query.warning === STOCK_WARNING.NEGATIVE
           ? negative
-          : query.warning === 'low'
+          : query.warning === STOCK_WARNING.LOW
             ? low
-            : query.warning === 'high'
+            : query.warning === STOCK_WARNING.HIGH
               ? high
-              : query.warning === 'warned'
+              : query.warning === STOCK_WARNING.WARNED
                 ? Prisma.sql`(${negative} OR ${low} OR ${high})`
                 : Prisma.sql`NOT (${negative} OR ${low} OR ${high})`,
       );
@@ -278,11 +278,11 @@ export class InventoryService {
     const min = row.minStock != null ? dec(row.minStock) : null;
     const max = row.maxStock != null ? dec(row.maxStock) : null;
     const warningType = qty.lt(0)
-      ? 'negative'
+      ? STOCK_WARNING.NEGATIVE
       : min != null && qty.lt(min)
-        ? 'low'
+        ? STOCK_WARNING.LOW
         : max != null && qty.gt(max)
-          ? 'high'
+          ? STOCK_WARNING.HIGH
           : null;
     return {
       productId: toWireId(row.id),

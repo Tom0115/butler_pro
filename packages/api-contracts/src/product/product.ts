@@ -86,6 +86,15 @@ export type ProductDeleteDto = z.infer<typeof ProductDeleteSchema>;
 
 // ---------------- 查询 ----------------
 
+export const PRODUCT_STOCK_FILTER = {
+  IN: 'in',
+  ZERO: 'zero',
+  NEGATIVE: 'negative',
+} as const;
+
+export type ProductStockFilter =
+  (typeof PRODUCT_STOCK_FILTER)[keyof typeof PRODUCT_STOCK_FILTER];
+
 export const ProductListQuerySchema = PageQuerySchema.extend({
   /** 多关键词，空格分隔（'zt nxb 63'），服务端分词后 AND 全命中 */
   keywords: searchKeyword(),
@@ -94,7 +103,9 @@ export const ProductListQuerySchema = PageQuerySchema.extend({
   uncategorized: z.boolean().optional(),
   brandId: optionalIdField(),
   /** 库存过滤：in = 有库存（qty > 0）；zero = 零库存（无库存记录或 qty = 0，不含负库存）；negative = 负库存（qty < 0） */
-  stock: z.enum(['in', 'zero', 'negative']).optional(),
+  stock: z
+    .enum([PRODUCT_STOCK_FILTER.IN, PRODUCT_STOCK_FILTER.ZERO, PRODUCT_STOCK_FILTER.NEGATIVE])
+    .optional(),
   status: productStatusSchema.optional(),
 });
 

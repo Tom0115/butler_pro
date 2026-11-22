@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import {
+  CUSTOMER_SCOPE,
   CUSTOMER_STATUS,
   CUSTOMER_UPDATE_FIELDS,
   ERR,
@@ -100,11 +101,11 @@ export class CustomerService {
 
   private async queryPage(query: CustomerListQuery, units: KeywordUnit[], keyword: string) {
     const surface = resolveArchiveSurface(query);
-    const includeRemark = surface !== 'picker';
+    const includeRemark = surface !== CUSTOMER_SCOPE.PICKER;
     const conds: Prisma.Sql[] = [];
     const effectiveStatus =
       query.status ??
-      (surface === 'picker' && query.includeDisabled !== true ? CUSTOMER_STATUS.ENABLED : undefined);
+      (surface === CUSTOMER_SCOPE.PICKER && query.includeDisabled !== true ? CUSTOMER_STATUS.ENABLED : undefined);
     const selectedIds = (query.selectedIds ?? []).map((v) => BigInt(v));
     if (effectiveStatus && selectedIds.length > 0) {
       conds.push(Prisma.sql`(status::text = ${effectiveStatus} OR id IN (${Prisma.join(selectedIds)}))`);

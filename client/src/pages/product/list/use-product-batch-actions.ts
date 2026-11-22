@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
 import {
+  BATCH_SKIP_REASON,
   PRODUCT_BATCH_IDS_MAX,
   PRODUCT_STATUS,
   PRODUCT_STATUS_NAMES,
+  type BatchSkipReason,
   type ProductBatchCategoryDto,
   type ProductBatchStatusDto,
 } from '@butler/api-contracts';
@@ -63,8 +65,8 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
   const batchToUncategorized = ref(false);
 
   /** 批量结果的 skipped 拆成「已在目标态」与「不存在（并发被删）」两类（服务端逐行交代） */
-  function summarizeBatch(r: { updated: number; skipped: { reason: 'already' | 'missing' }[] }) {
-    const missing = r.skipped.filter((s) => s.reason === 'missing').length;
+  function summarizeBatch(r: { updated: number; skipped: { reason: BatchSkipReason }[] }) {
+    const missing = r.skipped.filter((s) => s.reason === BATCH_SKIP_REASON.MISSING).length;
     const already = r.skipped.length - missing;
     return { updated: r.updated, missing, already };
   }

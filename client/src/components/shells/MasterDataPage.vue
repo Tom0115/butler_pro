@@ -41,11 +41,13 @@ import {
 } from 'naive-ui';
 import { useMutation, useQueryClient, type UseQueryReturnType } from '@tanstack/vue-query';
 import {
+  BATCH_SKIP_REASON,
   BRAND_STATUS,
   BRAND_STATUS_NAMES,
   UNIT_STATUS,
   UNIT_STATUS_NAMES,
   type BatchDeleteResult,
+  type BatchSkipReason,
 } from '@butler/api-contracts';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProPagination, ProRow } from '@/components/ui/pro-table';
@@ -123,7 +125,7 @@ const props = withDefaults(
     ) => Promise<{
       updated: number;
       /** 没改成的行及原因（already = 本来就是目标状态、missing = 已被他人删除） */
-      skipped?: Array<{ id: number; reason: 'already' | 'missing' }>;
+      skipped?: Array<{ id: number; reason: BatchSkipReason }>;
     }>;
     /** 批量删除（部分成功语义：被引用/不存在行进 skipped） */
     batchDelete?: (ids: number[], opts?: MasterDataWriteOpts) => Promise<BatchDeleteResult>;
@@ -232,7 +234,7 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
   mutationFn: (input: { ids: number[]; status: ArchiveStatus }) =>
     props.batchStatus!(input.ids, input.status),
   onSuccess: (r, input) => {
-    const missing = (r.skipped ?? []).filter((s) => s.reason === 'missing').length;
+    const missing = (r.skipped ?? []).filter((s) => s.reason === BATCH_SKIP_REASON.MISSING).length;
     if (r.updated === 0) {
       // 只更新状态需变化的行：全部已是目标状态时如实提示，不报「已启用 0 个」
       if (missing > 0) {

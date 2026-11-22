@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { ERR, PRODUCT_PRICE_HISTORY_LIMIT } from '@butler/api-contracts';
-import type { PriceTarget, ProductDto, ProductListQuery, ProductPriceRefsQuery, ProductPriceRefsResult } from '@butler/api-contracts';
+import { ERR, PRODUCT_PRICE_HISTORY_LIMIT, PRODUCT_STOCK_FILTER } from '@butler/api-contracts';
+import type { PriceTarget, ProductDto, ProductListQuery, ProductPriceRefsQuery, ProductPriceRefsResult, ProductStockFilter } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../master-data/category-subtree.js';
@@ -53,7 +53,7 @@ type FilterStatus = NonNullable<ProductListQuery['status']>;
 type ProductFilterCond =
   | { kind: 'status'; status: FilterStatus }
   | { kind: 'brand'; brandId: bigint }
-  | { kind: 'stock'; mode: 'in' | 'zero' | 'negative' }
+  | { kind: 'stock'; mode: ProductStockFilter }
   | { kind: 'uncategorized' }
   | { kind: 'categoryIn'; categoryIds: bigint[] };
 
@@ -108,7 +108,11 @@ export class ProductQueryService {
       conds.push({ kind: 'status', status: query.status });
     }
     if (query.brandId != null) conds.push({ kind: 'brand', brandId: BigInt(query.brandId) });
-    if (query.stock === 'in' || query.stock === 'zero' || query.stock === 'negative') {
+    if (
+      query.stock === PRODUCT_STOCK_FILTER.IN ||
+      query.stock === PRODUCT_STOCK_FILTER.ZERO ||
+      query.stock === PRODUCT_STOCK_FILTER.NEGATIVE
+    ) {
       conds.push({ kind: 'stock', mode: query.stock });
     }
     if (query.uncategorized) conds.push({ kind: 'uncategorized' });
@@ -134,10 +138,10 @@ export class ProductQueryService {
       case 'brand':
         return Prisma.sql`"brand_id" = ${c.brandId}`;
       case 'stock':
-        if (c.mode === 'in') {
+        if (c.mode === PRODUCT_STOCK_FILTER.IN) {
           return Prisma.sql`EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty > 0)`;
         }
-        if (c.mode === 'zero') {
+        if (c.mode === PRODUCT_STOCK_FILTER.ZERO) {
           return Prisma.sql`NOT EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty <> 0)`;
         }
         return Prisma.sql`EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty < 0)`;

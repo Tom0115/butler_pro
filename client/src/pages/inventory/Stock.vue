@@ -8,7 +8,13 @@ import StatStrip from '@/components/ui/StatStrip.vue';
 import { NCheckbox, NSelect, NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
-import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
+import {
+  PRODUCT_STATUS,
+  PRODUCT_STATUS_NAMES,
+  STOCK_WARNING,
+  type StockWarning,
+  type StockWarningType,
+} from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
 import { masterDataApi } from '@/api/master-data';
 import { tagDisabled } from '@/styles/tokens';
@@ -34,10 +40,10 @@ import { EMPTY_SEARCH_HINT } from '@/utils/empty-hint';
  * 状态启用绿/停用灰（停用残货默认可见，靠状态列辨识）。
  */
 
-const WARNING_TAG: Record<'negative' | 'low' | 'high', { type: 'error' | 'warning'; text: string }> = {
-  negative: { type: 'error', text: '负库存，待补录入库' },
-  low: { type: 'error', text: '低于补货线，该进货' },
-  high: { type: 'warning', text: '高过压货线，别再进' },
+const WARNING_TAG: Record<StockWarningType, { type: 'error' | 'warning'; text: string }> = {
+  [STOCK_WARNING.NEGATIVE]: { type: 'error', text: '负库存，待补录入库' },
+  [STOCK_WARNING.LOW]: { type: 'error', text: '低于补货线，该进货' },
+  [STOCK_WARNING.HIGH]: { type: 'warning', text: '高过压货线，别再进' },
 };
 
 // 预警状态 slot 渲染取值（正常 = 无预警灰标）
@@ -58,9 +64,7 @@ const { page, pageSize, setPage } = usePagination();
 // 停用残货仍需可见可清（2026-10-11 定稿）
 const ALL_WARNING = 'all';
 const ALL_BRAND = -1;
-const warningFilter = ref<
-  'warned' | 'negative' | 'low' | 'high' | 'normal' | typeof ALL_WARNING
->(ALL_WARNING);
+const warningFilter = ref<StockWarning | typeof ALL_WARNING>(ALL_WARNING);
 const brandId = ref<number>(ALL_BRAND);
 // ---- 视图开关（checkbox，即改即查；视图模式不计入筛选徽标，同销售「隐藏作废单据」口径） ----
 const hideDisabled = ref(true); // 隐藏停用商品：默认勾选（停用 = 不再卖，默认视图只在售台账；残货清理取消勾选可见）——预警计数口径随其对齐（report 只数启用）
@@ -82,14 +86,14 @@ const activeFilterCount = computed(
 );
 const warningOptions: Array<{
   label: string;
-  value: typeof ALL_WARNING | 'warned' | 'negative' | 'low' | 'high' | 'normal';
+  value: typeof ALL_WARNING | StockWarning;
 }> = [
   { label: '全部', value: ALL_WARNING },
-  { label: '预警中', value: 'warned' },
-  { label: '负库存', value: 'negative' },
-  { label: '低于补货线', value: 'low' },
-  { label: '高于压货线', value: 'high' },
-  { label: '正常', value: 'normal' },
+  { label: '预警中', value: STOCK_WARNING.WARNED },
+  { label: '负库存', value: STOCK_WARNING.NEGATIVE },
+  { label: '低于补货线', value: STOCK_WARNING.LOW },
+  { label: '高于压货线', value: STOCK_WARNING.HIGH },
+  { label: '正常', value: STOCK_WARNING.NORMAL },
 ];
 const { data: brandList, isFetching: brandsLoading } = useQuery({
   queryKey: ['master-data', 'brand', 'options'],
@@ -134,8 +138,8 @@ function onCategoryChange(v: number[] | null) {
 const route = useRoute();
 onMounted(() => {
   const w = route.query.warning;
-  if (typeof w === 'string' && ['warned', 'negative', 'low', 'high', 'normal'].includes(w)) {
-    warningFilter.value = w as 'warned' | 'negative' | 'low' | 'high' | 'normal';
+  if (typeof w === 'string' && (Object.values(STOCK_WARNING) as string[]).includes(w)) {
+    warningFilter.value = w as StockWarning;
     advOpen.value = true;
   }
 });
