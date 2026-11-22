@@ -31,6 +31,7 @@
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 ## 前端（Vue / naive / ProTable）
+- 198 删特性按标识符 grep 清零仍会漏中文散文提示（重置密码弹窗的「下次登录须修改密码」不含 mustChangePassword 等任何可 grep 词，验收 1 抓不到）→ 删全链路特性的收尾必含 GUI 逐页走查；散文描述与代码行为同源，改行为时 grep 加上 UI 文案关键词（须修改/强制改密等）或直接走查涉及页
 - 168 商品列表/表单七处状态过期：选择不随筛选剪枝、批量超 200 不预检、保存后不清 dirty、写后漏失效 brand/category/inventory、末页删空不 clamp、loadFor 无序号（乱序回填）、`Number('')===0` 吞掉 0.00 → 选择态随筛选清空 + `clampTo(total)`、`PRODUCT_BATCH_IDS_MAX` 置灰与守卫、两分支 markClean、按"谁读了这份数据"列全失效面、seq 丢弃旧响应、空值与"未设置"分开判
 - 164 乐观锁冲突只弹「请刷新后重试」、前端又不换令牌 → 用户再点保存永远撞同一个冲突，唯一出路是整页刷新（丢掉刚填的表单）→ 冲突纳入 `presentSubmitFailure` 并给两条真会换状态的路（保留我的修改=只重取 `version` 回填、内容不动；重新加载=`loadFor()`），取不到就明说「仍未保存」，绝不静默；同时守三条契约：CAS 失败不涨版本、被拦下的写不落行、令牌只在成功时前进
 - 162 DevTools 勾 Offline 不会让请求失败——Chromium 把请求排队、联网后自动重发，界面只是转圈（axios 仍 pending，超时都没到）→ 要造「真失败」用 Block request URL / 停掉 server，Playwright `setOffline` 同理；把「一直转圈」当失败会误判修复没生效
