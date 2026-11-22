@@ -1,3 +1,4 @@
+import { SETTLEMENT, type Settlement } from '@butler/api-contracts';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
@@ -30,7 +31,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
   // ---------------- 单据头：原销售单（远程搜索）+ 客户 ----------------
   const salesOrderId = ref<number | null>(null);
   const customerId = ref<number | null>(null);
-  const settlement = ref<'cash' | 'credit'>('cash');
+  const settlement = ref<Settlement>(SETTLEMENT.CASH);
   const remark = ref('');
   const returnDate = ref(dayjs().format('YYYY-MM-DD'));
 

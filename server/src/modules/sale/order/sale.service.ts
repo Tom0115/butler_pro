@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, SALES_ORDER_STATUS, SETTLEMENT, type Settlement } from '@butler/api-contracts';
 import type {
   SalesCancelDto,
   SalesCreateDto,
@@ -49,13 +49,13 @@ export class SaleService {
       const lines = await buildSaleLines(dto.items, tx);
       const totals = calculateSaleOrderTotals(lines, dto.discountAmount);
       const customerId = dto.customerId != null ? BigInt(dto.customerId) : null;
-      const settlement = dto.customerId == null ? 'cash' : dto.settlement;
+      const settlement = dto.customerId == null ? SETTLEMENT.CASH : dto.settlement;
       const created = await guardDb(
         () =>
           tx.salesOrder.create({
             data: {
               orderNo,
-              status: 'completed',
+              status: SALES_ORDER_STATUS.COMPLETED,
               creatorId: BigInt(operator.sub),
               ...saleOrderCommonData({
                 customerId,
@@ -111,8 +111,8 @@ export class SaleService {
           : dto.customerId === null
             ? null
             : BigInt(dto.customerId);
-      const nextSettlement: 'cash' | 'credit' =
-        nextCustomerId == null ? 'cash' : (dto.settlement ?? locked.settlement);
+      const nextSettlement: Settlement =
+        nextCustomerId == null ? SETTLEMENT.CASH : (dto.settlement ?? locked.settlement);
       await reverseSaleStock(tx, this.inventory, BigInt(dto.id), items, BigInt(operator.sub), '单据修改冲正重出');
       const reversedCount = items.filter((i) => i.productId != null).length;
       await tx.salesOrderItem.deleteMany({ where: { salesOrderId: BigInt(dto.id) } });
@@ -155,7 +155,7 @@ export class SaleService {
             totalQty: sumSaleQty(items),
           },
           after: {
-            status: 'completed',
+            status: SALES_ORDER_STATUS.COMPLETED,
             lineCount: lines.length,
             totalAmount: totals.totalAmount,
             totalQty: sumSaleQty(lines),
@@ -186,7 +186,7 @@ export class SaleService {
           tx.salesOrder.update({
             where: { id: BigInt(dto.id), version: locked.version },
             data: {
-              status: 'cancelled',
+              status: SALES_ORDER_STATUS.CANCELLED,
               cancelReason: dto.cancelReason,
               cancelledBy: BigInt(operator.sub),
               cancelledAt: new Date(),
@@ -207,7 +207,7 @@ export class SaleService {
         `销售单 ${locked.orderNo}`,
         {
           before: { status: locked.status, lineCount: items.length },
-          after: { status: 'cancelled' },
+          after: { status: SALES_ORDER_STATUS.CANCELLED },
           cancelReason: dto.cancelReason,
           reversedLines: items.filter((i) => i.productId != null).length,
         },

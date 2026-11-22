@@ -1,8 +1,9 @@
+import type { PriceTarget } from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { exactMoney } from '@butler/money-kernel';
 
 export interface PriceChange {
-  target: 'sale' | 'purchase';
+  target: PriceTarget;
   from: string | null;
   to: string | null;
 }

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AUTO_CODE_RESERVED_MESSAGE, ERR, LOG_ACTIONS, LOG_MODULES, isReservedAutoCode } from '@butler/api-contracts';
+import { AUTO_CODE_RESERVED_MESSAGE, ERR, LOG_ACTIONS, LOG_MODULES, PRICE_TARGET, isReservedAutoCode } from '@butler/api-contracts';
 import type { ProductDto, ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -182,7 +182,7 @@ export class ProductUpdateService {
     const priceChanges: PriceChange[] = [];
     if (dto.salePrice !== undefined && 'salePrice' in ctx.data) {
       priceChanges.push({
-        target: 'sale',
+        target: PRICE_TARGET.SALE,
         from: ctx.before.salePrice.toString(),
         to: dto.salePrice,
       });
@@ -191,7 +191,7 @@ export class ProductUpdateService {
       let purchaseFromBefore: string | null = null;
       if (ctx.before.purchasePrice != null) purchaseFromBefore = ctx.before.purchasePrice.toString();
       priceChanges.push({
-        target: 'purchase',
+        target: PRICE_TARGET.PURCHASE,
         from: purchaseFromBefore,
         to: dto.purchasePrice ?? null,
       });

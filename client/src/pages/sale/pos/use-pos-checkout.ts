@@ -1,3 +1,4 @@
+import { SETTLEMENT, type Settlement } from '@butler/api-contracts';
 import { computed, reactive, ref, watch } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
 import dayjs from 'dayjs';
@@ -46,11 +47,11 @@ export function usePosCheckout(ctx: PosCheckoutContext) {
   const pay = reactive<PayForm>({ customerId: null, discountAmount: null });
   const remark = ref('');
   const saleDate = ref(dayjs().format('YYYY-MM-DD'));
-  const settlement = ref<'cash' | 'credit'>('cash');
+  const settlement = ref<Settlement>(SETTLEMENT.CASH);
   watch(
     () => pay.customerId,
     (v) => {
-      if (v == null) settlement.value = 'cash';
+      if (v == null) settlement.value = SETTLEMENT.CASH;
     },
   );
 

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, LOG_ACTIONS, SETTLEMENT, type Settlement } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, SALE_RETURN_STATUS, SETTLEMENT, type Settlement } from '@butler/api-contracts';
 import type {
   SaleReturnCancelDto,
   SaleReturnCreateDto,
@@ -56,7 +56,7 @@ export class SaleReturnService {
             data: {
               returnNo,
               salesOrderId: dto.salesOrderId != null ? BigInt(dto.salesOrderId) : null,
-              status: 'completed',
+              status: SALE_RETURN_STATUS.COMPLETED,
               operatorId: BigInt(operator.sub),
               ...saleReturnOrderCommonData({
                 customerId,
@@ -157,7 +157,7 @@ export class SaleReturnService {
             totalQty: sumReturnQty(oldItems),
           },
           after: {
-            status: 'completed',
+            status: SALE_RETURN_STATUS.COMPLETED,
             lineCount: lines.length,
             returnAmount,
             totalQty: sumReturnQty(lines),
@@ -189,7 +189,7 @@ export class SaleReturnService {
           tx.saleReturnOrder.update({
             where: { id: BigInt(dto.id), version: order.version },
             data: {
-              status: 'cancelled',
+              status: SALE_RETURN_STATUS.CANCELLED,
               cancelReason: dto.cancelReason,
               cancelledBy: BigInt(operator.sub),
               cancelledAt: new Date(),
@@ -210,7 +210,7 @@ export class SaleReturnService {
         order.returnNo,
         {
           before: { status: order.status, lineCount: items.length },
-          after: { status: 'cancelled' },
+          after: { status: SALE_RETURN_STATUS.CANCELLED },
           cancelReason: dto.cancelReason,
           reversedLines: items.filter((item) => item.productId != null).length,
         },

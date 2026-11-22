@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Settlement } from '@butler/api-contracts';
 import DocShell from '@/components/shells/DocShell.vue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
@@ -326,7 +327,7 @@ function onCustomer(v: number | null) {
 function onSaleDate(v: string) {
   saleDate.value = v;
 }
-function onSettlement(v: 'cash' | 'credit') {
+function onSettlement(v: Settlement) {
   settlement.value = v;
 }
 function onRemark(v: string) {

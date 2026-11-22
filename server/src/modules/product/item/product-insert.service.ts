@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, PRODUCT_STATUS } from '@butler/api-contracts';
+import { ERR, PRICE_TARGET, PRODUCT_STATUS } from '@butler/api-contracts';
 import type { ProductStatus } from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -106,8 +106,8 @@ export class ProductInsertService {
     }
 
     await recordPriceHistory(tx, created.id, operator.username, [
-      { target: 'sale', from: null, to: input.salePrice },
-      { target: 'purchase', from: null, to: purchase.purchasePrice ?? null },
+      { target: PRICE_TARGET.SALE, from: null, to: input.salePrice },
+      { target: PRICE_TARGET.PURCHASE, from: null, to: purchase.purchasePrice ?? null },
     ]);
 
     return created;

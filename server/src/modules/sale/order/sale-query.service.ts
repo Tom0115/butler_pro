@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
-import { ERR, SALES_INVOICE_STATUSES, type SaleLastPriceQuery, type SalesListQuery, type Settlement } from '@butler/api-contracts';
+import { ERR, SALES_INVOICE_STATUSES, SALES_ORDER_STATUS, type SaleLastPriceQuery, type SalesListQuery, type Settlement } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
@@ -84,7 +84,7 @@ export class SaleQueryService {
     if (query.status) {
       conditions.push(Prisma.sql`so.status = ${query.status}::"SalesOrderStatus"`);
     } else if (query.hideCancelled) {
-      conditions.push(Prisma.sql`so.status <> 'cancelled'::"SalesOrderStatus"`);
+      conditions.push(Prisma.sql`so.status <> ${SALES_ORDER_STATUS.CANCELLED}::"SalesOrderStatus"`);
     }
     if (query.dateFrom) conditions.push(Prisma.sql`so.sale_date >= ${query.dateFrom}::date`);
     if (query.dateTo) conditions.push(Prisma.sql`so.sale_date <= ${query.dateTo}::date`);

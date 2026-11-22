@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, LOG_MODULES, PRICE_TARGET } from '@butler/api-contracts';
 import type { ProductDto, ProductUpdatePriceDto } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -134,8 +134,8 @@ export class ProductPriceService {
     });
 
     await recordPriceHistory(tx, updated.id, operator.username, [
-      { target: 'sale', from: ctx.saleFrom, to: patch.saleTo },
-      { target: 'purchase', from: ctx.purchaseFrom, to: patch.purchaseTo },
+      { target: PRICE_TARGET.SALE, from: ctx.saleFrom, to: patch.saleTo },
+      { target: PRICE_TARGET.PURCHASE, from: ctx.purchaseFrom, to: patch.purchaseTo },
     ]);
     const row = await loadProductDetailRow(tx, updated.id);
 

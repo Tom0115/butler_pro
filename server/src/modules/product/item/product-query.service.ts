@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { ERR, PRODUCT_PRICE_HISTORY_LIMIT } from '@butler/api-contracts';
-import type { ProductDto, ProductListQuery, ProductPriceRefsQuery, ProductPriceRefsResult } from '@butler/api-contracts';
+import type { PriceTarget, ProductDto, ProductListQuery, ProductPriceRefsQuery, ProductPriceRefsResult } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../master-data/category-subtree.js';
@@ -41,7 +41,7 @@ type PageRow = {
 type PriceHistoryRow = {
   productExists: boolean;
   id: bigint | null;
-  target: 'sale' | 'purchase';
+  target: PriceTarget;
   fromPrice: string | null;
   toPrice: string | null;
   username: string | null;
