@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineEndpoint, PageResultSchema } from '../core/endpoint.js';
 import { dateString, refineDateWindow } from '../core/date-field.js';
 import { moneyDtoSchema } from '../core/money-field.js';
-import { settlementSchema } from './settlement.js';
+import { SETTLEMENT, settlementSchema } from './settlement.js';
 import { ORDER_ITEMS_MAX } from './constants.js';
 import { nullableTextAreaField, nullableTextField } from '../core/text-field.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
@@ -94,7 +94,7 @@ export const SaleReturnCreateSchema = z.object({
   // 兼容保留：独立退货不做服务端超退拦截，仅作日志留痕
   confirmOverReturn: z.boolean().default(false),
   // 结算方式：取本单 DTO（散客默认现结）；赊账退货冲减客户往来余额
-  settlement: settlementSchema().default('cash'),
+  settlement: settlementSchema().default(SETTLEMENT.CASH),
 });
 export type SaleReturnCreateDto = z.infer<typeof SaleReturnCreateSchema>;
 

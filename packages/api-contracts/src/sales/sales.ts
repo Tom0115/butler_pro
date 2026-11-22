@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineEndpoint, PageResultSchema } from '../core/endpoint.js';
 import { dateString, refineDateWindow } from '../core/date-field.js';
 import { moneyDtoSchema, moneyInputSchema } from '../core/money-field.js';
-import { settlementSchema } from './settlement.js';
+import { SETTLEMENT, settlementSchema } from './settlement.js';
 import { ORDER_ITEMS_MAX } from './constants.js';
 import { nullableTextAreaField, nullableTextField } from '../core/text-field.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
@@ -119,7 +119,7 @@ export const SalesCreateSchema = z.object({
   /** 整单优惠（抹零/砍价让利，0 = 无）；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计，应收 = 折前价税合计 − 优惠 */
   discountAmount: amount('整单优惠必须是数字').default('0'),
   /** 结算方式（2026-10-13 资金往来回归，默认现结；散客服务端钳制现结——无主之债不设） */
-  settlement: settlementSchema().default('cash'),
+  settlement: settlementSchema().default(SETTLEMENT.CASH),
 });
 
 export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
