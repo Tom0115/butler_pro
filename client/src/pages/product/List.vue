@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { NButton, NCheckbox, NModal, NSelect, NTag } from 'naive-ui';
 import {
   PAGE_SIZE_MAX,
+  PRICE_TARGET,
   PRODUCT_STATUS,
   PRODUCT_STATUS_NAMES,
   type ProductDto,
@@ -352,10 +353,10 @@ async function onExport() {
             :initial="row.salePrice ?? ''"
             min="0"
             empty-text="—"
-            :reference="editingPrice?.rowId === row.id && editingPrice?.field === 'sale' ? priceReference : undefined"
+            :reference="editingPrice?.rowId === row.id && editingPrice?.field === PRICE_TARGET.SALE ? priceReference : undefined"
             :warn-below="row.purchasePrice != null ? String(row.purchasePrice) : undefined"
             :submit="(v: string | null) => onUpdatePrice(row, 'salePrice', v)"
-            @edit-start="editingPrice = { rowId: row.id, field: 'sale' }"
+            @edit-start="editingPrice = { rowId: row.id, field: PRICE_TARGET.SALE }"
             @edit-end="editingPrice = null"
           />
         </template>
@@ -366,9 +367,9 @@ async function onExport() {
             min="0"
             empty-text="未设置"
             clearable
-            :reference="editingPrice?.rowId === row.id && editingPrice?.field === 'purchase' ? priceReference : undefined"
+            :reference="editingPrice?.rowId === row.id && editingPrice?.field === PRICE_TARGET.PURCHASE ? priceReference : undefined"
             :submit="(v: string | null) => onUpdatePrice(row, 'purchasePrice', v)"
-            @edit-start="editingPrice = { rowId: row.id, field: 'purchase' }"
+            @edit-start="editingPrice = { rowId: row.id, field: PRICE_TARGET.PURCHASE }"
             @edit-end="editingPrice = null"
           />
         </template>

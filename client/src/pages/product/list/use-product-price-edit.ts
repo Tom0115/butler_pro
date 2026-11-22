@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import type { ProductDto } from '@butler/api-contracts';
+import type { PriceTarget, ProductDto } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
 import { toastSuccess } from '@/api/toast';
 
@@ -68,7 +68,7 @@ export function useProductPriceEdit() {
   }
 
   // ---- 编辑态参考：进入编辑态拉价格历史（与详情抽屉同 queryKey 共享缓存）----
-  const editingPrice = ref<{ rowId: number; field: 'sale' | 'purchase' } | null>(null);
+  const editingPrice = ref<{ rowId: number; field: PriceTarget } | null>(null);
   const priceHistoryQuery = useQuery({
     queryKey: computed(() => ['product', 'price-history', editingPrice.value?.rowId ?? null]),
     queryFn: () => productApi.productPriceHistory({ id: editingPrice.value!.rowId }),

@@ -12,6 +12,7 @@ import {
   NTag,
 } from 'naive-ui';
 import {
+  PRICE_TARGET,
   PRICE_TARGET_NAMES,
   PRODUCT_STATUS,
   PRODUCT_STATUS_NAMES,
@@ -152,7 +153,7 @@ function openSales() {
               <n-tag
                 size="small"
                 :bordered="false"
-                :type="row.target === 'sale' ? 'success' : 'warning'"
+                :type="row.target === PRICE_TARGET.SALE ? 'success' : 'warning'"
               >
                 {{ PRICE_TARGET_NAMES[row.target] }}
               </n-tag>
