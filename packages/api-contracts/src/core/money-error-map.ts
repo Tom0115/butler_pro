@@ -1,7 +1,7 @@
 import { isMoneyError, type MoneyErrorCode } from '@butler/money-kernel';
 import { ERR } from './errors.js';
 
-export type MoneyWireCode =
+type MoneyWireCode =
   | typeof ERR.MONEY.INVALID
   | typeof ERR.MONEY.OUT_OF_RANGE
   | typeof ERR.SYSTEM.ERROR;
@@ -19,7 +19,7 @@ const MONEY_ERROR_TO_WIRE: Record<MoneyErrorCode, MoneyWireCode> = Object.freeze
 
 const INTERNAL_MESSAGE = '系统错误，请稍后重试';
 
-export interface MoneyErrorMapping {
+interface MoneyErrorMapping {
   code: MoneyWireCode;
   message: string;
   context?: Record<string, unknown>;

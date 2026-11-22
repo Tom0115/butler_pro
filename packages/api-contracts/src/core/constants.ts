@@ -1,4 +1,4 @@
-// 跨端常量与枚举：一切跨端字符串常量的唯一事实源（封闭小集合在 DB 层用 Prisma enum 约束，开放增长集合用 varchar、取值与中文名的唯一来源在本文件）；禁止前后端业务代码散写字面量；结算方式常量在 fund.ts。
+// 跨端常量与枚举：一切跨端字符串常量的唯一事实源（封闭小集合在 DB 层用 Prisma enum 约束，开放增长集合用 varchar、取值与中文名的唯一来源在本文件）；禁止前后端业务代码散写字面量；结算方式常量在 sales/settlement.ts。
 
 // ---------------- 税率业务常量 ----------------
 
@@ -27,7 +27,7 @@ export const USER_STATUS_NAMES: Record<UserStatus, string> = {
   disabled: '停用',
 };
 
-/** 操作日志模块（8 个，封闭集合；日志表 module 用 varchar，取值唯一来源在此） */
+/** 操作日志模块（7 个，封闭集合；日志表 module 用 varchar，取值唯一来源在此） */
 export const LOG_MODULES = {
   AUTH: 'auth',
   SYSTEM: 'system',

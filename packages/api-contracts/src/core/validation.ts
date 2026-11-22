@@ -6,7 +6,7 @@ import type { FieldError } from './errors.js';
 // details 截断上限：数组入参校验失败会逐行报错（3000 行导入能产出 6000+ 条 issue、响应体 470KB），只回传前 N 条并用 message 说明「另有 N 处」；服务端响应体与前端 toast 共用同一上限。
 export const VALIDATION_DETAILS_MAX = 20;
 
-export interface ValidationSummary {
+interface ValidationSummary {
   message: string;
   details: FieldError[];
 }

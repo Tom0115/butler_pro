@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// 日期字段校验器（与 text-field.ts、money.ts 同属「字段级校验器」一族）：入参契约里作为字段值使用（saleDate: dateString），与端点定义无关；新校验器（月份串、日期时间串等）一律加在这里。
+// 日期字段校验器（与 text-field.ts、money-field.ts 同属「字段级校验器」一族）：入参契约里作为字段值使用（saleDate: dateString），与端点定义无关；新校验器（月份串、日期时间串等）一律加在这里。
 
 const DAY_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 

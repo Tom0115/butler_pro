@@ -12,14 +12,14 @@ export function stripInvisible(s: unknown): string {
 const FULLWIDTH_ALNUM_RE = /[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g;
 
 // 全角字母数字 → 半角（全角标点与全角空格不动）。
-export function foldFullwidthAlnum(s: string): string {
+function foldFullwidthAlnum(s: string): string {
   return s.replace(FULLWIDTH_ALNUM_RE, (ch) =>
     String.fromCharCode(ch.charCodeAt(0) - 0xfee0),
   );
 }
 
 // L0：NFC + 剥不可见 + 全角字母数字转半角 + trim，所有文本的第一段。
-export function cleanText(raw: unknown): string {
+function cleanText(raw: unknown): string {
   return typeof raw === 'string'
     ? foldFullwidthAlnum(stripInvisible(raw.normalize('NFC'))).trim()
     : '';
