@@ -27,7 +27,7 @@ import { CUSTOMER_STATUS_NAMES } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
-import { buildCustomerSearchText, parseKeywordQuery, type KeywordUnit } from '../../common/utils/search-text.js';
+import { buildCustomerSearchText, parseKeywordQuery } from '../../common/utils/search-text.js';
 import { containsPattern, prefixPattern } from '../../common/utils/like-escape.js';
 import { resolveArchiveSurface } from '../product/master-data/archive-surface.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
@@ -96,10 +96,6 @@ export class CustomerService {
   async list(query: CustomerListQuery) {
     const keyword = query.keyword?.trim() ?? '';
     const units = keyword ? parseKeywordQuery(keyword) : [];
-    return this.queryPage(query, units, keyword);
-  }
-
-  private async queryPage(query: CustomerListQuery, units: KeywordUnit[], keyword: string) {
     const surface = resolveArchiveSurface(query);
     const conds: Prisma.Sql[] = [];
     const effectiveStatus =
