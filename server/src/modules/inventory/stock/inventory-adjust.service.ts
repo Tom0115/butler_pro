@@ -13,7 +13,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { dec } from '@butler/money-kernel';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { lockProductForEdit } from '../../product/item/lock-products.js';
-import { withBusinessTx } from '../../../common/db/business-tx.js';
+import { withWriteTx } from '../../../common/crud/write-tx.js';
 
 @Injectable()
 export class InventoryAdjustService {
@@ -33,7 +33,7 @@ export class InventoryAdjustService {
       throw new BizException(ERR.VALIDATION.FAILED, '备注过长，请缩短后重试');
     }
 
-    return withBusinessTx(this.prisma, async (tx) => {
+    return withWriteTx(this.prisma, { context: 'adjustCreate' }, async (tx) => {
       const product = await lockProductForEdit(tx, productId);
       if (!product) throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在');
       const { beforeQty, afterQty } = await this.inventory.changeStock(tx, {

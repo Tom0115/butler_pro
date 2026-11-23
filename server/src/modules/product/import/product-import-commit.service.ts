@@ -24,6 +24,7 @@ import {
 } from '../item/product-insert.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { withBusinessTx } from '../../../common/db/business-tx.js';
+import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { logger } from '../../../common/logger/index.js';
 import { runInSavepoint } from '../../../common/db/savepoint.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -57,7 +58,7 @@ export class ProductImportCommitService {
     const policy = dto.options.duplicatePolicy ?? IMPORT_DUPLICATE_POLICY.ERROR;
     const reservedCodes = await this.reserveImportCodes(dto);
 
-    return withBusinessTx(this.prisma, async (tx) => {
+    return withWriteTx(this.prisma, { context: 'importCommit' }, async (tx) => {
       const { rows: states } = await analyzeImportRows(tx, dto.rows, policy);
 
       const results: ImportRowCommitResult[] = [];
