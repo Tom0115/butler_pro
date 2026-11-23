@@ -6,6 +6,7 @@
 > 注：文中涉及「盘点 / stocktake」的条目（如坑 125/123/92/91/61b）对应功能已于 2026-11-08 下线，条目仅存历史教训（`probe:stocktake` 等判据随之下线）。
 
 ## 环境与工具链
+- 199 二次 squash（2026-11-23，70→8 基线）实测三坑：①基线目录名带域名时**域名字典序 ≠ 执行序**（`0_init_customer` 排到 `0_init_enums` 前 → 空库 deploy 炸 42704）→ 基线一律 `0_init_<N>_<域名>` 序号显式承载执行序；②`migrate diff` 生成的 GIN 索引带 `ASC` 后缀（`gin_trgm_ops ASC`）PG 直接拒建 `E0A000` → 手删 ASC；③`pg_get_constraintdef` 输出**往返不稳定**（`IN` 列表抄成 `ANY(ARRAY[...]::text[])` 再执行后文本表示变体）→ 快照验收对不齐时改抄原始迁移写法，别信反查输出可原样回放
 - 196 断链条件是**两跳再导出且中间包不在消费者依赖里**（api-contracts dts 对子包整包 `export *` 透传，消费端 node_modules 无该子包 → `TS2305`，C5 并包动因）；**一跳直依赖的值再导出安全**——dts 透传行走消费者自己的 node_modules（api-contracts 再导出内核 MoneyError 与边界常量即活证，2026-11-20 实测 dts 存活）。误判教训：验收 grep 的名字必须与被检名严格一致（曾拿旧名 MAX_MONEY_TEXT 去搜新名 MONEY_MAX_TEXT 得 0 命中，错把「没搜到」当「被丢掉」）
 - 195 探针自造的脏状态（压 0 测自愈、临时改名等）必须 finally 兜底恢复，且断言助手不得 `process.exit`（不走 finally）——auto-code-probe 曾崩在「压 0 之后」把 seq=0 留库，毒化后续每次重跑；scripts/ 已纳入 typecheck（`tsconfig.scripts.json`，2026-11-15），搬函数导致的烂 import 由门禁直接拦截
 - 194 删端点的 commit 漏重校 `probe:validation` 阈值（d771621a 删 SaleHold -5 端点只改了 MIN_NESTED，MIN_ENDPOINTS/MIN_PROBED 仍 77/75 > 实际 72/70，枚举自检直接 throw，逐端点投毒 4 天零用例）→ 契约端点数变动的 commit 必须同步核对这两个阈值与真实计数（endpoints − 白名单 = probed）
@@ -19,10 +20,9 @@
 - 69 视觉护栏跨跑 37-44px「弧边/线交」噪声=Chromium 局部光栅（单通道差 1、逐字节恒不等，肉眼不可见）→ launchOptions 加 --disable-partial-raster（--num-raster-threads=1 无效）
 - 67 Tailwind v4 扫描器把注释里的「类名形态字面量」也编译成真工具类（产物凭空多规则、模板里搜不到）→ 注释里并列类名用「与」分隔；等价重构验收要 A/B 产物字节比对
 - 61 prisma migrate diff 把 schema 外手工建的索引当漂移要 DROP（trgm GIN 来自 raw SQL 迁移，deploy 即废全文检索）→ 迁移先 --create-only 人工审查 SQL 再 deploy
-- 61b squash 历史迁移的 baseline 只能用 `pg_dump --schema-only`——`migrate diff` 静默丢 14 个 CHECK、10 个手写索引（大小写唯一/trgm GIN/盘点 draft 互斥）与 pg_trgm 扩展，丢了照样 deploy 成功 → 验收判据是全对象快照 diff 为空（表/列/索引 indexdef/约束全文/ACL），不是"能跑通"
-- 61c 迁移"按域分类"不能靠嵌套目录（子目录会被当成一个迁移）也不能在一个迁移里挂多个 .sql（只跑 `migration.sql`）→ 只能平铺 `<日期><6位序号>_<域名>`，字典序即执行序；14 个 enum 必须独立成迁移前置（跨域 `SettlementType` 否则 42704）；迁移不包事务，半途失败留半成品库；拆分验收 = 语句级等价（排序后逐字节）+ 空库 deploy + 对象快照 diff 为空
-- 61d `migrate dev` 生成的目录名用「运行当天日期」，排到 `20261028` 前缀的 11 个初始迁移之前 → **已有库 deploy 假绿、全新空库才炸 42704**，每次生成后先改名 `202610280000<序号>_<域名>` 再部署；改已应用的迁移内容/目录名静默不生效，新表不写 `SET ROLE butler_migrate` 则 ACL 空、应用读不到 → 全部模板与红线见 `docs/conventions/database.md`
-- 61e `migrate dev` 校验历史迁移 checksum：8 个已应用迁移（system/product/customer/purchase/sale/inventory/fund 及 20261102000028_product_dup_key_unique）报「modified after applied」并要求 reset 全库——但 `migrate status` 显示 up to date、这些 .sql 无 git 改动（历史遗留漂移，非本次造成）→ **永不 `migrate reset`**；删/改表改用 `migrate diff --from-config-datasource --to-schema` 生成 SQL、手建 `<日期><序号>_<域名>/migration.sql` 再 `migrate deploy`
+- 61b squash 历史迁移的 baseline 不能裸信 `migrate diff --from-empty`——实测（2026-11-23）它静默丢 9 个 CHECK、4 个部分索引的 `WHERE` 子句（**生成照样成功、语义错**：root 索引变全量即禁止跨父级同名）、2 个 `lower()` 表达式索引与 pg_trgm 扩展/双角色 ACL（trgm GIN 反而能生成）；丢了 deploy 照样绿 → 处置：diff 生成主体 + 从现库 `pg_catalog` 反查（`pg_get_constraintdef` / `pg_indexes.indexdef`）补齐 + 全对象快照 diff 为空验收（表/列/索引 indexdef/约束全文/ACL），不是"能跑通"；`pg_dump --schema-only` 仍是备选
+- 61c 迁移"按域分类"不能靠嵌套目录（子目录会被当成一个迁移）也不能在一个迁移里挂多个 .sql（只跑 `migration.sql`）→ 只能平铺 `0_init_<N>_<域名>`（基线）/ `<日期><6位序号>_<域名>`（增量），字典序即执行序；enum 必须独立成迁移前置（跨域 `SettlementType` 否则 42704）；迁移不包事务，半途失败留半成品库；拆分验收 = 空库 deploy + 对象快照 diff 为空
+- 61d 基线自 2026-11-23 squash 起用 `0_init_<N>_<域名>` 前缀，**任何日期开头的增量生成名（`migrate dev --create-only`）字典序永远排在其后**——「生成物排到基线之前 → 空库才炸 42704」这一失败形态已结构性消灭；改名从时序救命降级为语义标注（`<日期><6位序号>_<域名>_<动作>`，序号当日从 000001 起）。改已应用的迁移内容/目录名仍静默不生效；新表不写 `SET ROLE butler_migrate` 则 ACL 空、应用读不到 → 全部模板与红线见 `docs/conventions/database.md`
 - 58/52 vite 长跑实例删源文件后解析缓存咬旧路径 → 404 白屏（白屏无 JS 报错先查网络层，重启 client dev 即愈）；视觉模型核验有附和性假阳性（增量漏更致半旧半新）→ 可量化断言一律 evaluate 实测，视觉模型只判观感
 - ㊽/㊷/㉒ 改文件与自动化四坑：pwsh 改文件静默毁伤（引号边界 no-op、嵌套数组被拍平成单字符替换）与中文乱码（仅显示层无损）→ 改文件用编辑工具；批量脚本走临时 .ps1 按「old=>new」解析；中文存疑先 od 字节验证。自动化注入点不动交互组件（locator click/fill/press 超时或空转、不驱动 v-model）→ 走 evaluate 合成事件链 / setupState 直调
 - ㊺111① 「改了没生效」四型：prisma generate 后 watch 漏编 generated → dist 新旧混杂写 SYSTEM_ERROR（全量 nest build + 真内容变更重启）；重建依赖包后 tsc 仍报"无导出成员" → 删下游 `dist/.tsbuildinfo`；Vite watch 损坏 → 先重启再说，轻症 mtime touch；跨文件改签名被重启窗口截断成「新服务 + 旧控制器」混装体（tsc 绿、dist 文件也新，只有进程内是旧的）→ 杀进程重起 dev，诊断查后端日志（JSON Lines，含 rid）。nest watch 另会吐幽灵 TS2305 且重启路径 taskkill 扑空即自杀（vite 孤儿占 5700）→ 重启即愈
