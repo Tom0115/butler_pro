@@ -4,7 +4,6 @@ import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { PRODUCT_DELETED_ON_WRITE } from '../product-assert.js';
 import { dec, sumMoney, sumQuantity } from '@butler/money-kernel';
 import { parseDate } from '../../../common/utils/date.js';
 import { withSaleWriteTx, collectProductIds, lockSaleProducts } from '../order/sale-order-support.js';
@@ -168,28 +167,4 @@ export async function logSaleReturnAction(
     targetDesc: `退货单 ${returnNo}`,
     detail,
   }, { tx });
-}
-
-export function saleReturnFkGuard(context: string, notFound?: { code: ErrorCode; message: string }) {
-  return {
-    fkByField: (field: string) => {
-      if (field.includes('product')) return PRODUCT_DELETED_ON_WRITE;
-      if (field.includes('customer')) {
-        return { code: ERR.CUSTOMER.NOT_FOUND, message: '客户不存在或已被删除，请重新选择' };
-      }
-      if (field.includes('operator') || field.includes('user')) {
-        return { code: ERR.SYSTEM.USER_NOT_FOUND, message: '操作账号不存在，请重新登录' };
-      }
-      if (field.includes('sales_order')) {
-        return {
-          code: ERR.ORDER.NOT_EDITABLE,
-          message: '原销售单不存在或已被删除；原单仅为可选带数，可直接不关联原单重新提交',
-        };
-      }
-      return undefined;
-    },
-    fk: PRODUCT_DELETED_ON_WRITE,
-    context,
-    notFound,
-  };
 }

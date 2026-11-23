@@ -16,6 +16,7 @@ import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/lock-customer.js';
 import { withBusinessTx } from '../../../common/db/business-tx.js';
 import { buildReturnLines, mergeQtyByProduct } from './sale-return-line-builder.js';
+import { saleFkGuard } from '../sale-fk-guard.js';
 import {
   addReturnStock,
   calculateSaleReturnAmount,
@@ -24,7 +25,6 @@ import {
   lockSaleProducts,
   logSaleReturnAction,
   reverseReturnStock,
-  saleReturnFkGuard,
   saleReturnOrderCommonData,
   sumReturnQty,
   withSaleReturnWriteTx,
@@ -69,7 +69,7 @@ export class SaleReturnService {
             },
             select: { id: true },
           }),
-        saleReturnFkGuard('saleReturnCreate'),
+        saleFkGuard('saleReturnCreate'),
       );
       await addReturnStock(tx, this.inventory, created.id, requested, BigInt(operator.sub));
       await logSaleReturnAction(
@@ -136,7 +136,7 @@ export class SaleReturnService {
               version: { increment: 1 },
             },
           }),
-        saleReturnFkGuard('saleReturnUpdate', {
+        saleFkGuard('saleReturnUpdate', {
           code: ERR.ORDER.NOT_EDITABLE,
           message: '单据已被他人修改，请刷新后重试',
         }),
@@ -196,7 +196,7 @@ export class SaleReturnService {
               version: { increment: 1 },
             },
           }),
-        saleReturnFkGuard('saleReturnCancel', {
+        saleFkGuard('saleReturnCancel', {
           code: ERR.ORDER.NOT_CANCELLABLE,
           message: '单据已被他人修改，请刷新后重试',
         }),

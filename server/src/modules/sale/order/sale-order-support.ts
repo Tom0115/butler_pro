@@ -12,7 +12,6 @@ import { sumQuantity } from '@butler/money-kernel';
 import { computeSaleTotals, saleItemCreateData } from '../rules/sale-items.js';
 import { applyOrderDiscount } from '../rules/sale-discount.rules.js';
 import { isCompletedSalesOrder } from './sale-status.js';
-import { PRODUCT_DELETED_ON_WRITE } from '../product-assert.js';
 import type { PricedSaleLine } from './sale-line-builder.js';
 
 export type LockedSaleOrder = {
@@ -162,20 +161,3 @@ export function saleOrderCommonData(input: {
   };
 }
 
-export function saleOrderFkGuard(context: string, notFound?: { code: ErrorCode; message: string }) {
-  return {
-    fkByField: (field: string) => {
-      if (field.includes('product')) return PRODUCT_DELETED_ON_WRITE;
-      if (field.includes('customer')) {
-        return { code: ERR.CUSTOMER.NOT_FOUND, message: '客户不存在或已被删除，请重新选择' };
-      }
-      if (field.includes('creator') || field.includes('user')) {
-        return { code: ERR.SYSTEM.USER_NOT_FOUND, message: '操作账号不存在，请重新登录' };
-      }
-      return undefined;
-    },
-    fk: PRODUCT_DELETED_ON_WRITE,
-    context,
-    notFound,
-  };
-}

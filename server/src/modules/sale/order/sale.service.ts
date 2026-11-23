@@ -17,6 +17,7 @@ import { type JwtUserPayload } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/lock-customer.js';
 import { withBusinessTx } from '../../../common/db/business-tx.js';
 import { buildSaleLines } from './sale-line-builder.js';
+import { saleFkGuard } from '../sale-fk-guard.js';
 import {
   calculateSaleOrderTotals,
   collectProductIds,
@@ -25,7 +26,6 @@ import {
   logSaleAction,
   reverseSaleStock,
   saleOrderCommonData,
-  saleOrderFkGuard,
   sumSaleQty,
   withSaleWriteTx,
 } from './sale-order-support.js';
@@ -69,7 +69,7 @@ export class SaleService {
               }),
             },
           }),
-        saleOrderFkGuard('salesCreate'),
+        saleFkGuard('salesCreate'),
       );
       await this.outboundSvc.outbound(tx, created.id, lines, BigInt(operator.sub));
       await logSaleAction(
@@ -134,7 +134,7 @@ export class SaleService {
               version: { increment: 1 },
             },
           }),
-        saleOrderFkGuard('salesUpdate', {
+        saleFkGuard('salesUpdate', {
           code: ERR.ORDER.NOT_EDITABLE,
           message: '单据已被他人修改，请刷新后重试',
         }),
@@ -193,7 +193,7 @@ export class SaleService {
               version: { increment: 1 },
             },
           }),
-        saleOrderFkGuard('salesCancel', {
+        saleFkGuard('salesCancel', {
           code: ERR.ORDER.NOT_CANCELLABLE,
           message: '单据已被他人修改，请刷新后重试',
         }),
@@ -233,7 +233,7 @@ export class SaleService {
               version: { increment: 1 },
             },
           }),
-        saleOrderFkGuard('salesInvoiceUpdate', {
+        saleFkGuard('salesInvoiceUpdate', {
           code: ERR.ORDER.NOT_EDITABLE,
           message: '单据已被他人修改，请刷新后重试',
         }),
