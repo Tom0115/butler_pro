@@ -6,11 +6,10 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec, sumMoney, sumQuantity } from '@butler/money-kernel';
 import { parseDate } from '../../../common/utils/date.js';
-import { withSaleWriteTx, collectProductIds, lockSaleProducts } from '../order/sale-order-support.js';
+import { collectProductIds, lockSaleProducts } from '../order/sale-order-support.js';
 import type { ReturnLine } from './sale-return-line-builder.js';
 
 export { collectProductIds, lockSaleProducts };
-export const withSaleReturnWriteTx = withSaleWriteTx;
 
 export type LockedSaleReturnOrder = {
   returnNo: string;

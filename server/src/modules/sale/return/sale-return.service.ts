@@ -10,11 +10,10 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
-import { guardDb } from '../../../common/prisma/guard-db.js';
 import { nextOrderNo } from '../order-no.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/lock-customer.js';
-import { withBusinessTx } from '../../../common/db/business-tx.js';
+import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { buildReturnLines, mergeQtyByProduct } from './sale-return-line-builder.js';
 import { saleFkGuard } from '../sale-fk-guard.js';
 import {
@@ -27,7 +26,6 @@ import {
   reverseReturnStock,
   saleReturnOrderCommonData,
   sumReturnQty,
-  withSaleReturnWriteTx,
 } from './sale-return-support.js';
 
 @Injectable()
@@ -41,7 +39,10 @@ export class SaleReturnService {
 
   async create(dto: SaleReturnCreateDto, operator: JwtUserPayload) {
     const returnNo = await nextOrderNo(this.prisma, 'sale_return_orders');
-    return withBusinessTx(this.prisma, async (tx) => {
+    return withWriteTx(
+      this.prisma,
+      saleFkGuard('saleReturnCreate'),
+      async (tx) => {
       const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
       if (customer) assertCustomerEnabled(customer);
       await lockSaleProducts(tx, collectProductIds(dto.items));
@@ -50,27 +51,23 @@ export class SaleReturnService {
       const returnAmount = calculateSaleReturnAmount(lines);
       const customerId = dto.customerId != null ? BigInt(dto.customerId) : null;
       const settlement: Settlement = dto.customerId == null ? SETTLEMENT.CASH : dto.settlement;
-      const created = await guardDb(
-        () =>
-          tx.saleReturnOrder.create({
-            data: {
-              returnNo,
-              salesOrderId: dto.salesOrderId != null ? BigInt(dto.salesOrderId) : null,
-              status: SALE_RETURN_STATUS.COMPLETED,
-              operatorId: BigInt(operator.sub),
-              ...saleReturnOrderCommonData({
-                customerId,
-                settlement,
-                returnAmount,
-                returnDate: dto.returnDate,
-                remark: dto.remark,
-                lines,
-              }),
-            },
-            select: { id: true },
+      const created = await tx.saleReturnOrder.create({
+        data: {
+          returnNo,
+          salesOrderId: dto.salesOrderId != null ? BigInt(dto.salesOrderId) : null,
+          status: SALE_RETURN_STATUS.COMPLETED,
+          operatorId: BigInt(operator.sub),
+          ...saleReturnOrderCommonData({
+            customerId,
+            settlement,
+            returnAmount,
+            returnDate: dto.returnDate,
+            remark: dto.remark,
+            lines,
           }),
-        saleFkGuard('saleReturnCreate'),
-      );
+        },
+        select: { id: true },
+      });
       await addReturnStock(tx, this.inventory, created.id, requested, BigInt(operator.sub));
       await logSaleReturnAction(
         this.opLog,
@@ -93,7 +90,13 @@ export class SaleReturnService {
   }
 
   async update(dto: SaleReturnUpdateDto, operator: JwtUserPayload) {
-    return withSaleReturnWriteTx(this.prisma, async (tx) => {
+    return withWriteTx(
+      this.prisma,
+      saleFkGuard('saleReturnUpdate', {
+        code: ERR.ORDER.NOT_EDITABLE,
+        message: '单据已被他人修改，请刷新后重试',
+      }),
+      async (tx) => {
       const requestedCustomerId = dto.customerId;
       const customer = requestedCustomerId != null ? await lockCustomerRow(tx, requestedCustomerId) : null;
       const order = await lockEditableSaleReturnOrder(tx, BigInt(dto.id), dto.expectedVersion, {
@@ -120,27 +123,20 @@ export class SaleReturnService {
         customerId == null ? SETTLEMENT.CASH : (dto.settlement ?? order.settlement);
       await reverseReturnStock(tx, this.inventory, BigInt(dto.id), oldItems, BigInt(operator.sub), '退货单修改冲正重出');
       await tx.saleReturnItem.deleteMany({ where: { returnOrderId: BigInt(dto.id) } });
-      await guardDb(
-        () =>
-          tx.saleReturnOrder.update({
-            where: { id: BigInt(dto.id), version: dto.expectedVersion },
-            data: {
-              ...saleReturnOrderCommonData({
-                customerId,
-                settlement,
-                returnAmount,
-                returnDate: dto.returnDate,
-                remark: dto.remark,
-                lines,
-              }),
-              version: { increment: 1 },
-            },
+      await tx.saleReturnOrder.update({
+        where: { id: BigInt(dto.id), version: dto.expectedVersion },
+        data: {
+          ...saleReturnOrderCommonData({
+            customerId,
+            settlement,
+            returnAmount,
+            returnDate: dto.returnDate,
+            remark: dto.remark,
+            lines,
           }),
-        saleFkGuard('saleReturnUpdate', {
-          code: ERR.ORDER.NOT_EDITABLE,
-          message: '单据已被他人修改，请刷新后重试',
-        }),
-      );
+          version: { increment: 1 },
+        },
+      });
       await addReturnStock(tx, this.inventory, BigInt(dto.id), requested, BigInt(operator.sub));
       await logSaleReturnAction(
         this.opLog,
@@ -173,7 +169,13 @@ export class SaleReturnService {
   }
 
   async cancel(dto: SaleReturnCancelDto, operator: JwtUserPayload) {
-    return withSaleReturnWriteTx(this.prisma, async (tx) => {
+    return withWriteTx(
+      this.prisma,
+      saleFkGuard('saleReturnCancel', {
+        code: ERR.ORDER.NOT_CANCELLABLE,
+        message: '单据已被他人修改，请刷新后重试',
+      }),
+      async (tx) => {
       const order = await lockEditableSaleReturnOrder(tx, BigInt(dto.id), undefined, {
         code: ERR.ORDER.NOT_CANCELLABLE,
         message: '该退货单已作废',
@@ -184,23 +186,16 @@ export class SaleReturnService {
       });
       await lockSaleProducts(tx, collectProductIds(items));
       await reverseReturnStock(tx, this.inventory, BigInt(dto.id), items, BigInt(operator.sub), '作废退货回滚');
-      await guardDb(
-        () =>
-          tx.saleReturnOrder.update({
-            where: { id: BigInt(dto.id), version: order.version },
-            data: {
-              status: SALE_RETURN_STATUS.CANCELLED,
-              cancelReason: dto.cancelReason,
-              cancelledBy: BigInt(operator.sub),
-              cancelledAt: new Date(),
-              version: { increment: 1 },
-            },
-          }),
-        saleFkGuard('saleReturnCancel', {
-          code: ERR.ORDER.NOT_CANCELLABLE,
-          message: '单据已被他人修改，请刷新后重试',
-        }),
-      );
+      await tx.saleReturnOrder.update({
+        where: { id: BigInt(dto.id), version: order.version },
+        data: {
+          status: SALE_RETURN_STATUS.CANCELLED,
+          cancelReason: dto.cancelReason,
+          cancelledBy: BigInt(operator.sub),
+          cancelledAt: new Date(),
+          version: { increment: 1 },
+        },
+      });
       await logSaleReturnAction(
         this.opLog,
         operator,

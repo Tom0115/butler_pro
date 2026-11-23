@@ -1,11 +1,9 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { ERR, INVENTORY_BIZ_TYPES, LOG_MODULES, type ErrorCode, type LogAction, type Settlement } from '@butler/api-contracts';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { withBusinessTx } from '../../../common/db/business-tx.js';
 import { lockProductsForEdit } from '../../product/item/lock-products.js';
 import { parseDate } from '../../../common/utils/date.js';
 import { sumQuantity } from '@butler/money-kernel';
@@ -24,13 +22,6 @@ export type LockedSaleOrder = {
   invoiceType: string;
   version: number;
 };
-
-export function withSaleWriteTx<T>(
-  prisma: PrismaService,
-  work: (tx: Prisma.TransactionClient) => Promise<T>,
-): Promise<T> {
-  return withBusinessTx(prisma, work);
-}
 
 export async function lockSaleOrder(tx: Prisma.TransactionClient, id: number): Promise<LockedSaleOrder> {
   const rows = await tx.$queryRaw<
