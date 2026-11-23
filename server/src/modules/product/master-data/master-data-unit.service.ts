@@ -26,12 +26,15 @@ import { listArchivePage } from './archive-list-page.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain, updateWithCas } from '../../../common/crud/cas.js';
+import { unitAuditSnapshot, type UnitDeleteBeforeRow } from './master-data-audit.js';
 
 const UNIT_CAS: CasDomain = {
   domain: 'unit',
   notFound: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
   conflict: { code: ERR.PRODUCT.UNIT_VERSION_CONFLICT, message: '该单位已被他人修改，请刷新后重试' },
 };
+
+const UNIT_UPDATE_FIELDS = ['name', 'status'] as const;
 
 const UNIT_DUP_CREATE_MESSAGE =
   '单位名称已存在；若属已停用的单位，请在单位管理中取消「隐藏停用单位」后启用';
@@ -99,6 +102,7 @@ export class MasterDataUnitService {
               action: LOG_ACTIONS.UNIT_CREATE,
               targetId: row.id,
               targetDesc: `单位 ${row.name}`,
+              detail: { snapshot: unitAuditSnapshot(row) },
             },
             { tx },
           );
@@ -136,6 +140,13 @@ export class MasterDataUnitService {
         });
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row, patch } = outcome;
+        const changedFields = UNIT_UPDATE_FIELDS.filter((k) => k in patch);
+        const beforeSnap: Record<string, unknown> = {};
+        const afterSnap: Record<string, unknown> = {};
+        for (const key of changedFields) {
+          beforeSnap[key] = (before as unknown as Record<string, unknown>)[key];
+          afterSnap[key] = (row as unknown as Record<string, unknown>)[key];
+        }
         await this.opLog.log(
           {
             userId: BigInt(operator.sub),
@@ -144,10 +155,7 @@ export class MasterDataUnitService {
             action: LOG_ACTIONS.UNIT_UPDATE,
             targetId: row.id,
             targetDesc: `单位 ${row.name}`,
-            detail: {
-              ...('name' in patch ? { before: before.name, after: row.name } : {}),
-              ...('status' in patch ? { statusBefore: before.status, statusAfter: row.status } : {}),
-            },
+            detail: { changed: changedFields, before: beforeSnap, after: afterSnap },
           },
           { tx },
         );
@@ -156,7 +164,7 @@ export class MasterDataUnitService {
     );
   }
   async delete(dto: UnitIdDto, operator: JwtUserPayload) {
-    return runArchiveDelete({
+    return runArchiveDelete<UnitDeleteBeforeRow>({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -170,11 +178,12 @@ export class MasterDataUnitService {
       inUseCode: ERR.PRODUCT.IN_USE,
       inUseRaceMessage: '删除瞬间有商品挂上了该单位，本次未删除，请刷新后重试',
       inUseMessage: () => '该单位已被商品引用，无法删除',
-      loadBefore: (tx) =>
+      loadBefore: (tx): Promise<UnitDeleteBeforeRow | null> =>
         tx.unit.findUnique({
           where: { id: BigInt(dto.id) },
           select: { name: true, status: true, version: true },
         }),
+      snapshot: unitAuditSnapshot,
       referenceReason: async (tx, id) =>
         (await tx.product.findFirst({ where: { unitId: id }, select: { id: true } })) !== null
           ? '已被商品引用'

@@ -162,17 +162,19 @@ describe('delete', () => {
     );
   });
 
-  it('删除成功写审计，detail 记录 name/status', async () => {
+  it('删除成功写审计，detail.snapshot 带全字段基线', async () => {
     const logs: LogEntry[] = [];
     const { service, txSeen } = stubService({
-      before: { name: '正泰', status: BRAND_STATUS.ENABLED, version: 3 },
+      before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: '老牌', version: 3 },
       deleteMany: async () => ({ count: 1 }),
       logs,
     });
     const r = await service.delete({ id: 1, version: 3 }, operator);
     assert.deepEqual(r, { success: true });
     assert.equal(logs.length, 1);
-    assert.deepEqual(logs[0].detail, { name: '正泰', status: BRAND_STATUS.ENABLED });
+    assert.deepEqual(logs[0].detail, {
+      snapshot: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: '老牌' },
+    });
     assert.equal(logs[0].targetDesc, '品牌 正泰');
 
     assert.equal(txSeen.length, 1);
@@ -299,10 +301,9 @@ describe('update', () => {
     assert.equal(r.name, '正泰电工');
     assert.equal(logs.length, 1);
     assert.deepEqual(logs[0]?.detail, {
-      before: '正泰',
-      after: '正泰电工',
-      remarkBefore: null,
-      remarkAfter: '新备注',
+      changed: ['name', 'remark'],
+      before: { name: '正泰', remark: null },
+      after: { name: '正泰电工', remark: '新备注' },
     });
   });
 
@@ -378,8 +379,9 @@ describe('update', () => {
     assert.equal(r.version, 4);
 
     assert.deepEqual(logs[0]?.detail, {
-      statusBefore: BRAND_STATUS.ENABLED,
-      statusAfter: BRAND_STATUS.DISABLED,
+      changed: ['status'],
+      before: { status: BRAND_STATUS.ENABLED },
+      after: { status: BRAND_STATUS.DISABLED },
     });
   });
 

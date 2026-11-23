@@ -213,11 +213,13 @@ describe('list', () => {
 });
 
 describe('create', () => {
-  it('只落 name：status 不在契约里，服务层也不透传', async () => {
+  it('只落 name：status 不在契约里，服务层也不透传；审计带快照', async () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
-    const { service } = stubService({ captured });
+    const logs: LogEntry[] = [];
+    const { service } = stubService({ captured, logs });
     await service.create({ name: '件' } as never, operator);
     assert.deepEqual(captured.createData, { name: '件', nameNorm: normalizeForDup('件') });
+    assert.deepEqual(logs[0]?.detail, { snapshot: { name: '件', status: 'enabled' } });
   });
 
   it('撞唯一键 → PRODUCT_UNIT_EXISTS（不落 500），且失败不写审计', async () => {    const { service, logs } = stubService({
@@ -256,7 +258,11 @@ describe('update', () => {
     assert.equal('status' in (captured.updateData ?? {}), false);
     assert.equal(r.name, '箱');
     assert.equal(logs.length, 1);
-    assert.equal((logs[0]?.detail as Record<string, unknown>).after, '箱');
+    assert.deepEqual(logs[0]?.detail, {
+      changed: ['name'],
+      before: { name: '件' },
+      after: { name: '箱' },
+    });
   });
 
   it('只改 status：data 里不带 name，审计只记 status 变化', async () => {
@@ -268,7 +274,11 @@ describe('update', () => {
     await service.update({ id: 7, status: 'disabled', version: 5 } as never, operator);
     assert.deepEqual(captured.updateData, { status: 'disabled', version: { increment: 1 } });
     assert.equal('name' in (captured.updateData ?? {}), false);
-    assert.deepEqual(logs[0]?.detail, { statusBefore: 'enabled', statusAfter: 'disabled' });
+    assert.deepEqual(logs[0]?.detail, {
+      changed: ['status'],
+      before: { status: 'enabled' },
+      after: { status: 'disabled' },
+    });
   });
 
   it('三个字段都没变但令牌陈旧 → 仍报 UNIT_VERSION_CONFLICT（P2-1：空改动不绕过乐观锁）', async () => {
@@ -408,7 +418,7 @@ describe('delete', () => {
     const r = await service.delete({ id: 7, version: 2 }, operator);
     assert.deepEqual(r, { success: true });
     assert.deepEqual(captured.deleteWhere, { id: 7n, version: 2 });
-    assert.deepEqual(logs[0]?.detail, { name: '件', status: 'enabled' });
+    assert.deepEqual(logs[0]?.detail, { snapshot: { name: '件', status: 'enabled' } });
   });
 
   it('version=0 也必须进 CAS 条件（0 是合法版本号，不能走真值判断）', async () => {

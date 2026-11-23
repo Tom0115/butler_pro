@@ -19,6 +19,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { brandAuditSnapshot, type BrandDeleteBeforeRow } from './master-data-audit.js';
 import { type CasDomain, updateWithCas } from '../../../common/crud/cas.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { containsPattern } from '../../../common/utils/like-escape.js';
@@ -40,6 +41,8 @@ const BRAND_CAS: CasDomain = {
   notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
   conflict: { code: ERR.PRODUCT.BRAND_VERSION_CONFLICT, message: '该品牌已被他人修改，请刷新后重试' },
 };
+
+const BRAND_UPDATE_FIELDS = ['name', 'status', 'remark'] as const;
 
 const BRAND_DUP_CREATE_MESSAGE =
   '品牌名称已存在；若属已停用的品牌，请在品牌管理中取消「隐藏停用品牌」后启用';
@@ -112,6 +115,7 @@ export class MasterDataBrandService {
               action: LOG_ACTIONS.BRAND_CREATE,
               targetId: row.id,
               targetDesc: `品牌 ${row.name}`,
+              detail: { snapshot: brandAuditSnapshot(row) },
             },
             { tx },
           );
@@ -163,6 +167,13 @@ export class MasterDataBrandService {
         });
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row, patch } = outcome;
+        const changedFields = BRAND_UPDATE_FIELDS.filter((k) => k in patch);
+        const beforeSnap: Record<string, unknown> = {};
+        const afterSnap: Record<string, unknown> = {};
+        for (const key of changedFields) {
+          beforeSnap[key] = (before as unknown as Record<string, unknown>)[key];
+          afterSnap[key] = (row as unknown as Record<string, unknown>)[key];
+        }
         await this.opLog.log(
           {
             userId: BigInt(operator.sub),
@@ -171,11 +182,7 @@ export class MasterDataBrandService {
             action: LOG_ACTIONS.BRAND_UPDATE,
             targetId: row.id,
             targetDesc: `品牌 ${row.name}`,
-            detail: {
-              ...('name' in patch ? { before: before.name, after: row.name } : {}),
-              ...('status' in patch ? { statusBefore: before.status, statusAfter: row.status } : {}),
-              ...('remark' in patch ? { remarkBefore: before.remark, remarkAfter: row.remark } : {}),
-            },
+            detail: { changed: changedFields, before: beforeSnap, after: afterSnap },
           },
           { tx },
         );
@@ -184,7 +191,7 @@ export class MasterDataBrandService {
     );
   }
   async delete(dto: BrandIdDto, operator: JwtUserPayload) {
-    return runArchiveDelete({
+    return runArchiveDelete<BrandDeleteBeforeRow>({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -198,11 +205,12 @@ export class MasterDataBrandService {
       inUseCode: ERR.PRODUCT.IN_USE,
       inUseRaceMessage: '删除瞬间有商品挂上了该品牌，本次未删除，请刷新后重试',
       inUseMessage: () => '该品牌已被商品引用，无法删除',
-      loadBefore: (tx) =>
+      loadBefore: (tx): Promise<BrandDeleteBeforeRow | null> =>
         tx.brand.findUnique({
           where: { id: BigInt(dto.id) },
-          select: { name: true, status: true, version: true },
+          select: { name: true, status: true, remark: true, version: true },
         }),
+      snapshot: brandAuditSnapshot,
       referenceReason: async (tx, id) =>
         (await tx.product.findFirst({ where: { brandId: id }, select: { id: true } })) !== null
           ? '已被商品引用'
