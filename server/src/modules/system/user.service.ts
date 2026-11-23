@@ -107,7 +107,7 @@ export class UserService {
             action: LOG_ACTIONS.USER_CREATE,
             targetId: created.id,
             targetDesc: `用户 ${created.username}（${created.name}）`,
-            detail: { username: created.username, name: created.name },
+            detail: { username: created.username, name: created.name, remark: created.remark },
           },
           { tx },
         );

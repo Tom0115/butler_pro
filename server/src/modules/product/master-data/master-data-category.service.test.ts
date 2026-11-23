@@ -296,21 +296,21 @@ describe('category create', () => {
     );
   });
 
-  it('一级建档：审计带「（一级）」，detail 的 parentId/parentName 均为 null', async () => {
+  it('一级建档：审计带「（一级）」，detail 含 name 且 parentId/parentName 均为 null', async () => {
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows: [row(1, null, '家电')], logs });
     await service.create({ name: '五金', parentId: null }, operator);
     assert.equal(logs[0]?.targetDesc, '分类 五金（一级）');
 
-    assert.deepEqual(logs[0]?.detail, { parentId: null, parentName: null, sortOrder: 2 });
+    assert.deepEqual(logs[0]?.detail, { name: '五金', parentId: null, parentName: null, sortOrder: 2 });
   });
 
-  it('子级建档：审计带上级名，detail 记 parentId（父级改名后名字会失效）', async () => {
+  it('子级建档：审计带上级名，detail 含 name 并记 parentId（父级改名后名字会失效）', async () => {
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows: [row(1, null, '家电')], logs });
     await service.create({ name: '插座', parentId: 1 }, operator);
     assert.equal(logs[0]?.targetDesc, '分类 插座（上级：家电）');
-    assert.deepEqual(logs[0]?.detail, { parentId: 1, parentName: '家电', sortOrder: 1 });
+    assert.deepEqual(logs[0]?.detail, { name: '插座', parentId: 1, parentName: '家电', sortOrder: 1 });
   });
 });
 
@@ -560,7 +560,7 @@ describe('category delete', () => {
     assert.deepEqual(await service.delete({ id: 1, version: 0 }, operator), { success: true });
     assert.equal(logs.length, 1);
     assert.equal(logs[0].targetDesc, '分类 家电（一级）');
-    assert.deepEqual(logs[0].detail, { parentId: null, parentName: null });
+    assert.deepEqual(logs[0].detail, { name: '家电', parentId: null, parentName: null });
   });
 
   it('成功删除写审计：子级带上级名与 parentId（不同父级可同名，光有名字复盘不了）', async () => {
@@ -569,7 +569,7 @@ describe('category delete', () => {
     assert.deepEqual(await service.delete({ id: 2, version: 0 }, operator), { success: true });
     assert.equal(logs.length, 1);
     assert.equal(logs[0].targetDesc, '分类 插座（上级：家电）');
-    assert.deepEqual(logs[0].detail, { parentId: 1, parentName: '家电' });
+    assert.deepEqual(logs[0].detail, { name: '插座', parentId: 1, parentName: '家电' });
   });
 });
 

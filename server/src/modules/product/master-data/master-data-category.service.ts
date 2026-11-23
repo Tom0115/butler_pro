@@ -110,6 +110,7 @@ export class MasterDataCategoryService {
               targetDesc: `分类 ${created.name}${parentId != null ? `（上级：${parent?.name ?? ''}）` : '（一级）'}`,
 
               detail: {
+                name: created.name,
                 parentId: toWireIdOrNull(parentId),
                 parentName: parent?.name ?? null,
                 sortOrder: created.sortOrder,
@@ -305,6 +306,7 @@ export class MasterDataCategoryService {
               targetDesc: `分类 ${before.name}${before.parent?.name == null ? '（一级）' : `（上级：${before.parent.name}）`}`,
 
               detail: {
+                name: before.name,
                 parentId: toWireIdOrNull(before.parentId),
                 parentName: before.parent?.name ?? null,
               },
