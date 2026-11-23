@@ -27,7 +27,7 @@ import { CUSTOMER_STATUS_NAMES } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
-import { buildCustomerSearchText, parseKeywordQuery, unitNeedles, type KeywordUnit } from '../../common/utils/search-text.js';
+import { buildCustomerSearchText, parseKeywordQuery, type KeywordUnit } from '../../common/utils/search-text.js';
 import { containsPattern, prefixPattern } from '../../common/utils/like-escape.js';
 import { resolveArchiveSurface } from '../product/master-data/archive-surface.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
@@ -101,7 +101,6 @@ export class CustomerService {
 
   private async queryPage(query: CustomerListQuery, units: KeywordUnit[], keyword: string) {
     const surface = resolveArchiveSurface(query);
-    const includeRemark = surface !== CUSTOMER_SCOPE.PICKER;
     const conds: Prisma.Sql[] = [];
     const effectiveStatus =
       query.status ??
@@ -113,15 +112,7 @@ export class CustomerService {
       conds.push(Prisma.sql`status::text = ${effectiveStatus}`);
     }
     for (const unit of units) {
-      const ors: Prisma.Sql[] = [];
-      for (const n of unitNeedles(unit)) {
-        const pattern = containsPattern(n);
-        ors.push(Prisma.sql`search_token LIKE ${pattern}`);
-        ors.push(Prisma.sql`name ILIKE ${pattern}`);
-        ors.push(Prisma.sql`phone ILIKE ${pattern}`);
-        if (includeRemark) ors.push(Prisma.sql`remark ILIKE ${pattern}`);
-      }
-      conds.push(Prisma.sql`(${Prisma.join(ors, ' OR ')})`);
+      conds.push(Prisma.sql`search_token LIKE ${containsPattern(unit.compact || unit.raw)}`);
     }
     const whereSql =
       conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
@@ -178,7 +169,11 @@ export class CustomerService {
           data: {
             ...this.toData(dto),
             nameNorm: normalizeForDup(dto.name),
-            searchToken: buildCustomerSearchText({ name: dto.name, contact: dto.contact ?? null }),
+            searchToken: buildCustomerSearchText({
+              name: dto.name,
+              contact: dto.contact ?? null,
+              phone: dto.phone ?? null,
+            }),
             creatorId: BigInt(operator.sub),
           },
         });
@@ -221,10 +216,11 @@ export class CustomerService {
             if (changedFields.includes('name')) {
               next.nameNorm = normalizeForDup(dto.name ?? b.name);
             }
-            if (changedFields.includes('name') || changedFields.includes('contact')) {
+            if (changedFields.includes('name') || changedFields.includes('contact') || changedFields.includes('phone')) {
               next.searchToken = buildCustomerSearchText({
                 name: dto.name ?? b.name,
-                contact: changedFields.includes('contact') ? (dto.contact ?? null) : b.contact,
+                contact: dto.contact !== undefined ? dto.contact : b.contact,
+                phone: dto.phone !== undefined ? dto.phone : b.phone,
               });
             }
             return next;

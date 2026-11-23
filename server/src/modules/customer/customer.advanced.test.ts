@@ -123,26 +123,49 @@ describe('list 单条 SQL 分页', () => {
   });
 });
 
-describe('关键字多字段包含匹配', () => {
-  it('keyword 对 search_token/name/phone 做 OR（manage 另含 remark，不含冗余 contact）', async () => {
+describe('关键字单列检索', () => {
+  it('keyword 只对 search_token 做包含匹配，不再散到 name/phone/remark', async () => {
     const { prisma, calls } = captureRaw(() => []);
     const service = makeService(prisma, []);
     await service.list({ keyword: '甲', page: 1, pageSize: 20 });
     const text = calls[0]!.text;
     assert.ok(text.includes('search_token LIKE'));
-    assert.ok(text.includes('name ILIKE'));
-    assert.ok(text.includes('phone ILIKE'));
-    assert.ok(text.includes('remark ILIKE'), 'manage 默认含备注');
+    assert.ok(!text.includes('name ILIKE'));
+    assert.ok(!text.includes('phone ILIKE'));
+    assert.ok(!text.includes('remark ILIKE'));
     assert.ok(!text.includes('contact ILIKE'), '联系人已在 searchToken，不单独分支');
     assert.ok(text.includes('CASE WHEN name_norm ='), '精确/前缀优先排序');
   });
 
-  it('只传 surface=picker 不搜备注且只给启用', async () => {
+  it('关键词取 compact needle；纯符号回退 raw', async () => {
+    const { prisma, calls } = captureRaw(() => []);
+    const service = makeService(prisma, []);
+    await service.list({ keyword: 'K-1', page: 1, pageSize: 20 });
+    assert.ok(calls[0]!.values.includes('%k1%'), 'compact needle');
+    assert.ok(!calls[0]!.values.includes('%k-1%'), '不再双 needle');
+    await service.list({ keyword: '★★★', page: 1, pageSize: 20 });
+    assert.ok(calls[1]!.values.includes('%★★★%'), '纯符号关键词回退 raw');
+  });
+
+  it('多词仍按 AND 叠加，每个词一条 search_token 条件', async () => {
+    const { prisma, calls } = captureRaw(() => []);
+    const service = makeService(prisma, []);
+    await service.list({ keyword: '甲 乙', page: 1, pageSize: 20 });
+    const text = calls[0]!.text;
+    assert.equal((text.match(/search_token LIKE/g) ?? []).length, 4, '两个词 × count/分页两处 WHERE');
+    assert.ok(calls[0]!.values.includes('%甲%'));
+    assert.ok(calls[0]!.values.includes('%乙%'));
+  });
+
+  it('只传 surface=picker 只影响默认状态，不再切搜索字段面', async () => {
     const { prisma, calls } = captureRaw(() => []);
     const service = makeService(prisma, []);
     await service.list({ keyword: '甲', surface: 'picker', page: 1, pageSize: 20 });
     const text = calls[0]!.text;
+    assert.ok(text.includes('search_token LIKE'));
     assert.ok(!text.includes('remark ILIKE'));
+    assert.ok(!text.includes('name ILIKE'));
+    assert.ok(!text.includes('phone ILIKE'));
     assert.ok(text.includes('status::text ='));
     assert.ok(calls[0]!.values.includes(CUSTOMER_STATUS.ENABLED));
   });
@@ -168,10 +191,13 @@ describe('create', () => {
     };
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.create({ name: '新客户' }, operator);
+    const r = await service.create({ name: '新客户', contact: '张三', phone: '13900001111' }, operator);
     assert.equal(r.id, 7);
     assert.equal(captured.args?.data?.creatorId, 1n);
-    assert.match(String(captured.args?.data?.searchToken), /xinkehu/, 'create 写 searchToken（按名称生成）');
+    const token = String(captured.args?.data?.searchToken);
+    assert.match(token, /xinkehu/, 'create 写 searchToken（按名称生成）');
+    assert.match(token, /zhangsan/, 'create 的 searchToken 含联系人');
+    assert.ok(token.includes('13900001111'), 'create 的 searchToken 含电话');
     assert.ok(optsSeen[0]?.tx, '审计必须带 { tx }');
   });
 });
@@ -460,25 +486,66 @@ describe('update 乐观锁', () => {
     assert.equal(logs.length, 0);
   });
 
-  it('name 变更 → patch 带 searchToken（按新名重算），审计 changed 只含 name', async () => {
+  it('name 变更 → patch 带 searchToken（按新名重算并保留电话），审计 changed 只含 name', async () => {
     const logs: LogEntry[] = [];
     const captured: { data?: Record<string, unknown> } = {};
     const customer = {
-      findUnique: async () => row({ name: '旧名', contact: null, version: 2 }),
+      findUnique: async () => row({ name: '旧名', contact: null, phone: '13900001111', version: 2 }),
       updateManyAndReturn: async (args: { data?: Record<string, unknown> }) => {
         captured.data = args.data;
-        return [row({ name: '新名', contact: null, version: 3 })];
+        return [row({ name: '新名', contact: null, phone: '13900001111', version: 3 })];
       },
     };
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, logs);
     const r = await service.update({ id: 1, version: 2, name: '新名' }, operator);
     assert.equal(r.name, '新名');
-    assert.match(String(captured.data?.searchToken), /xinming/, '改名重算 searchToken');
+    const token = String(captured.data?.searchToken);
+    assert.match(token, /xinming/, '改名重算 searchToken');
+    assert.ok(token.includes('13900001111'), '未变的电话仍在 searchToken');
     assert.deepEqual((logs[0]!.detail as { changed: string[] }).changed, ['name']);
   });
 
-  it('只改 status（name/contact 缺省）→ data 不带 searchToken', async () => {
+  it('contact 变更 → 按终态重算 searchToken（保留未变电话），审计 changed 只含 contact', async () => {
+    const logs: LogEntry[] = [];
+    const captured: { data?: Record<string, unknown> } = {};
+    const customer = {
+      findUnique: async () => row({ name: '同名', contact: '张三', phone: '13900001111', version: 2 }),
+      updateManyAndReturn: async (args: { data?: Record<string, unknown> }) => {
+        captured.data = args.data;
+        return [row({ name: '同名', contact: '李四', phone: '13900001111', version: 3 })];
+      },
+    };
+    const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
+    const service = makeService(prisma, logs);
+    await service.update({ id: 1, version: 2, contact: '李四' }, operator);
+    const token = String(captured.data?.searchToken);
+    assert.match(token, /lisi/, '新联系人进 searchToken');
+    assert.ok(token.includes('13900001111'), '未变的电话仍在 searchToken');
+    assert.deepEqual((logs[0]!.detail as { changed: string[] }).changed, ['contact']);
+  });
+
+  it('phone 变更 → 按终态重算 searchToken（保留未变联系人），审计 changed 只含 phone', async () => {
+    const logs: LogEntry[] = [];
+    const captured: { data?: Record<string, unknown> } = {};
+    const customer = {
+      findUnique: async () => row({ name: '同名', contact: '张三', phone: '13900001111', version: 2 }),
+      updateManyAndReturn: async (args: { data?: Record<string, unknown> }) => {
+        captured.data = args.data;
+        return [row({ name: '同名', contact: '张三', phone: '13900002222', version: 3 })];
+      },
+    };
+    const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
+    const service = makeService(prisma, logs);
+    await service.update({ id: 1, version: 2, phone: '13900002222' }, operator);
+    const token = String(captured.data?.searchToken);
+    assert.ok(token.includes('13900002222'), '新电话进 searchToken');
+    assert.ok(!token.includes('13900001111'), '旧电话不在 searchToken');
+    assert.match(token, /zhangsan/, '未变的联系人仍在 searchToken');
+    assert.deepEqual((logs[0]!.detail as { changed: string[] }).changed, ['phone']);
+  });
+
+  it('只改 status（name/contact/phone 缺省）→ data 不带 searchToken', async () => {
     const logs: LogEntry[] = [];
     const captured: { data?: Record<string, unknown> } = {};
     const customer = {

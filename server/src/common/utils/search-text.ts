@@ -93,9 +93,13 @@ export function buildBrandSearchText(name: string): string {
   return collectForms([name], 'full');
 }
 
-// 客户 search_text：名称 + 联系人
-export function buildCustomerSearchText(parts: { name: string; contact?: string | null }): string {
-  return collectForms([parts.name, parts.contact], 'full');
+// 客户 search_text：名称 + 联系人 + 电话
+export function buildCustomerSearchText(parts: {
+  name: string;
+  contact?: string | null;
+  phone?: string | null;
+}): string {
+  return collectForms([parts.name, parts.contact, parts.phone], 'full');
 }
 
 // 行项目 search_text：名称/编码/规格/品牌名/别名/单位（首字母模式，省体积）

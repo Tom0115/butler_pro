@@ -133,6 +133,34 @@ async function main(): Promise<void> {
     if (!hitNames.includes(`${PREFIX}cust-k-1`)) fail(`客户列表搜 "…cust-k-1" 没命中（命中 ${hitNames.length} 行）`);
     if (hitNames.includes(`${PREFIX}cust-k2-1`)) fail('客户列表搜 "…cust-k-1" 也命中了 …cust-k2-1（精确阶段退化成了分词）');
 
+    const phoneCust = await customerSvc.create(
+      {
+        name: `${PREFIX}cust-phone`,
+        contact: '张三',
+        phone: '13900001111',
+        remark: '暗号甲',
+      } as never,
+      OPERATOR,
+    );
+    custIds.push(BigInt(phoneCust.id));
+
+    const phoneHits = await customerSvc.list({ keyword: '139-0000', page: 1, pageSize: 20 } as never);
+    if (!phoneHits.list.some((r) => r.name === `${PREFIX}cust-phone`)) {
+      fail('客户列表搜电话片段 "139-0000" 没命中（phone 未进 search_token / compact needle 失效）');
+    }
+    const contactHits = await customerSvc.list({ keyword: 'zhangsan', page: 1, pageSize: 20 } as never);
+    if (!contactHits.list.some((r) => r.name === `${PREFIX}cust-phone`)) {
+      fail('客户列表搜联系人全拼 "zhangsan" 没命中（search_token 写侧失效？）');
+    }
+    const remarkHits = await customerSvc.list({ keyword: '暗号甲', page: 1, pageSize: 20 } as never);
+    if (remarkHits.list.some((r) => r.name === `${PREFIX}cust-phone`)) {
+      fail('客户列表搜备注命中了客户（备注应退出关键字检索）');
+    }
+    const emptyToken = await prisma.customer.count({
+      where: { name: { startsWith: PREFIX }, searchToken: '' },
+    });
+    if (emptyToken > 0) fail(`临时客户出现空 search_token ${emptyToken} 行`);
+
     const saleSvc = new SaleQueryService(prisma as unknown as PrismaService);
     const saleNarrow = await saleSvc.list({ keyword: `${PREFIX}k-1`, page: 1, pageSize: 5 } as never);
     const saleLoose = await saleSvc.list({ keyword: `${PREFIX}k 1`, page: 1, pageSize: 5 } as never);
@@ -168,7 +196,7 @@ async function main(): Promise<void> {
     }
 
     console.log(
-      'probe:search PASS — 三形态索引 + 两阶段检索 18 项断言全部成立（含纯符号关键词不 500、库存/客户/销售/退货四处列表与商品同口径、条目表精确支真能命中）',
+      'probe:search PASS — 三形态索引 + 两阶段检索 + 客户单列检索全部断言成立（含纯符号关键词不 500、库存/客户/销售/退货四处列表与商品同口径、条目表精确支真能命中、客户备注不参与关键字）',
     );
   } finally {
     if (custIds.length > 0) {

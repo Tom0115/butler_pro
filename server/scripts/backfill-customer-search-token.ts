@@ -16,16 +16,26 @@ function resolveConnectionString(): string {
 async function main(): Promise<void> {
   const pool = new Pool({ connectionString: resolveConnectionString() });
   try {
-    const { rows } = await pool.query<{ id: string; name: string; contact: string | null; search_token: string }>(
-      'SELECT id, name, contact, search_token FROM customers ORDER BY id',
-    );
+    const { rows } = await pool.query<{
+      id: string;
+      name: string;
+      contact: string | null;
+      phone: string | null;
+      search_token: string;
+    }>('SELECT id, name, contact, phone, search_token FROM customers ORDER BY id');
     let updated = 0;
     for (const r of rows) {
-      const token = buildCustomerSearchText({ name: r.name, contact: r.contact });
+      const token = buildCustomerSearchText({ name: r.name, contact: r.contact, phone: r.phone });
       if (token !== r.search_token) {
         await pool.query('UPDATE customers SET search_token = $1 WHERE id = $2', [token, r.id]);
         updated++;
       }
+    }
+    const { rows: emptyRows } = await pool.query<{ count: string }>(
+      "SELECT count(*)::text AS count FROM customers WHERE search_token = ''",
+    );
+    if (emptyRows[0]?.count !== '0') {
+      throw new Error(`仍有 ${emptyRows[0]?.count ?? '?'} 行 search_token 为空`);
     }
     console.log(`backfill customer search_token：扫描 ${rows.length} 行，更新 ${updated} 行`);
   } finally {
