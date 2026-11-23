@@ -29,7 +29,6 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { buildCustomerSearchText, parseKeywordQuery } from '../../common/utils/search-text.js';
 import { containsPattern, prefixPattern } from '../../common/utils/like-escape.js';
-import { resolveArchiveSurface } from '../product/master-data/archive-surface.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { type CasDomain, updateWithCas } from '../../common/crud/cas.js';
 import { assertArchiveEnabled } from '../product/master-data/archive-name.js';
@@ -96,11 +95,11 @@ export class CustomerService {
   async list(query: CustomerListQuery) {
     const keyword = query.keyword?.trim() ?? '';
     const units = keyword ? parseKeywordQuery(keyword) : [];
-    const surface = resolveArchiveSurface(query);
+    const isPicker = query.surface === CUSTOMER_SCOPE.PICKER;
     const conds: Prisma.Sql[] = [];
     const effectiveStatus =
       query.status ??
-      (surface === CUSTOMER_SCOPE.PICKER && query.includeDisabled !== true ? CUSTOMER_STATUS.ENABLED : undefined);
+      (isPicker && query.includeDisabled !== true ? CUSTOMER_STATUS.ENABLED : undefined);
     const selectedIds = (query.selectedIds ?? []).map((v) => BigInt(v));
     if (effectiveStatus && selectedIds.length > 0) {
       conds.push(Prisma.sql`(status::text = ${effectiveStatus} OR id IN (${Prisma.join(selectedIds)}))`);
