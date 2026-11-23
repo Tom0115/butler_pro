@@ -5,7 +5,7 @@ import type { UserInfoDto } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { toWireId } from '../../common/utils/wire-id.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../common/prisma/guard-db.js';
+import { withWriteTx } from '../../common/crud/write-tx.js';
 import { passwordCrypto } from './crypto.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from './auth.decorators.js';
@@ -90,16 +90,34 @@ export class AuthService {
       throw new BizException(ERR.AUTH.OLD_PASSWORD_WRONG, '原密码不正确');
     }
 
-    const updated = await guardDb(
-      async () =>
-        this.prisma.user.update({
+    const passwordHash = await passwordCrypto.hash(newPassword);
+    const updated = await withWriteTx(
+      this.prisma,
+      {
+        notFound: { code: ERR.AUTH.UNAUTHORIZED, message: '登录已过期，请重新登录' },
+        context: 'changePassword',
+      },
+      async (tx) => {
+        const row = await tx.user.update({
           where: { id: current.id },
           data: {
-            passwordHash: await passwordCrypto.hash(newPassword),
+            passwordHash,
             tokenVersion: { increment: 1 },
           },
-        }),
-      { notFound: { code: ERR.AUTH.UNAUTHORIZED, message: '登录已过期，请重新登录' } },
+        });
+        await this.opLog.log(
+          {
+            userId: row.id,
+            username: row.username,
+            module: LOG_MODULES.AUTH,
+            action: LOG_ACTIONS.CHANGE_PASSWORD,
+            targetId: row.id,
+            targetDesc: `用户 ${row.username}`,
+          },
+          { tx },
+        );
+        return row;
+      },
     );
     const payload: JwtUserPayload = {
       sub: updated.id.toString(),
@@ -108,14 +126,6 @@ export class AuthService {
       tokenVersion: updated.tokenVersion,
     };
     const token = await this.jwt.signAsync(payload, { expiresIn: JWT_EXPIRES });
-    await this.opLog.log({
-      userId: updated.id,
-      username: updated.username,
-      module: LOG_MODULES.AUTH,
-      action: LOG_ACTIONS.CHANGE_PASSWORD,
-      targetId: updated.id,
-      targetDesc: `用户 ${updated.username}`,
-    });
     return {
       success: true as const,
       token,

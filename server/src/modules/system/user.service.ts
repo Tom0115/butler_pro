@@ -10,7 +10,7 @@ import { toWireId } from '../../common/utils/wire-id.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../common/prisma/guard-db.js';
+import { withWriteTx } from '../../common/crud/write-tx.js';
 import { passwordCrypto } from '../auth/crypto.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from './operation-log.service.js';
@@ -86,77 +86,96 @@ export class UserService {
   }
 
   async create(dto: UserCreateDto, operator: JwtUserPayload) {
-    const user = await guardDb(
-      async () =>
-        this.prisma.user.create({
+    const passwordHash = await passwordCrypto.hash(dto.password);
+    const user = await withWriteTx(
+      this.prisma,
+      { unique: USER_UNIQUE, context: 'userCreate' },
+      async (tx) => {
+        const created = await tx.user.create({
           data: {
             username: dto.username,
-            passwordHash: await passwordCrypto.hash(dto.password),
+            passwordHash,
             name: dto.name,
             remark: dto.remark,
           },
-        }),
-      { unique: USER_UNIQUE },
+        });
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.SYSTEM,
+            action: LOG_ACTIONS.USER_CREATE,
+            targetId: created.id,
+            targetDesc: `用户 ${created.username}（${created.name}）`,
+            detail: { username: created.username, name: created.name },
+          },
+          { tx },
+        );
+        return created;
+      },
     );
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.SYSTEM,
-      action: LOG_ACTIONS.USER_CREATE,
-      targetId: user.id,
-      targetDesc: `用户 ${user.username}（${user.name}）`,
-      detail: { username: user.username, name: user.name },
-    });
     return this.toDto(user);
   }
 
   async update(dto: UserUpdateDto, operator: JwtUserPayload) {
-
-    const before = await this.prisma.user.findUnique({
-      where: { id: BigInt(dto.id) },
-    });
-    const user = await guardDb(
-      () =>
-        this.prisma.user.update({
+    const user = await withWriteTx(
+      this.prisma,
+      { notFound: USER_GONE, context: 'userUpdate' },
+      async (tx) => {
+        const before = await tx.user.findUnique({
+          where: { id: BigInt(dto.id) },
+        });
+        const updated = await tx.user.update({
           where: { id: BigInt(dto.id) },
           data: { name: dto.name, remark: dto.remark },
-        }),
-      { notFound: USER_GONE },
-    );
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.SYSTEM,
-      action: LOG_ACTIONS.USER_UPDATE,
-      targetId: user.id,
-      targetDesc: `用户 ${user.username}`,
-      detail: {
-        before: { name: before?.name ?? null, remark: before?.remark ?? null },
-        after: { name: user.name, remark: user.remark },
+        });
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.SYSTEM,
+            action: LOG_ACTIONS.USER_UPDATE,
+            targetId: updated.id,
+            targetDesc: `用户 ${updated.username}`,
+            detail: {
+              before: { name: before?.name ?? null, remark: before?.remark ?? null },
+              after: { name: updated.name, remark: updated.remark },
+            },
+          },
+          { tx },
+        );
+        return updated;
       },
-    });
+    );
     return this.toDto(user);
   }
 
   async resetPassword(dto: { id: number; newPassword: string }, operator: JwtUserPayload) {
-    const user = await guardDb(
-      async () =>
-        this.prisma.user.update({
+    const passwordHash = await passwordCrypto.hash(dto.newPassword);
+    await withWriteTx(
+      this.prisma,
+      { notFound: USER_GONE, context: 'userResetPassword' },
+      async (tx) => {
+        const updated = await tx.user.update({
           where: { id: BigInt(dto.id) },
           data: {
-            passwordHash: await passwordCrypto.hash(dto.newPassword),
+            passwordHash,
           },
-        }),
-      { notFound: USER_GONE },
+        });
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.SYSTEM,
+            action: LOG_ACTIONS.USER_RESET_PASSWORD,
+            targetId: updated.id,
+            targetDesc: `用户 ${updated.username}（${updated.name}）`,
+          },
+          { tx },
+        );
+        return updated;
+      },
     );
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.SYSTEM,
-      action: LOG_ACTIONS.USER_RESET_PASSWORD,
-      targetId: user.id,
-      targetDesc: `用户 ${user.username}（${user.name}）`,
-    });
     return { success: true as const };
   }
 
@@ -165,47 +184,53 @@ export class UserService {
       throw new BizException(ERR.SYSTEM.CANNOT_DISABLE_SELF, '不能停用自己的账号');
     }
     const targetId = BigInt(id);
-    const current = await this.prisma.user.findUnique({
-      where: { id: targetId },
-      select: { status: true },
-    });
-    if (!current) {
-      throw new BizException(ERR.SYSTEM.USER_NOT_FOUND, '用户不存在或已被删除');
-    }
-    const nextStatus =
-      current.status === USER_STATUS.ENABLED ? USER_STATUS.DISABLED : USER_STATUS.ENABLED;
-    const rows = await this.prisma.$queryRaw<UserStatusRow[]>`
-      UPDATE users u
-      SET status = ${nextStatus}::"UserStatus"
-      WHERE u.id = ${targetId}
-        AND u.status = ${current.status}::"UserStatus"
-        AND (
-          ${current.status} = ${USER_STATUS.DISABLED}::"UserStatus"
-          OR (SELECT count(*) FROM users o WHERE o.status = ${USER_STATUS.ENABLED}::"UserStatus" AND o.id <> u.id) > 0
-        )
-      RETURNING u.id, u.username, u.name, u.status::text AS status,
-                u.last_login_at AS "lastLoginAt",
-                u.remark, u.created_at AS "createdAt"
-    `;
-    const updated = rows[0];
-    if (!updated) {
-      const still = await this.prisma.user.findUnique({
+    const updated = await withWriteTx(this.prisma, { context: 'userToggleStatus' }, async (tx) => {
+      const current = await tx.user.findUnique({
         where: { id: targetId },
         select: { status: true },
       });
-      if (!still || still.status !== current.status) {
+      if (!current) {
         throw new BizException(ERR.SYSTEM.USER_NOT_FOUND, '用户不存在或已被删除');
       }
-      throw new BizException(ERR.SYSTEM.LAST_USER, '这是最后一个启用中的账号，停用后将无人能登录');
-    }
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.SYSTEM,
-      action: LOG_ACTIONS.USER_TOGGLE_STATUS,
-      targetId: updated.id,
-      targetDesc: `用户 ${updated.username}（${updated.name}）`,
-      detail: { before: current.status, after: updated.status },
+      const nextStatus =
+        current.status === USER_STATUS.ENABLED ? USER_STATUS.DISABLED : USER_STATUS.ENABLED;
+      const rows = await tx.$queryRaw<UserStatusRow[]>`
+        UPDATE users u
+        SET status = ${nextStatus}::"UserStatus"
+        WHERE u.id = ${targetId}
+          AND u.status = ${current.status}::"UserStatus"
+          AND (
+            ${current.status} = ${USER_STATUS.DISABLED}::"UserStatus"
+            OR (SELECT count(*) FROM users o WHERE o.status = ${USER_STATUS.ENABLED}::"UserStatus" AND o.id <> u.id) > 0
+          )
+        RETURNING u.id, u.username, u.name, u.status::text AS status,
+                  u.last_login_at AS "lastLoginAt",
+                  u.remark, u.created_at AS "createdAt"
+      `;
+      const row = rows[0];
+      if (!row) {
+        const still = await tx.user.findUnique({
+          where: { id: targetId },
+          select: { status: true },
+        });
+        if (!still || still.status !== current.status) {
+          throw new BizException(ERR.SYSTEM.USER_NOT_FOUND, '用户不存在或已被删除');
+        }
+        throw new BizException(ERR.SYSTEM.LAST_USER, '这是最后一个启用中的账号，停用后将无人能登录');
+      }
+      await this.opLog.log(
+        {
+          userId: BigInt(operator.sub),
+          username: operator.username,
+          module: LOG_MODULES.SYSTEM,
+          action: LOG_ACTIONS.USER_TOGGLE_STATUS,
+          targetId: row.id,
+          targetDesc: `用户 ${row.username}（${row.name}）`,
+          detail: { before: current.status, after: row.status },
+        },
+        { tx },
+      );
+      return row;
     });
     return this.toDto({
       id: updated.id,

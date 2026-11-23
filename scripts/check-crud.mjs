@@ -23,6 +23,8 @@ const WRITE_BUSINESS_TX = [
   '事务必须走 withBusinessTx（统一事务超时与并发重试）',
 ];
 const AUDIT_TX = [/\{ tx \}/, '审计必须与写同事务（opLog.log(entry, { tx })）'];
+const SALE_AUDIT_TX = [/logSaleAction\(\s*this\.opLog,\s*operator,\s*tx,/, '审计必须与写同事务（logSaleAction 以 tx 调用）'];
+const SALE_RETURN_AUDIT_TX = [/logSaleReturnAction\(\s*this\.opLog,\s*operator,\s*tx,/, '审计必须与写同事务（logSaleReturnAction 以 tx 调用）'];
 // 分类/结构树域的事务入口是 withStructureLock（咨询锁 + 事务参数都在里面），方法体里看不到 $transaction
 const STRUCT = [/withStructureLock\(async \(tx\)/, '结构写必须走 withStructureLock（咨询锁串行化 + 统一事务参数）'];
 
@@ -217,6 +219,82 @@ const REGISTRY = [
       [/refCheck\(/, '锁后必须做引用复核（锁内权威判定，跳过语义才准）'],
     ],
     methods: {},
+  },
+  {
+    file: 'server/src/modules/sale/order/sale.service.ts',
+    methods: {
+      create: [WRITE_TX, SALE_AUDIT_TX, [/lockSaleProducts\(/, '开单必须先锁商品行（锁序 products→inventories）']],
+      update: [
+        WRITE_TX,
+        SALE_AUDIT_TX,
+        [/lockEditableSaleOrder\(/, '编辑必须先锁单头校验状态/version'],
+        [/lockSaleProducts\(/, '编辑必须锁「旧∪新」明细商品行（锁序 products→inventories）'],
+        [/version: \{ increment: 1 \}/, '编辑必须推进 version'],
+      ],
+      cancel: [
+        WRITE_TX,
+        SALE_AUDIT_TX,
+        [/lockEditableSaleOrder\(/, '作废必须先锁单头校验状态'],
+        [/lockSaleProducts\(/, '作废必须锁明细商品行（锁序 products→inventories）'],
+        [/version: \{ increment: 1 \}/, '作废必须推进 version（否则编辑方 CAS 看不到作废）'],
+      ],
+      invoiceUpdate: [
+        WRITE_TX,
+        SALE_AUDIT_TX,
+        [/lockEditableSaleOrder\(/, '开票标记必须先锁单头校验状态/version'],
+        [/version: \{ increment: 1 \}/, '开票标记必须推进 version'],
+      ],
+    },
+  },
+  {
+    file: 'server/src/modules/sale/return/sale-return.service.ts',
+    methods: {
+      create: [WRITE_TX, SALE_RETURN_AUDIT_TX, [/lockSaleProducts\(/, '退货开单必须先锁商品行（锁序 products→inventories）']],
+      update: [
+        WRITE_TX,
+        SALE_RETURN_AUDIT_TX,
+        [/lockEditableSaleReturnOrder\(/, '退货编辑必须先锁单头校验状态/version'],
+        [/lockSaleProducts\(/, '退货编辑必须锁「旧∪新」明细商品行（锁序 products→inventories）'],
+        [/version: \{ increment: 1 \}/, '退货编辑必须推进 version'],
+      ],
+      cancel: [
+        WRITE_TX,
+        SALE_RETURN_AUDIT_TX,
+        [/lockEditableSaleReturnOrder\(/, '退货作废必须先锁单头校验状态'],
+        [/lockSaleProducts\(/, '退货作废必须锁明细商品行（锁序 products→inventories）'],
+        [/version: \{ increment: 1 \}/, '退货作废必须推进 version'],
+      ],
+    },
+  },
+  {
+    file: 'server/src/modules/inventory/stock/inventory-adjust.service.ts',
+    methods: {
+      create: [WRITE_TX, AUDIT_TX, [/lockProductForEdit\(/, '调整必须先锁商品行（锁序 products→inventories）']],
+    },
+  },
+  {
+    file: 'server/src/modules/product/import/product-import-commit.service.ts',
+    fileRules: [
+      [/runInSavepoint\(/, '导入逐行必须走行级 savepoint（一行坏只坏一行）'],
+    ],
+    methods: {
+      commit: [WRITE_TX, AUDIT_TX],
+    },
+  },
+  {
+    file: 'server/src/modules/system/user.service.ts',
+    methods: {
+      create: [WRITE_TX, AUDIT_TX],
+      update: [WRITE_TX, AUDIT_TX],
+      resetPassword: [WRITE_TX, AUDIT_TX],
+      toggleStatus: [WRITE_TX, AUDIT_TX],
+    },
+  },
+  {
+    file: 'server/src/modules/auth/auth.service.ts',
+    methods: {
+      changePassword: [WRITE_TX, AUDIT_TX],
+    },
   },
 ];
 
