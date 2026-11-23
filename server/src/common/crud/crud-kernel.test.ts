@@ -14,6 +14,13 @@ function uniqueError(target = 'name') {
   });
 }
 
+function writeConflictError() {
+  return new Prisma.PrismaClientKnownRequestError('Transaction failed due to a write conflict', {
+    code: 'P2034',
+    clientVersion: 'test',
+  });
+}
+
 describe('withWriteTx', () => {
   it('把 tx 交给 work，并按内核默认 31s/2s 开事务；返回值透传', async () => {
     const calls: Array<{ maxWait?: number; timeout?: number }> = [];
@@ -46,6 +53,51 @@ describe('withWriteTx', () => {
       ),
       (e: { bizCode?: string }) => e.bizCode === ERR.PRODUCT.BRAND_EXISTS,
     );
+  });
+
+  it('P2034 先重试后翻译：前两次冲突、第三次成功 → 返回业务值而非 BizException', async () => {
+    let attempts = 0;
+    const db = {
+      $transaction: async <R>(fn: (tx: unknown) => Promise<R>) => {
+        attempts += 1;
+        if (attempts < 3) throw writeConflictError();
+        return fn({ id: 'tx' });
+      },
+    };
+    const out = await withWriteTx(db as never, { context: 't' }, async () => 7);
+    assert.equal(out, 7);
+    assert.equal(attempts, 3);
+  });
+
+  it('P2034 重试耗尽后才翻译：三次全冲突 → DATA_CONFLICT', async () => {
+    const db = {
+      $transaction: async () => {
+        throw writeConflictError();
+      },
+    };
+    await assert.rejects(
+      withWriteTx(db as never, { context: 't' }, async () => 1),
+      (e: { bizCode?: string }) => e.bizCode === ERR.SYSTEM.DATA_CONFLICT,
+    );
+  });
+
+  it('P2002 不重试：唯一性冲突一次即翻译，事务只开一次', async () => {
+    let attempts = 0;
+    const db = {
+      $transaction: async () => {
+        attempts += 1;
+        throw uniqueError();
+      },
+    };
+    await assert.rejects(
+      withWriteTx(
+        db as never,
+        { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 't' },
+        async () => 1,
+      ),
+      (e: { bizCode?: string }) => e.bizCode === ERR.PRODUCT.BRAND_EXISTS,
+    );
+    assert.equal(attempts, 1);
   });
 });
 
