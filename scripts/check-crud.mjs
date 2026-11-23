@@ -25,6 +25,10 @@ const WRITE_BUSINESS_TX = [
 const AUDIT_TX = [/\{ tx \}/, '审计必须与写同事务（opLog.log(entry, { tx })）'];
 const SALE_AUDIT_TX = [/logSaleAction\(\s*this\.opLog,\s*operator,\s*tx,/, '审计必须与写同事务（logSaleAction 以 tx 调用）'];
 const SALE_RETURN_AUDIT_TX = [/logSaleReturnAction\(\s*this\.opLog,\s*operator,\s*tx,/, '审计必须与写同事务（logSaleReturnAction 以 tx 调用）'];
+const ARCHIVE_SNAPSHOT = [
+  /AuditSnapshot\(/,
+  '档案类 create 审计必须带基线快照（detail: { snapshot: xAuditSnapshot(row) }，三类两形规范）',
+];
 // 分类/结构树域的事务入口是 withStructureLock（咨询锁 + 事务参数都在里面），方法体里看不到 $transaction
 const STRUCT = [/withStructureLock\(async \(tx\)/, '结构写必须走 withStructureLock（咨询锁串行化 + 统一事务参数）'];
 
@@ -71,7 +75,7 @@ const REGISTRY = [
   {
     file: 'server/src/modules/product/master-data/master-data-brand.service.ts',
     methods: {
-      create: [WRITE_TX, AUDIT_TX],
+      create: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
       update: [
         WRITE_TX,
         [/updateWithCas\(/, '写命令必须走 updateWithCas（内核统一钉住 CAS where、version 递增、空数组回查）'],
@@ -79,7 +83,7 @@ const REGISTRY = [
       ],
       delete: [
         [/version: dto\.version/, '删除必须把 version 交给通用删除内核'],
-        [/runArchiveDelete\(/, '删除必须走通用档案删除内核（事务/审计/CAS 在内核钉住）'],
+        [/runArchiveDelete[(<]/, '删除必须走通用档案删除内核（事务/审计/CAS 在内核钉住）'],
       ],
       batchStatus: [[/runArchiveBatchStatus\(/, '批量启停必须走通用档案批量启停内核']],
       batchDelete: [
@@ -91,7 +95,7 @@ const REGISTRY = [
   {
     file: 'server/src/modules/customer/customer.service.ts',
     methods: {
-      create: [WRITE_TX, AUDIT_TX],
+      create: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
       update: [
         WRITE_TX,
         [/updateWithCas\(/, '写命令必须走 updateWithCas（内核统一钉住 CAS where、version 递增、空数组回查）'],
@@ -99,10 +103,10 @@ const REGISTRY = [
       ],
       delete: [
         [/version: dto\.version/, '删除必须把 version 交给通用删除内核'],
-        [/runArchiveDelete\(/, '删除必须走通用档案删除内核（事务/审计/CAS 在内核钉住）'],
+        [/runArchiveDelete[(<]/, '删除必须走通用档案删除内核（事务/审计/CAS 在内核钉住）'],
       ],
       batchStatus: [[/runArchiveBatchStatus\(/, '批量启停必须走通用档案批量启停内核']],
-      ensure: [WRITE_TX, AUDIT_TX],
+      ensure: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
       batchDelete: [
         [/table: 'customers'/, '批量删除必须声明 customers 表'],
         [/runArchiveBatchDelete\(/, '批量删除必须走通用档案批量删除内核'],
@@ -113,7 +117,7 @@ const REGISTRY = [
     file: 'server/src/modules/product/master-data/master-data-unit.service.ts',
     // 单位没有 ensure（商品表单里是纯下拉），也没有 remark/searchToken：模板同构但字段面更小
     methods: {
-      create: [WRITE_TX, AUDIT_TX],
+      create: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
       update: [
         WRITE_TX,
         [/updateWithCas\(/, '写命令必须走 updateWithCas（内核统一钉住 CAS where、version 递增、空数组回查）'],
@@ -121,7 +125,7 @@ const REGISTRY = [
       ],
       delete: [
         [/version: dto\.version/, '删除必须把 version 交给通用删除内核'],
-        [/runArchiveDelete\(/, '删除必须走通用档案删除内核（事务/审计/CAS 在内核钉住）'],
+        [/runArchiveDelete[(<]/, '删除必须走通用档案删除内核（事务/审计/CAS 在内核钉住）'],
       ],
       batchStatus: [[/runArchiveBatchStatus\(/, '批量启停必须走通用档案批量启停内核']],
       batchDelete: [
