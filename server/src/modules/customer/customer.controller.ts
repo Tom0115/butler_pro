@@ -1,6 +1,7 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import {
   CustomerListQuerySchema,
+  CustomerOptionsQuerySchema,
   CustomerSaveSchema,
   CustomerUpdateSchema,
   CustomerIdSchema,
@@ -17,6 +18,8 @@ import {
   type CustomerEnsureDto,
   type CustomerEnsureResult,
   type CustomerListQuery,
+  type CustomerOption,
+  type CustomerOptionsQuery,
   type CustomerSaveDto,
   type CustomerUpdateDto,
 } from '@butler/api-contracts';
@@ -34,6 +37,13 @@ export class CustomerController {
     @Body(new ZodValidationPipe(CustomerListQuerySchema)) query: CustomerListQuery,
   ): Promise<{ list: CustomerDto[]; total: number }> {
     return this.customer.list(query);
+  }
+
+  @Post('options')
+  customerOptions(
+    @Body(new ZodValidationPipe(CustomerOptionsQuerySchema)) query: CustomerOptionsQuery,
+  ): Promise<{ list: CustomerOption[] }> {
+    return this.customer.options(query);
   }
 
   @Post('create')

@@ -38,8 +38,8 @@ const BODY_LIMIT = '2mb';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 
-const MIN_PROBED = 62;
-const MIN_ENDPOINTS = 64;
+const MIN_PROBED = 63;
+const MIN_ENDPOINTS = 65;
 
 const MIN_NESTED = 4;
 

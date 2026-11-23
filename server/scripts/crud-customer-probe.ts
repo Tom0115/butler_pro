@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CUSTOMER_STATUS, ERR, LOG_ACTIONS } from '@butler/api-contracts';
+import { CUSTOMER_OPTIONS_LIMIT, CUSTOMER_STATUS, ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { CustomerService } from '../src/modules/customer/customer.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
+import { buildCustomerSearchText } from '../src/common/utils/search-text.js';
 import type { JwtUserPayload } from '../src/modules/auth/auth.decorators.js';
 
 function resolveConnectionString(): string {
@@ -21,8 +22,7 @@ function resolveConnectionString(): string {
 
 function check(label: string, ok: boolean, detail = '') {
   if (!ok) {
-    console.error(`probe:crud-customer FAIL — ${label}${detail ? `（${detail}）` : ''}`);
-    process.exit(1);
+    throw new Error(`${label}${detail ? `（${detail}）` : ''}`);
   }
   console.log(`  ok ${label}`);
 }
@@ -35,6 +35,7 @@ async function main() {
 
   const name = `__probe_客户_${Date.now()}`;
   let customerId: bigint | null = null;
+  const probeIds: bigint[] = [];
 
   try {
     const user = await prisma.user.findFirst({ select: { id: true, username: true } });
@@ -395,13 +396,107 @@ async function main() {
     check('并发增删下 list 的 rows 与 total 始终同快照（40 次翻页无自相矛盾）', mismatch === '', mismatch);
     await prisma.customer.deleteMany({ where: { id: { in: pgIds } } });
 
+    const optionsBaseline = await prisma.customer.count();
+    const optionsPrefix = `__probe_opt_${Date.now()}`;
+    for (let i = 0; i < CUSTOMER_OPTIONS_LIMIT + 5; i += 1) {
+      const nm = `${optionsPrefix}_${String(i).padStart(2, '0')}`;
+      const rowB = await prisma.customer.create({
+        data: {
+          name: nm,
+          nameNorm: normalizeForDup(nm),
+          searchToken: buildCustomerSearchText({ name: nm, contact: null, phone: null }),
+          creatorId: user.id,
+        },
+        select: { id: true },
+      });
+      probeIds.push(rowB.id);
+    }
+    const pinyinName = `选项拼音${Date.now()}`;
+    const pinyinRow = await prisma.customer.create({
+      data: {
+        name: pinyinName,
+        nameNorm: normalizeForDup(pinyinName),
+        searchToken: buildCustomerSearchText({ name: pinyinName, contact: null, phone: null }),
+        creatorId: user.id,
+      },
+      select: { id: true },
+    });
+    probeIds.push(pinyinRow.id);
+    const percentName = `${optionsPrefix}%literal`;
+    const percentRow = await prisma.customer.create({
+      data: {
+        name: percentName,
+        nameNorm: normalizeForDup(percentName),
+        searchToken: buildCustomerSearchText({ name: percentName, contact: null, phone: null }),
+        creatorId: user.id,
+      },
+      select: { id: true },
+    });
+    probeIds.push(percentRow.id);
+
+    const trimmed = await service.options({ keyword: optionsPrefix });
+    check(
+      `options 浏览面截到上限 ${CUSTOMER_OPTIONS_LIMIT} 条`,
+      trimmed.list.length === CUSTOMER_OPTIONS_LIMIT,
+      `实际 ${trimmed.list.length}`,
+    );
+    const oldestId = probeIds[0]!;
+    check(
+      '截断前提成立：最老临时客户不在浏览面前 50',
+      !trimmed.list.some((c) => c.id === Number(oldestId)),
+    );
+    const pinned = await service.options({
+      keyword: optionsPrefix,
+      selectedIds: [Number(pinyinRow.id)],
+    });
+    check(
+      'selectedIds 绕过关键字回填：不匹配前缀的已选客户仍返回',
+      pinned.list.some((c) => c.id === Number(pinyinRow.id)),
+    );
+    check('selectedIds 置顶：已选客户排在结果第一', pinned.list[0]?.id === Number(pinyinRow.id));
+    const limitBackfill = await service.options({
+      keyword: optionsPrefix,
+      selectedIds: [Number(oldestId)],
+    });
+    check(
+      'selectedIds 回填：不在前 50 的已选客户仍返回',
+      limitBackfill.list.some((c) => c.id === Number(oldestId)),
+    );
+
+    const pinyinKeyword = ['xuanxiang', 'pinyin'].join('');
+    const pinyinHit = await service.options({ keyword: pinyinKeyword });
+    check('拼音关键词命中 search_token', pinyinHit.list.some((c) => c.id === Number(pinyinRow.id)));
+
+    await prisma.customer.update({ where: { id: pinyinRow.id }, data: { status: CUSTOMER_STATUS.DISABLED } });
+    const hidden = await service.options({ keyword: pinyinKeyword });
+    check('停用后浏览面不再返回', !hidden.list.some((c) => c.id === Number(pinyinRow.id)));
+    const withDisabled = await service.options({ keyword: pinyinKeyword, includeDisabled: true });
+    check('includeDisabled 放开停用项', withDisabled.list.some((c) => c.id === Number(pinyinRow.id)));
+    const backfilled = await service.options({
+      keyword: pinyinKeyword,
+      selectedIds: [Number(pinyinRow.id)],
+    });
+    check('停用后 selectedIds 仍恒回填', backfilled.list.some((c) => c.id === Number(pinyinRow.id)));
+    const wildcard = await service.options({ keyword: '%' });
+    check(
+      '通配符已转义：% 只命中名字含 % 的行',
+      wildcard.list.length === 1 && wildcard.list[0]?.id === Number(percentRow.id),
+      `实际 ${wildcard.list.length} 条`,
+    );
+
+    await prisma.customer.deleteMany({ where: { id: { in: probeIds } } });
+    check('探针临时客户已清理，行数回到基线', (await prisma.customer.count()) === optionsBaseline);
+
     console.log(
-      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / ensure 只建一条 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 全部成立',
+      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / ensure 只建一条 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 / options 截断·回填·置顶·停用·拼音·通配符转义 全部成立',
     );
   } finally {
     if (customerId != null) {
       await prisma.operationLog.deleteMany({ where: { targetId: customerId } }).catch(() => undefined);
       await prisma.customer.deleteMany({ where: { id: customerId } }).catch(() => undefined);
+    }
+    if (probeIds.length > 0) {
+      await prisma.customer.deleteMany({ where: { id: { in: probeIds } } }).catch(() => undefined);
     }
     await prisma.$disconnect().catch(() => undefined);
   }

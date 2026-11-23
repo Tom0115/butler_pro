@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { NSelect } from 'naive-ui';
-import { CUSTOMER_SCOPE } from '@butler/api-contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { customerApi } from '@/api/customer';
 import { useDebounced } from '@/composables/use-debounced';
@@ -51,11 +50,8 @@ const { data, isFetching } = useQuery({
     debouncedKeyword.value,
   ]),
   queryFn: () =>
-    customerApi.customerList({
-      page: 1,
-      pageSize: 50,
+    customerApi.customerOptions({
       keyword: debouncedKeyword.value.trim() || undefined,
-      surface: CUSTOMER_SCOPE.PICKER,
       includeDisabled: props.includeDisabled,
       selectedIds: props.value != null ? [props.value] : undefined,
     }),
@@ -113,6 +109,7 @@ async function onUpdate(v: number | string | null) {
   <n-select
     :value="value ?? (walkin ? WALKIN : allOption ? ALL : null)"
     filterable
+    remote
     :allow-clear="allowClear ?? false"
     :placeholder="placeholder"
     :options="options"

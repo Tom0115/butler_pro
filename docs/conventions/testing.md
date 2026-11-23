@@ -49,9 +49,9 @@
 
 - **不写 fixture，专造必然非法的请求**：从契约分组对象枚举全部 `POST + 有 body` 的端点，按 `.shape` 遍历字段注入 10 种毒值，取第一个"契约拒绝且错误挂在该字段上"的组合。新增端点**自动纳入**，无需改探针。端点数量随功能增长，别在文档里写死；下限阈值在脚本内（`MIN_ENDPOINTS` / `MIN_PROBED` / `MIN_NESTED`），枚举逻辑坏掉时不允许以"零用例"形式通过。
 - **六条断言**：HTTP 200（不是 400/500，铁律 2）、`code === 'VALIDATION_FAILED'`、message 是中文（词条生效）、剥掉 `字段: ` 前缀后无 zod 英文原文、`data === null`、`details` 是 `[{field,message}]` 且存在项以投毒字段为路径前缀。
-- **嵌套第二轮**：带明细数组的端点（销售/退货/进货，当前 6 个）额外验证明细错误路径保留了下标（`items.0.qty`）——被拍平成 `qty` 时校验仍会拒，但前端格子标红会落到整行，是独立故障。
+- **嵌套第二轮**：带明细数组的端点（销售/退货的 create/update，当前 4 个）额外验证明细错误路径保留了下标（`items.0.qty`）——被拍平成 `qty` 时校验仍会拒，但前端格子标红会落到整行，是独立故障。
 - **白名单**：`{}` 就合法的端点在探针里登记原因（当前 2 条：`inventoryContracts.stockWarningCount`、`categoryContracts.categoryTree`——库存预警计数、分类树均无入参，body 声明为 `z.object({})`）；探针会反向自检"白名单声称允许空 body 的 schema 真的接受 `{}`"，过期条目直接红；条数有上限（10）逼人解释。
-- **阈值防退化**：枚举数 < 77、实际探测 < 75、嵌套 < 6 一律失败——枚举逻辑坏掉时不允许以"零用例"形式通过。
+- **阈值防退化**：枚举数、实际探测数、嵌套数各有下限（常量在脚本内），低于下限一律失败——枚举逻辑坏掉时不允许以"零用例"形式通过；端点数变动时按实跑结果同步核对，别把数字抄进文档。
 - **验收标准（一句话）**：把任意一个 controller 的 `ZodValidationPipe` 删掉，`pnpm gate:full` 必须红。实测把 `master-data.controller.ts` 的 `@Body(new ZodValidationPipe(BrandSaveSchema))` 改成 `@Body()`，探针报 `brandContracts.brandCreate … HTTP 500`。
 - **实现注意**：探针要在进程内启动 Nest 取真 DI，而 `tsx`/esbuild **不写 `emitDecoratorMetadata`** → 必须 `nest build` 后 import `dist/`（脚本内 `probe:validation = nest build && node --import tsx …`）；其它直连 DB 的探针无此约束。
 

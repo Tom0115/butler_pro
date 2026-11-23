@@ -50,24 +50,27 @@ export const CustomerDtoSchema = z.object({
 
 export type CustomerDto = z.infer<typeof CustomerDtoSchema>;
 
-export const CUSTOMER_SCOPE = {
-  MANAGE: 'manage',
-  PICKER: 'picker',
-} as const;
-
-export type CustomerScope = (typeof CUSTOMER_SCOPE)[keyof typeof CUSTOMER_SCOPE];
-
-const customerScopeSchema = z.enum([CUSTOMER_SCOPE.MANAGE, CUSTOMER_SCOPE.PICKER]);
-
 export const CustomerListQuerySchema = PageQuerySchema.extend({
   keyword: searchKeyword(100),
-  /** 状态筛选：开单候选下拉等"新引用"场景传 enabled；缺省 = 全部（含停用，档案管理视角） */
+  /** 状态筛选：缺省 = 全部（含停用，档案管理视角）；传 enabled 即「隐藏停用」 */
   status: customerStatusSchema.optional(),
-  /** 选择面（backend.md §14 档案启停可见性）：manage=管理列表（缺省，含停用）；picker=开单候选，默认只给启用 */
-  surface: customerScopeSchema.optional(),
-  /** picker 覆盖默认：true 时 picker 也返回停用项（收款登记等存量往来需选到已停用客户） */
+});
+
+export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
+
+export const CUSTOMER_OPTIONS_LIMIT = 50;
+
+export const CustomerOptionSchema = CustomerDtoSchema.pick({
+  id: true,
+  name: true,
+  status: true,
+});
+
+export type CustomerOption = z.infer<typeof CustomerOptionSchema>;
+
+export const CustomerOptionsQuerySchema = z.object({
+  keyword: searchKeyword(100),
   includeDisabled: z.boolean().optional(),
-  /** 回填：这些 id 即使停用也一并返回（编辑存量单据的表单不被误清） */
   selectedIds: idListField({
     max: 200,
     emptyMessage: '回填 id 不能为空',
@@ -75,7 +78,7 @@ export const CustomerListQuerySchema = PageQuerySchema.extend({
   }).optional(),
 });
 
-export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
+export type CustomerOptionsQuery = z.infer<typeof CustomerOptionsQuerySchema>;
 
 /** 客户批量删除的选中 id 集合（上限同商品批量操作） */
 // 用 idListField 而非手拼 id 数组（2026-11-04 商品域审查 F2 的同源修正）：批量入参是集合语义，
@@ -174,6 +177,10 @@ export const customerContracts = {
   customerList: defineEndpoint('POST', '/customer/list', {
     body: CustomerListQuerySchema,
     response: PageResultSchema(CustomerDtoSchema),
+  }),
+  customerOptions: defineEndpoint('POST', '/customer/options', {
+    body: CustomerOptionsQuerySchema,
+    response: z.object({ list: z.array(CustomerOptionSchema) }),
   }),
   customerCreate: defineEndpoint('POST', '/customer/create', {
     body: CustomerSaveSchema,
