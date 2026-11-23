@@ -38,6 +38,7 @@ import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { customerAuditSnapshot, type CustomerDeleteBeforeRow } from './customer-audit.js';
 
 type CustomerNameRow = { id: bigint; name: string; status: string };
 
@@ -209,6 +210,7 @@ export class CustomerService {
             action: LOG_ACTIONS.CUSTOMER_CREATE,
             targetId: row.id,
             targetDesc: `客户 ${row.name}`,
+            detail: { snapshot: customerAuditSnapshot(row) },
           },
           { tx },
         );
@@ -284,7 +286,7 @@ export class CustomerService {
     );
   }
   async delete(dto: CustomerDeleteDto, operator: JwtUserPayload) {
-    return runArchiveDelete({
+    return runArchiveDelete<CustomerDeleteBeforeRow>({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -298,11 +300,25 @@ export class CustomerService {
       inUseCode: ERR.CUSTOMER.IN_USE,
       inUseRaceMessage: '删除瞬间有单据挂上了该客户，本次未删除，请刷新后重试',
       inUseMessage: (reason) => `该客户${reason}，无法删除；可改为停用（历史单据会保留）`,
-      loadBefore: (tx) =>
+      loadBefore: (tx): Promise<CustomerDeleteBeforeRow | null> =>
         tx.customer.findUnique({
           where: { id: BigInt(dto.id) },
-          select: { name: true, status: true, version: true },
+          select: {
+            name: true,
+            status: true,
+            contact: true,
+            phone: true,
+            address: true,
+            email: true,
+            wechat: true,
+            taxNo: true,
+            bankName: true,
+            bankAccount: true,
+            remark: true,
+            version: true,
+          },
         }),
+      snapshot: customerAuditSnapshot,
       referenceReason: async (tx, id) =>
         (await this.referenceReasons([toWireId(id)], tx)).get(String(toWireId(id))) ?? null,
       deleteRow: async (tx, id, version) =>
@@ -382,10 +398,23 @@ export class CustomerService {
           data: {
             name: dto.name,
             nameNorm: normalizeForDup(dto.name),
-            searchToken: buildCustomerSearchText({ name: dto.name, contact: null }),
+            searchToken: buildCustomerSearchText({ name: dto.name, contact: null, phone: null }),
             creatorId: BigInt(operator.sub),
           },
-          select: { id: true, name: true },
+          select: {
+            id: true,
+            name: true,
+            status: true,
+            contact: true,
+            phone: true,
+            address: true,
+            email: true,
+            wechat: true,
+            taxNo: true,
+            bankName: true,
+            bankAccount: true,
+            remark: true,
+          },
         });
         await this.opLog.log(
           {
@@ -395,6 +424,7 @@ export class CustomerService {
             action: LOG_ACTIONS.CUSTOMER_ENSURE,
             targetId: created.id,
             targetDesc: `客户 ${created.name}（随手建）`,
+            detail: { snapshot: customerAuditSnapshot(created) },
           },
           { tx },
         );

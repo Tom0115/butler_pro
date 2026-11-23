@@ -14,7 +14,7 @@ import { assertCasVersion, casDelete, type CasDomain } from '../../../common/cru
 
 type ArchiveRowVersioned = { name: string; status: string; version: number };
 
-export interface ArchiveDeleteSpec {
+export interface ArchiveDeleteSpec<T extends ArchiveRowVersioned = ArchiveRowVersioned> {
   prisma: PrismaService;
   opLog: OperationLogService;
   operator: JwtUserPayload;
@@ -28,13 +28,16 @@ export interface ArchiveDeleteSpec {
   inUseCode: ErrorCode;
   inUseRaceMessage: string;
   inUseMessage: (reason: string) => string;
-  loadBefore: (tx: Prisma.TransactionClient) => Promise<ArchiveRowVersioned | null>;
+  loadBefore: (tx: Prisma.TransactionClient) => Promise<T | null>;
+  snapshot?: (before: T) => Record<string, unknown>;
   referenceReason: (tx: Prisma.TransactionClient, id: bigint) => Promise<string | null>;
   deleteRow: (tx: Prisma.TransactionClient, id: bigint, version: number) => Promise<number>;
   reloadVersion: () => Promise<{ version: number } | null>;
 }
 
-export async function runArchiveDelete(spec: ArchiveDeleteSpec): Promise<{ success: true }> {
+export async function runArchiveDelete<T extends ArchiveRowVersioned = ArchiveRowVersioned>(
+  spec: ArchiveDeleteSpec<T>,
+): Promise<{ success: true }> {
   const id = BigInt(spec.id);
   const result = await withWriteTx(
     spec.prisma,
@@ -56,7 +59,9 @@ export async function runArchiveDelete(spec: ArchiveDeleteSpec): Promise<{ succe
           action: spec.action,
           targetId: id,
           targetDesc: `${spec.label} ${before.name}`,
-          detail: { name: before.name, status: before.status },
+          detail: spec.snapshot
+            ? { snapshot: spec.snapshot(before) }
+            : { name: before.name, status: before.status },
         },
         { tx },
       );

@@ -233,14 +233,14 @@ describe('options 选择面', () => {
 });
 
 describe('create', () => {
-  it('走 withWriteTx 写 creatorId，审计同事务', async () => {
+  it('走 withWriteTx 写 creatorId，审计同事务，detail 带 11 字段基线快照', async () => {
     const logs: LogEntry[] = [];
     const optsSeen: Array<{ tx?: unknown } | undefined> = [];
     const captured: { args?: { data?: Record<string, unknown> } } = {};
     const customer = {
       create: async (args: { data?: Record<string, unknown> }) => {
         captured.args = args;
-        return row({ id: 7n, name: '新客户' });
+        return row({ id: 7n, name: '新客户', contact: '张三', phone: '13900001111' });
       },
     };
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
@@ -253,6 +253,10 @@ describe('create', () => {
     assert.match(token, /zhangsan/, 'create 的 searchToken 含联系人');
     assert.ok(token.includes('13900001111'), 'create 的 searchToken 含电话');
     assert.ok(optsSeen[0]?.tx, '审计必须带 { tx }');
+    assert.deepEqual(Object.keys((logs[0]!.detail as { snapshot: Record<string, unknown> }).snapshot).sort(), [
+      'address', 'bankAccount', 'bankName', 'contact', 'email', 'name', 'phone', 'remark', 'status', 'taxNo', 'wechat',
+    ]);
+    assert.equal((logs[0]!.detail as { snapshot: { contact: string } }).snapshot.contact, '张三');
   });
 });
 
@@ -676,6 +680,26 @@ describe('update 契约一致性', () => {
 });
 
 describe('delete 边界', () => {
+  it('成功删除 → 审计 detail.snapshot 带锁读行的 11 字段快照', async () => {
+    const logs: LogEntry[] = [];
+    const full = row({ contact: '李四', phone: '13800002222', taxNo: '91110000TAX' });
+    const customer = {
+      findUnique: async (args: { select?: Record<string, unknown> }) =>
+        args.select && Object.keys(args.select).length === 1 ? { version: full.version } : full,
+      deleteMany: async () => ({ count: 1 }),
+    };
+    const tx = { customer, $queryRaw: refRaw([], []) };
+    const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx) };
+    const service = makeService(prisma, logs);
+    const r = await service.delete({ id: 1, version: full.version }, operator);
+    assert.deepEqual(r, { success: true });
+    const snapshot = (logs[0]!.detail as { snapshot: Record<string, unknown> }).snapshot;
+    assert.equal(Object.keys(snapshot).length, 11);
+    assert.equal(snapshot.contact, '李四');
+    assert.equal(snapshot.taxNo, '91110000TAX');
+    assert.equal((logs[0]!.detail as Record<string, unknown>).name, undefined, '旧 {name,status} 形已收编');
+  });
+
   it('删除 0 行但行仍在且版本一致 → DATA_CONFLICT（不静默成功）', async () => {
     const customer = {
       findUnique: async (args: { select?: Record<string, unknown> }) =>
@@ -724,12 +748,25 @@ describe('ensure', () => {
     );
   });
 
-  it('不存在 → 新建时写 searchToken（按名称生成）+ creatorId', async () => {
+  it('不存在 → 新建时写 searchToken（按名称生成）+ creatorId + 基线快照', async () => {
     const captured: { data?: Record<string, unknown> } = {};
     const customer = {
       create: async (args: { data?: Record<string, unknown> }) => {
         captured.data = args.data;
-        return { id: 9n, name: '新客' };
+        return {
+          id: 9n,
+          name: '新客',
+          status: 'enabled',
+          contact: null,
+          phone: null,
+          address: null,
+          email: null,
+          wechat: null,
+          taxNo: null,
+          bankName: null,
+          bankAccount: null,
+          remark: null,
+        };
       },
       findMany: async () => [],
     };
@@ -743,5 +780,38 @@ describe('ensure', () => {
     assert.equal(r.created, true);
     assert.equal(captured.data?.creatorId, 1n);
     assert.match(String(captured.data?.searchToken), /xinke/, 'ensure 写 searchToken');
+  });
+
+  it('不存在 → 审计 detail 带 11 字段基线快照', async () => {
+    const logs: LogEntry[] = [];
+    const customer = {
+      create: async () => ({
+        id: 9n,
+        name: '新客',
+        status: 'enabled',
+        contact: null,
+        phone: null,
+        address: null,
+        email: null,
+        wechat: null,
+        taxNo: null,
+        bankName: null,
+        bankAccount: null,
+        remark: null,
+      }),
+      findMany: async () => [],
+    };
+    const prisma = {
+      $queryRaw: async () => [],
+      customer,
+      $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }),
+    };
+    const service = makeService(prisma, logs);
+    await service.ensure({ name: '新客' }, operator);
+    assert.equal((logs[0]!.detail as { snapshot: { name: string } }).snapshot.name, '新客');
+    assert.equal(
+      Object.keys((logs[0]!.detail as { snapshot: Record<string, unknown> }).snapshot).length,
+      11,
+    );
   });
 });
