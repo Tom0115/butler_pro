@@ -11,7 +11,7 @@ import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 type LogEntry = Record<string, unknown>;
 
 function stubService(opts: {
-  before?: { name: string; status: string; version?: number } | null;
+  before?: { name: string; status: string; remark?: string | null; version?: number } | null;
   referenced?: { id: bigint } | null;
   deleteMany?: () => Promise<{ count: number }>;
   afterDeleteFind?: { id: bigint; version: number } | null;
