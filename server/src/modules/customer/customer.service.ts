@@ -93,7 +93,7 @@ export class CustomerService {
   ) {}
 
   async list(query: CustomerListQuery) {
-    const keyword = query.keyword?.trim() ?? '';
+    const keyword = query.keyword ?? '';
     const units = keyword ? parseKeywordQuery(keyword) : [];
     const isPicker = query.surface === CUSTOMER_SCOPE.PICKER;
     const conds: Prisma.Sql[] = [];
