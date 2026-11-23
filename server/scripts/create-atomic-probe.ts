@@ -61,10 +61,20 @@ async function main(): Promise<void> {
     const maxStart = await maxExistingSeq(admin);
     await admin.$executeRaw`UPDATE product_code_counters SET seq = GREATEST(seq, ${maxStart}) WHERE scope = 'product'`;
 
-    const dup = await admin.product.findFirst({
+    let dup = await admin.product.findFirst({
       where: { spec: null, brandId: null },
       select: { name: true },
     });
+    if (dup == null) {
+      await product.create(
+        { name: `${PREFIX}seed`, aliases: [], unitId, salePrice: '1.00' } as never,
+        operator,
+      );
+      dup = await admin.product.findFirst({
+        where: { spec: null, brandId: null },
+        select: { name: true },
+      });
+    }
     check('存在可重名的既有商品', dup != null);
     const seqBeforeFail = await counterSeq(admin);
     let failed = false;
