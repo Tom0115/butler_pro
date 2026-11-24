@@ -1,7 +1,27 @@
+import { BATCH_SKIP_REASON } from '@butler/api-contracts';
+
 export interface SkippedItem {
   name: string;
   reason: string;
   reasonCode?: string;
+}
+
+export interface BatchStatusSummary {
+  updated: number;
+  missing: number;
+  already: number;
+}
+
+/**
+ * 批量启停结果拆成三桶：真改了几行、行已被删（必须提示刷新）、本来就在目标状态。
+ * 三者混成一团时「已启用 0 个」既看不出是数据过期还是已经是对的，前端就没法给对提示。
+ */
+export function summarizeBatchStatus(r: {
+  updated: number;
+  skipped: readonly { reason: string }[];
+}): BatchStatusSummary {
+  const missing = r.skipped.filter((s) => s.reason === BATCH_SKIP_REASON.MISSING).length;
+  return { updated: r.updated, missing, already: r.skipped.length - missing };
 }
 
 /**

@@ -18,7 +18,6 @@ import {
 } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
-  BATCH_SKIP_REASON,
   BRAND_NAME_MAX,
   BRAND_STATUS,
   BRAND_STATUS_NAMES,
@@ -37,7 +36,7 @@ import ListShell from '@/components/shells/ListShell.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { useDebounced } from '@/composables/use-debounced';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
-import { formatBatchSkipped } from '@/utils/batch-skip';
+import { formatBatchSkipped, summarizeBatchStatus } from '@/utils/batch-skip';
 import { buildBrandPatch, type BrandBaseline, type BrandPatch } from '@/utils/brand-patch';
 import { tagDisabled } from '@/styles/tokens';
 
@@ -358,18 +357,16 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
     masterDataApi.brandBatchStatus({ ids: input.ids, status: input.status }),
   onSuccess: (r, input) => {
     const label = BRAND_STATUS_NAMES[input.status];
-    // skipped 里区分「本来就是目标状态」与「行已经不存在」：后者必须提示刷新，否则用户会对着过期列表反复点
-    const missing = r.skipped.filter((s) => s.reason === BATCH_SKIP_REASON.MISSING).length;
-    if (r.updated === 0 && missing === 0) {
-      // 只更新状态需变化的行：全部已是目标状态时如实提示，不报「已启用 0 个」
+    const { updated, missing } = summarizeBatchStatus(r);
+    if (updated === 0 && missing === 0) {
       toastSuccess(`所选品牌均已是${label}状态，无需变更`);
-    } else if (r.updated === 0) {
+    } else if (updated === 0) {
       toastSuccess(`所选 ${missing} 个品牌已不存在（可能刚被他人删除），请刷新列表`);
     } else {
       const base =
         input.status === BRAND_STATUS.ENABLED
-          ? `已启用 ${r.updated} 个品牌`
-          : `已停用 ${r.updated} 个品牌（退出新建商品候选，历史商品不受影响）`;
+          ? `已启用 ${updated} 个品牌`
+          : `已停用 ${updated} 个品牌（退出新建商品候选，历史商品不受影响）`;
       toastSuccess(missing > 0 ? `${base}；${missing} 个已不存在` : base);
     }
     selectedKeys.value = [];

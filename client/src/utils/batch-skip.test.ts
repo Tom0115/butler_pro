@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatBatchSkipped } from './batch-skip.js';
+import { formatBatchSkipped, summarizeBatchStatus } from './batch-skip.js';
 
 test('formatBatchSkipped: 按原因分组，不把第一条原因套到全部条目上', () => {
   const text = formatBatchSkipped([
@@ -42,4 +42,19 @@ test('formatBatchSkipped: 有 reasonCode 时按 code 分组，文案取首条 re
     { name: 'C', reason: '不存在或已被删除', reasonCode: 'missing' },
   ]);
   assert.equal(text, 'A、B已被 7 个商品引用；C不存在或已被删除');
+});
+
+test('summarizeBatchStatus: updated / missing / already 三分，不重不漏', () => {
+  assert.deepEqual(
+    summarizeBatchStatus({
+      updated: 1,
+      skipped: [{ reason: 'already' }, { reason: 'missing' }, { reason: 'already' }],
+    }),
+    { updated: 1, missing: 1, already: 2 },
+  );
+  assert.deepEqual(summarizeBatchStatus({ updated: 0, skipped: [] }), {
+    updated: 0,
+    missing: 0,
+    already: 0,
+  });
 });

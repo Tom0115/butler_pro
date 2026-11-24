@@ -1,17 +1,16 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
 import {
-  BATCH_SKIP_REASON,
   PRODUCT_BATCH_DELETE_SKIP_REASON,
   PRODUCT_BATCH_IDS_MAX,
   PRODUCT_STATUS,
   PRODUCT_STATUS_NAMES,
-  type BatchSkipReason,
   type ProductBatchCategoryDto,
   type ProductBatchStatusDto,
 } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
+import { summarizeBatchStatus } from '@/utils/batch-skip';
 
 /** 批量操作菜单项的 key（改价是单品行内操作，不在批量菜单） */
 type BatchActionKey = 'move-to-category' | 'enable' | 'disable' | 'delete';
@@ -65,13 +64,6 @@ export function useProductBatchActions(selectedKeys: Ref<string[]>) {
   const batchTarget = ref<string[] | null>(null);
   const batchToUncategorized = ref(false);
 
-  /** 批量结果的 skipped 拆成「已在目标态」与「不存在（并发被删）」两类（服务端逐行交代） */
-  function summarizeBatch(r: { updated: number; skipped: { reason: BatchSkipReason }[] }) {
-    const missing = r.skipped.filter((s) => s.reason === BATCH_SKIP_REASON.MISSING).length;
-    const already = r.skipped.length - missing;
-    return { updated: r.updated, missing, already };
-  }
-
   function openBatchCategory(ids: string[]) {
     batchIds.value = ids;
     batchTarget.value = null;
@@ -83,7 +75,7 @@ export function useProductBatchActions(selectedKeys: Ref<string[]>) {
     mutationFn: ({ input }: { input: ProductBatchCategoryDto }) =>
       productApi.productBatchCategory(input),
     onSuccess: (r, { input }) => {
-      const { updated, missing, already } = summarizeBatch(r);
+      const { updated, missing, already } = summarizeBatchStatus(r);
       const target = input.categoryId == null ? '未分类' : '目标分类';
       if (updated) toastSuccess(`已将 ${updated} 个商品移至${target}`);
       if (already) toastSuccess(`另外 ${already} 个商品本来就在${target}`);
@@ -114,7 +106,7 @@ export function useProductBatchActions(selectedKeys: Ref<string[]>) {
       productApi.productBatchStatus(input),
     onSuccess: (r, { input }) => {
       const label = PRODUCT_STATUS_NAMES[input.status];
-      const { updated, missing, already } = summarizeBatch(r);
+      const { updated, missing, already } = summarizeBatchStatus(r);
       if (updated) toastSuccess(`已${label} ${updated} 个商品`);
       if (already) toastSuccess(`另外 ${already} 个商品本就是${label}状态，无需变更`);
       if (missing) toastWarning(`${missing} 个商品已不存在（可能刚被他人删除），未处理`);

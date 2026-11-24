@@ -6,7 +6,6 @@ import { NButton, NTag } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
-  BATCH_SKIP_REASON,
   CUSTOMER_STATUS,
   CUSTOMER_STATUS_NAMES,
   type CustomerDto,
@@ -20,7 +19,7 @@ import SearchInput from '@/components/ui/SearchInput.vue';
 import RowActions from '@/components/ui/RowActions.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
-import { formatBatchSkipped } from '@/utils/batch-skip';
+import { formatBatchSkipped, summarizeBatchStatus } from '@/utils/batch-skip';
 import { tagDisabled } from '@/styles/tokens';
 import CustomerDetailDrawer from './CustomerDetailDrawer.vue';
 
@@ -133,16 +132,16 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
     customerApi.customerBatchStatus(input),
   onSuccess: (r, input) => {
     const label = CUSTOMER_STATUS_NAMES[input.status];
-    const missing = r.skipped.filter((s) => s.reason === BATCH_SKIP_REASON.MISSING).length;
-    if (r.updated === 0 && missing === 0) {
+    const { updated, missing } = summarizeBatchStatus(r);
+    if (updated === 0 && missing === 0) {
       toastSuccess(`所选客户均已是${label}状态，无需变更`);
-    } else if (r.updated === 0) {
+    } else if (updated === 0) {
       toastSuccess(`所选 ${missing} 个客户已不存在（可能刚被他人删除），请刷新列表`);
     } else {
       const base =
         input.status === CUSTOMER_STATUS.ENABLED
-          ? `已启用 ${r.updated} 个客户`
-          : `已停用 ${r.updated} 个客户（退出开单候选，历史单据不受影响）`;
+          ? `已启用 ${updated} 个客户`
+          : `已停用 ${updated} 个客户（退出开单候选，历史单据不受影响）`;
       toastSuccess(missing > 0 ? `${base}；${missing} 个已不存在` : base);
     }
     afterBatch();

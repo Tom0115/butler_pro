@@ -41,7 +41,6 @@ import {
 } from 'naive-ui';
 import { useMutation, useQueryClient, type UseQueryReturnType } from '@tanstack/vue-query';
 import {
-  BATCH_SKIP_REASON,
   BRAND_STATUS,
   BRAND_STATUS_NAMES,
   UNIT_STATUS,
@@ -56,7 +55,7 @@ import { usePagination } from '@/composables/use-pagination';
 import { useDebounced } from '@/composables/use-debounced';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import type { RequestError } from '@/api/client';
-import { formatBatchSkipped } from '@/utils/batch-skip';
+import { formatBatchSkipped, summarizeBatchStatus } from '@/utils/batch-skip';
 import { tagDisabled } from '@/styles/tokens';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
@@ -235,9 +234,8 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
   mutationFn: (input: { ids: string[]; status: ArchiveStatus }) =>
     props.batchStatus!(input.ids, input.status),
   onSuccess: (r, input) => {
-    const missing = (r.skipped ?? []).filter((s) => s.reason === BATCH_SKIP_REASON.MISSING).length;
-    if (r.updated === 0) {
-      // 只更新状态需变化的行：全部已是目标状态时如实提示，不报「已启用 0 个」
+    const { updated, missing } = summarizeBatchStatus({ updated: r.updated, skipped: r.skipped ?? [] });
+    if (updated === 0) {
       if (missing > 0) {
         toastWarning(`所选 ${missing} 个${props.title}已不存在（可能刚被他人删除），请刷新列表`);
       } else {
@@ -250,8 +248,8 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
     } else {
       toastSuccess(
         input.status === statusValues.ENABLED
-          ? `已启用 ${r.updated} 个${props.title}`
-          : `已停用 ${r.updated} 个${props.title}（退出新建候选，历史数据不受影响）`,
+          ? `已启用 ${updated} 个${props.title}`
+          : `已停用 ${updated} 个${props.title}（退出新建候选，历史数据不受影响）`,
       );
       if (missing > 0) toastWarning(`另有 ${missing} 个${props.title}已不存在，未改动`);
     }
