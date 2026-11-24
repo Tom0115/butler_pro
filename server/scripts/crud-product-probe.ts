@@ -9,6 +9,7 @@ import { ProductPriceService } from '../src/modules/product/item/product-price.s
 import { ProductDeleteService } from '../src/modules/product/item/product-delete.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
+import { ProductBatchService } from '../src/modules/product/item/product-batch.service.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
@@ -24,6 +25,7 @@ async function main() {
   const priceService = new ProductPriceService(prisma, opLog);
   const deleteService = new ProductDeleteService(prisma, inventory, opLog);
   const query = new ProductQueryService(prisma);
+  const batchService = new ProductBatchService(prisma, inventory, opLog);
 
   const user = await prisma.user.findFirst({ select: { id: true, username: true } });
   if (!user) throw new Error('users 表为空，无法构造操作人');
@@ -255,7 +257,152 @@ async function main() {
       JSON.stringify(recFail?.bizDetails),
     );
 
-    check('批量启停 skipped 语义由单测覆盖', true);
+    const missingId = '999999999';
+
+    const bsA = await mk(`zqbs${sfx}_a`);
+    const bsB = await mk(`zqbs${sfx}_b`);
+    createdIds.push(toDbId(bsA.id), toDbId(bsB.id));
+    const bsFirst = await batchService.batchStatus(
+      { ids: [bsA.id, bsB.id, missingId], status: 'disabled' } as never,
+      operator,
+    );
+    check('批量启停：两行都改到', bsFirst.updated === 2, `updated=${bsFirst.updated}`);
+    check(
+      '批量启停：库里已不存在的行→missing',
+      bsFirst.skipped.length === 1 &&
+        bsFirst.skipped[0].id === missingId &&
+        bsFirst.skipped[0].reason === 'missing',
+      JSON.stringify(bsFirst.skipped),
+    );
+    const bsSecond = await batchService.batchStatus(
+      { ids: [bsA.id, bsB.id, missingId], status: 'disabled' } as never,
+      operator,
+    );
+    check('批量启停：重复执行 updated=0（幂等）', bsSecond.updated === 0, `updated=${bsSecond.updated}`);
+    check(
+      '批量启停：已是目标状态→already、不存在→missing，覆盖全部入参',
+      bsSecond.skipped.length === 3 &&
+        bsSecond.skipped.filter((s) => s.reason === 'already').length === 2 &&
+        bsSecond.skipped.some((s) => s.id === missingId && s.reason === 'missing'),
+      JSON.stringify(bsSecond.skipped),
+    );
+    const bsRow = await prisma.product.findUniqueOrThrow({
+      where: { id: toDbId(bsA.id) },
+      select: { status: true, version: true },
+    });
+    check(
+      '批量启停：状态落库且 version 只前进一步',
+      bsRow.status === 'disabled' && bsRow.version === bsA.version + 1,
+      `status=${bsRow.status} version=${bsRow.version}`,
+    );
+
+    const bsC = await mk(`zqbs${sfx}_c`);
+    createdIds.push(toDbId(bsC.id));
+    const bsConc = await Promise.all([
+      batchService.batchStatus({ ids: [bsC.id], status: 'disabled' } as never, operator),
+      batchService.batchStatus({ ids: [bsC.id], status: 'disabled' } as never, operator),
+    ]);
+    const bsSum = bsConc.reduce((n, r) => n + r.updated, 0);
+    check('批量启停并发：全部正常返回、合计只改到 1 行', bsSum === 1, `合计 updated=${bsSum}`);
+    const bsCRow = await prisma.product.findUniqueOrThrow({
+      where: { id: toDbId(bsC.id) },
+      select: { version: true },
+    });
+    check(
+      '批量启停并发：version 只前进一步',
+      bsCRow.version === bsC.version + 1,
+      `version=${bsCRow.version}`,
+    );
+
+    const catName = `zqcat${sfx}`;
+    const cat = await prisma.category.create({
+      data: { name: catName, nameNorm: normalizeForDup(catName) },
+      select: { id: true },
+    });
+    const bcA = await mk(`zqbc${sfx}_a`);
+    createdIds.push(toDbId(bcA.id));
+    const bcFirst = await batchService.batchCategory(
+      { ids: [bcA.id, missingId], categoryId: String(cat.id) } as never,
+      operator,
+    );
+    check(
+      '批量改分类：1 行改到 + 1 行 missing',
+      bcFirst.updated === 1 &&
+        bcFirst.skipped.length === 1 &&
+        bcFirst.skipped[0].reason === 'missing',
+      JSON.stringify({ updated: bcFirst.updated, skipped: bcFirst.skipped }),
+    );
+    const bcSecond = await batchService.batchCategory(
+      { ids: [bcA.id, missingId], categoryId: String(cat.id) } as never,
+      operator,
+    );
+    check(
+      '批量改分类：重复执行 updated=0、已在该分类→already',
+      bcSecond.updated === 0 && bcSecond.skipped.some((s) => s.reason === 'already'),
+      JSON.stringify(bcSecond.skipped),
+    );
+    const bcRow = await prisma.product.findUniqueOrThrow({
+      where: { id: toDbId(bcA.id) },
+      select: { categoryId: true, version: true },
+    });
+    check(
+      '批量改分类：categoryId 落库且 version 只前进一步',
+      String(bcRow.categoryId) === String(cat.id) && bcRow.version === bcA.version + 1,
+      `categoryId=${bcRow.categoryId} version=${bcRow.version}`,
+    );
+
+    const bdPlain = await mk(`zqbd${sfx}_plain`);
+    const bdStocked = await createService.create(
+      {
+        name: `zqbd${sfx}_stocked`,
+        unitId: Number(unitId),
+        salePrice: '10.00',
+        purchasePrice: '6.00',
+        initialQty: '2.00',
+        aliases: [],
+        spec: null,
+        brandId: null,
+        categoryId: null,
+        minStock: null,
+        maxStock: null,
+        status: 'enabled',
+        remark: null,
+      } as never,
+      operator,
+    );
+    createdIds.push(toDbId(bdPlain.id), toDbId(bdStocked.id));
+    const bdResult = await batchService.batchDelete(
+      { ids: [bdPlain.id, bdStocked.id, missingId] } as never,
+      operator,
+    );
+    check('批量删除：无库存无流水的一行被删', bdResult.deleted === 1, `deleted=${bdResult.deleted}`);
+    check(
+      '批量删除：deleted + skipped = attempted（不重不漏）',
+      bdResult.deleted + bdResult.skipped.length === 3,
+      JSON.stringify({ deleted: bdResult.deleted, skipped: bdResult.skipped.length }),
+    );
+    check(
+      '批量删除：有库存行→has_stock、不存在→missing',
+      bdResult.skipped.some((s) => s.id === bdStocked.id && s.reasonCode === 'has_stock') &&
+        bdResult.skipped.some((s) => s.id === missingId && s.reasonCode === 'missing'),
+      JSON.stringify(bdResult.skipped),
+    );
+    check(
+      '批量删除：被删行确实没了、跳过行还在',
+      (await prisma.product.count({ where: { id: toDbId(bdPlain.id) } })) === 0 &&
+        (await prisma.product.count({ where: { id: toDbId(bdStocked.id) } })) === 1,
+    );
+
+    const bdPairA = await mk(`zqbd${sfx}_pair_a`);
+    const bdPairB = await mk(`zqbd${sfx}_pair_b`);
+    createdIds.push(toDbId(bdPairA.id), toDbId(bdPairB.id));
+    const bdPairIds = [bdPairA.id, bdPairB.id];
+    const bdConc = await Promise.all([
+      batchService.batchDelete({ ids: bdPairIds } as never, operator),
+      batchService.batchDelete({ ids: bdPairIds } as never, operator),
+    ]);
+    const bdSum = bdConc.reduce((n, r) => n + r.deleted, 0);
+    check('批量删除并发：合计只删 2 行（没有重复删除/重复计数）', bdSum === 2, `合计 deleted=${bdSum}`);
 
     const initResults = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, (_, i) =>
@@ -352,13 +499,14 @@ async function main() {
     }
 
     await prisma.product.deleteMany({ where: { name: { contains: sfx } } });
+    await prisma.category.deleteMany({ where: { name: { contains: sfx } } });
     await prisma.operationLog.deleteMany({ where: { targetDesc: { contains: sfx } } });
     if (unitId != null) await prisma.unit.deleteMany({ where: { id: unitId } });
     await prisma.$disconnect();
   }
 
   console.log(
-    'probe:crud-product PASS — 并发互斥 / 差量不碰未提交字段 / 并发建档只落一行 / 并发删除只成一次 / 并发改价只推进一次 / 并发期初 Σ流水=账面·INIT 各一条 / list 分页同快照',
+    'probe:crud-product PASS — 并发互斥 / 差量不碰未提交字段 / 并发建档只落一行 / 并发删除只成一次 / 并发改价只推进一次 / 并发期初 Σ流水=账面·INIT 各一条 / 批量启停幂等且 skipped 分清 already·missing / 批量改分类同口径 / 批量删除 deleted+skipped=attempted 且按 reasonCode 分类 / list 分页同快照',
   );
 }
 
