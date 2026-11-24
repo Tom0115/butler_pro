@@ -270,6 +270,193 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: staleRow.id } });
     await prisma.customer.deleteMany({ where: { id: staleRow.id } });
 
+    const fresh = async (suffix: string, extra: Record<string, unknown> = {}) => {
+      const nm = `${name}_${suffix}_${Math.random().toString(36).slice(2, 8)}`;
+      const created = await prisma.customer.create({
+        data: { name: nm, nameNorm: normalizeForDup(nm), creatorId: user.id, ...extra },
+        select: { id: true, version: true, name: true },
+      });
+      return created;
+    };
+    const sweep = async (ids: bigint[]) => {
+      if (ids.length === 0) return;
+      await prisma.operationLog.deleteMany({ where: { targetId: { in: ids } } });
+      await prisma.customer.deleteMany({ where: { id: { in: ids } } });
+    };
+    const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+    const expired = await fresh('expired', { remark: 'r0', phone: 'p0' });
+    const expiredIds = [expired.id];
+    let pendingExpired: Promise<{ ok: true } | { ok: false; code?: string }> | undefined;
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM customers WHERE id = ${expired.id} FOR UPDATE`;
+        pendingExpired = service
+          .update({ id: Number(expired.id), version: expired.version, phone: 'p1' } as never, operator)
+          .then(
+            () => ({ ok: true as const }),
+            (e: unknown) => ({ ok: false as const, code: e instanceof BizException ? e.bizCode : String(e) }),
+          );
+        await sleep(400);
+        await tx.$executeRaw`UPDATE customers SET version = version + 1, remark = 'r1' WHERE id = ${expired.id}`;
+      },
+      { timeout: 10_000 },
+    );
+    const expiredOutcome = await pendingExpired!;
+    const expiredAfter = await prisma.customer.findUniqueOrThrow({
+      where: { id: expired.id },
+      select: { phone: true, remark: true, version: true },
+    });
+    check(
+      'before 过期：补丁不覆盖他人改动，报 CUSTOMER_VERSION_CONFLICT',
+      expiredOutcome?.ok === false && expiredOutcome.code === ERR.CUSTOMER.VERSION_CONFLICT,
+      expiredOutcome?.ok === false ? String(expiredOutcome.code) : 'fulfilled',
+    );
+    check(
+      'before 过期：原行 phone 未落库、他人 remark 在、version 只前进 1',
+      expiredAfter.phone === 'p0' && expiredAfter.remark === 'r1' && expiredAfter.version === expired.version + 1,
+      `phone=${expiredAfter.phone} remark=${expiredAfter.remark} version=${expiredAfter.version}`,
+    );
+    const expiredAudit = await prisma.operationLog.count({
+      where: { targetId: expired.id, action: LOG_ACTIONS.CUSTOMER_UPDATE },
+    });
+    check('before 过期：冲突路径不留审计', expiredAudit === 0, `实际 ${expiredAudit} 条`);
+    await sweep(expiredIds);
+
+    const MIX_OPS = ['updPhone', 'updStatus', 'updNoop', 'stDisable', 'stEnable', 'del', 'bdel'] as const;
+    type MixOp = (typeof MIX_OPS)[number];
+    const OK_MIX_CODES = new Set<string>([ERR.CUSTOMER.VERSION_CONFLICT, ERR.CUSTOMER.NOT_FOUND]);
+    const mixAnomalies: string[] = [];
+    const mixTally: Record<string, number> = {};
+    const firstMover: Record<string, number> = {};
+    const MIX_ROUNDS = MIX_OPS.length * 4 + 6;
+    for (let round = 0; round < MIX_ROUNDS; round += 1) {
+      const favored: MixOp | null = round < MIX_OPS.length * 4 ? MIX_OPS[round % MIX_OPS.length]! : null;
+      const row = await fresh(`mix${round}`, { contact: '甲' });
+      const id = Number(row.id);
+      const ops: Record<MixOp, () => Promise<unknown>> = {
+        updPhone: () => service.update({ id, version: row.version, phone: '13700000000' } as never, operator),
+        updStatus: () =>
+          service.update({ id, version: row.version, status: CUSTOMER_STATUS.DISABLED } as never, operator),
+        updNoop: () => service.update({ id, version: row.version, contact: '甲' } as never, operator),
+        stDisable: () =>
+          service.batchStatus({ ids: [id], status: CUSTOMER_STATUS.DISABLED } as never, operator),
+        stEnable: () => service.batchStatus({ ids: [id], status: CUSTOMER_STATUS.ENABLED } as never, operator),
+        del: () => service.delete({ id, version: row.version } as never, operator),
+        bdel: () => service.batchDelete({ ids: [id] } as never, operator),
+      };
+      const settled = await Promise.allSettled(
+        MIX_OPS.map((op) => sleep(favored === null || op === favored ? 0 : 60 + Math.random() * 40).then(ops[op])),
+      );
+      const favoredIndex = favored === null ? -1 : MIX_OPS.indexOf(favored);
+      if (favoredIndex >= 0) {
+        const s = settled[favoredIndex]!;
+        const key = `${favored}:${s.status === 'fulfilled' ? 'ok' : 'err'}`;
+        firstMover[key] = (firstMover[key] ?? 0) + 1;
+      }
+      let bumps = 0;
+      let updateWins = 0;
+      let deletes = 0;
+      settled.forEach((s, i) => {
+        const op = MIX_OPS[i]!;
+        const key = `${op}:${s.status === 'fulfilled' ? 'ok' : s.reason instanceof BizException ? s.reason.bizCode : 'other'}`;
+        mixTally[key] = (mixTally[key] ?? 0) + 1;
+        if (s.status === 'rejected') {
+          const code = s.reason instanceof BizException ? s.reason.bizCode : `非业务异常:${String(s.reason)}`;
+          if (!OK_MIX_CODES.has(code)) mixAnomalies.push(`r${round} ${op} → ${code}`);
+          return;
+        }
+        const value = s.value as { version?: number; updated?: number; deleted?: number; skipped?: unknown[]; success?: boolean };
+        if (op.startsWith('upd')) {
+          if (value.version === row.version + 1) {
+            bumps += 1;
+            updateWins += 1;
+          } else if (value.version !== row.version) {
+            mixAnomalies.push(`r${round} ${op} version=${value.version}`);
+          }
+        } else if (op === 'stDisable' || op === 'stEnable') {
+          if (value.updated === 1) bumps += 1;
+          else if (value.updated !== 0) mixAnomalies.push(`r${round} ${op} updated=${value.updated}`);
+        } else if (op === 'del') {
+          if (value.success !== true) mixAnomalies.push(`r${round} del 未成功却 fulfilled`);
+          deletes += 1;
+        } else if (op === 'bdel') {
+          if (value.deleted === 1) deletes += 1;
+          else if (value.deleted !== 0) mixAnomalies.push(`r${round} bdel deleted=${value.deleted}`);
+          if ((value.deleted ?? 0) + (value.skipped?.length ?? 0) !== 1) {
+            mixAnomalies.push(`r${round} bdel 恒等式破`);
+          }
+        }
+      });
+      const after = await prisma.customer.findUnique({
+        where: { id: row.id },
+        select: { version: true },
+      });
+      if (deletes > 1) mixAnomalies.push(`r${round} 删除成功 ${deletes} 次`);
+      if (deletes === 1) {
+        if (after !== null) mixAnomalies.push(`r${round} 删了又复活`);
+      } else if (after === null) {
+        mixAnomalies.push(`r${round} 无人删成功但行消失`);
+      } else if (after.version !== row.version + bumps) {
+        mixAnomalies.push(`r${round} version=${after.version} 期望 ${row.version + bumps}`);
+      }
+      const audits = await prisma.operationLog.count({
+        where: { targetId: row.id, action: LOG_ACTIONS.CUSTOMER_UPDATE },
+      });
+      if (audits !== updateWins) mixAnomalies.push(`r${round} 审计 ${audits} 条 vs update 成功 ${updateWins}`);
+      await sweep([row.id]);
+    }
+    check(
+      `七路同版本混跑 ${MIX_ROUNDS} 轮：无 500 / 无丢更新 / version 与审计守恒`,
+      mixAnomalies.length === 0,
+      mixAnomalies.slice(0, 5).join(' ; '),
+    );
+    const favoredTrials = Object.values(firstMover).reduce((sum, n) => sum + n, 0);
+    const favoredWins = Object.entries(firstMover)
+      .filter(([k]) => k.endsWith(':ok'))
+      .reduce((sum, [, n]) => sum + n, 0);
+    check(
+      '七路混跑：先发者 0ms 优势生效（先发成功 ≥ 18 / 28）',
+      favoredWins >= 18,
+      `${favoredWins}/${favoredTrials} ${JSON.stringify(firstMover)}`,
+    );
+    console.log(`  混跑分布 = ${JSON.stringify(mixTally)}`);
+
+    const auditFailRow = await fresh('auditfail', { remark: 'w0' });
+    const brokenOpLog = new OperationLogService(prisma);
+    brokenOpLog.log = async () => {
+      throw new Error('模拟日志写失败');
+    };
+    const brokenService = new CustomerService(prisma, brokenOpLog);
+    let auditFailErr: unknown;
+    try {
+      await brokenService.update(
+        { id: Number(auditFailRow.id), version: auditFailRow.version, remark: 'w1' } as never,
+        operator,
+      );
+    } catch (e) {
+      auditFailErr = e;
+    }
+    const auditFailAfter = await prisma.customer.findUniqueOrThrow({
+      where: { id: auditFailRow.id },
+      select: { remark: true, version: true },
+    });
+    check(
+      '审计写失败：异常上抛（不被吞成假成功）',
+      auditFailErr instanceof Error && auditFailErr.message === '模拟日志写失败',
+      auditFailErr instanceof Error ? auditFailErr.message : String(auditFailErr),
+    );
+    check(
+      '审计写失败：业务写随事务回滚（remark/version 原样）',
+      auditFailAfter.remark === 'w0' && auditFailAfter.version === auditFailRow.version,
+      `remark=${auditFailAfter.remark} version=${auditFailAfter.version}`,
+    );
+    const auditFailLogs = await prisma.operationLog.count({
+      where: { targetId: auditFailRow.id, action: LOG_ACTIONS.CUSTOMER_UPDATE },
+    });
+    check('审计写失败：库中无残留审计', auditFailLogs === 0, `实际 ${auditFailLogs} 条`);
+    await sweep([auditFailRow.id]);
+
     const dupName = `${name}_dup`;
     const createSettled = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, () => service.create({ name: dupName } as never, operator)),
@@ -528,7 +715,7 @@ async function main() {
     check('探针临时客户已清理，行数回到基线', (await prisma.customer.count()) === optionsBaseline);
 
     console.log(
-      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 改名竞速 name_norm 同步 / 审计同事务 / 空保存不写 / 改名撞名被唯一键拦下且 A 行原样 / ensure 只建一条 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 / options 截断·回填·置顶·停用·拼音·通配符转义 全部成立',
+      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 改名竞速 name_norm 同步 / 审计同事务 / 空保存不写 / 改名撞名被唯一键拦下且 A 行原样 / ensure 只建一条 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 / options 截断·回填·置顶·停用·拼音·通配符转义 / before 过期不覆盖 / 七路混跑守恒 / 审计失败整笔回滚 全部成立',
     );
   } finally {
     if (customerId != null) {
