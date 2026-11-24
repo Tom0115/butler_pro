@@ -15,7 +15,7 @@ const N_BS1 = `zpB1${SFX}`;
 const N_BS2 = `zpB2${SFX}`;
 const ALL = [N_EMPTY, N_TOGGLE, N_CONFLICT, N_CONFLICT_UI, N_RELOAD, N_RELOAD_SRV, N_BS1, N_BS2];
 
-type UnitRow = { id: number; name: string; status: string; version: number };
+type UnitRow = { id: string; name: string; status: string; version: number };
 
 async function listUnits(page: Page): Promise<UnitRow[]> {
   const r = await api(page, masterDataContracts.unitList, { page: 1, pageSize: 100 });

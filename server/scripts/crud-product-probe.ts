@@ -11,6 +11,7 @@ import { ProductInsertService } from '../src/modules/product/item/product-insert
 import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 const check = makeCheck('crud-product');
 
@@ -58,7 +59,7 @@ async function main() {
     unitId = unit.id;
 
     const base = await mk(`zqp${sfx}`);
-    createdIds.push(BigInt(base.id));
+    createdIds.push(toDbId(base.id));
     const results = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, (_, i) =>
         updateService.update(
@@ -80,18 +81,18 @@ async function main() {
       failed.map((f) => (f.reason as { bizCode?: string }).bizCode).join(','),
     );
     const after = await prisma.product.findUniqueOrThrow({
-      where: { id: BigInt(base.id) },
+      where: { id: toDbId(base.id) },
       select: { version: true, name: true },
     });
     check('版本只前进一步', after.version === base.version + 1, `version=${after.version}`);
     check('终值是胜出者之一', new RegExp(`^zqp${sfx}_\\d+$`).test(after.name), `name=${after.name}`);
     const auditCount = await prisma.operationLog.count({
-      where: { targetId: BigInt(base.id), action: LOG_ACTIONS.PRODUCT_UPDATE },
+      where: { targetId: toDbId(base.id), action: LOG_ACTIONS.PRODUCT_UPDATE },
     });
     check('并发编辑只留 1 条审计', auditCount === 1, `audit=${auditCount}`);
 
     const beforeDiff = await prisma.product.findUniqueOrThrow({
-      where: { id: BigInt(base.id) },
+      where: { id: toDbId(base.id) },
       select: { name: true, salePrice: true, version: true },
     });
     await updateService.update(
@@ -99,7 +100,7 @@ async function main() {
       operator,
     );
     const afterDiff = await prisma.product.findUniqueOrThrow({
-      where: { id: BigInt(base.id) },
+      where: { id: toDbId(base.id) },
       select: { name: true, salePrice: true, status: true, version: true },
     });
     check(
@@ -112,7 +113,7 @@ async function main() {
     );
 
     const priceRow = await prisma.product.findUniqueOrThrow({
-      where: { id: BigInt(base.id) },
+      where: { id: toDbId(base.id) },
       select: { salePrice: true, version: true },
     });
     const priceResults = await Promise.allSettled(
@@ -152,7 +153,7 @@ async function main() {
     const dupRows = await prisma.product.count({ where: { name: sameName } });
     check('库里同名同规格只有 1 行', dupRows === 1, `rows=${dupRows}`);
     if (dupOk.length === 1) {
-      createdIds.push(BigInt((dupOk[0] as PromiseFulfilledResult<{ id: number }>).value.id));
+      createdIds.push(toDbId((dupOk[0] as PromiseFulfilledResult<{ id: string }>).value.id));
     }
 
     const victim = await mk(`zqdel${sfx}`);
@@ -171,7 +172,7 @@ async function main() {
       }),
       delFail.map((f) => (f.reason as { bizCode?: string }).bizCode).join(','),
     );
-    check('被删的行确实没了', (await prisma.product.count({ where: { id: BigInt(victim.id) } })) === 0);
+    check('被删的行确实没了', (await prisma.product.count({ where: { id: toDbId(victim.id) } })) === 0);
 
     const stocked = await createService.create(
       {
@@ -191,7 +192,7 @@ async function main() {
       } as never,
       operator,
     );
-    createdIds.push(BigInt(stocked.id));
+    createdIds.push(toDbId(stocked.id));
     const stockFail = await deleteService
       .delete({ id: stocked.id, version: stocked.version } as never, operator)
       .then(
@@ -227,10 +228,10 @@ async function main() {
       } as never,
       operator,
     );
-    createdIds.push(BigInt(zeroed.id));
+    createdIds.push(toDbId(zeroed.id));
     await prisma.$transaction((tx) =>
       inventory.changeStock(tx as never, {
-        productId: BigInt(zeroed.id),
+        productId: toDbId(zeroed.id),
         changeQty: '-1.00',
         bizType: INVENTORY_BIZ_TYPES.ADJUST,
         operatorId: operator.id,
@@ -280,8 +281,8 @@ async function main() {
     );
     const initOk = initResults.filter(
       (r) => r.status === 'fulfilled',
-    ) as PromiseFulfilledResult<{ id: number }>[];
-    const initIds = initOk.map((r) => BigInt(r.value.id));
+    ) as PromiseFulfilledResult<{ id: string }>[];
+    const initIds = initOk.map((r) => toDbId(r.value.id));
     createdIds.push(...initIds);
     check('50 并发带期初建档全部成功', initOk.length === CONCURRENCY, `成功 ${initOk.length}`);
     const stocks = await prisma.inventory.findMany({
@@ -313,13 +314,13 @@ async function main() {
 
     for (let i = 0; i < 30; i += 1) {
       const r = await mk(`zqpg${sfx}_${i}`);
-      createdIds.push(BigInt(r.id));
+      createdIds.push(toDbId(r.id));
     }
     let churning = true;
     const churn = (async () => {
       for (let round = 1; churning && round <= 200; round += 1) {
         const r = await mk(`zqpg${sfx}_tmp_${round}`);
-        const pid = BigInt(r.id);
+        const pid = toDbId(r.id);
         await prisma.productPriceHistory.deleteMany({ where: { productId: pid } });
         await prisma.operationLog.deleteMany({ where: { targetId: pid } });
         await prisma.product.delete({ where: { id: pid } });

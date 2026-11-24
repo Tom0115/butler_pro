@@ -33,8 +33,7 @@ const sourceMode = computed<PosMode>(() => {
 });
 const sourceId = computed(() => {
   const raw = route.query.edit ?? route.query.copyFrom;
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? n : null;
+  return typeof raw === 'string' && raw !== '' ? raw : null;
 });
 const editOrderNo = ref<string | null>(null);
 const expectedVersion = ref<number | null>(null);
@@ -247,7 +246,7 @@ watch(
     loadedKey = sourceKey.value;
     const fill = orderBackfill(d);
     lines.value = fill.lines;
-    const productIds = [...new Set(fill.lines.map((line) => line.productId).filter((id): id is number => id != null))];
+    const productIds = [...new Set(fill.lines.map((line) => line.productId).filter((id): id is string => id != null))];
     if (productIds.length > 0) {
       void productApi.productPriceRefs({ productIds }).then(({ list }) => {
         const byId = new Map(list.map((item) => [item.productId, item]));
@@ -321,7 +320,7 @@ function clearAll() {
   nextTick(() => lineTableRef.value?.focusCell(0, 'name'));
 }
 
-function onCustomer(v: number | null) {
+function onCustomer(v: string | null) {
   pay.customerId = v;
 }
 function onSaleDate(v: string) {

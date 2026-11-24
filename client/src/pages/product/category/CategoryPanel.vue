@@ -5,6 +5,7 @@ import { useCategoryActions, type CategorySavePayload } from './use-category-act
 import { usePanelLayout } from './use-panel-layout';
 import {
   ALL_CATEGORY,
+  UNCATEGORIZED,
   flattenCategoryIds,
   toParentTreeOptions,
   toCategoryTreeOptions,
@@ -18,10 +19,10 @@ import type { RequestError } from '@/api/client';
 defineOptions({ name: 'CategoryPanel' });
 
 const props = defineProps<{
-  /** 选中的分类 id（0 = 全部），与商品列表查询联动 */
-  selected: number;
+  /** 选中的分类 id（ALL_CATEGORY/UNCATEGORIZED 为虚拟哨兵），与商品列表查询联动 */
+  selected: string;
 }>();
-const emit = defineEmits<{ 'update:selected': [id: number] }>();
+const emit = defineEmits<{ 'update:selected': [id: string] }>();
 
 /**
  * 商品分类面板容器：布局（可收起/可拖宽，持久化）+ 查看/编辑模式 + 搜索开关 + 选中契约。
@@ -40,12 +41,12 @@ const treeOptions = computed(() => toCategoryTreeOptions(tree.value));
 
 /** 子分类数（含更深层）：逐级向上给祖先累加，O(n × 深度) —— 比逐个算后代少一个量级 */
 const descendantCounts = computed(() => {
-  const parentOf = new Map<number, number | null>();
+  const parentOf = new Map<string, string | null>();
   for (const n of tree.value) parentOf.set(n.id, n.parentId);
-  const counts = new Map<number, number>();
+  const counts = new Map<string, number>();
   for (const n of tree.value) {
-    const seen = new Set<number>([n.id]);
-    let p = n.parentId;
+    const seen = new Set<string>([n.id]);
+    let p: string | null = n.parentId;
     while (p != null && !seen.has(p)) {
       seen.add(p);
       counts.set(p, (counts.get(p) ?? 0) + 1);
@@ -56,8 +57,8 @@ const descendantCounts = computed(() => {
 });
 
 // 删除确认的补充信息：能删/不能删、为什么，点之前就说清（此前要等服务端拒绝才知道）
-const deleteHints = computed<Record<number, string>>(() => {
-  const hints: Record<number, string> = {};
+const deleteHints = computed<Record<string, string>>(() => {
+  const hints: Record<string, string> = {};
   for (const n of tree.value) {
     const kids = descendantCounts.value.get(n.id) ?? 0;
     hints[n.id] = kids > 0 ? `含 ${kids} 个子分类，要先删子分类` : '无子分类';
@@ -65,14 +66,14 @@ const deleteHints = computed<Record<number, string>>(() => {
   return hints;
 });
 
-function onSelect(id: number) {
+function onSelect(id: string) {
   emit('update:selected', id);
 }
 // 删除/别处改动后若选中项已不存在，回落到"全部"，避免列表停在失效过滤条件上。
 // 只校验真实分类 id：0（全部）与 -1（未分类）是前端虚拟哨兵、天然不在分类 id 集里，
 // 原判据对它们同样成立——于是"筛选未分类"时任何一次分类写操作都会把筛选静默打回全部。
 watch(tree, (list) => {
-  if (props.selected <= ALL_CATEGORY) return;
+  if (props.selected === ALL_CATEGORY || props.selected === UNCATEGORIZED) return;
   if (!flattenCategoryIds(list).includes(props.selected)) {
     emit('update:selected', ALL_CATEGORY);
   }
@@ -81,12 +82,12 @@ watch(tree, (list) => {
 // ---------------- 编辑态（表单/增删改的用户反馈在容器，弹窗与树只抛意图） ----------------
 const editing = ref<CategoryEditing>(null);
 
-function openCreate(parentId: number | null) {
-  editing.value = { id: 0, parentId, name: '' };
+function openCreate(parentId: string | null) {
+  editing.value = { id: '', parentId, name: '' };
 }
 function openEdit(node: {
-  id: number;
-  parentId: number | null;
+  id: string;
+  parentId: string | null;
   name: string;
   sortOrder: number;
   version: number;
@@ -110,7 +111,7 @@ function handleConfirm(values: CategorySavePayload) {
 
   let payload: CategorySavePayload;
   if (!values.id) {
-    payload = { id: 0, name, parentId };
+    payload = { id: '', name, parentId };
   } else {
     payload = { id: values.id, version: base.version };
     if (name !== base.name) payload.name = name;
@@ -192,7 +193,7 @@ function showVersionConflict(payload: CategorySavePayload, err: RequestError): v
   });
 }
 
-function handleRemove(id: number, version: number) {
+function handleRemove(id: string, version: number) {
   remove({ id, version }, {
     onSuccess: () => {
       toastSuccess('删除成功');

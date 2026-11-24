@@ -77,7 +77,7 @@ onMounted(() => {
 // 商品明细底窗（2026-10-07 定稿主从联动；2026-10-08 定稿开合与反馈全在列表行上）：
 // 行点击 = 选中该单（ProTable activeRowKey 主色浅底高亮）+ 底窗展开；再点同一行 =
 // 收起并清高亮；单号链接（整页详情）与操作列已 .stop 防误触
-const paneOrder = ref<{ id: number; orderNo: string } | null>(null);
+const paneOrder = ref<{ id: string; orderNo: string } | null>(null);
 const paneOpen = ref(false);
 const activeRowKey = computed(() =>
   paneOpen.value && paneOrder.value ? paneOrder.value.id : null,
@@ -87,7 +87,7 @@ function onRowClick(row: ProRow) {
     paneOpen.value = false;
     return;
   }
-  paneOrder.value = { id: row.id as number, orderNo: row.orderNo as string };
+  paneOrder.value = { id: String(row.id), orderNo: row.orderNo as string };
   paneOpen.value = true;
 }
 

@@ -16,7 +16,7 @@ defineOptions({ name: 'DocItemsPane' });
 const props = withDefaults(
   defineProps<{
     /** 有单才渲染（null = 收起） */
-    orderId: number | null;
+    orderId: string | null;
     open: boolean;
     caption: string;
     columns: ProColumn[];

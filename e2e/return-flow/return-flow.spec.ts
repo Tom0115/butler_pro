@@ -24,9 +24,9 @@ async function stockOf(page: Page): Promise<string> {
 }
 
 test.describe.serial('退货流程业务契约', () => {
-  let productId: number;
-  let saleOrderId: number;
-  const returnIds: number[] = [];
+  let productId: string;
+  let saleOrderId: string;
+  const returnIds: string[] = [];
 
   test('c1 锚点准备：建商品 + 库存调整 +100 + 销售单卖出 30', async ({ page }) => {
     await page.goto('/sale/list');

@@ -10,6 +10,7 @@ import {
   toProductData,
   type ProductEditableInput,
 } from './product-shared.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
 
 export interface ProductUpdateBefore {
   code: string;
@@ -42,7 +43,8 @@ interface ProductUpdatePatch {
 
 export function idEquals(a: unknown, b: unknown): boolean {
   if (a == null || b == null) return a == null && b == null;
-  return BigInt(a as number | bigint) === BigInt(b as number | bigint);
+  if (typeof a === 'number' || typeof b === 'number') return a === b;
+  return toDbId(a as string | bigint) === toDbId(b as string | bigint);
 }
 
 function mergeProductInput(
@@ -58,15 +60,15 @@ function mergeProductInput(
       dto.categoryId !== undefined
         ? dto.categoryId == null
           ? null
-          : BigInt(dto.categoryId)
+          : toDbId(dto.categoryId)
         : before.categoryId,
     brandId:
       dto.brandId !== undefined
         ? dto.brandId == null
           ? null
-          : BigInt(dto.brandId)
+          : toDbId(dto.brandId)
         : before.brandId,
-    unitId: dto.unitId !== undefined ? BigInt(dto.unitId) : before.unitId,
+    unitId: dto.unitId !== undefined ? toDbId(dto.unitId) : before.unitId,
     salePrice: dto.salePrice !== undefined ? dto.salePrice : before.salePrice.toString(),
     minStock:
       dto.minStock !== undefined

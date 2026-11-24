@@ -7,27 +7,27 @@ import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 defineOptions({ name: 'ReturnCreateHeader' });
 
 defineProps<{
-  salesOrderId: number | null;
-  customerId: number | null;
+  salesOrderId: string | null;
+  customerId: string | null;
   settlement: Settlement;
   returnDate: string;
   sourceMode: 'new' | 'from' | 'copy' | 'edit';
   editTarget: { returnNo: string } | null;
-  orderOptions: Array<{ label: string; value: number }>;
+  orderOptions: Array<{ label: string; value: string }>;
   orderSearching: boolean;
 }>();
 
 const emit = defineEmits<{
-  'update:salesOrderId': [value: number | null];
-  'update:customerId': [value: number | null];
+  'update:salesOrderId': [value: string | null];
+  'update:customerId': [value: string | null];
   'update:returnDate': [value: string];
   'update:settlement': [value: Settlement];
   search: [keyword: string];
-  select: [id: number];
+  select: [id: string];
   clear: [];
 }>();
 
-function onOrderValue(v: number | null) {
+function onOrderValue(v: string | null) {
   emit('update:salesOrderId', v);
   if (v == null) emit('clear');
   else emit('select', v);
@@ -58,7 +58,7 @@ function onOrderValue(v: number | null) {
         walkin
         allow-create
         placeholder="散客"
-        @update:value="(v: number | undefined) => emit('update:customerId', v ?? null)"
+        @update:value="(v: string | undefined) => emit('update:customerId', v ?? null)"
       />
     </field-row>
     <field-row label="退货日期">

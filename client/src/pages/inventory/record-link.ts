@@ -4,7 +4,7 @@ import { INVENTORY_BIZ_TYPES, type InventoryBizType } from '@butler/api-contract
 // 流水抽屉与流水列表页共用——单号链接按 bizType 跳对应单据详情整页；
 // 无单据的动作（期初/调整）返回 null（纯文本 —）。
 // 冲正必须按来源分流（reverse_sale/return/purchase 各跳各的单）。
-export function recordLinkOf(row: { bizType: InventoryBizType; bizId: number | null }): string | null {
+export function recordLinkOf(row: { bizType: InventoryBizType; bizId: string | null }): string | null {
   if (row.bizId == null) return null;
   switch (row.bizType) {
     case INVENTORY_BIZ_TYPES.SALE_OUT:

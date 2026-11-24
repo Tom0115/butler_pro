@@ -7,6 +7,7 @@ import { SaleService } from '../src/modules/sale/order/sale.service.js';
 import { SaleOutboundService } from '../src/modules/sale/order/sale-outbound.service.js';
 import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.js';
 import { makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 const check = makeCheck('sale-order');
 const today = new Date().toISOString().slice(0, 10);
@@ -29,7 +30,7 @@ async function main() {
     customerId: null,
     saleDate: today,
     remark: null,
-    items: [{ productId: Number(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+    items: [{ productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
     discountAmount: '0',
     settlement: 'cash',
   }) as never;
@@ -49,16 +50,16 @@ async function main() {
     const unit = await prisma.unit.create({ data: { name: `zso${sfx}`, nameNorm: `zso${sfx}` }, select: { id: true } });
     unitId = unit.id;
     const product = await productSvc.create({
-      name: `zsop${sfx}`, unitId: Number(unit.id), salePrice: '10.00', purchasePrice: '6.00',
+      name: `zsop${sfx}`, unitId: String(unit.id), salePrice: '10.00', purchasePrice: '6.00',
       initialQty: '100', aliases: [], spec: null, brandId: null, categoryId: null,
       minStock: null, maxStock: null, status: 'enabled', remark: null,
     } as never, operator);
-    productId = BigInt(product.id);
+    productId = toDbId(product.id);
     check('初始库存 100', (await stockOf()) === 100, String(await stockOf()));
 
     const creates = await Promise.allSettled(Array.from({ length: 5 }, () => saleSvc.create(saleDto('1'), operator)));
     check('并发创建 5 单全部成功', creates.every((r) => r.status === 'fulfilled'), creates.map((r) => r.status).join(','));
-    for (const r of creates) if (r.status === 'fulfilled') saleIds.push(BigInt((r.value as { id: number }).id));
+    for (const r of creates) if (r.status === 'fulfilled') saleIds.push(toDbId((r.value as { id: string }).id));
     check('创建后库存 95', (await stockOf()) === 95, String(await stockOf()));
     check('创建后库存恒等', await identity());
 
@@ -66,7 +67,7 @@ async function main() {
     const updateBody = {
       id: Number(saleIds[0]), expectedVersion: firstDetail.version, customerId: null,
       settlement: 'cash', saleDate: today, remark: null, discountAmount: '0',
-      items: [{ productId: Number(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId: String(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
     } as never;
     const updates = await Promise.allSettled([saleSvc.update(updateBody, operator), saleSvc.update(updateBody, operator)]);
     check('并发编辑同单仅一个成功', updates.filter((r) => r.status === 'fulfilled').length === 1, updates.map((r) => r.status).join(','));
@@ -77,7 +78,7 @@ async function main() {
       saleSvc.create(saleDto('1'), operator),
     ]);
     check('并发作废/创建均成功', cancel.status === 'fulfilled' && createB.status === 'fulfilled', `cancel=${cancel.status}, create=${createB.status}`);
-    if (createB.status === 'fulfilled') saleIds.push(BigInt((createB.value as { id: number }).id));
+    if (createB.status === 'fulfilled') saleIds.push(toDbId((createB.value as { id: string }).id));
     check('并发作废/创建后库存 94', (await stockOf()) === 94, String(await stockOf()));
     check('并发操作后库存恒等', await identity());
 

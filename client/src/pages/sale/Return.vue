@@ -75,8 +75,8 @@ function onHideCancelled(v: boolean) {
 // 筛选下拉"无筛选"态惯例：显式"全部"选项（value 'all'，快照出口折叠为 undefined），
 // 不用占位符 + clearable——空态语义可见可点击（2026-10-07 用户定稿）
 const advOpen = ref(false);
-const filterCustomerId = ref<number | null>(null);
-const filterOperatorId = ref<number | 'all'>('all');
+const filterCustomerId = ref<string | null>(null);
+const filterOperatorId = ref<string | 'all'>('all');
 const { data: operatorOptionsData } = useQuery({
   queryKey: ['sale', 'return', 'operator-options'],
   queryFn: () => saleReturnApi.saleReturnOperatorOptions(),
@@ -181,7 +181,7 @@ function rowActionsOf(row: ProRow) {
 
 // ---- 作废（管理员，2026-10-10 定稿：理由恢复为可填可不填——填了随操作日志留痕，详情单头展示） ----
 const { mutate: cancelMutate } = useMutation({
-  mutationFn: (args: { id: number; cancelReason: string | null }) =>
+  mutationFn: (args: { id: string; cancelReason: string | null }) =>
     saleReturnApi.saleReturnCancel(args),
   onSuccess: () => {
     toastSuccess('已作废（库存已回滚）');
@@ -207,7 +207,7 @@ function onVoid(row: SaleReturnListDto) {
 
 // 打印退货凭证（241×140）：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页
 //（降级渲染器 PrintReturn.vue）
-async function onPrint(id: number) {
+async function onPrint(id: string) {
   if (clodopAvailable()) {
     const r = await printReturnViaClodop(id);
     if (r === 'printed') {
@@ -219,13 +219,13 @@ async function onPrint(id: number) {
   window.open(`/sale/return/print/${id}`, '_blank');
 }
 
-function openDetail(id: number) {
+function openDetail(id: string) {
   router.push(`/sale/return-detail/${id}`);
 }
 
 // 明细底窗（2026-10-10 对齐销售列表主从联动）：行点击 = 选中该单（activeRowKey 主色
 // 浅底高亮）+ 底窗展开；再点同一行 = 收起并清高亮。单号/原单链接与操作列 .stop 防误触
-const paneOrder = ref<{ id: number; orderNo: string } | null>(null);
+const paneOrder = ref<{ id: string; orderNo: string } | null>(null);
 const paneOpen = ref(false);
 const activeRowKey = computed(() =>
   paneOpen.value && paneOrder.value ? paneOrder.value.id : null,
@@ -235,7 +235,7 @@ function onRowClick(row: ProRow) {
     paneOpen.value = false;
     return;
   }
-  paneOrder.value = { id: row.id as number, orderNo: row.returnNo as string };
+  paneOrder.value = { id: String(row.id), orderNo: row.returnNo as string };
   paneOpen.value = true;
 }
 

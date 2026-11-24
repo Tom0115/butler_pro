@@ -40,7 +40,7 @@ const listQuery = useQuery({
 const { data: listData, isFetching } = listQuery;
 
 const { mutate: toggleMutate } = useMutation({
-  mutationFn: (id: number) => systemApi.userToggleStatus({ id }),
+  mutationFn: (id: string) => systemApi.userToggleStatus({ id }),
   onSuccess: () => {
     toastSuccess('操作成功');
     refresh();
@@ -65,7 +65,7 @@ const columns = computed<ProColumn[]>(() => [
 ]);
 
 function onCreateUser() {
-  editing.value = { id: 0, username: '', name: '' };
+  editing.value = { id: '', username: '', name: '' };
 }
 
 // slot 行取值（ProRow → UserDto 一次收窄供模板消费）

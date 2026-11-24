@@ -26,7 +26,7 @@ const CUSTOMER_NAME = 'e2e 写路径客户';
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** 锚点品牌 id：找到即复用，不存在才建（替代已删除的 ensure 入口） */
-async function ensureBrandId(page: Page): Promise<number> {
+async function ensureBrandId(page: Page): Promise<string> {
   const brands = await api(page, masterDataContracts.brandList, { keyword: BRAND_NAME });
   const brand = brands.data.list.find((b: any) => b.name === BRAND_NAME);
   if (brand) return brand.id;
@@ -44,22 +44,22 @@ async function stockOf(page: Page): Promise<string> {
 }
 
 /** 锚点商品当前乐观锁版本（编辑契约 version 必填，每次写自增 → 连续编辑必须逐次取最新） */
-async function productVersion(page: Page, id: number): Promise<number> {
+async function productVersion(page: Page, id: string): Promise<number> {
   const d = await api(page, productContracts.productDetail, { id });
   expect(d.code).toBe('OK');
   return d.data.version as number;
 }
 
 test.describe.serial('写路径业务契约', () => {
-  let productId: number;
-  let customerId: number;
+  let productId: string;
+  let customerId: string;
 
   test('w1 锚点准备（幂等）：单位/品牌/商品/客户 ensure + 唯一性与大小写变体拒', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
     // 单位锚点：找到即复用
-    let unitId: number;
+    let unitId: string;
     const units = await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME });
     const unit = units.data.list.find((u: any) => u.name === UNIT_NAME);
     if (unit) {
@@ -127,7 +127,7 @@ test.describe.serial('写路径业务契约', () => {
     expect(pctUnits.data.list.every((u: any) => u.name.includes('%'))).toBe(true);
 
     // 品牌锚点：找到即复用
-    let brandId: number;
+    let brandId: string;
     const brands = await api(page, masterDataContracts.brandList, { keyword: BRAND_NAME });
     const brand = brands.data.list.find((b: any) => b.name === BRAND_NAME);
     if (brand) {
@@ -200,7 +200,7 @@ test.describe.serial('写路径业务契约', () => {
     const b = await api(page, masterDataContracts.unitCreate, { name: 'wp-e2e-batch-b' });
     expect(a.code).toBe('OK');
     expect(b.code).toBe('OK');
-    const tempIds: number[] = [a.data.id, b.data.id];
+    const tempIds: string[] = [a.data.id, b.data.id];
     const anchorId = (await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
 
     // 服务端分页：pageSize=1 只回一行，total 不受分页影响（与品牌同构）
@@ -293,7 +293,7 @@ test.describe.serial('写路径业务契约', () => {
     // 靶品只在本例存活期间需要：测完删掉，否则它作为一行商品常驻商品列表，
     // 每轮新建还换 id/时间戳——视觉基线拍的是列表行，多一行就是一次永久漂移
     // （2026-11-01：库里扫出 5 个这种"用过即弃"的残留商品）
-    let dupId: number | null = anchor()?.id ?? null;
+    let dupId: string | null = anchor()?.id ?? null;
     try {
       if (!anchor()) {
         const created = await api(page, productContracts.productCreate, {

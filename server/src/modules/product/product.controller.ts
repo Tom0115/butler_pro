@@ -40,6 +40,7 @@ import { ProductDeleteService } from './item/product-delete.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
 import { ProductSuggestService } from './item/product-suggest.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
+import { toDbId } from '../../common/utils/wire-id.js';
 
 @Controller('product')
 export class ProductController {
@@ -76,7 +77,7 @@ export class ProductController {
 
   @Post('detail')
   detail(@Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto): Promise<ProductDto> {
-    return this.query.detail(BigInt(dto.id));
+    return this.query.detail(toDbId(dto.id));
   }
 
   @Post('create')

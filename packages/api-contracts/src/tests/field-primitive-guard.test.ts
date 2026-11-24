@@ -96,6 +96,6 @@ test('禁止非 core 的主键出参用裸 z.number()（DTO id 也要走 idField
   assert.deepEqual(
     hits,
     [],
-    `以下位置的主键用裸 z.number()，请改用 idField（出参也应有安全上限）：\n${fmt(hits)}`,
+    `以下位置的主键用裸 z.number()，请改用 idField（id 在 wire 上必须是十进制字符串）：\n${fmt(hits)}`,
   );
 });

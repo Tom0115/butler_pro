@@ -255,7 +255,7 @@ const ProductSaveBaseSchema = z.object({
   categoryId: nullableIdField().optional(),
   brandId: nullableIdField().default(null),
   spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
-  unitId: idField().int({ message: '请选择单位' }),
+  unitId: idField({ message: '请选择单位' }),
   // 金额/数量字段统一 moneyInputSchema 工厂（string 模式）：拒绝超过两位小数的输入 + 位宽护栏（backend.md 钱相关设计）
   salePrice: moneyInputSchema('请输入销售价'),
   // 档案进货价（三态）：undefined = 不改动（编辑表单未提交该字段）、null = 清空、数值 = 写入（收口两位）
@@ -311,7 +311,7 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
     version: versionField(),
     // 四大业务字段也改成可选（真差量的关键）：不传 = 不动，服务端就不会用旧值把别人刚改的覆盖掉
     name: requiredTextField('商品名称', TEXT_LIMITS.productName).optional(),
-    unitId: idField().int({ message: '请选择单位' }).optional(),
+    unitId: idField({ message: '请选择单位' }).optional(),
     salePrice: moneyInputSchema('请输入销售价').optional(),
     aliases: aliasesSchema.optional(),
     brandId: nullableIdField().optional(),

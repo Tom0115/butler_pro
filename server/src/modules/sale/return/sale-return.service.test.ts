@@ -7,7 +7,7 @@ import { SaleReturnService } from './sale-return.service.js';
 
 const operator = { id: 1n, username: 't', name: 't', tokenVersion: 0 } as AuthUser;
 
-const items = [{ productId: 1, qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', taxRate: '0', discountRate: '100' }];
+const items = [{ productId: '1', qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', taxRate: '0', discountRate: '100' }];
 
 function makeHarness(
   options: { products?: unknown[]; customerStatus?: string; orderCustomerId?: bigint | null } = {},

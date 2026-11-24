@@ -35,8 +35,8 @@ test('按 id 升序 FOR UPDATE 加锁，复核在锁后，只删无引用行', a
   assert.deepEqual(seq, ['lock', 'refcheck', 'delete']);
   assert.equal(out.count, 1);
   assert.deepEqual(deleted, [1n]);
-  assert.deepEqual(out.candidates, [{ id: 1, name: 'A' }]);
-  assert.deepEqual(out.recheckSkipped, [{ id: 2, name: 'B', reason: '已被商品引用' }]);
+  assert.deepEqual(out.candidates, [{ id: '1', name: 'A' }]);
+  assert.deepEqual(out.recheckSkipped, [{ id: '2', name: 'B', reason: '已被商品引用' }]);
 });
 
 test('加锁只拿到部分候选：锁不到的行补 skipped（不存在或已被删除）', async () => {
@@ -48,7 +48,7 @@ test('加锁只拿到部分候选：锁不到的行补 skipped（不存在或已
     deleteRows: async (_tx, ids) => ids.length,
   });
   assert.equal(out.count, 1);
-  assert.deepEqual(out.recheckSkipped, [{ id: 2, name: '#2', reason: '不存在或已被删除' }]);
+  assert.deepEqual(out.recheckSkipped, [{ id: '2', name: '#2', reason: '不存在或已被删除' }]);
 });
 
 test('无可删行：不调用 deleteRows', async () => {
@@ -65,5 +65,5 @@ test('无可删行：不调用 deleteRows', async () => {
   });
   assert.equal(deleteCalled, false);
   assert.equal(out.count, 0);
-  assert.deepEqual(out.recheckSkipped, [{ id: 1, name: '#1', reason: '不存在或已被删除' }]);
+  assert.deepEqual(out.recheckSkipped, [{ id: '1', name: '#1', reason: '不存在或已被删除' }]);
 });

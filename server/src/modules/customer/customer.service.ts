@@ -9,7 +9,7 @@ import {
   LOG_MODULES,
 } from '@butler/api-contracts';
 import { normalizeForDup } from '../../common/utils/name-dup.js';
-import { toWireId } from '../../common/utils/wire-id.js';
+import { toWireId, toDbId } from '../../common/utils/wire-id.js';
 import type {
   CustomerBatchDeleteResult,
   CustomerBatchIdsDto,
@@ -184,7 +184,7 @@ export class CustomerService {
   }
 
   async options(query: CustomerOptionsQuery): Promise<{ list: CustomerOption[] }> {
-    const selectedIds = (query.selectedIds ?? []).map((v) => BigInt(v));
+    const selectedIds = (query.selectedIds ?? []).map((v) => toDbId(v));
     const browse: Prisma.Sql[] = [];
     if (!query.includeDisabled) {
       browse.push(Prisma.sql`status::text = ${CUSTOMER_STATUS.ENABLED}`);
@@ -266,7 +266,7 @@ export class CustomerService {
   }
 
   async update(dto: CustomerUpdateDto, operator: AuthUser): Promise<CustomerDto> {
-    const id = BigInt(dto.id);
+    const id = toDbId(dto.id);
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.CUSTOMER.EXISTS, message: CUSTOMER_DUP_UPDATE_MESSAGE }, context: 'customerUpdate' },
@@ -338,7 +338,7 @@ export class CustomerService {
       inUseMessage: (reason) => `该客户${reason}，无法删除；可改为停用（历史单据会保留）`,
       loadBefore: (tx): Promise<CustomerDeleteBeforeRow | null> =>
         tx.customer.findUnique({
-          where: { id: BigInt(dto.id) },
+          where: { id: toDbId(dto.id) },
           select: {
             name: true,
             status: true,
@@ -360,7 +360,7 @@ export class CustomerService {
       deleteRow: async (tx, id, version) =>
         (await tx.customer.deleteMany({ where: { id, version } })).count,
       reloadVersion: () =>
-        this.prisma.customer.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+        this.prisma.customer.findUnique({ where: { id: toDbId(dto.id) }, select: { version: true } }),
     });
   }
   async batchStatus(
@@ -479,10 +479,10 @@ export class CustomerService {
   }
 
   private async findInUseReasons(
-    ids: number[],
+    ids: string[],
     db: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<Map<string, string>> {
-    const bigIds = ids.map((v) => BigInt(v));
+    const bigIds = ids.map((v) => toDbId(v));
     if (bigIds.length === 0) return new Map();
     const idList = Prisma.join(bigIds.map((id) => Prisma.sql`${id}::bigint`));
     const rows = await db.$queryRaw<Array<{ customerId: bigint; reason: string }>>`

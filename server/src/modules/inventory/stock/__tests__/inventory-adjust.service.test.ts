@@ -31,7 +31,7 @@ function build(product: { id: bigint; name: string } | null) {
 }
 
 const dto = {
-  productId: 42,
+  productId: '42',
   changeQty: '2',
   reason: '破损' as const,
   remark: '测试调整',

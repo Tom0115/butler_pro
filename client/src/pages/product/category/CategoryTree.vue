@@ -12,32 +12,32 @@ defineOptions({ name: 'CategoryTree' });
 const props = defineProps<{
   /** naive 树选项（含虚拟"全部/未分类"根，见 category-tree-options.ts） */
   options: CategoryTreeOption[];
-  /** 选中的分类 id（0 = 全部；-1 = 未分类） */
-  selected: number;
+  /** 选中的分类 id（虚拟哨兵表示全部/未分类） */
+  selected: string;
   /** 编辑态：行尾显示增/改/删操作（权限由容器判定后下传） */
   editable: boolean;
   /** 搜索过滤关键字（NTree 内建 pattern） */
   pattern?: string;
   /** 删除确认里的补充信息（子分类数/商品数），按分类 id 索引；容器负责准备 */
-  deleteHints?: Record<number, string>;
+  deleteHints?: Record<string, string>;
 }>();
 
 const emit = defineEmits<{
-  select: [id: number];
+  select: [id: string];
   /** 新建分类：parentId = null 表示新建一级分类 */
-  create: [parentId: number | null];
+  create: [parentId: string | null];
   /** 编辑分类：version 是乐观锁令牌，弹窗必须原样回传（否则服务端判"已被他人修改"） */
   edit: [
     node: {
-      id: number;
-      parentId: number | null;
+      id: string;
+      parentId: string | null;
       name: string;
       sortOrder: number;
       version: number;
     },
   ];
   /** 删除分类：version 是乐观锁令牌，服务端据此判断"你删的还是你看到的那一行" */
-  remove: [id: number, version: number];
+  remove: [id: string, version: number];
 }>();
 
 // 滑块常显的前提是 naive 完成过一次尺寸测量（sync），而 sync 只由 scroll/resize 触发；
@@ -59,14 +59,14 @@ watch(() => props.options, nudgeScrollbar);
 
 function onSelect(keys: Array<string | number>) {
   if (!keys.length) return;
-  emit('select', keys[0] as number);
+  emit('select', String(keys[0]));
 }
 
 // 编辑态行尾操作：全部/任意真实分类（未满 5 级）→ 加子类；真实分类 → 编辑/删除。
 // 按钮包 hidden group-hover:inline-flex（node-props 注入 group），悬停该行才显形。
 function renderSuffix({ option }: { option: TreeOption }) {
   if (!props.editable) return null;
-  const key = option.key as number;
+  const key = String(option.key);
   const n = option as CategoryTreeOption;
   const iconBtn = (
     icon: 'plus' | 'pencil',
@@ -91,8 +91,8 @@ function renderSuffix({ option }: { option: TreeOption }) {
   const deletable = key !== ALL_CATEGORY && key !== UNCATEGORIZED;
   const openEditNode = () => {
     const node: {
-      id: number;
-      parentId: number | null;
+      id: string;
+      parentId: string | null;
       name: string;
       sortOrder: number;
       version: number;

@@ -16,7 +16,7 @@ import {
 import { isEffectiveLine, normTax, type PosLine } from '../line/use-sale-lines';
 
 interface PayForm {
-  customerId?: number | null;
+  customerId?: string | null;
   discountAmount?: string | null;
 }
 

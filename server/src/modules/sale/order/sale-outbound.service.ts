@@ -7,7 +7,7 @@ import { dec } from '@butler/money-kernel';
 type Tx = Prisma.TransactionClient;
 
 export interface SaleOutboundLine {
-  productId: number | null;
+  productId: bigint | null;
   qty: string;
 }
 
@@ -18,11 +18,11 @@ export class SaleOutboundService {
   async outbound(tx: Tx, orderId: bigint, lines: SaleOutboundLine[], operatorId: bigint): Promise<void> {
 
     const ordered = lines
-      .filter((l): l is SaleOutboundLine & { productId: number } => l.productId != null)
-      .sort((a, b) => a.productId - b.productId);
+      .filter((l): l is SaleOutboundLine & { productId: bigint } => l.productId != null)
+      .sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0));
     for (const l of ordered) {
       await this.inventory.changeStock(tx, {
-        productId: BigInt(l.productId),
+        productId: l.productId,
         changeQty: dec(l.qty).negated().toString(),
         bizType: INVENTORY_BIZ_TYPES.SALE_OUT,
         bizId: orderId,

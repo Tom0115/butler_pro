@@ -8,7 +8,7 @@ defineOptions({ name: 'CustomerSelect' });
 
 const props = withDefaults(
   defineProps<{
-    value?: number | null;
+    value?: string | null;
     /** 弹窗场景传 false，避免弹窗未开时就拉选项；默认挂载即拉 */
     enabled?: boolean;
     placeholder?: string;
@@ -37,7 +37,7 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{ 'update:value': [value: number | undefined] }>();
+const emit = defineEmits<{ 'update:value': [value: string | undefined] }>();
 
 const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword, 300);
@@ -105,7 +105,7 @@ async function onUpdate(v: number | string | null) {
     }
     return;
   }
-  emit('update:value', (v as number | null) ?? undefined);
+  emit('update:value', (v as string | null) ?? undefined);
 }
 </script>
 

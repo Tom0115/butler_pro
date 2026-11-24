@@ -4,7 +4,8 @@ import { BizException } from '../exceptions/biz.exception.js';
 const WIRE_ID = /^[1-9]\d{0,18}$/;
 const DB_ID_MAX = 9223372036854775807n;
 
-export function toDbId(wire: string): bigint {
+export function toDbId(wire: string | bigint): bigint {
+  if (typeof wire === 'bigint') return wire;
   if (!WIRE_ID.test(wire)) {
     throw new BizException(ERR.VALIDATION.FAILED, 'ID 格式不正确');
   }
@@ -15,15 +16,10 @@ export function toDbId(wire: string): bigint {
   return id;
 }
 
-export function toWireId(id: bigint): number {
-  const n = Number(id);
-  if (!Number.isSafeInteger(n)) {
-    throw new BizException(ERR.SYSTEM.DATA_CONFLICT, `标识 ${id.toString()} 超出安全整数范围`);
-  }
-  return n;
+export function toWireId(id: bigint): string {
+  return id.toString();
 }
 
-export function toWireIdOrNull(id: bigint | null | undefined): number | null {
-  if (id == null) return null;
-  return toWireId(id);
+export function toWireIdOrNull(id: bigint | null | undefined): string | null {
+  return id == null ? null : id.toString();
 }

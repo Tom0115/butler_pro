@@ -14,6 +14,7 @@ import { dec } from '@butler/money-kernel';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { lockProductForEdit } from '../../product/item/lock-products.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
 
 @Injectable()
 export class InventoryAdjustService {
@@ -26,7 +27,7 @@ export class InventoryAdjustService {
   async create(dto: InventoryAdjustCreateDto, operator: AuthUser) {
     const qty = dec(dto.changeQty);
     if (qty.isZero()) throw new BizException(ERR.VALIDATION.FAILED, '调整数量不能为 0');
-    const productId = BigInt(dto.productId);
+    const productId = toDbId(dto.productId);
     const direction = qty.isNegative() ? '报损' : '报溢';
     const remark = `${direction}（${dto.reason}）${dto.remark ? `：${dto.remark}` : ''}`;
     if (remark.length > 200) {

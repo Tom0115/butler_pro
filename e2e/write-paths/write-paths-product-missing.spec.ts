@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { salesContracts, saleReturnContracts } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 
-const MISSING_ID = 9007199254740990;
+const MISSING_ID = '9007199254740990';
 const today = () => new Date().toISOString().slice(0, 10);
 
 test.describe('商品不存在统一错误码护栏', () => {
@@ -20,7 +20,7 @@ test.describe('商品不存在统一错误码护栏', () => {
     expect(created.details).toEqual({ missingProductIds: [MISSING_ID] });
 
     const updated = await api(page, salesContracts.salesUpdate, {
-      id: 999999999,
+      id: '999999999',
       expectedVersion: 0,
       saleDate: today(),
       items: [{ productId: MISSING_ID, qty: '1', preDiscountUnitPrice: '1.00' , finalUnitPrice: '1.00' }],
@@ -38,7 +38,7 @@ test.describe('商品不存在统一错误码护栏', () => {
     expect(created.details).toEqual({ missingProductIds: [MISSING_ID] });
 
     const updated = await api(page, saleReturnContracts.saleReturnUpdate, {
-      id: 999999999,
+      id: '999999999',
       expectedVersion: 0,
       returnDate: today(),
       items: [{ productId: MISSING_ID, qty: '1', preDiscountUnitPrice: '1.00' , finalUnitPrice: '1.00' }],

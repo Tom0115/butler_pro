@@ -93,7 +93,7 @@ describe('品牌关键字走 searchToken', () => {
     assert.ok(calls[0]!.values.includes('%gn%'));
     assert.ok(calls[0]!.values.includes(BRAND_STATUS.ENABLED));
     assert.deepEqual(r.list, [
-      { id: 1, name: '公牛', status: BRAND_STATUS.ENABLED, searchToken: '公牛 gongniu gn' },
+      { id: '1', name: '公牛', status: BRAND_STATUS.ENABLED, searchToken: '公牛 gongniu gn' },
     ]);
   });
 });
@@ -128,11 +128,11 @@ describe('batchStatus', () => {
     };
     const service = makeService(prisma, logs);
     const r = await service.batchStatus(
-      { ids: [1, 2, 3], status: BRAND_STATUS.DISABLED },
+      { ids: ['1', '2', '3'], status: BRAND_STATUS.DISABLED },
       operator,
     );
 
-    assert.deepEqual(r, { updated: 2, skipped: [{ id: 3, reason: 'already' }] });
+    assert.deepEqual(r, { updated: 2, skipped: [{ id: '3', reason: 'already' }] });
 
     assert.deepEqual(captured.where?.status, { not: BRAND_STATUS.DISABLED });
     assert.deepEqual(captured.data, { status: BRAND_STATUS.DISABLED, version: { increment: 1 } });
@@ -140,7 +140,7 @@ describe('batchStatus', () => {
     assert.deepEqual(captured.select, { id: true });
     assert.equal(logs[0]!.targetDesc, '品牌批量停用（2 个）');
 
-    assert.deepEqual((logs[0]!.detail as { ids: number[] }).ids, [1, 2]);
+    assert.deepEqual((logs[0]!.detail as { ids: string[] }).ids, ['1', '2']);
     assert.equal((logs[0]!.detail as { skipped: number }).skipped, 1);
   });
 
@@ -156,14 +156,14 @@ describe('batchStatus', () => {
     };
     const service = makeService(prisma, []);
     const r = await service.batchStatus(
-      { ids: [1, 2, 3], status: BRAND_STATUS.DISABLED },
+      { ids: ['1', '2', '3'], status: BRAND_STATUS.DISABLED },
       operator,
     );
     assert.deepEqual(r, {
       updated: 1,
       skipped: [
-        { id: 2, reason: 'missing' },
-        { id: 3, reason: 'missing' },
+        { id: '2', reason: 'missing' },
+        { id: '3', reason: 'missing' },
       ],
     });
   });
@@ -215,20 +215,20 @@ describe('batchDelete', () => {
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.batchDelete({ ids: [1, 2, 3] }, operator);
+    const r = await service.batchDelete({ ids: ['1', '2', '3'] }, operator);
     assert.equal(r.deleted, 1);
     assert.deepEqual(deletedIds, [1n]);
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
       [
-        [2, '已被商品引用'],
-        [3, '不存在或已被删除'],
+        ['2', '已被商品引用'],
+        ['3', '不存在或已被删除'],
       ],
     );
     const detail = logs[0]!.detail as {
       attempted: number;
       deleted: number;
-      candidates: Array<{ id: number; name: string }>;
+      candidates: Array<{ id: string; name: string }>;
       skipped: unknown[];
     };
 
@@ -236,7 +236,7 @@ describe('batchDelete', () => {
     assert.equal(detail.deleted, 1);
     assert.equal(detail.deleted + detail.skipped.length, detail.attempted);
 
-    assert.deepEqual(detail.candidates, [{ id: 1, name: '可删牌' }]);
+    assert.deepEqual(detail.candidates, [{ id: '1', name: '可删牌' }]);
 
     assert.ok(optsSeen[0]?.tx, '审计必须带 { tx }');
   });
@@ -252,13 +252,13 @@ describe('batchDelete', () => {
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.batchDelete({ ids: [2, 9] }, operator);
+    const r = await service.batchDelete({ ids: ['2', '9'] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
       [
-        [2, '已被商品引用'],
-        [9, '不存在或已被删除'],
+        ['2', '已被商品引用'],
+        ['9', '不存在或已被删除'],
       ],
     );
     const detail = logs[0]!.detail as { attempted: number; deleted: number; skipped: unknown[] };
@@ -287,11 +287,11 @@ describe('batchDelete', () => {
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.batchDelete({ ids: [1, 2] }, operator);
+    const r = await service.batchDelete({ ids: ['1', '2'] }, operator);
     assert.equal(r.deleted, 1);
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
-      [[2, '不存在或已被删除']],
+      [['2', '不存在或已被删除']],
     );
     const detail = logs[0]!.detail as { attempted: number; deleted: number; skipped: unknown[] };
     assert.equal(detail.attempted, 2);
@@ -299,7 +299,7 @@ describe('batchDelete', () => {
 
     assert.deepEqual(
       (logs[0]!.detail as { candidates: Array<{ id: number; name: string }> }).candidates,
-      [{ id: 1, name: 'A' }],
+      [{ id: '1', name: 'A' }],
     );
   });
 
@@ -323,11 +323,11 @@ describe('batchDelete', () => {
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.batchDelete({ ids: [1] }, operator);
+    const r = await service.batchDelete({ ids: ['1'] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
-      [[1, '不存在或已被删除']],
+      [['1', '不存在或已被删除']],
     );
     assert.equal(deleteCalled, false);
     const detail = logs[0]!.detail as { attempted: number; deleted: number; skipped: unknown[] };
@@ -356,7 +356,7 @@ describe('batchDelete', () => {
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
     await assert.rejects(
-      () => service.batchDelete({ ids: [1] }, operator),
+      () => service.batchDelete({ ids: ['1'] }, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.IN_USE);

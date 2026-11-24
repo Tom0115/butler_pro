@@ -1,10 +1,11 @@
 
 import { exactMoney, exactQuantity, sumMoney } from '@butler/money-kernel';
 import type { PricedSaleLine } from '../order/sale-line-builder.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
 
 export function saleItemCreateData(l: PricedSaleLine) {
   return {
-    productId: l.productId != null ? BigInt(l.productId) : null,
+    productId: l.productId != null ? toDbId(l.productId) : null,
     productName: l.productName ?? null,
     unitName: l.unitName ?? null,
     spec: l.spec ?? null,

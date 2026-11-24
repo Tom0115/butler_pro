@@ -9,7 +9,7 @@ import { SaleService } from '../sale.service.js';
 const operator = { id: 1n, username: 't', name: 't', tokenVersion: 0 } as AuthUser;
 
 const items = [
-  { productId: 1, name: null, unit: null, spec: null, qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100', taxRate: '0', remark: null },
+  { productId: '1', name: null, unit: null, spec: null, qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100', taxRate: '0', remark: null },
 ];
 
 function makeHarness(options: { existing?: unknown; customerStatus?: string } = {}) {

@@ -267,7 +267,7 @@ describe('ProductCreateService.create · 审计日志', () => {
     const out = await build(captured).create(dto(), operator);
     assert.equal(captured.logs[0]?.targetDesc, '商品 得力 A4 复印纸（T2001）');
 
-    assert.equal(out.id, 42);
+    assert.equal(out.id, '42');
     assert.equal(out.unitName, '箱');
     assert.equal(out.initialQty, '0.00');
     assert.equal(out.version, 1);

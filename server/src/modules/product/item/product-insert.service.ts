@@ -17,9 +17,9 @@ export interface InsertProductSource {
   name: string;
   aliases: string[];
   spec: string | null;
-  categoryId?: number | bigint | null;
-  brandId?: number | bigint | null;
-  unitId: number | bigint;
+  categoryId?: string | bigint | null;
+  brandId?: string | bigint | null;
+  unitId: string | bigint;
   salePrice: string;
   purchasePrice?: string | null;
   minStock?: string | null;

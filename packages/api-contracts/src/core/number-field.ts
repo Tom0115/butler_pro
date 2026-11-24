@@ -1,16 +1,27 @@
 import { z } from 'zod';
 
-// 数值主键 / 乐观锁版本号契约原语（单一来源：全仓 id 入参出参与 version 一律走本文件，禁止散写 z.number().int()——散写会导致一处有 positive/max、一处没有，由 scripts/check-id-field.mjs 钉死）；id 必须 max(Number.MAX_SAFE_INTEGER)：wire 上 id 是 JS number，DB 的 BigInt 可达 2^63，超 2^53-1 会丢精度，拿「看起来对」的 id 去改删实际指向另一条记录。
+// 主键 / 乐观锁版本号 / 计数契约原语（单一来源：全仓 id 入参出参与 version 一律走本文件，禁止散写 z.number().int()——散写会导致一处有 positive/max、一处没有，由 scripts/check-id-field.mjs 与 scripts/check-wire-id.mjs 钉死）。
+// id 在 wire 上是十进制字符串：DB 的 BigInt 可达 2^63，而 JS number 超 2^53-1 会丢精度，拿「看起来对」的 id 去改删会指向另一条记录。string 是唯一无损的 JSON 表示；服务端内部仍用 bigint，由 common/utils/wire-id.ts 的 toDbId/toWireId 在两边界转换。
 
 export const ID_MAX = Number.MAX_SAFE_INTEGER;
+export const DB_ID_MAX = 9223372036854775807n;
 
-// 主键：正整数且不超安全范围（max 放最前：zod v4 的 .int() 会把超安全范围的大数也判成「非整数」，先给 max 更准确的「超出安全范围」文案）
-export function idField() {
+const WIRE_ID = /^[1-9]\d{0,18}$/;
+
+// 主键：规范十进制字符串（无符号、无前导零、1~19 位、不超 bigint 上限）。非 string 输入（含 number）直接按格式错误拒绝——number 的精度损失在进入校验前就已经发生；opts.message 供「请选择单位」这类必选下拉覆盖文案。
+export function idField(opts: { message?: string } = {}) {
+  const message = opts.message ?? 'ID 格式不正确';
   return z
-    .number({ message: 'ID 须为数字' })
-    .max(ID_MAX, 'ID 超出安全范围')
-    .int('ID 须为整数')
-    .positive('ID 须为正整数');
+    .string({ message })
+    .superRefine((value, ctx) => {
+      if (!WIRE_ID.test(value)) {
+        ctx.addIssue({ code: 'custom', message });
+        return;
+      }
+      if (BigInt(value) > DB_ID_MAX) {
+        ctx.addIssue({ code: 'custom', message: 'ID 超出范围' });
+      }
+    });
 }
 
 // 可缺省的主键（差量入参：undefined = 不传）

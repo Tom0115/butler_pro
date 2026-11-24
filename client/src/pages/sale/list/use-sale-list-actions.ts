@@ -21,7 +21,7 @@ export function useSaleListActions() {
   const queryClient = useQueryClient();
 
   const { mutate: cancelMutate } = useMutation({
-    mutationFn: (args: { id: number; cancelReason: string | null }) => salesApi.salesCancel(args),
+    mutationFn: (args: { id: string; cancelReason: string | null }) => salesApi.salesCancel(args),
     onSuccess: () => {
       toastSuccess('已作废（库存已回滚）');
       void queryClient.invalidateQueries({ queryKey: ['sale'] });
@@ -30,7 +30,7 @@ export function useSaleListActions() {
   });
 
   // 作废（2026-10-10 定稿：理由恢复为可填可不填——填了随操作日志留痕，详情单头展示）
-  function onCancel(id: number) {
+  function onCancel(id: string) {
     confirmWithReason({
       title: '作废销售单',
       content: '作废后整单回滚库存，不可恢复。',
@@ -48,12 +48,12 @@ export function useSaleListActions() {
   }
 
   // 详情改整页（2026-09-28，原抽屉退役）：单号链接/详情按钮跳 /sale/detail/:id
-  function openDetail(id: number) {
+  function openDetail(id: string) {
     router.push(`/sale/detail/${id}`);
   }
 
   // 打印送货单：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页（降级渲染器）。
-  async function onPrint(id: number) {
+  async function onPrint(id: string) {
     if (clodopAvailable()) {
       const r = await printDeliveryViaClodop(id);
       if (r === 'printed') {
@@ -67,7 +67,7 @@ export function useSaleListActions() {
 
   // 开票标记（2026-10-08 标记终版）：菜单点即生效，成功后失效销售域查询刷新列 tag 与详情
   const { mutate: invoiceMutate } = useMutation({
-    mutationFn: (args: { id: number; invoiced: boolean; expectedVersion: number }) =>
+    mutationFn: (args: { id: string; invoiced: boolean; expectedVersion: number }) =>
       salesApi.salesInvoiceUpdate(args),
     onSuccess: (d) => {
       toastSuccess(d.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED ? '已标记开票' : '已取消开票标记');
@@ -92,7 +92,7 @@ export function useSaleListActions() {
 
   function onMoreSelect(row: ProRow, key: string | number) {
     if (key === 'invoice') onInvoiceToggle(row);
-    else if (key === 'void') onCancel(row.id as number);
+    else if (key === 'void') onCancel(String(row.id));
   }
 
   function rowActionsOf(row: ProRow) {

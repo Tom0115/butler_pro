@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
 import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 function fail(msg: string): never {
   console.error(`probe:dup-key FAIL — ${msg}`);
@@ -42,7 +43,7 @@ async function main(): Promise<void> {
       dup_key: string;
     }>('SELECT id, name, spec, brand_id, dup_key FROM products');
     const drifted = rows.filter(
-      (r) => dupKeyOf(r.name, r.spec, r.brand_id != null ? BigInt(r.brand_id) : null) !== r.dup_key,
+      (r) => dupKeyOf(r.name, r.spec, r.brand_id != null ? toDbId(r.brand_id) : null) !== r.dup_key,
     );
     if (drifted.length > 0) {
       const sample = drifted

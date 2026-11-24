@@ -34,7 +34,7 @@ const baselineMode = params.has('bl');
 
 interface DemoRow extends ProRow {
   // 绑定系统商品的行标记（商品候选选中写入）：非空 = 身份字段（编码/名称/品牌/规格/单位）锁定
-  productId: number | null;
+  productId: string | null;
   code: string;
   brand: string;
   name: string;
@@ -67,7 +67,7 @@ const isEffective = (r: DemoRow) => String(r.name ?? '').trim() !== '';
 // ---------------- 商品候选：静态数据 + 150ms 模拟延迟（覆盖异步与竞态），?real=1 走商品接口 ----------------
 
 interface MockProduct {
-  id: number;
+  id: string;
   code: string;
   name: string;
   spec: string;
@@ -80,24 +80,24 @@ interface MockProduct {
 // 末两条为超长名称/规格样本：验证两行主列的各行省略、title 全文与命中高亮；
 // 「空气开关」系列：同名不同规格样本 + 层内滚动场景（搜「开」命中 7 条超出可视触发滚动）
 const MOCK_PRODUCTS: MockProduct[] = [
-  { id: 1, code: '100001', name: '小型断路器', spec: 'NXB-63 2P C63', brand: '正泰', unit: '瓶', price: '3.50', purchasePrice: '2.60', qty: '120.00' },
-  { id: 2, code: '100002', name: '小型断路器', spec: 'NXB-63 2P C40', brand: '正泰', unit: '罐', price: '3.00', purchasePrice: '2.20', qty: '48.00' },
-  { id: 3, code: '100003', name: '雪碧', spec: '500ml', brand: '可口可乐', unit: '瓶', price: '3.50', purchasePrice: '2.60', qty: '96.00' },
-  { id: 4, code: '100004', name: '农夫山泉', spec: '550ml', brand: '农夫山泉', unit: '瓶', price: '2.00', purchasePrice: '1.30', qty: '240.00' },
-  { id: 5, code: '100005', name: '农夫山泉', spec: '1.5L', brand: '农夫山泉', unit: '瓶', price: '4.50', purchasePrice: '3.20', qty: '60.00' },
-  { id: 6, code: '100006', name: '康师傅红烧牛肉面', spec: '袋装', brand: '康师傅', unit: '袋', price: '4.00', purchasePrice: '3.10', qty: '80.00' },
-  { id: 7, code: '100007', name: '康师傅红烧牛肉面', spec: '桶装', brand: '康师傅', unit: '桶', price: '5.50', purchasePrice: '4.30', qty: '36.00' },
-  { id: 8, code: '100008', name: '统一冰红茶', spec: '500ml', brand: '统一', unit: '瓶', price: '3.00', purchasePrice: '2.10', qty: '72.00' },
-  { id: 9, code: '100009', name: '旺旺雪饼', spec: '84g', brand: '旺旺', unit: '袋', price: '6.00', purchasePrice: '4.50', qty: '30.00' },
-  { id: 10, code: '100010', name: '奥利奥', spec: '97g 原味', brand: '亿滋', unit: '包', price: '7.50', purchasePrice: '5.80', qty: '25.00' },
-  { id: 11, code: '100587', name: '德力西小型断路器空气开关家用漏电保护器带过载短路保护', spec: '2P 63A DZ47-60 漏电保护型', brand: '德力西', unit: '台', price: '68.00', purchasePrice: '46.50', qty: '45.00' },
-  { id: 12, code: '100903', name: '飞利浦LED面板灯嵌入式600x600厨房卫生间办公室照明灯具', spec: '36W 4000K 中性白光 铝合金边框', brand: '飞利浦', unit: '片', price: '45.00', purchasePrice: '31.00', qty: '88.00' },
-  { id: 13, code: '100904', name: '正泰空气开关', spec: 'NXB-63 1P C16', brand: '正泰', unit: '个', price: '9.90', purchasePrice: '6.80', qty: '200.00' },
-  { id: 14, code: '100905', name: '正泰空气开关', spec: 'NXB-63 1P C25', brand: '正泰', unit: '个', price: '10.50', purchasePrice: '7.20', qty: '160.00' },
-  { id: 15, code: '100906', name: '正泰空气开关', spec: 'NXB-63 2P C32', brand: '正泰', unit: '个', price: '19.80', purchasePrice: '13.60', qty: '90.00' },
-  { id: 16, code: '100907', name: '正泰空气开关', spec: 'NXB-63 3P C40', brand: '正泰', unit: '个', price: '32.00', purchasePrice: '22.50', qty: '48.00' },
-  { id: 17, code: '100908', name: '正泰空气开关', spec: 'NXB-63 4P C63', brand: '正泰', unit: '个', price: '49.00', purchasePrice: '34.00', qty: '36.00' },
-  { id: 18, code: '100909', name: '正泰空气开关', spec: 'NXB-63 1P+N C20', brand: '正泰', unit: '个', price: '15.80', purchasePrice: '10.90', qty: '120.00' },
+  { id: '1', code: '100001', name: '小型断路器', spec: 'NXB-63 2P C63', brand: '正泰', unit: '瓶', price: '3.50', purchasePrice: '2.60', qty: '120.00' },
+  { id: '2', code: '100002', name: '小型断路器', spec: 'NXB-63 2P C40', brand: '正泰', unit: '罐', price: '3.00', purchasePrice: '2.20', qty: '48.00' },
+  { id: '3', code: '100003', name: '雪碧', spec: '500ml', brand: '可口可乐', unit: '瓶', price: '3.50', purchasePrice: '2.60', qty: '96.00' },
+  { id: '4', code: '100004', name: '农夫山泉', spec: '550ml', brand: '农夫山泉', unit: '瓶', price: '2.00', purchasePrice: '1.30', qty: '240.00' },
+  { id: '5', code: '100005', name: '农夫山泉', spec: '1.5L', brand: '农夫山泉', unit: '瓶', price: '4.50', purchasePrice: '3.20', qty: '60.00' },
+  { id: '6', code: '100006', name: '康师傅红烧牛肉面', spec: '袋装', brand: '康师傅', unit: '袋', price: '4.00', purchasePrice: '3.10', qty: '80.00' },
+  { id: '7', code: '100007', name: '康师傅红烧牛肉面', spec: '桶装', brand: '康师傅', unit: '桶', price: '5.50', purchasePrice: '4.30', qty: '36.00' },
+  { id: '8', code: '100008', name: '统一冰红茶', spec: '500ml', brand: '统一', unit: '瓶', price: '3.00', purchasePrice: '2.10', qty: '72.00' },
+  { id: '9', code: '100009', name: '旺旺雪饼', spec: '84g', brand: '旺旺', unit: '袋', price: '6.00', purchasePrice: '4.50', qty: '30.00' },
+  { id: '10', code: '100010', name: '奥利奥', spec: '97g 原味', brand: '亿滋', unit: '包', price: '7.50', purchasePrice: '5.80', qty: '25.00' },
+  { id: '11', code: '100587', name: '德力西小型断路器空气开关家用漏电保护器带过载短路保护', spec: '2P 63A DZ47-60 漏电保护型', brand: '德力西', unit: '台', price: '68.00', purchasePrice: '46.50', qty: '45.00' },
+  { id: '12', code: '100903', name: '飞利浦LED面板灯嵌入式600x600厨房卫生间办公室照明灯具', spec: '36W 4000K 中性白光 铝合金边框', brand: '飞利浦', unit: '片', price: '45.00', purchasePrice: '31.00', qty: '88.00' },
+  { id: '13', code: '100904', name: '正泰空气开关', spec: 'NXB-63 1P C16', brand: '正泰', unit: '个', price: '9.90', purchasePrice: '6.80', qty: '200.00' },
+  { id: '14', code: '100905', name: '正泰空气开关', spec: 'NXB-63 1P C25', brand: '正泰', unit: '个', price: '10.50', purchasePrice: '7.20', qty: '160.00' },
+  { id: '15', code: '100906', name: '正泰空气开关', spec: 'NXB-63 2P C32', brand: '正泰', unit: '个', price: '19.80', purchasePrice: '13.60', qty: '90.00' },
+  { id: '16', code: '100907', name: '正泰空气开关', spec: 'NXB-63 3P C40', brand: '正泰', unit: '个', price: '32.00', purchasePrice: '22.50', qty: '48.00' },
+  { id: '17', code: '100908', name: '正泰空气开关', spec: 'NXB-63 4P C63', brand: '正泰', unit: '个', price: '49.00', purchasePrice: '34.00', qty: '36.00' },
+  { id: '18', code: '100909', name: '正泰空气开关', spec: 'NXB-63 1P+N C20', brand: '正泰', unit: '个', price: '15.80', purchasePrice: '10.90', qty: '120.00' },
 ];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const mockProductSuggest = defineSuggest<MockProduct>({
@@ -345,7 +345,7 @@ onMounted(() => {
 // ============================================================================
 
 interface DisplayRow extends ProRow {
-  id: number;
+  id: string;
   code: string;
   name: string;
   spec: string;
@@ -360,7 +360,7 @@ interface DisplayRow extends ProRow {
 const displayData: DisplayRow[] = Array.from({ length: 26 }, (_, i) => {
   const m = MOCK_PRODUCTS[i % MOCK_PRODUCTS.length]!;
   return {
-    id: i + 1,
+    id: String(i + 1),
     code: m.code,
     name: m.name,
     spec: m.spec,

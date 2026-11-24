@@ -8,6 +8,7 @@ import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import { buildCustomerSearchText } from '../src/common/utils/search-text.js';
 import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
@@ -57,7 +58,7 @@ async function main() {
     const targets = Array.from({ length: CONCURRENCY }, (_, i) => `${name}_改${i}`);
     const settled = await Promise.allSettled(
       targets.map((target) =>
-        service.update({ id: Number(customerId), name: target, version: 0 } as never, operator),
+        service.update({ id: String(customerId), name: target, version: 0 } as never, operator),
       ),
     );
     const fulfilled = settled.filter((s) => s.status === 'fulfilled');
@@ -99,7 +100,7 @@ async function main() {
     check('operation_logs 恰好 1 条 CUSTOMER_UPDATE（审计与写同一事务）', auditCount === 1, `实际 ${auditCount} 条`);
 
     const noop = await service.update(
-      { id: Number(customerId), name: after.name, version: after.version } as never,
+      { id: String(customerId), name: after.name, version: after.version } as never,
       operator,
     );
     const afterNoop = await prisma.customer.findUniqueOrThrow({
@@ -120,7 +121,7 @@ async function main() {
     const diffSettled = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, () =>
         service.update(
-          { id: Number(customerId), status: CUSTOMER_STATUS.DISABLED, version: beforeDiff.version } as never,
+          { id: String(customerId), status: CUSTOMER_STATUS.DISABLED, version: beforeDiff.version } as never,
           operator,
         ),
       ),
@@ -147,7 +148,7 @@ async function main() {
     let clashErr: BizException | undefined;
     try {
       await service.update(
-        { id: Number(clashA.id), name: `${clashBase}_b`, version: clashA.version } as never,
+        { id: String(clashA.id), name: `${clashBase}_b`, version: clashA.version } as never,
         operator,
       );
     } catch (e) {
@@ -176,7 +177,7 @@ async function main() {
     );
     const ensureRows = ensureSettled
       .filter(
-        (s): s is PromiseFulfilledResult<{ id: number; name: string; created: boolean }> =>
+        (s): s is PromiseFulfilledResult<{ id: string; name: string; created: boolean }> =>
           s.status === 'fulfilled',
       )
       .map((s) => s.value);
@@ -192,7 +193,7 @@ async function main() {
     );
     const ensureIds = new Set(ensureRows.map((r) => r.id));
     check('ensure 并发同名：全部指向同一行（没有建出第二条）', ensureIds.size === 1, `${ensureIds.size} 个 id`);
-    const ensureId = BigInt([...ensureIds][0]!);
+    const ensureId = toDbId([...ensureIds][0]!);
     const ensureAudit = await prisma.operationLog.count({
       where: { targetId: ensureId, action: LOG_ACTIONS.CUSTOMER_ENSURE },
     });
@@ -212,13 +213,13 @@ async function main() {
       offErr = e as BizException;
     }
     const offDetails = offErr?.bizDetails as
-      | { reason?: string; existing?: { id?: number; name?: string; status?: string } }
+      | { reason?: string; existing?: { id?: string; name?: string; status?: string } }
       | undefined;
     check(
       'ensure 撞停用档：details 带 reason + existing{id,name,status}',
       offErr?.bizCode === ERR.CUSTOMER.DISABLED &&
         offDetails?.reason === 'archive_disabled_conflict' &&
-        offDetails?.existing?.id === Number(offRow.id) &&
+        offDetails?.existing?.id === String(offRow.id) &&
         offDetails?.existing?.status === CUSTOMER_STATUS.DISABLED,
       `${offErr?.bizCode} ${JSON.stringify(offDetails)}`,
     );
@@ -227,8 +228,8 @@ async function main() {
 
     const delVersion = afterDiff.version;
     const delSettled = await Promise.allSettled([
-      service.delete({ id: Number(customerId), version: delVersion } as never, operator),
-      service.delete({ id: Number(customerId), version: delVersion } as never, operator),
+      service.delete({ id: String(customerId), version: delVersion } as never, operator),
+      service.delete({ id: String(customerId), version: delVersion } as never, operator),
     ]);
     const delOk = delSettled.filter((s) => s.status === 'fulfilled').length;
     check('2 并发删除同 version：恰好 1 个成功', delOk === 1, `成功 ${delOk} 个`);
@@ -253,7 +254,7 @@ async function main() {
     });
     let staleErr: BizException | undefined;
     try {
-      await service.delete({ id: Number(staleRow.id), version: 99 } as never, operator);
+      await service.delete({ id: String(staleRow.id), version: 99 } as never, operator);
     } catch (e) {
       staleErr = e as BizException;
     }
@@ -292,7 +293,7 @@ async function main() {
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM customers WHERE id = ${expired.id} FOR UPDATE`;
         pendingExpired = service
-          .update({ id: Number(expired.id), version: expired.version, phone: 'p1' } as never, operator)
+          .update({ id: String(expired.id), version: expired.version, phone: 'p1' } as never, operator)
           .then(
             () => ({ ok: true as const }),
             (e: unknown) => ({ ok: false as const, code: e instanceof BizException ? e.bizCode : String(e) }),
@@ -333,7 +334,7 @@ async function main() {
     for (let round = 0; round < MIX_ROUNDS; round += 1) {
       const favored: MixOp | null = round < MIX_OPS.length * 4 ? MIX_OPS[round % MIX_OPS.length]! : null;
       const row = await fresh(`mix${round}`, { contact: '甲' });
-      const id = Number(row.id);
+      const id = String(row.id);
       const ops: Record<MixOp, () => Promise<unknown>> = {
         updPhone: () => service.update({ id, version: row.version, phone: '13700000000' } as never, operator),
         updStatus: () =>
@@ -431,7 +432,7 @@ async function main() {
     let auditFailErr: unknown;
     try {
       await brokenService.update(
-        { id: Number(auditFailRow.id), version: auditFailRow.version, remark: 'w1' } as never,
+        { id: String(auditFailRow.id), version: auditFailRow.version, remark: 'w1' } as never,
         operator,
       );
     } catch (e) {
@@ -497,7 +498,7 @@ async function main() {
     const stSettled = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, () =>
         service.batchStatus(
-          { ids: [Number(stRow.id)], status: CUSTOMER_STATUS.DISABLED } as never,
+          { ids: [String(stRow.id)], status: CUSTOMER_STATUS.DISABLED } as never,
           operator,
         ),
       ),
@@ -537,15 +538,15 @@ async function main() {
       data: { name: mvName, nameNorm: normalizeForDup(mvName), creatorId: user.id },
       select: { id: true },
     });
-    const missingId = 999_999_999;
+    const missingId = '999999999';
     const skResult = await service.batchStatus(
-      { ids: [Number(mvRow.id), Number(alRow.id), missingId], status: CUSTOMER_STATUS.DISABLED } as never,
+      { ids: [String(mvRow.id), String(alRow.id), missingId], status: CUSTOMER_STATUS.DISABLED } as never,
       operator,
     );
     check('skipped：真改的只有 1 行', skResult.updated === 1, `updated=${skResult.updated}`);
     check(
       'skipped：已是目标状态的行→already',
-      skResult.skipped.some((s) => s.id === Number(alRow.id) && s.reason === 'already'),
+      skResult.skipped.some((s) => s.id === String(alRow.id) && s.reason === 'already'),
       JSON.stringify(skResult.skipped),
     );
     check(
@@ -561,11 +562,11 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: { in: [alRow.id, mvRow.id] } } });
     await prisma.customer.deleteMany({ where: { id: { in: [alRow.id, mvRow.id] } } });
 
-    const bdIds: number[] = [];
+    const bdIds: string[] = [];
     for (const suffix of ['bd1', 'bd2']) {
       const nm = `${name}_${suffix}`;
       const r = await prisma.customer.create({ data: { name: nm, nameNorm: normalizeForDup(nm), creatorId: user.id }, select: { id: true } });
-      bdIds.push(Number(r.id));
+      bdIds.push(String(r.id));
     }
     const bdSettled = await Promise.allSettled([
       service.batchDelete({ ids: bdIds } as never, operator),
@@ -589,9 +590,9 @@ async function main() {
       bdResults.every((r) => r.deleted + r.skipped.length === 2),
       JSON.stringify(bdResults.map((r) => ({ deleted: r.deleted, skipped: r.skipped.length }))),
     );
-    const bdLeft = await prisma.customer.count({ where: { id: { in: bdIds.map((i) => BigInt(i)) } } });
+    const bdLeft = await prisma.customer.count({ where: { id: { in: bdIds.map((i) => toDbId(i)) } } });
     check('行确实都删掉了', bdLeft === 0, `剩 ${bdLeft} 行`);
-    await prisma.operationLog.deleteMany({ where: { targetId: { in: bdIds.map((i) => BigInt(i)) } } });
+    await prisma.operationLog.deleteMany({ where: { targetId: { in: bdIds.map((i) => toDbId(i)) } } });
 
     const pgIds: bigint[] = [];
     for (let i = 0; i < 30; i += 1) {
@@ -670,44 +671,44 @@ async function main() {
     const oldestId = probeIds[0]!;
     check(
       '截断前提成立：最老临时客户不在浏览面前 50',
-      !trimmed.list.some((c) => c.id === Number(oldestId)),
+      !trimmed.list.some((c) => c.id === String(oldestId)),
     );
     const pinned = await service.options({
       keyword: optionsPrefix,
-      selectedIds: [Number(pinyinRow.id)],
+      selectedIds: [String(pinyinRow.id)],
     });
     check(
       'selectedIds 绕过关键字回填：不匹配前缀的已选客户仍返回',
-      pinned.list.some((c) => c.id === Number(pinyinRow.id)),
+      pinned.list.some((c) => c.id === String(pinyinRow.id)),
     );
-    check('selectedIds 置顶：已选客户排在结果第一', pinned.list[0]?.id === Number(pinyinRow.id));
+    check('selectedIds 置顶：已选客户排在结果第一', pinned.list[0]?.id === String(pinyinRow.id));
     const limitBackfill = await service.options({
       keyword: optionsPrefix,
-      selectedIds: [Number(oldestId)],
+      selectedIds: [String(oldestId)],
     });
     check(
       'selectedIds 回填：不在前 50 的已选客户仍返回',
-      limitBackfill.list.some((c) => c.id === Number(oldestId)),
+      limitBackfill.list.some((c) => c.id === String(oldestId)),
     );
 
     const pinyinKeyword = ['xuanxiang', 'pinyin'].join('');
     const pinyinHit = await service.options({ keyword: pinyinKeyword });
-    check('拼音关键词命中 search_token', pinyinHit.list.some((c) => c.id === Number(pinyinRow.id)));
+    check('拼音关键词命中 search_token', pinyinHit.list.some((c) => c.id === String(pinyinRow.id)));
 
     await prisma.customer.update({ where: { id: pinyinRow.id }, data: { status: CUSTOMER_STATUS.DISABLED } });
     const hidden = await service.options({ keyword: pinyinKeyword });
-    check('停用后浏览面不再返回', !hidden.list.some((c) => c.id === Number(pinyinRow.id)));
+    check('停用后浏览面不再返回', !hidden.list.some((c) => c.id === String(pinyinRow.id)));
     const withDisabled = await service.options({ keyword: pinyinKeyword, includeDisabled: true });
-    check('includeDisabled 放开停用项', withDisabled.list.some((c) => c.id === Number(pinyinRow.id)));
+    check('includeDisabled 放开停用项', withDisabled.list.some((c) => c.id === String(pinyinRow.id)));
     const backfilled = await service.options({
       keyword: pinyinKeyword,
-      selectedIds: [Number(pinyinRow.id)],
+      selectedIds: [String(pinyinRow.id)],
     });
-    check('停用后 selectedIds 仍恒回填', backfilled.list.some((c) => c.id === Number(pinyinRow.id)));
+    check('停用后 selectedIds 仍恒回填', backfilled.list.some((c) => c.id === String(pinyinRow.id)));
     const wildcard = await service.options({ keyword: '%' });
     check(
       '通配符已转义：% 只命中名字含 % 的行',
-      wildcard.list.length === 1 && wildcard.list[0]?.id === Number(percentRow.id),
+      wildcard.list.length === 1 && wildcard.list[0]?.id === String(percentRow.id),
       `实际 ${wildcard.list.length} 条`,
     );
 

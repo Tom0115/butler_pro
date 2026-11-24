@@ -36,7 +36,7 @@ test('suggest 单SQL返回 limit+1、计算 hasMore 并映射轻量字段', asyn
   assert.deepEqual(result.hasMore, true);
   assert.equal(result.list.length, 2);
   assert.deepEqual(result.list[0], {
-    id: 1,
+    id: '1',
     code: 'P1',
     name: '商品1',
     spec: null,

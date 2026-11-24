@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
-import { toWireId } from '../../../common/utils/wire-id.js';
+import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS, UNIT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
   UnitBatchDeleteResult,
@@ -81,7 +81,7 @@ export class MasterDataUnitService {
 
   async detail(query: UnitDetailQuery): Promise<UnitDto> {
     const row = await this.prisma.unit.findUnique({
-      where: { id: BigInt(query.id) },
+      where: { id: toDbId(query.id) },
       select: { id: true, name: true, status: true, version: true, createdAt: true },
     });
     if (!row) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
@@ -120,11 +120,11 @@ export class MasterDataUnitService {
       async (tx) => {
         const outcome = await updateWithCas({
           domain: UNIT_CAS,
-          id: BigInt(dto.id),
+          id: toDbId(dto.id),
           expectedVersion: dto.version,
           loadBefore: () =>
             tx.unit.findUnique({
-              where: { id: BigInt(dto.id) },
+              where: { id: toDbId(dto.id) },
               select: { id: true, name: true, status: true, version: true, createdAt: true },
             }),
           buildPatch: (b): UnitCasPatch => {
@@ -138,7 +138,7 @@ export class MasterDataUnitService {
             return next;
           },
           update: (where, data) => tx.unit.updateManyAndReturn({ where, data }),
-          reload: () => tx.unit.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+          reload: () => tx.unit.findUnique({ where: { id: toDbId(dto.id) }, select: { version: true } }),
         });
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row, patch } = outcome;
@@ -176,7 +176,7 @@ export class MasterDataUnitService {
       inUseMessage: () => '该单位已被商品引用，无法删除',
       loadBefore: (tx): Promise<UnitDeleteBeforeRow | null> =>
         tx.unit.findUnique({
-          where: { id: BigInt(dto.id) },
+          where: { id: toDbId(dto.id) },
           select: { name: true, status: true, version: true },
         }),
       snapshot: unitAuditSnapshot,
@@ -187,7 +187,7 @@ export class MasterDataUnitService {
       deleteRow: async (tx, id, version) =>
         (await tx.unit.deleteMany({ where: { id, version } })).count,
       reloadVersion: () =>
-        this.prisma.unit.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+        this.prisma.unit.findUnique({ where: { id: toDbId(dto.id) }, select: { version: true } }),
     });
   }
   async batchStatus(
@@ -261,7 +261,7 @@ export class MasterDataUnitService {
     if (!query.includeDisabled) {
       const statusOr: Prisma.UnitWhereInput[] = [{ status: UNIT_STATUS.ENABLED }];
       if (query.selectedIds?.length) {
-        statusOr.push({ id: { in: query.selectedIds.map((v) => BigInt(v)) } });
+        statusOr.push({ id: { in: query.selectedIds.map((v) => toDbId(v)) } });
       }
       and.push({ OR: statusOr });
     }

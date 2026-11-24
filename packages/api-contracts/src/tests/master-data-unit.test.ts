@@ -40,27 +40,27 @@ test('UnitCreateSchema：name 仍走统一名称字段（trim + 限长 UNIT_NAME
 });
 
 test('UnitUpdateSchema：缺 version 直接拒（乐观锁令牌必填）', () => {
-  const r = UnitUpdateSchema.safeParse({ id: 1, name: '件' });
+  const r = UnitUpdateSchema.safeParse({ id: '1', name: '件' });
   assert.equal(r.success, false);
   assert.equal(r.error?.issues.some((i) => i.path[0] === 'version'), true);
   // 补齐 version 后同一 body 通过（证明上一条拒的就是 version，不是别的字段）
-  assert.equal(UnitUpdateSchema.safeParse({ id: 1, name: '件', version: 0 }).success, true);
+  assert.equal(UnitUpdateSchema.safeParse({ id: '1', name: '件', version: 0 }).success, true);
 });
 
 test('UnitUpdateSchema：status 可选，负 version 拒绝', () => {
-  assert.equal(UnitUpdateSchema.safeParse({ id: 1, name: '件', version: 0, status: 'disabled' }).success, true);
-  assert.equal(UnitUpdateSchema.safeParse({ id: 1, name: '件', version: -1 }).success, false);
+  assert.equal(UnitUpdateSchema.safeParse({ id: '1', name: '件', version: 0, status: 'disabled' }).success, true);
+  assert.equal(UnitUpdateSchema.safeParse({ id: '1', name: '件', version: -1 }).success, false);
 });
 
 test('UnitIdSchema：version 必填（删除不可逆，缺省 = 静默关掉乐观锁），带了不得为负', () => {
-  assert.equal(UnitIdSchema.safeParse({ id: 1 }).success, false);
-  assert.equal(UnitIdSchema.safeParse({ id: 1, version: 0 }).success, true);
-  assert.equal(UnitIdSchema.safeParse({ id: 1, version: -1 }).success, false);
+  assert.equal(UnitIdSchema.safeParse({ id: '1' }).success, false);
+  assert.equal(UnitIdSchema.safeParse({ id: '1', version: 0 }).success, true);
+  assert.equal(UnitIdSchema.safeParse({ id: '1', version: -1 }).success, false);
 });
 
 test('UnitDtoSchema：version 是必读字段（列表/详情都要回传）', () => {
   assert.equal('version' in UnitDtoSchema.shape, true);
-  const base = { id: 1, name: '件', status: 'enabled', createdAt: '2026-10-29 10:00:00' };
+  const base = { id: '1', name: '件', status: 'enabled', createdAt: '2026-10-29 10:00:00' };
   assert.equal(UnitDtoSchema.safeParse(base).success, false);
   assert.equal(UnitDtoSchema.safeParse({ ...base, version: 0 }).success, true);
 });
@@ -82,7 +82,7 @@ test('UnitListQuerySchema：分页有默认值，status 可选，非法状态给
 });
 
 test('UnitListRowSchema：与 DTO 同形，不再带 productCount（引用可见性已下线）', () => {
-  const row = { id: 1, name: '件', status: 'enabled', version: 0, createdAt: '2026-10-29 10:00:00' };
+  const row = { id: '1', name: '件', status: 'enabled', version: 0, createdAt: '2026-10-29 10:00:00' };
   assert.equal(UnitListRowSchema.safeParse(row).success, true);
   // 多传的 productCount 被 strip 掉（全仓无 .strict()），不会把聚合列偷偷带回来
   assert.equal('productCount' in (UnitListRowSchema.safeParse({ ...row, productCount: 3 }).data as object), false);
@@ -99,50 +99,50 @@ test('UnitBatchIdsSchema：空选择与超上限都给中文（与品牌同口�
   const empty = UnitBatchIdsSchema.safeParse({ ids: [] });
   assert.equal(empty.success, false);
   assert.equal(empty.error?.issues[0]?.message, '请先勾选单位');
-  const tooMany = UnitBatchIdsSchema.safeParse({ ids: Array.from({ length: 201 }, (_, i) => i + 1) });
+  const tooMany = UnitBatchIdsSchema.safeParse({ ids: Array.from({ length: 201 }, (_, i) => String(i + 1)) });
   assert.equal(tooMany.success, false);
   assert.equal(tooMany.error?.issues[0]?.message, '单次最多 200 个单位');
-  assert.equal(UnitBatchIdsSchema.safeParse({ ids: Array.from({ length: 200 }, (_, i) => i + 1) }).success, true);
+  assert.equal(UnitBatchIdsSchema.safeParse({ ids: Array.from({ length: 200 }, (_, i) => String(i + 1)) }).success, true);
 });
 
 test('UnitBatchStatusSchema：批量启停必须带目标状态', () => {
-  assert.equal(UnitBatchStatusSchema.safeParse({ ids: [1, 2] }).success, false);
-  assert.equal(UnitBatchStatusSchema.safeParse({ ids: [1, 2], status: 'disabled' }).success, true);
+  assert.equal(UnitBatchStatusSchema.safeParse({ ids: ['1', '2'] }).success, false);
+  assert.equal(UnitBatchStatusSchema.safeParse({ ids: ['1', '2'], status: 'disabled' }).success, true);
 });
 
 test('UnitBatchDeleteResultSchema：skipped 带 name 与 reason（前端按 reason 分组提示）', () => {
   const r = UnitBatchDeleteResultSchema.safeParse({
     deleted: 1,
-    skipped: [{ id: 8, name: '箱', reason: '已被商品引用' }],
+    skipped: [{ id: '8', name: '箱', reason: '已被商品引用' }],
   });
   assert.equal(r.success, true);
-  assert.equal(UnitBatchDeleteResultSchema.safeParse({ deleted: 0, skipped: [{ id: 8 }] }).success, false);
+  assert.equal(UnitBatchDeleteResultSchema.safeParse({ deleted: 0, skipped: [{ id: '8' }] }).success, false);
 });
 
 test('UnitUpdateSchema：name/status 全缺省直接拒（差量提交至少要一项，空保存不该发请求）', () => {
-  const r = UnitUpdateSchema.safeParse({ id: 1, version: 0 });
+  const r = UnitUpdateSchema.safeParse({ id: '1', version: 0 });
   assert.equal(r.success, false);
   assert.equal(r.error?.issues[0]?.message, '至少要提交一个要改动的字段');
   assert.deepEqual(r.error?.issues[0]?.path, ['name']);
 });
 
 test('UnitUpdateSchema：只带 status 也合法（只改启停不该被逼着回传 name）', () => {
-  const r = UnitUpdateSchema.safeParse({ id: 1, version: 3, status: 'disabled' });
+  const r = UnitUpdateSchema.safeParse({ id: '1', version: 3, status: 'disabled' });
   assert.equal(r.success, true);
   assert.equal('name' in (r.data as object), false);
 });
 
 test('UnitBatchStatusResultSchema：updated + skipped（already/missing），未知 reason 拒', () => {
   assert.equal(
-    UnitBatchStatusResultSchema.safeParse({ updated: 1, skipped: [{ id: 2, reason: 'already' }] }).success,
+    UnitBatchStatusResultSchema.safeParse({ updated: 1, skipped: [{ id: '2', reason: 'already' }] }).success,
     true,
   );
   assert.equal(
-    UnitBatchStatusResultSchema.safeParse({ updated: 0, skipped: [{ id: 2, reason: 'missing' }] }).success,
+    UnitBatchStatusResultSchema.safeParse({ updated: 0, skipped: [{ id: '2', reason: 'missing' }] }).success,
     true,
   );
   assert.equal(
-    UnitBatchStatusResultSchema.safeParse({ updated: 0, skipped: [{ id: 2, reason: 'deleted' }] }).success,
+    UnitBatchStatusResultSchema.safeParse({ updated: 0, skipped: [{ id: '2', reason: 'deleted' }] }).success,
     false,
   );
 });
@@ -153,8 +153,8 @@ test('unitDetail 端点：只按 id 取，多余的筛选字段被 strip', () =>
       bodySchema: { safeParse: (v: unknown) => { success: boolean; data?: unknown } };
     }
   ).bodySchema;
-  const r = body.safeParse({ id: 7, keyword: '箱' });
+  const r = body.safeParse({ id: '7', keyword: '箱' });
   assert.equal(r.success, true);
-  assert.deepEqual(r.data, { id: 7 });
-  assert.equal(UnitDetailQuerySchema.safeParse({ id: 0 }).success, false);
+  assert.deepEqual(r.data, { id: '7' });
+  assert.equal(UnitDetailQuerySchema.safeParse({ id: '0' }).success, false);
 });

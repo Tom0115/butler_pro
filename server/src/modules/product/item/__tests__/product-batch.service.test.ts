@@ -44,10 +44,10 @@ describe('batchCategory 只写变化行', () => {
   it('移到未分类：where 用 NOT(categoryId=null) 只命中当前有分类的行', async () => {
     const logs: LogEntry[] = [];
     const { service, calls } = makeService({ changed: [{ id: 2n }, { id: 5n }], logs });
-    const r = await service.batchCategory({ ids: [1, 2, 5], categoryId: null }, operator);
+    const r = await service.batchCategory({ ids: ['1', '2', '5'], categoryId: null }, operator);
     assert.equal(r.updated, 2);
 
-    assert.deepEqual(r.skipped, [{ id: 1, reason: 'missing' }]);
+    assert.deepEqual(r.skipped, [{ id: '1', reason: 'missing' }]);
     assert.deepEqual(calls[0]!.where, { id: { in: [1n, 2n, 5n] }, NOT: { categoryId: null } });
 
     const detail = logs[0]!.detail as {
@@ -55,7 +55,7 @@ describe('batchCategory 只写变化行', () => {
       ids: number[];
       categoryId: number | null;
     };
-    assert.deepEqual(detail, { count: 2, categoryId: null, ids: [2, 5], skipped: 1 });
+    assert.deepEqual(detail, { count: 2, categoryId: null, ids: ['2', '5'], skipped: 1 });
     assert.match(String(logs[0]!.targetDesc), /2 个/);
   });
 
@@ -66,7 +66,7 @@ describe('batchCategory 只写变化行', () => {
       changed: [{ id: 1n }],
       logs,
     });
-    await service.batchCategory({ ids: [1, 2], categoryId: 9 }, operator);
+    await service.batchCategory({ ids: ['1', '2'], categoryId: '9' }, operator);
     assert.deepEqual(calls[0]!.where, {
       id: { in: [1n, 2n] },
       OR: [{ categoryId: null }, { categoryId: { not: 9n } }],
@@ -78,7 +78,7 @@ describe('batchCategory 只写变化行', () => {
     const logs: LogEntry[] = [];
     const { service, calls } = makeService({ category: null, logs });
     await assert.rejects(
-      () => service.batchCategory({ ids: [1], categoryId: 9 }, operator),
+      () => service.batchCategory({ ids: ['1'], categoryId: '9' }, operator),
       (e: unknown) =>
         e instanceof Error &&
         (e as { bizCode?: string }).bizCode === ERR.PRODUCT.CATEGORY_NOT_FOUND,
@@ -91,13 +91,13 @@ describe('batchStatus 只写变化行', () => {
   it('where 带 status != 目标值，返回与审计只记实际变更的行', async () => {
     const logs: LogEntry[] = [];
     const { service, calls } = makeService({ changed: [{ id: 3n }], logs });
-    const r = await service.batchStatus({ ids: [3, 4], status: 'disabled' }, operator);
+    const r = await service.batchStatus({ ids: ['3', '4'], status: 'disabled' }, operator);
     assert.equal(r.updated, 1);
-    assert.deepEqual(r.skipped, [{ id: 4, reason: 'missing' }]);
+    assert.deepEqual(r.skipped, [{ id: '4', reason: 'missing' }]);
     assert.deepEqual(calls[0]!.where, { id: { in: [3n, 4n] }, status: { not: 'disabled' } });
     assert.deepEqual(calls[0]!.data, { status: 'disabled', version: { increment: 1 } });
     const detail = logs[0]!.detail as { count: number; ids: number[]; status: string };
-    assert.deepEqual(detail, { count: 1, status: 'disabled', ids: [3], skipped: 1 });
+    assert.deepEqual(detail, { count: 1, status: 'disabled', ids: ['3'], skipped: 1 });
   });
 });
 
@@ -260,10 +260,10 @@ describe('batchDelete 并发双删的一致性', () => {
       deletedCount: 2,
       logs,
     });
-    const r = await service.batchDelete({ ids: [1, 2, 3] }, operator);
+    const r = await service.batchDelete({ ids: ['1', '2', '3'] }, operator);
     assert.equal(r.deleted, 2);
     assert.deepEqual(r.skipped, [
-      { id: 3, name: '#3', reason: '不存在或已被删除', reasonCode: 'missing' },
+      { id: '3', name: '#3', reason: '不存在或已被删除', reasonCode: 'missing' },
     ]);
     assert.equal(r.deleted + r.skipped.length, 3, 'deleted + skipped 必须等于入参数量');
     assert.equal(state.lockCalls, 1, '内核第一步必须锁库存行（锁序 inventories → products）');
@@ -273,18 +273,18 @@ describe('batchDelete 并发双删的一致性', () => {
       attempted: number;
       deleted: number;
       candidates: Array<Record<string, unknown>>;
-      skipped: Array<{ id: number }>;
+      skipped: Array<{ id: string }>;
     };
     assert.equal(detail.attempted, 3);
     assert.equal(detail.deleted, 2);
     assert.deepEqual(
       detail.skipped.map((s) => s.id),
-      [3],
+      ['3'],
     );
 
     assert.deepEqual(detail.candidates, [
-      { id: 1, name: '铅笔' },
-      { id: 2, name: '橡皮' },
+      { id: '1', name: '铅笔' },
+      { id: '2', name: '橡皮' },
     ]);
   });
 
@@ -295,10 +295,10 @@ describe('batchDelete 并发双删的一致性', () => {
       locked: [],
       logs,
     });
-    const r = await service.batchDelete({ ids: [5] }, operator);
+    const r = await service.batchDelete({ ids: ['5'] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(r.skipped, [
-      { id: 5, name: '#5', reason: '不存在或已被删除', reasonCode: 'missing' },
+      { id: '5', name: '#5', reason: '不存在或已被删除', reasonCode: 'missing' },
     ]);
     assert.deepEqual(state.purged, [], '没有活着的行时不该清库存');
     const detail = logs[0]!.detail as {
@@ -318,10 +318,10 @@ describe('batchDelete 并发双删的一致性', () => {
       stockQty: [{ productId: 1n, qty: '3.00' }],
       logs,
     });
-    const r = await service.batchDelete({ ids: [1] }, operator);
+    const r = await service.batchDelete({ ids: ['1'] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(r.skipped, [
-      { id: 1, name: '铅笔', reason: '仍有库存', reasonCode: 'has_stock' },
+      { id: '1', name: '铅笔', reason: '仍有库存', reasonCode: 'has_stock' },
     ]);
     assert.deepEqual(state.purged, [], '有库存的行不能清库存');
   });
@@ -333,7 +333,7 @@ describe('batchDelete 并发双删的一致性', () => {
       locked: [1n],
       logs,
     });
-    await service.batchDelete({ ids: [1] }, operator);
+    await service.batchDelete({ ids: ['1'] }, operator);
     assert.equal(state.txOpts.length, 1);
     assert.equal(typeof state.txOpts[0]?.timeout, 'number');
     assert.equal(typeof state.txOpts[0]?.maxWait, 'number');
@@ -352,11 +352,11 @@ describe('batchDelete 并发双删的一致性', () => {
       refCounts: [{ productId: 2n, count: 4 }],
       logs,
     });
-    const r = await service.batchDelete({ ids: [1, 2] }, operator);
+    const r = await service.batchDelete({ ids: ['1', '2'] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(r.skipped, [
-      { id: 1, name: '铅笔', reason: '有 3 条历史流水', reasonCode: 'has_records' },
-      { id: 2, name: '橡皮', reason: '已被 4 条单据明细引用（销售/退货）', reasonCode: 'referenced' },
+      { id: '1', name: '铅笔', reason: '有 3 条历史流水', reasonCode: 'has_records' },
+      { id: '2', name: '橡皮', reason: '已被 4 条单据明细引用（销售/退货）', reasonCode: 'referenced' },
     ]);
     assert.equal(state.lockCalls, 1, '锁全部候选行后再复核引用（FOR UPDATE 挡住并发新增明细）');
     assert.deepEqual(

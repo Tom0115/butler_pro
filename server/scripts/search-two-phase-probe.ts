@@ -11,6 +11,7 @@ import { OperationLogService } from '../src/modules/system/operation-log.service
 import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.js';
 import { SaleReturnQueryService } from '../src/modules/sale/return/sale-return-query.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 function fail(msg: string): never {
   throw new Error(msg);
@@ -24,7 +25,7 @@ const svc = new ProductQueryService(prisma as unknown as PrismaService);
 const OPERATOR = { id: 1n, userId: 1, username: 'probe' } as never;
 const PREFIX = '__probe_search_';
 
-type Row = { id: number; name: string; code: string };
+type Row = { id: string; name: string; code: string };
 
 async function search(keywords: string): Promise<Row[]> {
   const res = await svc.list({ keywords, page: 1, pageSize: 50 } as never);
@@ -126,7 +127,7 @@ async function main(): Promise<void> {
     const custNames = [`${PREFIX}cust-k-1`, `${PREFIX}cust-k2-1`];
     for (const name of custNames) {
       const row = await customerSvc.create({ name } as never, OPERATOR);
-      custIds.push(BigInt(row.id));
+      custIds.push(toDbId(row.id));
     }
     const custHits = await customerSvc.list({ keyword: `${PREFIX}cust-k-1`, page: 1, pageSize: 20 } as never);
     const hitNames = custHits.list.map((r) => r.name);
@@ -142,7 +143,7 @@ async function main(): Promise<void> {
       } as never,
       OPERATOR,
     );
-    custIds.push(BigInt(phoneCust.id));
+    custIds.push(toDbId(phoneCust.id));
 
     const phoneHits = await customerSvc.list({ keyword: '139-0000', page: 1, pageSize: 20 } as never);
     if (!phoneHits.list.some((r) => r.name === `${PREFIX}cust-phone`)) {

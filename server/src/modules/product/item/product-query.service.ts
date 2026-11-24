@@ -7,7 +7,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../master-data/category-subtree.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { exactMoney } from '@butler/money-kernel';
-import { toWireId } from '../../../common/utils/wire-id.js';
+import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import { buildProductSearchPlan, buildProductSearchOrder, buildProductSearchWhere, type ProductSearchPlan } from './product-search-core.js';
 import { toProductDto, type ProductListRow } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
@@ -62,7 +62,7 @@ export class ProductQueryService {
   constructor(private readonly prisma: PrismaService) {}
 
   async priceRefs(query: ProductPriceRefsQuery): Promise<ProductPriceRefsResult> {
-    const ids = [...new Set(query.productIds.map((id) => BigInt(id)))];
+    const ids = [...new Set(query.productIds.map((id) => toDbId(id)))];
     const rows = await this.prisma.product.findMany({
       where: { id: { in: ids } },
       select: { id: true, salePrice: true, purchasePrice: true },
@@ -94,7 +94,7 @@ export class ProductQueryService {
     source: CategoryEdgeSource = this.prisma,
   ): Promise<bigint[] | undefined> {
     if (!query.uncategorized && query.categoryId != null) {
-      return loadCategorySubtreeIds(source, BigInt(query.categoryId));
+      return loadCategorySubtreeIds(source, toDbId(query.categoryId));
     }
     return undefined;
   }
@@ -107,7 +107,7 @@ export class ProductQueryService {
     if (query.status) {
       conds.push({ kind: 'status', status: query.status });
     }
-    if (query.brandId != null) conds.push({ kind: 'brand', brandId: BigInt(query.brandId) });
+    if (query.brandId != null) conds.push({ kind: 'brand', brandId: toDbId(query.brandId) });
     if (
       query.stock === PRODUCT_STOCK_FILTER.IN ||
       query.stock === PRODUCT_STOCK_FILTER.ZERO ||
@@ -270,8 +270,8 @@ export class ProductQueryService {
     return toProductDto(row);
   }
 
-  async priceHistory(id: number) {
-    const productId = BigInt(id);
+  async priceHistory(id: string) {
+    const productId = toDbId(id);
     const limit = PRODUCT_PRICE_HISTORY_LIMIT;
     const rows = await this.prisma.$queryRaw<PriceHistoryRow[]>`
       WITH history AS (

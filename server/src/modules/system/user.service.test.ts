@@ -41,7 +41,7 @@ describe('user create', () => {
       { username: 'cashier', password: 'secret123', name: '收银员', remark: '一号台' } as never,
       operator,
     );
-    assert.equal(r.id, 5);
+    assert.equal(r.id, '5');
     assert.deepEqual(logs[0]!.detail, { username: ' cashier', name: '收银员', remark: '一号台' });
     assert.ok(optsSeen[0]?.tx, '审计必须带 { tx }');
   });

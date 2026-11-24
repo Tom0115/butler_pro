@@ -27,7 +27,7 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
-const formModel = reactive<{ name: string; parentSelect: number }>({
+const formModel = reactive<{ name: string; parentSelect: string }>({
   name: '',
   parentSelect: PARENT_NONE,
 });

@@ -30,6 +30,7 @@ import { SaleService } from './order/sale.service.js';
 import { SaleQueryService } from './order/sale-query.service.js';
 import { SaleReturnService } from './return/sale-return.service.js';
 import { SaleReturnQueryService } from './return/sale-return-query.service.js';
+import { toDbId } from '../../common/utils/wire-id.js';
 
 @Controller('sale')
 export class SaleController {
@@ -59,7 +60,7 @@ export class SaleController {
 
   @Post('detail')
   salesDetail(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
-    return this.saleQuery.detail(BigInt(dto.id));
+    return this.saleQuery.detail(toDbId(dto.id));
   }
 
   @Post('create')
@@ -107,7 +108,7 @@ export class SaleController {
 
   @Post('return/detail')
   saleReturnDetail(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
-    return this.saleReturnQuery.detail(BigInt(dto.id));
+    return this.saleReturnQuery.detail(toDbId(dto.id));
   }
 
   @Post('return/create')

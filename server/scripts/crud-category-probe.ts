@@ -6,6 +6,7 @@ import { MasterDataCategoryService } from '../src/modules/product/master-data/ma
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 const check = makeCheck('crud-category');
 
@@ -199,7 +200,7 @@ async function main() {
       { name: `${base}_new`, parentId: Number(overflowParent) } as never,
       operator,
     );
-    created.push(BigInt(normalizedNode.id));
+    created.push(toDbId(normalizedNode.id));
     const afterNormalize = await prisma.category.findMany({
       where: { parentId: overflowParent },
       select: { id: true, sortOrder: true, name: true },
@@ -212,7 +213,7 @@ async function main() {
     );
     check('上界归档后新节点落末位', normalizedNode.sortOrder === 3, `sortOrder=${normalizedNode.sortOrder}`);
     const createAudit = await prisma.operationLog.findFirst({
-      where: { targetId: BigInt(normalizedNode.id), action: LOG_ACTIONS.CATEGORY_CREATE },
+      where: { targetId: toDbId(normalizedNode.id), action: LOG_ACTIONS.CATEGORY_CREATE },
       select: { detail: true },
     });
     check(

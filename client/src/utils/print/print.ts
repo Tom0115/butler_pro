@@ -43,7 +43,7 @@ export type PrintOutcome = 'printed' | 'unavailable' | 'failed';
 
 // 送货单静默打印：取详情（模板消费 canonical DTO，与降级渲染器同源同口径）→ 组装 → 送打。
 // 'unavailable' = 服务掉线（调用方降级开打印页）；'failed' = 送打异常（同降级 + 提示）
-export async function printDeliveryViaClodop(orderId: number): Promise<PrintOutcome> {
+export async function printDeliveryViaClodop(orderId: string): Promise<PrintOutcome> {
   const lodop = getClodop();
   if (!lodop) return 'unavailable';
   try {
@@ -60,7 +60,7 @@ export async function printDeliveryViaClodop(orderId: number): Promise<PrintOutc
 }
 
 // 退货凭证静默打印（2026-10-10 对齐送货单双引擎）：仅已确认单可打（与 PrintReturn.vue 同门）
-export async function printReturnViaClodop(returnId: number): Promise<PrintOutcome> {
+export async function printReturnViaClodop(returnId: string): Promise<PrintOutcome> {
   const lodop = getClodop();
   if (!lodop) return 'unavailable';
   try {

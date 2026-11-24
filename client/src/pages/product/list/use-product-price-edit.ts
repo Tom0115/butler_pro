@@ -18,7 +18,7 @@ export function useProductPriceEdit() {
 
   const { mutateAsync: updatePriceAsync } = useMutation({
     mutationFn: (input: {
-      id: number;
+      id: string;
       field: 'salePrice' | 'purchasePrice';
       /** 原值（仅用于提示文案与首填判定，不参与请求体） */
       from: string | null;
@@ -68,7 +68,7 @@ export function useProductPriceEdit() {
   }
 
   // ---- 编辑态参考：进入编辑态拉价格历史（与详情抽屉同 queryKey 共享缓存）----
-  const editingPrice = ref<{ rowId: number; field: PriceTarget } | null>(null);
+  const editingPrice = ref<{ rowId: string; field: PriceTarget } | null>(null);
   const priceHistoryQuery = useQuery({
     queryKey: computed(() => ['product', 'price-history', editingPrice.value?.rowId ?? null]),
     queryFn: () => productApi.productPriceHistory({ id: editingPrice.value!.rowId }),

@@ -17,7 +17,7 @@ import type { PosLine } from './use-sale-lines';
 
 /** 参考面板消费的行形状（销售/退货行模型的公共子集） */
 interface TradeSuggestLine {
-  productId?: number | null;
+  productId?: string | null;
   unit?: string | null;
   /** 档案零售价（选品写入位；回填既有单时取行快照 listPrice） */
   price?: string | null;
@@ -27,19 +27,19 @@ interface TradeSuggestLine {
 
 /** 最近成交价批量查询（该客户 × 已绑商品集；散客/无商品不查）——销售/退货共用一份缓存 */
 export function useTradeLastPriceQuery(deps: {
-  customerId: () => number | null;
-  lines: () => Array<{ productId?: number | null }>;
+  customerId: () => string | null;
+  lines: () => Array<{ productId?: string | null }>;
 }) {
   const lastPriceProductIds = computed(() => {
-    const ids = new Set<number>();
+    const ids = new Set<string>();
     for (const l of deps.lines()) if (l.productId != null) ids.add(l.productId);
-    return [...ids].sort((a, b) => a - b);
+    return [...ids].sort((a, b) => a.localeCompare(b));
   });
   const { data: lastPriceData } = useQuery({
     queryKey: computed(() => ['sale', 'last-price', deps.customerId(), lastPriceProductIds.value]),
     queryFn: () =>
       salesApi.saleLastPrice({
-        customerId: deps.customerId() as number,
+        customerId: deps.customerId() as string,
         productIds: lastPriceProductIds.value,
       }),
     enabled: computed(() => deps.customerId() != null && lastPriceProductIds.value.length > 0),
@@ -58,7 +58,7 @@ type TradePriceSuggestItem = {
  *  last-price 端点）；散客/无成交时展示 0.00 行（选用即纯跳格） */
 export function tradePriceSuggest(deps: {
   lines: () => Array<TradeSuggestLine>;
-  customerId: () => number | null;
+  customerId: () => string | null;
   lastPriceList: () => SaleLastPriceItemDto[];
   /** 选用参考价写入单价后的行联动（重算折后） */
   onBaseChange: (row: unknown) => void;
@@ -133,7 +133,7 @@ export function tradeTaxSuggest(): ProSuggest {
 
 export function useSaleSuggests(deps: {
   lines: () => PosLine[];
-  customerId: () => number | null;
+  customerId: () => string | null;
   onPicked: (p: ProductDto, line: PosLine, index: number) => void;
   onBaseChange: (line: PosLine) => void;
 }): {

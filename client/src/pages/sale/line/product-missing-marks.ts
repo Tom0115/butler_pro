@@ -2,7 +2,7 @@ import { ERR, type ProductNotFoundDetails } from '@butler/api-contracts';
 import type { RequestError } from '@/api/client';
 
 interface ProductLineLike {
-  productId?: number | null;
+  productId?: string | null;
 }
 
 export function productMissingMarks(

@@ -11,6 +11,7 @@ import {
 } from './batch-delete-guarded.js';
 import { applyBatchStatus, type BatchStatusSkipped } from './batch-status.js';
 import { assertCasVersion, casDelete, type CasDomain } from '../../../common/crud/cas.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
 
 type ArchiveRowVersioned = { name: string; status: string; version: number };
 
@@ -19,7 +20,7 @@ export interface ArchiveDeleteSpec<T extends ArchiveRowVersioned = ArchiveRowVer
   opLog: OperationLogService;
   operator: AuthUser;
   cas: CasDomain;
-  id: number;
+  id: string;
   version: number;
   context: string;
   label: string;
@@ -38,7 +39,7 @@ export interface ArchiveDeleteSpec<T extends ArchiveRowVersioned = ArchiveRowVer
 export async function runArchiveDelete<T extends ArchiveRowVersioned = ArchiveRowVersioned>(
   spec: ArchiveDeleteSpec<T>,
 ): Promise<{ success: true }> {
-  const id = BigInt(spec.id);
+  const id = toDbId(spec.id);
   const result = await withWriteTx(
     spec.prisma,
     { fk: { code: spec.inUseCode, message: spec.inUseRaceMessage }, context: spec.context },
@@ -53,7 +54,7 @@ export async function runArchiveDelete<T extends ArchiveRowVersioned = ArchiveRo
       if (count === 0) return { count: 0 };
       await spec.opLog.log(
         {
-          userId: BigInt(spec.operator.id),
+          userId: spec.operator.id,
           username: spec.operator.username,
           module: spec.module,
           action: spec.action,
@@ -81,7 +82,7 @@ export interface ArchiveBatchStatusSpec {
   prisma: PrismaService;
   opLog: OperationLogService;
   operator: AuthUser;
-  ids: number[];
+  ids: string[];
   status: string;
   statusLabel: string;
   context: string;
@@ -95,7 +96,7 @@ export interface ArchiveBatchStatusSpec {
 export async function runArchiveBatchStatus(
   spec: ArchiveBatchStatusSpec,
 ): Promise<{ updated: number; skipped: BatchStatusSkipped[] }> {
-  const ids = spec.ids.map((n) => BigInt(n));
+  const ids = spec.ids.map((n) => toDbId(n));
   return withWriteTx(spec.prisma, { context: spec.context }, async (tx) => {
     const { updated, skipped, changedIds } = await applyBatchStatus({
       ids: spec.ids,
@@ -104,7 +105,7 @@ export async function runArchiveBatchStatus(
     });
     await spec.opLog.log(
       {
-        userId: BigInt(spec.operator.id),
+        userId: spec.operator.id,
         username: spec.operator.username,
         module: spec.module,
         action: spec.action,
@@ -121,7 +122,7 @@ export interface ArchiveBatchDeleteSpec {
   prisma: PrismaService;
   opLog: OperationLogService;
   operator: AuthUser;
-  ids: number[];
+  ids: string[];
   context: string;
   label: string;
   module: LogModule;
@@ -141,7 +142,7 @@ export interface ArchiveBatchDeleteSpec {
 export async function runArchiveBatchDelete(
   spec: ArchiveBatchDeleteSpec,
 ): Promise<{ deleted: number; skipped: BatchDeleteSkipEntry[] }> {
-  const ids = spec.ids.map((id) => BigInt(id));
+  const ids = spec.ids.map((id) => toDbId(id));
   const nameOf = new Map((await spec.listNames(ids)).map((r) => [String(r.id), r.name]));
   const inUseById = await spec.inUseReasons(ids);
 
@@ -158,7 +159,7 @@ export async function runArchiveBatchDelete(
       skipped.push({ id, name, reason });
       continue;
     }
-    deletable.push(BigInt(id));
+    deletable.push(toDbId(id));
   }
 
   const attempted = spec.ids.length;
@@ -179,7 +180,7 @@ export async function runArchiveBatchDelete(
         const allSkipped = [...skipped, ...guard.recheckSkipped];
         await spec.opLog.log(
           {
-            userId: BigInt(spec.operator.id),
+            userId: spec.operator.id,
             username: spec.operator.username,
             module: spec.module,
             action: spec.action,
@@ -202,7 +203,7 @@ export async function runArchiveBatchDelete(
     await withWriteTx(spec.prisma, { context: `${spec.context}Empty` }, async (tx) => {
       await spec.opLog.log(
         {
-          userId: BigInt(spec.operator.id),
+          userId: spec.operator.id,
           username: spec.operator.username,
           module: spec.module,
           action: spec.action,

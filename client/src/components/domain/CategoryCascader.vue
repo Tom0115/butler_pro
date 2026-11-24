@@ -7,7 +7,7 @@ defineOptions({ name: 'CategoryCascader' });
 
 const props = withDefaults(
   defineProps<{
-    value?: number[] | null;
+    value?: string[] | null;
     placeholder?: string;
     allowClear?: boolean;
     /** 弹窗场景传 false，避免弹窗未开就请求；默认挂载即拉 */
@@ -16,7 +16,7 @@ const props = withDefaults(
   { value: undefined, placeholder: undefined, allowClear: true, enabled: true },
 );
 
-const emit = defineEmits<{ 'update:value': [value: number[] | null] }>();
+const emit = defineEmits<{ 'update:value': [value: string[] | null] }>();
 
 /**
  * 商品分类级联选择（多级树，5 级封顶，任意级可选）：内聚 categoryTree 查询与选项映射，
@@ -30,7 +30,7 @@ const { data } = useQuery({
 });
 
 const byParent = computed(() => {
-  const m = new Map<number | null, CategoryNodeDto[]>();
+  const m = new Map<string | null, CategoryNodeDto[]>();
   for (const n of data.value?.list ?? []) {
     const bucket = m.get(n.parentId);
     if (bucket) bucket.push(n);
@@ -42,7 +42,7 @@ const byParent = computed(() => {
 // 深度护栏（2026-10-30）：真库有 FK + 服务层防环，正常数据不会成环；但递归组树没有上限时，
 // 一行脏数据（手工 SQL / 将来放开导入）就够栈溢出，整页白屏。分类最深 5 级，越界即截断。
 const options = computed(() => {
-  const build = (parentId: number | null, depth: number): CascaderOption[] => {
+  const build = (parentId: string | null, depth: number): CascaderOption[] => {
     if (depth > CATEGORY_MAX_LEVEL) return [];
     return (byParent.value.get(parentId) ?? []).map((n) => {
       const children = build(n.id, depth + 1);
@@ -57,15 +57,15 @@ const options = computed(() => {
 });
 
 // NCascader 单选模式的 value 是**标量**（选中项 id），不是路径数组；本组件对外契约保持
-// number[]（根→选中项的路径，消费方取末位即选中 id），在此做双向归一：
+// string[]（根→选中项的路径，消费方取末位即选中 id），在此做双向归一：
 // 入：路径末位 → 标量喂给 naive；出：naive 标量 → 沿 parentId 上溯还原为路径数组
 const byId = computed(() => new Map((data.value?.list ?? []).map((n) => [n.id, n])));
 const naiveValue = computed(() =>
   props.value?.length ? (props.value[props.value.length - 1] ?? null) : null,
 );
-function pathOf(id: number): number[] {
-  const path: number[] = [];
-  let cur: number | null = id;
+function pathOf(id: string): string[] {
+  const path: string[] = [];
+  let cur: string | null = id;
   // 上溯次数按层级上限给（+1 余量），不写死魔法数字
   for (let i = 0; i <= CATEGORY_MAX_LEVEL && cur != null; i++) {
     path.unshift(cur);
@@ -73,13 +73,13 @@ function pathOf(id: number): number[] {
   }
   return path;
 }
-function onUpdate(v: number | number[] | string | null) {
+function onUpdate(v: string | string[] | null) {
   if (v == null) {
     emit('update:value', null);
     return;
   }
-  const id = Array.isArray(v) ? Number(v[v.length - 1]) : Number(v);
-  emit('update:value', Number.isFinite(id) ? pathOf(id) : null);
+  const id = Array.isArray(v) ? v[v.length - 1] : v;
+  emit('update:value', id ? pathOf(id) : null);
 }
 
 // 悬空值自愈（2026-10-30）：分类在别处被删后，消费方（库存筛选 / 商品编辑）手里可能还留着

@@ -133,13 +133,13 @@ export async function addReturnStock(
   tx: Prisma.TransactionClient,
   inventory: InventoryService,
   returnOrderId: bigint,
-  requested: Map<number, Prisma.Decimal | string>,
+  requested: Map<bigint, Prisma.Decimal | string>,
   operatorId: bigint,
 ): Promise<void> {
-  const ordered = [...requested.entries()].sort((a, b) => a[0] - b[0]);
+  const ordered = [...requested.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   for (const [productId, qty] of ordered) {
     await inventory.changeStock(tx, {
-      productId: BigInt(productId),
+      productId,
       changeQty: qty,
       bizType: INVENTORY_BIZ_TYPES.SALE_RETURN,
       bizId: returnOrderId,

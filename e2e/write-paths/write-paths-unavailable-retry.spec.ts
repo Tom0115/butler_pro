@@ -37,7 +37,7 @@ test.describe.serial('系统繁忙自动重试', () => {
     const units = await api(page, masterDataContracts.unitOptions);
     const unit = (units.data?.list ?? []).find(
       (u: { status: string }) => u.status === 'enabled',
-    ) as { id: number; name: string } | undefined;
+    ) as { id: string; name: string } | undefined;
     expect(unit, '库里需要至少一个启用中的单位').toBeTruthy();
     if (!unit) return;
 

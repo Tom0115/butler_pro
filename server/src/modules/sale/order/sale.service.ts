@@ -27,6 +27,7 @@ import {
   saleOrderCommonData,
   sumSaleQty,
 } from './sale-order-support.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
 
 @Injectable()
 export class SaleService {
@@ -49,7 +50,7 @@ export class SaleService {
       await lockSaleProducts(tx, collectProductIds(dto.items));
       const lines = await buildSaleLines(dto.items, tx);
       const totals = calculateSaleOrderTotals(lines, dto.discountAmount);
-      const customerId = dto.customerId != null ? BigInt(dto.customerId) : null;
+      const customerId = dto.customerId != null ? toDbId(dto.customerId) : null;
       const settlement = dto.customerId == null ? SETTLEMENT.CASH : dto.settlement;
       const created = await tx.salesOrder.create({
         data: {
@@ -97,11 +98,11 @@ export class SaleService {
         message: '仅已出库的销售单可编辑',
       });
       if (customer) {
-        const retained = requestedCustomerId != null && locked.customerId === BigInt(requestedCustomerId);
+        const retained = requestedCustomerId != null && locked.customerId === toDbId(requestedCustomerId);
         assertCustomerEnabled(customer, retained);
       }
       const items = await tx.salesOrderItem.findMany({
-        where: { salesOrderId: BigInt(dto.id) },
+        where: { salesOrderId: toDbId(dto.id) },
         orderBy: { productId: 'asc' },
       });
       await lockSaleProducts(tx, collectProductIds(items, dto.items));
@@ -113,14 +114,14 @@ export class SaleService {
           ? locked.customerId
           : dto.customerId === null
             ? null
-            : BigInt(dto.customerId);
+            : toDbId(dto.customerId);
       const nextSettlement: Settlement =
         nextCustomerId == null ? SETTLEMENT.CASH : (dto.settlement ?? locked.settlement);
-      await reverseSaleStock(tx, this.inventory, BigInt(dto.id), items, operator.id, '单据修改冲正重出');
+      await reverseSaleStock(tx, this.inventory, toDbId(dto.id), items, operator.id, '单据修改冲正重出');
       const reversedCount = items.filter((i) => i.productId != null).length;
-      await tx.salesOrderItem.deleteMany({ where: { salesOrderId: BigInt(dto.id) } });
+      await tx.salesOrderItem.deleteMany({ where: { salesOrderId: toDbId(dto.id) } });
       await tx.salesOrder.update({
-        where: { id: BigInt(dto.id), version: dto.expectedVersion },
+        where: { id: toDbId(dto.id), version: dto.expectedVersion },
         data: {
           ...saleOrderCommonData({
             customerId: nextCustomerId,
@@ -135,13 +136,13 @@ export class SaleService {
           version: { increment: 1 },
         },
       });
-      await this.outboundSvc.outbound(tx, BigInt(dto.id), lines, operator.id);
+      await this.outboundSvc.outbound(tx, toDbId(dto.id), lines, operator.id);
       await logSaleAction(
         this.opLog,
         operator,
         tx,
         LOG_ACTIONS.SALES_UPDATE,
-        BigInt(dto.id),
+        toDbId(dto.id),
         `销售单 ${locked.orderNo}`,
         {
           before: {
@@ -161,7 +162,7 @@ export class SaleService {
           reversedLines: reversedCount,
         },
       );
-      return this.querySvc.detail(BigInt(dto.id), tx);
+      return this.querySvc.detail(toDbId(dto.id), tx);
     });
   }
 
@@ -178,13 +179,13 @@ export class SaleService {
         message: '该销售单已作废',
       });
       const items = await tx.salesOrderItem.findMany({
-        where: { salesOrderId: BigInt(dto.id) },
+        where: { salesOrderId: toDbId(dto.id) },
         orderBy: { productId: 'asc' },
       });
       await lockSaleProducts(tx, collectProductIds(items));
-      await reverseSaleStock(tx, this.inventory, BigInt(dto.id), items, operator.id, '销售单作废回滚');
+      await reverseSaleStock(tx, this.inventory, toDbId(dto.id), items, operator.id, '销售单作废回滚');
       await tx.salesOrder.update({
-        where: { id: BigInt(dto.id), version: locked.version },
+        where: { id: toDbId(dto.id), version: locked.version },
         data: {
           status: SALES_ORDER_STATUS.CANCELLED,
           cancelReason: dto.cancelReason,
@@ -198,7 +199,7 @@ export class SaleService {
         operator,
         tx,
         LOG_ACTIONS.SALES_CANCEL,
-        BigInt(dto.id),
+        toDbId(dto.id),
         `销售单 ${locked.orderNo}`,
         {
           before: { status: locked.status, lineCount: items.length },
@@ -224,7 +225,7 @@ export class SaleService {
         message: '仅已出库的销售单可标记开票',
       });
       await tx.salesOrder.update({
-        where: { id: BigInt(dto.id), version: dto.expectedVersion },
+        where: { id: toDbId(dto.id), version: dto.expectedVersion },
         data: {
           invoiceType: dto.invoiced ? 'general' : 'none',
           invoiceNo: null,
@@ -237,14 +238,14 @@ export class SaleService {
         operator,
         tx,
         LOG_ACTIONS.SALES_INVOICE_UPDATE,
-        BigInt(dto.id),
+        toDbId(dto.id),
         `销售单 ${locked.orderNo}${dto.invoiced ? ' 标记已开票' : ' 取消开票标记'}`,
         {
           before: { invoiced: locked.invoiceType !== 'none' },
           after: { invoiced: dto.invoiced },
         },
       );
-      return this.querySvc.detail(BigInt(dto.id), tx);
+      return this.querySvc.detail(toDbId(dto.id), tx);
     });
   }
 }

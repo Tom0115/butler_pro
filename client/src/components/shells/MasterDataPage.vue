@@ -11,7 +11,7 @@ export interface MasterDataWriteOpts {
 
 /** 保存入参：id = 0 表示新建 */
 export interface MasterDataSavePayload {
-  id: number;
+  id: string;
   name: string;
   /** 备注：undefined = 不改动、null = 清空（差量契约 api.md:15）；新建时空备注落 null */
   remark?: string | null;
@@ -22,7 +22,7 @@ export interface MasterDataSavePayload {
 }
 </script>
 
-<script setup lang="ts" generic="T extends { id: number; name: string }">
+<script setup lang="ts" generic="T extends { id: string; name: string }">
 import {
   NButton,
   NCheckbox,
@@ -64,7 +64,7 @@ import ListShell from '@/components/shells/ListShell.vue';
 defineOptions({ name: 'MasterDataPage' });
 
 interface EditShape {
-  id: number;
+  id: string;
   name: string;
   remark?: string;
   status?: ArchiveStatus;
@@ -86,7 +86,7 @@ const NAMES_OF: Record<'brand' | 'unit', Record<ArchiveStatus, string>> = {
 
 // slot 行取值（slot 负载是 ProRow/泛型 T 双形态，经中间形状一次收窄供模板消费）
 interface SlotRow {
-  id: number;
+  id: string;
   name: string;
   remark?: string | null;
   status?: ArchiveStatus;
@@ -120,21 +120,21 @@ const props = withDefaults(
     statusFilter?: boolean;
     /** 批量启停（传了才出现多选列与批量下拉；与 batchDelete 一起提供） */
     batchStatus?: (
-      ids: number[],
+      ids: string[],
       status: ArchiveStatus,
       opts?: MasterDataWriteOpts,
     ) => Promise<{
       updated: number;
       /** 没改成的行及原因（already = 本来就是目标状态、missing = 已被他人删除） */
-      skipped?: Array<{ id: number; reason: BatchSkipReason }>;
+      skipped?: Array<{ id: string; reason: BatchSkipReason }>;
     }>;
     /** 批量删除（部分成功语义：被引用/不存在行进 skipped） */
-    batchDelete?: (ids: number[], opts?: MasterDataWriteOpts) => Promise<BatchDeleteResult>;
+    batchDelete?: (ids: string[], opts?: MasterDataWriteOpts) => Promise<BatchDeleteResult>;
     save: (values: MasterDataSavePayload, opts?: MasterDataWriteOpts) => Promise<unknown>;
-    remove: (id: number, version?: number, opts?: MasterDataWriteOpts) => Promise<unknown>;
+    remove: (id: string, version?: number, opts?: MasterDataWriteOpts) => Promise<unknown>;
     /** 按 id 实取单条（冲突恢复用）：给了才能在「重新加载」里拿到被筛选/分页挡在列表外的行 */
-    loadOne?: (id: number) => Promise<{
-      id: number;
+    loadOne?: (id: string) => Promise<{
+      id: string;
       name: string;
       remark?: string | null;
       status?: ArchiveStatus;
@@ -232,7 +232,7 @@ const BATCH_ACTIONS: DropdownOption[] = [
 ];
 
 const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
-  mutationFn: (input: { ids: number[]; status: ArchiveStatus }) =>
+  mutationFn: (input: { ids: string[]; status: ArchiveStatus }) =>
     props.batchStatus!(input.ids, input.status),
   onSuccess: (r, input) => {
     const missing = (r.skipped ?? []).filter((s) => s.reason === BATCH_SKIP_REASON.MISSING).length;
@@ -261,7 +261,7 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
 });
 
 const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
-  mutationFn: (input: { ids: number[] }) =>
+  mutationFn: (input: { ids: string[] }) =>
     props.batchDelete!(input.ids),
   onSuccess: (r) => {
     if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个${props.title}`);
@@ -275,7 +275,7 @@ const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
   },
 });
 
-function confirmBatchDelete(ids: number[]) {
+function confirmBatchDelete(ids: string[]) {
   dialog.warning({
     title: `批量删除${props.title}`,
     content: `确定删除已选的 ${ids.length} 个${props.title}？已被商品引用的会被跳过。`,
@@ -290,7 +290,7 @@ function onBatchAction(key: string | number) {
     toastWarning(`请先勾选${props.title}`);
     return;
   }
-  const ids = [...selectedKeys.value];
+  const ids = selectedKeys.value.map(String);
   if (key === 'enable' || key === 'disable') {
     const status = key === 'enable' ? statusValues.ENABLED : statusValues.DISABLED;
     batchStatusMutate({ ids, status });
@@ -314,7 +314,7 @@ watch(editing, (e) => {
 });
 
 // 行内启停标记：onSuccess 据此判断这次保存是"启停"还是"弹窗保存"，文案分开
-const statusToggleId = ref<number | null>(null);
+const statusToggleId = ref<string | null>(null);
 // 打开弹窗那一刻的基线：用来判「有没有真的改动」，避免空保存也发请求（服务端也会兜底 no-op）
 const baseline = ref<{ name: string; remark: string | null; status?: ArchiveStatus } | null>(null);
 
@@ -349,14 +349,14 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
 });
 const { mutate: deleteMutate } = useMutation({
   // 乐观锁（P3）：把行上的 version 一并传给删除端点，实现「看到即删」；
-  mutationFn: (input: { row: { id: number; version?: number } }) =>
+  mutationFn: (input: { row: { id: string; version?: number } }) =>
     props.remove(input.row.id, input.row.version),
   onSuccess: () => {
     toastSuccess('删除成功');
     refreshDomain();
   },
 });
-function confirmDelete(row: { id: number; version?: number }) {
+function confirmDelete(row: { id: string; version?: number }) {
   dialog.warning({
     title: `删除${props.title}`,
     content: '删除后不可恢复，确认删除？',
@@ -401,7 +401,7 @@ function toggleStatus(record: T) {
 }
 
 function setEditingNew() {
-  editing.value = { id: 0, name: '', remark: '' };
+  editing.value = { id: '', name: '', remark: '' };
 }
 
 const modalOpen = computed({
@@ -412,7 +412,7 @@ const modalOpen = computed({
 });
 
 /** 版本冲突：给两条真会换状态的路（只重取版本重发 / 按 id 重取最新），都取不到就明说 */
-function presentSaveFailure(err: unknown, id: number): boolean {
+function presentSaveFailure(err: unknown, id: string): boolean {
   if (!isVersionConflict(err) || !id) return false;
   const currentVersion = (err as RequestError & { details?: { currentVersion?: number } }).details
     ?.currentVersion;
@@ -434,7 +434,7 @@ function presentSaveFailure(err: unknown, id: number): boolean {
   return true;
 }
 
-function currentPayload(id: number, version: number): MasterDataSavePayload {
+function currentPayload(id: string, version: number): MasterDataSavePayload {
   return {
     id,
     name: formModel.name,
@@ -444,14 +444,14 @@ function currentPayload(id: number, version: number): MasterDataSavePayload {
   };
 }
 
-function retryWithVersion(id: number, version: number) {
+function retryWithVersion(id: string, version: number) {
   void saveAsync({
     payload: currentPayload(id, version),
     presentFailure: (e) => presentSaveFailure(e, id),
   }).catch(() => undefined);
 }
 
-async function reloadLatest(id: number) {
+async function reloadLatest(id: string) {
   if (!props.loadOne) {
     editing.value = null;
     refreshDomain();
@@ -504,11 +504,11 @@ async function handleOk(): Promise<boolean> {
       payload: isEdit
         ? currentPayload(editing.value.id, editing.value.version ?? 0)
         : {
-            id: 0,
+            id: '',
             name: formModel.name,
             ...(props.supportsRemark ? { remark: formModel.remark.trim() || null } : {}),
           },
-      presentFailure: (e) => presentSaveFailure(e, editing.value?.id ?? 0),
+      presentFailure: (e) => presentSaveFailure(e, editing.value?.id ?? ''),
     });
     return true;
   } catch {

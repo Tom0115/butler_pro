@@ -3,7 +3,7 @@ import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { dec } from '@butler/money-kernel';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
-import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
+import { toWireId, toWireIdOrNull, toDbId } from '../../../common/utils/wire-id.js';
 import { buildSearchText, compactKey } from '../../../common/utils/search-text.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 
@@ -14,7 +14,7 @@ const DUP_SEPARATOR = '\u0001';
 export function dupKeyOf(
   name: string,
   spec: string | null | undefined,
-  brandId: number | bigint | null | undefined,
+  brandId: string | number | bigint | null | undefined,
 ): string {
   return `${normalizeForDup(name)}${DUP_SEPARATOR}${normalizeForDup(spec ?? '')}${DUP_SEPARATOR}${brandId != null ? String(brandId) : ''}`;
 }
@@ -24,9 +24,9 @@ export interface ProductEditableInput {
   name: string;
   aliases: string[];
   spec: string | null;
-  categoryId: number | bigint | null;
-  brandId: number | bigint | null;
-  unitId: number | bigint;
+  categoryId: string | bigint | null;
+  brandId: string | bigint | null;
+  unitId: string | bigint;
   salePrice: string;
   minStock: string | null;
   maxStock: string | null;
@@ -59,10 +59,10 @@ export function toProductData(dto: ProductEditableInput) {
     nameNorm: normalizeForDup(dto.name),
     specNorm: dto.spec ? compactKey(dto.spec) : null,
     dupKey: dupKeyOf(dto.name, dto.spec, dto.brandId),
-    categoryId: dto.categoryId ?? null,
-    brandId: dto.brandId ?? null,
+    categoryId: dto.categoryId != null ? toDbId(dto.categoryId) : null,
+    brandId: dto.brandId != null ? toDbId(dto.brandId) : null,
     spec: dto.spec,
-    unitId: dto.unitId,
+    unitId: toDbId(dto.unitId),
     salePrice: exactMoney(dto.salePrice),
     minStock: dto.minStock != null ? exactMoney(dto.minStock) : null,
     maxStock: dto.maxStock != null ? exactMoney(dto.maxStock) : null,

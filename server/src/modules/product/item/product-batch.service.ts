@@ -10,7 +10,7 @@ import type {
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { dec } from '@butler/money-kernel';
-import { toWireId } from '../../../common/utils/wire-id.js';
+import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
@@ -32,8 +32,8 @@ export class ProductBatchService {
     dto: ProductBatchCategoryDto,
     operator: AuthUser,
   ): Promise<ProductBatchCategoryResult> {
-    const ids = dto.ids.map((n) => BigInt(n));
-    const targetCategoryId = dto.categoryId != null ? BigInt(dto.categoryId) : null;
+    const ids = dto.ids.map((n) => toDbId(n));
+    const targetCategoryId = dto.categoryId != null ? toDbId(dto.categoryId) : null;
 
     return withWriteTx(
       this.prisma,
@@ -90,7 +90,7 @@ export class ProductBatchService {
     dto: ProductBatchStatusDto,
     operator: AuthUser,
   ): Promise<ProductBatchStatusResult> {
-    const ids = dto.ids.map((n) => BigInt(n));
+    const ids = dto.ids.map((n) => toDbId(n));
 
     return withWriteTx(
       this.prisma,
@@ -128,14 +128,14 @@ export class ProductBatchService {
 
   private async resolveBatchSkips(
     tx: Prisma.TransactionClient,
-    requestedIds: number[],
-    changedIds: number[],
-  ): Promise<Array<{ id: number; reason: BatchSkipReason }>> {
+    requestedIds: string[],
+    changedIds: string[],
+  ): Promise<Array<{ id: string; reason: BatchSkipReason }>> {
     const changedSet = new Set(changedIds);
     const rest = requestedIds.filter((id) => !changedSet.has(id));
     if (rest.length === 0) return [];
     const existing = await tx.product.findMany({
-      where: { id: { in: rest.map((id) => BigInt(id)) } },
+      where: { id: { in: rest.map((id) => toDbId(id)) } },
       select: { id: true },
     });
     const existingSet = new Set(existing.map((r) => toWireId(r.id)));
@@ -204,7 +204,7 @@ export class ProductBatchService {
     dto: ProductBatchIdsDto,
     operator: AuthUser,
   ): Promise<ProductBatchDeleteResult> {
-    const targets = [...new Set(dto.ids.map((n) => BigInt(n)))].sort((a, b) =>
+    const targets = [...new Set(dto.ids.map((n) => toDbId(n)))].sort((a, b) =>
       a < b ? -1 : a > b ? 1 : 0,
     );
 
@@ -224,7 +224,7 @@ export class ProductBatchService {
           await this.loadBatchDeleteFacts(tx, targets);
 
         const deletable: bigint[] = [];
-        const candidates: Array<{ id: number; name: string }> = [];
+        const candidates: Array<{ id: string; name: string }> = [];
         for (const r of locked) {
           const key = String(r.id);
           const records = recordCount.get(key) ?? 0;

@@ -12,10 +12,10 @@ export interface ProductFormValues {
   code: string;
   name: string;
   aliases: string[];
-  categoryPath: number[];
-  brandId: number | null;
+  categoryPath: string[];
+  brandId: string | null;
   spec: string;
-  unitId: number | null;
+  unitId: string | null;
   salePrice: string;
   /** 档案进货价（采购参考价）；全员可见可编（2026-11-02 起无权限码） */
   purchasePrice: string;
@@ -52,7 +52,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   const queryClient = useQueryClient();
 
   /** 编辑态 id（ref：tabKey 单实例下路由参数变化重装载，2026-10-09）；null = 新建 / 复制 */
-  const editingId = ref<number | null>(route.params.id ? Number(route.params.id) : null);
+  const editingId = ref<string | null>(typeof route.params.id === 'string' && route.params.id ? route.params.id : null);
   /**
    * 编辑态乐观锁令牌（2026-10-31）：装载详情时取走 ProductDto.version，保存原样回传；
    * 谁在这一刻改过这件商品，服务端 CAS 落空 → PRODUCT_VERSION_CONFLICT（提示刷新后重试）。
@@ -168,8 +168,8 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   let loadSeq = 0;
   async function loadFor() {
     const seq = ++loadSeq;
-    const id = route.params.id ? Number(route.params.id) : null;
-    const copy = id == null && route.query.copy ? Number(route.query.copy) : null;
+    const id = typeof route.params.id === 'string' && route.params.id ? route.params.id : null;
+    const copy = id == null && typeof route.query.copy === 'string' && route.query.copy ? route.query.copy : null;
     editingId.value = id;
     try {
       if (id != null) {

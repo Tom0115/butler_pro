@@ -98,7 +98,7 @@ function refreshList() {
 
 // ---------------- 新增 / 编辑弹窗 ----------------
 interface BrandEditShape {
-  id: number;
+  id: string;
   name: string;
   remark?: string;
   status?: BrandStatus;
@@ -143,7 +143,7 @@ const modalOpen = computed({
 });
 
 function openCreate() {
-  editing.value = { id: 0, name: '', remark: '' };
+  editing.value = { id: '', name: '', remark: '' };
 }
 function openEdit(row: BrandListRow) {
   editing.value = {
@@ -156,11 +156,11 @@ function openEdit(row: BrandListRow) {
 }
 
 // 行内启停标记：onSuccess 据此判断这次保存是"启停"还是"编辑弹窗保存"，文案分开
-const statusToggleId = ref<number | null>(null);
+const statusToggleId = ref<string | null>(null);
 
 const { mutateAsync: saveAsync, isPending: saving } = useMutation({
   mutationFn: (values: {
-    id: number;
+    id: string;
     patch: BrandPatch;
     version?: number;
     presentFailure?: (err: RequestError) => boolean;
@@ -239,7 +239,7 @@ async function handleOk(): Promise<boolean> {
 }
 
 // 保存失败的自呈现（唯一弹点，frontend.md）：只接管版本冲突，其它错返回 false 交回拦截器 toast
-function presentSaveFailure(err: RequestError, ctx: { id: number; patch: BrandPatch }): boolean {
+function presentSaveFailure(err: RequestError, ctx: { id: string; patch: BrandPatch }): boolean {
   if (err.code !== ERR.PRODUCT.BRAND_VERSION_CONFLICT) return false;
   // 建档路径不该出这个码；真出了交回兜底 toast——绝不静默
   if (!ctx.id) return false;
@@ -253,7 +253,7 @@ function presentSaveFailure(err: RequestError, ctx: { id: number; patch: BrandPa
  * 「保留我的修改」用 currentVersion 直接重发同一份差量（内容一个字不动）；
  * 「重新加载最新数据」走 brandDetail 按 id 直取最新行，取不到就明说没保存。
  */
-function showVersionConflict(ctx: { id: number; patch: BrandPatch }, err: RequestError): void {
+function showVersionConflict(ctx: { id: string; patch: BrandPatch }, err: RequestError): void {
   const details = err.details as { currentVersion?: unknown } | undefined;
   const currentVersion =
     typeof details?.currentVersion === 'number' ? details.currentVersion : null;
@@ -339,7 +339,7 @@ function confirmDelete(row: BrandListRow) {
 }
 
 // ---------------- 批量操作（多选 → 启停/删除） ----------------
-const selectedKeys = ref<number[]>([]);
+const selectedKeys = ref<string[]>([]);
 const selectedCount = computed(() => selectedKeys.value.length);
 
 // 筛选/分页变化后清空选择：避免把上一视图的不可见行带进批量操作（ProTable 不会自动剪枝）
@@ -354,7 +354,7 @@ const BATCH_ACTIONS: DropdownOption[] = [
 ];
 
 const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
-  mutationFn: (input: { ids: number[]; status: BrandStatus }) =>
+  mutationFn: (input: { ids: string[]; status: BrandStatus }) =>
     masterDataApi.brandBatchStatus({ ids: input.ids, status: input.status }),
   onSuccess: (r, input) => {
     const label = BRAND_STATUS_NAMES[input.status];
@@ -378,7 +378,7 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
 });
 
 const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
-  mutationFn: (input: { ids: number[] }) =>
+  mutationFn: (input: { ids: string[] }) =>
     masterDataApi.brandBatchDelete({ ids: input.ids }),
   onSuccess: (r) => {
     if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个品牌`);
@@ -394,7 +394,7 @@ const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
   },
 });
 
-function confirmBatchDelete(ids: number[]) {
+function confirmBatchDelete(ids: string[]) {
   dialog.warning({
     title: '批量删除品牌',
     content: `确定删除已选的 ${ids.length} 个品牌？已被商品引用的品牌会被跳过。`,
@@ -411,7 +411,7 @@ function onBatchAction(key: string | number) {
     toastWarning('请先勾选品牌');
     return;
   }
-  const ids = [...selectedKeys.value];
+  const ids = selectedKeys.value.map(String);
   if (key === 'enable' || key === 'disable') {
     const status = key === 'enable' ? BRAND_STATUS.ENABLED : BRAND_STATUS.DISABLED;
     batchStatusMutate({ ids, status });

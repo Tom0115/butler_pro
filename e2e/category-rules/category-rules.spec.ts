@@ -31,10 +31,10 @@ import {
 
 let ctx: BrowserContext;
 let page: Page;
-let unitId = 0;
+let unitId = '';
 
-const createdCats: number[] = [];
-const createdProducts: number[] = [];
+const createdCats: string[] = [];
+const createdProducts: string[] = [];
 
 // 全局夹具：三棵一级 / 两棵子级 / 一条 5 级链；顺序稳定，便于断言序号
 let R1: CategoryNodeDto;
@@ -63,7 +63,7 @@ test.beforeAll(async ({ browser }) => {
   createdCats.push(R1.id, R2.id, R3.id, C1.id, C2.id);
 
   chain = [];
-  let parent: number | null = null;
+  let parent: string | null = null;
   for (let i = 1; i <= 5; i += 1) {
     const node = await createCategory(page, name(`L${i}`), parent);
     createdCats.push(node.id);

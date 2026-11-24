@@ -5,7 +5,7 @@ import { money } from '@/utils/format';
 
 // 选中商品写进行对象的标准字段：消费方的行至少含这几个 key（存原始字符串，换算/合计归消费方）
 export interface ProductLineFields {
-  productId: number | null;
+  productId: string | null;
   code: string;
   brand: string;
   name: string;

@@ -30,7 +30,7 @@ const passwordRules: FormItemRule[] = [
 ];
 
 const { mutateAsync: resetAsync, isPending: submitting } = useMutation({
-  mutationFn: (args: { id: number; newPassword: string }) => systemApi.userResetPassword(args),
+  mutationFn: (args: { id: string; newPassword: string }) => systemApi.userResetPassword(args),
   onSuccess: () => {
     toastSuccess('密码已重置');
     emit('close');

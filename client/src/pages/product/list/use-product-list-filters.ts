@@ -14,14 +14,14 @@ export function useProductListFilters(resetPage: () => void) {
   // 顶部搜索为"草稿 + 应用"两态：输入只改草稿（keywordsDraft），敲回车才应用到查询值（keywords）
   const keywordsDraft = ref('');
   const keywords = ref('');
-  const categoryId = ref<number | undefined>();
+  const categoryId = ref<string | undefined>();
   const uncategorized = ref(false);
 
   // ---- 筛选状态：品牌 / 库存（筛选面板，全部即时生效）；商品状态改视图开关见下 ----
   // 三个下拉默认选中"全部"选项（哨兵值），查询参数经映射归一为"不过滤"
-  const ALL_BRAND = -1;
+  const ALL_BRAND = '__all_brand';
   const ALL_STOCK = 'all';
-  const brandId = ref<number>(ALL_BRAND);
+  const brandId = ref<string>(ALL_BRAND);
   const stock = ref<ProductStockFilter | typeof ALL_STOCK>(ALL_STOCK);
 
   // ---- 视图开关（checkbox，即改即查；不计入筛选徽标，同实时库存/销售「隐藏作废单据」口径）----
@@ -115,7 +115,7 @@ export function useProductListFilters(resetPage: () => void) {
     if (uncategorized.value) return UNCATEGORIZED;
     return categoryId.value ?? ALL_CATEGORY;
   });
-  function onPanelSelect(id: number) {
+  function onPanelSelect(id: string) {
     categoryId.value = id === ALL_CATEGORY || id === UNCATEGORIZED ? undefined : id;
     uncategorized.value = id === UNCATEGORIZED;
     resetPage();

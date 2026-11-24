@@ -43,21 +43,21 @@ function useUnitList(
 // 批量操作：外壳按域无关状态值回调（BrandStatus | UnitStatus 同形），这里收窄到单位域。
 // opts 里带失败呈现器（冲突要由外壳弹两条出路，不能只 toast 一句「请刷新」）
 type WriteOpts = { presentFailure?: (err: unknown) => boolean };
-function batchStatus(ids: number[], status: BrandStatus | UnitStatus, opts?: WriteOpts) {
+function batchStatus(ids: string[], status: BrandStatus | UnitStatus, opts?: WriteOpts) {
   return masterDataApi.unitBatchStatus({ ids, status: status as UnitStatus }, opts);
 }
-function batchDelete(ids: number[], opts?: WriteOpts): Promise<BatchDeleteResult> {
+function batchDelete(ids: string[], opts?: WriteOpts): Promise<BatchDeleteResult> {
   return masterDataApi.unitBatchDelete({ ids }, opts);
 }
 // 删除：壳层的 remove 是域无关签名（version 可选），而列表行必带 version——缺版本属于调用方没按行传，
 // 不能拿缺省值去撞契约（会删错行），直接拒绝
-function removeUnit(id: number, version?: number, opts?: WriteOpts): Promise<unknown> {
+function removeUnit(id: string, version?: number, opts?: WriteOpts): Promise<unknown> {
   if (version === undefined) return Promise.reject(new Error('缺少版本号，已阻止删除'));
   return masterDataApi.unitDelete({ id, version }, opts);
 }
 // 保存：编辑走差量（name 必带、status 只在确实要改时带上），新建只发 name
 function saveUnit(
-  v: { id: number; name: string; remark?: string | null; status?: UnitStatus; version?: number },
+  v: { id: string; name: string; remark?: string | null; status?: UnitStatus; version?: number },
   opts?: WriteOpts,
 ) {
   if (!v.id) return masterDataApi.unitCreate({ name: v.name }, opts);
@@ -72,7 +72,7 @@ function saveUnit(
   );
 }
 // 冲突「重新加载」按 id 实取：列表行被筛选/分页挡在外面时也能拿回来
-function loadUnit(id: number) {
+function loadUnit(id: string) {
   return masterDataApi.unitDetail({ id });
 }
 </script>

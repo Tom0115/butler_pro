@@ -156,10 +156,10 @@ describe('buildProductUpdatePatch · 差量判定', () => {
   });
 
   it('id 用 BigInt 比较：5 与 5n 相等；真不同才记变更', () => {
-    const equal = patch({ categoryId: 5n }, { categoryId: 5 });
+    const equal = patch({ categoryId: 5n }, { categoryId: '5' });
     assert.deepEqual(equal.changed, []);
 
-    const change = patch({ categoryId: 5n }, { categoryId: 6 });
+    const change = patch({ categoryId: 5n }, { categoryId: '6' });
     assert.deepEqual(change.data, { categoryId: 6n });
     assert.deepEqual(change.changed, ['categoryId']);
   });
@@ -185,7 +185,7 @@ describe('buildProductUpdatePatch · 差量判定', () => {
       specNorm: w.specNorm,
       categoryId: 5n,
     });
-    const out = buildProductUpdatePatch(before, dto({ name: target.name, categoryId: 6, salePrice: '21', purchasePrice: null }));
+    const out = buildProductUpdatePatch(before, dto({ name: target.name, categoryId: '6', salePrice: '21', purchasePrice: null }));
     assert.deepEqual(out.changed, ['name', 'categoryId', 'salePrice', 'purchasePrice']);
   });
 });

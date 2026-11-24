@@ -24,14 +24,19 @@ function messageAt<T>(result: z.ZodSafeParseResult<T>, path: (string | number)[]
   return issue.message;
 }
 
-test('idField：正整数 + 安全上限', () => {
-  assert.equal(idField().safeParse(1).success, true);
-  assert.equal(idField().safeParse(ID_MAX).success, true);
-  assert.equal(messageAt(idField().safeParse(0), []), 'ID 须为正整数');
-  assert.equal(messageAt(idField().safeParse(-1), []), 'ID 须为正整数');
-  assert.equal(messageAt(idField().safeParse(1.5), []), 'ID 须为整数');
-  assert.equal(messageAt(idField().safeParse(ID_MAX + 1), []), 'ID 超出安全范围');
-  assert.equal(messageAt(idField().safeParse('x'), []), 'ID 须为数字');
+test('idField：规范十进制字符串 + bigint 上限', () => {
+  assert.equal(idField().safeParse('1').success, true);
+  assert.equal(idField().safeParse('9223372036854775807').success, true);
+  assert.equal(idField().safeParse('9007199254740993').success, true);
+  assert.equal(messageAt(idField().safeParse(1), []), 'ID 格式不正确');
+  assert.equal(messageAt(idField().safeParse(1.5), []), 'ID 格式不正确');
+  assert.equal(messageAt(idField().safeParse('0'), []), 'ID 格式不正确');
+  assert.equal(messageAt(idField().safeParse('-1'), []), 'ID 格式不正确');
+  assert.equal(messageAt(idField().safeParse('01'), []), 'ID 格式不正确');
+  assert.equal(messageAt(idField().safeParse('1.5'), []), 'ID 格式不正确');
+  assert.equal(messageAt(idField().safeParse(''), []), 'ID 格式不正确');
+  assert.equal(messageAt(idField().safeParse('x'), []), 'ID 格式不正确');
+  assert.equal(messageAt(idField().safeParse('9223372036854775808'), []), 'ID 超出范围');
 });
 
 test('versionField：非负整数 + 安全上限', () => {
@@ -44,30 +49,30 @@ test('versionField：非负整数 + 安全上限', () => {
 
 test('optional / nullable 变体', () => {
   assert.equal(optionalIdField().safeParse(undefined).success, true);
-  assert.equal(optionalIdField().safeParse(1).success, true);
-  assert.equal(messageAt(optionalIdField().safeParse(0), []), 'ID 须为正整数');
+  assert.equal(optionalIdField().safeParse('1').success, true);
+  assert.equal(messageAt(optionalIdField().safeParse('0'), []), 'ID 格式不正确');
   assert.equal(nullableIdField().safeParse(null).success, true);
-  assert.equal(nullableIdField().safeParse(3).success, true);
-  assert.equal(messageAt(nullableIdField().safeParse(0), []), 'ID 须为正整数');
+  assert.equal(nullableIdField().safeParse('3').success, true);
+  assert.equal(messageAt(nullableIdField().safeParse('0'), []), 'ID 格式不正确');
 });
 
 test('品牌/单位/分类：id 与 version 约束一致生效（回归参差）', () => {
-  assert.equal(messageAt(BrandUpdateSchema.safeParse({ id: 0, name: '甲', version: 0 }), ['id']), 'ID 须为正整数');
+  assert.equal(messageAt(BrandUpdateSchema.safeParse({ id: '0', name: '甲', version: 0 }), ['id']), 'ID 格式不正确');
   assert.equal(
-    messageAt(BrandUpdateSchema.safeParse({ id: 1, name: '甲', version: -1 }), ['version']),
+    messageAt(BrandUpdateSchema.safeParse({ id: '1', name: '甲', version: -1 }), ['version']),
     '版本号不能为负',
   );
-  assert.equal(BrandUpdateSchema.safeParse({ id: 1, name: '甲', version: 0 }).success, true);
-  assert.equal(messageAt(BrandIdSchema.safeParse({ id: 0 }), ['id']), 'ID 须为正整数');
+  assert.equal(BrandUpdateSchema.safeParse({ id: '1', name: '甲', version: 0 }).success, true);
+  assert.equal(messageAt(BrandIdSchema.safeParse({ id: '0' }), ['id']), 'ID 格式不正确');
   assert.equal(
-    messageAt(UnitUpdateSchema.safeParse({ id: 0, name: '件', version: 0 }), ['id']),
-    'ID 须为正整数',
+    messageAt(UnitUpdateSchema.safeParse({ id: '0', name: '件', version: 0 }), ['id']),
+    'ID 格式不正确',
   );
   assert.equal(
-    messageAt(CategoryUpdateSchema.safeParse({ id: 0, name: '类', parentId: null }), ['id']),
-    'ID 须为正整数',
+    messageAt(CategoryUpdateSchema.safeParse({ id: '0', name: '类', parentId: null }), ['id']),
+    'ID 格式不正确',
   );
-  assert.equal(messageAt(CategorySaveSchema.safeParse({ name: '类', parentId: -1 }), ['parentId']), 'ID 须为正整数');
+  assert.equal(messageAt(CategorySaveSchema.safeParse({ name: '类', parentId: '-1' }), ['parentId']), 'ID 格式不正确');
 });
 
 test('countField：非负整数 + 安全上限（允许 0）', () => {
@@ -81,10 +86,10 @@ test('countField：非负整数 + 安全上限（允许 0）', () => {
 });
 
 test('idListField：元素走 idField + 整体上限与文案', () => {
-  assert.equal(idListField({ max: 3 }).safeParse([1, 2]).success, true);
+  assert.equal(idListField({ max: 3 }).safeParse(['1', '2']).success, true);
   assert.equal(messageAt(idListField({ max: 3 }).safeParse([]), []), '请先选择');
-  assert.equal(messageAt(idListField({ max: 3 }).safeParse([0]), [0]), 'ID 须为正整数');
-  assert.equal(messageAt(idListField({ max: 3 }).safeParse([1, 2, 3, 4]), []), '最多选择 3 项');
+  assert.equal(messageAt(idListField({ max: 3 }).safeParse([0]), [0]), 'ID 格式不正确');
+  assert.equal(messageAt(idListField({ max: 3 }).safeParse(['1', '2', '3', '4']), []), '最多选择 3 项');
   assert.equal(
     messageAt(
       idListField({ max: 2, emptyMessage: '请先勾选客户', maxMessage: '单次最多 2 个客户' }).safeParse([]),
@@ -95,16 +100,16 @@ test('idListField：元素走 idField + 整体上限与文案', () => {
 });
 
 test('idListField：重复 id 折叠成集合（上限仍按去重前判）', () => {
-  const r = idListField({ max: 3 }).safeParse([2, 2, 1]);
+  const r = idListField({ max: 3 }).safeParse(['2', '2', '1']);
   assert.equal(r.success, true);
   // 批量语义是"选中这些行"：下游按入参循环（skipped 逐 id 拼），重复会让同一行被说两遍
-  assert.deepEqual(r.success ? r.data : null, [2, 1]);
+  assert.deepEqual(r.success ? r.data : null, ['2', '1']);
   // 上限是"这次请求最多带多少个 id"，不看去重后的集合大小
-  assert.equal(messageAt(idListField({ max: 3 }).safeParse([1, 1, 1, 2]), []), '最多选择 3 项');
+  assert.equal(messageAt(idListField({ max: 3 }).safeParse(['1', '1', '1', '2']), []), '最多选择 3 项');
   // 真实消费面：单位批量删除的入参（与品牌同构，共用 idListField）
-  const batch = UnitBatchIdsSchema.safeParse({ ids: [9, 9, 7] });
+  const batch = UnitBatchIdsSchema.safeParse({ ids: ['9', '9', '7'] });
   assert.equal(batch.success, true);
-  assert.deepEqual(batch.success ? batch.data.ids : null, [9, 7]);
+  assert.deepEqual(batch.success ? batch.data.ids : null, ['9', '7']);
 });
 
 test('versionField.minMessage：覆盖负数文案（expectedVersion 场景）', () => {

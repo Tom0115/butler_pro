@@ -4,7 +4,7 @@ import { toWireId } from '../../../common/utils/wire-id.js';
 export type BatchDeleteTable = 'brands' | 'units' | 'customers';
 
 export interface BatchDeleteSkipEntry {
-  id: number;
+  id: string;
   name: string;
   reason: string;
 }
@@ -21,7 +21,7 @@ export interface BatchDeleteGuardSpec {
 
 export interface BatchDeleteGuardOutcome {
   count: number;
-  candidates: Array<{ id: number; name: string }>;
+  candidates: Array<{ id: string; name: string }>;
   recheckSkipped: BatchDeleteSkipEntry[];
 }
 

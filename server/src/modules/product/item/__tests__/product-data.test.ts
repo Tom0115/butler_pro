@@ -7,9 +7,9 @@ const baseInput = {
   name: '烟测商品',
   aliases: ['快乐水', '肥宅水'],
   spec: '500ml',
-  categoryId: 3,
-  brandId: 5,
-  unitId: 7,
+  categoryId: '3',
+  brandId: '5',
+  unitId: '7',
   salePrice: '12.5',
   minStock: '1',
   maxStock: null,
@@ -24,10 +24,10 @@ describe('toProductData', () => {
     assert.equal(data.code, '2001');
     assert.equal(data.name, '烟测商品');
     assert.equal(data.aliases, '快乐水,肥宅水');
-    assert.equal(data.categoryId, 3);
-    assert.equal(data.brandId, 5);
+    assert.equal(data.categoryId, 3n);
+    assert.equal(data.brandId, 5n);
     assert.equal(data.spec, '500ml');
-    assert.equal(data.unitId, 7);
+    assert.equal(data.unitId, 7n);
     assert.equal(data.salePrice, '12.50');
     assert.equal(data.minStock, '1.00');
     assert.equal(data.maxStock, null);

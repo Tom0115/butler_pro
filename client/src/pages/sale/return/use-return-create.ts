@@ -29,13 +29,13 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
   const { lines, filled, resetLines, cellErrors, lineTableRef } = ctx;
 
   // ---------------- 单据头：原销售单（远程搜索）+ 客户 ----------------
-  const salesOrderId = ref<number | null>(null);
-  const customerId = ref<number | null>(null);
+  const salesOrderId = ref<string | null>(null);
+  const customerId = ref<string | null>(null);
   const settlement = ref<Settlement>(SETTLEMENT.CASH);
   const remark = ref('');
   const returnDate = ref(dayjs().format('YYYY-MM-DD'));
 
-  const orderOptions = ref<Array<{ label: string; value: number }>>([]);
+  const orderOptions = ref<Array<{ label: string; value: string }>>([]);
   const orderSearching = ref(false);
   async function searchOrders(kw: string) {
     orderSearching.value = true;
@@ -55,14 +55,14 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     }
   }
 
-  function ensureOrderOption(id: number, label: string) {
+  function ensureOrderOption(id: string, label: string) {
     if (!orderOptions.value.some((o) => o.value === id)) {
       orderOptions.value.unshift({ label, value: id });
     }
   }
 
   let loadedKey = '';
-  async function loadOrder(id: number) {
+  async function loadOrder(id: string) {
     const d = await salesApi.salesDetail({ id });
     salesOrderId.value = id;
     customerId.value = d.customerId;
@@ -98,7 +98,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     );
   }
 
-  function onOrderSelect(id: number | null) {
+  function onOrderSelect(id: string | null) {
     salesOrderId.value = id;
     if (id == null) return;
     loadedKey = `from:${id}`;
@@ -116,10 +116,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     if (route.query.from != null) return 'from';
     return 'new';
   });
-  const queryId = (v: unknown) => {
-    const n = Number(v);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  };
+  const queryId = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
   const sourceKey = computed(() => {
     switch (sourceMode.value) {
       case 'edit': {
@@ -151,7 +148,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
       loadedKey = k;
       const sep = k.indexOf(':');
       const kind = k.slice(0, sep);
-      const id = Number(k.slice(sep + 1));
+      const id = k.slice(sep + 1);
       if (kind === 'from') void loadOrder(id);
       else if (kind === 'copy') void loadReturnCopy(id);
       else void loadReturnEdit(id);
@@ -159,7 +156,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     { immediate: true },
   );
 
-  const editTarget = ref<{ id: number; returnNo: string; version: number } | null>(null);
+  const editTarget = ref<{ id: string; returnNo: string; version: number } | null>(null);
 
   function applyReturnDetail(d: Awaited<ReturnType<typeof saleReturnApi.saleReturnDetail>>) {
     customerId.value = d.customerId;
@@ -188,14 +185,14 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     cellErrors.value = {};
   }
 
-  async function loadReturnCopy(id: number) {
+  async function loadReturnCopy(id: string) {
     const d = await saleReturnApi.saleReturnDetail({ id });
     applyReturnDetail(d);
     returnDate.value = dayjs().format('YYYY-MM-DD');
     toastInfo(`已带入退货单 ${d.returnNo} 的明细，保存后生成新单`);
   }
 
-  async function loadReturnEdit(id: number) {
+  async function loadReturnEdit(id: string) {
     const d = await saleReturnApi.saleReturnDetail({ id });
     applyReturnDetail(d);
     returnDate.value = d.returnDate;

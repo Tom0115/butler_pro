@@ -11,6 +11,7 @@ import { computeSaleTotals, saleItemCreateData } from '../rules/sale-items.js';
 import { applyOrderDiscount } from '../rules/sale-discount.rules.js';
 import { isCompletedSalesOrder } from './sale-status.js';
 import type { PricedSaleLine } from './sale-line-builder.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
 
 export type LockedSaleOrder = {
   status: string;
@@ -23,7 +24,7 @@ export type LockedSaleOrder = {
   version: number;
 };
 
-export async function lockSaleOrder(tx: Prisma.TransactionClient, id: number): Promise<LockedSaleOrder> {
+export async function lockSaleOrder(tx: Prisma.TransactionClient, id: string): Promise<LockedSaleOrder> {
   const rows = await tx.$queryRaw<
     Array<{
       status: string;
@@ -39,7 +40,7 @@ export async function lockSaleOrder(tx: Prisma.TransactionClient, id: number): P
     SELECT status::text AS status, order_no, customer_id, settlement::text AS settlement,
            total_amount::text AS total_amount, discount_amount::text AS discount_amount,
            invoice_type::text AS invoice_type, version
-    FROM sales_orders WHERE id = ${BigInt(id)} FOR UPDATE
+    FROM sales_orders WHERE id = ${toDbId(id)} FOR UPDATE
   `;
   if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
   const r = rows[0];
@@ -57,7 +58,7 @@ export async function lockSaleOrder(tx: Prisma.TransactionClient, id: number): P
 
 export async function lockEditableSaleOrder(
   tx: Prisma.TransactionClient,
-  id: number,
+  id: string,
   expectedVersion: number | undefined,
   opts: { code: ErrorCode; message: string; versionMessage?: string },
 ): Promise<LockedSaleOrder> {
@@ -69,9 +70,9 @@ export async function lockEditableSaleOrder(
   return locked;
 }
 
-export function collectProductIds(...groups: Array<ReadonlyArray<{ productId: number | bigint | null }>>): Set<bigint> {
+export function collectProductIds(...groups: Array<ReadonlyArray<{ productId: string | bigint | null }>>): Set<bigint> {
   const ids = new Set<bigint>();
-  for (const group of groups) for (const item of group) if (item.productId != null) ids.add(BigInt(item.productId));
+  for (const group of groups) for (const item of group) if (item.productId != null) ids.add(toDbId(item.productId));
   return ids;
 }
 

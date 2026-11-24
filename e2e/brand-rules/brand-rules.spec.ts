@@ -19,7 +19,7 @@ const PRODUCT_NAME = 'e2e 品牌语义品';
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** 按 brandId 找品牌（list 分页取首页 100 条内存过滤——品牌量级小，远小于 100） */
-async function brandById(page: Page, id: number) {
+async function brandById(page: Page, id: string) {
   const r = await api(page, masterDataContracts.brandList, { page: 1, pageSize: 100 });
   expect(r.code).toBe('OK');
   return r.data.list.find((b: any) => b.id === id);
@@ -28,7 +28,7 @@ async function brandById(page: Page, id: number) {
 /** 品牌编辑带乐观锁：先取当前 version 再提交，避免陈旧版本被 CAS 拒 */
 async function updateBrand(
   page: Page,
-  body: { id: number; name: string; status?: 'enabled' | 'disabled' },
+  body: { id: string; name: string; status?: 'enabled' | 'disabled' },
 ) {
   const b = await brandById(page, body.id);
   expect(b).toBeTruthy();
@@ -36,7 +36,7 @@ async function updateBrand(
 }
 
 /** 锚点品牌：找到即复用（停用则启用），不存在才建（替代已删除的 ensure 入口） */
-async function ensureBrand(page: Page, name: string): Promise<number> {
+async function ensureBrand(page: Page, name: string): Promise<string> {
   const list = await api(page, masterDataContracts.brandList, { page: 1, pageSize: 100 });
   const hit = list.data.list.find((b: any) => b.name === name);
   if (hit) {
@@ -69,16 +69,16 @@ async function stockOf(page: Page): Promise<string> {
 type ProductUpdateBody = Omit<ProductUpdateDto, 'id' | 'version'>;
 
 // 商品编辑带乐观锁：先取当前 version 再提交（version 每次写自增，复用旧值即被判陈旧）
-async function updateProduct(page: Page, id: number, body: ProductUpdateBody) {
+async function updateProduct(page: Page, id: string, body: ProductUpdateBody) {
   const d = await api(page, productContracts.productDetail, { id });
   expect(d.code).toBe('OK');
   return api(page, productContracts.productUpdate, { ...body, id, version: d.data.version });
 }
 
 test.describe.serial('品牌域业务契约', () => {
-  let brandId: number;
-  let productId: number;
-  let unitId: number;
+  let brandId: string;
+  let productId: string;
+  let unitId: string;
 
   test('b1 锚点准备（幂等）：品牌复用 + 商品挂锚 + 残留清理', async ({ page }) => {
     await page.goto('/');

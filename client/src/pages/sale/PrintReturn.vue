@@ -15,7 +15,7 @@ defineOptions({ name: 'PrintReturn' });
 const OFFSET_KEY = 'return-print-offset';
 
 const route = useRoute();
-const returnId = Number(route.params.id);
+const returnId = typeof route.params.id === 'string' ? route.params.id : '';
 
 const { data: detailData } = useQuery({
   queryKey: ['sale', 'return', 'detail', returnId],

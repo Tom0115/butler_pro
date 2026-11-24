@@ -28,8 +28,8 @@ const queryClient = useQueryClient();
 
 // 页签以 fullPath 成签、KeepAlive 按组件名共享缓存实例——切换单号页签时同实例复用，
 // queryKey 随路由参数变化自动重取（与 Edit 同模式）
-const orderId = computed(() => Number(route.params.id));
-const idValid = computed(() => Number.isFinite(orderId.value) && orderId.value > 0);
+const orderId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
+const idValid = computed(() => orderId.value !== '');
 
 const { data: detail, isFetching, isError } = useQuery({
   queryKey: ['sale', 'detail', orderId],
@@ -74,7 +74,7 @@ const showActions = computed(
 
 // ---- 操作（与列表行内同口径：编辑/开票 canEdit；打印/退货 completed） ----
 const { mutate: cancelMutate } = useMutation({
-  mutationFn: (args: { id: number; cancelReason: string | null }) => salesApi.salesCancel(args),
+  mutationFn: (args: { id: string; cancelReason: string | null }) => salesApi.salesCancel(args),
   onSuccess: () => {
     toastSuccess('已作废（库存已回滚）');
     void queryClient.invalidateQueries({ queryKey: ['sale'] });

@@ -79,7 +79,7 @@ const categoryParentOptions = computed(() =>
   toParentTreeOptions(treeData.value?.list ?? [], null),
 );
 function openCategoryModal() {
-  categoryEditing.value = { id: 0, parentId: null, name: '' };
+  categoryEditing.value = { id: '', parentId: null, name: '' };
 }
 function onCategoryConfirm(values: CategorySavePayload) {
   saveCategory(values, {
@@ -87,7 +87,7 @@ function onCategoryConfirm(values: CategorySavePayload) {
       toastSuccess('分类已创建');
       categoryEditing.value = null;
       // 随手新建场景：创建成功后自动选中新分类到商品表单
-      if (values.id === 0 && created?.id) {
+      if (!values.id && created?.id) {
         formModel.categoryPath = [created.id];
       }
     },

@@ -16,7 +16,7 @@ import { recordLinkOf } from './record-link';
 const router = useRouter();
 const props = defineProps<{
   show: boolean;
-  product: { id: number; name: string; code: string | null; spec: string | null } | null;
+  product: { id: string; name: string; code: string | null; spec: string | null } | null;
 }>();
 const emit = defineEmits<{ close: [] }>();
 

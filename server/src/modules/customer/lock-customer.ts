@@ -1,15 +1,16 @@
 import type { Prisma } from '../../generated/prisma-client/client.js';
 import { CUSTOMER_STATUS, ERR } from '@butler/api-contracts';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { toDbId } from '../../common/utils/wire-id.js';
 
 export type CustomerLockRow = { id: bigint; status: string };
 
 export async function lockCustomerRow(
   tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
-  customerId: number,
+  customerId: string,
 ): Promise<CustomerLockRow> {
   const rows = await tx.$queryRaw<CustomerLockRow[]>`
-    SELECT id, status::text AS status FROM customers WHERE id = ${BigInt(customerId)} FOR SHARE
+    SELECT id, status::text AS status FROM customers WHERE id = ${toDbId(customerId)} FOR SHARE
   `;
   const customer = rows[0];
   if (!customer) {

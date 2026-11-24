@@ -247,7 +247,7 @@ describe('update', () => {
       captured,
       findResults: [{ name: '件', status: 'enabled', version: 2 }],
     });
-    const r = await service.update({ id: 7, name: '箱', version: 2 } as never, operator);
+    const r = await service.update({ id: '7', name: '箱', version: 2 } as never, operator);
     assert.deepEqual(captured.updateWhere, { id: 7n, version: 2 });
 
     assert.deepEqual(captured.updateData, {
@@ -271,7 +271,7 @@ describe('update', () => {
       captured,
       findResults: [{ name: '件', status: 'enabled', version: 5 }],
     });
-    await service.update({ id: 7, status: 'disabled', version: 5 } as never, operator);
+    await service.update({ id: '7', status: 'disabled', version: 5 } as never, operator);
     assert.deepEqual(captured.updateData, { status: 'disabled', version: { increment: 1 } });
     assert.equal('name' in (captured.updateData ?? {}), false);
     assert.deepEqual(logs[0]?.detail, {
@@ -286,7 +286,7 @@ describe('update', () => {
       findResults: [{ name: '件', status: 'enabled', version: 9, createdAt: ROW.createdAt }],
     });
     await assert.rejects(
-      () => service.update({ id: 7, name: '件', version: 3 } as never, operator),
+      () => service.update({ id: '7', name: '件', version: 3 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_VERSION_CONFLICT);
@@ -303,7 +303,7 @@ describe('update', () => {
       updateRows: [],
     });
     await assert.rejects(
-      service.update({ id: 7, name: '箱', version: 1 } as never, operator),
+      service.update({ id: '7', name: '箱', version: 1 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_VERSION_CONFLICT);
@@ -318,7 +318,7 @@ describe('update', () => {
       updateRows: [],
     });
     await assert.rejects(
-      service.update({ id: 7, name: '箱', version: 1 } as never, operator),
+      service.update({ id: '7', name: '箱', version: 1 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_NOT_FOUND);
@@ -336,7 +336,7 @@ describe('update', () => {
       },
     });
     await assert.rejects(
-      service.update({ id: 7, name: '箱', version: 0 } as never, operator),
+      service.update({ id: '7', name: '箱', version: 0 } as never, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
     );
     assert.equal(cas, false);
@@ -351,7 +351,7 @@ describe('update', () => {
       dupHits: [{ id: 9n, name: '箱', status: 'enabled' }],
     });
     await assert.rejects(
-      service.update({ id: 7, name: '箱', version: 3 } as never, operator),
+      service.update({ id: '7', name: '箱', version: 3 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
@@ -379,7 +379,7 @@ describe('delete', () => {
       },
     });
     await assert.rejects(
-      service.delete({ id: 7, version: 0 }, operator),
+      service.delete({ id: '7', version: 0 }, operator),
       (e: unknown) =>
         e instanceof BizException &&
         e.bizCode === ERR.PRODUCT.IN_USE &&
@@ -402,7 +402,7 @@ describe('delete', () => {
       },
     });
     await assert.rejects(
-      service.delete({ id: 7, version: 4 }, operator),
+      service.delete({ id: '7', version: 4 }, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_VERSION_CONFLICT,
     );
     assert.equal(captured.refProbe, undefined);
@@ -415,7 +415,7 @@ describe('delete', () => {
       captured,
       findResults: [{ name: '件', status: 'enabled', version: 2 }],
     });
-    const r = await service.delete({ id: 7, version: 2 }, operator);
+    const r = await service.delete({ id: '7', version: 2 }, operator);
     assert.deepEqual(r, { success: true });
     assert.deepEqual(captured.deleteWhere, { id: 7n, version: 2 });
     assert.deepEqual(logs[0]?.detail, { snapshot: { name: '件', status: 'enabled' } });
@@ -427,7 +427,7 @@ describe('delete', () => {
       captured,
       findResults: [{ name: '件', status: 'enabled', version: 0 }],
     });
-    await service.delete({ id: 7, version: 0 }, operator);
+    await service.delete({ id: '7', version: 0 }, operator);
     assert.deepEqual(captured.deleteWhere, { id: 7n, version: 0 });
   });
 
@@ -437,7 +437,7 @@ describe('delete', () => {
       txDeleteCount: 0,
     });
     await assert.rejects(
-      service.delete({ id: 7, version: 1 }, operator),
+      service.delete({ id: '7', version: 1 }, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_VERSION_CONFLICT,
     );
   });
@@ -448,7 +448,7 @@ describe('delete', () => {
       txDeleteCount: 0,
     });
     await assert.rejects(
-      service.delete({ id: 7, version: 1 }, operator),
+      service.delete({ id: '7', version: 1 }, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
     );
     assert.equal(logs.length, 0);
@@ -464,7 +464,7 @@ describe('delete', () => {
       },
     });
     await assert.rejects(
-      service.delete({ id: 7, version: 0 }, operator),
+      service.delete({ id: '7', version: 0 }, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
     );
     assert.equal(deleted, false);
@@ -524,7 +524,7 @@ describe('batchStatus', () => {
       batchRows: [{ id: 7n }, { id: 8n }],
     });
     const r = await service.batchStatus(
-      { ids: [7, 8, 9], status: 'disabled' } as never,
+      { ids: ['7', '8', '9'], status: 'disabled' } as never,
       operator,
     );
     assert.deepEqual(captured.updateWhere, {
@@ -538,13 +538,13 @@ describe('batchStatus', () => {
     const detail = logs[0]?.detail as Record<string, unknown>;
     assert.equal(detail.count, 2);
 
-    assert.deepEqual(detail.ids, [7, 8]);
+    assert.deepEqual(detail.ids, ['7', '8']);
   });
 
   it('全部已是目标状态（updated=0）仍留审计日志，且 ids 为空', async () => {
     const { service, logs } = stubService({ batchRows: [] });
     const r = await service.batchStatus(
-      { ids: [7], status: 'enabled' } as never,
+      { ids: ['7'], status: 'enabled' } as never,
       operator,
     );
     assert.equal(r.updated, 0);
@@ -565,18 +565,18 @@ describe('batchDelete', () => {
       txLocked: [{ id: 7n, name: '件' }],
       captured,
     });
-    const r = await service.batchDelete({ ids: [7, 8, 9] } as never, operator);
+    const r = await service.batchDelete({ ids: ['7', '8', '9'] } as never, operator);
     assert.equal(r.deleted, 1);
     assert.deepEqual(r.skipped, [
-      { id: 8, name: '箱', reason: '已被商品引用' },
-      { id: 9, name: '#9', reason: '不存在或已被删除' },
+      { id: '8', name: '箱', reason: '已被商品引用' },
+      { id: '9', name: '#9', reason: '不存在或已被删除' },
     ]);
     assert.deepEqual(captured.txDeleteWhere, { id: { in: [7n] } });
     assert.equal(logs.length, 1);
     assert.equal(logs[0]?.action, LOG_ACTIONS.UNIT_BATCH_DELETE);
     const detail = logs[0]?.detail as Record<string, unknown>;
     assert.equal(detail.deleted, 1);
-    assert.deepEqual(detail.candidates, [{ id: 7, name: '件' }]);
+    assert.deepEqual(detail.candidates, [{ id: '7', name: '件' }]);
   });
 
   it('并发双删：锁读到 0 行 → deleted 0 且该 id 进 skipped（不给 {deleted:0, skipped:[]}）', async () => {
@@ -585,10 +585,10 @@ describe('batchDelete', () => {
       txLocked: [],
       captured: {},
     });
-    const r = await service.batchDelete({ ids: [7] } as never, operator);
+    const r = await service.batchDelete({ ids: ['7'] } as never, operator);
     assert.equal(r.deleted, 0);
 
-    assert.deepEqual(r.skipped, [{ id: 7, name: '#7', reason: '不存在或已被删除' }]);
+    assert.deepEqual(r.skipped, [{ id: '7', name: '#7', reason: '不存在或已被删除' }]);
     const detail = logs[0]?.detail as Record<string, unknown>;
     assert.equal(detail.deleted, 0);
     assert.equal(detail.attempted, 1);
@@ -606,7 +606,7 @@ describe('batchDelete', () => {
       }),
     });
     await assert.rejects(
-      service.batchDelete({ ids: [7] } as never, operator),
+      service.batchDelete({ ids: ['7'] } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.IN_USE);
@@ -623,7 +623,7 @@ describe('batchDelete', () => {
       grouped: [{ unitId: 8n, _count: { _all: 1 } }],
       captured,
     });
-    const r = await service.batchDelete({ ids: [8] } as never, operator);
+    const r = await service.batchDelete({ ids: ['8'] } as never, operator);
     assert.equal(r.deleted, 0);
     assert.equal(r.skipped.length, 1);
     assert.equal(captured.txDeleteWhere, undefined);

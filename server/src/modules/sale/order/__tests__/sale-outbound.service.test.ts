@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { SaleOutboundService, type SaleOutboundLine } from '../sale-outbound.service.js';
 
-function line(productId: number | null, qty = '1.00'): SaleOutboundLine {
+function line(productId: bigint | null, qty = '1.00'): SaleOutboundLine {
   return { productId, qty };
 }
 
@@ -26,7 +26,7 @@ function makeService() {
 describe('SaleOutboundService.outbound', () => {
   it('乱序录入 → 实际扣库按 productId 升序（锁序全局一致，防成环死锁）', async () => {
     const { service, calls } = makeService();
-    await service.outbound({} as never, 42n, [line(105), line(101), line(103)], 7n);
+    await service.outbound({} as never, 42n, [line(105n), line(101n), line(103n)], 7n);
     assert.deepEqual(
       calls.map((c) => c.productId),
       [101n, 103n, 105n],
@@ -35,7 +35,7 @@ describe('SaleOutboundService.outbound', () => {
 
   it('扣的是负数（出库）；bizType/bizId/操作人原样透传', async () => {
     const { service, calls } = makeService();
-    await service.outbound({} as never, 42n, [line(101, '2.50')], 9n);
+    await service.outbound({} as never, 42n, [line(101n, '2.50')], 9n);
     assert.equal(calls.length, 1);
     assert.equal(calls[0]!.changeQty, '-2.5');
     assert.equal(calls[0]!.bizType, 'sale_out');
@@ -44,7 +44,7 @@ describe('SaleOutboundService.outbound', () => {
 
   it('自定义行（productId 空）跳过，不影响其余行的顺序', async () => {
     const { service, calls } = makeService();
-    await service.outbound({} as never, 42n, [line(103), line(null), line(101)], 7n);
+    await service.outbound({} as never, 42n, [line(103n), line(null), line(101n)], 7n);
     assert.deepEqual(
       calls.map((c) => c.productId),
       [101n, 103n],
@@ -53,7 +53,7 @@ describe('SaleOutboundService.outbound', () => {
 
   it('不修改调用方传入的数组（排序必须作用在副本上）', async () => {
     const { service } = makeService();
-    const input = [line(105), line(101)];
+    const input = [line(105n), line(101n)];
     const snapshot = input.map((l) => l.productId);
     await service.outbound({} as never, 42n, input, 7n);
     assert.deepEqual(

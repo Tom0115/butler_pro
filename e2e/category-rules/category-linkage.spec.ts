@@ -28,15 +28,15 @@ import {
 
 let ctx: BrowserContext;
 let page: Page;
-let unitId = 0;
-const createdCats: number[] = [];
-const createdProducts: number[] = [];
+let unitId = '';
+const createdCats: string[] = [];
+const createdProducts: string[] = [];
 
 let R1: CategoryNodeDto;
 let C1: CategoryNodeDto;
 let C2: CategoryNodeDto;
-let P1: { id: number; name: string };
-let P2: { id: number; name: string };
+let P1: { id: string; name: string };
+let P2: { id: string; name: string };
 
 test.describe.configure({ mode: 'serial' });
 
@@ -193,7 +193,7 @@ test('G1 商品批量移至分类：级联选存并落库', async () => {
   await expectToast(page, '已将 1 个商品移至目标分类');
 
   const r = await api(page, productContracts.productList, { keywords: P2.name } as never);
-  const row = (r.data.list as Array<{ id: number; categoryId: number | null }>)[0];
+  const row = (r.data.list as Array<{ id: string; categoryId: string | null }>)[0];
   expect(row.categoryId).toBe(C1.id);
 });
 
@@ -206,14 +206,14 @@ test('G2 商品批量移至未分类：清空分类', async () => {
   await expectToast(page, '已将 1 个商品移至未分类');
 
   const r = await api(page, productContracts.productList, { keywords: P2.name } as never);
-  const row = (r.data.list as Array<{ id: number; categoryId: number | null }>)[0];
+  const row = (r.data.list as Array<{ id: string; categoryId: string | null }>)[0];
   expect(row.categoryId).toBeNull();
 });
 
 test('G3 导入：5 级分类路径可解析并落到最深一级', async () => {
   await openList(page);
   const segs = [name('IMP'), name('I2'), name('I3'), name('I4'), name('I5')];
-  let parent: number | null = null;
+  let parent: string | null = null;
   for (const s of segs) {
     const node = await createCategory(page, s, parent);
     createdCats.push(node.id);
@@ -226,7 +226,7 @@ test('G3 导入：5 级分类路径可解析并落到最深一级', async () => 
   expect(res.code).toBe('OK');
 
   const r = await api(page, productContracts.productList, { keywords: sku } as never);
-  const row = (r.data.list as Array<{ id: number; categoryId: number | null }>)[0];
+  const row = (r.data.list as Array<{ id: string; categoryId: string | null }>)[0];
   expect(row.categoryId).toBe(parent);
   createdProducts.push(row.id);
 });

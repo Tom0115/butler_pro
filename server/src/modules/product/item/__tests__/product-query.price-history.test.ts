@@ -36,7 +36,7 @@ const build = (opts: { rows?: ReturnType<typeof historyRow>[]; productExists?: b
 describe('ProductQueryService.priceHistory', () => {
   it('历史列表直接读取并格式化为 2 位金额文本', async () => {
     const service = build({});
-    const result = await service.priceHistory(42);
+    const result = await service.priceHistory('42');
     assert.equal(result.list[0].fromPrice, '10.00');
     assert.equal(result.list[0].toPrice, '12.50');
     assert.equal(result.hasMore, false);
@@ -45,7 +45,7 @@ describe('ProductQueryService.priceHistory', () => {
   it('空历史时确认商品存在，不存在抛 NOT_FOUND', async () => {
     const service = build({ rows: [], productExists: false });
     await assert.rejects(
-      () => service.priceHistory(42),
+      () => service.priceHistory('42'),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.NOT_FOUND,
     );
   });

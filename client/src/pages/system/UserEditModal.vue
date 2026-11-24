@@ -1,7 +1,7 @@
 <script lang="ts">
 export interface UserEditTarget {
   /** 0 = 新增 */
-  id: number;
+  id: string;
   username: string;
   name: string;
   remark?: string;

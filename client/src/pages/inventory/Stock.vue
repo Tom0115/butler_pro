@@ -55,7 +55,7 @@ function warningTagOf(row: ProRow): { type: 'error' | 'warning' | undefined; tex
 
 const keywordsDraft = ref('');
 const keywords = ref('');
-const categoryId = ref<number | undefined>();
+const categoryId = ref<string | undefined>();
 const advOpen = ref(false);
 const { page, pageSize, setPage } = usePagination();
 
@@ -63,9 +63,9 @@ const { page, pageSize, setPage } = usePagination();
 // 下拉默认选中"全部"（哨兵值），查询参数经映射归一为"不过滤"；状态默认不过滤——
 // 停用残货仍需可见可清（2026-10-11 定稿）
 const ALL_WARNING = 'all';
-const ALL_BRAND = -1;
+const ALL_BRAND = '__all_brand';
 const warningFilter = ref<StockWarning | typeof ALL_WARNING>(ALL_WARNING);
-const brandId = ref<number>(ALL_BRAND);
+const brandId = ref<string>(ALL_BRAND);
 // ---- 视图开关（checkbox，即改即查；视图模式不计入筛选徽标，同销售「隐藏作废单据」口径） ----
 const hideDisabled = ref(true); // 隐藏停用商品：默认勾选（停用 = 不再卖，默认视图只在售台账；残货清理取消勾选可见）——预警计数口径随其对齐（report 只数启用）
 const hideZero = ref(false); // 隐藏零库存：默认不勾（qty=0 是低于补货线的最重档，默认藏会吞掉最急的补货信号；勾选 = 只看账面非零，负库存行照常显示）
@@ -128,8 +128,8 @@ function applySearch() {
   keywords.value = keywordsDraft.value.trim();
   setPage(1);
 }
-function onCategoryChange(v: number[] | null) {
-  categoryId.value = v?.length ? (v[v.length - 1] as number) : undefined;
+function onCategoryChange(v: string[] | null) {
+  categoryId.value = v?.length ? (v[v.length - 1] as string) : undefined;
   setPage(1);
 }
 
@@ -198,7 +198,7 @@ const columns = computed<ProColumn[]>(() => [
 const adjustTarget = ref<{ row: StockItemDto; anchor: HTMLElement } | null>(null);
 
 // ---- 流水下钻（2026-10-12）：操作列打开单商品出入库流水抽屉 ----
-const recordTarget = ref<{ id: number; name: string; code: string | null; spec: string | null } | null>(null);
+const recordTarget = ref<{ id: string; name: string; code: string | null; spec: string | null } | null>(null);
 function openRecordDrawer(row: StockItemDto) {
   recordTarget.value = {
     id: row.productId,

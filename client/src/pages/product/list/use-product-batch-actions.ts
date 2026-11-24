@@ -21,11 +21,11 @@ type BatchActionKey = 'move-to-category' | 'enable' | 'disable' | 'delete';
  * selectedKeys 归页面（v-model:selected-keys 绑定在 ProTable 上），本层只读不持所有权——
  * 三个批量动作成功后统一清空多选（afterBatch），这是页面对勾选态的唯一写入口径。
  */
-export function useProductBatchActions(selectedKeys: Ref<number[]>) {
+export function useProductBatchActions(selectedKeys: Ref<string[]>) {
   const queryClient = useQueryClient();
 
   const selectedCount = computed(() => selectedKeys.value.length);
-  const selectedIds = (): number[] => selectedKeys.value;
+  const selectedIds = (): string[] => selectedKeys.value;
   // 跨页勾选很容易越过契约上限（ids.max）：在入口就禁用并说清楚，别等整批 400
   const overLimit = computed(() => selectedCount.value > PRODUCT_BATCH_IDS_MAX);
 
@@ -61,8 +61,8 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
 
   // ---- 移至分类：弹窗选目标分类 / 移至未分类 ----
   const batchOpen = ref(false);
-  const batchIds = ref<number[]>([]);
-  const batchTarget = ref<number[] | null>(null);
+  const batchIds = ref<string[]>([]);
+  const batchTarget = ref<string[] | null>(null);
   const batchToUncategorized = ref(false);
 
   /** 批量结果的 skipped 拆成「已在目标态」与「不存在（并发被删）」两类（服务端逐行交代） */
@@ -72,7 +72,7 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
     return { updated: r.updated, missing, already };
   }
 
-  function openBatchCategory(ids: number[]) {
+  function openBatchCategory(ids: string[]) {
     batchIds.value = ids;
     batchTarget.value = null;
     batchToUncategorized.value = false;
@@ -124,7 +124,7 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
 
   // ---- 删除：确认后提交；有流水/库存的商品由服务端按 D2 跳过并回报 ----
   const { mutate: batchDeleteMutate } = useMutation({
-    mutationFn: ({ ids }: { ids: number[] }) =>
+    mutationFn: ({ ids }: { ids: string[] }) =>
       productApi.productBatchDelete({ ids }),
     onSuccess: (r) => {
       if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个商品`);
@@ -153,7 +153,7 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
     },
   });
 
-  function confirmBatchDelete(ids: number[]) {
+  function confirmBatchDelete(ids: string[]) {
     dialog.warning({
       title: '批量删除商品',
       content: `确定删除已选的 ${ids.length} 个商品？仍有库存、有出入库流水、或被单据引用的商品会被跳过。`,

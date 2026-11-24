@@ -18,7 +18,7 @@ import {
  *  到 listPrice */
 export interface ReturnLine extends ProRow {
   key: number;
-  productId?: number;
+  productId?: string;
   name?: string;
   code?: string;
   brand?: string | null;

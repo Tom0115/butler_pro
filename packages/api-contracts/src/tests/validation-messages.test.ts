@@ -58,7 +58,7 @@ test('商品别名：条目超长与逗号禁令都给明确中文', () => {
   const base = {
     code: 'A1',
     name: '商品',
-    unitId: 1,
+    unitId: '1',
     salePrice: '1.00',
   };
   const longAlias = ProductCreateSchema.safeParse({ ...base, aliases: ['x'.repeat(51)] });
@@ -68,10 +68,10 @@ test('商品别名：条目超长与逗号禁令都给明确中文', () => {
 });
 
 test('最近成交价/进货价批量：空选择与 50 上限都给明确中文', () => {
-  assert.equal(messageAt(SaleLastPriceQuerySchema.safeParse({ customerId: 1, productIds: [] }), ['productIds']), '请先选择商品');
+  assert.equal(messageAt(SaleLastPriceQuerySchema.safeParse({ customerId: '1', productIds: [] }), ['productIds']), '请先选择商品');
   const saleTooMany = SaleLastPriceQuerySchema.safeParse({
-    customerId: 1,
-    productIds: Array.from({ length: 51 }, (_, i) => i + 1),
+    customerId: '1',
+    productIds: Array.from({ length: 51 }, (_, i) => String(i + 1)),
   });
   assert.equal(messageAt(saleTooMany, ['productIds']), '一次最多查询 50 个商品的最近成交价');
 });
@@ -80,15 +80,15 @@ test('最近成交价/进货价批量：空选择与 50 上限都给明确中文
 
 test('删除入参的 version 必填：不带版本 = 关掉乐观锁，必须被拦（2026-11-01）', () => {
   // 此前 optional："不带版本"静默退化为无条件删除，而唯一的调用方（UI 删除按钮）本来就带
-  assert.equal(CategoryIdSchema.safeParse({ id: 1 }).success, false);
-  assert.equal(CategoryIdSchema.safeParse({ id: 1, version: 0 }).success, true);
+  assert.equal(CategoryIdSchema.safeParse({ id: '1' }).success, false);
+  assert.equal(CategoryIdSchema.safeParse({ id: '1', version: 0 }).success, true);
 });
 
 test('编辑入参不收 sortOrder：旧调用方带该键不报错、但拿不到（2026-11-01）', () => {
   // 位置只归排序端点（CategoryUpdateSchema.omit）：旧客户端继续携带不会 4xx，
   // 但服务端拿不到它（分类已不提供手动排序）
   const parsed = CategoryUpdateSchema.safeParse({
-    id: 1,
+    id: '1',
     name: '类',
     parentId: null,
     version: 0,
@@ -117,15 +117,15 @@ test('单据明细行数上限：销售/退货/进货六处同口径', () => {
   // 2026-10-26：明细数组此前只有 .min(1)——2MB body 等于允许单请求塞几千行，
   // 服务端逐行 insert + 逐商品取行锁会撞超时整单回滚，用户只看到"系统繁忙"。
   const tooMany = Array.from({ length: ORDER_ITEMS_MAX + 1 }, () => ({
-    productId: 1,
+    productId: '1',
     qty: '1',
     unitPrice: '1.00',
   }));
   const cases: Array<[string, z.ZodType, Record<string, unknown>]> = [
     ['销售单', SalesCreateSchema, { saleDate: '2026-10-01' }],
-    ['销售单编辑', SalesUpdateSchema, { id: 1, saleDate: '2026-10-01', expectedVersion: 0 }],
+    ['销售单编辑', SalesUpdateSchema, { id: '1', saleDate: '2026-10-01', expectedVersion: 0 }],
     ['退货单', SaleReturnCreateSchema, { returnDate: '2026-10-01' }],
-    ['退货单编辑', SaleReturnUpdateSchema, { id: 1, returnDate: '2026-10-01', expectedVersion: 0 }],
+    ['退货单编辑', SaleReturnUpdateSchema, { id: '1', returnDate: '2026-10-01', expectedVersion: 0 }],
   ];
   for (const [label, schema, base] of cases) {
     const result = schema.safeParse({ ...base, items: tooMany });
@@ -143,7 +143,7 @@ test('全部采样文案都不含 zod 英文原文', () => {
   const samples = [
     messageAt(PageQuerySchema.safeParse({ page: 0 }), ['page']),
     messageAt(PageQuerySchema.safeParse({ page: 1, pageSize: 101 }), ['pageSize']),
-    messageAt(SaleLastPriceQuerySchema.safeParse({ customerId: 1, productIds: [] }), ['productIds']),
+    messageAt(SaleLastPriceQuerySchema.safeParse({ customerId: '1', productIds: [] }), ['productIds']),
   ];
   for (const message of samples) assertChinese(message);
 });

@@ -11,6 +11,7 @@ import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.j
 import { SaleReturnService } from '../src/modules/sale/return/sale-return.service.js';
 import { SaleReturnQueryService } from '../src/modules/sale/return/sale-return-query.service.js';
 import { makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 const check = makeCheck('sale-return-standalone');
 const today = new Date().toISOString().slice(0, 10);
@@ -54,8 +55,8 @@ async function main() {
         where: { productId: { in: pids } },
         select: { salesOrderId: true },
       });
-      const rids = [...new Set(returnRows.map((r) => String(r.returnOrderId)))].map((id) => BigInt(id));
-      const sids = [...new Set(saleRows.map((r) => String(r.salesOrderId)))].map((id) => BigInt(id));
+      const rids = [...new Set(returnRows.map((r) => String(r.returnOrderId)))].map((id) => toDbId(id));
+      const sids = [...new Set(saleRows.map((r) => String(r.salesOrderId)))].map((id) => toDbId(id));
       await prisma.saleReturnItem.deleteMany({ where: { productId: { in: pids } } });
       await prisma.salesOrderItem.deleteMany({ where: { productId: { in: pids } } });
       for (const id of rids) {
@@ -89,13 +90,13 @@ async function main() {
       saleDate: today,
       remark: null,
       items: [
-        { productId: Number(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
+        { productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
       ],
       discountAmount: '0',
       settlement: 'cash',
     }) as never;
 
-  const returnDto = (productId: bigint, qty: string, salesOrderId: number | null) =>
+  const returnDto = (productId: bigint, qty: string, salesOrderId: string | null) =>
     ({
       salesOrderId,
       customerId: null,
@@ -103,7 +104,7 @@ async function main() {
       returnDate: today,
       remark: null,
       items: [
-        { productId: Number(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
+        { productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
       ],
     }) as never;
 
@@ -116,7 +117,7 @@ async function main() {
     const product = await productSvc.create(
       {
         name: `zsrp${sfx}`,
-        unitId: Number(unit.id),
+        unitId: String(unit.id),
         salePrice: '10.00',
         purchasePrice: '6.00',
         initialQty: '10',
@@ -131,30 +132,30 @@ async function main() {
       } as never,
       operator,
     );
-    const productId = BigInt(product.id);
+    const productId = toDbId(product.id);
     productIds.push(productId);
     check('初始库存 10', (await stockOf(productId)) === 10, String(await stockOf(productId)));
 
     const saleA = await saleSvc.create(saleDto(productId, '1'), operator);
-    saleIds.push(BigInt((saleA as { id: number }).id));
+    saleIds.push(toDbId((saleA as { id: string }).id));
     await saleSvc.cancel({ id: saleA.id, cancelReason: null } as never, operator);
     check('原销售单已作废后库存回到 10', (await stockOf(productId)) === 10, String(await stockOf(productId)));
 
     const retA = await returnSvc.create(
-      returnDto(productId, '1', (saleA as { id: number }).id),
+      returnDto(productId, '1', (saleA as { id: string }).id),
       operator,
     );
-    const retAId = BigInt(retA.id);
+    const retAId = toDbId(retA.id);
     returnIds.push(retAId);
     const retADetail = await returnQuery.detail(retAId);
-    check('原单已作废仍可独立退货', retADetail.salesOrderId === (saleA as { id: number }).id, String(retADetail.salesOrderId));
+    check('原单已作废仍可独立退货', retADetail.salesOrderId === (saleA as { id: string }).id, String(retADetail.salesOrderId));
     check('退货后库存 11', (await stockOf(productId)) === 11, String(await stockOf(productId)));
 
     const retB = await returnSvc.create(
       returnDto(productId, '1', null),
       operator,
     );
-    const retBId = BigInt(retB.id);
+    const retBId = toDbId(retB.id);
     returnIds.push(retBId);
     const retBDetail = await returnQuery.detail(retBId);
     check('无原单退货可独立创建', retBDetail.salesOrderId === null, String(retBDetail.salesOrderId));
@@ -169,7 +170,7 @@ async function main() {
         returnDate: today,
         remark: null,
         items: [
-          { productId: Number(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
+          { productId: String(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
         ],
       } as never,
       operator,
@@ -181,15 +182,15 @@ async function main() {
     check('作废无原单退货后库存 12', (await stockOf(productId)) === 12, String(await stockOf(productId)));
 
     const saleC = await saleSvc.create(saleDto(productId, '1'), operator);
-    saleIds.push(BigInt((saleC as { id: number }).id));
+    saleIds.push(toDbId((saleC as { id: string }).id));
     check('并发前库存 11', (await stockOf(productId)) === 11, String(await stockOf(productId)));
 
     const [cancelC, retC] = await Promise.allSettled([
       saleSvc.cancel({ id: saleC.id, cancelReason: null } as never, operator),
-      returnSvc.create(returnDto(productId, '1', (saleC as { id: number }).id), operator),
+      returnSvc.create(returnDto(productId, '1', (saleC as { id: string }).id), operator),
     ]);
     check('并发作废销售/独立退货均成功', cancelC.status === 'fulfilled' && retC.status === 'fulfilled', `cancel=${cancelC.status}, return=${retC.status}`);
-    if (retC.status === 'fulfilled') returnIds.push(BigInt(retC.value.id));
+    if (retC.status === 'fulfilled') returnIds.push(toDbId(retC.value.id));
     check('并发后库存 13', (await stockOf(productId)) === 13, String(await stockOf(productId)));
   } finally {
     returnIds.push(
@@ -200,7 +201,7 @@ async function main() {
         })
       ).map((row) => row.returnOrderId),
     );
-    for (const id of [...new Set(returnIds.map(String))].map((id) => BigInt(id))) {
+    for (const id of [...new Set(returnIds.map(String))].map((id) => toDbId(id))) {
       await prisma.saleReturnItem.deleteMany({ where: { returnOrderId: id } }).catch(() => undefined);
       await prisma.operationLog.deleteMany({ where: { targetId: id } }).catch(() => undefined);
       await prisma.saleReturnOrder.deleteMany({ where: { id } }).catch(() => undefined);

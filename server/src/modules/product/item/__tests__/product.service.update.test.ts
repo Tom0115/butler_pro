@@ -93,7 +93,7 @@ const updateDto = (over: Partial<ProductUpdateDto> = {}): ProductUpdateDto =>
     id: '42',
     code: 'T2001',
     name: '得力 A4 复印纸',
-    unitId: 1,
+    unitId: '1',
     salePrice: '19.90',
     version: 3,
     ...over,
@@ -336,7 +336,7 @@ describe('ProductUpdateService.update · 真差量 & 假价格历史回归（202
       spec: null,
       categoryId: null,
       brandId: null,
-      unitId: 1,
+      unitId: '1',
       salePrice: '19.90',
       minStock: null,
       maxStock: null,
@@ -362,7 +362,7 @@ describe('ProductUpdateService.update · 真差量 & 假价格历史回归（202
       spec: null,
       categoryId: null,
       brandId: null,
-      unitId: 1,
+      unitId: '1',
       salePrice: '19.90',
       minStock: null,
       maxStock: null,
@@ -399,7 +399,7 @@ describe('ProductUpdateService.update · 真差量 & 假价格历史回归（202
       spec: null,
       categoryId: null,
       brandId: null,
-      unitId: 1,
+      unitId: '1',
       salePrice: '19.90',
       minStock: null,
       maxStock: null,
@@ -421,7 +421,7 @@ describe('ProductUpdateService.update · 换单位的库存门槛', () => {
   it('有库存：拒（PRODUCT_HAS_STOCK），锁在事务内拿，且一行都不写', async () => {
     const { svc, spy } = buildUpdate({ qty: '5.00' });
     await assert.rejects(
-      () => svc.update(updateDto({ unitId: 2 }), operator),
+      () => svc.update(updateDto({ unitId: '2' }), operator),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.HAS_STOCK,
     );
     assert.deepEqual(spy.lockCalls, [42n]);
@@ -431,7 +431,7 @@ describe('ProductUpdateService.update · 换单位的库存门槛', () => {
   it('库存为 0 但有流水：同样拒（HAS_RECORDS）', async () => {
     const { svc, spy } = buildUpdate({ qty: '0', records: 2 });
     await assert.rejects(
-      () => svc.update(updateDto({ unitId: 2 }), operator),
+      () => svc.update(updateDto({ unitId: '2' }), operator),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.HAS_RECORDS,
     );
     assert.equal(spy.recordQueries, 1);
@@ -440,7 +440,7 @@ describe('ProductUpdateService.update · 换单位的库存门槛', () => {
 
   it('零库存且无流水：放行，且先拿库存行锁再写', async () => {
     const { svc, spy } = buildUpdate({ qty: '0', records: 0 });
-    await svc.update(updateDto({ unitId: 2 }), operator);
+    await svc.update(updateDto({ unitId: '2' }), operator);
 
     assert.deepEqual(spy.lockCalls, [42n]);
     assert.equal(spy.wrote?.unitId, 2n);
@@ -449,7 +449,7 @@ describe('ProductUpdateService.update · 换单位的库存门槛', () => {
 
   it('换单位时对 products 行加 FOR UPDATE（关掉并发新增单据明细的窗口）', async () => {
     const { svc, rawSql } = buildUpdate({ qty: '0', records: 0 });
-    await svc.update(updateDto({ unitId: 2 }), operator);
+    await svc.update(updateDto({ unitId: '2' }), operator);
     assert.ok(
       rawSql.some((s) => s.includes('products') && /FOR\s+UPDATE/i.test(s)),
       '改单位必须在事务内对 products 行加 FOR UPDATE',
@@ -465,7 +465,7 @@ describe('ProductUpdateService.update · 换单位的库存门槛', () => {
   it('零库存无流水但被草稿/未完成单据明细引用：拒（PRODUCT_IN_USE）', async () => {
     const { svc, spy } = buildUpdate({ qty: '0', records: 0, refs: 1 });
     await assert.rejects(
-      () => svc.update(updateDto({ unitId: 2 }), operator),
+      () => svc.update(updateDto({ unitId: '2' }), operator),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.IN_USE,
     );
     assert.deepEqual(spy.lockCalls, [42n]);
@@ -482,7 +482,7 @@ describe('ProductUpdateService.update · 换单位的库存门槛', () => {
   it('令牌已陈旧（version 不一致）：跳过重型检查，由 CAS 报版本冲突而不是「库存挡住了」', async () => {
     const { svc, spy } = buildUpdate({ qty: '5.00', casEmpty: true });
     await assert.rejects(
-      () => svc.update(updateDto({ unitId: 2, version: 2 }), operator),
+      () => svc.update(updateDto({ unitId: '2', version: 2 }), operator),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.VERSION_CONFLICT,
     );
     assert.deepEqual(spy.lockCalls, []);

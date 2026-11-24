@@ -107,7 +107,7 @@ function openCopy(row: ProductDto) {
 }
 
 // ---- 详情抽屉：行双击或操作列"查看"打开，底部编辑跳独立表单页 ----
-const detailId = ref<number | null>(null);
+const detailId = ref<string | null>(null);
 function openDetail(row: ProductDto) {
   detailId.value = row.id;
 }
@@ -131,7 +131,7 @@ const columns = computed(() =>
 );
 
 // 已选商品 id（v-model:selected-keys；rowKey=id，跨页保持）——批量层只读不持所有权
-const selectedKeys = ref<number[]>([]);
+const selectedKeys = ref<string[]>([]);
 
 // 筛选变化必须清空选择（2026-11-04 商品域审查，坑 131）：ProTable 受控 selectedKeys 不会随
 // 数据/筛选剪枝，切品牌/库存/分类/搜索后仍保留上一视图的 id——批量删除会打到屏幕上一个都

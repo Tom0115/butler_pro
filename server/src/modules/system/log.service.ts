@@ -4,7 +4,7 @@ import { LOG_ACTION_NAMES, LOG_MODULE_NAMES } from '@butler/api-contracts';
 import type { LogAction, LogDto, LogListQuery, LogModule } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { addDays, beijingDayStart, formatDateTime } from '../../common/utils/date.js';
-import { toWireId } from '../../common/utils/wire-id.js';
+import { toWireId, toDbId } from '../../common/utils/wire-id.js';
 
 export const LOG_DETAIL_PREVIEW_MAX = 4_000;
 
@@ -26,7 +26,7 @@ export class LogService {
   async list(query: LogListQuery) {
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
     if (query.module) conditions.push(Prisma.sql`module = ${query.module}`);
-    if (query.userId) conditions.push(Prisma.sql`user_id = ${BigInt(query.userId)}`);
+    if (query.userId) conditions.push(Prisma.sql`user_id = ${toDbId(query.userId)}`);
     if (query.startDate) conditions.push(Prisma.sql`created_at >= ${beijingDayStart(query.startDate)}`);
     if (query.endDate) {
       conditions.push(Prisma.sql`created_at < ${addDays(beijingDayStart(query.endDate), 1)}`);

@@ -24,6 +24,7 @@ import { loadProductDetailRow } from './product-db.js';
 import { assertProductNotBlockedByDb } from './product-block-guard.js';
 import { buildProductUpdatePatch, idEquals, type ProductUpdateBefore } from './product-update-patch.js';
 import { recordPriceHistory, type PriceChange } from './product-price-history.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
 
 const PRODUCT_DERIVED_COLUMNS = new Set<string>([
   'searchText',
@@ -59,7 +60,7 @@ export class ProductUpdateService {
       async (tx) => {
         const ctx = await this.loadUpdateContext(tx, dto);
         if (ctx.changed.length === 0) {
-          return toProductDto(await loadProductDetailRow(tx, BigInt(dto.id)));
+          return toProductDto(await loadProductDetailRow(tx, toDbId(dto.id)));
         }
         await this.lockUpdateTargets(tx, dto, ctx);
         await this.assertUnitChangeAllowed(tx, dto, ctx);
@@ -73,7 +74,7 @@ export class ProductUpdateService {
     dto: ProductUpdateDto,
   ): Promise<UpdateContext> {
     const before = await tx.product.findUnique({
-      where: { id: BigInt(dto.id) },
+      where: { id: toDbId(dto.id) },
       select: {
         code: true,
         name: true,
@@ -137,7 +138,7 @@ export class ProductUpdateService {
       await lockProductBrand(tx, ctx.input.brandId, false);
     }
     if (ctx.unitChanged) {
-      await lockProductUnit(tx, dto.unitId as number);
+      await lockProductUnit(tx, ctx.input.unitId);
     }
   }
 
@@ -148,13 +149,13 @@ export class ProductUpdateService {
   ): Promise<void> {
     if (!ctx.unitChanged) return;
     const lockedRow = await tx.$queryRaw<Array<{ id: bigint }>>`
-      SELECT id FROM products WHERE id = ${BigInt(dto.id)} FOR UPDATE
+      SELECT id FROM products WHERE id = ${toDbId(dto.id)} FOR UPDATE
     `;
     if (lockedRow.length === 0) {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
     }
-    const { qty } = await this.inventory.lockStockRow(tx, BigInt(dto.id), { ensure: false });
-    await assertProductNotBlockedByDb(tx, BigInt(dto.id), qty, 'unit');
+    const { qty } = await this.inventory.lockStockRow(tx, toDbId(dto.id), { ensure: false });
+    await assertProductNotBlockedByDb(tx, toDbId(dto.id), qty, 'unit');
   }
 
   private async persistUpdate(
@@ -164,7 +165,7 @@ export class ProductUpdateService {
     operator: AuthUser,
   ): Promise<ProductDto> {
     const rows = await tx.product.updateManyAndReturn({
-      where: { id: BigInt(dto.id), version: dto.version },
+      where: { id: toDbId(dto.id), version: dto.version },
       data: { ...ctx.data, version: { increment: 1 } },
     });
 
@@ -172,7 +173,7 @@ export class ProductUpdateService {
       rows[0] ?? null,
       () =>
         tx.product.findUnique({
-          where: { id: BigInt(dto.id) },
+          where: { id: toDbId(dto.id) },
           select: { version: true },
         }),
       PRODUCT_CAS,

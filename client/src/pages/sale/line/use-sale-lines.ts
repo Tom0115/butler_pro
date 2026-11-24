@@ -14,7 +14,7 @@ export { normTax };
  *  extends ProRow = 行对象即表格行 */
 export interface PosLine extends ProRow {
   key: number;
-  productId?: number;
+  productId?: string;
   name?: string;
   code?: string;
   brand?: string | null;

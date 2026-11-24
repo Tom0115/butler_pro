@@ -4,8 +4,8 @@ import type { FailurePresenter } from '@/api/failure';
 
 /** 分类保存入参（id = 0 表示新建）。编辑时只带真正改动过的字段（差量），parentId 三态：不带=不改 / null=移到一级 / 数字=换父 */
 export interface CategorySavePayload {
-  id: number;
-  parentId?: number | null;
+  id: string;
+  parentId?: string | null;
   name?: string;
   /** 乐观锁版本号：编辑时必带（来自树节点），新建不带。见 CategoryUpdateSchema.version */
   version?: number;
@@ -41,7 +41,7 @@ export function useCategoryActions() {
    * 按 id 取分类树里的最新一行（分类没有单条详情端点：树是全量快照，编辑回填本来就用树节点）。
    * 冲突恢复用它拿最新 version 与内容——比「只看当前列表」稳，分类树不受筛选影响。
    */
-  async function loadNode(id: number) {
+  async function loadNode(id: string) {
     const res = await queryClient.fetchQuery({
       queryKey: treeQueryKey,
       queryFn: () => masterDataApi.categoryTree({}),
@@ -56,7 +56,7 @@ export function useCategoryActions() {
       if (values.presentFailure) opts.presentFailure = values.presentFailure;
       if (values.id) {
         // 差量更新：没改的字段整段不出现（契约里 `.optional()` = 不改，不是改回旧值）
-        const body: { id: number; version: number; name?: string; parentId?: number | null } = {
+        const body: { id: string; version: number; name?: string; parentId?: string | null } = {
           id: values.id,
           // 编辑态一定带 version（树节点透传）；漏传时退 0 会在服务端变成"已被他人修改"，
           // 属于可见失败而不是静默覆盖
@@ -76,7 +76,7 @@ export function useCategoryActions() {
 
   // version 随删除一起走：服务端据此拒绝"树已被他人改名/移动"的陈旧快照（不改就退化成照删）
   const { mutate: remove } = useMutation({
-    mutationFn: (dto: { id: number; version: number }) =>
+    mutationFn: (dto: { id: string; version: number }) =>
       masterDataApi.categoryDelete({ id: dto.id, version: dto.version }),
     onSuccess: invalidate,
   });

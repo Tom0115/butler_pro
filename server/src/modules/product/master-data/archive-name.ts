@@ -4,7 +4,7 @@ import { toWireId } from '../../../common/utils/wire-id.js';
 
 export type ArchiveNameConflictDetails = {
   reason: 'archive_disabled_conflict' | 'archive_name_taken';
-  existing: { id: number; name: string; status: string } | null;
+  existing: { id: string; name: string; status: string } | null;
 };
 
 export type ArchiveNameRow = { id: bigint; name: string; status: string };

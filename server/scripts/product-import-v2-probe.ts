@@ -8,6 +8,7 @@ import { ProductInsertService } from '../src/modules/product/item/product-insert
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 function fail(msg: string): never {
   throw new Error(msg);
@@ -134,7 +135,7 @@ async function main(): Promise<void> {
     expect(a2.status === 'imported' && a2.code === `${PFX}c_${sfx}`, '手填编码行成功且编码一致');
 
     const prod = await prisma.product.findUnique({
-      where: { id: BigInt(a1.productId!) },
+      where: { id: toDbId(a1.productId!) },
       select: { code: true, name: true, salePrice: true, purchasePrice: true, aliases: true, minStock: true, maxStock: true, remark: true, status: true, categoryId: true },
     });
     if (!prod) fail('自动编码行在库里查不到');
@@ -145,11 +146,11 @@ async function main(): Promise<void> {
     expect(prod.status === 'enabled', '落库状态 enabled');
     if (rootCat) expect(prod.categoryId === rootCat.id, '落库分类 id 正确');
 
-    const inv = await prisma.inventory.findUnique({ where: { productId: BigInt(a1.productId!) }, select: { qty: true } });
+    const inv = await prisma.inventory.findUnique({ where: { productId: toDbId(a1.productId!) }, select: { qty: true } });
     expect(inv != null && Number(inv.qty) === 7, `期初库存 qty=${inv?.qty} 期望 7`);
-    const recs = await prisma.inventoryRecord.findMany({ where: { productId: BigInt(a1.productId!) }, select: { bizType: true, changeQty: true, afterQty: true } });
+    const recs = await prisma.inventoryRecord.findMany({ where: { productId: toDbId(a1.productId!) }, select: { bizType: true, changeQty: true, afterQty: true } });
     expect(recs.length === 1 && recs[0].bizType === 'init' && Number(recs[0].changeQty) === 7, `期初流水 1 条 init 7：${JSON.stringify(recs)}`);
-    const priceRows = await prisma.productPriceHistory.findMany({ where: { productId: BigInt(a1.productId!) }, select: { target: true, toPrice: true } });
+    const priceRows = await prisma.productPriceHistory.findMany({ where: { productId: toDbId(a1.productId!) }, select: { target: true, toPrice: true } });
     expect(priceRows.length === 2 && priceRows.some((r) => r.target === 'sale' && Number(r.toPrice) === 12.34) && priceRows.some((r) => r.target === 'purchase' && Number(r.toPrice) === 5), '价格史 2 条（sale=12.34 / purchase=5）');
 
     const logs = await prisma.operationLog.findMany({ where: { action: LOG_ACTIONS.PRODUCT_IMPORT }, orderBy: { id: 'desc' }, take: 3, select: { targetDesc: true, detail: true } });

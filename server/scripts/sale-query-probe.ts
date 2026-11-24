@@ -9,6 +9,7 @@ import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.j
 import { SaleReturnService } from '../src/modules/sale/return/sale-return.service.js';
 import { SaleReturnQueryService } from '../src/modules/sale/return/sale-return-query.service.js';
 import { makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 const check = makeCheck('sale-query');
 const today = new Date().toISOString().slice(0, 10);
@@ -34,17 +35,17 @@ async function main() {
     const unit = await prisma.unit.create({ data: { name: `zsq${sfx}`, nameNorm: `zsq${sfx}` }, select: { id: true } });
     unitId = unit.id;
     const product = await productSvc.create({
-      name: `zsqp${sfx}`, unitId: Number(unit.id), salePrice: '10.00', purchasePrice: '6.00',
+      name: `zsqp${sfx}`, unitId: String(unit.id), salePrice: '10.00', purchasePrice: '6.00',
       initialQty: '10', aliases: [], spec: null, brandId: null, categoryId: null,
       minStock: null, maxStock: null, status: 'enabled', remark: null,
     } as never, operator);
-    productId = BigInt(product.id);
+    productId = toDbId(product.id);
     const sale = await saleSvc.create({
       customerId: null, saleDate: today, remark: null,
-      items: [{ productId: Number(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId: String(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
       discountAmount: '0', settlement: 'cash',
     } as never, operator);
-    saleId = BigInt(sale.id);
+    saleId = toDbId(sale.id);
     const saleList = await saleQuery.list({ page: 1, pageSize: 20 } as never);
     check('销售列表包含新建单', saleList.list.some((r) => r.id === sale.id), String(saleList.total));
     check('销售列表 totals 完整', saleList.totals.length === 3 && saleList.totals[0]?.label === '单数');
@@ -63,11 +64,11 @@ async function main() {
     const ret = await returnSvc.create({
       salesOrderId: Number(saleId), customerId: null,
       settlement: 'cash', returnDate: today, remark: null,
-      items: [{ productId: Number(productId), qty: '1', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId: String(productId), qty: '1', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
     } as never, operator);
-    returnId = BigInt(ret.id);
+    returnId = toDbId(ret.id);
     const returnList = await returnQuery.list({ page: 1, pageSize: 20 } as never);
-    check('退货列表包含新建单', returnList.list.some((r) => r.id === Number(returnId)), String(returnList.total));
+    check('退货列表包含新建单', returnList.list.some((r) => r.id === String(returnId)), String(returnList.total));
     check('退货列表 totals 完整', returnList.totals.length === 2);
     check('退货列表不返回 items', returnList.list.every((row) => !('items' in row)));
     const returnDetail = await returnQuery.detail(returnId);

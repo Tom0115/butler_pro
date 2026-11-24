@@ -12,6 +12,7 @@ import { SaleOutboundService } from '../src/modules/sale/order/sale-outbound.ser
 import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.js';
 import { ERR } from '@butler/api-contracts';
 import { makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 const check = makeCheck('unit-create-race');
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -68,7 +69,7 @@ async function main() {
       remark: null,
     } as never;
     const created = await createSvc.create(dto, operator);
-    productIds.push(BigInt(created.id));
+    productIds.push(toDbId(created.id));
     return created;
   };
 
@@ -89,7 +90,7 @@ async function main() {
       customerId: null,
       saleDate: new Date().toISOString().slice(0, 10),
       remark: null,
-      items: [{ productId: Number(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
       discountAmount: '0',
       settlement: 'cash',
     }) as never;
@@ -102,7 +103,7 @@ async function main() {
     const v1 = (p1 as { version: number }).version;
 
     const hold1 = holder.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT id FROM products WHERE id = ${BigInt(p1.id)} FOR UPDATE`;
+      await tx.$executeRaw`SELECT id FROM products WHERE id = ${toDbId(p1.id)} FOR UPDATE`;
       await sleep(450);
     });
     await sleep(80);
@@ -111,7 +112,7 @@ async function main() {
       operator,
     );
     await sleep(70);
-    const saleP = saleSvc.create(mkSaleDto(BigInt(p1.id), '1'), operator);
+    const saleP = saleSvc.create(mkSaleDto(toDbId(p1.id), '1'), operator);
     await hold1;
 
     const [unitR, saleR] = await Promise.allSettled([unitP, saleP]);
@@ -120,12 +121,12 @@ async function main() {
       unitR.status === 'fulfilled' && saleR.status === 'fulfilled',
       `unit=${unitR.status}, sale=${saleR.status}`,
     );
-    const p1UnitName = await unitNameOf(BigInt(p1.id));
+    const p1UnitName = await unitNameOf(toDbId(p1.id));
     check('时序1 商品单位已改为新单位', p1UnitName === `zurb${sfx}`, p1UnitName);
     if (saleR.status === 'fulfilled') {
-      const saleDto = saleR.value as { id: number };
-      saleIds.push(BigInt(saleDto.id));
-      const rows = await latestSaleItems(BigInt(saleDto.id));
+      const saleDto = saleR.value as { id: string };
+      saleIds.push(toDbId(saleDto.id));
+      const rows = await latestSaleItems(toDbId(saleDto.id));
       check(
         '时序1 单据单位 == 商品单位（读到锁后才能拿到的最新快照）',
         rows.every((r) => r.unitName === p1UnitName),
@@ -137,11 +138,11 @@ async function main() {
     const v2 = (p2 as { version: number }).version;
 
     const hold2 = holder.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT id FROM products WHERE id = ${BigInt(p2.id)} FOR UPDATE`;
+      await tx.$executeRaw`SELECT id FROM products WHERE id = ${toDbId(p2.id)} FOR UPDATE`;
       await sleep(450);
     });
     await sleep(80);
-    const saleP2 = saleSvc.create(mkSaleDto(BigInt(p2.id), '2'), operator);
+    const saleP2 = saleSvc.create(mkSaleDto(toDbId(p2.id), '2'), operator);
     await sleep(70);
     const unitP2 = updateSvc.update(
       { id: p2.id, version: v2, unitId: Number(unitB) } as never,
@@ -158,10 +159,10 @@ async function main() {
       unitR2.status === 'rejected' ? (unitR2.reason as { bizCode?: string }).bizCode : 'fulfilled',
     );
     if (saleR2.status === 'fulfilled') {
-      const saleDto2 = saleR2.value as { id: number };
-      saleIds.push(BigInt(saleDto2.id));
-      const p2UnitName = await unitNameOf(BigInt(p2.id));
-      const rows2 = await latestSaleItems(BigInt(saleDto2.id));
+      const saleDto2 = saleR2.value as { id: string };
+      saleIds.push(toDbId(saleDto2.id));
+      const p2UnitName = await unitNameOf(toDbId(p2.id));
+      const rows2 = await latestSaleItems(toDbId(saleDto2.id));
       check(
         '时序2 单位未变，单据单位 == 商品单位',
         p2UnitName === `zura${sfx}` && rows2.every((r) => r.unitName === p2UnitName),

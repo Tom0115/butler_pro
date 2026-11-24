@@ -56,7 +56,7 @@ async function main(): Promise<void> {
     const operator = { id: 1n, username: 'probe', roleCodes: [] } as never;
     const unit = await admin.unit.findFirst({ where: { status: UNIT_STATUS.ENABLED }, select: { id: true } });
     check('存在启用单位', unit != null);
-    const unitId = Number(unit!.id);
+    const unitId = String(unit!.id);
 
     const maxStart = await maxExistingSeq(admin);
     await admin.$executeRaw`UPDATE product_code_counters SET seq = GREATEST(seq, ${maxStart}) WHERE scope = 'product'`;

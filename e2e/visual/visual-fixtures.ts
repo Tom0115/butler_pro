@@ -50,7 +50,7 @@ export interface VisualFixtureIds {
   customerA: number;
 
   /** 固件用户：/system/user 未立基线（见 visual.spec.ts 说明），留 id 供手动核验页面 */
-  userId: number;
+  userId: string;
 }
 
 /** 冻结时钟：与动画冻结同为「把非确定性钉成确定态」，须在 page.goto 之前调用 */
@@ -102,7 +102,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
 
   // 单位：seed 已提供 14 个，取首个
   const units = await ok(api(page, '/product/unit/list', { page: 1, pageSize: 1 }));
-  const unitId: number = units.list[0].id;
+  const unitId: string = units.list[0].id;
 
   // 分类：一级 + 子级
   let tree = await ok(api(page, '/product/category/tree', {}));
@@ -171,7 +171,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
 
   // 销售单 ×3（关键词 VF-0001 覆盖首单，用于幂等判定）
   const sales = await ok(api(page, '/sale/list', { page: 1, pageSize: 50, keyword: 'VF-0001' }));
-  const saleIds: number[] = (sales.list ?? []).map((r: any) => r.id);
+  const saleIds: string[] = (sales.list ?? []).map((r: any) => r.id);
   if (saleIds.length === 0) {
     const s1 = await ok(
       api(page, '/sale/create', {
@@ -213,7 +213,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
 
   // 退货单（挂首张销售单）
   const returns = await ok(api(page, '/sale/return/list', { page: 1, pageSize: 50, keyword: 'VF-0001' }));
-  let saleReturnId: number | undefined = (returns.list ?? [])[0]?.id;
+  let saleReturnId: string | undefined = (returns.list ?? [])[0]?.id;
   if (!saleReturnId) {
     const r = await ok(
       api(page, '/sale/return/create', {
@@ -245,7 +245,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
   }
 
   // 系统用户（让用户列表非空且有两行）
-  let userId: number;
+  let userId: string;
   const existingUser = await findOne(page, '/system/user/list', {}, (r) => r.username === FIXTURE.user.username);
   if (existingUser) {
     userId = existingUser.id;

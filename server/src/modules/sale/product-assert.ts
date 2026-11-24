@@ -10,16 +10,16 @@ export const PRODUCT_DELETED_ON_WRITE = {
 const MESSAGE_LIMIT = 5;
 
 export function missingProductIds(
-  requestedIds: readonly (number | null | undefined)[],
+  requestedIds: readonly (string | null | undefined)[],
   foundIds: readonly bigint[],
-): number[] {
+): string[] {
   const found = new Set(foundIds.map((id) => toWireId(id)));
-  const requested = requestedIds.filter((id): id is number => id != null);
-  return [...new Set(requested)].filter((id) => !found.has(id)).sort((a, b) => a - b);
+  const requested = requestedIds.filter((id): id is string => id != null);
+  return [...new Set(requested)].filter((id) => !found.has(id)).sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : BigInt(a) > BigInt(b) ? 1 : 0));
 }
 
 export function assertProductsPresent(
-  requestedIds: readonly (number | null | undefined)[],
+  requestedIds: readonly (string | null | undefined)[],
   foundIds: readonly bigint[],
 ): void {
   const missing = missingProductIds(requestedIds, foundIds);

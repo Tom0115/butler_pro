@@ -12,7 +12,7 @@ const runId = String(Date.now() % 100000);
 const tokenA = `e2esrch${runId}a`; // 有效锚点单的自定义行名内嵌唯一词
 const tokenB = `e2esrch${runId}b`; // 作废锚点单
 
-async function createAnchor(page: Page, token: string): Promise<{ id: number; orderNo: string }> {
+async function createAnchor(page: Page, token: string): Promise<{ id: string; orderNo: string }> {
   const today = new Date().toISOString().slice(0, 10);
   const r = await api(page, salesContracts.salesCreate, {
     customerId: null,
@@ -41,7 +41,7 @@ function rows(page: Page) {
 }
 
 test.describe.serial('销售列表全文检索语义', () => {
-  let anchorA: { id: number; orderNo: string };
+  let anchorA: { id: string; orderNo: string };
 
   // 锚点自建（Playwright 的 page 是 per-test fixture，进不了 beforeAll——建单/清场
   // 各占一个用例位，serial 保序）

@@ -6,6 +6,7 @@ import { ProductInsertService } from '../src/modules/product/item/product-insert
 import { SaleReturnService } from '../src/modules/sale/return/sale-return.service.js';
 import { SaleReturnQueryService } from '../src/modules/sale/return/sale-return-query.service.js';
 import { makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 const check = makeCheck('sale-return-concurrency');
 const today = new Date().toISOString().slice(0, 10);
@@ -30,7 +31,7 @@ async function main() {
     settlement: 'cash',
     returnDate: today,
     remark: null,
-    items: [{ productId: Number(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+    items: [{ productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
   }) as never;
   const stockOf = async () => {
     const rows = await prisma.$queryRaw<Array<{ qty: string }>>`SELECT qty::text AS qty FROM inventories WHERE product_id = ${productId}`;
@@ -52,21 +53,21 @@ async function main() {
     const unit = await prisma.unit.create({ data: { name: `zsr${sfx}`, nameNorm: `zsr${sfx}` }, select: { id: true } });
     unitId = unit.id;
     const product = await productSvc.create({
-      name: `zsrp${sfx}`, unitId: Number(unit.id), salePrice: '10.00', purchasePrice: '6.00',
+      name: `zsrp${sfx}`, unitId: String(unit.id), salePrice: '10.00', purchasePrice: '6.00',
       initialQty: '100', aliases: [], spec: null, brandId: null, categoryId: null,
       minStock: null, maxStock: null, status: 'enabled', remark: null,
     } as never, operator);
-    productId = BigInt(product.id);
+    productId = toDbId(product.id);
     check('初始库存 100', (await stockOf()) === 100, String(await stockOf()));
 
     const returnedA = await returnSvc.create(returnDto('2'), operator);
-    const aId = BigInt(returnedA.id);
+    const aId = toDbId(returnedA.id);
     returnIds.push(aId);
     const aDetail = await query.detail(aId);
     const updateA = {
       id: Number(aId), expectedVersion: aDetail.version, customerId: null, settlement: 'cash',
       returnDate: today, remark: null,
-      items: [{ productId: Number(productId), qty: '3', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId: String(productId), qty: '3', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
     } as never;
     const updatesA = await Promise.allSettled([returnSvc.update(updateA, operator), returnSvc.update(updateA, operator)]);
     check('同一退货单并发编辑仅一个成功', updatesA.filter((r) => r.status === 'fulfilled').length === 1, updatesA.map((r) => r.status).join(','));
@@ -75,13 +76,13 @@ async function main() {
     check('退货编辑审计有 before/after', await hasAudit(aId, 'sale_return_update'));
 
     const returnedB = await returnSvc.create(returnDto('1'), operator);
-    const bId = BigInt(returnedB.id);
+    const bId = toDbId(returnedB.id);
     returnIds.push(bId);
     const bDetail = await query.detail(bId);
     const updateB = {
       id: Number(bId), expectedVersion: bDetail.version, customerId: null, settlement: 'cash',
       returnDate: today, remark: null,
-      items: [{ productId: Number(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+      items: [{ productId: String(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
     } as never;
     const [updateBResult, cancelBResult] = await Promise.allSettled([
       returnSvc.update(updateB, operator),

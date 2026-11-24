@@ -25,7 +25,7 @@ export function useCustomerForm(opts: { onSavedToList: () => void }) {
   const queryClient = useQueryClient();
   const entityLabel = '客户';
 
-  const editingId = ref<number | null>(route.params.id ? Number(route.params.id) : null);
+  const editingId = ref<string | null>(typeof route.params.id === 'string' && route.params.id ? route.params.id : null);
   const editingVersion = ref(0);
   const baseline = ref<CustomerDto | null>(null);
 
@@ -56,7 +56,7 @@ export function useCustomerForm(opts: { onSavedToList: () => void }) {
   }
 
   async function loadFor() {
-    const id = route.params.id ? Number(route.params.id) : null;
+    const id = typeof route.params.id === 'string' && route.params.id ? route.params.id : null;
     editingId.value = id;
     if (id != null) {
       fillFrom(await customerApi.customerDetail({ id }));

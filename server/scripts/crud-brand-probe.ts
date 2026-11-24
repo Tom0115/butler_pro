@@ -9,6 +9,7 @@ import { buildBrandSearchText } from '../src/common/utils/search-text.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
@@ -163,7 +164,7 @@ async function main() {
     });
     let staleErr: BizException | undefined;
     try {
-      await service.delete({ id: Number(staleRow.id), version: 99 } as never, operator);
+      await service.delete({ id: String(staleRow.id), version: 99 } as never, operator);
     } catch (e) {
       staleErr = e as BizException;
     }
@@ -224,7 +225,7 @@ async function main() {
     const stSettled = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, () =>
         service.batchStatus(
-          { ids: [Number(stRow.id)], status: BRAND_STATUS.DISABLED } as never,
+          { ids: [String(stRow.id)], status: BRAND_STATUS.DISABLED } as never,
           operator,
         ),
       ),
@@ -274,15 +275,15 @@ async function main() {
       data: { name: mvName, nameNorm: normalizeForDup(mvName), searchToken: buildBrandSearchText(mvName), creatorId: user.id },
       select: { id: true },
     });
-    const missingId = 999_999_999;
+    const missingId = '999999999';
     const skResult = await service.batchStatus(
-      { ids: [Number(mvRow.id), Number(alRow.id), missingId], status: BRAND_STATUS.DISABLED } as never,
+      { ids: [String(mvRow.id), String(alRow.id), missingId], status: BRAND_STATUS.DISABLED } as never,
       operator,
     );
     check('skipped：真改的只有 1 行', skResult.updated === 1, `updated=${skResult.updated}`);
     check(
       'skipped：已是目标状态的行→already',
-      skResult.skipped.some((s) => s.id === Number(alRow.id) && s.reason === 'already'),
+      skResult.skipped.some((s) => s.id === String(alRow.id) && s.reason === 'already'),
       JSON.stringify(skResult.skipped),
     );
     check(
@@ -298,14 +299,14 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: { in: [alRow.id, mvRow.id] } } });
     await prisma.brand.deleteMany({ where: { id: { in: [alRow.id, mvRow.id] } } });
 
-    const bdIds: number[] = [];
+    const bdIds: string[] = [];
     for (const suffix of ['bd1', 'bd2']) {
       const nm = `${name}_${suffix}`;
       const r = await prisma.brand.create({
         data: { name: nm, nameNorm: normalizeForDup(nm), searchToken: buildBrandSearchText(nm), creatorId: user.id },
         select: { id: true },
       });
-      bdIds.push(Number(r.id));
+      bdIds.push(String(r.id));
     }
     const bdSettled = await Promise.allSettled([
       service.batchDelete({ ids: bdIds } as never, operator),
@@ -330,11 +331,11 @@ async function main() {
       JSON.stringify(bdResults.map((r) => ({ deleted: r.deleted, skipped: r.skipped.length }))),
     );
     const bdLeft = await prisma.brand.count({
-      where: { id: { in: bdIds.map((i) => BigInt(i)) } },
+      where: { id: { in: bdIds.map((i) => toDbId(i)) } },
     });
     check('行确实都删掉了', bdLeft === 0, `剩 ${bdLeft} 行`);
     await prisma.operationLog.deleteMany({
-      where: { targetId: { in: bdIds.map((i) => BigInt(i)) } },
+      where: { targetId: { in: bdIds.map((i) => toDbId(i)) } },
     });
 
     const pgIds: bigint[] = [];

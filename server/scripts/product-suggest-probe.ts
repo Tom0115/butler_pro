@@ -27,7 +27,7 @@ async function main() {
     });
     if (!row) throw new Error('库中没有启用商品，无法做 suggest 探针');
     const byCode = await svc.suggest({ keywords: row.code, limit: 20 });
-    check('按编码能查到候选', byCode.list.some((p) => p.id === Number(row.id)), row.code);
+    check('按编码能查到候选', byCode.list.some((p) => p.id === String(row.id)), row.code);
     check('候选只返回启用商品', byCode.list.every((p) => p.status === 'enabled'));
     check('候选不含 total，返回 hasMore 字段', typeof byCode.hasMore === 'boolean');
     const empty = await svc.suggest({ keywords: '   ', limit: 20 });

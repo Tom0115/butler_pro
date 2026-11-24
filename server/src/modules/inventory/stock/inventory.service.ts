@@ -7,7 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { dec, exactQuantity, type DecInput } from '@butler/money-kernel';
-import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
+import { toWireId, toWireIdOrNull, toDbId } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../product/master-data/category-subtree.js';
 import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPlan } from '../../product/item/product-search-core.js';
 
@@ -116,10 +116,10 @@ export class InventoryService {
   }
 
 
-  async lockStockRows(tx: Tx, productIds: ReadonlyArray<number | bigint>): Promise<Map<string, string>> {
+  async lockStockRows(tx: Tx, productIds: ReadonlyArray<bigint>): Promise<Map<string, string>> {
     const result = new Map<string, string>();
     if (productIds.length === 0) return result;
-    const ids = [...new Set(productIds)].map((id) => BigInt(id)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const ids = [...new Set(productIds)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const idList = Prisma.join(ids.map((id) => Prisma.sql`${id}::bigint`));
     const rows = await tx.$queryRaw<Array<{ product_id: bigint; qty: string }>>`
       SELECT product_id, qty::text AS qty FROM inventories
@@ -174,7 +174,7 @@ export class InventoryService {
   async stockList(query: StockListQuery) {
     let categoryIds: bigint[] | undefined;
     if (query.categoryId != null) {
-      categoryIds = await loadCategorySubtreeIds(this.prisma, BigInt(query.categoryId));
+      categoryIds = await loadCategorySubtreeIds(this.prisma, toDbId(query.categoryId));
     }
     const keyword = query.keyword?.trim() ?? '';
     return this.searchStock(query, categoryIds, keyword);
@@ -202,7 +202,7 @@ export class InventoryService {
       conditions.push(Prisma.sql`"category_id" IN (${Prisma.join(categoryIds)})`);
     }
     if (query.brandId != null) {
-      conditions.push(Prisma.sql`"brand_id" = ${BigInt(query.brandId)}`);
+      conditions.push(Prisma.sql`"brand_id" = ${toDbId(query.brandId)}`);
     }
     if (query.status) {
       conditions.push(Prisma.sql`status = ${query.status}::"ProductStatus"`);
@@ -316,14 +316,14 @@ export class InventoryService {
   async recordList(query: {
     page: number;
     pageSize: number;
-    productId?: number;
+    productId?: string;
     bizType?: string;
     keyword?: string;
   }) {
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
     let searchPlan: ProductSearchPlan | null = null;
     if (query.productId != null) {
-      conditions.push(Prisma.sql`r.product_id = ${BigInt(query.productId)}`);
+      conditions.push(Prisma.sql`r.product_id = ${toDbId(query.productId)}`);
     } else if (query.keyword?.trim()) {
       searchPlan = buildProductSearchPlan(query.keyword.trim());
     }

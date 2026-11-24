@@ -23,7 +23,7 @@ import { IDENTIFIER_CHARSET_MESSAGE } from '../core/text-field.js';
 const parse = (input: unknown) => ProductUpdatePriceSchema.safeParse(input);
 
 // 建档最小合法体（其余字段全走默认）
-const baseSave = { code: 'E2E-TEST-1', unitId: 1, salePrice: '5' } as const;
+const baseSave = { code: 'E2E-TEST-1', unitId: '1', salePrice: '5' } as const;
 
 test('商品名卫生：剥不可见字符与首尾空白后入库（requiredTextField 接入，2026-10-25）', () => {
   const r = ProductCreateSchema.safeParse({ ...baseSave, name: ' \u200B可乐\u200B ' });
@@ -43,7 +43,7 @@ test('规格卫生（nullableTextField，2026-10-25）：剥除+trim 入库、�
   assert.equal(ProductCreateSchema.parse({ ...baseSave, name: '测试品', spec: '   ' }).spec, null);
   assert.equal(ProductCreateSchema.parse({ ...baseSave, name: '测试品' }).spec, null);
   // 编辑差量：undefined = 不改动；脏值净化；显式 null = 清空（version 为必填乐观锁令牌，2026-10-31）
-  const updBase = { id: 1, version: 0, ...baseSave, name: '测试品' };
+  const updBase = { id: '1', version: 0, ...baseSave, name: '测试品' };
   assert.equal(ProductUpdateSchema.parse(updBase).spec, undefined);
   assert.equal(ProductUpdateSchema.parse({ ...updBase, spec: ' 777g ' }).spec, '777g');
   assert.equal(ProductUpdateSchema.parse({ ...updBase, spec: null }).spec, null);
@@ -67,7 +67,7 @@ test('库存上下限：min>max 拒绝；值相等（含字形差异）与单边
 
 test('商品编码留空即自动（2026-10-31）：新建可省/空白归一 undefined，编辑仍必填', () => {
   // 新建：不传 code 或只填空白 → undefined（服务端在建档事务内分配流水号），不是空串
-  const createBase = { unitId: 1, salePrice: '5', name: '测试品' };
+  const createBase = { unitId: '1', salePrice: '5', name: '测试品' };
   assert.equal(ProductCreateSchema.parse(createBase).code, undefined);
   assert.equal(ProductCreateSchema.parse({ ...createBase, code: '   ' }).code, undefined);
   // 手填仍是原样（剥不可见 + trim），长度上限与必填版同源
@@ -75,14 +75,14 @@ test('商品编码留空即自动（2026-10-31）：新建可省/空白归一 un
   const tooLong = ProductCreateSchema.safeParse({ ...createBase, code: 'x'.repeat(33) });
   assert.ok(!tooLong.success && tooLong.error.issues.some((i) => i.message === '商品编码最长 32 位'));
   // 编辑：code 可缺省（= 不改编码，2026-11-06 真差量）；传了仍要过字符集/长度，空串不是「不改」而是非法编码
-  const updBase = { id: 1, version: 0 };
+  const updBase = { id: '1', version: 0 };
   assert.equal(ProductUpdateSchema.safeParse(updBase).success, false); // 除 id/version 一个字段都不给 → 至少一项
   assert.equal(ProductUpdateSchema.safeParse({ ...updBase, code: '' }).success, false);
   assert.equal(ProductUpdateSchema.parse({ ...updBase, code: ' MOD-1 ' }).code, 'MOD-1');
 });
 
 test('商品编辑真差量（2026-11-06）：四大业务字段都可省，未传键不出现在解析结果里', () => {
-  const parsed = ProductUpdateSchema.parse({ id: 1, version: 3, name: '新名称' });
+  const parsed = ProductUpdateSchema.parse({ id: '1', version: 3, name: '新名称' });
   assert.equal(parsed.name, '新名称');
   // 没传的键必须是 undefined（不是被 default 填成旧值/空值）——这正是「只发改动键就不会覆盖别人」的前提
   assert.equal(parsed.salePrice, undefined);
@@ -91,23 +91,23 @@ test('商品编辑真差量（2026-11-06）：四大业务字段都可省，未�
   assert.equal(parsed.status, undefined);
   assert.equal(parsed.remark, undefined);
   // 只改状态、只改价格、只改单位都各自成立
-  assert.equal(ProductUpdateSchema.safeParse({ id: 1, version: 3, status: 'disabled' }).success, true);
-  assert.equal(ProductUpdateSchema.safeParse({ id: 1, version: 3, salePrice: '0' }).success, true);
-  assert.equal(ProductUpdateSchema.safeParse({ id: 1, version: 3, unitId: 2 }).success, true);
+  assert.equal(ProductUpdateSchema.safeParse({ id: '1', version: 3, status: 'disabled' }).success, true);
+  assert.equal(ProductUpdateSchema.safeParse({ id: '1', version: 3, salePrice: '0' }).success, true);
+  assert.equal(ProductUpdateSchema.safeParse({ id: '1', version: 3, unitId: '2' }).success, true);
   // 只有 id/version 仍必须拒（避免空 patch 白涨版本）
-  const empty = ProductUpdateSchema.safeParse({ id: 1, version: 3 });
+  const empty = ProductUpdateSchema.safeParse({ id: '1', version: 3 });
   assert.ok(!empty.success && empty.error.issues.some((i) => i.message === '至少要提交一个要改动的字段'));
 });
 
 test('商品删除要版本令牌：缺 version 直接拒（与品牌/单位/分类同口径）', () => {
-  assert.equal(ProductDeleteSchema.safeParse({ id: 1 }).success, false);
-  assert.equal(ProductDeleteSchema.safeParse({ id: 1, version: 0 }).success, true);
-  assert.equal(ProductDeleteSchema.safeParse({ id: 1, version: -1 }).success, false);
+  assert.equal(ProductDeleteSchema.safeParse({ id: '1' }).success, false);
+  assert.equal(ProductDeleteSchema.safeParse({ id: '1', version: 0 }).success, true);
+  assert.equal(ProductDeleteSchema.safeParse({ id: '1', version: -1 }).success, false);
 });
 
 test('自动编码保留段（2026-10-31；编辑语义 2026-11-01 收紧）：新建手填 P+数字一律拒；编辑放行原码、改到保留段由服务层拒', () => {
-  const createBase = { unitId: 1, salePrice: '5', name: '测试品' };
-  const updBase = { id: 1, version: 0, unitId: 1, salePrice: '5', name: '测试品' };
+  const createBase = { unitId: '1', salePrice: '5', name: '测试品' };
+  const updBase = { id: '1', version: 0, unitId: '1', salePrice: '5', name: '测试品' };
   for (const code of ['P1001', 'p1001', 'P1', 'p0007']) {
     const c = ProductCreateSchema.safeParse({ ...createBase, code });
     assert.ok(
@@ -132,8 +132,8 @@ test('自动编码保留段（2026-10-31；编辑语义 2026-11-01 收紧）：�
 });
 
 test('编码严格归一化（2026-11-01）：全角段转半角 → 禁空白 → 字符集 → 至少一个字符', () => {
-  const createBase = { unitId: 1, salePrice: '5', name: '测试品' };
-  const updBase = { id: 1, version: 0, unitId: 1, salePrice: '5', name: '测试品' };
+  const createBase = { unitId: '1', salePrice: '5', name: '测试品' };
+  const updBase = { id: '1', version: 0, unitId: '1', salePrice: '5', name: '测试品' };
   const create = (code: string) => ProductCreateSchema.safeParse({ ...createBase, code });
   const msgOf = (code: string) => {
     const r = create(code);
@@ -191,15 +191,15 @@ test('编码严格归一化（2026-11-01）：全角段转半角 → 禁空白 �
 });
 
 test('编辑不再有确认放行口（2026-11-02 唯一性交给数据库唯一索引）：confirmed 是多余键，解析后被丢弃', () => {
-  const base = { id: 1, version: 0, ...baseSave, name: '测试品' };
+  const base = { id: '1', version: 0, ...baseSave, name: '测试品' };
   assert.equal('confirmed' in ProductUpdateSchema.parse({ ...base, confirmed: true }), false);
 });
 
 test('编辑乐观锁令牌（2026-10-31）：version 必填且非负整数', () => {
   // 缺省必须被拒——若给 default(0)，旧表单不回传令牌会永远命中 CAS，等于静默关掉防护（坑 74 口径）
-  const noVersion = ProductUpdateSchema.safeParse({ id: 1, ...baseSave, name: '测试品' });
+  const noVersion = ProductUpdateSchema.safeParse({ id: '1', ...baseSave, name: '测试品' });
   assert.ok(!noVersion.success && noVersion.error.issues.some((i) => i.path.join('.') === 'version'));
-  const base = { id: 1, ...baseSave, name: '测试品' };
+  const base = { id: '1', ...baseSave, name: '测试品' };
   assert.equal(ProductUpdateSchema.parse({ ...base, version: 0 }).version, 0);
   assert.equal(ProductUpdateSchema.parse({ ...base, version: 7 }).version, 7);
   assert.equal(ProductUpdateSchema.safeParse({ ...base, version: -1 }).success, false);
@@ -233,7 +233,7 @@ test('商品域收尾卫生（2026-10-25 P1）：编码/备注/别名条目三�
 // 0 是合法售价（赠品/清仓/待定价）：改价与建档/编辑表单同一下界，负价才非法（2026-11-02 统一）
 test('改价：零值各形态通过（与建档表单同下界）', () => {
   for (const v of ['0', '0.0', '0.00']) {
-    const r = parse({ id: 1, salePrice: v, expectedSalePrice: '1.00' });
+    const r = parse({ id: '1', salePrice: v, expectedSalePrice: '1.00' });
     assert.equal(r.success, true, `${v} 应通过`);
   }
 });
@@ -241,7 +241,7 @@ test('改价：零值各形态通过（与建档表单同下界）', () => {
 test('改价：正数文本通过', () => {
   for (const v of ['0.01', '5', '12.3', '9999999999.99']) {
     assert.equal(
-      parse({ id: 1, salePrice: v, expectedSalePrice: '1.00' }).success,
+      parse({ id: '1', salePrice: v, expectedSalePrice: '1.00' }).success,
       true,
       `${v} 应通过`,
     );
@@ -249,7 +249,7 @@ test('改价：正数文本通过', () => {
 });
 
 test('改价：负数拒绝（金额不能为负，前道防线）', () => {
-  const r = parse({ id: 1, salePrice: '-5' });
+  const r = parse({ id: '1', salePrice: '-5' });
   assert.ok(!r.success && r.error.issues.some((i) => i.message === '金额不能为负'));
 });
 
@@ -258,7 +258,7 @@ test('改价：垃圾文本 safeParse 不抛（refine 全函数锁，防 500 回
     let threw = false;
     let ok = true;
     try {
-      ok = parse({ id: 1, salePrice: v }).success;
+      ok = parse({ id: '1', salePrice: v }).success;
     } catch {
       threw = true;
     }
@@ -268,19 +268,19 @@ test('改价：垃圾文本 safeParse 不抛（refine 全函数锁，防 500 回
 });
 
 test('改价：number 类型拒绝；两价都缺报「请填写新价格」', () => {
-  assert.ok(!parse({ id: 1, salePrice: 5 }).success);
-  const r = parse({ id: 1 });
+  assert.ok(!parse({ id: '1', salePrice: 5 }).success);
+  const r = parse({ id: '1' });
   assert.ok(!r.success && r.error.issues.some((i) => i.message === '请填写新价格'));
 });
 
 // 批量入参是**集合**语义（2026-11-04 商品域审查 F2）：重复 id 不去重会让 skipped 与审计把同一行
 // 说两遍，也会让「单次最多 200 个」的名额被重复项占掉 → 契约末尾按集合去重（idListField）
 test('批量 ids：重复 id 按集合去重（保持首次出现顺序）', () => {
-  const r = ProductBatchIdsSchema.parse({ ids: [3, 1, 3, 1, 2] });
-  assert.deepEqual(r.ids, [3, 1, 2]);
+  const r = ProductBatchIdsSchema.parse({ ids: ['3', '1', '3', '1', '2'] });
+  assert.deepEqual(r.ids, ['3', '1', '2']);
   // 去重发生在上限判定之后：200 个不同 id 仍合法，去重不得让「>200」被静默放过
-  const many = Array.from({ length: PRODUCT_BATCH_IDS_MAX }, (_, i) => i + 1);
+  const many = Array.from({ length: PRODUCT_BATCH_IDS_MAX }, (_, i) => String(i + 1));
   assert.equal(ProductBatchIdsSchema.parse({ ids: many }).ids.length, PRODUCT_BATCH_IDS_MAX);
-  assert.equal(ProductBatchIdsSchema.safeParse({ ids: [...many, PRODUCT_BATCH_IDS_MAX + 1] }).success, false);
+  assert.equal(ProductBatchIdsSchema.safeParse({ ids: [...many, String(PRODUCT_BATCH_IDS_MAX + 1)] }).success, false);
   assert.equal(ProductBatchIdsSchema.safeParse({ ids: [] }).success, false);
 });

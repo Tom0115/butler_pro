@@ -162,7 +162,7 @@ export async function byName(page: Page, n: string): Promise<CategoryNodeDto | u
 export async function createCategory(
   page: Page,
   n: string,
-  parentId: number | null = null,
+  parentId: string | null = null,
   sortOrder?: number,
 ): Promise<CategoryNodeDto> {
   const r = await apiRetry<unknown>(page, categoryContracts.categoryCreate, {
@@ -176,13 +176,13 @@ export async function createCategory(
 
 export async function updateCategory(
   page: Page,
-  dto: { id: number; name: string; parentId: number | null; version: number },
+  dto: { id: string; name: string; parentId: string | null; version: number },
 ) {
   return apiRetry<unknown>(page, categoryContracts.categoryUpdate, dto);
 }
 
 // version 必填（2026-11-01 契约改必填）：删除是「看到即删」，不带版本等于关掉乐观锁
-export async function deleteCategory(page: Page, id: number, version: number) {
+export async function deleteCategory(page: Page, id: string, version: number) {
   return apiRetry<unknown>(page, categoryContracts.categoryDelete, { id, version });
 }
 
@@ -191,7 +191,7 @@ export async function deleteCategory(page: Page, id: number, version: number) {
  * 顺序被稳定性保留（浅的先删），父级被 PRODUCT_CATEGORY_HAS_CHILDREN 拒，而调用方
  * 不看返回 code，于是每跑一轮就往库里堆一棵分类树（2026-11-01 清出 8 行残渣）。
  * 顺序与断言都收到这里，新增用例不必再想这件事。 */
-export async function deleteCategoriesDeepestFirst(page: Page, ids: number[]): Promise<void> {
+export async function deleteCategoriesDeepestFirst(page: Page, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const all = await treeOf(page);
   const byId = new Map(all.map((n) => [n.id, n] as const));
@@ -211,15 +211,15 @@ export async function deleteCategoriesDeepestFirst(page: Page, ids: number[]): P
   }
 }
 
-export async function unitIdOf(page: Page): Promise<number> {
-  const r = await apiRetry<{ list: { id: number }[] }>(page, unitContracts.unitOptions, {});
+export async function unitIdOf(page: Page): Promise<string> {
+  const r = await apiRetry<{ list: { id: string }[] }>(page, unitContracts.unitOptions, {});
   expect(r.code).toBe('OK');
-  return r.data.list[0].id as number;
+  return r.data.list[0].id as string;
 }
 
 export async function createProduct(
   page: Page,
-  body: { name: string; categoryId: number | null; unitId: number },
+  body: { name: string; categoryId: string | null; unitId: string },
 ) {
   const r = await apiRetry<unknown>(page, productContracts.productCreate, {
     code: code('P'),
@@ -229,7 +229,7 @@ export async function createProduct(
     categoryId: body.categoryId,
   });
   expect(r.code, `建商品失败：${r.code} ${r.message}`).toBe('OK');
-  return r.data as { id: number; name: string; categoryId: number | null };
+  return r.data as { id: string; name: string; categoryId: string | null };
 }
 
 export async function productTotal(

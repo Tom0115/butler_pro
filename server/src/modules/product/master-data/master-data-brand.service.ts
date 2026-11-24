@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
-import { toWireId } from '../../../common/utils/wire-id.js';
+import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import { BRAND_STATUS, BRAND_STATUS_NAMES, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type {
   BrandBatchDeleteResult,
@@ -88,7 +88,7 @@ export class MasterDataBrandService {
 
   async detail(query: BrandDetailQuery): Promise<BrandDto> {
     const row = await this.prisma.brand.findUnique({
-      where: { id: BigInt(query.id) },
+      where: { id: toDbId(query.id) },
       select: { id: true, name: true, status: true, remark: true, createdAt: true, version: true },
     });
     if (!row) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
@@ -134,11 +134,11 @@ export class MasterDataBrandService {
       async (tx) => {
         const outcome = await updateWithCas({
           domain: BRAND_CAS,
-          id: BigInt(dto.id),
+          id: toDbId(dto.id),
           expectedVersion: dto.version,
           loadBefore: () =>
             tx.brand.findUnique({
-              where: { id: BigInt(dto.id) },
+              where: { id: toDbId(dto.id) },
               select: {
                 id: true,
                 name: true,
@@ -163,7 +163,7 @@ export class MasterDataBrandService {
           },
           update: (where, data) => tx.brand.updateManyAndReturn({ where, data }),
           reload: () =>
-            tx.brand.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+            tx.brand.findUnique({ where: { id: toDbId(dto.id) }, select: { version: true } }),
         });
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row, patch } = outcome;
@@ -201,7 +201,7 @@ export class MasterDataBrandService {
       inUseMessage: () => '该品牌已被商品引用，无法删除',
       loadBefore: (tx): Promise<BrandDeleteBeforeRow | null> =>
         tx.brand.findUnique({
-          where: { id: BigInt(dto.id) },
+          where: { id: toDbId(dto.id) },
           select: { name: true, status: true, remark: true, version: true },
         }),
       snapshot: brandAuditSnapshot,
@@ -212,7 +212,7 @@ export class MasterDataBrandService {
       deleteRow: async (tx, id, version) =>
         (await tx.brand.deleteMany({ where: { id, version } })).count,
       reloadVersion: () =>
-        this.prisma.brand.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+        this.prisma.brand.findUnique({ where: { id: toDbId(dto.id) }, select: { version: true } }),
     });
   }
   async batchStatus(
@@ -288,7 +288,7 @@ export class MasterDataBrandService {
     if (!query.includeDisabled) {
       if (query.selectedIds?.length) {
         conds.push(
-          Prisma.sql`(status = ${BRAND_STATUS.ENABLED}::"BrandStatus" OR id IN (${Prisma.join(query.selectedIds.map((v) => BigInt(v)))}))`,
+          Prisma.sql`(status = ${BRAND_STATUS.ENABLED}::"BrandStatus" OR id IN (${Prisma.join(query.selectedIds.map((v) => toDbId(v)))}))`,
         );
       } else {
         conds.push(Prisma.sql`status = ${BRAND_STATUS.ENABLED}::"BrandStatus"`);

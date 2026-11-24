@@ -12,7 +12,7 @@ defineOptions({ name: 'OrderItemsPane' });
 
 // 销售单列表·商品明细底窗（主从，2026-10-07 定稿）：壳与高度机构走 DocItemsPane 共用单源，
 // 本文件只负责"取哪张单、算什么合计、哪些槽位降档"。
-const props = defineProps<{ order: { id: number } | null; open: boolean }>();
+const props = defineProps<{ order: { id: string } | null; open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const { data: detail, isFetching } = useQuery({

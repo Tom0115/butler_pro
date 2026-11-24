@@ -5,9 +5,10 @@ import { assertNoDuplicateProductIds } from '../order-items.js';
 import { assertProductsPresent } from '../product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
 import { discountPrice, exactMoney, lineAmount, exactRate, taxOf } from '@butler/money-kernel';
+import { toDbId } from '../../../common/utils/wire-id.js';
 export type PricedSaleLine = {
   kind: 'standard' | 'custom';
-  productId: number | null;
+  productId: bigint | null;
   productName: string;
   unitName: string;
   spec: string | null;
@@ -25,7 +26,7 @@ export type PricedSaleLine = {
 };
 
 export type SaleLineInput = {
-  productId: number | null;
+  productId: string | null;
   name: string | null;
   unit: string | null;
   spec: string | null;
@@ -42,9 +43,9 @@ export async function buildSaleLines(
   db: Pick<Prisma.TransactionClient, 'product'>,
 ): Promise<PricedSaleLine[]> {
   const standard = items.filter((i) => i.productId != null);
-  assertNoDuplicateProductIds(standard.map((i) => i.productId as number));
+  assertNoDuplicateProductIds(standard.map((i) => i.productId as string));
   const products = await db.product.findMany({
-    where: { id: { in: standard.map((i) => BigInt(i.productId as number)) } },
+    where: { id: { in: standard.map((i) => toDbId(i.productId as string)) } },
     select: {
       id: true,
       name: true,
@@ -56,7 +57,7 @@ export async function buildSaleLines(
     },
   });
   assertProductsPresent(
-    standard.map((i) => i.productId as number),
+    standard.map((i) => i.productId as string),
     products.map((p) => p.id),
   );
   const byId = new Map(products.map((p) => [p.id, p]));
@@ -92,11 +93,11 @@ export async function buildSaleLines(
         remark: i.remark,
       };
     }
-    const p = byId.get(BigInt(i.productId));
+    const p = byId.get(toDbId(i.productId));
     if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${i.productId} 不存在`);
     return {
       kind: 'standard',
-      productId: i.productId,
+      productId: toDbId(i.productId),
       productName: p.name,
       unitName: (() => {
         const unitName = p.unit?.name ?? null;

@@ -127,7 +127,7 @@ const afterDir = computed(() => cmpMoney(afterQty.value, props.target?.row.qty ?
 const queryClient = useQueryClient();
 const { mutateAsync: adjustAsync, isPending: submitting } = useMutation({
   mutationFn: (values: {
-    productId: number;
+    productId: string;
     changeQty: string;
     reason: InventoryAdjustReason;
     remark: string | null;

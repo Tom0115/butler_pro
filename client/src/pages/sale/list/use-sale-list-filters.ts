@@ -61,8 +61,8 @@ export function useSaleListFilters(resetPage: () => void) {
   // 开票/打印）：客户精确（CustomerSelect 领域组件，includeDisabled——对账要能选到
   // 停用的存量往来客户）；商品名称/编号/规格文本模糊走明细行子查询（快照优先、历史
   // 空快照回退档案值）。以上全部为**草稿**
-  const filterCustomerId = ref<number | null>(null);
-  const filterCreatorId = ref<number | 'all'>('all');
+  const filterCustomerId = ref<string | null>(null);
+  const filterCreatorId = ref<string | 'all'>('all');
   const { data: creatorOptionsData } = useQuery({
     queryKey: ['sale', 'creator-options'],
     queryFn: () => salesApi.salesCreatorOptions(),

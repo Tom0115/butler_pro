@@ -22,13 +22,10 @@ describe('toDbId', () => {
 });
 
 describe('toWireId', () => {
-  it('bigint 转 number', () => {
-    assert.equal(toWireId(1n), 1);
-    assert.equal(toWireId(BigInt(Number.MAX_SAFE_INTEGER)), Number.MAX_SAFE_INTEGER);
-  });
-
-  it('超出安全整数范围抛业务异常', () => {
-    assert.throws(() => toWireId(BigInt(Number.MAX_SAFE_INTEGER) + 1n), BizException);
+  it('bigint 转十进制字符串（超 2^53 也不丢精度）', () => {
+    assert.equal(toWireId(1n), '1');
+    assert.equal(toWireId(BigInt(Number.MAX_SAFE_INTEGER)), '9007199254740991');
+    assert.equal(toWireId(9223372036854775807n), '9223372036854775807');
   });
 });
 
@@ -36,6 +33,6 @@ describe('toWireIdOrNull', () => {
   it('null 与 undefined 保持 null', () => {
     assert.equal(toWireIdOrNull(null), null);
     assert.equal(toWireIdOrNull(undefined), null);
-    assert.equal(toWireIdOrNull(7n), 7);
+    assert.equal(toWireIdOrNull(7n), '7');
   });
 });

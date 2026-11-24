@@ -5,7 +5,7 @@ import type {
   SaleReturnCreateDto,
   SaleReturnUpdateDto,
 } from '@butler/api-contracts';
-import { toWireId } from '../../../common/utils/wire-id.js';
+import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -49,12 +49,12 @@ export class SaleReturnService {
       const lines = await buildReturnLines(dto.items, tx);
       const requested = mergeQtyByProduct(lines);
       const returnAmount = calculateSaleReturnAmount(lines);
-      const customerId = dto.customerId != null ? BigInt(dto.customerId) : null;
+      const customerId = dto.customerId != null ? toDbId(dto.customerId) : null;
       const settlement: Settlement = dto.customerId == null ? SETTLEMENT.CASH : dto.settlement;
       const created = await tx.saleReturnOrder.create({
         data: {
           returnNo,
-          salesOrderId: dto.salesOrderId != null ? BigInt(dto.salesOrderId) : null,
+          salesOrderId: dto.salesOrderId != null ? toDbId(dto.salesOrderId) : null,
           status: SALE_RETURN_STATUS.COMPLETED,
           operatorId: operator.id,
           ...saleReturnOrderCommonData({
@@ -99,14 +99,14 @@ export class SaleReturnService {
       async (tx) => {
       const requestedCustomerId = dto.customerId;
       const customer = requestedCustomerId != null ? await lockCustomerRow(tx, requestedCustomerId) : null;
-      const order = await lockEditableSaleReturnOrder(tx, BigInt(dto.id), dto.expectedVersion, {
+      const order = await lockEditableSaleReturnOrder(tx, toDbId(dto.id), dto.expectedVersion, {
         code: ERR.ORDER.NOT_EDITABLE,
         message: '仅已确认的退货单可编辑',
       });
-      const retained = requestedCustomerId != null && order.customerId === BigInt(requestedCustomerId);
+      const retained = requestedCustomerId != null && order.customerId === toDbId(requestedCustomerId);
       if (customer) assertCustomerEnabled(customer, retained);
       const oldItems = await tx.saleReturnItem.findMany({
-        where: { returnOrderId: BigInt(dto.id) },
+        where: { returnOrderId: toDbId(dto.id) },
         orderBy: { productId: 'asc' },
       });
       await lockSaleProducts(tx, collectProductIds(oldItems, dto.items));
@@ -118,13 +118,13 @@ export class SaleReturnService {
           ? order.customerId
           : dto.customerId === null
             ? null
-            : BigInt(dto.customerId);
+            : toDbId(dto.customerId);
       const settlement: Settlement =
         customerId == null ? SETTLEMENT.CASH : (dto.settlement ?? order.settlement);
-      await reverseReturnStock(tx, this.inventory, BigInt(dto.id), oldItems, operator.id, '退货单修改冲正重出');
-      await tx.saleReturnItem.deleteMany({ where: { returnOrderId: BigInt(dto.id) } });
+      await reverseReturnStock(tx, this.inventory, toDbId(dto.id), oldItems, operator.id, '退货单修改冲正重出');
+      await tx.saleReturnItem.deleteMany({ where: { returnOrderId: toDbId(dto.id) } });
       await tx.saleReturnOrder.update({
-        where: { id: BigInt(dto.id), version: dto.expectedVersion },
+        where: { id: toDbId(dto.id), version: dto.expectedVersion },
         data: {
           ...saleReturnOrderCommonData({
             customerId,
@@ -137,13 +137,13 @@ export class SaleReturnService {
           version: { increment: 1 },
         },
       });
-      await addReturnStock(tx, this.inventory, BigInt(dto.id), requested, operator.id);
+      await addReturnStock(tx, this.inventory, toDbId(dto.id), requested, operator.id);
       await logSaleReturnAction(
         this.opLog,
         operator,
         tx,
         LOG_ACTIONS.SALES_RETURN_UPDATE,
-        BigInt(dto.id),
+        toDbId(dto.id),
         order.returnNo,
         {
           before: {
@@ -164,7 +164,7 @@ export class SaleReturnService {
           confirmOverReturn: dto.confirmOverReturn || undefined,
         },
       );
-      return this.querySvc.detail(BigInt(dto.id), tx);
+      return this.querySvc.detail(toDbId(dto.id), tx);
     });
   }
 
@@ -176,18 +176,18 @@ export class SaleReturnService {
         message: '单据已被他人修改，请刷新后重试',
       }),
       async (tx) => {
-      const order = await lockEditableSaleReturnOrder(tx, BigInt(dto.id), undefined, {
+      const order = await lockEditableSaleReturnOrder(tx, toDbId(dto.id), undefined, {
         code: ERR.ORDER.NOT_CANCELLABLE,
         message: '该退货单已作废',
       });
       const items = await tx.saleReturnItem.findMany({
-        where: { returnOrderId: BigInt(dto.id) },
+        where: { returnOrderId: toDbId(dto.id) },
         orderBy: { productId: 'asc' },
       });
       await lockSaleProducts(tx, collectProductIds(items));
-      await reverseReturnStock(tx, this.inventory, BigInt(dto.id), items, operator.id, '作废退货回滚');
+      await reverseReturnStock(tx, this.inventory, toDbId(dto.id), items, operator.id, '作废退货回滚');
       await tx.saleReturnOrder.update({
-        where: { id: BigInt(dto.id), version: order.version },
+        where: { id: toDbId(dto.id), version: order.version },
         data: {
           status: SALE_RETURN_STATUS.CANCELLED,
           cancelReason: dto.cancelReason,
@@ -201,7 +201,7 @@ export class SaleReturnService {
         operator,
         tx,
         LOG_ACTIONS.SALES_RETURN_CANCEL,
-        BigInt(dto.id),
+        toDbId(dto.id),
         order.returnNo,
         {
           before: { status: order.status, lineCount: items.length },

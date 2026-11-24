@@ -12,8 +12,8 @@ function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
 
 describe('lastPriceRowsSql', () => {
   it('入参全部参数化，SQL 结构无注入面', () => {
-    const evil = 1 as number;
-    const { text, values } = parts(lastPriceRowsSql(evil, [evil, 2]));
+    const evil = '1';
+    const { text, values } = parts(lastPriceRowsSql(evil, [evil, '2']));
     assert.ok(text.includes('DISTINCT ON (soi.product_id)'), '每品取一行的结构');
     assert.ok(text.includes('"SalesOrderStatus"'), '状态使用显式 enum cast');
     assert.ok(values.includes('completed'), 'completed 走参数位');
@@ -22,7 +22,7 @@ describe('lastPriceRowsSql', () => {
   });
 
   it('IN 列表按商品数展开为参数', () => {
-    const { values } = parts(lastPriceRowsSql(5, [10, 20, 30]));
+    const { values } = parts(lastPriceRowsSql('5', ['10', '20', '30']));
     assert.ok(values.includes(5n));
     for (const id of [10n, 20n, 30n]) assert.ok(values.includes(id), `商品 ${id} 在参数位`);
   });

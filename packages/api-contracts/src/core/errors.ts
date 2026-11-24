@@ -7,7 +7,7 @@ export interface FieldError {
 }
 
 export interface ProductNotFoundDetails {
-  missingProductIds: number[];
+  missingProductIds: string[];
 }
 
 export interface ApiResponse<T> {

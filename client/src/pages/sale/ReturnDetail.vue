@@ -21,8 +21,8 @@ const router = useRouter();
 const route = useRoute();
 const queryClient = useQueryClient();
 
-const returnId = computed(() => Number(route.params.id));
-const idValid = computed(() => Number.isFinite(returnId.value) && returnId.value > 0);
+const returnId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
+const idValid = computed(() => returnId.value !== '');
 
 const { data: detail, isFetching, isError } = useQuery({
   queryKey: ['sale', 'return', 'detail', returnId],
@@ -72,7 +72,7 @@ async function onPrint() {
 }
 
 const { mutate: cancelMutate } = useMutation({
-  mutationFn: (args: { id: number; cancelReason: string | null }) =>
+  mutationFn: (args: { id: string; cancelReason: string | null }) =>
     saleReturnApi.saleReturnCancel(args),
   onSuccess: () => {
     toastSuccess('已作废（库存已回滚）');

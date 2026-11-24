@@ -69,7 +69,7 @@ describe('delete', () => {
       },
     });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator),
+      () => service.delete({ id: '1', version: 0 }, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
     );
     assert.equal(deleted, false);
@@ -87,7 +87,7 @@ describe('delete', () => {
       },
     });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator),
+      () => service.delete({ id: '1', version: 0 }, operator),
       (e: unknown) =>
         e instanceof BizException &&
         e.bizCode === ERR.PRODUCT.IN_USE &&
@@ -108,7 +108,7 @@ describe('delete', () => {
     });
     let caught: BizException | undefined;
     try {
-      await service.delete({ id: 1, version: 0 }, operator);
+      await service.delete({ id: '1', version: 0 }, operator);
     } catch (e) {
       caught = e as BizException;
     }
@@ -129,7 +129,7 @@ describe('delete', () => {
       },
     });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator),
+      () => service.delete({ id: '1', version: 0 }, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.IN_USE,
     );
   });
@@ -142,7 +142,7 @@ describe('delete', () => {
     });
     let caught: BizException | undefined;
     try {
-      await service.delete({ id: 1, version: 5 }, operator);
+      await service.delete({ id: '1', version: 5 }, operator);
     } catch (e) {
       caught = e as BizException;
     }
@@ -157,7 +157,7 @@ describe('delete', () => {
       afterDeleteFind: null,
     });
     await assert.rejects(
-      () => service.delete({ id: 1, version: 5 }, operator),
+      () => service.delete({ id: '1', version: 5 }, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
     );
   });
@@ -169,7 +169,7 @@ describe('delete', () => {
       deleteMany: async () => ({ count: 1 }),
       logs,
     });
-    const r = await service.delete({ id: 1, version: 3 }, operator);
+    const r = await service.delete({ id: '1', version: 3 }, operator);
     assert.deepEqual(r, { success: true });
     assert.equal(logs.length, 1);
     assert.deepEqual(logs[0].detail, {
@@ -186,12 +186,12 @@ describe('delete', () => {
       before: { name: 'x', status: BRAND_STATUS.ENABLED, version: 7 },
       captured: withVersion,
     });
-    await s1.service.delete({ id: 1, version: 7 }, operator);
+    await s1.service.delete({ id: '1', version: 7 }, operator);
     assert.deepEqual(withVersion.where, { id: 1n, version: 7 });
 
     const zero: { where?: Record<string, unknown> } = {};
     const s2 = stubService({ before: { name: 'x', status: BRAND_STATUS.ENABLED, version: 0 }, captured: zero });
-    await s2.service.delete({ id: 1, version: 0 }, operator);
+    await s2.service.delete({ id: '1', version: 0 }, operator);
     assert.deepEqual(zero.where, { id: 1n, version: 0 });
   });
 });
@@ -290,7 +290,7 @@ describe('update', () => {
       captured,
     });
     const r = await service.update(
-      { id: 1, name: '正泰电工', remark: '新备注', version: 3 } as never,
+      { id: '1', name: '正泰电工', remark: '新备注', version: 3 } as never,
       operator,
     );
     assert.deepEqual(captured.where, { id: 1n, version: 3 });
@@ -314,7 +314,7 @@ describe('update', () => {
       existsAfter: true,
     });
     await assert.rejects(
-      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator),
+      () => service.update({ id: '1', name: '正泰电工', version: 3 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
@@ -333,7 +333,7 @@ describe('update', () => {
       captured,
     });
     const r = await service.update(
-      { id: 1, name: '正泰', status: BRAND_STATUS.ENABLED, remark: '旧备注', version: 3 } as never,
+      { id: '1', name: '正泰', status: BRAND_STATUS.ENABLED, remark: '旧备注', version: 3 } as never,
       operator,
     );
     assert.equal(captured.where, undefined, '没有可写的变化就不该发 updateManyAndReturn');
@@ -349,7 +349,7 @@ describe('update', () => {
       captured,
     });
     await assert.rejects(
-      () => service.update({ id: 1, name: '正泰', remark: null, version: 1 } as never, operator),
+      () => service.update({ id: '1', name: '正泰', remark: null, version: 1 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
@@ -368,7 +368,7 @@ describe('update', () => {
       captured,
     });
     const r = await service.update(
-      { id: 1, status: BRAND_STATUS.DISABLED, version: 3 } as never,
+      { id: '1', status: BRAND_STATUS.DISABLED, version: 3 } as never,
       operator,
     );
 
@@ -392,7 +392,7 @@ describe('update', () => {
       existsAfter: false,
     });
     await assert.rejects(
-      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator),
+      () => service.update({ id: '1', name: '正泰电工', version: 3 } as never, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
     );
   });
@@ -404,7 +404,7 @@ describe('update', () => {
       dupHits: [{ id: 9n, name: '正泰电工', status: BRAND_STATUS.ENABLED }],
     });
     await assert.rejects(
-      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator),
+      () => service.update({ id: '1', name: '正泰电工', version: 3 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
@@ -450,15 +450,15 @@ describe('batchStatus', () => {
 
     const { service, logs, txSeen } = stubBatchStatus({ changed: [1n, 3n], existing: [2n] });
     const r = await service.batchStatus(
-      { ids: [1, 2, 3], status: BRAND_STATUS.DISABLED } as never,
+      { ids: ['1', '2', '3'], status: BRAND_STATUS.DISABLED } as never,
       operator,
     );
-    assert.deepEqual(r, { updated: 2, skipped: [{ id: 2, reason: 'already' }] });
+    assert.deepEqual(r, { updated: 2, skipped: [{ id: '2', reason: 'already' }] });
     assert.equal(logs.length, 1);
     assert.deepEqual(logs[0].detail, {
       count: 2,
       status: BRAND_STATUS.DISABLED,
-      ids: [1, 3],
+      ids: ['1', '3'],
       skipped: 1,
     });
     assert.equal(txSeen.length, 1);

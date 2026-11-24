@@ -6,6 +6,7 @@ import { MasterDataUnitService } from '../src/modules/product/master-data/master
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 const check = makeCheck('crud-unit');
 
@@ -151,7 +152,7 @@ async function main() {
     const staleRow = await prisma.unit.create({ data: { name: staleName, nameNorm: normalizeForDup(staleName) }, select: { id: true } });
     let staleErr: BizException | undefined;
     try {
-      await service.delete({ id: Number(staleRow.id), version: 99 } as never, operator);
+      await service.delete({ id: String(staleRow.id), version: 99 } as never, operator);
     } catch (e) {
       staleErr = e as BizException;
     }
@@ -173,7 +174,7 @@ async function main() {
     const stSettled = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, () =>
         service.batchStatus(
-          { ids: [Number(stRow.id)], status: UNIT_STATUS.DISABLED } as never,
+          { ids: [String(stRow.id)], status: UNIT_STATUS.DISABLED } as never,
           operator,
         ),
       ),
@@ -210,15 +211,15 @@ async function main() {
     });
     const mvName = `${name}_sk_move`;
     const mvRow = await prisma.unit.create({ data: { name: mvName, nameNorm: normalizeForDup(mvName) }, select: { id: true } });
-    const missingId = 999_999_999;
+    const missingId = '999999999';
     const skResult = await service.batchStatus(
-      { ids: [Number(mvRow.id), Number(alRow.id), missingId], status: UNIT_STATUS.DISABLED } as never,
+      { ids: [String(mvRow.id), String(alRow.id), missingId], status: UNIT_STATUS.DISABLED } as never,
       operator,
     );
     check('skipped：真改的只有 1 行', skResult.updated === 1, `updated=${skResult.updated}`);
     check(
       'skipped：已是目标状态的行→already',
-      skResult.skipped.some((s) => s.id === Number(alRow.id) && s.reason === 'already'),
+      skResult.skipped.some((s) => s.id === String(alRow.id) && s.reason === 'already'),
       JSON.stringify(skResult.skipped),
     );
     check(
@@ -234,10 +235,10 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: { in: [alRow.id, mvRow.id] } } });
     await prisma.unit.deleteMany({ where: { id: { in: [alRow.id, mvRow.id] } } });
 
-    const bdIds: number[] = [];
+    const bdIds: string[] = [];
     for (const suffix of ['bd1', 'bd2']) {
       const r = await prisma.unit.create({ data: { name: `${name}_${suffix}`, nameNorm: normalizeForDup(`${name}_${suffix}`) }, select: { id: true } });
-      bdIds.push(Number(r.id));
+      bdIds.push(String(r.id));
     }
     const bdSettled = await Promise.allSettled([
       service.batchDelete({ ids: bdIds } as never, operator),
@@ -261,9 +262,9 @@ async function main() {
       bdResults.every((r) => r.deleted + r.skipped.length === 2),
       JSON.stringify(bdResults.map((r) => ({ deleted: r.deleted, skipped: r.skipped.length }))),
     );
-    const bdLeft = await prisma.unit.count({ where: { id: { in: bdIds.map((i) => BigInt(i)) } } });
+    const bdLeft = await prisma.unit.count({ where: { id: { in: bdIds.map((i) => toDbId(i)) } } });
     check('行确实都删掉了', bdLeft === 0, `剩 ${bdLeft} 行`);
-    await prisma.operationLog.deleteMany({ where: { targetId: { in: bdIds.map((i) => BigInt(i)) } } });
+    await prisma.operationLog.deleteMany({ where: { targetId: { in: bdIds.map((i) => toDbId(i)) } } });
 
     const pgIds: bigint[] = [];
     for (let i = 0; i < 30; i += 1) {

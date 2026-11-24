@@ -27,6 +27,7 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.decorators.js';
 import { CustomerService } from './customer.service.js';
+import { toDbId } from '../../common/utils/wire-id.js';
 
 @Controller('customer')
 export class CustomerController {
@@ -75,9 +76,9 @@ export class CustomerController {
 
   @Post('detail')
   customerDetail(
-    @Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number },
+    @Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: string },
   ): Promise<CustomerDto> {
-    return this.customer.detail(BigInt(dto.id));
+    return this.customer.detail(toDbId(dto.id));
   }
 
   @Post('ensure')

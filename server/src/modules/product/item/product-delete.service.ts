@@ -13,6 +13,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { assertCasVersion } from '../../../common/crud/cas.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
 
 @Injectable()
 export class ProductDeleteService {
@@ -23,7 +24,7 @@ export class ProductDeleteService {
   ) {}
 
   async delete(dto: ProductDeleteDto, operator: AuthUser): Promise<{ success: true }> {
-    const productId = BigInt(dto.id);
+    const productId = toDbId(dto.id);
 
     return withWriteTx(
       this.prisma,

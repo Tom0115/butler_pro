@@ -6,7 +6,7 @@ import {
   USER_STATUS,
 } from '@butler/api-contracts';
 import type { UserCreateDto, UserDto, UserListQuery, UserUpdateDto, UserStatus } from '@butler/api-contracts';
-import { toWireId } from '../../common/utils/wire-id.js';
+import { toWireId, toDbId } from '../../common/utils/wire-id.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
@@ -123,10 +123,10 @@ export class UserService {
       { notFound: USER_GONE, context: 'userUpdate' },
       async (tx) => {
         const before = await tx.user.findUnique({
-          where: { id: BigInt(dto.id) },
+          where: { id: toDbId(dto.id) },
         });
         const updated = await tx.user.update({
-          where: { id: BigInt(dto.id) },
+          where: { id: toDbId(dto.id) },
           data: { name: dto.name, remark: dto.remark },
         });
         await this.opLog.log(
@@ -150,14 +150,14 @@ export class UserService {
     return this.toDto(user);
   }
 
-  async resetPassword(dto: { id: number; newPassword: string }, operator: AuthUser) {
+  async resetPassword(dto: { id: string; newPassword: string }, operator: AuthUser) {
     const passwordHash = await passwordCrypto.hash(dto.newPassword);
     await withWriteTx(
       this.prisma,
       { notFound: USER_GONE, context: 'userResetPassword' },
       async (tx) => {
         const updated = await tx.user.update({
-          where: { id: BigInt(dto.id) },
+          where: { id: toDbId(dto.id) },
           data: {
             passwordHash,
           },
@@ -179,11 +179,11 @@ export class UserService {
     return { success: true as const };
   }
 
-  async toggleStatus(id: number, operator: AuthUser) {
-    if (operator.id === BigInt(id)) {
+  async toggleStatus(id: string, operator: AuthUser) {
+    if (operator.id === toDbId(id)) {
       throw new BizException(ERR.SYSTEM.CANNOT_DISABLE_SELF, '不能停用自己的账号');
     }
-    const targetId = BigInt(id);
+    const targetId = toDbId(id);
     const updated = await withWriteTx(this.prisma, { context: 'userToggleStatus' }, async (tx) => {
       const current = await tx.user.findUnique({
         where: { id: targetId },

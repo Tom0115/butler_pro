@@ -23,7 +23,7 @@ export function useProductRowActions(nav: ProductRowNav) {
   const queryClient = useQueryClient();
 
   const { mutate: deleteMutate } = useMutation({
-    mutationFn: ({ id, version }: { id: number; version: number }) =>
+    mutationFn: ({ id, version }: { id: string; version: number }) =>
       productApi.productDelete({ id, version }),
     onSuccess: (_r) => {
       toastSuccess('删除成功');

@@ -11,7 +11,7 @@ defineOptions({ name: 'PosHeader' });
 defineProps<{
   sourceMode: 'new' | 'copy' | 'edit';
   editOrderNo: string | null;
-  customerId: number | null;
+  customerId: string | null;
   saleDate: string;
   taxVisible: boolean;
   taxedLineCount: number;
@@ -20,7 +20,7 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
-  'update:customerId': [value: number | null];
+  'update:customerId': [value: string | null];
   'update:saleDate': [value: string];
   toggleTax: [];
   closeTaxConfirm: [];
@@ -43,7 +43,7 @@ const emit = defineEmits<{
         allow-create
         walkin
         placeholder="散客"
-        @update:value="(v: number | undefined) => emit('update:customerId', v ?? null)"
+        @update:value="(v: string | undefined) => emit('update:customerId', v ?? null)"
       />
     </field-row>
     <field-row label="销售日期">

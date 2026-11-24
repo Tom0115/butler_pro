@@ -11,6 +11,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { loadProductDetailRow } from './product-db.js';
 import { moneyEquals, toProductDto } from './product-shared.js';
 import { recordPriceHistory } from './product-price-history.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
 
 const PRICE_CHANGED_MESSAGE = '价格已被他人修改，请刷新后重试';
 
@@ -63,7 +64,7 @@ export class ProductPriceService {
     tx: Prisma.TransactionClient,
     dto: ProductUpdatePriceDto,
   ): Promise<PriceContext> {
-    const id = BigInt(dto.id);
+    const id = toDbId(dto.id);
     const locked = await tx.$queryRaw<
       Array<{ sale_price: string; purchase_price: string | null }>
     >`

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
 import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
+import { toDbId } from '../src/common/utils/wire-id.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
@@ -25,7 +26,7 @@ async function main(): Promise<void> {
     }>('SELECT id, name, spec, brand_id, dup_key FROM products ORDER BY id');
     let updated = 0;
     for (const r of rows) {
-      const key = dupKeyOf(r.name, r.spec, r.brand_id != null ? BigInt(r.brand_id) : null);
+      const key = dupKeyOf(r.name, r.spec, r.brand_id != null ? toDbId(r.brand_id) : null);
       if (key !== r.dup_key) {
         await pool.query('UPDATE products SET dup_key = $1 WHERE id = $2', [key, r.id]);
         updated++;

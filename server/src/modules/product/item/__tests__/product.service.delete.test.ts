@@ -191,7 +191,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
       refs: { sales: [{ productId: 42n, _count: { _all: 3 } }] },
     });
     await expectBiz(
-      () => service.delete({ id: 42, version: 1 }, operator),
+      () => service.delete({ id: '42', version: 1 }, operator),
       ERR.PRODUCT.IN_USE,
       '3 条单据明细引用',
     );
@@ -211,7 +211,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
         refs,
       });
       await expectBiz(
-        () => service.delete({ id: 42, version: 1 }, operator),
+        () => service.delete({ id: '42', version: 1 }, operator),
         ERR.PRODUCT.IN_USE,
         '单据明细引用',
       );
@@ -225,7 +225,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
       qty: new Prisma.Decimal('-1.00'),
     });
     await expectBiz(
-      () => service.delete({ id: 42, version: 1 }, operator),
+      () => service.delete({ id: '42', version: 1 }, operator),
       ERR.PRODUCT.HAS_STOCK,
       '仍有库存',
     );
@@ -235,7 +235,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
   it('零库存但有历史流水、无引用 → 拒 HAS_RECORDS', async () => {
     const { service, state } = build({ recordCount: 7, qty: null });
     await expectBiz(
-      () => service.delete({ id: 42, version: 1 }, operator),
+      () => service.delete({ id: '42', version: 1 }, operator),
       ERR.PRODUCT.HAS_RECORDS,
       '7 条出入库流水',
     );
@@ -245,7 +245,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
   it('有库存且有历史流水 → 拒 HAS_STOCK（库存优先于流水）', async () => {
     const { service, state } = build({ recordCount: 5, qty: new Prisma.Decimal('2.00') });
     await expectBiz(
-      () => service.delete({ id: 42, version: 1 }, operator),
+      () => service.delete({ id: '42', version: 1 }, operator),
       ERR.PRODUCT.HAS_STOCK,
       '仍有库存',
     );
@@ -259,7 +259,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
       refs: { sales: [{ productId: 42n, _count: { _all: 1 } }] },
     });
     await expectBiz(
-      () => service.delete({ id: 42, version: 1 }, operator),
+      () => service.delete({ id: '42', version: 1 }, operator),
       ERR.PRODUCT.IN_USE,
       '单据明细引用',
     );
@@ -270,7 +270,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
       recordCount: 0,
       qty: new Prisma.Decimal('0.00'),
     });
-    const out = await service.delete({ id: 42, version: 1 }, operator);
+    const out = await service.delete({ id: '42', version: 1 }, operator);
     assert.deepEqual(out, { success: true });
     assert.equal(state.lockCalls, 1, '内核第一步必须锁库存行（锁序 inventories → products）');
     assert.equal(state.purged, 1);
@@ -282,7 +282,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
   it('删除事务带超时 options（第二参），不是 Prisma 默认 5s/2s', async () => {
 
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
-    await service.delete({ id: 42, version: 1 }, operator);
+    await service.delete({ id: '42', version: 1 }, operator);
     assert.equal(state.txOpts.length, 1);
     const opts = state.txOpts[0];
     assert.ok(opts, '事务第二参必须存在');
@@ -293,13 +293,13 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
   it('删除成功时日志 detail.before 是完整快照（删后规格/单位/价格只能靠它追溯）', async () => {
 
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
-    await service.delete({ id: 42, version: 1 }, operator);
+    await service.delete({ id: '42', version: 1 }, operator);
     const detail = state.logs[0]?.detail as { before?: Record<string, unknown> } | undefined;
     assert.ok(detail?.before, '日志 detail.before 必须存在');
     assert.equal(detail.before.name, '得力 A4 复印纸');
     assert.equal(detail.before.code, 'T2001');
     assert.equal(detail.before.spec, '500 张/包');
-    assert.equal(detail.before.unitId, 1);
+    assert.equal(detail.before.unitId, '1');
 
     assert.equal(detail.before.salePrice, '12.5');
 
@@ -309,7 +309,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
   it('审计与删除同一事务：日志必须带 tx 分支', async () => {
 
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
-    await service.delete({ id: 42, version: 1 }, operator);
+    await service.delete({ id: '42', version: 1 }, operator);
     assert.deepEqual(state.logInTx, [true]);
   });
 
@@ -319,7 +319,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
       qty: new Prisma.Decimal('0.00'),
       logError: new Error('operation_logs 写入失败'),
     });
-    await assert.rejects(() => service.delete({ id: 42, version: 1 }, operator), /operation_logs/);
+    await assert.rejects(() => service.delete({ id: '42', version: 1 }, operator), /operation_logs/);
     assert.deepEqual(
       state.logInTx,
       [true],
@@ -330,7 +330,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
   it('商品不存在 → NOT_FOUND，不写日志', async () => {
     const { service, state } = build({ exists: false, locked: [], recordCount: 0, qty: null });
     await expectBiz(
-      () => service.delete({ id: 42, version: 1 }, operator),
+      () => service.delete({ id: '42', version: 1 }, operator),
       ERR.PRODUCT.NOT_FOUND,
       '不存在',
     );
@@ -346,7 +346,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
       locked: [],
     });
     await expectBiz(
-      () => service.delete({ id: 42, version: 1 }, operator),
+      () => service.delete({ id: '42', version: 1 }, operator),
       ERR.PRODUCT.NOT_FOUND,
       '不存在',
     );
@@ -365,7 +365,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
       }),
     });
     await expectBiz(
-      () => service.delete({ id: 42, version: 1 }, operator),
+      () => service.delete({ id: '42', version: 1 }, operator),
       ERR.PRODUCT.IN_USE,
       '库存或单据',
     );
@@ -380,7 +380,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
       locked: [{ ...lockedRow, version: 5 }],
     });
     await expectBiz(
-      () => service.delete({ id: 42, version: 1 }, operator),
+      () => service.delete({ id: '42', version: 1 }, operator),
       ERR.PRODUCT.VERSION_CONFLICT,
       '已被他人修改',
     );

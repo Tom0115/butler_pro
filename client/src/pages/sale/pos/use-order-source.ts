@@ -35,7 +35,7 @@ export function dtoToLine(it: SalesOrderItemDto): PosLine {
 /** 既有单 → 工作台状态包的回填语义（copy 与 edit 共用，差异仅在日期与乐观锁由调用方处理） */
 export function orderBackfill(d: SalesOrderDto): {
   lines: PosLine[];
-  customerId: number | null;
+  customerId: string | null;
   discountAmount: string | null;
   remark: string;
   taxVisible: boolean;

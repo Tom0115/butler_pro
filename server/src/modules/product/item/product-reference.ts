@@ -10,6 +10,7 @@ import {
   lockArchiveReference,
   type ArchiveLockDb,
 } from '../master-data/master-data-shared.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
 
 export const PRODUCT_CAS: CasDomain = {
   domain: 'product',
@@ -45,19 +46,19 @@ export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByFiel
 
 export async function lockProductBrand(
   db: ArchiveLockDb,
-  brandId: number | bigint,
+  brandId: string | bigint,
   retained = false,
 ): Promise<void> {
-  const brand = await lockArchiveReference(db, 'brand', BigInt(brandId));
+  const brand = await lockArchiveReference(db, 'brand', toDbId(brandId));
   assertBrandUsable(brand, { retained });
 }
 
 export async function lockProductUnit(
   db: ArchiveLockDb,
-  unitId: number | bigint,
+  unitId: string | bigint,
   retained = false,
 ): Promise<void> {
-  const unit = await lockArchiveReference(db, 'unit', BigInt(unitId));
+  const unit = await lockArchiveReference(db, 'unit', toDbId(unitId));
   assertUnitUsable(unit, { retained });
 }
 
@@ -65,10 +66,10 @@ type CategoryLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
 
 export async function lockProductCategory(
   db: CategoryLockDb,
-  categoryId: number | bigint,
+  categoryId: string | bigint,
 ): Promise<void> {
   const rows = await db.$queryRaw<Array<{ id: bigint }>>`
-    SELECT id FROM categories WHERE id = ${BigInt(categoryId)} FOR SHARE
+    SELECT id FROM categories WHERE id = ${toDbId(categoryId)} FOR SHARE
   `;
   if (rows.length === 0) {
     throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '所选分类不存在或已被删除，请重新选择');
@@ -96,11 +97,11 @@ export const PRODUCT_FK_GUARD = {
 
 export async function assertUnitExists(
   db: Prisma.TransactionClient | PrismaService,
-  unitId: number,
+  unitId: string | bigint,
   retained = false,
 ): Promise<void> {
   const unit = await db.unit.findUnique({
-    where: { id: BigInt(unitId) },
+    where: { id: toDbId(unitId) },
     select: { name: true, status: true },
   });
   assertUnitUsable(unit, { retained });

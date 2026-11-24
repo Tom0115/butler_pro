@@ -18,7 +18,7 @@ const values = (over: Partial<CustomerFormValues> = {}): CustomerFormValues => (
 });
 
 const baseline = (over: Partial<CustomerDto> = {}): CustomerDto => ({
-  id: 1,
+  id: '1',
   name: '甲公司',
   status: 'enabled',
   contact: '张三',

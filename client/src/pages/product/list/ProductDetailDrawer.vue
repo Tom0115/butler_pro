@@ -23,7 +23,7 @@ import { productApi } from '@/api/product';
 import { DISABLED_TAG_COLOR } from './product-columns';
 defineOptions({ name: 'ProductDetailDrawer' });
 
-const props = defineProps<{ productId: number | null }>();
+const props = defineProps<{ productId: string | null }>();
 const emit = defineEmits<{ close: []; edit: [row: ProductDto] }>();
 const router = useRouter();
 

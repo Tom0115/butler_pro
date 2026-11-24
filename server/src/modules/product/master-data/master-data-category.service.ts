@@ -7,7 +7,7 @@ import {
   LOG_MODULES,
 } from '@butler/api-contracts';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
-import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
+import { toWireId, toWireIdOrNull, toDbId } from '../../../common/utils/wire-id.js';
 import type {
   CategoryIdDto,
   CategoryNodeDto,
@@ -74,7 +74,7 @@ export class MasterDataCategoryService {
   }
 
   async create(dto: CategorySaveDto, operator: AuthUser) {
-    const parentId = dto.parentId != null ? BigInt(dto.parentId) : null;
+    const parentId = dto.parentId != null ? toDbId(dto.parentId) : null;
     const node = await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
@@ -133,7 +133,7 @@ export class MasterDataCategoryService {
   }
 
   async update(dto: CategoryUpdateDto, operator: AuthUser) {
-    const id = BigInt(dto.id);
+    const id = toDbId(dto.id);
     const nameProvided = dto.name !== undefined;
     const parentProvided = dto.parentId !== undefined;
     const node = await guardDb(
@@ -148,7 +148,7 @@ export class MasterDataCategoryService {
 
           const targetParentId = parentProvided
             ? dto.parentId != null
-              ? BigInt(dto.parentId)
+              ? toDbId(dto.parentId)
               : null
             : before.parentId;
           const nameChanged = nameProvided && before.name !== dto.name;
@@ -250,7 +250,7 @@ export class MasterDataCategoryService {
   }
 
   async delete(dto: CategoryIdDto, operator: AuthUser) {
-    const categoryId = BigInt(dto.id);
+    const categoryId = toDbId(dto.id);
     await guardDb(
       () =>
         this.withStructureLock(async (tx) => {

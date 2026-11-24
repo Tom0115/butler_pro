@@ -188,7 +188,7 @@ const REGISTRY = [
     file: 'server/src/modules/product/item/product-update.service.ts',
     fileRules: [
       WRITE_TX,
-      [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
+      [/where: \{ id: toDbId\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
       [/requireCasRow\(/, '空数组必须走 requireCasRow（区分不存在/版本冲突并带 currentVersion）'],
       AUDIT_TX,
     ],

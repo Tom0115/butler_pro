@@ -13,9 +13,10 @@ import {
   sumQuantity,
   taxOf,
 } from '@butler/money-kernel';
+import { toDbId } from '../../../common/utils/wire-id.js';
 
 export interface ReturnLine {
-  productId: number | null;
+  productId: bigint | null;
   productName: string;
   productCode: string | null;
   brandName: string | null;
@@ -34,7 +35,7 @@ export interface ReturnLine {
 
 export async function buildReturnLines(
   items: Array<{
-    productId: number | null;
+    productId: string | null;
     name: string | null;
     unit: string | null;
     spec: string | null;
@@ -54,10 +55,10 @@ export async function buildReturnLines(
       ]);
     }
   });
-  const stdIds = items.map((i) => i.productId).filter((v): v is number => v != null);
+  const stdIds = items.map((i) => i.productId).filter((v): v is string => v != null);
   assertNoDuplicateProductIds(stdIds);
   const products = await db.product.findMany({
-    where: { id: { in: stdIds.map((v) => BigInt(v)) } },
+    where: { id: { in: stdIds.map((v) => toDbId(v)) } },
     select: {
       id: true,
       name: true,
@@ -105,10 +106,10 @@ export async function buildReturnLines(
         remark: i.remark?.trim() || null,
       };
     }
-    const p = byId.get(BigInt(i.productId));
+    const p = byId.get(toDbId(i.productId));
     if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${i.productId} 不存在`);
     return {
-      productId: i.productId,
+      productId: toDbId(i.productId),
       productName: p.name,
       productCode: p.code,
       brandName: p.brand?.name ?? null,
@@ -140,8 +141,8 @@ export async function buildReturnLines(
   });
 }
 
-export function mergeQtyByProduct(lines: ReturnLine[]): Map<number, string> {
-  const m = new Map<number, string[]>();
+export function mergeQtyByProduct(lines: ReturnLine[]): Map<bigint, string> {
+  const m = new Map<bigint, string[]>();
   for (const line of lines) {
     if (line.productId == null) continue;
     const list = m.get(line.productId);

@@ -101,7 +101,7 @@ function confirmDelete(row: CustomerDto) {
 
 // ---------------- 批量操作（多选行 → 删除，仅此一项） ----------------
 // 行选择走 ProTable 原生通道：selectedKeys = rowKey(id) 取值，跨页保持
-const selectedKeys = ref<number[]>([]);
+const selectedKeys = ref<string[]>([]);
 const selectedCount = computed(() => selectedKeys.value.length);
 
 const BATCH_ACTIONS: DropdownOption[] = [
@@ -117,7 +117,7 @@ function afterBatch() {
 
 // 批量删除：被销售单/退货单引用的客户由服务端跳过并回报
 const { mutate: batchDeleteMutate, isPending: batching } = useMutation({
-  mutationFn: (ids: number[]) => customerApi.customerBatchDelete({ ids }),
+  mutationFn: (ids: string[]) => customerApi.customerBatchDelete({ ids }),
   onSuccess: (r) => {
     if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个客户`);
     if (r.skipped.length) {
@@ -129,7 +129,7 @@ const { mutate: batchDeleteMutate, isPending: batching } = useMutation({
 
 // 批量启停（商品批量启停同口径）：updateMany 幂等可逆，不设确认；停用=退出开单候选
 const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
-  mutationFn: (input: { ids: number[]; status: CustomerStatus }) =>
+  mutationFn: (input: { ids: string[]; status: CustomerStatus }) =>
     customerApi.customerBatchStatus(input),
   onSuccess: (r, input) => {
     const label = CUSTOMER_STATUS_NAMES[input.status];
@@ -149,7 +149,7 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
   },
 });
 
-function confirmBatchDelete(ids: number[]) {
+function confirmBatchDelete(ids: string[]) {
   dialog.warning({
     title: '批量删除客户',
     content: `确定删除已选的 ${ids.length} 个客户？已有销售单或退货单的客户会被跳过。`,

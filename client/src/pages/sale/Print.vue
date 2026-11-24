@@ -22,7 +22,7 @@ defineOptions({ name: 'SalePrint' });
 const OFFSET_KEY = DELIVERY_OFFSET_KEY;
 
 const route = useRoute();
-const orderId = Number(route.params.id);
+const orderId = typeof route.params.id === 'string' ? route.params.id : '';
 
 const { data: detailData } = useQuery({
   queryKey: ['sale', 'detail', orderId],

@@ -86,12 +86,12 @@ async function main() {
     await sleep(100);
     const startedAt = Date.now();
     const first = svc.updatePrice(
-      { id: Number(pid), salePrice: '12', expectedSalePrice: '10.00' },
+      { id: String(pid), salePrice: '12', expectedSalePrice: '10.00' },
       OPERATOR,
     );
     await sleep(50);
     const second = svc.updatePrice(
-      { id: Number(pid), salePrice: '13', expectedSalePrice: '10.00' },
+      { id: String(pid), salePrice: '13', expectedSalePrice: '10.00' },
       OPERATOR,
     );
     await lockHeld;
@@ -131,7 +131,7 @@ async function main() {
     let details: unknown = null;
     try {
       await svc.updatePrice(
-        { id: Number(pid), salePrice: '20', expectedSalePrice: '10.00' },
+        { id: String(pid), salePrice: '20', expectedSalePrice: '10.00' },
         OPERATOR,
       );
     } catch (e) {
@@ -151,11 +151,11 @@ async function main() {
     check('被拒的请求不涨 version', afterCas.version === 1, String(afterCas.version));
 
     await svc.updatePrice(
-      { id: Number(pid), purchasePrice: '5', expectedPurchasePrice: null },
+      { id: String(pid), purchasePrice: '5', expectedPurchasePrice: null },
       OPERATOR,
     );
     const rClear = await svc.updatePrice(
-      { id: Number(pid), purchasePrice: null, expectedPurchasePrice: '5.00' },
+      { id: String(pid), purchasePrice: null, expectedPurchasePrice: '5.00' },
       OPERATOR,
     );
     const afterClear = await price();
@@ -172,7 +172,7 @@ async function main() {
     const before = await price();
     const beforeCount = await historyCount();
     const noop = await svc.updatePrice(
-      { id: Number(pid), salePrice: currentSale, expectedSalePrice: currentSale },
+      { id: String(pid), salePrice: currentSale, expectedSalePrice: currentSale },
       OPERATOR,
     );
     const afterNoop = await price();
@@ -185,7 +185,7 @@ async function main() {
     const burst = await Promise.allSettled(
       Array.from({ length: 3 }, () =>
         svc.updatePrice(
-          { id: Number(pid), salePrice: '99', expectedSalePrice: currentSale },
+          { id: String(pid), salePrice: '99', expectedSalePrice: currentSale },
           OPERATOR,
         ),
       ),

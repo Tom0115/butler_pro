@@ -188,7 +188,7 @@ describe('options 选择面', () => {
     assert.ok(calls[0]!.values.includes(CUSTOMER_OPTIONS_LIMIT));
     assert.ok(!text.includes('id IN'));
     assert.ok(!text.includes('CASE WHEN name_norm ='), '无关键字不加相关性排序');
-    assert.deepEqual(r.list, [{ id: 7, name: '甲公司', status: CUSTOMER_STATUS.ENABLED }]);
+    assert.deepEqual(r.list, [{ id: '7', name: '甲公司', status: CUSTOMER_STATUS.ENABLED }]);
   });
 
   it('includeDisabled 去掉状态条件（浏览全部含停用）', async () => {
@@ -216,7 +216,7 @@ describe('options 选择面', () => {
   it('selectedIds 恒回填：绕过关键字/状态、置顶、LIMIT 随已选数量放宽', async () => {
     const { prisma, calls } = captureRaw(() => []);
     const service = makeService(prisma, []);
-    await service.options({ keyword: '甲', selectedIds: [155, 156] });
+    await service.options({ keyword: '甲', selectedIds: ['155', '156'] });
     const text = calls[0]!.text;
     assert.ok(text.includes('OR id IN'), '回填走独立的 OR 分支，不被关键字 AND 掉');
     assert.ok(text.includes('ORDER BY (id IN'), '已选客户钉在结果最前');
@@ -247,7 +247,7 @@ describe('create', () => {
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
     const r = await service.create({ name: '新客户A', contact: '张三', phone: '13900001111' }, operator);
-    assert.equal(r.id, 7);
+    assert.equal(r.id, '7');
     assert.equal(captured.args?.data?.creatorId, 1n);
     assert.equal(captured.args?.data?.nameNorm, normalizeForDup('新客户A'), 'create 写 nameNorm（大写被归一小写）');
     const token = String(captured.args?.data?.searchToken);
@@ -286,17 +286,17 @@ describe('batchStatus', () => {
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, logs);
     const r = await service.batchStatus(
-      { ids: [1, 2, 3], status: CUSTOMER_STATUS.DISABLED },
+      { ids: ['1', '2', '3'], status: CUSTOMER_STATUS.DISABLED },
       operator,
     );
-    assert.deepEqual(r, { updated: 2, skipped: [{ id: 3, reason: 'already' }] });
+    assert.deepEqual(r, { updated: 2, skipped: [{ id: '3', reason: 'already' }] });
     assert.deepEqual(captured.where?.status, { not: CUSTOMER_STATUS.DISABLED });
     assert.deepEqual(captured.data, {
       status: CUSTOMER_STATUS.DISABLED,
       version: { increment: 1 },
     });
     assert.deepEqual(captured.select, { id: true });
-    assert.deepEqual((logs[0]!.detail as { ids: number[] }).ids, [1, 2]);
+    assert.deepEqual((logs[0]!.detail as { ids: string[] }).ids, ['1', '2']);
     assert.equal((logs[0]!.detail as { skipped: number }).skipped, 1);
   });
 
@@ -308,14 +308,14 @@ describe('batchStatus', () => {
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, []);
     const r = await service.batchStatus(
-      { ids: [1, 2, 3], status: CUSTOMER_STATUS.DISABLED },
+      { ids: ['1', '2', '3'], status: CUSTOMER_STATUS.DISABLED },
       operator,
     );
     assert.deepEqual(r, {
       updated: 1,
       skipped: [
-        { id: 2, reason: 'missing' },
-        { id: 3, reason: 'missing' },
+        { id: '2', reason: 'missing' },
+        { id: '3', reason: 'missing' },
       ],
     });
   });
@@ -347,14 +347,14 @@ describe('batchDelete', () => {
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.batchDelete({ ids: [1, 2, 3] }, operator);
+    const r = await service.batchDelete({ ids: ['1', '2', '3'] }, operator);
     assert.equal(r.deleted, 1);
     assert.deepEqual(deletedIds, [1n]);
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
       [
-        [2, '已有销售单'],
-        [3, '不存在或已被删除'],
+        ['2', '已有销售单'],
+        ['3', '不存在或已被删除'],
       ],
     );
     const detail = logs[0]!.detail as {
@@ -366,7 +366,7 @@ describe('batchDelete', () => {
     assert.equal(detail.attempted, 3);
     assert.equal(detail.deleted, 1);
     assert.equal(detail.deleted + detail.skipped.length, detail.attempted);
-    assert.deepEqual(detail.candidates, [{ id: 1, name: '可删客户' }]);
+    assert.deepEqual(detail.candidates, [{ id: '1', name: '可删客户' }]);
     assert.ok(optsSeen[0]?.tx, '审计必须带 { tx }');
   });
 
@@ -388,13 +388,13 @@ describe('batchDelete', () => {
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.batchDelete({ ids: [2, 9] }, operator);
+    const r = await service.batchDelete({ ids: ['2', '9'] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
       [
-        [2, '已有销售单'],
-        [9, '不存在或已被删除'],
+        ['2', '已有销售单'],
+        ['9', '不存在或已被删除'],
       ],
     );
     const detail = logs[0]!.detail as { attempted: number; deleted: number; skipped: unknown[] };
@@ -424,11 +424,11 @@ describe('batchDelete', () => {
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.batchDelete({ ids: [1, 2] }, operator);
+    const r = await service.batchDelete({ ids: ['1', '2'] }, operator);
     assert.equal(r.deleted, 1);
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
-      [[2, '不存在或已被删除']],
+      [['2', '不存在或已被删除']],
     );
     const detail = logs[0]!.detail as {
       attempted: number;
@@ -437,7 +437,7 @@ describe('batchDelete', () => {
       candidates: Array<{ id: number; name: string }>;
     };
     assert.equal(detail.deleted + detail.skipped.length, detail.attempted);
-    assert.deepEqual(detail.candidates, [{ id: 1, name: 'A' }]);
+    assert.deepEqual(detail.candidates, [{ id: '1', name: 'A' }]);
   });
 
   it('并发双删锁读到 0 行 → 不白调 deleteMany，且不会返回 {deleted:0, skipped:[]}', async () => {
@@ -461,11 +461,11 @@ describe('batchDelete', () => {
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.batchDelete({ ids: [1] }, operator);
+    const r = await service.batchDelete({ ids: ['1'] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
-      [[1, '不存在或已被删除']],
+      [['1', '不存在或已被删除']],
     );
     assert.equal(deleteCalled, false);
     const detail = logs[0]!.detail as { attempted: number; deleted: number; skipped: unknown[] };
@@ -492,7 +492,7 @@ describe('batchDelete', () => {
     };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
     await assert.rejects(
-      () => service.batchDelete({ ids: [1] }, operator),
+      () => service.batchDelete({ ids: ['1'] }, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         const err = e as BizException;
@@ -514,7 +514,7 @@ describe('update 乐观锁', () => {
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, []);
     await assert.rejects(
-      () => service.update({ id: 1, version: 3, name: '新名' }, operator),
+      () => service.update({ id: '1', version: 3, name: '新名' }, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         const err = e as BizException;
@@ -539,7 +539,7 @@ describe('update 乐观锁', () => {
     };
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, logs);
-    const r = await service.update({ id: 1, version: 2, name: '同名' }, operator);
+    const r = await service.update({ id: '1', version: 2, name: '同名' }, operator);
     assert.equal(r.name, '同名');
     assert.equal(r.version, 2);
     assert.equal(updateCalled, false);
@@ -558,7 +558,7 @@ describe('update 乐观锁', () => {
     };
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, logs);
-    const r = await service.update({ id: 1, version: 2, name: '新名A' }, operator);
+    const r = await service.update({ id: '1', version: 2, name: '新名A' }, operator);
     assert.equal(r.name, '新名');
     const token = String(captured.data?.searchToken);
     assert.match(token, /xinming/, '改名重算 searchToken');
@@ -579,7 +579,7 @@ describe('update 乐观锁', () => {
     };
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, logs);
-    await service.update({ id: 1, version: 2, contact: '李四' }, operator);
+    await service.update({ id: '1', version: 2, contact: '李四' }, operator);
     const token = String(captured.data?.searchToken);
     assert.match(token, /lisi/, '新联系人进 searchToken');
     assert.ok(token.includes('13900001111'), '未变的电话仍在 searchToken');
@@ -598,7 +598,7 @@ describe('update 乐观锁', () => {
     };
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, logs);
-    await service.update({ id: 1, version: 2, phone: '13900002222' }, operator);
+    await service.update({ id: '1', version: 2, phone: '13900002222' }, operator);
     const token = String(captured.data?.searchToken);
     assert.ok(token.includes('13900002222'), '新电话进 searchToken');
     assert.ok(!token.includes('13900001111'), '旧电话不在 searchToken');
@@ -616,7 +616,7 @@ describe('update 乐观锁', () => {
     };
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, logs);
-    await service.update({ id: 1, version: 2, name: '新名', remark: '回头客' }, operator);
+    await service.update({ id: '1', version: 2, name: '新名', remark: '回头客' }, operator);
     assert.equal(logs.length, 1);
     assert.deepEqual(logs[0]!.detail, {
       changed: ['name', 'remark'],
@@ -637,7 +637,7 @@ describe('update 乐观锁', () => {
     };
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, logs);
-    await service.update({ id: 1, version: 2, contact: null }, operator);
+    await service.update({ id: '1', version: 2, contact: null }, operator);
     assert.equal(captured.data?.contact, null, '清空语义：写入 null 而非回填旧值');
     const token = String(captured.data?.searchToken);
     assert.ok(!token.includes('zhangsan'), '清空后旧联系人不在 searchToken');
@@ -658,7 +658,7 @@ describe('update 乐观锁', () => {
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, logs);
     await assert.rejects(
-      () => service.update({ id: 1, version: 2, name: '新名' }, operator),
+      () => service.update({ id: '1', version: 2, name: '新名' }, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal((e as BizException).bizCode, ERR.CUSTOMER.NOT_FOUND);
@@ -681,7 +681,7 @@ describe('update 乐观锁', () => {
     };
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, logs);
-    await service.update({ id: 1, version: 2, status: CUSTOMER_STATUS.DISABLED }, operator);
+    await service.update({ id: '1', version: 2, status: CUSTOMER_STATUS.DISABLED }, operator);
     assert.equal('searchToken' in (captured.data ?? {}), false);
   });
 
@@ -696,7 +696,7 @@ describe('update 乐观锁', () => {
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, logs);
     await assert.rejects(
-      () => service.update({ id: 1, version: 2, name: '新名' }, operator),
+      () => service.update({ id: '1', version: 2, name: '新名' }, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         const err = e as BizException;
@@ -735,7 +735,7 @@ describe('update 乐观锁', () => {
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const logs: LogEntry[] = [];
     const service = makeService(prisma, logs);
-    const r = await service.update({ id: 1, version: 2, name: '新名' }, operator);
+    const r = await service.update({ id: '1', version: 2, name: '新名' }, operator);
     assert.equal(attempt, 2, 'P2034 触发一次真实重试');
     assert.match(String(captured[0]?.searchToken), /13900000001/, '第一次尝试按当时的 before 算派生列');
     assert.ok(!String(captured[1]?.searchToken).includes('13900000001'), '重试不残留上一轮派生列');
@@ -763,7 +763,7 @@ describe('update 契约一致性', () => {
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, []);
     await assert.rejects(
-      () => service.update({ id: 1, version: 3, name: '同名' }, operator),
+      () => service.update({ id: '1', version: 3, name: '同名' }, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         const err = e as BizException;
@@ -790,7 +790,7 @@ describe('delete 边界', () => {
     const tx = { customer, $queryRaw: refRaw([], []) };
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx) };
     const service = makeService(prisma, logs);
-    const r = await service.delete({ id: 1, version: full.version }, operator);
+    const r = await service.delete({ id: '1', version: full.version }, operator);
     assert.deepEqual(r, { success: true });
     const snapshot = (logs[0]!.detail as { snapshot: Record<string, unknown> }).snapshot;
     assert.equal(Object.keys(snapshot).length, 11);
@@ -817,7 +817,7 @@ describe('delete 边界', () => {
     };
     const service = makeService(prisma, []);
     await assert.rejects(
-      () => service.delete({ id: 1, version: 3 }, operator),
+      () => service.delete({ id: '1', version: 3 }, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal((e as BizException).bizCode, ERR.SYSTEM.DATA_CONFLICT);
