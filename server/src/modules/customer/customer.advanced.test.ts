@@ -6,6 +6,7 @@ import { CustomerService } from './customer.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { OperationLogService } from '../system/operation-log.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { normalizeForDup } from '../../common/utils/name-dup.js';
 
 type LogEntry = Record<string, unknown>;
 const operator = { sub: '1', username: 'tester' } as never;
@@ -561,6 +562,7 @@ describe('update 乐观锁', () => {
     const token = String(captured.data?.searchToken);
     assert.match(token, /xinming/, '改名重算 searchToken');
     assert.ok(token.includes('13900001111'), '未变的电话仍在 searchToken');
+    assert.equal(captured.data?.nameNorm, normalizeForDup('新名'), '改名重算 nameNorm');
     assert.deepEqual((logs[0]!.detail as { changed: string[] }).changed, ['name']);
   });
 
@@ -601,6 +603,69 @@ describe('update 乐观锁', () => {
     assert.ok(!token.includes('13900001111'), '旧电话不在 searchToken');
     assert.match(token, /zhangsan/, '未变的联系人仍在 searchToken');
     assert.deepEqual((logs[0]!.detail as { changed: string[] }).changed, ['phone']);
+  });
+
+  it('多字段变更 → 审计 detail 三件套 {changed,before,after} 与终态逐键一致', async () => {
+    const logs: LogEntry[] = [];
+    const customer = {
+      findUnique: async () =>
+        row({ name: '旧名', contact: '张三', phone: '13900001111', remark: null, version: 2 }),
+      updateManyAndReturn: async () =>
+        [row({ name: '新名', contact: '张三', phone: '13900001111', remark: '回头客', version: 3 })],
+    };
+    const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
+    const service = makeService(prisma, logs);
+    await service.update({ id: 1, version: 2, name: '新名', remark: '回头客' }, operator);
+    assert.equal(logs.length, 1);
+    assert.deepEqual(logs[0]!.detail, {
+      changed: ['name', 'remark'],
+      before: { name: '旧名', remark: null },
+      after: { name: '新名', remark: '回头客' },
+    });
+  });
+
+  it('contact 清空（null）→ 写 null 且 searchToken 去旧联系人留电话，审计 changed 只含 contact', async () => {
+    const logs: LogEntry[] = [];
+    const captured: { data?: Record<string, unknown> } = {};
+    const customer = {
+      findUnique: async () => row({ name: '同名', contact: '张三', phone: '13900001111', version: 2 }),
+      updateManyAndReturn: async (args: { data?: Record<string, unknown> }) => {
+        captured.data = args.data;
+        return [row({ name: '同名', contact: null, phone: '13900001111', version: 3 })];
+      },
+    };
+    const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
+    const service = makeService(prisma, logs);
+    await service.update({ id: 1, version: 2, contact: null }, operator);
+    assert.equal(captured.data?.contact, null, '清空语义：写入 null 而非回填旧值');
+    const token = String(captured.data?.searchToken);
+    assert.ok(!token.includes('zhangsan'), '清空后旧联系人不在 searchToken');
+    assert.ok(token.includes('13900001111'), '未变的电话仍在 searchToken');
+    assert.deepEqual((logs[0]!.detail as { changed: string[] }).changed, ['contact']);
+  });
+
+  it('档案不存在 → CUSTOMER_NOT_FOUND（loadBefore 即拦截，不进入写、不写审计）', async () => {
+    const logs: LogEntry[] = [];
+    let updateCalled = false;
+    const customer = {
+      findUnique: async () => null,
+      updateManyAndReturn: async () => {
+        updateCalled = true;
+        return [];
+      },
+    };
+    const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
+    const service = makeService(prisma, logs);
+    await assert.rejects(
+      () => service.update({ id: 1, version: 2, name: '新名' }, operator),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal((e as BizException).bizCode, ERR.CUSTOMER.NOT_FOUND);
+        return true;
+      },
+    );
+    assert.equal(updateCalled, false);
+    assert.equal(logs.length, 0);
   });
 
   it('只改 status（name/contact/phone 缺省）→ data 不带 searchToken', async () => {
