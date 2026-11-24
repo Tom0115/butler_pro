@@ -714,6 +714,74 @@ async function main() {
     check('行确实都删掉了', bdLeft === 0, `剩 ${bdLeft} 行`);
     await prisma.operationLog.deleteMany({ where: { targetId: { in: bdIds.map((i) => toDbId(i)) } } });
 
+    const raceOutcomes: string[] = [];
+    const raceAnomalies: string[] = [];
+    for (const [raceRound, favor] of (['none', 'order', 'delete'] as const).entries()) {
+      const raceRow = await fresh(`bdrace${raceRound}`);
+      const orderNo = inUseNo(`bd${raceRound}`);
+      const doDelete = () =>
+        service.batchDelete({ ids: [String(raceRow.id)] } as never, operator);
+      const doOrder = () =>
+        prisma.salesOrder.create({
+          data: {
+            orderNo,
+            customerId: raceRow.id,
+            totalAmount: 0,
+            saleDate: parseDate('2026-11-24'),
+            creatorId: user.id,
+          },
+          select: { id: true },
+        });
+      const raceSettled = await Promise.allSettled([
+        favor === 'delete' ? sleep(30).then(doDelete) : doDelete(),
+        favor === 'order' ? sleep(30).then(doOrder) : doOrder(),
+      ]);
+      let orderCreated = false;
+      let deletedCount: number | null = null;
+      for (const s of raceSettled) {
+        if (s.status === 'fulfilled') {
+          const v = s.value as { id?: unknown; deleted?: number };
+          if ('id' in v) orderCreated = true;
+          else deletedCount = v.deleted ?? -1;
+        } else {
+          const reason = s.reason as { code?: string; bizCode?: string };
+          const expected =
+            reason?.code === 'P2003' ||
+            (s.reason instanceof BizException && s.reason.bizCode === ERR.CUSTOMER.IN_USE);
+          if (!expected) raceAnomalies.push(`r${raceRound} 非预期异常 ${String(s.reason)}`);
+        }
+      }
+      const custLeft = await prisma.customer.findUnique({
+        where: { id: raceRow.id },
+        select: { id: true },
+      });
+      const orderLeft = await prisma.salesOrder.findFirst({ where: { orderNo }, select: { id: true } });
+      if (orderCreated && custLeft === null) {
+        raceAnomalies.push(`r${raceRound} 单建成而客户被删（FK 被绕过）`);
+      }
+      if (deletedCount === 1 && (orderCreated || orderLeft !== null || custLeft !== null)) {
+        raceAnomalies.push(`r${raceRound} 报删除成功却残留单据/客户`);
+      }
+      if (deletedCount === 0 && !orderCreated) {
+        raceAnomalies.push(`r${raceRound} 报跳过却没有留下引用`);
+      }
+      if ((orderLeft !== null) !== orderCreated) {
+        raceAnomalies.push(`r${raceRound} 单据落库与返回不一致`);
+      }
+      if ((custLeft !== null) !== orderCreated) {
+        raceAnomalies.push(`r${raceRound} 客户存留与单据不一致`);
+      }
+      raceOutcomes.push(`r${raceRound}=${orderCreated ? 'order-first' : 'delete-first'}`);
+      await prisma.salesOrder.deleteMany({ where: { orderNo } });
+      await sweep([raceRow.id]);
+    }
+    check(
+      'batchDelete × 并发开单交错：无 500 / 单与客户互斥存留 / 返回与库内一致',
+      raceAnomalies.length === 0,
+      raceAnomalies.slice(0, 5).join(' ; '),
+    );
+    console.log(`  info 批删×开单交错观测：${raceOutcomes.join(' ')}`);
+
     const pgIds: bigint[] = [];
     for (let i = 0; i < 30; i += 1) {
       const nm = `${name}_pg_${i}`;
@@ -836,7 +904,7 @@ async function main() {
     check('探针临时客户已清理，行数回到基线', (await prisma.customer.count()) === optionsBaseline);
 
     console.log(
-      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 改名竞速 name_norm 同步 / 审计同事务 / 空保存不写 / 改名撞名被唯一键拦下且 A 行原样 / ensure 只建一条 / 并发删除只成一次 / 单删被引用 IN_USE 分级（销售/退货/双引用销售优先，拦截不动 version 不留痕） / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 / options 截断·回填·置顶·停用·拼音·通配符转义 / before 过期不覆盖 / 七路混跑守恒 / 审计失败整笔回滚 全部成立',
+      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 改名竞速 name_norm 同步 / 审计同事务 / 空保存不写 / 改名撞名被唯一键拦下且 A 行原样 / ensure 只建一条 / 并发删除只成一次 / 单删被引用 IN_USE 分级（销售/退货/双引用销售优先，拦截不动 version 不留痕） / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 / options 截断·回填·置顶·停用·拼音·通配符转义 / before 过期不覆盖 / 七路混跑守恒 / 批删×并发开单交错互斥 / 审计失败整笔回滚 全部成立',
     );
   } finally {
     await prisma.salesOrder
