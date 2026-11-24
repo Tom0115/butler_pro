@@ -335,7 +335,7 @@ export class CustomerService {
       module: LOG_MODULES.CUSTOMER,
       action: LOG_ACTIONS.CUSTOMER_DELETE,
       inUseCode: ERR.CUSTOMER.IN_USE,
-      inUseRaceMessage: '删除瞬间有单据挂上了该客户，本次未删除，请刷新后重试',
+      inUseRaceMessage: '该客户刚产生关联单据，本次未删除，请刷新后重试',
       inUseMessage: (reason) => `该客户${reason}，无法删除；可改为停用（历史单据会保留）`,
       loadBefore: (tx) => tx.customer.findUnique({ where: { id }, select: CUSTOMER_SELECT }),
       snapshot: customerAuditSnapshot,
