@@ -340,7 +340,7 @@ export class CustomerService {
       loadBefore: (tx) => tx.customer.findUnique({ where: { id }, select: CUSTOMER_SELECT }),
       snapshot: customerAuditSnapshot,
       inUseReason: async (tx, id) =>
-        (await this.findInUseReasons([toWireId(id)], tx)).get(String(toWireId(id))) ?? null,
+        (await this.findInUseReasons([id], tx)).get(String(id)) ?? null,
       deleteRow: async (tx, id, version) =>
         (await tx.customer.deleteMany({ where: { id, version } })).count,
       reloadVersion: () =>
@@ -393,12 +393,8 @@ export class CustomerService {
           where: { id: { in: ids } },
           select: { id: true, name: true },
         }),
-      inUseReasons: (ids) => this.findInUseReasons(ids.map((id) => toWireId(id))),
-      recheckInUseReasons: async (tx, aliveIds) =>
-        this.findInUseReasons(
-          aliveIds.map((id) => toWireId(id)),
-          tx,
-        ),
+      inUseReasons: (ids) => this.findInUseReasons(ids),
+      recheckInUseReasons: (tx, aliveIds) => this.findInUseReasons(aliveIds, tx),
       deleteRows: async (tx, ids) =>
         (await tx.customer.deleteMany({ where: { id: { in: ids } } })).count,
     });
@@ -463,12 +459,11 @@ export class CustomerService {
   }
 
   private async findInUseReasons(
-    ids: string[],
+    ids: bigint[],
     db: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<Map<string, string>> {
-    const bigIds = ids.map((v) => toDbId(v));
-    if (bigIds.length === 0) return new Map();
-    const idList = Prisma.join(bigIds.map((id) => Prisma.sql`${id}::bigint`));
+    if (ids.length === 0) return new Map();
+    const idList = Prisma.join(ids.map((id) => Prisma.sql`${id}::bigint`));
     const rows = await db.$queryRaw<Array<{ customerId: bigint; reason: string }>>`
       SELECT customer_id AS "customerId",
              CASE WHEN bool_or(kind = 'sale') THEN '已有销售单' ELSE '已有退货单' END AS reason
