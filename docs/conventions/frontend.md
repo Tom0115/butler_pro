@@ -165,3 +165,4 @@ styles/tokens/
 `e2e/visual`（`pnpm e2e:visual`）：11 关键路由像素基线，等价重构验收 = 不更新基线全绿；有意变更才 `--update-snapshots`。详见 testing.md。
 
 ---
+- **id 是不透明字符串（2026-11-24）**：契约 id 全部是十进制字符串；前端不做 `Number()`/`parseInt()`、不参与算术与大小比较，Map/Set/选择态直接用 string。路由参数原样取（不要再 `Number(route.params.id)`）；分类虚拟哨兵用字符串常量（`ALL_CATEGORY`/`UNCATEGORIZED`/`PARENT_NONE`），不要与真实 id 混。ProTable 跨页选择的 key 只按 string 还原，禁止“数字串转回 number”的兜底。

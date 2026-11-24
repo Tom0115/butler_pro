@@ -8,8 +8,8 @@
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
-    "lint": "pnpm -r lint && node scripts/check-design-tokens.mjs && node scripts/check-deploy-artifacts.mjs && node scripts/check-contract-drift.mjs && node scripts/check-comment-style.mjs && node scripts/check-crud.mjs && node scripts/check-pg-tx-concurrency.mjs && node scripts/check-tx-usage.mjs && node scripts/check-text-width.mjs && node scripts/check-name-rank-sql.mjs && node scripts/check-money-format.mjs && node scripts/check-decimal-imports.mjs && node scripts/check-id-field.mjs && node scripts/check-enum-literals.mjs",
-  "check:text-width": "node scripts/check-text-width.mjs",
+    "lint": "pnpm -r lint && node scripts/check-design-tokens.mjs && node scripts/check-deploy-artifacts.mjs && node scripts/check-contract-drift.mjs && node scripts/check-comment-style.mjs && node scripts/check-crud.mjs && node scripts/check-pg-tx-concurrency.mjs && node scripts/check-tx-usage.mjs && node scripts/check-text-width.mjs && node scripts/check-name-rank-sql.mjs && node scripts/check-money-format.mjs && node scripts/check-decimal-imports.mjs && node scripts/check-id-field.mjs && node scripts/check-wire-id.mjs && node scripts/check-enum-literals.mjs",
+    "check:text-width": "node scripts/check-text-width.mjs",
     "tokens:build": "node client/scripts/generate-theme-vars.ts",
     "typecheck": "pnpm -r typecheck && tsc -p e2e/tsconfig.json --noEmit",
     "test": "pnpm -r test",
@@ -36,7 +36,7 @@
     "check:deploy": "node scripts/check-deploy-artifacts.mjs",
     "drill:backup": "pnpm --filter @butler/server drill:backup",
     "gate": "pnpm lint && pnpm typecheck",
-    "gate:full": "pnpm --filter @butler/money-kernel build && pnpm --filter @butler/api-contracts build && pnpm --filter @butler/server exec prisma generate && pnpm lint && pnpm typecheck && pnpm test:packages && pnpm test:client && pnpm test:tz && pnpm reconcile:check && pnpm probe:tz && pnpm probe:lock && pnpm probe:category-lock && pnpm probe:price-lock && pnpm probe:time && pnpm probe:orderno && pnpm probe:inventory && pnpm probe:deadlock && pnpm probe:validation && pnpm probe:schema && pnpm probe:auto-code && pnpm probe:create-atomic && pnpm probe:dup-key && pnpm probe:brand-search && pnpm probe:crud-brand && pnpm probe:crud-customer && pnpm probe:name-norm && pnpm probe:crud-unit && pnpm probe:crud-category && pnpm probe:crud-product && pnpm probe:search && pnpm probe:import-v2 && pnpm probe:import-counter-lock && pnpm drill:backup && pnpm reconcile",
+    "gate:full": "pnpm --filter @butler/money-kernel build && pnpm --filter @butler/api-contracts build && pnpm --filter @butler/server exec prisma generate && pnpm lint && pnpm typecheck && pnpm test:packages && pnpm test:client && pnpm test:tz && pnpm reconcile:check && pnpm probe:tz && pnpm probe:lock && pnpm probe:category-lock && pnpm probe:price-lock && pnpm probe:time && pnpm probe:orderno && pnpm probe:inventory && pnpm probe:deadlock && pnpm probe:validation && pnpm probe:schema && pnpm probe:auto-code && pnpm probe:create-atomic && pnpm probe:dup-key && pnpm probe:brand-search && pnpm probe:crud-brand && pnpm probe:crud-customer && pnpm probe:wire-id && pnpm probe:name-norm && pnpm probe:crud-unit && pnpm probe:crud-category && pnpm probe:crud-product && pnpm probe:search && pnpm probe:import-v2 && pnpm probe:import-counter-lock && pnpm drill:backup && pnpm reconcile",
     "db:up": "docker compose -f docker-compose.dev.yml up -d",
     "db:down": "docker compose -f docker-compose.dev.yml down",
     "e2e": "playwright test -c e2e/playwright.config.ts",
@@ -56,7 +56,8 @@
     "probe:import-v2": "pnpm --filter @butler/server probe:import-v2",
     "probe:import-counter-lock": "pnpm --filter @butler/server probe:import-counter-lock",
     "e2e:category-rules": "playwright test -c e2e/category-rules/playwright.config.ts",
-    "e2e:unit-rules": "playwright test -c e2e/unit-rules/playwright.config.ts"
+    "e2e:unit-rules": "playwright test -c e2e/unit-rules/playwright.config.ts",
+    "probe:wire-id": "pnpm --filter @butler/server probe:wire-id"
   },
   "devDependencies": {
     "@butler/api-contracts": "workspace:*",

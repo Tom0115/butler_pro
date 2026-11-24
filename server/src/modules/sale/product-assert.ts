@@ -15,7 +15,7 @@ export function missingProductIds(
 ): string[] {
   const found = new Set(foundIds.map((id) => toWireId(id)));
   const requested = requestedIds.filter((id): id is string => id != null);
-  return [...new Set(requested)].filter((id) => !found.has(id)).sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : BigInt(a) > BigInt(b) ? 1 : 0));
+  return [...new Set(requested)].filter((id) => !found.has(id)).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
 }
 
 export function assertProductsPresent(

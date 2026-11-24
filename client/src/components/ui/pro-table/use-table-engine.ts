@@ -154,12 +154,11 @@ export function useTableEngine<Row extends ProRow>(options: {
   }
 
   function resolveKeyForm(id: string): ProSelectionKey {
-    // 记档里能找到原始形态最好；找不到（跨页已选）用当前数据回查，再不行数字还原
     const cached = keyForms.get(id);
     if (cached !== undefined) return cached;
     const row = table.getRow(id, true);
     if (row) return resolveRowKey(row.original, row.index);
-    return /^-?\d+(\.\d+)?$/.test(id) ? Number(id) : id;
+    return id;
   }
 
   function onRowSelectionChange(u: Updater<RowSelectionState>) {
