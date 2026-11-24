@@ -82,11 +82,16 @@ async function main() {
 
     const after = await prisma.customer.findUniqueOrThrow({
       where: { id: customerId },
-      select: { name: true, version: true },
+      select: { name: true, nameNorm: true, version: true },
     });
     check('version 只前进一步（失败者没有推进它）', after.version === 1, `version=${after.version}`);
     const winner = (fulfilled[0] as PromiseFulfilledResult<{ name: string }>).value.name;
     check('终值 = 胜出者的写入（无丢失更新）', after.name === winner, `终值=${after.name} 胜出=${winner}`);
+    check(
+      'name_norm 随改名重算（等于胜出者名的 dup 归一）',
+      after.nameNorm === normalizeForDup(winner),
+      `${after.nameNorm} vs ${normalizeForDup(winner)}`,
+    );
 
     const auditCount = await prisma.operationLog.count({
       where: { targetId: customerId, action: LOG_ACTIONS.CUSTOMER_UPDATE },
@@ -129,6 +134,41 @@ async function main() {
     check('差量：没带 name 的写入没有改动名字', afterDiff.name === beforeDiff.name, `${afterDiff.name} vs ${beforeDiff.name}`);
     check('差量：status 已切到停用', afterDiff.status === CUSTOMER_STATUS.DISABLED, afterDiff.status);
     check('差量：version 只前进一步', afterDiff.version === beforeDiff.version + 1, `version=${afterDiff.version}`);
+
+    const clashBase = `${name}_clash`;
+    const clashA = await prisma.customer.create({
+      data: { name: `${clashBase}_a`, nameNorm: normalizeForDup(`${clashBase}_a`), creatorId: user.id },
+      select: { id: true, name: true, version: true },
+    });
+    const clashB = await prisma.customer.create({
+      data: { name: `${clashBase}_b`, nameNorm: normalizeForDup(`${clashBase}_b`), creatorId: user.id },
+      select: { id: true },
+    });
+    let clashErr: BizException | undefined;
+    try {
+      await service.update(
+        { id: Number(clashA.id), name: `${clashBase}_b`, version: clashA.version } as never,
+        operator,
+      );
+    } catch (e) {
+      clashErr = e as BizException;
+    }
+    check(
+      '改名撞名：CUSTOMER_EXISTS（唯一索引兜底，不是 500）',
+      clashErr?.bizCode === ERR.CUSTOMER.EXISTS,
+      String(clashErr?.bizCode),
+    );
+    const clashAfter = await prisma.customer.findUniqueOrThrow({
+      where: { id: clashA.id },
+      select: { name: true, version: true },
+    });
+    check(
+      '改名撞名：A 行原样（version 未推进、名字未变）',
+      clashAfter.name === clashA.name && clashAfter.version === clashA.version,
+      `${clashAfter.name} v${clashAfter.version}（期望 ${clashA.name} v${clashA.version}）`,
+    );
+    await prisma.operationLog.deleteMany({ where: { targetId: { in: [clashA.id, clashB.id] } } });
+    await prisma.customer.deleteMany({ where: { id: { in: [clashA.id, clashB.id] } } });
 
     const ensureName = `${name}_ensure`;
     const ensureSettled = await Promise.allSettled(
@@ -488,7 +528,7 @@ async function main() {
     check('探针临时客户已清理，行数回到基线', (await prisma.customer.count()) === optionsBaseline);
 
     console.log(
-      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / ensure 只建一条 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 / options 截断·回填·置顶·停用·拼音·通配符转义 全部成立',
+      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 改名竞速 name_norm 同步 / 审计同事务 / 空保存不写 / 改名撞名被唯一键拦下且 A 行原样 / ensure 只建一条 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 / options 截断·回填·置顶·停用·拼音·通配符转义 全部成立',
     );
   } finally {
     if (customerId != null) {
