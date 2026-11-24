@@ -1,22 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { FormInst, FormItemRule } from 'naive-ui';
-import { ERR, type CustomerDto, type CustomerSaveDto } from '@butler/api-contracts';
+import { ERR, type CustomerDto } from '@butler/api-contracts';
 import { customerApi } from '@/api/customer';
 import type { RequestError } from '@/api/client';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
-
-export interface CustomerFormValues {
-  name: string;
-  contact: string;
-  phone: string;
-  address: string;
-  email: string;
-  wechat: string;
-  taxNo: string;
-  bankName: string;
-  bankAccount: string;
-  remark: string;
-}
+import { buildCustomerPatch, buildCustomerSave } from './customer-patch';
+import type { CustomerFormValues } from './customer-patch';
 
 const emptyForm = (): CustomerFormValues => ({
   name: '',
@@ -30,19 +19,6 @@ const emptyForm = (): CustomerFormValues => ({
   bankAccount: '',
   remark: '',
 });
-
-const PATCH_FIELDS = [
-  'name',
-  'contact',
-  'phone',
-  'address',
-  'email',
-  'wechat',
-  'taxNo',
-  'bankName',
-  'bankAccount',
-  'remark',
-] as const;
 
 export function useCustomerForm(opts: { onSavedToList: () => void }) {
   const route = useRoute();
@@ -105,41 +81,15 @@ export function useCustomerForm(opts: { onSavedToList: () => void }) {
     },
   );
 
-  function buildSave(values: CustomerFormValues): CustomerSaveDto {
-    return {
-      name: values.name.trim(),
-      contact: values.contact.trim() || null,
-      phone: values.phone.trim() || null,
-      address: values.address.trim() || null,
-      email: values.email.trim() || null,
-      wechat: values.wechat.trim() || null,
-      taxNo: values.taxNo.trim() || null,
-      bankName: values.bankName.trim() || null,
-      bankAccount: values.bankAccount.trim() || null,
-      remark: values.remark.trim() || null,
-    };
-  }
-
-  function buildPatch(values: CustomerFormValues): Partial<CustomerSaveDto> {
-    const b = baseline.value;
-    const next = buildSave(values);
-    if (!b) return next;
-    const patch: Record<string, unknown> = {};
-    for (const k of PATCH_FIELDS) {
-      if (next[k] !== b[k]) patch[k] = next[k];
-    }
-    return patch as Partial<CustomerSaveDto>;
-  }
-
   const { mutateAsync: saveAsync, isPending: saving } = useMutation({
     mutationFn: (values: CustomerFormValues) => {
       if (editingId.value != null) {
         return customerApi.customerUpdate(
-          { id: editingId.value, version: editingVersion.value, ...buildPatch(values) },
+          { id: editingId.value, version: editingVersion.value, ...buildCustomerPatch(baseline.value, values) },
           { presentFailure: (err) => presentSaveFailure(err, values) },
         );
       }
-      return customerApi.customerCreate(buildSave(values));
+      return customerApi.customerCreate(buildCustomerSave(values));
     },
     onSuccess: (saved) => {
       editingVersion.value = saved.version;

@@ -138,10 +138,11 @@ export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
 export const CustomerDeleteSchema = z.object({ id: idField(), version: versionField() });
 export type CustomerDeleteDto = z.infer<typeof CustomerDeleteSchema>;
 
-export const CUSTOMER_UPDATE_FIELDS = [
-  ...(Object.keys(CustomerSaveSchema.shape) as Array<keyof typeof CustomerSaveSchema.shape>),
-  'status',
-] as const;
+export const CUSTOMER_SAVE_FIELDS = Object.keys(CustomerSaveSchema.shape) as Array<
+  keyof typeof CustomerSaveSchema.shape
+>;
+
+export const CUSTOMER_UPDATE_FIELDS = [...CUSTOMER_SAVE_FIELDS, 'status'] as const;
 
 export const CustomerUpdateSchema = CustomerSaveSchema.extend({
   name: requiredTextField('客户名称', CUSTOMER_TEXT_LIMITS.name).optional(),
