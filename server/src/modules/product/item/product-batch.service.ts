@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { BATCH_SKIP_REASON, ERR, LOG_ACTIONS, LOG_MODULES, PRODUCT_BATCH_DELETE_SKIP_REASON, PRODUCT_STATUS_NAMES, type BatchSkipReason } from '@butler/api-contracts';
+import { BATCH_SKIP_REASON, ERR, LOG_ACTIONS, LOG_MODULES, PRODUCT_BATCH_DELETE_SKIP_REASON, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
   ProductBatchCategoryDto,
   ProductBatchCategoryResult,
@@ -19,6 +19,7 @@ import { findReferencedProductIds } from './product-db.js';
 import { lockProductCategory } from './product-reference.js';
 import { classifyProductDeleteBlock } from './product-delete-eligibility.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { runArchiveBatchStatus } from '../master-data/archive-write.js';
 
 @Injectable()
 export class ProductBatchService {
@@ -64,7 +65,19 @@ export class ProductBatchService {
           select: { id: true },
         });
         const changedIds = result.map((r) => toWireId(r.id));
-        const skipped = await this.resolveBatchSkips(tx, dto.ids, changedIds);
+        const changedSet = new Set(result.map((r) => r.id));
+        const restIds = ids.filter((id) => !changedSet.has(id));
+        const existingSet = new Set(
+          restIds.length > 0
+            ? (await tx.product.findMany({ where: { id: { in: restIds } }, select: { id: true } })).map(
+                (r) => r.id,
+              )
+            : [],
+        );
+        const skipped = restIds.map((id) => ({
+          id: toWireId(id),
+          reason: existingSet.has(id) ? BATCH_SKIP_REASON.ALREADY : BATCH_SKIP_REASON.MISSING,
+        }));
         await this.opLog.log(
           {
             userId: operator.id,
@@ -90,59 +103,26 @@ export class ProductBatchService {
     dto: ProductBatchStatusDto,
     operator: AuthUser,
   ): Promise<ProductBatchStatusResult> {
-    const ids = dto.ids.map((n) => toDbId(n));
-
-    return withWriteTx(
-      this.prisma,
-      { context: 'productBatchStatus' },
-      async (tx) => {
-
-        const changed = await tx.product.updateManyAndReturn({
+    return runArchiveBatchStatus({
+      prisma: this.prisma,
+      opLog: this.opLog,
+      operator,
+      ids: dto.ids,
+      status: dto.status,
+      statusLabel: PRODUCT_STATUS_NAMES[dto.status],
+      context: 'productBatchStatus',
+      label: '商品',
+      module: LOG_MODULES.PRODUCT,
+      action: LOG_ACTIONS.PRODUCT_BATCH_STATUS,
+      markChanged: (tx, ids) =>
+        tx.product.updateManyAndReturn({
           where: { id: { in: ids }, status: { not: dto.status } },
-
           data: { status: dto.status, version: { increment: 1 } },
           select: { id: true },
-        });
-        const changedIds = changed.map((r) => toWireId(r.id));
-        const skipped = await this.resolveBatchSkips(tx, dto.ids, changedIds);
-        await this.opLog.log(
-          {
-            userId: operator.id,
-            username: operator.username,
-            module: LOG_MODULES.PRODUCT,
-            action: LOG_ACTIONS.PRODUCT_BATCH_STATUS,
-            targetDesc: `商品批量${PRODUCT_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
-            detail: {
-              count: changedIds.length,
-              status: dto.status,
-              ids: changedIds,
-              skipped: skipped.length,
-            },
-          },
-          { tx },
-        );
-        return { updated: changedIds.length, skipped };
-      },
-    );
-  }
-
-  private async resolveBatchSkips(
-    tx: Prisma.TransactionClient,
-    requestedIds: string[],
-    changedIds: string[],
-  ): Promise<Array<{ id: string; reason: BatchSkipReason }>> {
-    const changedSet = new Set(changedIds);
-    const rest = requestedIds.filter((id) => !changedSet.has(id));
-    if (rest.length === 0) return [];
-    const existing = await tx.product.findMany({
-      where: { id: { in: rest.map((id) => toDbId(id)) } },
-      select: { id: true },
+        }),
+      findExisting: (tx, rest) =>
+        tx.product.findMany({ where: { id: { in: rest } }, select: { id: true } }),
     });
-    const existingSet = new Set(existing.map((r) => toWireId(r.id)));
-    return rest.map((id) => ({
-      id,
-      reason: existingSet.has(id) ? BATCH_SKIP_REASON.ALREADY : BATCH_SKIP_REASON.MISSING,
-    }));
   }
 
   private async loadBatchDeleteFacts(

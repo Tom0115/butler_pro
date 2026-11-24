@@ -208,11 +208,11 @@ const REGISTRY = [
     },
   },
   {
-    // 商品批量：三个入口都要写+审计同事务；批量启停/改分类还要逐行交代 skipped
+    // 商品批量：三个入口都要写+审计同事务；批量启停已接档案内核，改分类/批删仍显式
     file: 'server/src/modules/product/item/product-batch.service.ts',
     methods: {
       batchCategory: [WRITE_TX, AUDIT_TX],
-      batchStatus: [WRITE_TX, AUDIT_TX],
+      batchStatus: [[/runArchiveBatchStatus\(/, '批量启停必须走通用档案批量启停内核']],
       batchDelete: [WRITE_TX, AUDIT_TX],
     },
   },
