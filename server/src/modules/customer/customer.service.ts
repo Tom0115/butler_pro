@@ -64,13 +64,16 @@ type CustomerPageRow = {
 const CUSTOMER_CAS: CasDomain = {
   domain: 'customer',
   notFound: { code: ERR.CUSTOMER.NOT_FOUND, message: '客户不存在或已被删除' },
-  conflict: { code: ERR.CUSTOMER.VERSION_CONFLICT, message: '该客户已被他人修改，请刷新后重试' },
+  conflict: {
+    code: ERR.CUSTOMER.VERSION_CONFLICT,
+    message: '该客户已被修改，请重新加载后再试',
+  },
 };
 
 const CUSTOMER_DUP_CREATE_MESSAGE =
-  '客户名称已存在；若属已停用的客户，请在客户管理中取消「隐藏停用客户」后启用';
+  '客户名称已存在（含已停用客户）。请换一个名称，或到客户管理启用同名客户';
 const CUSTOMER_DUP_UPDATE_MESSAGE =
-  '客户名称已存在（停用档同样占用名称）；请换一个名称，或到客户管理核对同名档案';
+  '客户名称已存在（含已停用客户）。请换一个名称，或到客户管理核对同名客户';
 
 const CUSTOMER_SELECT = {
   id: true,

@@ -702,7 +702,7 @@ describe('update 乐观锁', () => {
         assert.equal(err.bizCode, ERR.CUSTOMER.EXISTS);
         assert.equal(
           err.bizMessage,
-          '客户名称已存在（停用档同样占用名称）；请换一个名称，或到客户管理核对同名档案',
+          '客户名称已存在（含已停用客户）。请换一个名称，或到客户管理核对同名客户',
         );
         return true;
       },
