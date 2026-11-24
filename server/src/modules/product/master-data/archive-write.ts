@@ -1,4 +1,10 @@
-import { type ErrorCode, type LogAction, type LogModule } from '@butler/api-contracts';
+import {
+  BATCH_SKIP_REASON,
+  type BatchStatusResult,
+  type ErrorCode,
+  type LogAction,
+  type LogModule,
+} from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
@@ -9,9 +15,8 @@ import {
   lockRecheckDeleteGuarded,
   type BatchDeleteSkipEntry,
 } from './batch-delete-guarded.js';
-import { applyBatchStatus, type BatchStatusSkipped } from './batch-status.js';
 import { assertCasVersion, casDelete, type CasDomain } from '../../../common/crud/cas.js';
-import { toDbId } from '../../../common/utils/wire-id.js';
+import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 
 type ArchiveRowVersioned = { name: string; status: string; version: number };
 
@@ -95,14 +100,22 @@ export interface ArchiveBatchStatusSpec {
 
 export async function runArchiveBatchStatus(
   spec: ArchiveBatchStatusSpec,
-): Promise<{ updated: number; skipped: BatchStatusSkipped[] }> {
+): Promise<BatchStatusResult> {
   const ids = spec.ids.map((n) => toDbId(n));
   return withWriteTx(spec.prisma, { context: spec.context }, async (tx) => {
-    const { updated, skipped, changedIds } = await applyBatchStatus({
-      ids: spec.ids,
-      markChanged: () => spec.markChanged(tx, ids),
-      findExisting: (rest) => spec.findExisting(tx, rest),
-    });
+    const changedRows = await spec.markChanged(tx, ids);
+    const changedIds = changedRows.map((r) => toWireId(r.id));
+    const changedSet = new Set(changedRows.map((r) => r.id));
+    const restIds = ids.filter((id) => !changedSet.has(id));
+    const existingSet = new Set(
+      restIds.length > 0
+        ? (await spec.findExisting(tx, restIds)).map((r) => r.id)
+        : [],
+    );
+    const skipped = restIds.map((id) => ({
+      id: toWireId(id),
+      reason: existingSet.has(id) ? BATCH_SKIP_REASON.ALREADY : BATCH_SKIP_REASON.MISSING,
+    }));
     await spec.opLog.log(
       {
         userId: spec.operator.id,
@@ -110,11 +123,11 @@ export async function runArchiveBatchStatus(
         module: spec.module,
         action: spec.action,
         targetDesc: `${spec.label}批量${spec.statusLabel}（${changedIds.length} 个）`,
-        detail: { count: updated, status: spec.status, ids: changedIds, skipped: skipped.length },
+        detail: { count: changedIds.length, status: spec.status, ids: changedIds, skipped: skipped.length },
       },
       { tx },
     );
-    return { updated, skipped };
+    return { updated: changedIds.length, skipped };
   });
 }
 
