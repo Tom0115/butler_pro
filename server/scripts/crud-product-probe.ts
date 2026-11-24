@@ -62,6 +62,16 @@ async function main() {
 
     const base = await mk(`zqp${sfx}`);
     createdIds.push(toDbId(base.id));
+    const createLog = await prisma.operationLog.findFirst({
+      where: { targetId: toDbId(base.id), action: LOG_ACTIONS.PRODUCT_CREATE },
+      select: { detail: true },
+    });
+    const createDetail = createLog?.detail as Record<string, unknown> | undefined;
+    check(
+      'create 审计 detail 是 snapshot 基线（与档案域同键名），不出现 after',
+      createDetail?.snapshot != null && createDetail.after === undefined,
+      JSON.stringify(createDetail ? Object.keys(createDetail) : null),
+    );
     const results = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, (_, i) =>
         updateService.update(
@@ -175,6 +185,16 @@ async function main() {
       delFail.map((f) => (f.reason as { bizCode?: string }).bizCode).join(','),
     );
     check('被删的行确实没了', (await prisma.product.count({ where: { id: toDbId(victim.id) } })) === 0);
+    const delLog = await prisma.operationLog.findFirst({
+      where: { targetId: toDbId(victim.id), action: LOG_ACTIONS.PRODUCT_DELETE },
+      select: { detail: true },
+    });
+    const delDetail = delLog?.detail as Record<string, unknown> | undefined;
+    check(
+      '单删审计 detail 是 snapshot 基线，不出现 before',
+      delDetail?.snapshot != null && delDetail.before === undefined,
+      JSON.stringify(delDetail ? Object.keys(delDetail) : null),
+    );
 
     const stocked = await createService.create(
       {
@@ -506,7 +526,7 @@ async function main() {
   }
 
   console.log(
-    'probe:crud-product PASS — 并发互斥 / 差量不碰未提交字段 / 并发建档只落一行 / 并发删除只成一次 / 并发改价只推进一次 / 并发期初 Σ流水=账面·INIT 各一条 / 批量启停幂等且 skipped 分清 already·missing / 批量改分类同口径 / 批量删除 deleted+skipped=attempted 且按 reasonCode 分类 / list 分页同快照',
+    'probe:crud-product PASS — 并发互斥 / 差量不碰未提交字段 / 并发建档只落一行 / 并发删除只成一次 / 并发改价只推进一次 / 并发期初 Σ流水=账面·INIT 各一条 / create·单删审计为 snapshot 基线 / 批量启停幂等且 skipped 分清 already·missing / 批量改分类同口径 / 批量删除 deleted+skipped=attempted 且按 reasonCode 分类 / list 分页同快照',
   );
 }
 
