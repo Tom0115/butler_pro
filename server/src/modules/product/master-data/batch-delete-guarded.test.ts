@@ -20,7 +20,7 @@ test('按 id 升序 FOR UPDATE 加锁，复核在锁后，只删无引用行', a
   const out = await lockRecheckDeleteGuarded(tx, {
     table: 'brands',
     ids: [1n, 2n],
-    refCheck: async (_tx, aliveIds) => {
+    recheckInUseReasons: async (_tx, aliveIds) => {
       seq.push('refcheck');
       assert.deepEqual(aliveIds, [1n, 2n]);
       return new Map([['2', '已被商品引用']]);
@@ -44,7 +44,7 @@ test('加锁只拿到部分候选：锁不到的行补 skipped（不存在或已
   const out = await lockRecheckDeleteGuarded(tx, {
     table: 'units',
     ids: [1n, 2n],
-    refCheck: async () => new Map(),
+    recheckInUseReasons: async () => new Map(),
     deleteRows: async (_tx, ids) => ids.length,
   });
   assert.equal(out.count, 1);
@@ -57,7 +57,7 @@ test('无可删行：不调用 deleteRows', async () => {
   const out = await lockRecheckDeleteGuarded(tx, {
     table: 'customers',
     ids: [1n],
-    refCheck: async () => new Map(),
+    recheckInUseReasons: async () => new Map(),
     deleteRows: async () => {
       deleteCalled = true;
       return 0;

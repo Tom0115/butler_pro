@@ -341,8 +341,8 @@ export class CustomerService {
           },
         }),
       snapshot: customerAuditSnapshot,
-      referenceReason: async (tx, id) =>
-        (await this.referenceReasons([toWireId(id)], tx)).get(String(toWireId(id))) ?? null,
+      inUseReason: async (tx, id) =>
+        (await this.findInUseReasons([toWireId(id)], tx)).get(String(toWireId(id))) ?? null,
       deleteRow: async (tx, id, version) =>
         (await tx.customer.deleteMany({ where: { id, version } })).count,
       reloadVersion: () =>
@@ -395,9 +395,9 @@ export class CustomerService {
           where: { id: { in: ids } },
           select: { id: true, name: true },
         }),
-      referenceReasons: (ids) => this.referenceReasons(ids.map((id) => toWireId(id))),
-      refCheck: async (tx, aliveIds) =>
-        this.referenceReasons(
+      inUseReasons: (ids) => this.findInUseReasons(ids.map((id) => toWireId(id))),
+      recheckInUseReasons: async (tx, aliveIds) =>
+        this.findInUseReasons(
           aliveIds.map((id) => toWireId(id)),
           tx,
         ),
@@ -465,7 +465,7 @@ export class CustomerService {
     }
   }
 
-  private async referenceReasons(
+  private async findInUseReasons(
     ids: number[],
     db: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<Map<string, string>> {

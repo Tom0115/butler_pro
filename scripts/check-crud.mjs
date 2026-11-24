@@ -220,7 +220,7 @@ const REGISTRY = [
     file: 'server/src/modules/product/master-data/batch-delete-guarded.ts',
     fileRules: [
       [/ORDER BY id FOR UPDATE/, '批量删除的候选行锁必须是 ORDER BY id FOR UPDATE（按 id 升序锁，挡住并发新增子记录）'],
-      [/refCheck\(/, '锁后必须做引用复核（锁内权威判定，跳过语义才准）'],
+      [/recheckInUseReasons\(/, '锁后必须做引用复核（锁内权威判定，跳过语义才准）'],
     ],
     methods: {},
   },

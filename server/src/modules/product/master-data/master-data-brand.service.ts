@@ -205,7 +205,7 @@ export class MasterDataBrandService {
           select: { name: true, status: true, remark: true, version: true },
         }),
       snapshot: brandAuditSnapshot,
-      referenceReason: async (tx, id) =>
+      inUseReason: async (tx, id) =>
         (await tx.product.findFirst({ where: { brandId: id }, select: { id: true } })) !== null
           ? '已被商品引用'
           : null,
@@ -261,7 +261,7 @@ export class MasterDataBrandService {
           where: { id: { in: ids } },
           select: { id: true, name: true },
         }),
-      referenceReasons: async (ids) => {
+      inUseReasons: async (ids) => {
         const rows = await this.prisma.product.groupBy({
           by: ['brandId'],
           where: { brandId: { in: ids } },
@@ -269,7 +269,7 @@ export class MasterDataBrandService {
         });
         return new Map(rows.map((r) => [String(r.brandId), '已被商品引用']));
       },
-      refCheck: async (tx, aliveIds) => {
+      recheckInUseReasons: async (tx, aliveIds) => {
         const rows = await tx.product.groupBy({
           by: ['brandId'],
           where: { brandId: { in: aliveIds } },

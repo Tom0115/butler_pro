@@ -12,7 +12,7 @@ export interface BatchDeleteSkipEntry {
 export interface BatchDeleteGuardSpec {
   table: BatchDeleteTable;
   ids: readonly bigint[];
-  refCheck: (
+  recheckInUseReasons: (
     tx: Prisma.TransactionClient,
     aliveIds: bigint[],
   ) => Promise<Map<string, string>>;
@@ -38,13 +38,17 @@ export async function lockRecheckDeleteGuarded(
     .filter((id) => !alive.has(String(id)))
     .map((id) => ({ id: toWireId(id), name: `#${id}`, reason: '不存在或已被删除' }));
   const aliveIds = locked.map((r) => r.id);
-  const refMap = aliveIds.length
-    ? await spec.refCheck(tx, aliveIds)
+  const inUseById = aliveIds.length
+    ? await spec.recheckInUseReasons(tx, aliveIds)
     : new Map<string, string>();
-  const removable = locked.filter((r) => !refMap.has(String(r.id)));
-  const refSkipped: BatchDeleteSkipEntry[] = locked
-    .filter((r) => refMap.has(String(r.id)))
-    .map((r) => ({ id: toWireId(r.id), name: r.name, reason: refMap.get(String(r.id)) as string }));
+  const removable = locked.filter((r) => !inUseById.has(String(r.id)));
+  const inUseSkipped: BatchDeleteSkipEntry[] = locked
+    .filter((r) => inUseById.has(String(r.id)))
+    .map((r) => ({
+      id: toWireId(r.id),
+      name: r.name,
+      reason: inUseById.get(String(r.id)) as string,
+    }));
   let count = 0;
   if (removable.length > 0) {
     count = await spec.deleteRows(tx, removable.map((r) => r.id));
@@ -52,6 +56,6 @@ export async function lockRecheckDeleteGuarded(
   return {
     count,
     candidates: removable.map((r) => ({ id: toWireId(r.id), name: r.name })),
-    recheckSkipped: [...vanished, ...refSkipped],
+    recheckSkipped: [...vanished, ...inUseSkipped],
   };
 }

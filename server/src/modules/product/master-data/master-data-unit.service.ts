@@ -178,7 +178,7 @@ export class MasterDataUnitService {
           select: { name: true, status: true, version: true },
         }),
       snapshot: unitAuditSnapshot,
-      referenceReason: async (tx, id) =>
+      inUseReason: async (tx, id) =>
         (await tx.product.findFirst({ where: { unitId: id }, select: { id: true } })) !== null
           ? '已被商品引用'
           : null,
@@ -234,7 +234,7 @@ export class MasterDataUnitService {
           where: { id: { in: ids } },
           select: { id: true, name: true },
         }),
-      referenceReasons: async (ids) => {
+      inUseReasons: async (ids) => {
         const rows = await this.prisma.product.groupBy({
           by: ['unitId'],
           where: { unitId: { in: ids } },
@@ -242,7 +242,7 @@ export class MasterDataUnitService {
         });
         return new Map(rows.map((r) => [String(r.unitId), '已被商品引用']));
       },
-      refCheck: async (tx, aliveIds) => {
+      recheckInUseReasons: async (tx, aliveIds) => {
         const rows = await tx.product.groupBy({
           by: ['unitId'],
           where: { unitId: { in: aliveIds } },

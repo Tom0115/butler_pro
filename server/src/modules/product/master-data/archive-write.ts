@@ -30,7 +30,7 @@ export interface ArchiveDeleteSpec<T extends ArchiveRowVersioned = ArchiveRowVer
   inUseMessage: (reason: string) => string;
   loadBefore: (tx: Prisma.TransactionClient) => Promise<T | null>;
   snapshot?: (before: T) => Record<string, unknown>;
-  referenceReason: (tx: Prisma.TransactionClient, id: bigint) => Promise<string | null>;
+  inUseReason: (tx: Prisma.TransactionClient, id: bigint) => Promise<string | null>;
   deleteRow: (tx: Prisma.TransactionClient, id: bigint, version: number) => Promise<number>;
   reloadVersion: () => Promise<{ version: number } | null>;
 }
@@ -45,7 +45,7 @@ export async function runArchiveDelete<T extends ArchiveRowVersioned = ArchiveRo
     async (tx) => {
       const before = await spec.loadBefore(tx);
       assertCasVersion(before, spec.cas, spec.version);
-      const reason = await spec.referenceReason(tx, id);
+      const reason = await spec.inUseReason(tx, id);
       if (reason !== null) {
         throw new BizException(spec.inUseCode, spec.inUseMessage(reason));
       }
@@ -130,8 +130,11 @@ export interface ArchiveBatchDeleteSpec {
   inUseCode: ErrorCode;
   inUseRaceMessage: string;
   listNames: (ids: bigint[]) => Promise<Array<{ id: bigint; name: string }>>;
-  referenceReasons: (ids: bigint[]) => Promise<Map<string, string>>;
-  refCheck: (tx: Prisma.TransactionClient, aliveIds: bigint[]) => Promise<Map<string, string>>;
+  inUseReasons: (ids: bigint[]) => Promise<Map<string, string>>;
+  recheckInUseReasons: (
+    tx: Prisma.TransactionClient,
+    aliveIds: bigint[],
+  ) => Promise<Map<string, string>>;
   deleteRows: (tx: Prisma.TransactionClient, ids: bigint[]) => Promise<number>;
 }
 
@@ -140,7 +143,7 @@ export async function runArchiveBatchDelete(
 ): Promise<{ deleted: number; skipped: BatchDeleteSkipEntry[] }> {
   const ids = spec.ids.map((id) => BigInt(id));
   const nameOf = new Map((await spec.listNames(ids)).map((r) => [String(r.id), r.name]));
-  const referenced = await spec.referenceReasons(ids);
+  const inUseById = await spec.inUseReasons(ids);
 
   const skipped: BatchDeleteSkipEntry[] = [];
   const deletable: bigint[] = [];
@@ -150,7 +153,7 @@ export async function runArchiveBatchDelete(
       skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
       continue;
     }
-    const reason = referenced.get(String(id));
+    const reason = inUseById.get(String(id));
     if (reason !== undefined) {
       skipped.push({ id, name, reason });
       continue;
@@ -170,7 +173,7 @@ export async function runArchiveBatchDelete(
         const guard = await lockRecheckDeleteGuarded(tx, {
           table: spec.table,
           ids: deletable,
-          refCheck: spec.refCheck,
+          recheckInUseReasons: spec.recheckInUseReasons,
           deleteRows: spec.deleteRows,
         });
         const allSkipped = [...skipped, ...guard.recheckSkipped];
