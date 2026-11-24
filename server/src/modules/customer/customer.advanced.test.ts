@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CUSTOMER_OPTIONS_LIMIT, CUSTOMER_STATUS, CUSTOMER_UPDATE_FIELDS, CustomerSaveSchema, ERR } from '@butler/api-contracts';
+import { CUSTOMER_OPTIONS_LIMIT, CUSTOMER_STATUS, CUSTOMER_UPDATE_FIELDS, ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { CustomerService } from './customer.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -746,9 +746,20 @@ describe('update 乐观锁', () => {
 });
 
 describe('update 契约一致性', () => {
-  it('CUSTOMER_UPDATE_FIELDS 与 CustomerSaveSchema 字段集合一致（+status），防手工清单漂移', () => {
-    const expected = [...Object.keys(CustomerSaveSchema.shape), 'status'].sort();
-    assert.deepEqual([...CUSTOMER_UPDATE_FIELDS].sort(), expected);
+  it('CUSTOMER_UPDATE_FIELDS 钉死 12 键字面清单（wire 面变更需同步服务端 SELECT/快照/toData/toDto）', () => {
+    assert.deepEqual([...CUSTOMER_UPDATE_FIELDS], [
+      'name',
+      'contact',
+      'phone',
+      'address',
+      'email',
+      'wechat',
+      'taxNo',
+      'bankName',
+      'bankAccount',
+      'remark',
+      'status',
+    ]);
   });
 
   it('陈旧 version + 无改动 → 仍抛 CUSTOMER_VERSION_CONFLICT（P2-1 回归）', async () => {
@@ -874,7 +885,9 @@ describe('delete 边界', () => {
         assert.ok(e instanceof BizException);
         const err = e as BizException;
         assert.equal(err.bizCode, ERR.CUSTOMER.IN_USE);
-        assert.match(err.message, /删除瞬间有单据挂上了该客户，本次未删除/);
+        assert.match(err.message, /本次未删除/);
+        assert.match(err.message, /请刷新后重试/);
+        assert.doesNotMatch(err.message, /可改为停用/);
         return true;
       },
     );

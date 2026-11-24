@@ -10,6 +10,7 @@ import {
   type BatchDeleteResult,
   type BatchStatusResult,
 } from './core/batch-result.js';
+import { fieldList } from './core/field-list.js';
 
 // 客户（REQUIREMENTS 3.1 / 5.7）：名称唯一防重，删除保护由 FK 兜底（被销售单/退货单引用即拒）；无供应商半边（供应商不建档）。
 
@@ -138,21 +139,23 @@ export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
 export const CustomerDeleteSchema = z.object({ id: idField(), version: versionField() });
 export type CustomerDeleteDto = z.infer<typeof CustomerDeleteSchema>;
 
-export const CUSTOMER_SAVE_FIELDS = Object.keys(CustomerSaveSchema.shape) as Array<
-  keyof typeof CustomerSaveSchema.shape
->;
+export const CUSTOMER_SAVE_FIELDS = fieldList(CustomerSaveSchema);
 
-export const CUSTOMER_UPDATE_FIELDS = [...CUSTOMER_SAVE_FIELDS, 'status'] as const;
-
-export const CustomerUpdateSchema = CustomerSaveSchema.extend({
-  name: requiredTextField('客户名称', CUSTOMER_TEXT_LIMITS.name).optional(),
+const CustomerUpdateBodySchema = CustomerSaveSchema.partial().extend({
   id: idField(),
   status: customerStatusSchema.optional(),
   version: versionField(),
-}).refine((v) => CUSTOMER_UPDATE_FIELDS.some((k) => v[k] !== undefined), {
-  message: '至少要提交一个要改动的字段',
-  path: ['name'],
 });
+
+export const CUSTOMER_UPDATE_FIELDS = fieldList(CustomerUpdateBodySchema, 'id', 'version');
+
+export const CustomerUpdateSchema = CustomerUpdateBodySchema.refine(
+  (v) => CUSTOMER_UPDATE_FIELDS.some((k) => v[k] !== undefined),
+  {
+    message: '至少要提交一个要改动的字段',
+    path: ['name'],
+  },
+);
 export type CustomerUpdateDto = z.infer<typeof CustomerUpdateSchema>;
 
 // ---------------- 客户随手建（2026-09-24，客户域增强④；开单发现客户未建档时顺手建，与品牌 ensure 同构） ----------------
