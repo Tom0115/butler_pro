@@ -709,6 +709,39 @@ describe('update 乐观锁', () => {
     );
     assert.equal(logs.length, 0);
   });
+  it('P2034 重试后按重读 before 重算补丁（无状态闭包）', async () => {
+    const captured: Array<Record<string, unknown> | undefined> = [];
+    let attempt = 0;
+    const customer = {
+      findUnique: async () =>
+        row(
+          attempt === 0
+            ? { name: '旧名', phone: '13900000001', version: 2 }
+            : { name: '改', phone: '13900000002', version: 2 },
+        ),
+      updateManyAndReturn: async (args: { data?: Record<string, unknown> }) => {
+        attempt += 1;
+        captured.push(args.data);
+        if (attempt === 1) {
+          throw new Prisma.PrismaClientKnownRequestError('write conflict', {
+            code: 'P2034',
+            clientVersion: 'test',
+          });
+        }
+        return [row({ name: '新名', phone: '13900000002', version: 3 })];
+      },
+    };
+    const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
+    const logs: LogEntry[] = [];
+    const service = makeService(prisma, logs);
+    const r = await service.update({ id: 1, version: 2, name: '新名' }, operator);
+    assert.equal(attempt, 2, 'P2034 触发一次真实重试');
+    assert.match(String(captured[0]?.searchToken), /13900000001/, '第一次尝试按当时的 before 算派生列');
+    assert.ok(!String(captured[1]?.searchToken).includes('13900000001'), '重试不残留上一轮派生列');
+    assert.match(String(captured[1]?.searchToken), /13900000002/, '重试按重读的 before 重算派生列');
+    assert.deepEqual(logs[0]?.detail, { changed: ['name'], before: { name: '改' }, after: { name: '新名' } });
+    assert.equal(r.version, 3);
+  });
 });
 
 describe('update 契约一致性', () => {
