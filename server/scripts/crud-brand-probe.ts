@@ -334,6 +334,12 @@ async function main() {
       where: { id: { in: bdIds.map((i) => toDbId(i)) } },
     });
     check('行确实都删掉了', bdLeft === 0, `剩 ${bdLeft} 行`);
+    const bdSkipped = bdResults.flatMap((r) => r.skipped) as Array<{ id: string; reasonCode?: string }>;
+    check(
+      'batchDelete：并发落空的一侧 skipped 带 reasonCode=missing（前端按 code 分组）',
+      bdSkipped.length === 2 && bdSkipped.every((s) => s.reasonCode === 'missing'),
+      JSON.stringify(bdSkipped),
+    );
     await prisma.operationLog.deleteMany({
       where: { targetId: { in: bdIds.map((i) => toDbId(i)) } },
     });
@@ -375,7 +381,7 @@ async function main() {
     await prisma.brand.deleteMany({ where: { id: { in: pgIds } } });
 
     console.log(
-      'probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 全部成立',
+      'probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍且 skipped 带 reasonCode / list 分页同快照 全部成立',
     );
   } finally {
     if (brandId != null) {

@@ -1,4 +1,5 @@
 import {
+  BATCH_DELETE_SKIP_REASON,
   BATCH_SKIP_REASON,
   type BatchStatusResult,
   type ErrorCode,
@@ -164,12 +165,17 @@ export async function runArchiveBatchDelete(
   for (const id of spec.ids) {
     const name = nameOf.get(String(id));
     if (name === undefined) {
-      skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
+      skipped.push({
+        id,
+        name: `#${id}`,
+        reason: '不存在或已被删除',
+        reasonCode: BATCH_DELETE_SKIP_REASON.MISSING,
+      });
       continue;
     }
     const reason = inUseById.get(String(id));
     if (reason !== undefined) {
-      skipped.push({ id, name, reason });
+      skipped.push({ id, name, reason, reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE });
       continue;
     }
     deletable.push(toDbId(id));

@@ -1,3 +1,4 @@
+import { BATCH_DELETE_SKIP_REASON, type BatchDeleteSkipReason } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
 
@@ -7,6 +8,7 @@ export interface BatchDeleteSkipEntry {
   id: string;
   name: string;
   reason: string;
+  reasonCode?: BatchDeleteSkipReason;
 }
 
 export interface BatchDeleteGuardSpec {
@@ -36,7 +38,12 @@ export async function lockRecheckDeleteGuarded(
   const alive = new Set(locked.map((r) => String(r.id)));
   const vanished: BatchDeleteSkipEntry[] = spec.ids
     .filter((id) => !alive.has(String(id)))
-    .map((id) => ({ id: toWireId(id), name: `#${id}`, reason: '不存在或已被删除' }));
+    .map((id) => ({
+      id: toWireId(id),
+      name: `#${id}`,
+      reason: '不存在或已被删除',
+      reasonCode: BATCH_DELETE_SKIP_REASON.MISSING,
+    }));
   const aliveIds = locked.map((r) => r.id);
   const inUseById = aliveIds.length
     ? await spec.recheckInUseReasons(tx, aliveIds)
@@ -48,6 +55,7 @@ export async function lockRecheckDeleteGuarded(
       id: toWireId(r.id),
       name: r.name,
       reason: inUseById.get(String(r.id)) as string,
+      reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE,
     }));
   let count = 0;
   if (removable.length > 0) {

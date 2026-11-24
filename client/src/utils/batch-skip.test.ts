@@ -22,8 +22,6 @@ test('formatBatchSkipped: 每组超过 3 个时只展示前 3 个并标注总数
 });
 
 test('formatBatchSkipped: 原因种类超过 3 类时只展开前 3 类，其余报组数', () => {
-  // 单位的 reason 带引用数（「已被 7 个商品引用」「已被 3 个商品引用」…），大批量删时
-  // 不同计数各成一类，不封顶会拼出几十段
   const text = formatBatchSkipped([
     { name: 'A', reason: '已被 7 个商品引用' },
     { name: 'B', reason: '已被 3 个商品引用' },
@@ -35,4 +33,13 @@ test('formatBatchSkipped: 原因种类超过 3 类时只展开前 3 类，其余
     text,
     'A已被 7 个商品引用；B已被 3 个商品引用；C已被 2 个商品引用；另有 2 类原因',
   );
+});
+
+test('formatBatchSkipped: 有 reasonCode 时按 code 分组，文案取首条 reason', () => {
+  const text = formatBatchSkipped([
+    { name: 'A', reason: '已被 7 个商品引用', reasonCode: 'in_use' },
+    { name: 'B', reason: '已被 3 个商品引用', reasonCode: 'in_use' },
+    { name: 'C', reason: '不存在或已被删除', reasonCode: 'missing' },
+  ]);
+  assert.equal(text, 'A、B已被 7 个商品引用；C不存在或已被删除');
 });

@@ -123,7 +123,8 @@
 - **哪些不需要（也不应）与业务同事务**：① 纯读（不写业务、不留痕）；② 认证事件 `login` / `login_failed`——与业务数据无绑定，独立写、失败只计数不阻断登录（审计故障不能把登录挡在门外），故在 `withWriteTx` 之外。除此两类外没有「可异步」的审计：`operation_logs` 只增不改、不分表、不归档。
 - 批量写先算「N 取契约上限时事务跑多久」；锁全量一条 SQL + `UPDATE ... FROM (VALUES)` + `INSERT ... VALUES`，语句数与行数无关（坑 125）。
 - 批删恒等式：`deleted + skipped.length === attempted`；`deleted` 只认 `deleteMany.count`，`candidates` 只记锁读到的行（坑 134/170）。
-- 批量启停（按状态幂等）也要逐行交代「没改成」的原因：`{ updated, skipped: [{ id, reason: 'already' | 'missing' }] }`。只回 `updated:0` 会让「本来就是目标状态」和「行已被删」混成一句话，前端既无法提示刷新、也看不出是数据变了。
+- **批删 skipped 两字段分工（2026-11-24）**：`reason` 是给人看的说明（随域而异：「已被商品引用」「已有销售单」），`reasonCode` 是稳定的分类键（档案域 `BATCH_DELETE_SKIP_REASON` = `missing` / `in_use`，商品域 `PRODUCT_BATCH_DELETE_SKIP_REASON` 另有 `referenced`/`has_stock`/`has_records`）。前端一律按 `reasonCode` 分组、按 `reason` 展示——只按文本分组时，任何一处把计数写进 reason 就会把一组拆成几十段 toast。归档域由 `lockRecheckDeleteGuarded` 与 `runArchiveBatchDelete` 统一填码。
+- 批量启停（按状态幂等）也要逐行交代「没改成」的原因：`{ updated, skipped: [{ id, reason: 'already' | 'missing' }] }`。只回 `updated:0` 会让「本来就是目标状态」和「行已被删」混成一句话，前端既无法提示刷新、也看不出是数据变了。商品批量启停与三个档案域共用 `runArchiveBatchStatus`（2026-11-24 接入）。
 - **算增量必须先拿到 CAS 成功，再用 before**：version 单调，`updateManyAndReturn` 返回非空即证明事务外读到的 before 就是写入前那一版，此后同一事务里用它算 `from→to`、库存差值、`dup_key` 是安全的；反过来「先算增量、后 CAS」才是把过期读数固化成变更（坑 92）。CAS 表达不了的跨行聚合才需要锁读或 SQL 原子表达式（`qty = qty + $1`）。
 - **审计 detail 只记真变了的字段**：`before/after` 只在 `nameChanged` 时才带，否则只改备注也留一对「改前=改后」的噪声，「detail 里的字段 = 这次确实变更」这个口径就没了。
 

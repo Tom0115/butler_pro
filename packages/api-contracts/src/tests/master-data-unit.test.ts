@@ -110,13 +110,23 @@ test('UnitBatchStatusSchema：批量启停必须带目标状态', () => {
   assert.equal(UnitBatchStatusSchema.safeParse({ ids: ['1', '2'], status: 'disabled' }).success, true);
 });
 
-test('UnitBatchDeleteResultSchema：skipped 带 name 与 reason（前端按 reason 分组提示）', () => {
+test('UnitBatchDeleteResultSchema：skipped 带 name/reason，reasonCode 只认 missing·in_use', () => {
   const r = UnitBatchDeleteResultSchema.safeParse({
     deleted: 1,
-    skipped: [{ id: '8', name: '箱', reason: '已被商品引用' }],
+    skipped: [
+      { id: '8', name: '箱', reason: '已被商品引用', reasonCode: 'in_use' },
+      { id: '9', name: '#9', reason: '不存在或已被删除', reasonCode: 'missing' },
+    ],
   });
   assert.equal(r.success, true);
   assert.equal(UnitBatchDeleteResultSchema.safeParse({ deleted: 0, skipped: [{ id: '8' }] }).success, false);
+  assert.equal(
+    UnitBatchDeleteResultSchema.safeParse({
+      deleted: 0,
+      skipped: [{ id: '8', name: '箱', reason: 'x', reasonCode: 'has_stock' }],
+    }).success,
+    false,
+  );
 });
 
 test('UnitUpdateSchema：name/status 全缺省直接拒（差量提交至少要一项，空保存不该发请求）', () => {
