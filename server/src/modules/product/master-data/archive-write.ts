@@ -127,8 +127,8 @@ export async function runArchiveBatchStatus<S extends string = string>(
         username: spec.operator.username,
         module: spec.module,
         action: spec.action,
-        targetDesc: `${spec.label}批量${spec.statusLabel}（${changedIds.length} 个）`,
-        detail: { count: changedIds.length, status: spec.status, ids: changedIds, skipped: skipped.length },
+        targetDesc: `${spec.label}批量${spec.statusLabel}（${changedIds.length} 个，跳过 ${skipped.length} 个）`,
+        detail: { count: changedIds.length, status: spec.status, ids: changedIds, skipped },
       },
       { tx },
     );

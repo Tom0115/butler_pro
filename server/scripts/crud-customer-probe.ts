@@ -665,6 +665,20 @@ async function main() {
       skResult.updated + skResult.skipped.length === 3,
       `updated=${skResult.updated} skipped=${skResult.skipped.length}`,
     );
+    const skAudit = await prisma.operationLog.findFirst({
+      where: {
+        action: LOG_ACTIONS.CUSTOMER_BATCH_STATUS,
+        detail: { path: ['ids'], array_contains: String(mvRow.id) },
+      },
+    });
+    const skAuditDetail = skAudit?.detail as
+      | { skipped?: Array<{ id: string; reason: string }> }
+      | undefined;
+    check(
+      'batchStatus 审计：detail.skipped 记明细且与响应逐项一致',
+      JSON.stringify(skAuditDetail?.skipped) === JSON.stringify(skResult.skipped),
+      JSON.stringify(skAuditDetail?.skipped ?? null),
+    );
     await prisma.operationLog.deleteMany({ where: { targetId: { in: [alRow.id, mvRow.id] } } });
     await prisma.customer.deleteMany({ where: { id: { in: [alRow.id, mvRow.id] } } });
 

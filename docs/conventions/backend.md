@@ -74,7 +74,7 @@
 | 5 | 事务 | 一律走 `withWriteTx(prisma, guardMap, fn)`——内部就是 `withBusinessTx`（统一 31s/2s + 并发重试）+ `guardDb` 包**整段** | `common/crud/write-tx.ts` | 5s 假超时；事务级错误落 500 |
 | 6 | 写 | CAS 单语句：`updateManyAndReturn({ where: { id, version }, data: { ..., version: { increment: 1 } } })`；空数组回查区分 NOT_FOUND / VERSION_CONFLICT；唯一性交 DB 索引 | `common/prisma/guard-db.ts` | 丢更新；check-then-act 并发双插 |
 | 7 | 副作用 | 库存只走 `changeStock`/`initStock`/`changeStockBatch`；价格史、流水、计数器与主写同事务；批量语句数与行数无关 | `inventory.service.ts` | 账实不符；5000 行撞事务超时 |
-| 8 | 审计 | `opLog.log(entry, { tx })` **同事务且不吞错**；before/after 同源；批量 detail 固定四数 | `operation-log.service.ts` | 删了改了查不到是谁干的 |
+| 8 | 审计 | `opLog.log(entry, { tx })` **同事务且不吞错**；before/after 同源；批量 detail 固定四键，skipped 记明细数组（批停 id+reason；批删 id+name+reason+reasonCode） | `operation-log.service.ts` | 删了改了查不到是谁干的 |
 | 9 | 响应 | 写后在同一事务内用**与详情同一个 include** 读全 | `product-detail-row.ts` | 已成功的写被报成「不存在」 |
 
 ### 2. 读命令四形态
