@@ -233,13 +233,13 @@ const detailOf = (captured: Captured): Record<string, unknown> =>
   captured.logs[0]?.detail as Record<string, unknown>;
 
 describe('ProductCreateService.create · 审计日志', () => {
-  it('手填编码：after 是落库快照，且不出现 codeAutoAssigned', async () => {
+  it('手填编码：snapshot 是落库快照，且不出现 codeAutoAssigned', async () => {
     const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
     const dtoIn = dto({ code: 'T2001', initialQty: '3' });
     await build(captured).create(dtoIn, operator);
 
     const detail = detailOf(captured);
-    assert.deepEqual(detail.after, productAuditSnapshot(row));
+    assert.deepEqual(detail.snapshot, productAuditSnapshot(row));
     assert.equal(detail.codeAutoAssigned, undefined);
 
     assert.equal(detail.initialQty, '3.00');
@@ -248,13 +248,13 @@ describe('ProductCreateService.create · 审计日志', () => {
     assert.equal(captured.unitQueries, 0);
   });
 
-  it('自动编码：after.code 取计数器号并标记 codeAutoAssigned（保留「系统分配」的唯一痕迹）', async () => {
+  it('自动编码：snapshot.code 取计数器号并标记 codeAutoAssigned（保留「系统分配」的唯一痕迹）', async () => {
     const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
     await build(captured, 1037n).create(dto({ code: undefined }), operator);
 
     const detail = detailOf(captured);
     assert.equal(captured.inserts[0]?.generated, true);
-    assert.equal((detail.after as { code: string }).code, 'P1037');
+    assert.equal((detail.snapshot as { code: string }).code, 'P1037');
     assert.equal(detail.codeAutoAssigned, true);
 
     assert.equal(detail.initialQty, undefined);

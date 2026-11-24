@@ -290,20 +290,20 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
     assert.equal(typeof opts.maxWait, 'number');
   });
 
-  it('删除成功时日志 detail.before 是完整快照（删后规格/单位/价格只能靠它追溯）', async () => {
+  it('删除成功时日志 detail.snapshot 是完整快照（删后规格/单位/价格只能靠它追溯）', async () => {
 
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
     await service.delete({ id: '42', version: 1 }, operator);
-    const detail = state.logs[0]?.detail as { before?: Record<string, unknown> } | undefined;
-    assert.ok(detail?.before, '日志 detail.before 必须存在');
-    assert.equal(detail.before.name, '得力 A4 复印纸');
-    assert.equal(detail.before.code, 'T2001');
-    assert.equal(detail.before.spec, '500 张/包');
-    assert.equal(detail.before.unitId, '1');
+    const detail = state.logs[0]?.detail as { snapshot?: Record<string, unknown> } | undefined;
+    assert.ok(detail?.snapshot, '日志 detail.snapshot 必须存在');
+    assert.equal(detail.snapshot.name, '得力 A4 复印纸');
+    assert.equal(detail.snapshot.code, 'T2001');
+    assert.equal(detail.snapshot.spec, '500 张/包');
+    assert.equal(detail.snapshot.unitId, '1');
 
-    assert.equal(detail.before.salePrice, '12.5');
+    assert.equal(detail.snapshot.salePrice, '12.5');
 
-    assert.equal(detail.before.purchasePrice, '8.8');
+    assert.equal(detail.snapshot.purchasePrice, '8.8');
   });
 
   it('审计与删除同一事务：日志必须带 tx 分支', async () => {

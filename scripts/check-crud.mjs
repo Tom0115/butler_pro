@@ -26,8 +26,8 @@ const AUDIT_TX = [/\{ tx \}/, '审计必须与写同事务（opLog.log(entry, { 
 const SALE_AUDIT_TX = [/logSaleAction\(\s*this\.opLog,\s*operator,\s*tx,/, '审计必须与写同事务（logSaleAction 以 tx 调用）'];
 const SALE_RETURN_AUDIT_TX = [/logSaleReturnAction\(\s*this\.opLog,\s*operator,\s*tx,/, '审计必须与写同事务（logSaleReturnAction 以 tx 调用）'];
 const ARCHIVE_SNAPSHOT = [
-  /AuditSnapshot\(/,
-  '档案类 create 审计必须带基线快照（detail: { snapshot: xAuditSnapshot(row) }，三类两形规范）',
+  /snapshot:\s*\w*AuditSnapshot\(/,
+  '档案类 create/单删审计必须带基线快照（detail: { snapshot: xAuditSnapshot(row) }，三类两形规范）',
 ];
 // 分类/结构树域的事务入口是 withStructureLock（咨询锁 + 事务参数都在里面），方法体里看不到 $transaction
 const STRUCT = [/withStructureLock\(async \(tx\)/, '结构写必须走 withStructureLock（咨询锁串行化 + 统一事务参数）'];
@@ -171,6 +171,7 @@ const REGISTRY = [
         // 删除的预检（存在性 / 引用 / 库存）必须搬进事务，且版本先判：错误先报版本冲突，不再烧引用查询
         [/assertCasVersion\(/, '删除必须先比对 version（assertCasVersion，在事务内、引用预检之前）'],
         AUDIT_TX,
+        ARCHIVE_SNAPSHOT,
       ],
     },
   },
@@ -181,7 +182,10 @@ const REGISTRY = [
       AUDIT_TX,
     ],
     methods: {
-      create: [[/this\.createWithCode\(/, 'create 必须走 createWithCode（事务体）']],
+      create: [
+        [/this\.createWithCode\(/, 'create 必须走 createWithCode（事务体）'],
+        ARCHIVE_SNAPSHOT,
+      ],
     },
   },
   {

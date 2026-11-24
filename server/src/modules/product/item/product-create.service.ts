@@ -83,7 +83,7 @@ export class ProductCreateService {
         detail: {
           ...(dto.initialQty != null ? { initialQty: exactQuantity(dto.initialQty) } : {}),
           ...(codeGenerated ? { codeAutoAssigned: true } : {}),
-          after: productAuditSnapshot(detail),
+          snapshot: productAuditSnapshot(detail),
         },
       },
       { tx },

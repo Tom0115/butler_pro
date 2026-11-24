@@ -63,7 +63,7 @@ export class ProductDeleteService {
             action: LOG_ACTIONS.PRODUCT_DELETE,
             targetId: productId,
             targetDesc: `商品 ${locked.name}（${locked.code}）`,
-            detail: { before: productAuditSnapshot(locked) },
+            detail: { snapshot: productAuditSnapshot(locked) },
           },
           { tx },
         );
