@@ -25,7 +25,7 @@ import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '
 import { listArchivePage } from './archive-list-page.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { type CasDomain, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
+import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../../common/crud/cas.js';
 import { unitAuditSnapshot, type UnitDeleteBeforeRow } from './master-data-audit.js';
 
 const UNIT_CAS: CasDomain = {
@@ -35,6 +35,8 @@ const UNIT_CAS: CasDomain = {
 };
 
 const UNIT_UPDATE_FIELDS = ['name', 'status'] as const;
+
+type UnitCasPatch = CasPatch<Prisma.UnitUpdateManyMutationInput>;
 
 const UNIT_DUP_CREATE_MESSAGE =
   '单位名称已存在；若属已停用的单位，请在单位管理中取消「隐藏停用单位」后启用';
@@ -125,17 +127,17 @@ export class MasterDataUnitService {
               where: { id: BigInt(dto.id) },
               select: { id: true, name: true, status: true, version: true, createdAt: true },
             }),
-          buildPatch: (b) => ({
-            ...(dto.name !== undefined && dto.name !== b.name
-              ? { name: dto.name, nameNorm: normalizeForDup(dto.name) }
-              : {}),
-            ...(dto.status !== undefined && dto.status !== b.status ? { status: dto.status } : {}),
-          }),
-          update: (where, data) =>
-            tx.unit.updateManyAndReturn({
-              where,
-              data: data as Prisma.UnitUpdateManyMutationInput,
-            }),
+          buildPatch: (b): UnitCasPatch => {
+            const changedFields = changedKeys(UNIT_UPDATE_FIELDS, dto, b);
+            const next: UnitCasPatch = {};
+            if (changedFields.has('name')) {
+              next.name = dto.name;
+              next.nameNorm = normalizeForDup(dto.name);
+            }
+            if (changedFields.has('status')) next.status = dto.status;
+            return next;
+          },
+          update: (where, data) => tx.unit.updateManyAndReturn({ where, data }),
           reload: () => tx.unit.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
         });
         if (!outcome.changed) return this.toDto(outcome.before);

@@ -87,26 +87,36 @@ export async function casDelete(args: {
   });
 }
 
-export interface CasUpdateArgs<TBefore extends { version: number }, TRow> {
+export type CasPatch<TMutation extends object> = Omit<TMutation, 'version'>;
+
+export function changedKeys<TField extends PropertyKey>(
+  fields: readonly TField[],
+  dto: { [K in TField]?: unknown },
+  before: { [K in TField]?: unknown },
+): Set<TField> {
+  return new Set(fields.filter((key) => dto[key] !== undefined && dto[key] !== before[key]));
+}
+
+export interface CasUpdateArgs<TBefore extends { version: number }, TPatch extends object, TRow> {
   domain: CasDomain;
   id: bigint;
   expectedVersion: number;
   loadBefore: () => Promise<TBefore | null>;
-  buildPatch: (before: TBefore) => Record<string, unknown>;
+  buildPatch: (before: TBefore) => TPatch;
   update: (
     where: { id: bigint; version: number },
-    data: Record<string, unknown>,
+    data: TPatch & { version: { increment: number } },
   ) => Promise<TRow[]>;
   reload: () => Promise<{ version: number } | null>;
 }
 
-export type CasUpdateOutcome<TBefore, TRow> =
-  | { changed: false; before: TBefore; patch: Record<string, unknown> }
-  | { changed: true; before: TBefore; row: TRow; patch: Record<string, unknown> };
+export type CasUpdateOutcome<TBefore extends { version: number }, TPatch extends object, TRow> =
+  | { changed: false; before: TBefore; patch: TPatch }
+  | { changed: true; before: TBefore; row: TRow; patch: TPatch };
 
-export async function updateWithCas<TBefore extends { version: number }, TRow>(
-  args: CasUpdateArgs<TBefore, TRow>,
-): Promise<CasUpdateOutcome<TBefore, TRow>> {
+export async function updateWithCas<TBefore extends { version: number }, TPatch extends object, TRow>(
+  args: CasUpdateArgs<TBefore, TPatch, TRow>,
+): Promise<CasUpdateOutcome<TBefore, TPatch, TRow>> {
   const before = await args.loadBefore();
   assertCasVersion(before, args.domain, args.expectedVersion);
   const patch = args.buildPatch(before);

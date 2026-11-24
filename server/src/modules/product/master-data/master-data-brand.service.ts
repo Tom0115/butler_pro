@@ -20,7 +20,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { brandAuditSnapshot, type BrandDeleteBeforeRow } from './master-data-audit.js';
-import { type CasDomain, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
+import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../../common/crud/cas.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { containsPattern } from '../../../common/utils/like-escape.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
@@ -43,6 +43,8 @@ const BRAND_CAS: CasDomain = {
 };
 
 const BRAND_UPDATE_FIELDS = ['name', 'status', 'remark'] as const;
+
+type BrandCasPatch = CasPatch<Prisma.BrandUpdateManyMutationInput>;
 
 const BRAND_DUP_CREATE_MESSAGE =
   '品牌名称已存在；若属已停用的品牌，请在品牌管理中取消「隐藏停用品牌」后启用';
@@ -146,22 +148,20 @@ export class MasterDataBrandService {
                 createdAt: true,
               },
             }),
-          buildPatch: (b) => ({
-            ...(dto.name !== undefined && dto.name !== b.name
-              ? {
-                  name: dto.name,
-                  nameNorm: normalizeForDup(dto.name),
-                  searchToken: buildBrandSearchText(dto.name),
-                }
-              : {}),
-            ...(dto.status !== undefined && dto.status !== b.status ? { status: dto.status } : {}),
-            ...(dto.remark !== undefined && dto.remark !== b.remark ? { remark: dto.remark } : {}),
-          }),
-          update: (where, data) =>
-            tx.brand.updateManyAndReturn({
-              where,
-              data: data as Prisma.BrandUpdateManyMutationInput,
-            }),
+          buildPatch: (b): BrandCasPatch => {
+            const changedFields = changedKeys(BRAND_UPDATE_FIELDS, dto, b);
+            const next: BrandCasPatch = {};
+            const name = dto.name;
+            if (name !== undefined && changedFields.has('name')) {
+              next.name = name;
+              next.nameNorm = normalizeForDup(name);
+              next.searchToken = buildBrandSearchText(name);
+            }
+            if (changedFields.has('status')) next.status = dto.status;
+            if (changedFields.has('remark')) next.remark = dto.remark;
+            return next;
+          },
+          update: (where, data) => tx.brand.updateManyAndReturn({ where, data }),
           reload: () =>
             tx.brand.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
         });

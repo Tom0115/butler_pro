@@ -32,7 +32,7 @@ import { formatDateTime } from '../../common/utils/date.js';
 import { type KeywordPhrase, buildCustomerSearchText, parseKeywordQuery } from '../../common/utils/search-text.js';
 import { containsPattern, prefixPattern } from '../../common/utils/like-escape.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
-import { type CasDomain, casAuditDetail, updateWithCas } from '../../common/crud/cas.js';
+import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../common/crud/cas.js';
 import { assertArchiveEnabled } from '../product/master-data/archive-name.js';
 import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '../product/master-data/archive-write.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
@@ -69,6 +69,8 @@ const CUSTOMER_CAS: CasDomain = {
     message: '该客户已被修改，请重新加载后再试',
   },
 };
+
+type CustomerCasPatch = CasPatch<Prisma.CustomerUpdateManyMutationInput>;
 
 const CUSTOMER_DUP_CREATE_MESSAGE =
   '客户名称已存在（含已停用客户）。请换一个名称，或到客户管理启用同名客户';
@@ -264,20 +266,18 @@ export class CustomerService {
           id,
           expectedVersion: dto.version,
           loadBefore: () => tx.customer.findUnique({ where: { id }, select: CUSTOMER_SELECT }),
-          buildPatch: (b) => {
-            const changedFields = CUSTOMER_UPDATE_FIELDS.filter(
-              (key) => dto[key] !== undefined && dto[key] !== b[key],
-            );
-            if (changedFields.length === 0) return {};
-            const next: Record<string, unknown> = {};
+          buildPatch: (b): CustomerCasPatch => {
+            const changedFields = changedKeys(CUSTOMER_UPDATE_FIELDS, dto, b);
+            if (changedFields.size === 0) return {};
+            const next: CustomerCasPatch = {};
             for (const key of changedFields) {
-              next[key] = dto[key];
+              Object.assign(next, { [key]: dto[key] });
             }
-            if (changedFields.includes('name') || changedFields.includes('contact') || changedFields.includes('phone')) {
+            if (changedFields.has('name') || changedFields.has('contact') || changedFields.has('phone')) {
               const name = dto.name !== undefined ? dto.name : b.name;
               const contact = dto.contact !== undefined ? dto.contact : b.contact;
               const phone = dto.phone !== undefined ? dto.phone : b.phone;
-              if (changedFields.includes('name')) next.nameNorm = normalizeForDup(name);
+              if (changedFields.has('name')) next.nameNorm = normalizeForDup(name);
               next.searchToken = buildCustomerSearchText({ name, contact, phone });
             }
             return next;
@@ -285,7 +285,7 @@ export class CustomerService {
           update: (where, data) =>
             tx.customer.updateManyAndReturn({
               where,
-              data: data as Prisma.CustomerUpdateManyMutationInput,
+              data,
               select: CUSTOMER_SELECT,
             }),
           reload: () => tx.customer.findUnique({ where: { id }, select: { version: true } }),
