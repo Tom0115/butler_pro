@@ -251,34 +251,31 @@ export class CustomerService {
   }
 
   async update(dto: CustomerUpdateDto, operator: JwtUserPayload): Promise<CustomerDto> {
-    let changedFields: (typeof CUSTOMER_UPDATE_FIELDS)[number][] = [];
+    const id = BigInt(dto.id);
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.CUSTOMER.EXISTS, message: CUSTOMER_DUP_UPDATE_MESSAGE }, context: 'customerUpdate' },
       async (tx) => {
         const outcome = await updateWithCas({
           domain: CUSTOMER_CAS,
-          id: BigInt(dto.id),
+          id,
           expectedVersion: dto.version,
-          loadBefore: () => tx.customer.findUnique({ where: { id: BigInt(dto.id) }, select: CUSTOMER_SELECT }),
+          loadBefore: () => tx.customer.findUnique({ where: { id }, select: CUSTOMER_SELECT }),
           buildPatch: (b) => {
-            changedFields = CUSTOMER_UPDATE_FIELDS.filter(
+            const changedFields = CUSTOMER_UPDATE_FIELDS.filter(
               (key) => dto[key] !== undefined && dto[key] !== b[key],
             );
             if (changedFields.length === 0) return {};
             const next: Record<string, unknown> = {};
             for (const key of changedFields) {
-              Object.assign(next, { [key]: dto[key] });
-            }
-            if (changedFields.includes('name')) {
-              next.nameNorm = normalizeForDup(dto.name ?? b.name);
+              next[key] = dto[key];
             }
             if (changedFields.includes('name') || changedFields.includes('contact') || changedFields.includes('phone')) {
-              next.searchToken = buildCustomerSearchText({
-                name: dto.name ?? b.name,
-                contact: dto.contact !== undefined ? dto.contact : b.contact,
-                phone: dto.phone !== undefined ? dto.phone : b.phone,
-              });
+              const name = dto.name !== undefined ? dto.name : b.name;
+              const contact = dto.contact !== undefined ? dto.contact : b.contact;
+              const phone = dto.phone !== undefined ? dto.phone : b.phone;
+              if (changedFields.includes('name')) next.nameNorm = normalizeForDup(name);
+              next.searchToken = buildCustomerSearchText({ name, contact, phone });
             }
             return next;
           },
@@ -288,10 +285,11 @@ export class CustomerService {
               data: data as Prisma.CustomerUpdateManyMutationInput,
               select: CUSTOMER_SELECT,
             }),
-          reload: () => tx.customer.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+          reload: () => tx.customer.findUnique({ where: { id }, select: { version: true } }),
         });
         if (!outcome.changed) return this.toDto(outcome.before);
-        const { before, row } = outcome;
+        const { before, row, patch } = outcome;
+        const changedFields = CUSTOMER_UPDATE_FIELDS.filter((key) => key in patch);
 
         const beforeSnap: Record<string, unknown> = {};
         const afterSnap: Record<string, unknown> = {};
