@@ -7,7 +7,7 @@ import type { PrismaService } from '../../../prisma/prisma.service.js';
 import type { ProductInsertService } from '../../item/product-insert.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 
-const operator = { sub: '1', username: '测试员', name: '测试员', tokenVersion: 0 };
+const operator = { id: 1n, username: '测试员', name: '测试员', tokenVersion: 0 };
 
 interface Harness {
   service: ProductImportCommitService;

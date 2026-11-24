@@ -32,7 +32,7 @@ import {
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import type { AuthUser } from '../auth/auth.decorators.js';
 import { ProductCreateService } from './item/product-create.service.js';
 import { ProductUpdateService } from './item/product-update.service.js';
 import { ProductPriceService } from './item/product-price.service.js';
@@ -82,7 +82,7 @@ export class ProductController {
   @Post('create')
   create(
     @Body(new ZodValidationPipe(ProductCreateSchema)) dto: ProductCreateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<ProductDto> {
     return this.createSvc.create(dto, operator);
@@ -91,7 +91,7 @@ export class ProductController {
   @Post('update')
   update(
     @Body(new ZodValidationPipe(ProductUpdateSchema)) dto: ProductUpdateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<ProductDto> {
     return this.updateSvc.update(dto, operator);
@@ -100,7 +100,7 @@ export class ProductController {
   @Post('delete')
   delete(
     @Body(new ZodValidationPipe(ProductDeleteSchema)) dto: ProductDeleteDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<{ success: true }> {
     return this.deleteSvc.delete(dto, operator);
@@ -109,7 +109,7 @@ export class ProductController {
   @Post('batch-category')
   batchCategory(
     @Body(new ZodValidationPipe(ProductBatchCategorySchema)) dto: ProductBatchCategoryDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<ProductBatchCategoryResult> {
     return this.batch.batchCategory(dto, operator);
@@ -118,7 +118,7 @@ export class ProductController {
   @Post('batch-status')
   batchStatus(
     @Body(new ZodValidationPipe(ProductBatchStatusSchema)) dto: ProductBatchStatusDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<ProductBatchStatusResult> {
     return this.batch.batchStatus(dto, operator);
@@ -127,7 +127,7 @@ export class ProductController {
   @Post('batch-delete')
   batchDelete(
     @Body(new ZodValidationPipe(ProductBatchIdsSchema)) dto: ProductBatchIdsDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<ProductBatchDeleteResult> {
     return this.batch.batchDelete(dto, operator);
@@ -136,7 +136,7 @@ export class ProductController {
   @Post('update-price')
   updatePrice(
     @Body(new ZodValidationPipe(ProductUpdatePriceSchema)) dto: ProductUpdatePriceDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<ProductDto> {
     return this.priceSvc.updatePrice(dto, operator);

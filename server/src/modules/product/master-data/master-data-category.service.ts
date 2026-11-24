@@ -20,7 +20,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { logger } from '../../../common/logger';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import {
   categoryDepthOf,
   categoryInSubtreeOf,
@@ -73,7 +73,7 @@ export class MasterDataCategoryService {
     return { list: all.map((r) => this.toNode(r)) };
   }
 
-  async create(dto: CategorySaveDto, operator: JwtUserPayload) {
+  async create(dto: CategorySaveDto, operator: AuthUser) {
     const parentId = dto.parentId != null ? BigInt(dto.parentId) : null;
     const node = await guardDb(
       () =>
@@ -102,7 +102,7 @@ export class MasterDataCategoryService {
 
           await this.opLog.log(
             {
-              userId: BigInt(operator.sub),
+              userId: operator.id,
               username: operator.username,
               module: LOG_MODULES.PRODUCT,
               action: LOG_ACTIONS.CATEGORY_CREATE,
@@ -132,7 +132,7 @@ export class MasterDataCategoryService {
     return node;
   }
 
-  async update(dto: CategoryUpdateDto, operator: JwtUserPayload) {
+  async update(dto: CategoryUpdateDto, operator: AuthUser) {
     const id = BigInt(dto.id);
     const nameProvided = dto.name !== undefined;
     const parentProvided = dto.parentId !== undefined;
@@ -211,7 +211,7 @@ export class MasterDataCategoryService {
 
           await this.opLog.log(
             {
-              userId: BigInt(operator.sub),
+              userId: operator.id,
               username: operator.username,
               module: LOG_MODULES.PRODUCT,
               action: LOG_ACTIONS.CATEGORY_UPDATE,
@@ -249,7 +249,7 @@ export class MasterDataCategoryService {
     return node;
   }
 
-  async delete(dto: CategoryIdDto, operator: JwtUserPayload) {
+  async delete(dto: CategoryIdDto, operator: AuthUser) {
     const categoryId = BigInt(dto.id);
     await guardDb(
       () =>
@@ -298,7 +298,7 @@ export class MasterDataCategoryService {
 
           await this.opLog.log(
             {
-              userId: BigInt(operator.sub),
+              userId: operator.id,
               username: operator.username,
               module: LOG_MODULES.PRODUCT,
               action: LOG_ACTIONS.CATEGORY_DELETE,

@@ -13,7 +13,7 @@ import { dec } from '@butler/money-kernel';
 import { toWireId } from '../../../common/utils/wire-id.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { findReferencedProductIds } from './product-db.js';
 import { lockProductCategory } from './product-reference.js';
@@ -30,7 +30,7 @@ export class ProductBatchService {
 
   async batchCategory(
     dto: ProductBatchCategoryDto,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<ProductBatchCategoryResult> {
     const ids = dto.ids.map((n) => BigInt(n));
     const targetCategoryId = dto.categoryId != null ? BigInt(dto.categoryId) : null;
@@ -67,7 +67,7 @@ export class ProductBatchService {
         const skipped = await this.resolveBatchSkips(tx, dto.ids, changedIds);
         await this.opLog.log(
           {
-            userId: BigInt(operator.sub),
+            userId: operator.id,
             username: operator.username,
             module: LOG_MODULES.PRODUCT,
             action: LOG_ACTIONS.PRODUCT_BATCH_CATEGORY,
@@ -88,7 +88,7 @@ export class ProductBatchService {
 
   async batchStatus(
     dto: ProductBatchStatusDto,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<ProductBatchStatusResult> {
     const ids = dto.ids.map((n) => BigInt(n));
 
@@ -107,7 +107,7 @@ export class ProductBatchService {
         const skipped = await this.resolveBatchSkips(tx, dto.ids, changedIds);
         await this.opLog.log(
           {
-            userId: BigInt(operator.sub),
+            userId: operator.id,
             username: operator.username,
             module: LOG_MODULES.PRODUCT,
             action: LOG_ACTIONS.PRODUCT_BATCH_STATUS,
@@ -202,7 +202,7 @@ export class ProductBatchService {
 
   async batchDelete(
     dto: ProductBatchIdsDto,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<ProductBatchDeleteResult> {
     const targets = [...new Set(dto.ids.map((n) => BigInt(n)))].sort((a, b) =>
       a < b ? -1 : a > b ? 1 : 0,
@@ -271,7 +271,7 @@ export class ProductBatchService {
 
         await this.opLog.log(
           {
-            userId: BigInt(operator.sub),
+            userId: operator.id,
             username: operator.username,
             module: LOG_MODULES.PRODUCT,
             action: LOG_ACTIONS.PRODUCT_BATCH_DELETE,

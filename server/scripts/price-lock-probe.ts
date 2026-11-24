@@ -7,10 +7,10 @@ import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { ProductPriceService } from '../src/modules/product/item/product-price.service.js';
 import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
 import type { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import type { JwtUserPayload } from '../src/modules/auth/auth.decorators.js';
+import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
 
 const TAG = '__probe:price-lock__';
-const OPERATOR: JwtUserPayload = { sub: '1', username: 'probe', name: '探针', tokenVersion: 0 };
+const OPERATOR: AuthUser = { id: 1n, username: 'probe', name: '探针', tokenVersion: 0 };
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;

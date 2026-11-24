@@ -8,7 +8,7 @@ import { MasterDataBrandService } from '../src/modules/product/master-data/maste
 import { buildBrandSearchText } from '../src/common/utils/search-text.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
-import type { JwtUserPayload } from '../src/modules/auth/auth.decorators.js';
+import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
@@ -44,11 +44,11 @@ async function main() {
     const user = await prisma.user.findFirst({ select: { id: true, username: true } });
     if (!user) throw new Error('库里没有用户，无法写审计（先 pnpm db:seed）');
     const operator = {
-      sub: String(user.id),
+      id: user.id,
       username: user.username,
       name: user.username,
       tokenVersion: 0,
-    } as JwtUserPayload;
+    } as AuthUser;
 
     const row = await prisma.brand.create({
       data: { name, nameNorm: normalizeForDup(name), searchToken: buildBrandSearchText(name), creatorId: user.id },

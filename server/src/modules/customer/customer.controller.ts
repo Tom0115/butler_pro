@@ -25,7 +25,7 @@ import {
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import type { AuthUser } from '../auth/auth.decorators.js';
 import { CustomerService } from './customer.service.js';
 
 @Controller('customer')
@@ -49,7 +49,7 @@ export class CustomerController {
   @Post('create')
   customerCreate(
     @Body(new ZodValidationPipe(CustomerSaveSchema)) dto: CustomerSaveDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<CustomerDto> {
     return this.customer.create(dto, operator);
@@ -58,7 +58,7 @@ export class CustomerController {
   @Post('update')
   customerUpdate(
     @Body(new ZodValidationPipe(CustomerUpdateSchema)) dto: CustomerUpdateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<CustomerDto> {
     return this.customer.update(dto, operator);
@@ -67,7 +67,7 @@ export class CustomerController {
   @Post('delete')
   customerDelete(
     @Body(new ZodValidationPipe(CustomerDeleteSchema)) dto: CustomerDeleteDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<{ success: true }> {
     return this.customer.delete(dto, operator);
@@ -83,7 +83,7 @@ export class CustomerController {
   @Post('ensure')
   customerEnsure(
     @Body(new ZodValidationPipe(CustomerEnsureSchema)) dto: CustomerEnsureDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<CustomerEnsureResult> {
     return this.customer.ensure(dto, operator);
@@ -92,7 +92,7 @@ export class CustomerController {
   @Post('batch-delete')
   customerBatchDelete(
     @Body(new ZodValidationPipe(CustomerBatchIdsSchema)) dto: CustomerBatchIdsDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<CustomerBatchDeleteResult> {
     return this.customer.batchDelete(dto, operator);
@@ -101,7 +101,7 @@ export class CustomerController {
   @Post('batch-status')
   customerBatchStatus(
     @Body(new ZodValidationPipe(CustomerBatchStatusSchema)) dto: CustomerBatchStatusDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<CustomerBatchStatusResult> {
     return this.customer.batchStatus(dto, operator);

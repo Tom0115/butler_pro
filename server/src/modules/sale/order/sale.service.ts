@@ -13,7 +13,7 @@ import { nextOrderNo } from '../order-no.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleOutboundService } from './sale-outbound.service.js';
 import { SaleQueryService } from './sale-query.service.js';
-import { type JwtUserPayload } from '../../auth/auth.decorators.js';
+import { type AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/lock-customer.js';
 import { buildSaleLines } from './sale-line-builder.js';
 import { saleFkGuard } from '../sale-fk-guard.js';
@@ -38,7 +38,7 @@ export class SaleService {
     private readonly querySvc: SaleQueryService,
   ) {}
 
-  async create(dto: SalesCreateDto, operator: JwtUserPayload) {
+  async create(dto: SalesCreateDto, operator: AuthUser) {
     const orderNo = await nextOrderNo(this.prisma, 'sales_orders');
     return withWriteTx(
       this.prisma,
@@ -55,7 +55,7 @@ export class SaleService {
         data: {
           orderNo,
           status: SALES_ORDER_STATUS.COMPLETED,
-          creatorId: BigInt(operator.sub),
+          creatorId: operator.id,
           ...saleOrderCommonData({
             customerId,
             settlement,
@@ -68,7 +68,7 @@ export class SaleService {
           }),
         },
       });
-      await this.outboundSvc.outbound(tx, created.id, lines, BigInt(operator.sub));
+      await this.outboundSvc.outbound(tx, created.id, lines, operator.id);
       await logSaleAction(
         this.opLog,
         operator,
@@ -82,7 +82,7 @@ export class SaleService {
     });
   }
 
-  async update(dto: SalesUpdateDto, operator: JwtUserPayload) {
+  async update(dto: SalesUpdateDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
       saleFkGuard('salesUpdate', {
@@ -116,7 +116,7 @@ export class SaleService {
             : BigInt(dto.customerId);
       const nextSettlement: Settlement =
         nextCustomerId == null ? SETTLEMENT.CASH : (dto.settlement ?? locked.settlement);
-      await reverseSaleStock(tx, this.inventory, BigInt(dto.id), items, BigInt(operator.sub), '单据修改冲正重出');
+      await reverseSaleStock(tx, this.inventory, BigInt(dto.id), items, operator.id, '单据修改冲正重出');
       const reversedCount = items.filter((i) => i.productId != null).length;
       await tx.salesOrderItem.deleteMany({ where: { salesOrderId: BigInt(dto.id) } });
       await tx.salesOrder.update({
@@ -135,7 +135,7 @@ export class SaleService {
           version: { increment: 1 },
         },
       });
-      await this.outboundSvc.outbound(tx, BigInt(dto.id), lines, BigInt(operator.sub));
+      await this.outboundSvc.outbound(tx, BigInt(dto.id), lines, operator.id);
       await logSaleAction(
         this.opLog,
         operator,
@@ -165,7 +165,7 @@ export class SaleService {
     });
   }
 
-  async cancel(dto: SalesCancelDto, operator: JwtUserPayload) {
+  async cancel(dto: SalesCancelDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
       saleFkGuard('salesCancel', {
@@ -182,13 +182,13 @@ export class SaleService {
         orderBy: { productId: 'asc' },
       });
       await lockSaleProducts(tx, collectProductIds(items));
-      await reverseSaleStock(tx, this.inventory, BigInt(dto.id), items, BigInt(operator.sub), '销售单作废回滚');
+      await reverseSaleStock(tx, this.inventory, BigInt(dto.id), items, operator.id, '销售单作废回滚');
       await tx.salesOrder.update({
         where: { id: BigInt(dto.id), version: locked.version },
         data: {
           status: SALES_ORDER_STATUS.CANCELLED,
           cancelReason: dto.cancelReason,
-          cancelledBy: BigInt(operator.sub),
+          cancelledBy: operator.id,
           cancelledAt: new Date(),
           version: { increment: 1 },
         },
@@ -211,7 +211,7 @@ export class SaleService {
     });
   }
 
-  async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: JwtUserPayload) {
+  async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
       saleFkGuard('salesInvoiceUpdate', {

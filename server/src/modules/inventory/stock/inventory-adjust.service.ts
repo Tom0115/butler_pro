@@ -11,7 +11,7 @@ import { InventoryService } from './inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { dec } from '@butler/money-kernel';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { lockProductForEdit } from '../../product/item/lock-products.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 
@@ -23,7 +23,7 @@ export class InventoryAdjustService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  async create(dto: InventoryAdjustCreateDto, operator: JwtUserPayload) {
+  async create(dto: InventoryAdjustCreateDto, operator: AuthUser) {
     const qty = dec(dto.changeQty);
     if (qty.isZero()) throw new BizException(ERR.VALIDATION.FAILED, '调整数量不能为 0');
     const productId = BigInt(dto.productId);
@@ -40,12 +40,12 @@ export class InventoryAdjustService {
         productId,
         changeQty: dto.changeQty,
         bizType: INVENTORY_BIZ_TYPES.ADJUST,
-        operatorId: BigInt(operator.sub),
+        operatorId: operator.id,
         remark,
       });
       await this.opLog.log(
         {
-          userId: BigInt(operator.sub),
+          userId: operator.id,
           username: operator.username,
           module: LOG_MODULES.INVENTORY,
           action: LOG_ACTIONS.ADJUST_CREATE,

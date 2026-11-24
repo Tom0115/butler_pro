@@ -37,7 +37,7 @@ import { assertArchiveEnabled } from '../product/master-data/archive-name.js';
 import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '../product/master-data/archive-write.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import type { AuthUser } from '../auth/auth.decorators.js';
 
 type CustomerNameRow = { id: bigint; name: string; status: string };
 
@@ -232,7 +232,7 @@ export class CustomerService {
     return this.toDto(row);
   }
 
-  async create(dto: CustomerSaveDto, operator: JwtUserPayload): Promise<CustomerDto> {
+  async create(dto: CustomerSaveDto, operator: AuthUser): Promise<CustomerDto> {
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.CUSTOMER.EXISTS, message: CUSTOMER_DUP_CREATE_MESSAGE }, context: 'customerCreate' },
@@ -245,12 +245,12 @@ export class CustomerService {
               contact: dto.contact ?? null,
               phone: dto.phone ?? null,
             }),
-            creatorId: BigInt(operator.sub),
+            creatorId: operator.id,
           },
         });
         await this.opLog.log(
           {
-            userId: BigInt(operator.sub),
+            userId: operator.id,
             username: operator.username,
             module: LOG_MODULES.CUSTOMER,
             action: LOG_ACTIONS.CUSTOMER_CREATE,
@@ -265,7 +265,7 @@ export class CustomerService {
     );
   }
 
-  async update(dto: CustomerUpdateDto, operator: JwtUserPayload): Promise<CustomerDto> {
+  async update(dto: CustomerUpdateDto, operator: AuthUser): Promise<CustomerDto> {
     const id = BigInt(dto.id);
     return withWriteTx(
       this.prisma,
@@ -307,7 +307,7 @@ export class CustomerService {
 
         await this.opLog.log(
           {
-            userId: BigInt(operator.sub),
+            userId: operator.id,
             username: operator.username,
             module: LOG_MODULES.CUSTOMER,
             action: LOG_ACTIONS.CUSTOMER_UPDATE,
@@ -321,7 +321,7 @@ export class CustomerService {
       },
     );
   }
-  async delete(dto: CustomerDeleteDto, operator: JwtUserPayload) {
+  async delete(dto: CustomerDeleteDto, operator: AuthUser) {
     return runArchiveDelete<CustomerDeleteBeforeRow>({
       prisma: this.prisma,
       opLog: this.opLog,
@@ -365,7 +365,7 @@ export class CustomerService {
   }
   async batchStatus(
     dto: CustomerBatchStatusDto,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<CustomerBatchStatusResult> {
     return runArchiveBatchStatus({
       prisma: this.prisma,
@@ -390,7 +390,7 @@ export class CustomerService {
   }
   async batchDelete(
     dto: CustomerBatchIdsDto,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<CustomerBatchDeleteResult> {
     return runArchiveBatchDelete({
       prisma: this.prisma,
@@ -421,7 +421,7 @@ export class CustomerService {
   }
   async ensure(
     dto: CustomerEnsureDto,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<CustomerEnsureResult> {
     const existing = await this.findCustomerByName(dto.name);
     if (existing) {
@@ -434,7 +434,7 @@ export class CustomerService {
           data: {
             name: dto.name,
             ...customerDerivedColumns({ name: dto.name, contact: null, phone: null }),
-            creatorId: BigInt(operator.sub),
+            creatorId: operator.id,
           },
           select: {
             id: true,
@@ -453,7 +453,7 @@ export class CustomerService {
         });
         await this.opLog.log(
           {
-            userId: BigInt(operator.sub),
+            userId: operator.id,
             username: operator.username,
             module: LOG_MODULES.CUSTOMER,
             action: LOG_ACTIONS.CUSTOMER_ENSURE,

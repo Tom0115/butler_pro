@@ -9,7 +9,7 @@ import {
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../../auth/auth.decorators.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { ProductImportValidateService } from './product-import-validate.service.js';
 import { ProductImportCommitService } from './product-import-commit.service.js';
 
@@ -30,7 +30,7 @@ export class ProductImportController {
   @Post('commit')
   commit(
     @Body(new ZodValidationPipe(ImportCommitRequestSchema)) dto: ImportCommitRequest,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<ImportCommitResult> {
     return this.commitService.commit(dto, operator);

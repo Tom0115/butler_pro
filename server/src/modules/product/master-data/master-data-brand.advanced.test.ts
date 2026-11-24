@@ -8,7 +8,7 @@ import type { OperationLogService } from '../../system/operation-log.service.js'
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
 type LogEntry = Record<string, unknown>;
-const operator = { sub: '1', username: 'tester' } as never;
+const operator = { id: 1n, username: 'tester' } as never;
 
 function makeService(prisma: Record<string, unknown>, logs: LogEntry[]) {
   const opLog = { log: async (entry: LogEntry) => logs.push(entry) };

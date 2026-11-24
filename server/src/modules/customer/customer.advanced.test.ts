@@ -9,7 +9,7 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { normalizeForDup } from '../../common/utils/name-dup.js';
 
 type LogEntry = Record<string, unknown>;
-const operator = { sub: '1', username: 'tester' } as never;
+const operator = { id: 1n, username: 'tester' } as never;
 
 function row(over: Record<string, unknown> = {}) {
   return {

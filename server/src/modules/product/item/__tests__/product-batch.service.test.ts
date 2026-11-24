@@ -7,7 +7,7 @@ import type { InventoryService } from '../../../inventory/stock/inventory.servic
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 
 type LogEntry = Record<string, unknown>;
-const operator = { sub: '1', username: 'tester' } as never;
+const operator = { id: 1n, username: 'tester' } as never;
 
 function makeService(opts: {
   category?: { id: bigint } | null;

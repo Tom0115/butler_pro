@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
-import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../auth/auth.decorators.js';
 import { SaleService } from '../sale.service.js';
 
-const operator = { sub: '1', username: 't', name: 't', tokenVersion: 0 } as JwtUserPayload;
+const operator = { id: 1n, username: 't', name: 't', tokenVersion: 0 } as AuthUser;
 
 const items = [
   { productId: 1, name: null, unit: null, spec: null, qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100', taxRate: '0', remark: null },

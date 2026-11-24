@@ -8,7 +8,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec } from '@butler/money-kernel';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { assertCasVersion, requireCasRow } from '../../../common/crud/cas.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import {
   PRODUCT_CAS,
@@ -48,7 +48,7 @@ export class ProductUpdateService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  async update(dto: ProductUpdateDto, operator: JwtUserPayload): Promise<ProductDto> {
+  async update(dto: ProductUpdateDto, operator: AuthUser): Promise<ProductDto> {
     return withWriteTx(
       this.prisma,
       {
@@ -161,7 +161,7 @@ export class ProductUpdateService {
     tx: Prisma.TransactionClient,
     dto: ProductUpdateDto,
     ctx: UpdateContext,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<ProductDto> {
     const rows = await tx.product.updateManyAndReturn({
       where: { id: BigInt(dto.id), version: dto.version },
@@ -203,7 +203,7 @@ export class ProductUpdateService {
     const detailRow = await loadProductDetailRow(tx, updated.id);
     await this.opLog.log(
       {
-        userId: BigInt(operator.sub),
+        userId: operator.id,
         username: operator.username,
         module: LOG_MODULES.PRODUCT,
         action: LOG_ACTIONS.PRODUCT_UPDATE,

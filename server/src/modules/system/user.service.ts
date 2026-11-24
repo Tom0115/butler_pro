@@ -14,7 +14,7 @@ import { withWriteTx } from '../../common/crud/write-tx.js';
 import { passwordCrypto } from '../auth/crypto.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from './operation-log.service.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import type { AuthUser } from '../auth/auth.decorators.js';
 
 const USER_UNIQUE = { code: ERR.AUTH.USERNAME_EXISTS, message: '用户名已存在（不区分大小写）' };
 const USER_GONE = { code: ERR.SYSTEM.USER_NOT_FOUND, message: '用户不存在或已被删除' };
@@ -85,7 +85,7 @@ export class UserService {
     return { list, total };
   }
 
-  async create(dto: UserCreateDto, operator: JwtUserPayload) {
+  async create(dto: UserCreateDto, operator: AuthUser) {
     const passwordHash = await passwordCrypto.hash(dto.password);
     const user = await withWriteTx(
       this.prisma,
@@ -101,7 +101,7 @@ export class UserService {
         });
         await this.opLog.log(
           {
-            userId: BigInt(operator.sub),
+            userId: operator.id,
             username: operator.username,
             module: LOG_MODULES.SYSTEM,
             action: LOG_ACTIONS.USER_CREATE,
@@ -117,7 +117,7 @@ export class UserService {
     return this.toDto(user);
   }
 
-  async update(dto: UserUpdateDto, operator: JwtUserPayload) {
+  async update(dto: UserUpdateDto, operator: AuthUser) {
     const user = await withWriteTx(
       this.prisma,
       { notFound: USER_GONE, context: 'userUpdate' },
@@ -131,7 +131,7 @@ export class UserService {
         });
         await this.opLog.log(
           {
-            userId: BigInt(operator.sub),
+            userId: operator.id,
             username: operator.username,
             module: LOG_MODULES.SYSTEM,
             action: LOG_ACTIONS.USER_UPDATE,
@@ -150,7 +150,7 @@ export class UserService {
     return this.toDto(user);
   }
 
-  async resetPassword(dto: { id: number; newPassword: string }, operator: JwtUserPayload) {
+  async resetPassword(dto: { id: number; newPassword: string }, operator: AuthUser) {
     const passwordHash = await passwordCrypto.hash(dto.newPassword);
     await withWriteTx(
       this.prisma,
@@ -164,7 +164,7 @@ export class UserService {
         });
         await this.opLog.log(
           {
-            userId: BigInt(operator.sub),
+            userId: operator.id,
             username: operator.username,
             module: LOG_MODULES.SYSTEM,
             action: LOG_ACTIONS.USER_RESET_PASSWORD,
@@ -179,8 +179,8 @@ export class UserService {
     return { success: true as const };
   }
 
-  async toggleStatus(id: number, operator: JwtUserPayload) {
-    if (BigInt(operator.sub) === BigInt(id)) {
+  async toggleStatus(id: number, operator: AuthUser) {
+    if (operator.id === BigInt(id)) {
       throw new BizException(ERR.SYSTEM.CANNOT_DISABLE_SELF, '不能停用自己的账号');
     }
     const targetId = BigInt(id);
@@ -220,7 +220,7 @@ export class UserService {
       }
       await this.opLog.log(
         {
-          userId: BigInt(operator.sub),
+          userId: operator.id,
           username: operator.username,
           module: LOG_MODULES.SYSTEM,
           action: LOG_ACTIONS.USER_TOGGLE_STATUS,

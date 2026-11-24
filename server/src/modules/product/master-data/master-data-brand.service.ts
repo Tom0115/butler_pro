@@ -25,7 +25,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { containsPattern } from '../../../common/utils/like-escape.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from './archive-write.js';
 import { listArchivePage } from './archive-list-page.js';
 
@@ -95,7 +95,7 @@ export class MasterDataBrandService {
     return this.toDto(row);
   }
 
-  async create(dto: BrandSaveDto, operator: JwtUserPayload) {
+  async create(dto: BrandSaveDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: BRAND_DUP_CREATE_MESSAGE }, context: 'brandCreate' },
@@ -106,12 +106,12 @@ export class MasterDataBrandService {
               nameNorm: normalizeForDup(dto.name),
               searchToken: buildBrandSearchText(dto.name),
               remark: dto.remark ?? null,
-              creatorId: BigInt(operator.sub),
+              creatorId: operator.id,
             },
           });
           await this.opLog.log(
             {
-              userId: BigInt(operator.sub),
+              userId: operator.id,
               username: operator.username,
               module: LOG_MODULES.PRODUCT,
               action: LOG_ACTIONS.BRAND_CREATE,
@@ -127,7 +127,7 @@ export class MasterDataBrandService {
     );
   }
 
-  async update(dto: BrandUpdateDto, operator: JwtUserPayload) {
+  async update(dto: BrandUpdateDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: BRAND_DUP_UPDATE_MESSAGE }, context: 'brandUpdate' },
@@ -170,7 +170,7 @@ export class MasterDataBrandService {
         const changedFields = BRAND_UPDATE_FIELDS.filter((k) => k in patch);
         await this.opLog.log(
           {
-            userId: BigInt(operator.sub),
+            userId: operator.id,
             username: operator.username,
             module: LOG_MODULES.PRODUCT,
             action: LOG_ACTIONS.BRAND_UPDATE,
@@ -184,7 +184,7 @@ export class MasterDataBrandService {
       },
     );
   }
-  async delete(dto: BrandIdDto, operator: JwtUserPayload) {
+  async delete(dto: BrandIdDto, operator: AuthUser) {
     return runArchiveDelete<BrandDeleteBeforeRow>({
       prisma: this.prisma,
       opLog: this.opLog,
@@ -217,7 +217,7 @@ export class MasterDataBrandService {
   }
   async batchStatus(
     dto: BrandBatchStatusDto,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<BrandBatchStatusResult> {
     return runArchiveBatchStatus({
       prisma: this.prisma,
@@ -242,7 +242,7 @@ export class MasterDataBrandService {
   }
   async batchDelete(
     dto: BrandBatchIdsDto,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<BrandBatchDeleteResult> {
     return runArchiveBatchDelete({
       prisma: this.prisma,

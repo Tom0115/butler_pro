@@ -233,7 +233,7 @@ async function main() {
         productId: BigInt(zeroed.id),
         changeQty: '-1.00',
         bizType: INVENTORY_BIZ_TYPES.ADJUST,
-        operatorId: BigInt(operator.sub),
+        operatorId: operator.id,
         remark: 'probe 清零',
       }),
     );

@@ -16,7 +16,7 @@ import {
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import type { AuthUser } from '../auth/auth.decorators.js';
 import { UserService } from './user.service.js';
 import { LogService } from './log.service.js';
 
@@ -37,7 +37,7 @@ export class SystemController {
   @Post('user/create')
   create(
     @Body(new ZodValidationPipe(UserCreateSchema)) dto: UserCreateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<UserDto> {
     return this.userService.create(dto, operator);
@@ -46,7 +46,7 @@ export class SystemController {
   @Post('user/update')
   update(
     @Body(new ZodValidationPipe(UserUpdateSchema)) dto: UserUpdateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<UserDto> {
     return this.userService.update(dto, operator);
@@ -55,7 +55,7 @@ export class SystemController {
   @Post('user/reset-password')
   resetPassword(
     @Body(new ZodValidationPipe(UserResetPasswordSchema)) dto: UserResetPasswordDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.userService.resetPassword(dto, operator);
@@ -64,7 +64,7 @@ export class SystemController {
   @Post('user/toggle-status')
   toggleStatus(
     @Body(new ZodValidationPipe(UserIdSchema)) dto: UserIdDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<UserDto> {
     return this.userService.toggleStatus(dto.id, operator);

@@ -12,7 +12,7 @@ import type {
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { AuthService } from './auth.service.js';
 import { CurrentUser, Public } from './auth.decorators.js';
-import type { JwtUserPayload } from './auth.decorators.js';
+import type { AuthUser } from './auth.decorators.js';
 
 @Controller('auth')
 export class AuthController {
@@ -25,15 +25,15 @@ export class AuthController {
   }
 
   @Post('me')
-  me(@CurrentUser() user: JwtUserPayload): Promise<UserInfoDto> {
-    return this.auth.me(user.sub);
+  me(@CurrentUser() user: AuthUser): Promise<UserInfoDto> {
+    return this.auth.me(user.id);
   }
 
   @Post('change-password')
   changePassword(
-    @CurrentUser() user: JwtUserPayload,
+    @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(ChangePasswordSchema)) dto: ChangePasswordDto,
   ) {
-    return this.auth.changePassword(user.sub, dto.oldPassword, dto.newPassword);
+    return this.auth.changePassword(user.id, dto.oldPassword, dto.newPassword);
   }
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AUTO_CODE_RESERVED_MESSAGE, ERR, LOG_ACTIONS, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import type { ProductUpdateDto, ProductUpdatePriceDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
-import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
@@ -12,7 +12,7 @@ import { ProductUpdateService } from '../product-update.service.js';
 import { ProductPriceService } from '../product-price.service.js';
 import { toProductData } from '../product-shared.js';
 
-const operator: JwtUserPayload = { sub: '1', username: '测试员', name: '测试员', tokenVersion: 0 };
+const operator: AuthUser = { id: 1n, username: '测试员', name: '测试员', tokenVersion: 0 };
 
 const detail = (over: Partial<ProductDetailRow> = {}): ProductDetailRow => ({
   id: 42n,

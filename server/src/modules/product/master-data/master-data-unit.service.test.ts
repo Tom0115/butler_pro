@@ -187,7 +187,7 @@ function stubService(opts: StubOpts) {
   return { service, logs };
 }
 
-const operator = { sub: '1', username: 'tester' } as never;
+const operator = { id: 1n, username: 'tester' } as never;
 
 function p2002() {
   return new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' });

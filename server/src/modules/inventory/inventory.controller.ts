@@ -11,7 +11,7 @@ import {
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import type { AuthUser } from '../auth/auth.decorators.js';
 import { InventoryService } from './stock/inventory.service.js';
 import { InventoryAdjustService } from './stock/inventory-adjust.service.js';
 
@@ -40,7 +40,7 @@ export class InventoryController {
   @Post('adjust/create')
   adjustCreate(
     @Body(new ZodValidationPipe(InventoryAdjustCreateSchema)) dto: InventoryAdjustCreateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.adjust.create(dto, operator);

@@ -25,7 +25,7 @@ import {
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import type { AuthUser } from '../auth/auth.decorators.js';
 import { SaleService } from './order/sale.service.js';
 import { SaleQueryService } from './order/sale-query.service.js';
 import { SaleReturnService } from './return/sale-return.service.js';
@@ -65,7 +65,7 @@ export class SaleController {
   @Post('create')
   salesCreate(
     @Body(new ZodValidationPipe(SalesCreateSchema)) dto: SalesCreateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.sale.create(dto, operator);
@@ -74,7 +74,7 @@ export class SaleController {
   @Post('update')
   salesUpdate(
     @Body(new ZodValidationPipe(SalesUpdateSchema)) dto: SalesUpdateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.sale.update(dto, operator);
@@ -83,7 +83,7 @@ export class SaleController {
   @Post('cancel')
   salesCancel(
     @Body(new ZodValidationPipe(SalesCancelSchema)) dto: SalesCancelDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.sale.cancel(dto, operator);
@@ -92,7 +92,7 @@ export class SaleController {
   @Post('invoice-update')
   salesInvoiceUpdate(
     @Body(new ZodValidationPipe(SalesInvoiceUpdateSchema)) dto: SalesInvoiceUpdateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.sale.invoiceUpdate(dto, operator);
@@ -113,7 +113,7 @@ export class SaleController {
   @Post('return/create')
   saleReturnCreate(
     @Body(new ZodValidationPipe(SaleReturnCreateSchema)) dto: SaleReturnCreateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.saleReturn.create(dto, operator);
@@ -122,7 +122,7 @@ export class SaleController {
   @Post('return/update')
   saleReturnUpdate(
     @Body(new ZodValidationPipe(SaleReturnUpdateSchema)) dto: SaleReturnUpdateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.saleReturn.update(dto, operator);
@@ -131,7 +131,7 @@ export class SaleController {
   @Post('return/cancel')
   saleReturnCancel(
     @Body(new ZodValidationPipe(SaleReturnCancelSchema)) dto: SaleReturnCancelDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.saleReturn.cancel(dto, operator);

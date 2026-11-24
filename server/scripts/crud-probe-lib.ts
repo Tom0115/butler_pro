@@ -1,7 +1,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { JwtUserPayload } from '../src/modules/auth/auth.decorators.js';
+import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
 
 export const CONCURRENCY = 50;
 
@@ -26,11 +26,11 @@ export function makeCheck(tag: string) {
   };
 }
 
-export function makeOperator(user: { id: bigint; username: string }): JwtUserPayload {
+export function makeOperator(user: { id: bigint; username: string }): AuthUser {
   return {
-    sub: String(user.id),
+    id: user.id,
     username: user.username,
     name: user.username,
     tokenVersion: 0,
-  } as JwtUserPayload;
+  } as AuthUser;
 }

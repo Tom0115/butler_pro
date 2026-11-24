@@ -232,7 +232,7 @@ function stubService(opts: {
   return { service, logs, state };
 }
 
-const operator = { sub: '1', username: 'tester' } as never;
+const operator = { id: 1n, username: 'tester' } as never;
 
 const isBizError = (code: string, pattern?: RegExp) => (e: unknown) =>
   e instanceof BizException &&

@@ -53,7 +53,7 @@ async function main(): Promise<void> {
     const opLog = new OperationLogService(prisma);
     const inserter = new ProductInsertService(inventory);
     const product = new ProductCreateService(prisma, opLog, inserter);
-    const operator = { sub: '1', username: 'probe', roleCodes: [] } as never;
+    const operator = { id: 1n, username: 'probe', roleCodes: [] } as never;
     const unit = await admin.unit.findFirst({ where: { status: UNIT_STATUS.ENABLED }, select: { id: true } });
     check('存在启用单位', unit != null);
     const unitId = Number(unit!.id);

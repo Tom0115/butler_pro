@@ -8,7 +8,7 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { passwordCrypto } from './crypto.js';
 import { OperationLogService } from '../system/operation-log.service.js';
-import type { JwtUserPayload } from './auth.decorators.js';
+import type { JwtClaims } from './auth.decorators.js';
 
 const JWT_EXPIRES = '7d';
 
@@ -50,7 +50,7 @@ export class AuthService {
       action: LOG_ACTIONS.LOGIN,
     });
 
-    const payload: JwtUserPayload = {
+    const payload: JwtClaims = {
       sub: user.id.toString(),
       username: user.username,
       name: user.name,
@@ -63,9 +63,9 @@ export class AuthService {
     };
   }
 
-  async me(userId: string): Promise<UserInfoDto> {
+  async me(userId: bigint): Promise<UserInfoDto> {
     const user = await this.prisma.user.findUnique({
-      where: { id: BigInt(userId) },
+      where: { id: userId },
     });
 
     if (!user) {
@@ -75,12 +75,12 @@ export class AuthService {
   }
 
   async changePassword(
-    userId: string,
+    userId: bigint,
     oldPassword: string,
     newPassword: string,
   ) {
     const current = await this.prisma.user.findUnique({
-      where: { id: BigInt(userId) },
+      where: { id: userId },
     });
     if (!current) {
       throw new BizException(ERR.AUTH.UNAUTHORIZED, '登录已过期，请重新登录');
@@ -119,7 +119,7 @@ export class AuthService {
         return row;
       },
     );
-    const payload: JwtUserPayload = {
+    const payload: JwtClaims = {
       sub: updated.id.toString(),
       username: updated.username,
       name: updated.name,

@@ -21,7 +21,7 @@ const prisma = new PrismaClient({
 });
 const svc = new ProductQueryService(prisma as unknown as PrismaService);
 
-const OPERATOR = { sub: '1', userId: 1, username: 'probe' } as never;
+const OPERATOR = { id: 1n, userId: 1, username: 'probe' } as never;
 const PREFIX = '__probe_search_';
 
 type Row = { id: number; name: string; code: string };

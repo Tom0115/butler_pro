@@ -3,7 +3,8 @@ import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 import { USER_STATUS } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { IS_PUBLIC_KEY, type JwtUserPayload } from '../auth.decorators.js';
+import { IS_PUBLIC_KEY, type JwtClaims } from '../auth.decorators.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -25,7 +26,7 @@ export class JwtAuthGuard implements CanActivate {
     if (!header?.startsWith('Bearer ')) {
       throw new UnauthorizedException();
     }
-    let payload: JwtUserPayload;
+    let payload: JwtClaims;
     try {
 
       payload = await this.jwt.verifyAsync(header.slice(7), { algorithms: ['HS256'] });
@@ -33,8 +34,9 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
 
+    const userId = toDbId(payload.sub);
     const user = await this.prisma.user.findUnique({
-      where: { id: BigInt(payload.sub) },
+      where: { id: userId },
       select: {
         status: true,
         tokenVersion: true,
@@ -48,7 +50,12 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
 
-    req.user = payload;
+    req.user = {
+      id: userId,
+      username: payload.username,
+      name: payload.name,
+      tokenVersion: payload.tokenVersion,
+    };
     return true;
   }
 }

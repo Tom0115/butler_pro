@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { Prisma as PrismaNs } from '../../../../generated/prisma-client/client.js';
-import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import {
   ProductInsertService,
@@ -102,8 +102,8 @@ const inventoryStub = (captured: Captured): InventoryService =>
     },
   }) as unknown as InventoryService;
 
-const operator = (): JwtUserPayload => ({
-  sub: '1',
+const operator = (): AuthUser => ({
+  id: 1n,
   username: '测试员',
   name: '测试员',
   tokenVersion: 0,

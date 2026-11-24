@@ -30,7 +30,7 @@ const inserter = new ProductInsertService(inventory);
 const commitSvc = new ProductImportCommitService(p, inserter, opLog);
 
 const OPERATOR = {
-  sub: '1',
+  id: 1n,
   userId: 1,
   username: 'probe',
   name: 'probe',

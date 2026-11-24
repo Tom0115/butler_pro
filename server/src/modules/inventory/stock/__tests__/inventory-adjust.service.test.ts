@@ -6,7 +6,7 @@ import type { InventoryService } from '../inventory.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 
-const operator = { sub: '1', username: '测试员', name: '测试员', tokenVersion: 0 };
+const operator = { id: 1n, username: '测试员', name: '测试员', tokenVersion: 0 };
 
 function build(product: { id: bigint; name: string } | null) {
   const logs: Array<{ detail?: Record<string, unknown>; targetId?: bigint }> = [];

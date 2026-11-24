@@ -23,7 +23,7 @@ import { containsPattern } from '../../../common/utils/like-escape.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from './archive-write.js';
 import { listArchivePage } from './archive-list-page.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../../common/crud/cas.js';
 import { unitAuditSnapshot, type UnitDeleteBeforeRow } from './master-data-audit.js';
@@ -88,7 +88,7 @@ export class MasterDataUnitService {
     return this.toDto(row);
   }
 
-  async create(dto: UnitCreateDto, operator: JwtUserPayload) {
+  async create(dto: UnitCreateDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: UNIT_DUP_CREATE_MESSAGE }, context: 'unitCreate' },
@@ -98,7 +98,7 @@ export class MasterDataUnitService {
           });
           await this.opLog.log(
             {
-              userId: BigInt(operator.sub),
+              userId: operator.id,
               username: operator.username,
               module: LOG_MODULES.PRODUCT,
               action: LOG_ACTIONS.UNIT_CREATE,
@@ -113,7 +113,7 @@ export class MasterDataUnitService {
     );
   }
 
-  async update(dto: UnitUpdateDto, operator: JwtUserPayload) {
+  async update(dto: UnitUpdateDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: UNIT_DUP_UPDATE_MESSAGE }, context: 'unitUpdate' },
@@ -145,7 +145,7 @@ export class MasterDataUnitService {
         const changedFields = UNIT_UPDATE_FIELDS.filter((k) => k in patch);
         await this.opLog.log(
           {
-            userId: BigInt(operator.sub),
+            userId: operator.id,
             username: operator.username,
             module: LOG_MODULES.PRODUCT,
             action: LOG_ACTIONS.UNIT_UPDATE,
@@ -159,7 +159,7 @@ export class MasterDataUnitService {
       },
     );
   }
-  async delete(dto: UnitIdDto, operator: JwtUserPayload) {
+  async delete(dto: UnitIdDto, operator: AuthUser) {
     return runArchiveDelete<UnitDeleteBeforeRow>({
       prisma: this.prisma,
       opLog: this.opLog,
@@ -192,7 +192,7 @@ export class MasterDataUnitService {
   }
   async batchStatus(
     dto: UnitBatchStatusDto,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<UnitBatchStatusResult> {
     return runArchiveBatchStatus({
       prisma: this.prisma,
@@ -217,7 +217,7 @@ export class MasterDataUnitService {
   }
   async batchDelete(
     dto: UnitBatchIdsDto,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<UnitBatchDeleteResult> {
     return runArchiveBatchDelete({
       prisma: this.prisma,

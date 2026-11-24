@@ -11,7 +11,7 @@ import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
 import { nextOrderNo } from '../order-no.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/lock-customer.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { buildReturnLines, mergeQtyByProduct } from './sale-return-line-builder.js';
@@ -37,7 +37,7 @@ export class SaleReturnService {
     private readonly querySvc: SaleReturnQueryService,
   ) {}
 
-  async create(dto: SaleReturnCreateDto, operator: JwtUserPayload) {
+  async create(dto: SaleReturnCreateDto, operator: AuthUser) {
     const returnNo = await nextOrderNo(this.prisma, 'sale_return_orders');
     return withWriteTx(
       this.prisma,
@@ -56,7 +56,7 @@ export class SaleReturnService {
           returnNo,
           salesOrderId: dto.salesOrderId != null ? BigInt(dto.salesOrderId) : null,
           status: SALE_RETURN_STATUS.COMPLETED,
-          operatorId: BigInt(operator.sub),
+          operatorId: operator.id,
           ...saleReturnOrderCommonData({
             customerId,
             settlement,
@@ -68,7 +68,7 @@ export class SaleReturnService {
         },
         select: { id: true },
       });
-      await addReturnStock(tx, this.inventory, created.id, requested, BigInt(operator.sub));
+      await addReturnStock(tx, this.inventory, created.id, requested, operator.id);
       await logSaleReturnAction(
         this.opLog,
         operator,
@@ -89,7 +89,7 @@ export class SaleReturnService {
     });
   }
 
-  async update(dto: SaleReturnUpdateDto, operator: JwtUserPayload) {
+  async update(dto: SaleReturnUpdateDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
       saleFkGuard('saleReturnUpdate', {
@@ -121,7 +121,7 @@ export class SaleReturnService {
             : BigInt(dto.customerId);
       const settlement: Settlement =
         customerId == null ? SETTLEMENT.CASH : (dto.settlement ?? order.settlement);
-      await reverseReturnStock(tx, this.inventory, BigInt(dto.id), oldItems, BigInt(operator.sub), '退货单修改冲正重出');
+      await reverseReturnStock(tx, this.inventory, BigInt(dto.id), oldItems, operator.id, '退货单修改冲正重出');
       await tx.saleReturnItem.deleteMany({ where: { returnOrderId: BigInt(dto.id) } });
       await tx.saleReturnOrder.update({
         where: { id: BigInt(dto.id), version: dto.expectedVersion },
@@ -137,7 +137,7 @@ export class SaleReturnService {
           version: { increment: 1 },
         },
       });
-      await addReturnStock(tx, this.inventory, BigInt(dto.id), requested, BigInt(operator.sub));
+      await addReturnStock(tx, this.inventory, BigInt(dto.id), requested, operator.id);
       await logSaleReturnAction(
         this.opLog,
         operator,
@@ -168,7 +168,7 @@ export class SaleReturnService {
     });
   }
 
-  async cancel(dto: SaleReturnCancelDto, operator: JwtUserPayload) {
+  async cancel(dto: SaleReturnCancelDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
       saleFkGuard('saleReturnCancel', {
@@ -185,13 +185,13 @@ export class SaleReturnService {
         orderBy: { productId: 'asc' },
       });
       await lockSaleProducts(tx, collectProductIds(items));
-      await reverseReturnStock(tx, this.inventory, BigInt(dto.id), items, BigInt(operator.sub), '作废退货回滚');
+      await reverseReturnStock(tx, this.inventory, BigInt(dto.id), items, operator.id, '作废退货回滚');
       await tx.saleReturnOrder.update({
         where: { id: BigInt(dto.id), version: order.version },
         data: {
           status: SALE_RETURN_STATUS.CANCELLED,
           cancelReason: dto.cancelReason,
-          cancelledBy: BigInt(operator.sub),
+          cancelledBy: operator.id,
           cancelledAt: new Date(),
           version: { increment: 1 },
         },

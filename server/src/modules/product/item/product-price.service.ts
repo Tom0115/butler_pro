@@ -6,7 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney } from '@butler/money-kernel';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { loadProductDetailRow } from './product-db.js';
 import { moneyEquals, toProductDto } from './product-shared.js';
@@ -33,7 +33,7 @@ export class ProductPriceService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  async updatePrice(dto: ProductUpdatePriceDto, operator: JwtUserPayload): Promise<ProductDto> {
+  async updatePrice(dto: ProductUpdatePriceDto, operator: AuthUser): Promise<ProductDto> {
     if (dto.salePrice !== undefined && dto.expectedSalePrice === undefined) {
       throw new BizException(ERR.VALIDATION.FAILED, '改价必须携带期望售价');
     }
@@ -126,7 +126,7 @@ export class ProductPriceService {
     dto: ProductUpdatePriceDto,
     ctx: PriceContext,
     patch: PricePatch,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<ProductDto> {
     const updated = await tx.product.update({
       where: { id: ctx.id },
@@ -144,7 +144,7 @@ export class ProductPriceService {
 
     await this.opLog.log(
       {
-        userId: BigInt(operator.sub),
+        userId: operator.id,
         username: operator.username,
         module: LOG_MODULES.PRODUCT,
         action: LOG_ACTIONS.PRODUCT_UPDATE_PRICE,

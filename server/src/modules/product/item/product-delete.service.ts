@@ -10,7 +10,7 @@ import { productAuditSnapshot, type ProductDeleteRow } from './product-shared.js
 import { deleteProductsCore } from './product-db.js';
 import { assertProductNotBlockedByDb } from './product-block-guard.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { assertCasVersion } from '../../../common/crud/cas.js';
 
@@ -22,7 +22,7 @@ export class ProductDeleteService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  async delete(dto: ProductDeleteDto, operator: JwtUserPayload): Promise<{ success: true }> {
+  async delete(dto: ProductDeleteDto, operator: AuthUser): Promise<{ success: true }> {
     const productId = BigInt(dto.id);
 
     return withWriteTx(
@@ -56,7 +56,7 @@ export class ProductDeleteService {
         }
         await this.opLog.log(
           {
-            userId: BigInt(operator.sub),
+            userId: operator.id,
             username: operator.username,
             module: LOG_MODULES.PRODUCT,
             action: LOG_ACTIONS.PRODUCT_DELETE,

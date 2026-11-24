@@ -1,11 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { SaleReturnService } from './sale-return.service.js';
 
-const operator = { sub: '1', username: 't', name: 't', tokenVersion: 0 } as JwtUserPayload;
+const operator = { id: 1n, username: 't', name: 't', tokenVersion: 0 } as AuthUser;
 
 const items = [{ productId: 1, qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', taxRate: '0', discountRate: '100' }];
 

@@ -56,7 +56,7 @@ function stubService(opts: {
   return { service, logs, txSeen };
 }
 
-const operator = { sub: '1', username: 'tester' } as never;
+const operator = { id: 1n, username: 'tester' } as never;
 
 describe('delete', () => {
   it('目标不存在 → BRAND_NOT_FOUND，不触发删除也不写审计', async () => {

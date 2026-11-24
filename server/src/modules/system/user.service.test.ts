@@ -5,7 +5,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { OperationLogService } from './operation-log.service.js';
 
 type LogEntry = Record<string, unknown>;
-const operator = { sub: '1', username: 'admin' } as never;
+const operator = { id: 1n, username: 'admin' } as never;
 
 describe('user create', () => {
   it('审计 detail 带 username/name/remark 快照且与写同事务', async () => {

@@ -5,7 +5,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { exactQuantity } from '@butler/money-kernel';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { ProductInsertService, buildInsertInput } from './product-insert.service.js';
 import { PRODUCT_FK_GUARD } from './product-reference.js';
@@ -22,7 +22,7 @@ export class ProductCreateService {
     private readonly inserter: ProductInsertService,
   ) {}
 
-  async create(dto: ProductCreateDto, operator: JwtUserPayload): Promise<ProductDto> {
+  async create(dto: ProductCreateDto, operator: AuthUser): Promise<ProductDto> {
     const assignCode = dto.code == null;
     if (assignCode) await assertUnitExists(this.prisma, dto.unitId, false);
 
@@ -42,7 +42,7 @@ export class ProductCreateService {
     dto: ProductCreateDto,
     code: string,
     codeGenerated: boolean,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<ProductDto> {
     return withWriteTx(
       this.prisma,
@@ -51,7 +51,7 @@ export class ProductCreateService {
         context: 'productCreate',
       },
       async (tx) => {
-        const userId = BigInt(operator.sub);
+        const userId = operator.id;
         const row = await this.inserter.insert(
           tx,
           buildInsertInput({ ...dto, creatorId: userId }, code),
@@ -68,7 +68,7 @@ export class ProductCreateService {
     row: { id: bigint },
     dto: ProductCreateDto,
     codeGenerated: boolean,
-    operator: JwtUserPayload,
+    operator: AuthUser,
     userId: bigint,
   ): Promise<ProductDto> {
     const detail = await loadProductDetailRow(tx, row.id);

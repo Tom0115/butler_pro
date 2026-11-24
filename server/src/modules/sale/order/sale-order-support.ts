@@ -1,6 +1,6 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { ERR, INVENTORY_BIZ_TYPES, LOG_MODULES, type ErrorCode, type LogAction, type Settlement } from '@butler/api-contracts';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -112,7 +112,7 @@ export async function reverseSaleStock(
 
 export async function logSaleAction(
   opLog: OperationLogService,
-  operator: JwtUserPayload,
+  operator: AuthUser,
   tx: Prisma.TransactionClient,
   action: LogAction,
   targetId: bigint,
@@ -120,7 +120,7 @@ export async function logSaleAction(
   detail: Record<string, unknown>,
 ): Promise<void> {
   await opLog.log({
-    userId: BigInt(operator.sub),
+    userId: operator.id,
     username: operator.username,
     module: LOG_MODULES.SALE,
     action,

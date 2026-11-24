@@ -49,7 +49,7 @@ import {
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import type { AuthUser } from '../auth/auth.decorators.js';
 import { MasterDataBrandService } from './master-data/master-data-brand.service.js';
 import { MasterDataUnitService } from './master-data/master-data-unit.service.js';
 import { MasterDataCategoryService } from './master-data/master-data-category.service.js';
@@ -70,7 +70,7 @@ export class MasterDataController {
   @Post('brand/create')
   brandCreate(
     @Body(new ZodValidationPipe(BrandSaveSchema)) dto: BrandSaveDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<BrandDto> {
     return this.brand.create(dto, operator);
@@ -79,7 +79,7 @@ export class MasterDataController {
   @Post('brand/update')
   brandUpdate(
     @Body(new ZodValidationPipe(BrandUpdateSchema)) dto: BrandUpdateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<BrandDto> {
     return this.brand.update(dto, operator);
@@ -88,7 +88,7 @@ export class MasterDataController {
   @Post('brand/delete')
   brandDelete(
     @Body(new ZodValidationPipe(BrandIdSchema)) dto: BrandIdDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.brand.delete(dto, operator);
@@ -107,7 +107,7 @@ export class MasterDataController {
   @Post('brand/batch-status')
   brandBatchStatus(
     @Body(new ZodValidationPipe(BrandBatchStatusSchema)) dto: BrandBatchStatusDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.brand.batchStatus(dto, operator);
@@ -116,7 +116,7 @@ export class MasterDataController {
   @Post('brand/batch-delete')
   brandBatchDelete(
     @Body(new ZodValidationPipe(BrandBatchIdsSchema)) dto: BrandBatchIdsDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.brand.batchDelete(dto, operator);
@@ -139,7 +139,7 @@ export class MasterDataController {
   @Post('unit/create')
   unitCreate(
     @Body(new ZodValidationPipe(UnitCreateSchema)) dto: UnitCreateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<UnitDto> {
     return this.unit.create(dto, operator);
@@ -148,7 +148,7 @@ export class MasterDataController {
   @Post('unit/update')
   unitUpdate(
     @Body(new ZodValidationPipe(UnitUpdateSchema)) dto: UnitUpdateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<UnitDto> {
     return this.unit.update(dto, operator);
@@ -162,7 +162,7 @@ export class MasterDataController {
   @Post('unit/delete')
   unitDelete(
     @Body(new ZodValidationPipe(UnitIdSchema)) dto: UnitIdDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.unit.delete(dto, operator);
@@ -171,7 +171,7 @@ export class MasterDataController {
   @Post('unit/batch-status')
   unitBatchStatus(
     @Body(new ZodValidationPipe(UnitBatchStatusSchema)) dto: UnitBatchStatusDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<UnitBatchStatusResult> {
     return this.unit.batchStatus(dto, operator);
@@ -180,7 +180,7 @@ export class MasterDataController {
   @Post('unit/batch-delete')
   unitBatchDelete(
     @Body(new ZodValidationPipe(UnitBatchIdsSchema)) dto: UnitBatchIdsDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<UnitBatchDeleteResult> {
     return this.unit.batchDelete(dto, operator);
@@ -197,7 +197,7 @@ export class MasterDataController {
   @Post('category/create')
   categoryCreate(
     @Body(new ZodValidationPipe(CategorySaveSchema)) dto: CategorySaveDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<CategoryNodeDto> {
     return this.category.create(dto, operator);
@@ -206,7 +206,7 @@ export class MasterDataController {
   @Post('category/update')
   categoryUpdate(
     @Body(new ZodValidationPipe(CategoryUpdateSchema)) dto: CategoryUpdateDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ): Promise<CategoryNodeDto> {
     return this.category.update(dto, operator);
@@ -215,7 +215,7 @@ export class MasterDataController {
   @Post('category/delete')
   categoryDelete(
     @Body(new ZodValidationPipe(CategoryIdSchema)) dto: CategoryIdDto,
-    @CurrentUser() operator: JwtUserPayload,
+    @CurrentUser() operator: AuthUser,
 
   ) {
     return this.category.delete(dto, operator);

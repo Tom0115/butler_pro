@@ -2,7 +2,7 @@ import { type ErrorCode, type LogAction, type LogModule } from '@butler/api-cont
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import {
@@ -17,7 +17,7 @@ type ArchiveRowVersioned = { name: string; status: string; version: number };
 export interface ArchiveDeleteSpec<T extends ArchiveRowVersioned = ArchiveRowVersioned> {
   prisma: PrismaService;
   opLog: OperationLogService;
-  operator: JwtUserPayload;
+  operator: AuthUser;
   cas: CasDomain;
   id: number;
   version: number;
@@ -53,7 +53,7 @@ export async function runArchiveDelete<T extends ArchiveRowVersioned = ArchiveRo
       if (count === 0) return { count: 0 };
       await spec.opLog.log(
         {
-          userId: BigInt(spec.operator.sub),
+          userId: BigInt(spec.operator.id),
           username: spec.operator.username,
           module: spec.module,
           action: spec.action,
@@ -80,7 +80,7 @@ export async function runArchiveDelete<T extends ArchiveRowVersioned = ArchiveRo
 export interface ArchiveBatchStatusSpec {
   prisma: PrismaService;
   opLog: OperationLogService;
-  operator: JwtUserPayload;
+  operator: AuthUser;
   ids: number[];
   status: string;
   statusLabel: string;
@@ -104,7 +104,7 @@ export async function runArchiveBatchStatus(
     });
     await spec.opLog.log(
       {
-        userId: BigInt(spec.operator.sub),
+        userId: BigInt(spec.operator.id),
         username: spec.operator.username,
         module: spec.module,
         action: spec.action,
@@ -120,7 +120,7 @@ export async function runArchiveBatchStatus(
 export interface ArchiveBatchDeleteSpec {
   prisma: PrismaService;
   opLog: OperationLogService;
-  operator: JwtUserPayload;
+  operator: AuthUser;
   ids: number[];
   context: string;
   label: string;
@@ -179,7 +179,7 @@ export async function runArchiveBatchDelete(
         const allSkipped = [...skipped, ...guard.recheckSkipped];
         await spec.opLog.log(
           {
-            userId: BigInt(spec.operator.sub),
+            userId: BigInt(spec.operator.id),
             username: spec.operator.username,
             module: spec.module,
             action: spec.action,
@@ -202,7 +202,7 @@ export async function runArchiveBatchDelete(
     await withWriteTx(spec.prisma, { context: `${spec.context}Empty` }, async (tx) => {
       await spec.opLog.log(
         {
-          userId: BigInt(spec.operator.sub),
+          userId: BigInt(spec.operator.id),
           username: spec.operator.username,
           module: spec.module,
           action: spec.action,

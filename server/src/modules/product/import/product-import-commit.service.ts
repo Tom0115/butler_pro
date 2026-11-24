@@ -27,7 +27,7 @@ import { withBusinessTx } from '../../../common/db/business-tx.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { logger } from '../../../common/logger/index.js';
 import { runInSavepoint } from '../../../common/db/savepoint.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../auth/auth.decorators.js';
 import { splitImportAliases } from './import-rules.js';
 import { analyzeImportRows, type ImportAnalysisRow } from './product-import-analysis.js';
 import { importRowHasError } from './import-rules.js';
@@ -53,7 +53,7 @@ export class ProductImportCommitService {
 
   async commit(
     dto: ImportCommitRequest,
-    operator: JwtUserPayload,
+    operator: AuthUser,
   ): Promise<ImportCommitResult> {
     const policy = dto.options.duplicatePolicy ?? IMPORT_DUPLICATE_POLICY.ERROR;
     const reservedCodes = await this.reserveImportCodes(dto);
@@ -109,7 +109,7 @@ export class ProductImportCommitService {
 
         const codeGenerated = state.codeNorm === '';
         const code = codeGenerated ? reservedCodes[autoCursor++] : state.codeNorm;
-        const input = this.buildImportInput(state, data, code, BigInt(operator.sub));
+        const input = this.buildImportInput(state, data, code, operator.id);
         try {
           const written = await runInSavepoint(tx, String(i), () =>
             this.inserter.insert(tx, input, { codeGenerated }, operator),
@@ -177,7 +177,7 @@ export class ProductImportCommitService {
 
       await this.opLog.log(
         {
-          userId: BigInt(operator.sub),
+          userId: operator.id,
           username: operator.username,
           module: LOG_MODULES.PRODUCT,
           action: LOG_ACTIONS.PRODUCT_IMPORT,
