@@ -25,7 +25,7 @@ import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '
 import { listArchivePage } from './archive-list-page.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { type CasDomain, updateWithCas } from '../../../common/crud/cas.js';
+import { type CasDomain, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
 import { unitAuditSnapshot, type UnitDeleteBeforeRow } from './master-data-audit.js';
 
 const UNIT_CAS: CasDomain = {
@@ -141,12 +141,6 @@ export class MasterDataUnitService {
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row, patch } = outcome;
         const changedFields = UNIT_UPDATE_FIELDS.filter((k) => k in patch);
-        const beforeSnap: Record<string, unknown> = {};
-        const afterSnap: Record<string, unknown> = {};
-        for (const key of changedFields) {
-          beforeSnap[key] = (before as unknown as Record<string, unknown>)[key];
-          afterSnap[key] = (row as unknown as Record<string, unknown>)[key];
-        }
         await this.opLog.log(
           {
             userId: BigInt(operator.sub),
@@ -155,7 +149,7 @@ export class MasterDataUnitService {
             action: LOG_ACTIONS.UNIT_UPDATE,
             targetId: row.id,
             targetDesc: `单位 ${row.name}`,
-            detail: { changed: changedFields, before: beforeSnap, after: afterSnap },
+            detail: casAuditDetail(before, row, changedFields),
           },
           { tx },
         );

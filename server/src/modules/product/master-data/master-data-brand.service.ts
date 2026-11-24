@@ -20,7 +20,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { brandAuditSnapshot, type BrandDeleteBeforeRow } from './master-data-audit.js';
-import { type CasDomain, updateWithCas } from '../../../common/crud/cas.js';
+import { type CasDomain, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { containsPattern } from '../../../common/utils/like-escape.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
@@ -168,12 +168,6 @@ export class MasterDataBrandService {
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row, patch } = outcome;
         const changedFields = BRAND_UPDATE_FIELDS.filter((k) => k in patch);
-        const beforeSnap: Record<string, unknown> = {};
-        const afterSnap: Record<string, unknown> = {};
-        for (const key of changedFields) {
-          beforeSnap[key] = (before as unknown as Record<string, unknown>)[key];
-          afterSnap[key] = (row as unknown as Record<string, unknown>)[key];
-        }
         await this.opLog.log(
           {
             userId: BigInt(operator.sub),
@@ -182,7 +176,7 @@ export class MasterDataBrandService {
             action: LOG_ACTIONS.BRAND_UPDATE,
             targetId: row.id,
             targetDesc: `品牌 ${row.name}`,
-            detail: { changed: changedFields, before: beforeSnap, after: afterSnap },
+            detail: casAuditDetail(before, row, changedFields),
           },
           { tx },
         );
