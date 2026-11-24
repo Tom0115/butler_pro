@@ -96,8 +96,18 @@ describe('batchStatus 只写变化行', () => {
     assert.deepEqual(r.skipped, [{ id: '4', reason: 'missing' }]);
     assert.deepEqual(calls[0]!.where, { id: { in: [3n, 4n] }, status: { not: 'disabled' } });
     assert.deepEqual(calls[0]!.data, { status: 'disabled', version: { increment: 1 } });
-    const detail = logs[0]!.detail as { count: number; ids: number[]; status: string };
-    assert.deepEqual(detail, { count: 1, status: 'disabled', ids: ['3'], skipped: 1 });
+    const detail = logs[0]!.detail as {
+      count: number;
+      ids: string[];
+      status: string;
+      skipped: Array<{ id: string; reason: string }>;
+    };
+    assert.deepEqual(detail, {
+      count: 1,
+      status: 'disabled',
+      ids: ['3'],
+      skipped: [{ id: '4', reason: 'missing' }],
+    });
   });
 });
 

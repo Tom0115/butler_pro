@@ -459,7 +459,7 @@ describe('batchStatus', () => {
       count: 2,
       status: BRAND_STATUS.DISABLED,
       ids: ['1', '3'],
-      skipped: 1,
+      skipped: [{ id: '2', reason: 'already' }],
     });
     assert.equal(txSeen.length, 1);
   });

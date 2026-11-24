@@ -297,7 +297,10 @@ describe('batchStatus', () => {
     });
     assert.deepEqual(captured.select, { id: true });
     assert.deepEqual((logs[0]!.detail as { ids: string[] }).ids, ['1', '2']);
-    assert.equal((logs[0]!.detail as { skipped: number }).skipped, 1);
+    assert.deepEqual(
+      (logs[0]!.detail as { skipped: Array<{ id: string; reason: string }> }).skipped,
+      [{ id: '3', reason: 'already' }],
+    );
   });
 
   it('勾了但库里已不存在的行 → skipped.reason = missing', async () => {
