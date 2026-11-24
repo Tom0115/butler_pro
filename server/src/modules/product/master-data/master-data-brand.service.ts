@@ -259,25 +259,28 @@ export class MasterDataBrandService {
           where: { id: { in: ids } },
           select: { id: true, name: true },
         }),
-      inUseReasons: async (ids) => {
-        const rows = await this.prisma.product.groupBy({
-          by: ['brandId'],
-          where: { brandId: { in: ids } },
-          _count: { _all: true },
-        });
-        return new Map(rows.map((r) => [String(r.brandId), '已被商品引用']));
-      },
-      recheckInUseReasons: async (tx, aliveIds) => {
-        const rows = await tx.product.groupBy({
-          by: ['brandId'],
-          where: { brandId: { in: aliveIds } },
-          _count: { _all: true },
-        });
-        return new Map(rows.map((r) => [String(r.brandId), '已被商品引用']));
-      },
+      inUseReasons: (ids) => this.findInUseReasons(ids),
+      recheckInUseReasons: (tx, aliveIds) => this.findInUseReasons(aliveIds, tx),
       deleteRows: async (tx, ids) =>
         (await tx.brand.deleteMany({ where: { id: { in: ids } } })).count,
     });
+  }
+
+  private async findInUseReasons(
+    ids: bigint[],
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await db.product.groupBy({
+      by: ['brandId'],
+      where: { brandId: { in: ids } },
+      _count: { _all: true },
+    });
+    return new Map(
+      rows
+        .filter((r): r is typeof r & { brandId: bigint } => r.brandId !== null)
+        .map((r) => [toWireId(r.brandId), '已被商品引用']),
+    );
   }
   async options(query: BrandOptionsQuery) {
     const conds: Prisma.Sql[] = [];
