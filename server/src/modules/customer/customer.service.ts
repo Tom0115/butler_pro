@@ -38,7 +38,6 @@ import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
-import { customerAuditSnapshot, type CustomerDeleteBeforeRow } from './customer-audit.js';
 
 type CustomerNameRow = { id: bigint; name: string; status: string };
 
@@ -89,6 +88,38 @@ const CUSTOMER_SELECT = {
   createdAt: true,
   version: true,
 } satisfies Prisma.CustomerSelect;
+
+type CustomerAuditRow = {
+  name: string;
+  status: string;
+  contact: string | null;
+  phone: string | null;
+  address: string | null;
+  email: string | null;
+  wechat: string | null;
+  taxNo: string | null;
+  bankName: string | null;
+  bankAccount: string | null;
+  remark: string | null;
+};
+
+type CustomerDeleteBeforeRow = CustomerAuditRow & { version: number };
+
+function customerAuditSnapshot(row: CustomerAuditRow): Record<string, unknown> {
+  return {
+    name: row.name,
+    status: row.status,
+    contact: row.contact,
+    phone: row.phone,
+    address: row.address,
+    email: row.email,
+    wechat: row.wechat,
+    taxNo: row.taxNo,
+    bankName: row.bankName,
+    bankAccount: row.bankAccount,
+    remark: row.remark,
+  };
+}
 
 @Injectable()
 export class CustomerService {
