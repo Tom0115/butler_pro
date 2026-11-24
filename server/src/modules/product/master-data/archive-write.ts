@@ -161,28 +161,29 @@ export async function runArchiveBatchDelete(
   spec: ArchiveBatchDeleteSpec,
 ): Promise<{ deleted: number; skipped: BatchDeleteSkipEntry[] }> {
   const ids = spec.ids.map((id) => toDbId(id));
-  const nameOf = new Map((await spec.listNames(ids)).map((r) => [String(r.id), r.name]));
+  const nameOf = new Map((await spec.listNames(ids)).map((r) => [toWireId(r.id), r.name]));
   const inUseById = await spec.inUseReasons(ids);
 
   const skipped: BatchDeleteSkipEntry[] = [];
   const deletable: bigint[] = [];
-  for (const id of spec.ids) {
-    const name = nameOf.get(String(id));
+  for (const id of ids) {
+    const wire = toWireId(id);
+    const name = nameOf.get(wire);
     if (name === undefined) {
       skipped.push({
-        id,
+        id: wire,
         name: `#${id}`,
         reason: '不存在或已被删除',
         reasonCode: BATCH_DELETE_SKIP_REASON.MISSING,
       });
       continue;
     }
-    const reason = inUseById.get(String(id));
+    const reason = inUseById.get(wire);
     if (reason !== undefined) {
-      skipped.push({ id, name, reason, reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE });
+      skipped.push({ id: wire, name, reason, reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE });
       continue;
     }
-    deletable.push(toDbId(id));
+    deletable.push(id);
   }
 
   const attempted = spec.ids.length;
@@ -197,6 +198,7 @@ export async function runArchiveBatchDelete(
         const guard = await lockRecheckDeleteGuarded(tx, {
           table: spec.table,
           ids: deletable,
+          nameOf,
           recheckInUseReasons: spec.recheckInUseReasons,
           deleteRows: spec.deleteRows,
         });

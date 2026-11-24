@@ -589,7 +589,7 @@ describe('batchDelete', () => {
     assert.equal(r.deleted, 0);
 
     assert.deepEqual(r.skipped, [
-      { id: '7', name: '#7', reason: '不存在或已被删除', reasonCode: 'missing' },
+      { id: '7', name: '件', reason: '不存在或已被删除', reasonCode: 'missing' },
     ]);
     const detail = logs[0]?.detail as Record<string, unknown>;
     assert.equal(detail.deleted, 0);

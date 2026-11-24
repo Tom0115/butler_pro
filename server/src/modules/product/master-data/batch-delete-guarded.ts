@@ -14,6 +14,7 @@ export interface BatchDeleteSkipEntry {
 export interface BatchDeleteGuardSpec {
   table: BatchDeleteTable;
   ids: readonly bigint[];
+  nameOf: Map<string, string>;
   recheckInUseReasons: (
     tx: Prisma.TransactionClient,
     aliveIds: bigint[],
@@ -40,7 +41,7 @@ export async function lockRecheckDeleteGuarded(
     .filter((id) => !alive.has(String(id)))
     .map((id) => ({
       id: toWireId(id),
-      name: `#${id}`,
+      name: spec.nameOf.get(toWireId(id)) ?? `#${id}`,
       reason: '不存在或已被删除',
       reasonCode: BATCH_DELETE_SKIP_REASON.MISSING,
     }));

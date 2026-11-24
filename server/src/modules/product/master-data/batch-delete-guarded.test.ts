@@ -21,6 +21,7 @@ test('按 id 升序 FOR UPDATE 加锁，复核在锁后，只删无引用行', a
   const out = await lockRecheckDeleteGuarded(tx, {
     table: 'brands',
     ids: [1n, 2n],
+    nameOf: new Map(),
     recheckInUseReasons: async (_tx, aliveIds) => {
       seq.push('refcheck');
       assert.deepEqual(aliveIds, [1n, 2n]);
@@ -47,11 +48,12 @@ test('按 id 升序 FOR UPDATE 加锁，复核在锁后，只删无引用行', a
   ]);
 });
 
-test('加锁只拿到部分候选：锁不到的行补 skipped（不存在或已被删除）', async () => {
+test('加锁只拿到部分候选：锁不到的行补 skipped，名字回填预读真名', async () => {
   const tx = { $queryRaw: async () => [{ id: 1n, name: 'A' }] } as never;
   const out = await lockRecheckDeleteGuarded(tx, {
     table: 'units',
     ids: [1n, 2n],
+    nameOf: new Map([['2', 'B']]),
     recheckInUseReasons: async () => new Map(),
     deleteRows: async (_tx, ids) => ids.length,
   });
@@ -59,7 +61,7 @@ test('加锁只拿到部分候选：锁不到的行补 skipped（不存在或已
   assert.deepEqual(out.recheckSkipped, [
     {
       id: '2',
-      name: '#2',
+      name: 'B',
       reason: '不存在或已被删除',
       reasonCode: BATCH_DELETE_SKIP_REASON.MISSING,
     },
@@ -72,6 +74,7 @@ test('无可删行：不调用 deleteRows', async () => {
   const out = await lockRecheckDeleteGuarded(tx, {
     table: 'customers',
     ids: [1n],
+    nameOf: new Map(),
     recheckInUseReasons: async () => new Map(),
     deleteRows: async () => {
       deleteCalled = true;
