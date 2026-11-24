@@ -246,9 +246,10 @@ describe('create', () => {
     };
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeServiceWithOpts(prisma, logs, optsSeen);
-    const r = await service.create({ name: '新客户', contact: '张三', phone: '13900001111' }, operator);
+    const r = await service.create({ name: '新客户A', contact: '张三', phone: '13900001111' }, operator);
     assert.equal(r.id, 7);
     assert.equal(captured.args?.data?.creatorId, 1n);
+    assert.equal(captured.args?.data?.nameNorm, normalizeForDup('新客户A'), 'create 写 nameNorm（大写被归一小写）');
     const token = String(captured.args?.data?.searchToken);
     assert.match(token, /xinkehu/, 'create 写 searchToken（按名称生成）');
     assert.match(token, /zhangsan/, 'create 的 searchToken 含联系人');
@@ -557,12 +558,12 @@ describe('update 乐观锁', () => {
     };
     const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }) };
     const service = makeService(prisma, logs);
-    const r = await service.update({ id: 1, version: 2, name: '新名' }, operator);
+    const r = await service.update({ id: 1, version: 2, name: '新名A' }, operator);
     assert.equal(r.name, '新名');
     const token = String(captured.data?.searchToken);
     assert.match(token, /xinming/, '改名重算 searchToken');
     assert.ok(token.includes('13900001111'), '未变的电话仍在 searchToken');
-    assert.equal(captured.data?.nameNorm, normalizeForDup('新名'), '改名重算 nameNorm');
+    assert.equal(captured.data?.nameNorm, normalizeForDup('新名A'), '改名重算 nameNorm（大写被归一小写）');
     assert.deepEqual((logs[0]!.detail as { changed: string[] }).changed, ['name']);
   });
 
@@ -874,9 +875,10 @@ describe('ensure', () => {
       $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn({ customer }),
     };
     const service = makeService(prisma, []);
-    const r = await service.ensure({ name: '新客' }, operator);
+    const r = await service.ensure({ name: '新客B' }, operator);
     assert.equal(r.created, true);
     assert.equal(captured.data?.creatorId, 1n);
+    assert.equal(captured.data?.nameNorm, normalizeForDup('新客B'), 'ensure 写 nameNorm（大写被归一小写）');
     assert.match(String(captured.data?.searchToken), /xinke/, 'ensure 写 searchToken');
   });
 

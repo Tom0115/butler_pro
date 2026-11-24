@@ -126,6 +126,17 @@ function customerAuditSnapshot(row: CustomerAuditRow): Record<string, unknown> {
   };
 }
 
+function customerDerivedColumns(parts: {
+  name: string;
+  contact: string | null;
+  phone: string | null;
+}): { nameNorm: string; searchToken: string } {
+  return {
+    nameNorm: normalizeForDup(parts.name),
+    searchToken: buildCustomerSearchText(parts),
+  };
+}
+
 @Injectable()
 export class CustomerService {
   constructor(
@@ -229,8 +240,7 @@ export class CustomerService {
         const row = await tx.customer.create({
           data: {
             ...this.toData(dto),
-            nameNorm: normalizeForDup(dto.name),
-            searchToken: buildCustomerSearchText({
+            ...customerDerivedColumns({
               name: dto.name,
               contact: dto.contact ?? null,
               phone: dto.phone ?? null,
@@ -277,8 +287,9 @@ export class CustomerService {
               const name = dto.name !== undefined ? dto.name : b.name;
               const contact = dto.contact !== undefined ? dto.contact : b.contact;
               const phone = dto.phone !== undefined ? dto.phone : b.phone;
-              if (changedFields.has('name')) next.nameNorm = normalizeForDup(name);
-              next.searchToken = buildCustomerSearchText({ name, contact, phone });
+              const derived = customerDerivedColumns({ name, contact, phone });
+              if (changedFields.has('name')) next.nameNorm = derived.nameNorm;
+              next.searchToken = derived.searchToken;
             }
             return next;
           },
@@ -422,8 +433,7 @@ export class CustomerService {
         const created = await tx.customer.create({
           data: {
             name: dto.name,
-            nameNorm: normalizeForDup(dto.name),
-            searchToken: buildCustomerSearchText({ name: dto.name, contact: null, phone: null }),
+            ...customerDerivedColumns({ name: dto.name, contact: null, phone: null }),
             creatorId: BigInt(operator.sub),
           },
           select: {
