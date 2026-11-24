@@ -6,6 +6,7 @@ import { OperationLogService } from '../src/modules/system/operation-log.service
 import { CustomerService } from '../src/modules/customer/customer.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
+import { parseDate } from '../src/common/utils/date.js';
 import { buildCustomerSearchText } from '../src/common/utils/search-text.js';
 import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
@@ -285,6 +286,111 @@ async function main() {
       await prisma.customer.deleteMany({ where: { id: { in: ids } } });
     };
     const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+    const inUseNo = (suffix: string) => `__probe_del_${Date.now()}${suffix}`;
+    const assertDeleteBlocked = async (
+      label: string,
+      target: { id: bigint; version: number },
+      expectedReason: string,
+    ) => {
+      let blockedErr: BizException | undefined;
+      try {
+        await service.delete({ id: String(target.id), version: target.version } as never, operator);
+      } catch (e) {
+        blockedErr = e as BizException;
+      }
+      check(
+        `${label}：CUSTOMER_IN_USE 且文案含「${expectedReason}」与「可改为停用」`,
+        blockedErr?.bizCode === ERR.CUSTOMER.IN_USE &&
+          blockedErr.message.includes(expectedReason) &&
+          blockedErr.message.includes('可改为停用'),
+        `${blockedErr?.bizCode} ${blockedErr?.message ?? ''}`,
+      );
+      const afterBlocked = await prisma.customer.findUniqueOrThrow({
+        where: { id: target.id },
+        select: { version: true },
+      });
+      check(
+        `${label}：行仍在且 version 未推进`,
+        afterBlocked.version === target.version,
+        `version=${afterBlocked.version}`,
+      );
+      const blockedAudit = await prisma.operationLog.count({
+        where: { targetId: target.id, action: LOG_ACTIONS.CUSTOMER_DELETE },
+      });
+      check(`${label}：被拦不留 CUSTOMER_DELETE 审计`, blockedAudit === 0, `实际 ${blockedAudit} 条`);
+    };
+
+    const refSale = await fresh('refsale');
+    const refSaleOrder = await prisma.salesOrder.create({
+      data: {
+        orderNo: inUseNo('s'),
+        customerId: refSale.id,
+        totalAmount: 0,
+        saleDate: parseDate('2026-11-24'),
+        creatorId: user.id,
+      },
+      select: { id: true },
+    });
+    await assertDeleteBlocked('单删被销售单引用', refSale, '已有销售单');
+    await prisma.salesOrder.delete({ where: { id: refSaleOrder.id } });
+    const refSaleDeleted = await service.delete(
+      { id: String(refSale.id), version: refSale.version } as never,
+      operator,
+    );
+    check('去掉销售单引用后同 version 单删成功', refSaleDeleted.success === true);
+    await prisma.operationLog.deleteMany({ where: { targetId: refSale.id } });
+
+    const refRet = await fresh('refret');
+    const refReturnOrder = await prisma.saleReturnOrder.create({
+      data: {
+        returnNo: inUseNo('r'),
+        customerId: refRet.id,
+        returnAmount: 0,
+        returnDate: parseDate('2026-11-24'),
+        operatorId: user.id,
+      },
+      select: { id: true },
+    });
+    await assertDeleteBlocked('单删被退货单引用', refRet, '已有退货单');
+    await prisma.saleReturnOrder.delete({ where: { id: refReturnOrder.id } });
+    const refRetDeleted = await service.delete(
+      { id: String(refRet.id), version: refRet.version } as never,
+      operator,
+    );
+    check('去掉退货单引用后同 version 单删成功', refRetDeleted.success === true);
+    await prisma.operationLog.deleteMany({ where: { targetId: refRet.id } });
+
+    const refBoth = await fresh('refboth');
+    const bothSaleOrder = await prisma.salesOrder.create({
+      data: {
+        orderNo: inUseNo('b'),
+        customerId: refBoth.id,
+        totalAmount: 0,
+        saleDate: parseDate('2026-11-24'),
+        creatorId: user.id,
+      },
+      select: { id: true },
+    });
+    const bothReturnOrder = await prisma.saleReturnOrder.create({
+      data: {
+        returnNo: inUseNo('b'),
+        customerId: refBoth.id,
+        returnAmount: 0,
+        returnDate: parseDate('2026-11-24'),
+        operatorId: user.id,
+      },
+      select: { id: true },
+    });
+    await assertDeleteBlocked('单删双引用仍报销售单优先', refBoth, '已有销售单');
+    await prisma.salesOrder.delete({ where: { id: bothSaleOrder.id } });
+    await prisma.saleReturnOrder.delete({ where: { id: bothReturnOrder.id } });
+    const refBothDeleted = await service.delete(
+      { id: String(refBoth.id), version: refBoth.version } as never,
+      operator,
+    );
+    check('双引用清空后同 version 单删成功', refBothDeleted.success === true);
+    await prisma.operationLog.deleteMany({ where: { targetId: refBoth.id } });
 
     const expired = await fresh('expired', { remark: 'r0', phone: 'p0' });
     const expiredIds = [expired.id];
@@ -716,9 +822,15 @@ async function main() {
     check('探针临时客户已清理，行数回到基线', (await prisma.customer.count()) === optionsBaseline);
 
     console.log(
-      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 改名竞速 name_norm 同步 / 审计同事务 / 空保存不写 / 改名撞名被唯一键拦下且 A 行原样 / ensure 只建一条 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 / options 截断·回填·置顶·停用·拼音·通配符转义 / before 过期不覆盖 / 七路混跑守恒 / 审计失败整笔回滚 全部成立',
+      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 改名竞速 name_norm 同步 / 审计同事务 / 空保存不写 / 改名撞名被唯一键拦下且 A 行原样 / ensure 只建一条 / 并发删除只成一次 / 单删被引用 IN_USE 分级（销售/退货/双引用销售优先，拦截不动 version 不留痕） / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 / options 截断·回填·置顶·停用·拼音·通配符转义 / before 过期不覆盖 / 七路混跑守恒 / 审计失败整笔回滚 全部成立',
     );
   } finally {
+    await prisma.salesOrder
+      .deleteMany({ where: { orderNo: { startsWith: '__probe_del_' } } })
+      .catch(() => undefined);
+    await prisma.saleReturnOrder
+      .deleteMany({ where: { returnNo: { startsWith: '__probe_del_' } } })
+      .catch(() => undefined);
     if (customerId != null) {
       await prisma.operationLog.deleteMany({ where: { targetId: customerId } }).catch(() => undefined);
       await prisma.customer.deleteMany({ where: { id: customerId } }).catch(() => undefined);

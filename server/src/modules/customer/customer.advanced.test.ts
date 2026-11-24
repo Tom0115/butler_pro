@@ -825,6 +825,60 @@ describe('delete 边界', () => {
       },
     );
   });
+
+  it('被引用（预检命中）→ CUSTOMER_IN_USE 友好文案，不进删除、不留审计', async () => {
+    const logs: LogEntry[] = [];
+    let deleteCalled = false;
+    const before = row({ contact: '李四' });
+    const customer = {
+      findUnique: async (args: { select?: Record<string, unknown> }) =>
+        args.select && Object.keys(args.select).length === 1 ? { version: before.version } : before,
+      deleteMany: async () => {
+        deleteCalled = true;
+        return { count: 1 };
+      },
+    };
+    const tx = { customer, $queryRaw: refRaw([{ customerId: 1n, reason: '已有销售单' }], []) };
+    const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx) };
+    const service = makeService(prisma, logs);
+    await assert.rejects(
+      () => service.delete({ id: '1', version: before.version }, operator),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        const err = e as BizException;
+        assert.equal(err.bizCode, ERR.CUSTOMER.IN_USE);
+        assert.match(err.message, /已有销售单/);
+        assert.match(err.message, /可改为停用/);
+        return true;
+      },
+    );
+    assert.equal(deleteCalled, false, '预检命中应在 deleteMany 前拦截');
+    assert.equal(logs.length, 0, '被拦不留审计');
+  });
+
+  it('预检通过但删除瞬间挂上引用（P2003 FK 竞态）→ CUSTOMER_IN_USE 竞态文案', async () => {
+    const before = row();
+    const customer = {
+      findUnique: async (args: { select?: Record<string, unknown> }) =>
+        args.select && Object.keys(args.select).length === 1 ? { version: before.version } : before,
+      deleteMany: async () => {
+        throw new Prisma.PrismaClientKnownRequestError('fk', { code: 'P2003', clientVersion: 'test' });
+      },
+    };
+    const tx = { customer, $queryRaw: refRaw([], []) };
+    const prisma = { customer, $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx) };
+    const service = makeService(prisma, []);
+    await assert.rejects(
+      () => service.delete({ id: '1', version: before.version }, operator),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        const err = e as BizException;
+        assert.equal(err.bizCode, ERR.CUSTOMER.IN_USE);
+        assert.match(err.message, /删除瞬间有单据挂上了该客户，本次未删除/);
+        return true;
+      },
+    );
+  });
 });
 
 describe('ensure', () => {
