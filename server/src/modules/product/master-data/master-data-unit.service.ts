@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS, UNIT_STATUS_NAMES } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS, UNIT_STATUS_NAMES, UNIT_UPDATE_FIELDS } from '@butler/api-contracts';
 import type {
   UnitBatchDeleteResult,
   UnitBatchIdsDto,
@@ -33,8 +33,6 @@ const UNIT_CAS: CasDomain = {
   notFound: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
   conflict: { code: ERR.PRODUCT.UNIT_VERSION_CONFLICT, message: '该单位已被他人修改，请刷新后重试' },
 };
-
-const UNIT_UPDATE_FIELDS = ['name', 'status'] as const;
 
 type UnitCasPatch = CasPatch<Prisma.UnitUpdateManyMutationInput>;
 

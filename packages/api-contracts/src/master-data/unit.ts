@@ -10,6 +10,7 @@ import {
   BatchStatusResultSchema,
   type BatchStatusResult,
 } from '../core/batch-result.js';
+import { fieldList } from '../core/field-list.js';
 
 // 单位（REQUIREMENTS 5.5）：与品牌同构的启停口径；展示序 = id 序（sortOrder 已砍）；文件内段序（backend.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
 
@@ -125,17 +126,21 @@ export type UnitCreateDto = z.infer<typeof UnitCreateSchema>;
 
 // 编辑入参：差量提交——name/status 都可缺省（缺省 = 不改动），两者至少给一个；version 必填（乐观锁）：调用方须回传列表拿到的当前版本，服务端 CAS 比对，版本不一致即拒（PRODUCT_UNIT_VERSION_CONFLICT）。
 // 差量是必须的：只换令牌重发整份表单会静默覆盖别人刚改的字段（backend.md §12.1）；对象级 refine 让本 schema 只能作为终端使用（schema-tail-safety.test.ts 的 SEALED）
-export const UnitUpdateSchema = z
-  .object({
-    name: unitNameSchema.optional(),
-    id: idField(),
-    status: unitStatusSchema.optional(),
-    version: versionField(),
-  })
-  .refine((v) => v.name !== undefined || v.status !== undefined, {
+const UnitUpdateBodySchema = UnitCreateSchema.partial().extend({
+  id: idField(),
+  status: unitStatusSchema.optional(),
+  version: versionField(),
+});
+
+export const UNIT_UPDATE_FIELDS = fieldList(UnitUpdateBodySchema, 'id', 'version');
+
+export const UnitUpdateSchema = UnitUpdateBodySchema.refine(
+  (v) => UNIT_UPDATE_FIELDS.some((k) => v[k] !== undefined),
+  {
     message: '至少要提交一个要改动的字段',
     path: ['name'],
-  });
+  },
+);
 
 export type UnitUpdateDto = z.infer<typeof UnitUpdateSchema>;
 

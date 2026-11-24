@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { BRAND_STATUS, BRAND_STATUS_NAMES, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
+import { BRAND_STATUS, BRAND_STATUS_NAMES, BRAND_UPDATE_FIELDS, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type {
   BrandBatchDeleteResult,
   BrandBatchIdsDto,
@@ -41,8 +41,6 @@ const BRAND_CAS: CasDomain = {
   notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
   conflict: { code: ERR.PRODUCT.BRAND_VERSION_CONFLICT, message: '该品牌已被他人修改，请刷新后重试' },
 };
-
-const BRAND_UPDATE_FIELDS = ['name', 'status', 'remark'] as const;
 
 type BrandCasPatch = CasPatch<Prisma.BrandUpdateManyMutationInput>;
 

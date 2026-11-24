@@ -14,6 +14,7 @@ import {
   type BatchDeleteResult,
   type BatchStatusResult,
 } from '../core/batch-result.js';
+import { fieldList } from '../core/field-list.js';
 
 // 品牌（REQUIREMENTS 5.5；表结构 server/prisma/schema/product.prisma）；文件内段序（backend.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
 
@@ -150,15 +151,21 @@ export type BrandSaveDto = z.infer<typeof BrandSaveSchema>;
 // 编辑入参：在新建基础上加 id 与 status（status 缺省 = 不改动）；version 必填（乐观锁）：调用方须回传列表/详情拿到的当前版本，服务端 CAS 比对，版本不一致即拒（PRODUCT_BRAND_VERSION_CONFLICT），避免并发丢失更新
 // name 也允许缺省（2026-11-05 差量提交）：只改状态/备注的请求不带 name 时，服务端不会拿它参与改名与重名判定——
 // 否则前端「拿到新令牌后整份表单重发」会把别人刚改的名字写回旧值（backend.md §12.1）。三个字段全缺省 = 无意义提交，契约层直接拒。
-export const BrandUpdateSchema = BrandSaveSchema.extend({
-  name: brandNameSchema.optional(),
+const BrandUpdateBodySchema = BrandSaveSchema.partial().extend({
   id: idField(),
   status: brandStatusSchema.optional(),
   version: versionField(),
-}).refine((v) => v.name !== undefined || v.status !== undefined || v.remark !== undefined, {
-  message: '至少要提交一个要改动的字段',
-  path: ['name'],
 });
+
+export const BRAND_UPDATE_FIELDS = fieldList(BrandUpdateBodySchema, 'id', 'version');
+
+export const BrandUpdateSchema = BrandUpdateBodySchema.refine(
+  (v) => BRAND_UPDATE_FIELDS.some((k) => v[k] !== undefined),
+  {
+    message: '至少要提交一个要改动的字段',
+    path: ['name'],
+  },
+);
 
 export type BrandUpdateDto = z.infer<typeof BrandUpdateSchema>;
 
