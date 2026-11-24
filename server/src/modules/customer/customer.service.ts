@@ -94,6 +94,8 @@ const CUSTOMER_SELECT = {
   version: true,
 } satisfies Prisma.CustomerSelect;
 
+type CustomerSelectedRow = Prisma.CustomerGetPayload<{ select: typeof CUSTOMER_SELECT }>;
+
 type CustomerAuditRow = {
   name: string;
   status: string;
@@ -107,8 +109,6 @@ type CustomerAuditRow = {
   bankAccount: string | null;
   remark: string | null;
 };
-
-type CustomerDeleteBeforeRow = CustomerAuditRow & { version: number };
 
 function customerAuditSnapshot(row: CustomerAuditRow): Record<string, unknown> {
   return {
@@ -322,7 +322,8 @@ export class CustomerService {
     );
   }
   async delete(dto: CustomerDeleteDto, operator: AuthUser) {
-    return runArchiveDelete<CustomerDeleteBeforeRow>({
+    const id = toDbId(dto.id);
+    return runArchiveDelete<CustomerSelectedRow>({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -336,31 +337,14 @@ export class CustomerService {
       inUseCode: ERR.CUSTOMER.IN_USE,
       inUseRaceMessage: '删除瞬间有单据挂上了该客户，本次未删除，请刷新后重试',
       inUseMessage: (reason) => `该客户${reason}，无法删除；可改为停用（历史单据会保留）`,
-      loadBefore: (tx): Promise<CustomerDeleteBeforeRow | null> =>
-        tx.customer.findUnique({
-          where: { id: toDbId(dto.id) },
-          select: {
-            name: true,
-            status: true,
-            contact: true,
-            phone: true,
-            address: true,
-            email: true,
-            wechat: true,
-            taxNo: true,
-            bankName: true,
-            bankAccount: true,
-            remark: true,
-            version: true,
-          },
-        }),
+      loadBefore: (tx) => tx.customer.findUnique({ where: { id }, select: CUSTOMER_SELECT }),
       snapshot: customerAuditSnapshot,
       inUseReason: async (tx, id) =>
         (await this.findInUseReasons([toWireId(id)], tx)).get(String(toWireId(id))) ?? null,
       deleteRow: async (tx, id, version) =>
         (await tx.customer.deleteMany({ where: { id, version } })).count,
       reloadVersion: () =>
-        this.prisma.customer.findUnique({ where: { id: toDbId(dto.id) }, select: { version: true } }),
+        this.prisma.customer.findUnique({ where: { id }, select: { version: true } }),
     });
   }
   async batchStatus(
