@@ -114,10 +114,10 @@ export class ProductBatchService {
       label: '商品',
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.PRODUCT_BATCH_STATUS,
-      markChanged: (tx, ids) =>
+      markChanged: (tx, ids, status) =>
         tx.product.updateManyAndReturn({
-          where: { id: { in: ids }, status: { not: dto.status } },
-          data: { status: dto.status, version: { increment: 1 } },
+          where: { id: { in: ids }, status: { not: status } },
+          data: { status, version: { increment: 1 } },
           select: { id: true },
         }),
       findExisting: (tx, rest) =>

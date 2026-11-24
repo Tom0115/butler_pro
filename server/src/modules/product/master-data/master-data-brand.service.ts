@@ -228,10 +228,10 @@ export class MasterDataBrandService {
       label: '品牌',
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.BRAND_BATCH_STATUS,
-      markChanged: (tx, ids) =>
+      markChanged: (tx, ids, status) =>
         tx.brand.updateManyAndReturn({
-          where: { id: { in: ids }, status: { not: dto.status } },
-          data: { status: dto.status, version: { increment: 1 } },
+          where: { id: { in: ids }, status: { not: status } },
+          data: { status, version: { increment: 1 } },
           select: { id: true },
         }),
       findExisting: (tx, rest) =>

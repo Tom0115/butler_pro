@@ -84,27 +84,31 @@ export async function runArchiveDelete<T extends ArchiveRowVersioned = ArchiveRo
   return { success: true as const };
 }
 
-export interface ArchiveBatchStatusSpec {
+export interface ArchiveBatchStatusSpec<S extends string = string> {
   prisma: PrismaService;
   opLog: OperationLogService;
   operator: AuthUser;
   ids: string[];
-  status: string;
+  status: S;
   statusLabel: string;
   context: string;
   label: string;
   module: LogModule;
   action: LogAction;
-  markChanged: (tx: Prisma.TransactionClient, ids: bigint[]) => Promise<Array<{ id: bigint }>>;
+  markChanged: (
+    tx: Prisma.TransactionClient,
+    ids: bigint[],
+    status: S,
+  ) => Promise<Array<{ id: bigint }>>;
   findExisting: (tx: Prisma.TransactionClient, ids: bigint[]) => Promise<Array<{ id: bigint }>>;
 }
 
-export async function runArchiveBatchStatus(
-  spec: ArchiveBatchStatusSpec,
+export async function runArchiveBatchStatus<S extends string = string>(
+  spec: ArchiveBatchStatusSpec<S>,
 ): Promise<BatchStatusResult> {
   const ids = spec.ids.map((n) => toDbId(n));
   return withWriteTx(spec.prisma, { context: spec.context }, async (tx) => {
-    const changedRows = await spec.markChanged(tx, ids);
+    const changedRows = await spec.markChanged(tx, ids, spec.status);
     const changedIds = changedRows.map((r) => toWireId(r.id));
     const changedSet = new Set(changedRows.map((r) => r.id));
     const restIds = ids.filter((id) => !changedSet.has(id));
