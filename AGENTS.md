@@ -60,7 +60,7 @@ pnpm dev / lint / gate / gate:full   # 三包并行：dev 起全栈；lint 提�
 | 里程碑 GUI 验收清单（自检用） | docs/archive/M7.md |
 | 技术栈 / 工程结构 / monorepo 规则 / 模块与页面代码组织 / **完整命令表** | docs/conventions/structure.md |
 | **写迁移**（执行序 / 身份选择 / 模板 / 验收三条 / 六条红线）；**哪些 SQL 是手写、schema 表达不了的**（逐项登记册） | docs/conventions/database.md（canonical） |
-| API 协议 / 契约模式 / 错误码 / 常量与枚举；**文本清洗与搜索归一**（哪类字段用哪个归一件、编码为何保符号） | docs/conventions/backend.md（canonical） |
+| API 协议 / 契约模式 / 错误码 / 常量与枚举 / **文案单源**（跟决策走三级判据，不立字典）；**文本清洗与搜索归一**（哪类字段用哪个归一件、编码为何保符号） | docs/conventions/backend.md（canonical） |
 | 前端通用约定（请求封装 / vue-query / 表单 / 页签 / toast / MoneyInput） | docs/conventions/frontend.md |
 | Tailwind CSS v4 与设计 token（唯一登记表 tokens/registry.ts / 两个生成物 / naive 主题 / 刻度表 / 禁写清单） | docs/conventions/frontend.md |
 | ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入；唯一表格物种，只读文书/mini 表走 display 最小配置） | client/src/components/ui/pro-table/README.md（canonical） |
