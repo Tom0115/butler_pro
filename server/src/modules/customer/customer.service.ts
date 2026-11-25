@@ -29,8 +29,8 @@ import { CUSTOMER_STATUS_NAMES } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
-import { type KeywordPhrase, buildCustomerSearchText, parseKeywordQuery } from '../../common/utils/search-text.js';
-import { containsPattern, prefixPattern } from '../../common/utils/like-escape.js';
+import { buildCustomerSearchText, parseKeywordQuery } from '../../common/utils/search-text.js';
+import { keywordTokenConds, nameRankSql } from '../../common/utils/search-conditions.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../common/crud/cas.js';
 import { disabledMessage } from '../../common/utils/disabled-message.js';
@@ -152,10 +152,10 @@ export class CustomerService {
     if (query.status) {
       conds.push(Prisma.sql`status::text = ${query.status}`);
     }
-    conds.push(...this.keywordTokenConds(parseKeywordQuery(keyword)));
+    conds.push(...keywordTokenConds(parseKeywordQuery(keyword)));
     const whereSql =
       conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
-    const rank = this.nameRankSql(keyword);
+    const rank = nameRankSql(keyword);
     const orderSql = rank
       ? Prisma.sql`ORDER BY ${rank}, id DESC`
       : Prisma.sql`ORDER BY id DESC`;
@@ -191,7 +191,7 @@ export class CustomerService {
     if (!query.includeDisabled) {
       browse.push(Prisma.sql`status::text = ${CUSTOMER_STATUS.ENABLED}`);
     }
-    browse.push(...this.keywordTokenConds(parseKeywordQuery(query.keyword ?? '')));
+    browse.push(...keywordTokenConds(parseKeywordQuery(query.keyword ?? '')));
     const browseSql = browse.length > 0 ? Prisma.join(browse, ' AND ') : Prisma.sql`TRUE`;
     const whereSql =
       selectedIds.length > 0
@@ -202,7 +202,7 @@ export class CustomerService {
     if (selectedIds.length > 0) {
       orderParts.push(Prisma.sql`(id IN (${Prisma.join(selectedIds)})) DESC`);
     }
-    const rank = this.nameRankSql(query.keyword ?? '');
+    const rank = nameRankSql(query.keyword ?? '');
     if (rank) orderParts.push(rank);
     orderParts.push(Prisma.sql`id DESC`);
     const orderSql = Prisma.sql`ORDER BY ${Prisma.join(orderParts, ', ')}`;
@@ -461,18 +461,6 @@ export class CustomerService {
       GROUP BY customer_id
     `;
     return new Map(rows.map((r) => [r.customerId.toString(), r.reason]));
-  }
-
-  private keywordTokenConds(units: KeywordPhrase[]): Prisma.Sql[] {
-    return units.map(
-      (unit) => Prisma.sql`search_token LIKE ${containsPattern(unit.compact || unit.raw)}`,
-    );
-  }
-
-  private nameRankSql(keyword: string): Prisma.Sql | null {
-    if (!keyword) return null;
-    const exact = normalizeForDup(keyword);
-    return Prisma.sql`(CASE WHEN name_norm = ${exact} THEN 0 WHEN name_norm LIKE ${prefixPattern(exact)} THEN 1 ELSE 2 END)`;
   }
 
   private async findCustomerByName(name: string): Promise<CustomerNameRow | null> {

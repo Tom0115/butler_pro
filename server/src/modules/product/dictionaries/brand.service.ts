@@ -22,8 +22,8 @@ import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { brandAuditSnapshot, type BrandDeleteBeforeRow } from './audit.js';
 import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../../common/crud/cas.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { containsPattern, prefixPattern } from '../../../common/utils/like-escape.js';
-import { type KeywordPhrase, buildBrandSearchText, parseKeywordQuery } from '../../../common/utils/search-text.js';
+import { keywordTokenConds, nameRankSql } from '../../../common/utils/search-conditions.js';
+import { buildBrandSearchText, parseKeywordQuery } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { runRowDelete } from '../../../common/crud/row-delete.js';
@@ -64,10 +64,10 @@ export class BrandService {
     const keyword = query.keyword ?? '';
     const conds: Prisma.Sql[] = [];
     if (query.status) conds.push(Prisma.sql`status = ${query.status}::"BrandStatus"`);
-    conds.push(...this.keywordTokenConds(parseKeywordQuery(keyword)));
+    conds.push(...keywordTokenConds(parseKeywordQuery(keyword)));
     const whereSql =
       conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
-    const rank = this.nameRankSql(keyword);
+    const rank = nameRankSql(keyword);
     const orderSql = rank
       ? Prisma.sql`ORDER BY ${rank}, id DESC`
       : Prisma.sql`ORDER BY id DESC`;
@@ -297,7 +297,7 @@ export class BrandService {
     if (!query.includeDisabled) {
       browse.push(Prisma.sql`status = ${BRAND_STATUS.ENABLED}::"BrandStatus"`);
     }
-    browse.push(...this.keywordTokenConds(parseKeywordQuery(query.keyword ?? '')));
+    browse.push(...keywordTokenConds(parseKeywordQuery(query.keyword ?? '')));
     const browseSql = browse.length > 0 ? Prisma.join(browse, ' AND ') : Prisma.sql`TRUE`;
     const whereSql =
       selectedIds.length > 0
@@ -307,7 +307,7 @@ export class BrandService {
     if (selectedIds.length > 0) {
       orderParts.push(Prisma.sql`(id IN (${Prisma.join(selectedIds)})) DESC`);
     }
-    const rank = this.nameRankSql(query.keyword ?? '');
+    const rank = nameRankSql(query.keyword ?? '');
     if (rank) orderParts.push(rank);
     orderParts.push(Prisma.sql`id DESC`);
     const orderSql = Prisma.sql`ORDER BY ${Prisma.join(orderParts, ', ')}`;
@@ -324,18 +324,6 @@ export class BrandService {
         searchToken: r.searchToken,
       })),
     };
-  }
-
-  private keywordTokenConds(units: KeywordPhrase[]): Prisma.Sql[] {
-    return units.map(
-      (unit) => Prisma.sql`search_token LIKE ${containsPattern(unit.compact || unit.raw)}`,
-    );
-  }
-
-  private nameRankSql(keyword: string): Prisma.Sql | null {
-    if (!keyword) return null;
-    const exact = normalizeForDup(keyword);
-    return Prisma.sql`(CASE WHEN name_norm = ${exact} THEN 0 WHEN name_norm LIKE ${prefixPattern(exact)} THEN 1 ELSE 2 END)`;
   }
 
   private toDto(r: {
