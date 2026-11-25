@@ -124,6 +124,8 @@ test.describe.serial('品牌域业务契约', () => {
       productId = created.data.id;
     } else {
       productId = existing.data.list[0].id;
+      const d = await api(page, productContracts.productDetail, { id: productId });
+      unitId = d.data.unitId;
       // 复用轮若 brandId 漂移（历史原因），显式挂回锚点品牌
       if (existing.data.list[0].brandId !== brandId) {
         const fixed = await updateProduct(page, productId, {
@@ -198,7 +200,7 @@ test.describe.serial('品牌域业务契约', () => {
     await expect(stockOf(page)).resolves.toBe('0.00');
   });
 
-  test('b4 停用语义：新引用拒 BRAND_DISABLED + 编辑沿用放行 + ensure 停用拒', async ({ page }) => {
+  test('b4 停用语义：新引用拒 BRAND_DISABLED + 停用档占名拒 BRAND_EXISTS + 编辑沿用放行', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     await updateBrand(page, { id: brandId, name: BRAND_A, status: 'disabled' });
