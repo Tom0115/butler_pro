@@ -239,14 +239,11 @@ export class CustomerService {
       this.prisma,
       { unique: { code: ERR.CUSTOMER.EXISTS, message: CUSTOMER_DUP_CREATE_MESSAGE }, context: 'customerCreate' },
       async (tx) => {
+        const data = this.toData(dto);
         const row = await tx.customer.create({
           data: {
-            ...this.toData(dto),
-            ...customerDerivedColumns({
-              name: dto.name,
-              contact: dto.contact ?? null,
-              phone: dto.phone ?? null,
-            }),
+            ...data,
+            ...customerDerivedColumns(data),
             creatorId: operator.id,
           },
         });
@@ -411,25 +408,12 @@ export class CustomerService {
     }
     try {
       const row = await withWriteTx(this.prisma, { context: 'customerEnsure' }, async (tx) => {
+        const data = this.toData({ name: dto.name });
         const created = await tx.customer.create({
           data: {
-            name: dto.name,
-            ...customerDerivedColumns({ name: dto.name, contact: null, phone: null }),
+            ...data,
+            ...customerDerivedColumns(data),
             creatorId: operator.id,
-          },
-          select: {
-            id: true,
-            name: true,
-            status: true,
-            contact: true,
-            phone: true,
-            address: true,
-            email: true,
-            wechat: true,
-            taxNo: true,
-            bankName: true,
-            bankAccount: true,
-            remark: true,
           },
         });
         await this.opLog.log(
@@ -491,20 +475,15 @@ export class CustomerService {
     return Prisma.sql`(CASE WHEN name_norm = ${exact} THEN 0 WHEN name_norm LIKE ${prefixPattern(exact)} THEN 1 ELSE 2 END)`;
   }
 
-  private async findCustomerByName(
-    name: string,
-    excludeId?: bigint,
-  ): Promise<CustomerNameRow | null> {
+  private async findCustomerByName(name: string): Promise<CustomerNameRow | null> {
     const query = Prisma.sql`
       SELECT id, name, status::text AS status FROM customers
       WHERE name_norm = ${normalizeForDup(name)}
-      ${excludeId != null ? Prisma.sql`AND id <> ${excludeId}` : Prisma.empty}
       LIMIT 1
     `;
     const rows = await this.prisma.$queryRaw<CustomerNameRow[]>(query);
     return rows[0] ?? null;
   }
-
 
   private assertEnabled(row: CustomerNameRow) {
     if (row.status !== CUSTOMER_STATUS.DISABLED) return;
