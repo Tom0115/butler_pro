@@ -141,7 +141,8 @@ test.describe.serial('退货流程业务契约', () => {
     expect(sd.data.returnedQty).toBe('10.00');
     // 乐观锁：旧版本号（update 前取的 version）提交被拒——上面那次成功已让 version+1
     const stale = await api(page, saleReturnContracts.saleReturnUpdate, { ...updateBody, remark: 'e2e 过期版本' });
-    expect(stale.code).toBe('ORDER_NOT_EDITABLE');
+    expect(stale.code).toBe('ORDER_VERSION_CONFLICT');
+    expect(stale.details).toMatchObject({ currentVersion: expect.any(Number), expectedVersion: expect.any(Number) });
     await expect(stockOf(page)).resolves.toBe('85.00');
   });
 

@@ -15,7 +15,7 @@ import type { AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/lock-customer.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { buildReturnLines, mergeQtyByProduct } from './sale-return-line-builder.js';
-import { ORDER_CANCEL_CONFLICT, ORDER_EDIT_CONFLICT, saleFkGuard } from '../sale-fk-guard.js';
+import { ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-fk-guard.js';
 import {
   addReturnStock,
   calculateSaleReturnAmount,
@@ -92,7 +92,7 @@ export class SaleReturnService {
   async update(dto: SaleReturnUpdateDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      saleFkGuard('saleReturnUpdate', ORDER_EDIT_CONFLICT),
+      saleFkGuard('saleReturnUpdate', ORDER_VERSION_CONFLICT),
       async (tx) => {
       const requestedCustomerId = dto.customerId;
       const customer = requestedCustomerId != null ? await lockCustomerRow(tx, requestedCustomerId) : null;
@@ -168,7 +168,7 @@ export class SaleReturnService {
   async cancel(dto: SaleReturnCancelDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      saleFkGuard('saleReturnCancel', ORDER_CANCEL_CONFLICT),
+      saleFkGuard('saleReturnCancel', ORDER_VERSION_CONFLICT),
       async (tx) => {
       const order = await lockEditableSaleReturnOrder(tx, toDbId(dto.id), undefined, {
         code: ERR.ORDER.NOT_CANCELLABLE,

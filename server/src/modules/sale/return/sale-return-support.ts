@@ -7,12 +7,12 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec, sumMoney, sumQuantity } from '@butler/money-kernel';
 import { parseDate } from '../../../common/utils/date.js';
 import { collectProductIds, lockSaleProducts } from '../order/sale-order-support.js';
-import { ORDER_EDIT_CONFLICT } from '../sale-fk-guard.js';
+import { ORDER_VERSION_CONFLICT } from '../sale-fk-guard.js';
 import type { ReturnLine } from './sale-return-line-builder.js';
 
 export { collectProductIds, lockSaleProducts };
 
-export const SALE_RETURN_NOT_FOUND = { code: ERR.ORDER.NOT_EDITABLE, message: '退货单不存在或已被删除' };
+export const SALE_RETURN_NOT_FOUND = { code: ERR.ORDER.NOT_FOUND, message: '退货单不存在或已被删除' };
 
 export type LockedSaleReturnOrder = {
   returnNo: string;
@@ -57,12 +57,15 @@ export async function lockEditableSaleReturnOrder(
   tx: Prisma.TransactionClient,
   id: bigint,
   expectedVersion: number | undefined,
-  opts: { code: ErrorCode; message: string; versionMessage?: string },
+  opts: { code: ErrorCode; message: string },
 ): Promise<LockedSaleReturnOrder> {
   const order = await lockSaleReturnOrder(tx, id);
   if (order.status !== SALE_RETURN_STATUS.COMPLETED) throw new BizException(opts.code, opts.message);
   if (expectedVersion !== undefined && order.version !== expectedVersion) {
-    throw new BizException(opts.code, opts.versionMessage ?? ORDER_EDIT_CONFLICT.message);
+    throw new BizException(ORDER_VERSION_CONFLICT.code, ORDER_VERSION_CONFLICT.message, {
+      currentVersion: order.version,
+      expectedVersion,
+    });
   }
   return order;
 }
