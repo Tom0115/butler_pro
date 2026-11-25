@@ -11,6 +11,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { loadProductDetailRow } from './product-db.js';
 import { moneyEquals, toProductDto } from './product-shared.js';
 import { recordPriceHistory } from './product-price-history.js';
+import { PRODUCT_NOT_FOUND } from './product-reference.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 
 const PRICE_CHANGED_MESSAGE = '价格已被他人修改，请刷新后重试';
@@ -45,7 +46,7 @@ export class ProductPriceService {
     return withWriteTx(
       this.prisma,
       {
-        notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
+        notFound: PRODUCT_NOT_FOUND,
         context: 'productUpdatePrice',
       },
       async (tx) => {
@@ -73,7 +74,7 @@ export class ProductPriceService {
     `;
     const current = locked[0];
     if (!current) {
-      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+      throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
     }
     return {
       id,

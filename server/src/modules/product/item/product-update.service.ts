@@ -13,6 +13,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import {
   PRODUCT_CAS,
   PRODUCT_FK_GUARD,
+  PRODUCT_NOT_FOUND,
   assertUnitExists,
   lockProductBrand,
   lockProductCategory,
@@ -97,7 +98,7 @@ export class ProductUpdateService {
       },
     });
     if (!before) {
-      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+      throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
     }
     assertCasVersion(before, PRODUCT_CAS, dto.version);
 
@@ -152,7 +153,7 @@ export class ProductUpdateService {
       SELECT id FROM products WHERE id = ${toDbId(dto.id)} FOR UPDATE
     `;
     if (lockedRow.length === 0) {
-      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+      throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
     }
     const { qty } = await this.inventory.lockStockRow(tx, toDbId(dto.id), { ensure: false });
     await assertProductNotBlockedByDb(tx, toDbId(dto.id), qty, 'unit');

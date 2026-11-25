@@ -5,7 +5,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { PRODUCT_CAS } from './product-reference.js';
+import { PRODUCT_CAS, PRODUCT_NOT_FOUND } from './product-reference.js';
 import { productAuditSnapshot, type ProductDeleteRow } from './product-shared.js';
 import { deleteProductsCore } from './product-db.js';
 import { assertProductNotBlockedByDb } from './product-block-guard.js';
@@ -29,7 +29,7 @@ export class ProductDeleteService {
     return withWriteTx(
       this.prisma,
       {
-        notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
+        notFound: PRODUCT_NOT_FOUND,
         fk: {
           code: ERR.PRODUCT.IN_USE,
           message:
@@ -53,7 +53,7 @@ export class ProductDeleteService {
         );
         const locked = outcome.rows[0];
         if (!locked) {
-          throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+          throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
         }
         await this.opLog.log(
           {

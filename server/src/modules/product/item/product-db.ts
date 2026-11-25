@@ -1,9 +1,10 @@
-import { ERR, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
+import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { throwVersionConflict } from '../../../common/crud/cas.js';
 import type { InventoryService } from '../../inventory/stock/inventory.service.js';
 import type { ProductDeleteRow, ProductDetailRow } from './product-shared.js';
+import { PRODUCT_NOT_FOUND, PRODUCT_VERSION_CONFLICT } from './product-reference.js';
 
 type ProductDetailDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
 
@@ -64,7 +65,7 @@ export async function loadProductDetailRow(
   `;
   const row = rows[0];
   if (!row) {
-    throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+    throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
   }
   return {
     id: row.id,
@@ -165,8 +166,7 @@ export async function deleteProductsCore(
     if (hit && hit.version !== expectVersion.version) {
       throwVersionConflict({
         domain: 'product',
-        code: ERR.PRODUCT.VERSION_CONFLICT,
-        message: '该商品已被他人修改，请刷新后重试',
+        ...PRODUCT_VERSION_CONFLICT,
         currentVersion: hit.version,
         expectedVersion: expectVersion.version,
       });

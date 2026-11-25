@@ -7,10 +7,16 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import { disabledMessage } from '../../../common/utils/disabled-message.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 
+export const PRODUCT_NOT_FOUND = { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' };
+export const PRODUCT_VERSION_CONFLICT = {
+  code: ERR.PRODUCT.VERSION_CONFLICT,
+  message: '该商品已被他人修改，请刷新后重试',
+};
+
 export const PRODUCT_CAS: CasDomain = {
   domain: 'product',
-  notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
-  conflict: { code: ERR.PRODUCT.VERSION_CONFLICT, message: '该商品已被他人修改，请刷新后重试' },
+  notFound: PRODUCT_NOT_FOUND,
+  conflict: PRODUCT_VERSION_CONFLICT,
 };
 
 export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByField'> {

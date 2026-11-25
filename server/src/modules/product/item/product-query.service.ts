@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { ERR, PRODUCT_PRICE_HISTORY_LIMIT, PRODUCT_STOCK_FILTER } from '@butler/api-contracts';
+import { PRODUCT_PRICE_HISTORY_LIMIT, PRODUCT_STOCK_FILTER } from '@butler/api-contracts';
 import type { PriceTarget, ProductDto, ProductListQuery, ProductPriceRefsQuery, ProductPriceRefsResult, ProductStockFilter } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -11,6 +11,7 @@ import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import { buildProductSearchPlan, buildProductSearchOrder, buildProductSearchWhere, type ProductSearchPlan } from './product-search-core.js';
 import { toProductDto, type ProductListRow } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
+import { PRODUCT_NOT_FOUND } from './product-reference.js';
 
 type QueryDb = Prisma.TransactionClient | PrismaService;
 
@@ -290,7 +291,7 @@ export class ProductQueryService {
       ORDER BY h."createdAt" DESC NULLS LAST, h.id DESC
     `;
     if (!(rows[0]?.productExists ?? false)) {
-      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+      throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
     }
     const items = rows.filter((r): r is PriceHistoryRow & { id: bigint } => r.id != null);
     return {
