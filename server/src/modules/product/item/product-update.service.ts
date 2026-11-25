@@ -14,12 +14,10 @@ import {
   PRODUCT_CAS,
   PRODUCT_FK_GUARD,
   PRODUCT_NOT_FOUND,
-  assertUnitExists,
-  lockProductBrand,
   lockProductCategory,
-  lockProductUnit,
   productUniqueGuard,
 } from './product-reference.js';
+import { assertUnitExists, lockBrandRow, lockUnitRow } from '../dictionaries/reference-lock.js';
 import { productAuditSnapshot, toProductDto, type ProductEditableInput } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 import { assertProductNotBlockedByDb } from './product-block-guard.js';
@@ -136,10 +134,10 @@ export class ProductUpdateService {
 
     const brandChanged = dto.brandId !== undefined && !idEquals(dto.brandId, ctx.before.brandId);
     if (brandChanged && ctx.input.brandId != null) {
-      await lockProductBrand(tx, ctx.input.brandId, false);
+      await lockBrandRow(tx, ctx.input.brandId, false);
     }
     if (ctx.unitChanged) {
-      await lockProductUnit(tx, ctx.input.unitId);
+      await lockUnitRow(tx, ctx.input.unitId);
     }
   }
 

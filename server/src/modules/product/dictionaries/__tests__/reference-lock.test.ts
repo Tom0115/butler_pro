@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
 import type { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import { assertUnitExists, lockProductBrand, lockProductUnit } from '../product-reference.js';
+import { assertUnitExists, lockBrandRow, lockUnitRow } from '../reference-lock.js';
 
-type LockDb = Parameters<typeof lockProductBrand>[0];
+type LockDb = Parameters<typeof lockBrandRow>[0];
 
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   return {
@@ -35,10 +35,10 @@ async function catchBiz(fn: () => Promise<unknown>): Promise<{ code?: string; me
   assert.fail('应当抛 BizException');
 }
 
-describe('lockProductBrand', () => {
+describe('lockBrandRow', () => {
   it('FOR SHARE 锁 brands 单行、显式两列（与停用/改名的 UPDATE 互斥，又不取排他锁）', async () => {
     const { db, sql } = stubLock([{ name: 'Chint', status: 'enabled' }]);
-    await lockProductBrand(db, '5');
+    await lockBrandRow(db, '5');
     const { text } = sql();
     assert.ok(text.includes('FOR SHARE'), '必须是行级共享锁，普通 SELECT 不构成互斥');
     assert.ok(!text.includes('FOR UPDATE'), '商品写侧不取排他锁（会与并发建档互相串行）');
@@ -50,7 +50,7 @@ describe('lockProductBrand', () => {
 
   it('brandId 只进参数位', async () => {
     const { db, sql } = stubLock([]);
-    await catchBiz(() => lockProductBrand(db, '42'));
+    await catchBiz(() => lockBrandRow(db, '42'));
     const { text, values } = sql();
     assert.ok(!text.includes('42'), 'id 不得拼进 SQL 文本');
     assert.ok(values.includes(42n), 'id 以参数传递');
@@ -58,27 +58,27 @@ describe('lockProductBrand', () => {
 
   it('停用 → BRAND_DISABLED，文案带品牌名（用户知道改哪一个）', async () => {
     const { db } = stubLock([{ name: 'Chint', status: BRAND_STATUS.DISABLED }]);
-    const { code, message } = await catchBiz(() => lockProductBrand(db, '5'));
+    const { code, message } = await catchBiz(() => lockBrandRow(db, '5'));
     assert.equal(code, ERR.PRODUCT.BRAND_DISABLED);
     assert.ok(message?.includes('Chint'));
   });
 
   it('停用但 retained（编辑时沿用原品牌）→ 放行', async () => {
     const { db } = stubLock([{ name: 'Chint', status: BRAND_STATUS.DISABLED }]);
-    await lockProductBrand(db, '5', true);
+    await lockBrandRow(db, '5', true);
   });
 
   it('不存在 → BRAND_NOT_FOUND', async () => {
     const { db } = stubLock([]);
-    const { code } = await catchBiz(() => lockProductBrand(db, '5'));
+    const { code } = await catchBiz(() => lockBrandRow(db, '5'));
     assert.equal(code, ERR.PRODUCT.BRAND_NOT_FOUND);
   });
 });
 
-describe('lockProductUnit', () => {
+describe('lockUnitRow', () => {
   it('FOR SHARE 锁 units 单行（不能是 FOR KEY SHARE，否则停用的 UPDATE 不互斥）', async () => {
     const { db, sql } = stubLock([{ name: '台', status: 'enabled' }]);
-    await lockProductUnit(db, '5');
+    await lockUnitRow(db, '5');
     const { text } = sql();
     assert.ok(text.includes('FOR SHARE'), '必须是行级共享锁，普通 SELECT 不构成互斥');
     assert.ok(!text.includes('FOR KEY SHARE'), 'FK 取的正是 KEY SHARE，不阻塞 status 更新');
@@ -90,7 +90,7 @@ describe('lockProductUnit', () => {
 
   it('unitId 只进参数位', async () => {
     const { db, sql } = stubLock([]);
-    await catchBiz(() => lockProductUnit(db, '42'));
+    await catchBiz(() => lockUnitRow(db, '42'));
     const { text, values } = sql();
     assert.ok(!text.includes('42'), 'id 不得拼进 SQL 文本');
     assert.ok(values.includes(42n), 'id 以参数传递');
@@ -98,21 +98,21 @@ describe('lockProductUnit', () => {
 
   it('不存在 → UNIT_NOT_FOUND，文案是可定位到字段的同一句', async () => {
     const { db } = stubLock([]);
-    const { code, message } = await catchBiz(() => lockProductUnit(db, '5'));
+    const { code, message } = await catchBiz(() => lockUnitRow(db, '5'));
     assert.equal(code, ERR.PRODUCT.UNIT_NOT_FOUND);
     assert.equal(message, '所选单位不存在或已被删除，请重新选择');
   });
 
   it('停用 → UNIT_DISABLED，文案带单位名', async () => {
     const { db } = stubLock([{ name: '箱', status: UNIT_STATUS.DISABLED }]);
-    const { code, message } = await catchBiz(() => lockProductUnit(db, '5'));
+    const { code, message } = await catchBiz(() => lockUnitRow(db, '5'));
     assert.equal(code, ERR.PRODUCT.UNIT_DISABLED);
     assert.ok(message?.includes('箱'));
   });
 
   it('停用但 retained（编辑时沿用原单位）→ 放行', async () => {
     const { db } = stubLock([{ name: '箱', status: UNIT_STATUS.DISABLED }]);
-    await lockProductUnit(db, '5', true);
+    await lockUnitRow(db, '5', true);
   });
 });
 

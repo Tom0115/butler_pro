@@ -9,7 +9,7 @@ import type { AuthUser } from '../../auth/auth.decorators.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { ProductInsertService, buildInsertInput } from './product-insert.service.js';
 import { PRODUCT_FK_GUARD } from './product-reference.js';
-import { assertUnitExists } from './product-reference.js';
+import { assertUnitExists } from '../dictionaries/reference-lock.js';
 import { loadProductDetailRow } from './product-db.js';
 import { productAuditSnapshot, toProductDto } from './product-shared.js';
 import { isAutoCodeConflict, nextAutoCode, resyncAutoCodeCounter } from './product-code.js';

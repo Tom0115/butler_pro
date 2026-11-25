@@ -7,7 +7,8 @@ import { guardDb } from '../../../common/prisma/guard-db.js';
 import { dec } from '@butler/money-kernel';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
-import { PRODUCT_FK_GUARD, lockProductBrand, lockProductCategory, lockProductUnit, productUniqueGuard } from './product-reference.js';
+import { PRODUCT_FK_GUARD, lockProductCategory, productUniqueGuard } from './product-reference.js';
+import { lockBrandRow, lockUnitRow } from '../dictionaries/reference-lock.js';
 import { assertCodeShape } from './product-code.js';
 import { purchasePriceInput, toProductData, type ProductEditableInput } from './product-shared.js';
 import { recordPriceHistory } from './product-price-history.js';
@@ -77,8 +78,8 @@ export class ProductInsertService {
     }
 
     if (input.categoryId != null) await lockProductCategory(tx, input.categoryId);
-    if (input.brandId != null) await lockProductBrand(tx, input.brandId);
-    await lockProductUnit(tx, input.unitId);
+    if (input.brandId != null) await lockBrandRow(tx, input.brandId);
+    await lockUnitRow(tx, input.unitId);
 
     const purchase = purchasePriceInput(input.purchasePrice);
 
