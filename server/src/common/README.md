@@ -15,7 +15,7 @@
 |---|---|
 | `transaction.ts` | 事务机制三件套（一个文件、四个导出）：**唯一事务入口** `withBusinessTx`（默认 maxWait 2s / timeout 31s，> 连接级 statement_timeout 30s，保 57014 先于 P2028）+ `TransactionRunner` 类型 + `runWithConcurrencyRetry`（40P01/40001 三次退避重试）+ `runInSavepoint`（事务内行级回滚，导入逐行隔离） |
 
-商品行锁在 `modules/product/item/lock-products.ts`、客户行锁在 `modules/customer/lock-customer.ts`（域件随域走）。
+商品行锁在 `modules/product/item/lock-products.ts`、品牌/单位引用锁在 `modules/product/item/product-reference.ts`、客户行锁在 `modules/customer/lock-customer.ts`（域件随域走）。
 
 ## crud/（模式层：在机制上拼写命令）
 

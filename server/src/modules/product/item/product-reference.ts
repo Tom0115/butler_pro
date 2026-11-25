@@ -1,15 +1,10 @@
-import { ERR } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, UNIT_STATUS, type ErrorCode } from '@butler/api-contracts';
 import type { CasDomain } from '../../../common/crud/cas.js';
-import type { Prisma } from '../../../generated/prisma-client/client.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import type { DbGuardMap } from '../../../common/prisma/guard-db.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
-import {
-  assertBrandUsable,
-  assertUnitUsable,
-  lockArchiveReference,
-  type ArchiveLockDb,
-} from '../master-data/master-data-shared.js';
+import { disabledMessage } from '../master-data/master-data-shared.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 
 export const PRODUCT_CAS: CasDomain = {
@@ -44,21 +39,86 @@ export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByFiel
   };
 }
 
+type ReferenceLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
+
+type ReferenceRow = { name: string; status: string };
+
+const REFERENCE_TABLE = { brand: 'brands', unit: 'units' } as const;
+
+type ReferenceModel = keyof typeof REFERENCE_TABLE;
+
+async function lockReference(
+  db: ReferenceLockDb,
+  model: ReferenceModel,
+  id: bigint,
+): Promise<ReferenceRow | null> {
+  const rows = await db.$queryRaw<ReferenceRow[]>(Prisma.sql`
+    SELECT name, status::text AS status FROM ${Prisma.raw(REFERENCE_TABLE[model])} WHERE id = ${id} FOR SHARE
+  `);
+  return rows[0] ?? null;
+}
+
+function assertReferenceUsable(
+  row: ReferenceRow | null,
+  opts: {
+    notFoundCode: ErrorCode;
+    notFoundMessage: string;
+    disabledCode: ErrorCode;
+    disabledStatus: string;
+    label: string;
+    retained?: boolean;
+  },
+): ReferenceRow {
+  if (!row) throw new BizException(opts.notFoundCode, opts.notFoundMessage);
+  if (row.status === opts.disabledStatus && opts.retained !== true) {
+    throw new BizException(opts.disabledCode, disabledMessage(opts.label, row.name));
+  }
+  return row;
+}
+
+function assertUnitUsable(
+  unit: ReferenceRow | null,
+  opts: { retained?: boolean } = {},
+): ReferenceRow {
+  return assertReferenceUsable(unit, {
+    notFoundCode: ERR.PRODUCT.UNIT_NOT_FOUND,
+    notFoundMessage: '所选单位不存在或已被删除，请重新选择',
+    disabledCode: ERR.PRODUCT.UNIT_DISABLED,
+    disabledStatus: UNIT_STATUS.DISABLED,
+    label: '单位',
+    retained: opts.retained,
+  });
+}
+
+function assertBrandUsable(
+  brand: ReferenceRow | null,
+  opts: { retained?: boolean } = {},
+): ReferenceRow {
+  return assertReferenceUsable(brand, {
+    notFoundCode: ERR.PRODUCT.BRAND_NOT_FOUND,
+    notFoundMessage: '所选品牌不存在',
+    disabledCode: ERR.PRODUCT.BRAND_DISABLED,
+    disabledStatus: BRAND_STATUS.DISABLED,
+    label: '品牌',
+    retained: opts.retained,
+  });
+}
+
 export async function lockProductBrand(
-  db: ArchiveLockDb,
+  db: ReferenceLockDb,
   brandId: string | bigint,
   retained = false,
 ): Promise<void> {
-  const brand = await lockArchiveReference(db, 'brand', toDbId(brandId));
+  const brand = await lockReference(db, 'brand', toDbId(brandId));
   assertBrandUsable(brand, { retained });
 }
 
 export async function lockProductUnit(
-  db: ArchiveLockDb,
+  db: ReferenceLockDb,
   unitId: string | bigint,
   retained = false,
 ): Promise<void> {
-  const unit = await lockArchiveReference(db, 'unit', toDbId(unitId));
+  const unit = await lockReference(db, 'unit', toDbId(unitId));
   assertUnitUsable(unit, { retained });
 }
 
