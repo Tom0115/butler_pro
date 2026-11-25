@@ -32,6 +32,7 @@
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 ## 前端（Vue / naive / ProTable）
+- 201 类型迁移只 grep `: number` 会漏 FormItemRule 里的 `type: 'number'`（85fdaa90 wire id 改字符串漏掉 unitRule，字符串 id 被 async-validator 按 number 校验恒判「未填」，新建商品被「请选择单位」挡死且保存零请求，e2e 只有 UI 建档路径能抓）→ 迁移 id/数值类型时表单校验规则一并过一遍（grep `type: '` + 跑走 UI 建档的 e2e 族）
 - 200 远程搜索下拉把「已选注入 + 置顶项」无条件混进搜索结果（搜 yhx 出已选客户和散客；注入项还压掉「新建客户」入口）→ selectedIds 注入与 walkin/allOption 置顶一律按「无关键词」门控，搜索态只显示命中项；NSelect remote 的 label 回显靠 memoValOptMap 只记忆已选项（从未出现在 options 里的 value 才会退化成 String(value) 原始值），搜索中隐藏注入项不丢回显；另自动化开面要点——onClick 绑在内层 .n-base-selection，合成事件发外层 .n-select 根节点永远不触发（冒泡方向反了）
 - 198 删特性按标识符 grep 清零仍会漏中文散文提示（重置密码弹窗的「下次登录须修改密码」不含 mustChangePassword 等任何可 grep 词，验收 1 抓不到）→ 删全链路特性的收尾必含 GUI 逐页走查；散文描述与代码行为同源，改行为时 grep 加上 UI 文案关键词（须修改/强制改密等）或直接走查涉及页
 - 168 商品列表/表单七处状态过期：选择不随筛选剪枝、批量超 200 不预检、保存后不清 dirty、写后漏失效 brand/category/inventory、末页删空不 clamp、loadFor 无序号（乱序回填）、`Number('')===0` 吞掉 0.00 → 选择态随筛选清空 + `clampTo(total)`、`PRODUCT_BATCH_IDS_MAX` 置灰与守卫、两分支 markClean、按"谁读了这份数据"列全失效面、seq 丢弃旧响应、空值与"未设置"分开判
