@@ -15,18 +15,14 @@ const REFERENCE_TABLE = { brand: 'brands', unit: 'units' } as const;
 
 type ReferenceModel = keyof typeof REFERENCE_TABLE;
 
-export function archiveRefQuery(model: ReferenceModel, id: bigint): Prisma.Sql {
-  return Prisma.sql`
-    SELECT name, status::text AS status FROM ${Prisma.raw(REFERENCE_TABLE[model])} WHERE id = ${id} FOR SHARE
-  `;
-}
-
 export async function lockArchiveReference(
   db: ArchiveLockDb,
   model: ReferenceModel,
   id: bigint,
 ): Promise<ArchiveRefRow | null> {
-  const rows = await db.$queryRaw<ArchiveRefRow[]>(archiveRefQuery(model, id));
+  const rows = await db.$queryRaw<ArchiveRefRow[]>(Prisma.sql`
+    SELECT name, status::text AS status FROM ${Prisma.raw(REFERENCE_TABLE[model])} WHERE id = ${id} FOR SHARE
+  `);
   return rows[0] ?? null;
 }
 
