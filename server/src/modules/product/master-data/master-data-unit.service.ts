@@ -21,7 +21,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { containsPattern } from '../../../common/utils/like-escape.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from './archive-write.js';
+import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '../../../common/crud/archive-write.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../../common/crud/cas.js';

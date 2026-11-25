@@ -6,9 +6,8 @@ import {
   LOG_ACTIONS,
   LOG_MODULES,
 } from '@butler/api-contracts';
-import type { PrismaService } from '../../prisma/prisma.service.js';
-import type { OperationLogService } from '../../system/operation-log.service.js';
-import type { AuthUser } from '../../auth/auth.decorators.js';
+import type { TransactionRunner } from '../db/transaction.js';
+import type { OperationLogWriter } from '../logger/operation-log.js';
 import { runArchiveBatchDelete, type ArchiveBatchDeleteSpec } from './archive-write.js';
 
 interface LoggedEntry {
@@ -25,13 +24,13 @@ function harness(tx: object, overrides: Partial<ArchiveBatchDeleteSpec> = {}): H
   const logs: LoggedEntry[] = [];
   const prisma = {
     $transaction: (fn: (client: object) => Promise<unknown>) => fn(tx),
-  } as unknown as PrismaService;
+  } as unknown as TransactionRunner;
   const opLog = {
     log: async (entry: LoggedEntry) => {
       logs.push(entry);
     },
-  } as unknown as OperationLogService;
-  const operator = { id: 1n, username: 'tester' } as AuthUser;
+  } as unknown as OperationLogWriter;
+  const operator = { id: 1n, username: 'tester' };
   return {
     logs,
     spec: {

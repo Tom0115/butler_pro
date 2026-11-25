@@ -19,7 +19,7 @@ import { findReferencedProductIds } from './product-db.js';
 import { lockProductCategory } from './product-reference.js';
 import { classifyProductDeleteBlock } from './product-delete-eligibility.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { runArchiveBatchStatus } from '../master-data/archive-write.js';
+import { runArchiveBatchStatus } from '../../../common/crud/archive-write.js';
 
 @Injectable()
 export class ProductBatchService {

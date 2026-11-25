@@ -61,7 +61,7 @@ const REGISTRY = [
     methods: {},
   },
   {
-    file: 'server/src/modules/product/master-data/archive-write.ts',
+    file: 'server/src/common/crud/archive-write.ts',
     fileRules: [
       WRITE_TX,
       [/ORDER BY id FOR UPDATE/, '批量删除的候选行锁必须是 ORDER BY id FOR UPDATE（按 id 升序锁，挡住并发新增子记录）'],

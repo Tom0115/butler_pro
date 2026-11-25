@@ -7,21 +7,22 @@ import {
   type LogAction,
   type LogModule,
 } from '@butler/api-contracts';
-import { Prisma } from '../../../generated/prisma-client/client.js';
-import type { PrismaService } from '../../prisma/prisma.service.js';
-import type { OperationLogService } from '../../system/operation-log.service.js';
-import type { AuthUser } from '../../auth/auth.decorators.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { assertCasVersion, casDelete, type CasDomain } from '../../../common/crud/cas.js';
-import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
+import { Prisma } from '../../generated/prisma-client/client.js';
+import type { TransactionRunner } from '../db/transaction.js';
+import type { OperationLogWriter } from '../logger/operation-log.js';
+import { BizException } from '../exceptions/biz.exception.js';
+import { withWriteTx } from './write-tx.js';
+import { assertCasVersion, casDelete, type CasDomain } from './cas.js';
+import { toWireId, toDbId } from '../utils/wire-id.js';
+
+type OperatorRef = { id: bigint; username: string };
 
 type ArchiveRowVersioned = { name: string; status: string; version: number };
 
 export interface ArchiveDeleteSpec<T extends ArchiveRowVersioned = ArchiveRowVersioned> {
-  prisma: PrismaService;
-  opLog: OperationLogService;
-  operator: AuthUser;
+  prisma: TransactionRunner;
+  opLog: OperationLogWriter;
+  operator: OperatorRef;
   cas: CasDomain;
   id: string;
   version: number;
@@ -82,9 +83,9 @@ export async function runArchiveDelete<T extends ArchiveRowVersioned = ArchiveRo
 }
 
 export interface ArchiveBatchStatusSpec<S extends string = string> {
-  prisma: PrismaService;
-  opLog: OperationLogService;
-  operator: AuthUser;
+  prisma: TransactionRunner;
+  opLog: OperationLogWriter;
+  operator: OperatorRef;
   ids: string[];
   status: S;
   statusLabel: string;
@@ -136,9 +137,9 @@ export async function runArchiveBatchStatus<S extends string = string>(
 type BatchDeleteSkipEntry = BatchDeleteResult['skipped'][number];
 
 export interface ArchiveBatchDeleteSpec {
-  prisma: PrismaService;
-  opLog: OperationLogService;
-  operator: AuthUser;
+  prisma: TransactionRunner;
+  opLog: OperationLogWriter;
+  operator: OperatorRef;
   ids: string[];
   context: string;
   label: string;

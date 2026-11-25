@@ -1,22 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import type { LogAction, LogModule } from '@butler/api-contracts';
-import type { Prisma } from '../../generated/prisma-client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { logger } from '../../common/logger/index.js';
-
-export interface OperationLogEntry {
-  userId?: bigint | null;
-  username: string;
-  module: LogModule;
-  action: LogAction;
-  targetId?: bigint | null;
-  targetDesc?: string | null;
-  detail?: unknown;
-}
-
-export interface OperationLogWriteOptions {
-  tx: Prisma.TransactionClient;
-}
+import type { OperationLogEntry, OperationLogWriteOptions } from '../../common/logger/operation-log.js';
 
 @Injectable()
 export class OperationLogService {
