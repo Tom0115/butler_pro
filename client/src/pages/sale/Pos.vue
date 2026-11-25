@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SETTLEMENT, type Settlement } from '@butler/api-contracts';
+import { ERR, SETTLEMENT, type Settlement } from '@butler/api-contracts';
 import DocShell from '@/components/shells/DocShell.vue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
@@ -8,6 +8,7 @@ import { productApi } from '@/api/product';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProCellError } from '@/components/ui/pro-table';
 import { toastSuccess, toastWarning, dialog } from '@/api/toast';
+import type { RequestError } from '@/api/client';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { isEffectiveLine, saleCellMarks, saleItemsOf, useSaleLines } from './line/use-sale-lines';
@@ -143,7 +144,10 @@ const submitMut = useMutation({
       settlement: pay.customerId == null ? SETTLEMENT.CASH : settlement.value,
     };
     return sourceMode.value === 'edit'
-      ? salesApi.salesUpdate({ ...body, id: sourceId.value!, expectedVersion: expectedVersion.value! })
+      ? salesApi.salesUpdate(
+          { ...body, id: sourceId.value!, expectedVersion: expectedVersion.value! },
+          { presentFailure: presentSubmitFailure },
+        )
       : salesApi.salesCreate(body);
   },
   onSuccess: (data, vars) => {
@@ -273,6 +277,34 @@ watch(
   },
   { immediate: true },
 );
+
+function presentSubmitFailure(err: RequestError): boolean {
+  if (err.code !== ERR.ORDER.VERSION_CONFLICT) return false;
+  const id = sourceId.value;
+  if (id == null || sourceMode.value !== 'edit') return false;
+  dialog.warning({
+    title: '这张单据刚被其他人改过',
+    content:
+      '为避免覆盖他人的改动，本次修改没有保存。你可以保留当前填写的内容、用最新版本号重新保存；也可以放弃本次修改、重新加载最新单据。',
+    positiveText: '保留我的修改',
+    negativeText: '重新加载最新数据',
+    onPositiveClick: async () => {
+      try {
+        const latest = await salesApi.salesDetail({ id });
+        expectedVersion.value = latest.version;
+        toastWarning('已取到最新版本号，请再点一次保存');
+      } catch {
+        toastWarning('没能取到最新版本，本次修改仍未保存，请刷新页面后重试');
+      }
+    },
+    onNegativeClick: () => {
+      loadedKey = '';
+      cellErrors.value = {};
+      void sourceQuery.refetch();
+    },
+  });
+  return true;
+}
 
 function openPrintWindow() {
   printWindow = window.open('', '_blank');

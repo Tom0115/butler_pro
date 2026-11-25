@@ -6,6 +6,7 @@ defineOptions({ name: 'SaleDetail' });
 import { NButton, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
+  ERR,
   SALES_INVOICE_STATUSES,
   SALES_ORDER_STATUS,
   SALES_ORDER_STATUS_NAMES,
@@ -31,7 +32,7 @@ const queryClient = useQueryClient();
 const orderId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
 const idValid = computed(() => orderId.value !== '');
 
-const { data: detail, isFetching, isError } = useQuery({
+const { data: detail, isFetching, isError, refetch } = useQuery({
   queryKey: ['sale', 'detail', orderId],
   queryFn: () => salesApi.salesDetail({ id: orderId.value }),
   enabled: idValid,
@@ -117,11 +118,21 @@ async function onPrint() {
 // 组好的交接文本发会计
 const { mutate: invoiceMutate } = useMutation({
   mutationFn: (args: { invoiced: boolean }) =>
-    salesApi.salesInvoiceUpdate({
-      id: detail.value!.id,
-      invoiced: args.invoiced,
-      expectedVersion: detail.value!.version,
-    }),
+    salesApi.salesInvoiceUpdate(
+      {
+        id: detail.value!.id,
+        invoiced: args.invoiced,
+        expectedVersion: detail.value!.version,
+      },
+      {
+        presentFailure: (err) => {
+          if (err.code !== ERR.ORDER.VERSION_CONFLICT) return false;
+          toastWarning('单据刚被他人修改，已刷新到最新版本，请再操作一次');
+          void refetch();
+          return true;
+        },
+      },
+    ),
   onSuccess: (d) => {
     toastSuccess(d.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED ? '已标记开票' : '已取消开票标记');
     void queryClient.invalidateQueries({ queryKey: ['sale'] });

@@ -1,4 +1,4 @@
-import { SETTLEMENT, type Settlement } from '@butler/api-contracts';
+import { ERR, SETTLEMENT, type Settlement } from '@butler/api-contracts';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import { saleReturnApi, salesApi } from '@/api/sales';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { dialog, toastInfo, toastSuccess, toastWarning } from '@/api/toast';
+import type { RequestError } from '@/api/client';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
 import { makeReturnLine, returnCellMarks, returnItemsOf, type ReturnLine } from './use-return-lines';
 
@@ -222,6 +223,32 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     printWindow = null;
   }
 
+  function presentSubmitFailure(err: RequestError): boolean {
+    if (err.code !== ERR.ORDER.VERSION_CONFLICT) return false;
+    const target = editTarget.value;
+    if (target == null) return false;
+    dialog.warning({
+      title: '这张退货单刚被其他人改过',
+      content:
+        '为避免覆盖他人的改动，本次修改没有保存。你可以保留当前填写的内容、用最新版本号重新保存；也可以放弃本次修改、重新加载最新退货单。',
+      positiveText: '保留我的修改',
+      negativeText: '重新加载最新数据',
+      onPositiveClick: async () => {
+        try {
+          const latest = await saleReturnApi.saleReturnDetail({ id: target.id });
+          editTarget.value = { ...target, version: latest.version };
+          toastWarning('已取到最新版本号，请再点一次保存');
+        } catch {
+          toastWarning('没能取到最新版本，本次修改仍未保存，请刷新页面后重试');
+        }
+      },
+      onNegativeClick: () => {
+        void loadReturnEdit(target.id);
+      },
+    });
+    return true;
+  }
+
   const submitMut = useMutation({
     mutationFn: (_vars: { print: boolean }) => {
       const common = {
@@ -232,11 +259,14 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
         settlement: customerId.value == null ? SETTLEMENT.CASH : settlement.value,
       };
       if (sourceMode.value === 'edit' && editTarget.value != null) {
-        return saleReturnApi.saleReturnUpdate({
-          id: editTarget.value.id,
-          expectedVersion: editTarget.value.version,
-          ...common,
-        });
+        return saleReturnApi.saleReturnUpdate(
+          {
+            id: editTarget.value.id,
+            expectedVersion: editTarget.value.version,
+            ...common,
+          },
+          { presentFailure: presentSubmitFailure },
+        );
       }
       return saleReturnApi.saleReturnCreate({
         salesOrderId: salesOrderId.value,

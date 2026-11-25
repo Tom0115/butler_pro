@@ -2,7 +2,7 @@ import { h } from 'vue';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { DropdownOption } from 'naive-ui';
 import type { SalesOrderDto } from '@butler/api-contracts';
-import { SALES_INVOICE_STATUSES, SALES_ORDER_STATUS } from '@butler/api-contracts';
+import { ERR, SALES_INVOICE_STATUSES, SALES_ORDER_STATUS } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import type { ProRow } from '@/components/ui/pro-table';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
@@ -68,7 +68,14 @@ export function useSaleListActions() {
   // 开票标记（2026-10-08 标记终版）：菜单点即生效，成功后失效销售域查询刷新列 tag 与详情
   const { mutate: invoiceMutate } = useMutation({
     mutationFn: (args: { id: string; invoiced: boolean; expectedVersion: number }) =>
-      salesApi.salesInvoiceUpdate(args),
+      salesApi.salesInvoiceUpdate(args, {
+        presentFailure: (err) => {
+          if (err.code !== ERR.ORDER.VERSION_CONFLICT) return false;
+          toastWarning('单据刚被他人修改，列表已刷新，请再操作一次');
+          void queryClient.invalidateQueries({ queryKey: ['sale'] });
+          return true;
+        },
+      }),
     onSuccess: (d) => {
       toastSuccess(d.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED ? '已标记开票' : '已取消开票标记');
       void queryClient.invalidateQueries({ queryKey: ['sale'] });
