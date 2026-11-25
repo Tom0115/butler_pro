@@ -244,7 +244,7 @@ test('G4 导入：不存在的路径与超过 5 级都按行报中文错误', as
   const deep = await importRows(page, [
     { code: '', name: name('IMPD'), categoryPath: tooDeep, unitName: '个', salePrice: '1.00' },
   ]);
-  expect(JSON.stringify(deep.data)).toContain('共 6 级，最多 5 级');
+  expect(JSON.stringify(deep.data)).toContain('分类路径最多 5 级');
 });
 
 test('G5 改名后未分类口径不受影响、商品联表分类名跟着变', async () => {
