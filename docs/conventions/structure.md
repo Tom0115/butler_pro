@@ -38,11 +38,12 @@ pnpm test:packages      # 包级单测：@butler/api-contracts（契约，含金
 pnpm test:tz            # 双时区跑 server 单测（TZ=Asia/Shanghai 与 TZ=UTC，期望值逐字节一致）
 pnpm probe:tz           # 真库日界：会话时区/写入往返/时刻列与 date 列窗口分桶（坑 73/⑪）
 pnpm probe:lock         # 真库并发：version CAS 互斥、编辑 vs 作废、过期令牌重放（坑 74）
-pnpm probe:crud-brand   # 真库并发写路径：50 并发同行同 version 只 1 成功、失败者不涨版本不留痕、冲突带 currentVersion、空保存不写、50 并发 ensure 只建一条、2 并发删除只成一次、50 并发 create 同名只建一行、50 并发 batchStatus 只推进一次、2 并发 batchDelete 只删一遍、并发增删下 list 分页同快照
+pnpm probe:crud-brand   # 真库并发写路径：50 并发同行同 version 只 1 成功、失败者不涨版本不留痕、冲突带 currentVersion、空保存不写、2 并发删除只成一次、50 并发 create 同名只建一行、50 并发 batchStatus 只推进一次、2 并发 batchDelete 只删一遍、并发增删下 list 分页同快照
+pnpm probe:crud-customer # 客户域：并发互斥/无丢失更新/改名竞速 name_norm 同步/审计同事务/空保存不写/ensure 只建一条/单删被引用 IN_USE 分级（销售·退货）/create 并发同名只建一行/batchStatus·batchDelete skipped 分清/list 分页同快照/options 截断·回填置顶·停用·拼音·通配符转义
 pnpm probe:crud-unit    # 同上的单位域版本（无 ensure）：差量不碰 name、batchStatus 的 skipped 分清 already/missing、陈旧令牌带 details
 pnpm probe:crud-category # 分类域：结构写全在同一把咨询锁内，验的是锁+版本+唯一索引三层——50 并发改名只 1 成功、反向移动 CATEGORY_CYCLE 且结构不动、同级同名只建一行、并发删父建子无孤儿、陈旧令牌删除带 details
 pnpm probe:crud-product # 商品域：50 并发编辑只 1 成功且带 currentVersion、差量不碰未提交字段、并发建档只落一行、并发删除只成一次、并发改价只推进一次、并发期初 Σ流水=账面且每商品 INIT 各一条
-pnpm probe:brand-search # 真库 EXPLAIN：商品两段式同时命中两枚索引；品牌 `search_token OR name` 走 BitmapOr + 两枚 trgm（坑 176）
+pnpm probe:brand-search # 真库 EXPLAIN：商品两段式同时命中两枚索引；品牌 keyword 纯 `search_token` 单路命中一枚 trgm（坑 176 的 OR 双路 2026-11-25 已退役）
 pnpm probe:category-lock # 真库等锁上限：占锁 12s 时 5s 让路 + 55P03 映射 + 失败不泄漏锁（坑 124）
 pnpm probe:time         # 真库时刻列语义：completed_at ≡ created_at、schema 默认值在位（坑 76）
 pnpm probe:orderno      # 真库单号并发：50 并发全成功 + 号不重复 + 允许跳号（坑 83）
