@@ -97,23 +97,30 @@ describe('品牌关键字走 searchToken', () => {
     );
   });
 
-  it('options 按 token 过滤并把 searchToken 回传给前端本地 filter；selectedIds 置顶排序', async () => {
-    const calls: Array<{ text: string; values: unknown[] }> = [];
+});
+
+describe('options', () => {
+  it('空体全量：findMany 无状态过滤含停用、id desc 排序，searchToken 回传前端本地 filter', async () => {
+    let args: Record<string, unknown> | undefined;
     const prisma = {
-      $queryRaw: async (q: { strings: string[]; values: unknown[] }) => {
-        calls.push({ text: q.strings.join('?'), values: q.values });
-        return [{ id: 1n, name: '公牛', status: 'enabled', searchToken: '公牛 gongniu gn' }];
+      brand: {
+        findMany: async (a: Record<string, unknown>) => {
+          args = a;
+          return [
+            { id: 2n, name: '德力西', status: 'disabled', searchToken: '德力西 delixi dlx' },
+            { id: 1n, name: '公牛', status: 'enabled', searchToken: '公牛 gongniu gn' },
+          ];
+        },
       },
     };
     const service = makeService(prisma, []);
-    const r = await service.options({ keyword: 'gn', selectedIds: ['9'] });
-    assert.ok(calls[0]!.text.includes('search_token LIKE'));
-    assert.equal(calls[0]!.text.includes('name ILIKE'), false);
-    assert.ok(calls[0]!.text.includes('status ='));
-    assert.ok(calls[0]!.text.includes('(id IN'), 'selectedIds 置顶（OR 放行 + 排序置顶）');
-    assert.ok(calls[0]!.values.includes('%gn%'));
-    assert.ok(calls[0]!.values.includes(BRAND_STATUS.ENABLED));
+    const r = await service.options();
+    assert.deepEqual(args, {
+      orderBy: { id: 'desc' },
+      select: { id: true, name: true, status: true, searchToken: true },
+    });
     assert.deepEqual(r.list, [
+      { id: '2', name: '德力西', status: BRAND_STATUS.DISABLED, searchToken: '德力西 delixi dlx' },
       { id: '1', name: '公牛', status: BRAND_STATUS.ENABLED, searchToken: '公牛 gongniu gn' },
     ]);
   });

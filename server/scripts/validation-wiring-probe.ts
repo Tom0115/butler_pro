@@ -38,7 +38,7 @@ const BODY_LIMIT = '2mb';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 
-const MIN_PROBED = 63;
+const MIN_PROBED = 62;
 const MIN_ENDPOINTS = 65;
 
 const MIN_NESTED = 4;
@@ -46,6 +46,7 @@ const MIN_NESTED = 4;
 const EMPTY_BODY_ALLOWED: Readonly<Record<string, string>> = {
   'inventoryContracts.stockWarningCount': '库存预警计数无筛选入参（首页待办），body 声明为 z.object({})',
   'categoryContracts.categoryTree': '分类树无入参（2026-10-30 移除 keyword），body 声明为 z.object({})',
+  'brandContracts.brandOptions': '品牌下拉恒全量（停用前端灰显、关键字本地 filter，2026-11-25 移除 keyword/includeDisabled/selectedIds），body 声明为 z.object({})',
 };
 const MAX_WHITELIST = 10;
 

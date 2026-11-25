@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { BRAND_STATUS, BRAND_STATUS_NAMES, BRAND_UPDATE_FIELDS, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
+import { BRAND_STATUS_NAMES, BRAND_UPDATE_FIELDS, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type {
   BrandBatchDeleteResult,
   BrandBatchIdsDto,
@@ -11,7 +11,6 @@ import type {
   BrandDto,
   BrandIdDto,
   BrandListQuery,
-  BrandOptionsQuery,
   BrandSaveDto,
   BrandUpdateDto,
 } from '@butler/api-contracts';
@@ -291,31 +290,11 @@ export class BrandService {
         .map((r) => [toWireId(r.brandId), '已被商品引用']),
     );
   }
-  async options(query: BrandOptionsQuery) {
-    const selectedIds = (query.selectedIds ?? []).map((v) => toDbId(v));
-    const browse: Prisma.Sql[] = [];
-    if (!query.includeDisabled) {
-      browse.push(Prisma.sql`status = ${BRAND_STATUS.ENABLED}::"BrandStatus"`);
-    }
-    browse.push(...keywordTokenConds(parseKeywordQuery(query.keyword ?? '')));
-    const browseSql = browse.length > 0 ? Prisma.join(browse, ' AND ') : Prisma.sql`TRUE`;
-    const whereSql =
-      selectedIds.length > 0
-        ? Prisma.sql`WHERE ((${browseSql}) OR id IN (${Prisma.join(selectedIds)}))`
-        : Prisma.sql`WHERE ${browseSql}`;
-    const orderParts: Prisma.Sql[] = [];
-    if (selectedIds.length > 0) {
-      orderParts.push(Prisma.sql`(id IN (${Prisma.join(selectedIds)})) DESC`);
-    }
-    const rank = nameRankSql(query.keyword ?? '');
-    if (rank) orderParts.push(rank);
-    orderParts.push(Prisma.sql`id DESC`);
-    const orderSql = Prisma.sql`ORDER BY ${Prisma.join(orderParts, ', ')}`;
-    const rows = await this.prisma.$queryRaw<
-      Array<{ id: bigint; name: string; status: string; searchToken: string }>
-    >(
-      Prisma.sql`SELECT id, name, status::text AS status, search_token AS "searchToken" FROM brands ${whereSql} ${orderSql}`,
-    );
+  async options() {
+    const rows = await this.prisma.brand.findMany({
+      orderBy: { id: 'desc' },
+      select: { id: true, name: true, status: true, searchToken: true },
+    });
     return {
       list: rows.map((r) => ({
         id: toWireId(r.id),

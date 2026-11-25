@@ -95,8 +95,8 @@ export class DictionariesController {
   }
 
   @Post('brand/options')
-  brandOptions(@Body(new ZodValidationPipe(BrandOptionsQuerySchema)) query: BrandOptionsQuery) {
-    return this.brand.options(query);
+  brandOptions(@Body(new ZodValidationPipe(BrandOptionsQuerySchema)) _query: BrandOptionsQuery) {
+    return this.brand.options();
   }
 
   @Post('brand/detail')

@@ -53,7 +53,7 @@ export const BrandDtoSchema = z.object({
 
 export type BrandDto = z.infer<typeof BrandDtoSchema>;
 
-// 品牌下拉选项：在 id/name/status 外带 searchToken（名称+全拼+首字母，小写空格分隔），供前端 NSelect 本地 filter 命中拼音/首字母（服务端 brandOptions 已按同一 token 过滤）；返回全量含停用品牌，停用项由前端灰显，searchToken 只用于筛选不展示。
+// 品牌下拉选项：在 id/name/status 外带 searchToken（名称+全拼+首字母，小写空格分隔），供前端 NSelect 本地 filter 命中拼音/首字母（服务端不做关键字过滤）；恒全量含停用品牌，停用项由前端灰显，searchToken 只用于筛选不展示。
 export const BrandOptionSchema = BrandDtoSchema.pick({
   id: true,
   name: true,
@@ -71,18 +71,9 @@ export type BrandListRow = z.infer<typeof BrandListRowSchema>;
 
 // ---------------- 查询 ----------------
 
-// 关键字过滤入参（brandOptions 用；不分页，全量返回本地筛选——品牌量级小）
-export const BrandOptionsQuerySchema = z.object({
-  keyword: searchKeyword(100),
-  /** 选择面覆盖默认：true 时也返回停用项（编辑存量商品/对账需选到已停用品牌）；缺省只给启用（§14） */
-  includeDisabled: z.boolean().optional(),
-  /** 回填：这些 id 即使停用也一并返回，保证编辑已挂停用品牌的商品时选项不缺失 */
-  selectedIds: idListField({
-    max: 200,
-    emptyMessage: '回填 id 不能为空',
-    maxMessage: '回填 id 最多 200 个',
-  }).optional(),
-});
+// 品牌下拉入参为空体：恒全量返回（含停用，停用项由前端灰显禁选；筛选页可选），
+// 关键字与拼音命中归前端本地 filter（§14「不参与新选择」而非「不可见」）
+export const BrandOptionsQuerySchema = z.object({});
 
 export type BrandOptionsQuery = z.infer<typeof BrandOptionsQuerySchema>;
 
@@ -178,7 +169,9 @@ export const brandContracts = {
     body: BrandListQuerySchema,
     response: PageResultSchema(BrandListRowSchema),
   }),
-  // 品牌联想：按关键字查已有品牌（list 页用完整 brandList 亦可，此处供联想框）；返回全量（含停用，item 带 status）——停用品牌由前端灰显过滤，保证编辑「已挂停用品牌」的商品时选项不缺失、表单不被误清
+  // 品牌下拉（商品表单 / 商品与库存筛选共用）：空体查询恒全量（含停用，item 带 status）——
+  // 停用品牌由前端灰显禁选（编辑「已挂停用品牌」的商品时选项不缺失、表单不被误清），筛选场景可选；
+  // 关键字/拼音命中由前端用 searchToken 本地 filter 完成，服务端不重复实现
   brandOptions: defineEndpoint('POST', '/product/brand/options', {
     body: BrandOptionsQuerySchema,
     response: z.object({
