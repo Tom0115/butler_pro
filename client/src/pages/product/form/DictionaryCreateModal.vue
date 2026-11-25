@@ -3,7 +3,7 @@ import { NFormItem, NInput } from 'naive-ui';
 import { TEXT_LIMITS } from '@butler/api-contracts';
 import ModalForm from '@/components/ui/ModalForm.vue';
 
-defineOptions({ name: 'MasterDataCreateModal' });
+defineOptions({ name: 'DictionaryCreateModal' });
 
 const props = withDefaults(
   defineProps<{

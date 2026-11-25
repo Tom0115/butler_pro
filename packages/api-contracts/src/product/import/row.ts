@@ -3,7 +3,7 @@ import { moneyInputSchema, quantityInputSchema } from '../../core/money-field.js
 import { countField } from '../../core/number-field.js';
 import { importColumn, requiredTextField } from '../../core/text-field.js';
 import { TEXT_LIMITS } from '../../core/text-limits.js';
-import { CATEGORY_PATH_MAX } from '../../master-data/category.js';
+import { CATEGORY_PATH_MAX } from '../../dictionaries/category.js';
 
 // 导入行（人工可读的名称，模板列序）：服务层逐行 safeParse，一行坏只坏一行；编码字符集/保留段在服务层用 assertCodeShape 判。
 

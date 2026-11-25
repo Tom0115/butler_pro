@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BRAND_STATUS, ERR } from '@butler/api-contracts';
-import { MasterDataBrandService } from './master-data-brand.service.js';
+import { BrandService } from './brand.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -49,7 +49,7 @@ function stubService(opts: {
       if (o?.tx) txSeen.push(o.tx);
     },
   };
-  const service = new MasterDataBrandService(
+  const service = new BrandService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
   );
@@ -275,7 +275,7 @@ function stubUpdate(opts: {
       logs.push(entry);
     },
   };
-  const service = new MasterDataBrandService(
+  const service = new BrandService(
     withTx as unknown as PrismaService,
     opLog as unknown as OperationLogService,
   );
@@ -438,7 +438,7 @@ function stubBatchStatus(opts: { changed?: bigint[]; existing?: bigint[]; logs?:
       if (o?.tx) txSeen.push(o.tx);
     },
   };
-  const service = new MasterDataBrandService(
+  const service = new BrandService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
   );

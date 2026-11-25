@@ -4,7 +4,7 @@ import {
   IMPORT_ISSUE_SEVERITY,
   UNIT_STATUS,
   type ImportMissingCategoryDto,
-  type ImportMissingMasterDataDto,
+  type ImportMissingDictionaryDto,
   type ProductImportRowDto,
 } from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
@@ -13,10 +13,10 @@ import { disabledMessage } from '../../../common/utils/archive-message.js';
 import { categoryPathShapeIssue, splitCategoryPath } from './import-rules.js';
 import type { ImportAnalysisRow } from './product-import-analysis.js';
 
-type ImportMasterDataDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
+type ImportDictionaryDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
 type WorkRow = ImportAnalysisRow & { data: ProductImportRowDto };
 
-export interface ImportMasterDataIndex {
+export interface ImportDictionaryIndex {
   categoryIndex: Map<string, bigint>;
   unitByKey: Map<string, { id: bigint; name: string; status: string }>;
   brandByKey: Map<string, { id: bigint; name: string; status: string }>;
@@ -40,7 +40,7 @@ function pushUniqueCategory(
   target.push(item);
 }
 
-type ImportMasterDataRow = {
+type ImportDictionaryRow = {
   kind: 'category' | 'unit' | 'brand';
   id: bigint;
   name: string;
@@ -48,8 +48,8 @@ type ImportMasterDataRow = {
   status: string | null;
 };
 
-export async function loadImportMasterData(db: ImportMasterDataDb): Promise<ImportMasterDataIndex> {
-  const rows = await db.$queryRaw<ImportMasterDataRow[]>`
+export async function loadImportDictionary(db: ImportDictionaryDb): Promise<ImportDictionaryIndex> {
+  const rows = await db.$queryRaw<ImportDictionaryRow[]>`
     SELECT 'category'::text AS kind, id, name, parent_id AS "parentId", NULL::text AS status
     FROM categories
     UNION ALL
@@ -86,10 +86,10 @@ export async function loadImportMasterData(db: ImportMasterDataDb): Promise<Impo
   return { categoryIndex, unitByKey, brandByKey };
 }
 
-export function applyMasterDataValidation(
+export function applyDictionaryValidation(
   work: WorkRow,
-  index: ImportMasterDataIndex,
-  missing: ImportMissingMasterDataDto,
+  index: ImportDictionaryIndex,
+  missing: ImportMissingDictionaryDto,
   seen: { brands: Set<string>; units: Set<string>; categories: Set<string> },
 ): void {
   const data = work.data;

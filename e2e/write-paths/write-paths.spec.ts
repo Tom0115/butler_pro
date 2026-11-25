@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
-  masterDataContracts,
+  dictionariesContracts,
   customerContracts,
   inventoryContracts,
   productContracts,
@@ -27,10 +27,10 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 /** 锚点品牌 id：找到即复用，不存在才建（替代已删除的 ensure 入口） */
 async function ensureBrandId(page: Page): Promise<string> {
-  const brands = await api(page, masterDataContracts.brandList, { keyword: BRAND_NAME });
+  const brands = await api(page, dictionariesContracts.brandList, { keyword: BRAND_NAME });
   const brand = brands.data.list.find((b: any) => b.name === BRAND_NAME);
   if (brand) return brand.id;
-  const created = await api(page, masterDataContracts.brandCreate, { name: BRAND_NAME });
+  const created = await api(page, dictionariesContracts.brandCreate, { name: BRAND_NAME });
   expect(created.code).toBe('OK');
   return created.data.id;
 }
@@ -60,39 +60,39 @@ test.describe.serial('写路径业务契约', () => {
 
     // 单位锚点：找到即复用
     let unitId: string;
-    const units = await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME });
+    const units = await api(page, dictionariesContracts.unitList, { keyword: UNIT_NAME });
     const unit = units.data.list.find((u: any) => u.name === UNIT_NAME);
     if (unit) {
       unitId = unit.id;
     } else {
-      const created = await api(page, masterDataContracts.unitCreate, { name: UNIT_NAME });
+      const created = await api(page, dictionariesContracts.unitCreate, { name: UNIT_NAME });
       expect(created.code).toBe('OK');
       unitId = created.data.id;
     }
 
     // 单位忽略大小写预检：小写建成功 → 大写变体拒 → 大写关键字也搜得到 → 临时单位删除复原
     // 错误码按域取（2026-10-26）：此前品牌/单位共用 PRODUCT_CODE_EXISTS（字面意为"商品编码已存在"）
-    const tmpUnit = await api(page, masterDataContracts.unitCreate, { name: 'wp-e2e-unit' });
+    const tmpUnit = await api(page, dictionariesContracts.unitCreate, { name: 'wp-e2e-unit' });
     expect(tmpUnit.code).toBe('OK');
-    const dupUnit = await api(page, masterDataContracts.unitCreate, { name: 'WP-E2E-UNIT' });
+    const dupUnit = await api(page, dictionariesContracts.unitCreate, { name: 'WP-E2E-UNIT' });
     expect(dupUnit.code).toBe('PRODUCT_UNIT_EXISTS');
     // 搜索与查重同口径忽略大小写（2026-10-25 行为对齐）
-    const foundByUpper = await api(page, masterDataContracts.unitList, { keyword: 'WP-E2E-UNIT' });
+    const foundByUpper = await api(page, dictionariesContracts.unitList, { keyword: 'WP-E2E-UNIT' });
     expect(foundByUpper.code).toBe('OK');
     expect(foundByUpper.data.list.some((u: any) => u.name === 'wp-e2e-unit')).toBe(true);
-    const delTmp = await api(page, masterDataContracts.unitDelete, { id: tmpUnit.data.id, version: tmpUnit.data.version });
+    const delTmp = await api(page, dictionariesContracts.unitDelete, { id: tmpUnit.data.id, version: tmpUnit.data.version });
     expect(delTmp.code).toBe('OK');
     // 删除语义：三个档案域同口径——不存在即 NOT_FOUND，重复删除也报 NOT_FOUND。
     // 品牌 2026-11-04 去掉幂等例外，与单位/分类/商品一致（backend.md 档案域写语义）
-    const delAgain = await api(page, masterDataContracts.unitDelete, { id: tmpUnit.data.id, version: tmpUnit.data.version });
+    const delAgain = await api(page, dictionariesContracts.unitDelete, { id: tmpUnit.data.id, version: tmpUnit.data.version });
     expect(delAgain.code).toBe('PRODUCT_UNIT_NOT_FOUND');
 
     // 单位乐观锁（2026-10-29）：version=0 建、改一次自增到 1；陈旧 version 拒改也拒删。
     // 只碰本段自建的临时单位，用完即删
-    const casUnit = await api(page, masterDataContracts.unitCreate, { name: 'wp-e2e-cas' });
+    const casUnit = await api(page, dictionariesContracts.unitCreate, { name: 'wp-e2e-cas' });
     expect(casUnit.code).toBe('OK');
     expect(casUnit.data.version).toBe(0);
-    const casUpdate = await api(page, masterDataContracts.unitUpdate, {
+    const casUpdate = await api(page, dictionariesContracts.unitUpdate, {
       id: casUnit.data.id,
       name: 'wp-e2e-cas',
       status: 'disabled',
@@ -103,18 +103,18 @@ test.describe.serial('写路径业务契约', () => {
     expect(casUpdate.data.status).toBe('disabled');
     // 陈旧令牌即使内容没改也拒（2026-11-11 起：空改动不绕过乐观锁——先 CAS 再算差量）。
     // 令牌过期一律拦，避免前端拿旧令牌静默续命。
-    const staleUpdate = await api(page, masterDataContracts.unitUpdate, {
+    const staleUpdate = await api(page, dictionariesContracts.unitUpdate, {
       id: casUnit.data.id,
       name: 'wp-e2e-cas',
       version: 0,
     });
     expect(staleUpdate.code).toBe('PRODUCT_UNIT_VERSION_CONFLICT');
-    const staleDelete = await api(page, masterDataContracts.unitDelete, {
+    const staleDelete = await api(page, dictionariesContracts.unitDelete, {
       id: casUnit.data.id,
       version: 0,
     });
     expect(staleDelete.code).toBe('PRODUCT_UNIT_VERSION_CONFLICT');
-    const casDelete = await api(page, masterDataContracts.unitDelete, {
+    const casDelete = await api(page, dictionariesContracts.unitDelete, {
       id: casUnit.data.id,
       version: 1,
     });
@@ -122,31 +122,31 @@ test.describe.serial('写路径业务契约', () => {
 
     // 关键字转义（2026-10-29）：% 是 LIKE 通配符，未转义时命中全表。
     // 断言"返回行都含 %"而不是"结果为空"——对库里已有的脏名字也成立
-    const pctUnits = await api(page, masterDataContracts.unitList, { keyword: '%' });
+    const pctUnits = await api(page, dictionariesContracts.unitList, { keyword: '%' });
     expect(pctUnits.code).toBe('OK');
     expect(pctUnits.data.list.every((u: any) => u.name.includes('%'))).toBe(true);
 
     // 品牌锚点：找到即复用
     let brandId: string;
-    const brands = await api(page, masterDataContracts.brandList, { keyword: BRAND_NAME });
+    const brands = await api(page, dictionariesContracts.brandList, { keyword: BRAND_NAME });
     const brand = brands.data.list.find((b: any) => b.name === BRAND_NAME);
     if (brand) {
       brandId = brand.id;
     } else {
-      const created = await api(page, masterDataContracts.brandCreate, { name: BRAND_NAME });
+      const created = await api(page, dictionariesContracts.brandCreate, { name: BRAND_NAME });
       expect(created.code).toBe('OK');
       brandId = created.data.id;
     }
 
     // 品牌与单位同款：忽略大小写预检 + 大写关键字搜得到 → 临时品牌删除复原
-    const tmpBrand = await api(page, masterDataContracts.brandCreate, { name: 'wp-e2e-brand' });
+    const tmpBrand = await api(page, dictionariesContracts.brandCreate, { name: 'wp-e2e-brand' });
     expect(tmpBrand.code).toBe('OK');
-    const dupBrand = await api(page, masterDataContracts.brandCreate, { name: 'WP-E2E-BRAND' });
+    const dupBrand = await api(page, dictionariesContracts.brandCreate, { name: 'WP-E2E-BRAND' });
     expect(dupBrand.code).toBe('PRODUCT_BRAND_EXISTS');
-    const brandByUpper = await api(page, masterDataContracts.brandList, { keyword: 'WP-E2E-BRAND' });
+    const brandByUpper = await api(page, dictionariesContracts.brandList, { keyword: 'WP-E2E-BRAND' });
     expect(brandByUpper.code).toBe('OK');
     expect(brandByUpper.data.list.some((b: any) => b.name === 'wp-e2e-brand')).toBe(true);
-    const delBrand = await api(page, masterDataContracts.brandDelete, { id: tmpBrand.data.id, version: tmpBrand.data.version });
+    const delBrand = await api(page, dictionariesContracts.brandDelete, { id: tmpBrand.data.id, version: tmpBrand.data.version });
     expect(delBrand.code).toBe('OK');
 
     // 商品锚点：找到即复用；同码重键恒拒（confirmed=true 跳过名称相似怀疑弹窗，锚 DB 唯一索引）
@@ -196,41 +196,41 @@ test.describe.serial('写路径业务契约', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    const a = await api(page, masterDataContracts.unitCreate, { name: 'wp-e2e-batch-a' });
-    const b = await api(page, masterDataContracts.unitCreate, { name: 'wp-e2e-batch-b' });
+    const a = await api(page, dictionariesContracts.unitCreate, { name: 'wp-e2e-batch-a' });
+    const b = await api(page, dictionariesContracts.unitCreate, { name: 'wp-e2e-batch-b' });
     expect(a.code).toBe('OK');
     expect(b.code).toBe('OK');
     const tempIds: string[] = [a.data.id, b.data.id];
-    const anchorId = (await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
+    const anchorId = (await api(page, dictionariesContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
 
     // 服务端分页：pageSize=1 只回一行，total 不受分页影响（与品牌同构）
-    const firstPage = await api(page, masterDataContracts.unitList, { page: 1, pageSize: 1 });
+    const firstPage = await api(page, dictionariesContracts.unitList, { page: 1, pageSize: 1 });
     expect(firstPage.code).toBe('OK');
     expect(firstPage.data.list.length).toBe(1);
     expect(firstPage.data.total).toBeGreaterThan(1);
 
     // 引用可见性已下线：列表行与 DTO 同形，不再带 productCount（聚合列不会偷偷回来）
-    const temps = await api(page, masterDataContracts.unitList, { keyword: 'wp-e2e-batch-' });
+    const temps = await api(page, dictionariesContracts.unitList, { keyword: 'wp-e2e-batch-' });
     expect(temps.code).toBe('OK');
     expect(temps.data.list.every((u: any) => !('productCount' in u))).toBe(true);
 
     // 批量启停：updated 计真实变化行，重复提交不漂 version
-    const off = await api(page, masterDataContracts.unitBatchStatus, { ids: tempIds, status: 'disabled' });
+    const off = await api(page, dictionariesContracts.unitBatchStatus, { ids: tempIds, status: 'disabled' });
     expect(off.code).toBe('OK');
     expect(off.data.updated).toBe(2);
-    const again = await api(page, masterDataContracts.unitBatchStatus, { ids: tempIds, status: 'disabled' });
+    const again = await api(page, dictionariesContracts.unitBatchStatus, { ids: tempIds, status: 'disabled' });
     expect(again.code).toBe('OK');
     expect(again.data.updated).toBe(0);
 
     // 状态筛选（前端「隐藏停用单位」= 传 status:enabled）：停用档只在 disabled 下可见
-    const disabled = await api(page, masterDataContracts.unitList, { keyword: 'wp-e2e-batch-', status: 'disabled' });
+    const disabled = await api(page, dictionariesContracts.unitList, { keyword: 'wp-e2e-batch-', status: 'disabled' });
     expect(disabled.data.list.length).toBe(2);
-    const enabled = await api(page, masterDataContracts.unitList, { keyword: 'wp-e2e-batch-', status: 'enabled' });
+    const enabled = await api(page, dictionariesContracts.unitList, { keyword: 'wp-e2e-batch-', status: 'enabled' });
     expect(enabled.data.list.length).toBe(0);
 
     // 批量删除：被引用的锚点单位跳过（不删）、不存在的行也跳过，临时单位照删。
     // anchorId 故意带两遍：契约的 idListField 按集合去重，重复只该出现一条 skipped
-    const batchDel = await api(page, masterDataContracts.unitBatchDelete, {
+    const batchDel = await api(page, dictionariesContracts.unitBatchDelete, {
       ids: [...tempIds, anchorId, anchorId, 99999999],
     });
     expect(batchDel.code).toBe('OK');
@@ -240,11 +240,11 @@ test.describe.serial('写路径业务契约', () => {
     // 引用原因改为中性句（2026-11-05 起不带引用数）：只锚固定文案，不锚数字
     expect(reasons).toContain('已被商品引用');
     expect(reasons).toContain('不存在或已被删除');
-    const anchorStill = await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME });
+    const anchorStill = await api(page, dictionariesContracts.unitList, { keyword: UNIT_NAME });
     expect(anchorStill.data.list.some((u: any) => u.id === anchorId)).toBe(true);
 
     // 批量口径对重放友好：再删一次 → 全部 skipped、deleted=0（单删仍是 NOT_FOUND 非幂等）
-    const reDel = await api(page, masterDataContracts.unitBatchDelete, { ids: tempIds });
+    const reDel = await api(page, dictionariesContracts.unitBatchDelete, { ids: tempIds });
     expect(reDel.code).toBe('OK');
     expect(reDel.data.deleted).toBe(0);
     expect(reDel.data.skipped.length).toBe(2);
@@ -265,7 +265,7 @@ test.describe.serial('写路径业务契约', () => {
       name: PRODUCT_NAME,
       aliases: [],
       brandId,
-      unitId: (await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id,
+      unitId: (await api(page, dictionariesContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id,
       salePrice: '12',
       // initialQty 已从编辑契约 omit（ProductUpdateSchema）：期初库存仅新建有效，
       // 编辑契约根本没有该字段——库存不动的保证是"字段不存在"，不是"传了忽略"
@@ -284,7 +284,7 @@ test.describe.serial('写路径业务契约', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     const brandId = await ensureBrandId(page);
-    const unitId = (await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
+    const unitId = (await api(page, dictionariesContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
     // 撞名靶品 find-or-create（幂等锚点同款）
     const DUP_NAME = 'e2e 编辑查重靶';
     const found = await api(page, productContracts.productList, { page: 1, pageSize: 5, keywords: DUP_NAME });
@@ -347,7 +347,7 @@ test.describe.serial('写路径业务契约', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     const brandId = await ensureBrandId(page);
-    const unitId = (await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
+    const unitId = (await api(page, dictionariesContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
     // 编辑契约收全量快照（前端编辑表单就这么发），只有 version 逐次跟随
     const snapshot = (version: number, salePrice: string) => ({
       id: productId,

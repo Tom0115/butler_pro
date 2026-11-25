@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { HEALTH_DB_STATUS, HEALTH_STATUS, HealthDtoSchema, type HealthDto, type HealthDbStatus } from '@butler/api-contracts';
 import { formatDateTime } from '../../common/utils/date.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { logger } from '../../common/logger/index.js';
+import { logger } from '../../common/logger';
 import { Public } from '../auth/auth.decorators.js';
 
 @Controller('health')

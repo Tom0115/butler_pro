@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 import { join } from 'node:path';
 
-// 单位域护栏（2026-11-05）：单位复用了 MasterDataPage 壳层，页面行为与品牌域同构，
+// 单位域护栏（2026-11-05）：单位复用了 DictionaryPage 壳层，页面行为与品牌域同构，
 // 但单位没有 ensure / 备注 / 合并，且删除必须带行上的 version。这里只锁「壳层 + 单位端点」
 // 这条链上四条最容易回归的语义：空保存不发请求、行内启停只翻状态不发全量、版本冲突
 // 给两条真会换状态的路、批量启停按 skipped 原因如实提示。

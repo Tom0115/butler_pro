@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { NAlert, NRadioButton, NRadioGroup } from 'naive-ui';
 import ImportSummaryCards from '../components/ImportSummaryCards.vue';
-import MissingMasterDataPanel from '../components/MissingMasterDataPanel.vue';
+import MissingDictionariesPanel from '../components/MissingDictionariesPanel.vue';
 import RowIssueTable, { type RowIssueRow } from '../components/RowIssueTable.vue';
 import type { ImportDuplicatePolicy, ImportValidateResult } from '../import-types';
 
@@ -44,7 +44,7 @@ const rows = computed<RowIssueRow[]>(() =>
   <div class="flex flex-col gap-4">
     <import-summary-cards :items="summaryItems" />
 
-    <missing-master-data-panel :missing="result.missing" />
+    <missing-dictionaries-panel :missing="result.missing" />
 
     <n-alert
       v-if="result.validatedAt"

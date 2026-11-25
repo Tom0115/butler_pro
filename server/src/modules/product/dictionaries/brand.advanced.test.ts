@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { BRAND_STATUS, ERR } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { MasterDataBrandService } from './master-data-brand.service.js';
+import { BrandService } from './brand.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -12,7 +12,7 @@ const operator = { id: 1n, username: 'tester' } as never;
 
 function makeService(prisma: Record<string, unknown>, logs: LogEntry[]) {
   const opLog = { log: async (entry: LogEntry) => logs.push(entry) };
-  return new MasterDataBrandService(
+  return new BrandService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
   );
@@ -183,7 +183,7 @@ function makeServiceWithOpts(
       optsSeen.push(opts);
     },
   };
-  return new MasterDataBrandService(
+  return new BrandService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
   );

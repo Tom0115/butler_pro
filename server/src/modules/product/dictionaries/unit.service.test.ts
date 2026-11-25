@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { MasterDataUnitService } from './master-data-unit.service.js';
+import { UnitService } from './unit.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -180,7 +180,7 @@ function stubService(opts: StubOpts) {
       logs.push(entry);
     },
   };
-  const service = new MasterDataUnitService(
+  const service = new UnitService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
   );

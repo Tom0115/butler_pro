@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { masterDataContracts } from '@butler/api-contracts';
+import { dictionariesContracts } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 
 // 单位域护栏（2026-11-05）。断言口径：业务字段（name/status/version）与「发没发请求」，
@@ -18,7 +18,7 @@ const ALL = [N_EMPTY, N_TOGGLE, N_CONFLICT, N_CONFLICT_UI, N_RELOAD, N_RELOAD_SR
 type UnitRow = { id: string; name: string; status: string; version: number };
 
 async function listUnits(page: Page): Promise<UnitRow[]> {
-  const r = await api(page, masterDataContracts.unitList, { page: 1, pageSize: 100 });
+  const r = await api(page, dictionariesContracts.unitList, { page: 1, pageSize: 100 });
   expect(r.code).toBe('OK');
   return r.data.list as UnitRow[];
 }
@@ -26,14 +26,14 @@ async function findUnit(page: Page, name: string): Promise<UnitRow | undefined> 
   return (await listUnits(page)).find((u) => u.name === name);
 }
 async function createUnit(page: Page, name: string): Promise<number> {
-  const r = await api(page, masterDataContracts.unitCreate, { name });
+  const r = await api(page, dictionariesContracts.unitCreate, { name });
   expect(r.code).toBe('OK');
   return Number(r.data.id);
 }
 async function patchUnit(page: Page, name: string, patch: { name?: string; status?: 'enabled' | 'disabled' }) {
   const u = await findUnit(page, name);
   expect(u).toBeTruthy();
-  return api(page, masterDataContracts.unitUpdate, { id: u!.id, version: u!.version, ...patch });
+  return api(page, dictionariesContracts.unitUpdate, { id: u!.id, version: u!.version, ...patch });
 }
 async function gotoUnits(page: Page) {
   await page.goto('/product/unit');
@@ -56,7 +56,7 @@ test.describe.serial('单位域业务契约', () => {
     await page.waitForLoadState('networkidle');
     for (const name of [N_EMPTY, N_TOGGLE, N_CONFLICT, N_RELOAD, N_BS1, N_BS2]) {
       const stale = await findUnit(page, name);
-      if (stale) await api(page, masterDataContracts.unitDelete, { id: stale.id, version: stale.version });
+      if (stale) await api(page, dictionariesContracts.unitDelete, { id: stale.id, version: stale.version });
       await createUnit(page, name);
     }
   });
@@ -161,7 +161,7 @@ test.describe.serial('单位域业务契约', () => {
     const rows = await listUnits(page);
     for (const row of rows) {
       if (ALL.includes(row.name)) {
-        const r = await api(page, masterDataContracts.unitDelete, { id: row.id, version: row.version });
+        const r = await api(page, dictionariesContracts.unitDelete, { id: row.id, version: row.version });
         expect(['OK']).toContain(r.code);
       }
     }

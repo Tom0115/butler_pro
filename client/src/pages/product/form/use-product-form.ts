@@ -4,7 +4,7 @@ import type { ProductDto, ProductSaveDto, ProductStatus, ProductUpdateDto } from
 import { BRAND_STATUS, ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
 import { RequestError } from '@/api/client';
-import { masterDataApi } from '@/api/master-data';
+import { dictionariesApi } from '@/api/dictionaries';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 
 /** 商品表单值（品牌/单位为下拉的数字 id） */
@@ -78,15 +78,15 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     return snapshotOf() !== cleanSnapshot;
   }
 
-  // 品牌/单位的查询统一挂 ['master-data', <域>] 前缀——品牌/单位管理页（MasterDataPage）
-  // 增删改后 invalidateQueries(['master-data'])，本表单选项随之刷新（单位被删后不再残留旧选项）
+  // 品牌/单位的查询统一挂 ['dictionaries', <域>] 前缀——品牌/单位管理页（DictionaryPage）
+  // 增删改后 invalidateQueries(['dictionaries'])，本表单选项随之刷新（单位被删后不再残留旧选项）
   const { data: unitList, isFetching: unitsLoading } = useQuery({
-    queryKey: ['master-data', 'unit', 'options'],
-    queryFn: () => masterDataApi.unitOptions({ includeDisabled: true }),
+    queryKey: ['dictionaries', 'unit', 'options'],
+    queryFn: () => dictionariesApi.unitOptions({ includeDisabled: true }),
   });
   const { data: brandList, isFetching: brandsLoading } = useQuery({
-    queryKey: ['master-data', 'brand', 'options'],
-    queryFn: () => masterDataApi.brandOptions({ includeDisabled: true }),
+    queryKey: ['dictionaries', 'brand', 'options'],
+    queryFn: () => dictionariesApi.brandOptions({ includeDisabled: true }),
   });
   // 停用单位不参与新选择：灰显（disabled 禁选）+ 标「（已停用）」，排到末尾——
   // 与品牌口径一致：保留显示便于用户发现"还在、只是停用"，watcher 按 API 全量判存在性不会误清。

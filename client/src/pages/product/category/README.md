@@ -1,8 +1,8 @@
 # 商品分类面板（client/src/pages/product/category）
 
 服务端动作只有 `use-category-actions.ts` 一个入口；树、弹窗、容器都只抛意图。
-契约与服务端口径见 `packages/api-contracts/src/master-data/category.ts` 与
-`server/src/modules/product/master-data/master-data-category.service.ts`。
+契约与服务端口径见 `packages/api-contracts/src/dictionaries/category.ts` 与
+`server/src/modules/product/dictionaries/category.service.ts`。
 
 ## 三条体验约定（2026-11-01）
 

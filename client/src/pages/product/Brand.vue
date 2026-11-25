@@ -26,7 +26,7 @@ import {
   type BrandStatus,
   TEXT_LIMITS,
 } from '@butler/api-contracts';
-import { masterDataApi } from '@/api/master-data';
+import { dictionariesApi } from '@/api/dictionaries';
 import type { RequestError } from '@/api/client';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
@@ -41,7 +41,7 @@ import { buildBrandPatch, type BrandBaseline, type BrandPatch } from '@/utils/br
 import { tagDisabled } from '@/styles/tokens';
 
 /**
- * 品牌管理（2026-10-28 从共享 MasterDataPage 拆出为独立页）：
+ * 品牌管理（2026-10-28 从共享 DictionaryPage 拆出为独立页）：
  * 品牌域保留「状态筛选 / 批量操作 / 差量提交 + 冲突恢复」三类专属能力。
  *
  * 1) 状态筛选：默认只看在用（「隐藏停用」默认勾选，与商品列表同款视图开关），
@@ -69,9 +69,9 @@ function onHideDisabled(v: boolean) {
 }
 
 const listQuery = useQuery({
-  queryKey: ['master-data', 'brand', 'list', debouncedKeyword, hideDisabled, page, pageSize],
+  queryKey: ['dictionaries', 'brand', 'list', debouncedKeyword, hideDisabled, page, pageSize],
   queryFn: () =>
-    masterDataApi.brandList({
+    dictionariesApi.brandList({
       keyword: debouncedKeyword.value || undefined,
       status: hideDisabled.value ? BRAND_STATUS.ENABLED : undefined,
       page: page.value,
@@ -88,7 +88,7 @@ watch(
 );
 
 function refreshList() {
-  void queryClient.invalidateQueries({ queryKey: ['master-data', 'brand'] });
+  void queryClient.invalidateQueries({ queryKey: ['dictionaries', 'brand'] });
   // 商品列表的 brandName、库存列表的品牌列都是联表取值：品牌改名/合并/启停后必须
   // 让这两处重拉，否则 keep-alive 页签会一直显示旧名字（refetchOnWindowFocus 已关，不会自愈）
   void queryClient.invalidateQueries({ queryKey: ['product'] });
@@ -167,11 +167,11 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
     const opts: { presentFailure?: (err: RequestError) => boolean } = {};
     if (values.presentFailure) opts.presentFailure = values.presentFailure;
     return values.id
-      ? masterDataApi.brandUpdate(
+      ? dictionariesApi.brandUpdate(
           { id: values.id, version: values.version ?? 0, ...values.patch },
           opts,
         )
-      : masterDataApi.brandCreate(
+      : dictionariesApi.brandCreate(
           { name: values.patch.name ?? '', remark: values.patch.remark },
           opts,
         );
@@ -282,7 +282,7 @@ function showVersionConflict(ctx: { id: string; patch: BrandPatch }, err: Reques
       // 「重新加载」按 id 直取服务端最新行：与列表的筛选/分页无关——行只是被停用（当前筛选看不到）也拿得到，
       // 不会被误报成「已被删除」（这正是不再加单条详情端点之前的那个缺口）
       try {
-        const fresh = await masterDataApi.brandDetail({ id: ctx.id });
+        const fresh = await dictionariesApi.brandDetail({ id: ctx.id });
         editing.value = {
           id: fresh.id,
           name: fresh.name,
@@ -325,7 +325,7 @@ function toggleStatus(row: BrandListRow) {
 
 const { mutate: deleteMutate } = useMutation({
   mutationFn: (input: { row: BrandListRow }) =>
-    masterDataApi.brandDelete({ id: input.row.id, version: input.row.version }),
+    dictionariesApi.brandDelete({ id: input.row.id, version: input.row.version }),
   onSuccess: () => {
     toastSuccess('删除成功');
     selectedKeys.value = [];
@@ -354,7 +354,7 @@ const BATCH_ACTIONS: DropdownOption[] = [
 
 const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
   mutationFn: (input: { ids: string[]; status: BrandStatus }) =>
-    masterDataApi.brandBatchStatus({ ids: input.ids, status: input.status }),
+    dictionariesApi.brandBatchStatus({ ids: input.ids, status: input.status }),
   onSuccess: (r, input) => {
     const label = BRAND_STATUS_NAMES[input.status];
     const { updated, missing } = summarizeBatchStatus(r);
@@ -376,7 +376,7 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
 
 const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
   mutationFn: (input: { ids: string[] }) =>
-    masterDataApi.brandBatchDelete({ ids: input.ids }),
+    dictionariesApi.brandBatchDelete({ ids: input.ids }),
   onSuccess: (r) => {
     if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个品牌`);
     if (r.skipped.length) {
@@ -498,7 +498,7 @@ const columns = computed<ProColumn[]>(() => [
       v-model:page="page"
       v-model:page-size="pageSize"
       row-key="id"
-      persistence-key="master-data.brand.list"
+      persistence-key="dictionaries.brand.list"
       caption="品牌列表"
       selectable
       remote

@@ -5,12 +5,12 @@ import type { BrandStatus, UnitStatus } from '@butler/api-contracts';
 export type ArchiveStatus = BrandStatus | UnitStatus;
 
 /** 写请求可选参数：「失败要不要自己弹窗」的请求期声明（api/failure.ts 的 presentFailure 口径） */
-export interface MasterDataWriteOpts {
+export interface DictionaryWriteOpts {
   presentFailure?: (err: unknown) => boolean;
 }
 
 /** 保存入参：id = 0 表示新建 */
-export interface MasterDataSavePayload {
+export interface DictionarySavePayload {
   id: string;
   name: string;
   /** 备注：undefined = 不改动、null = 清空（差量契约 api.md:15）；新建时空备注落 null */
@@ -60,7 +60,7 @@ import { tagDisabled } from '@/styles/tokens';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import ListShell from '@/components/shells/ListShell.vue';
-defineOptions({ name: 'MasterDataPage' });
+defineOptions({ name: 'DictionaryPage' });
 
 interface EditShape {
   id: string;
@@ -73,7 +73,7 @@ interface EditShape {
 // 停用 Tag 专属灰（弱化表达"不可用"，文字深于占位灰）：口径单源在 styles/tokens.ts tagDisabled
 const DISABLED_TAG_COLOR = tagDisabled;
 
-// 启停值与文案按域取各自单源（与 server master-data-name.ts 的 MASTER_DATA_DISABLED 同构：外壳不冒认单一域）
+// 启停值与文案按域取各自单源（STATUS 取 BRAND_STATUS / UNIT_STATUS，停用文案走 common/utils/archive-message.ts：外壳不冒认单一域）
 const STATUS_OF: Record<'brand' | 'unit', { ENABLED: ArchiveStatus; DISABLED: ArchiveStatus }> = {
   brand: BRAND_STATUS,
   unit: UNIT_STATUS,
@@ -98,7 +98,7 @@ function asRow(row: ProRow): SlotRow {
 const props = withDefaults(
   defineProps<{
     title: string;
-    /** 失效域：增删改后只 invalidate ['master-data', domain] 前缀，不波及 master-data 下其他域（品牌/单位互不影响，也不牵动分类树） */
+    /** 失效域：增删改后只 invalidate ['dictionaries', domain] 前缀，不波及 dictionaries 下其他域（品牌/单位互不影响，也不牵动分类树） */
     domain: 'brand' | 'unit';
     useList: (
       keyword: Ref<string>,
@@ -121,16 +121,16 @@ const props = withDefaults(
     batchStatus?: (
       ids: string[],
       status: ArchiveStatus,
-      opts?: MasterDataWriteOpts,
+      opts?: DictionaryWriteOpts,
     ) => Promise<{
       updated: number;
       /** 没改成的行及原因（already = 本来就是目标状态、missing = 已被他人删除） */
       skipped?: Array<{ id: string; reason: BatchSkipReason }>;
     }>;
     /** 批量删除（部分成功语义：被引用/不存在行进 skipped） */
-    batchDelete?: (ids: string[], opts?: MasterDataWriteOpts) => Promise<BatchDeleteResult>;
-    save: (values: MasterDataSavePayload, opts?: MasterDataWriteOpts) => Promise<unknown>;
-    remove: (id: string, version?: number, opts?: MasterDataWriteOpts) => Promise<unknown>;
+    batchDelete?: (ids: string[], opts?: DictionaryWriteOpts) => Promise<BatchDeleteResult>;
+    save: (values: DictionarySavePayload, opts?: DictionaryWriteOpts) => Promise<unknown>;
+    remove: (id: string, version?: number, opts?: DictionaryWriteOpts) => Promise<unknown>;
     /** 按 id 实取单条（冲突恢复用）：给了才能在「重新加载」里拿到被筛选/分页挡在列表外的行 */
     loadOne?: (id: string) => Promise<{
       id: string;
@@ -163,7 +163,7 @@ const queryClient = useQueryClient();
  *  在 keep-alive 页签里不会重挂载（refetchOnWindowFocus 也已关）——只失效本域会让它们
  *  一直显示旧名字，直到用户手点刷新 */
 function refreshDomain() {
-  void queryClient.invalidateQueries({ queryKey: ['master-data', props.domain] });
+  void queryClient.invalidateQueries({ queryKey: ['dictionaries', props.domain] });
   void queryClient.invalidateQueries({ queryKey: ['product'] });
   void queryClient.invalidateQueries({ queryKey: ['inventory'] });
 }
@@ -317,7 +317,7 @@ const statusToggleId = ref<string | null>(null);
 const baseline = ref<{ name: string; remark: string | null; status?: ArchiveStatus } | null>(null);
 
 interface SaveInput {
-  payload: MasterDataSavePayload;
+  payload: DictionarySavePayload;
   presentFailure?: (err: unknown) => boolean;
 }
 
@@ -384,7 +384,7 @@ function isVersionConflict(e: unknown): e is RequestError {
 // 行内启停：只翻状态，不重发名称/备注（复用保存通道，version CAS 保证不覆盖别人的改动）
 function toggleStatus(record: T) {
   if (saving.value) return; // 防双击重复提交
-  const r = record as unknown as MasterDataSavePayload;
+  const r = record as unknown as DictionarySavePayload;
   statusToggleId.value = r.id;
   void saveAsync({
     payload: {
@@ -432,7 +432,7 @@ function presentSaveFailure(err: unknown, id: string): boolean {
   return true;
 }
 
-function currentPayload(id: string, version: number): MasterDataSavePayload {
+function currentPayload(id: string, version: number): DictionarySavePayload {
   return {
     id,
     name: formModel.name,
@@ -582,7 +582,7 @@ const actionColumns = computed<ProColumn[]>(() => [
     <pro-table
       v-model:selected-keys="selectedKeys"
       row-key="id"
-      :persistence-key="`master-data.${title}`"
+      :persistence-key="`dictionaries.${title}`"
       :caption="`${title}列表`"
       :columns="actionColumns"
       :data="data?.list ?? []"

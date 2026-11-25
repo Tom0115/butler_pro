@@ -16,7 +16,7 @@ import {
   type StockWarningType,
 } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
-import { masterDataApi } from '@/api/master-data';
+import { dictionariesApi } from '@/api/dictionaries';
 import { tagDisabled } from '@/styles/tokens';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
@@ -96,8 +96,8 @@ const warningOptions: Array<{
   { label: '正常', value: STOCK_WARNING.NORMAL },
 ];
 const { data: brandList, isFetching: brandsLoading } = useQuery({
-  queryKey: ['master-data', 'brand', 'options'],
-  queryFn: () => masterDataApi.brandOptions({ includeDisabled: true }),
+  queryKey: ['dictionaries', 'brand', 'options'],
+  queryFn: () => dictionariesApi.brandOptions({ includeDisabled: true }),
 });
 const brandOptions = computed(() => [
   { label: '全部', value: ALL_BRAND },

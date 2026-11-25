@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { ERR, productContracts, masterDataContracts } from '@butler/api-contracts';
+import { ERR, productContracts, dictionariesContracts } from '@butler/api-contracts';
 import { api, deleteProductById } from '../helpers/api';
 
 // 「系统繁忙」自动重试一次的 GUI 护栏（2026-11-04）。
@@ -34,7 +34,7 @@ test.describe.serial('系统繁忙自动重试', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    const units = await api(page, masterDataContracts.unitOptions);
+    const units = await api(page, dictionariesContracts.unitOptions);
     const unit = (units.data?.list ?? []).find(
       (u: { status: string }) => u.status === 'enabled',
     ) as { id: string; name: string } | undefined;

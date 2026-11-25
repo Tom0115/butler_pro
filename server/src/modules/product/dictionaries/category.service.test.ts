@@ -6,7 +6,7 @@ import {
   ERR,
   type CategoryUpdateDto,
 } from '@butler/api-contracts';
-import { MasterDataCategoryService } from './master-data-category.service.js';
+import { CategoryService } from './category.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -225,7 +225,7 @@ function stubService(opts: {
       logs.push(entry);
     },
   };
-  const service = new MasterDataCategoryService(
+  const service = new CategoryService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
   );

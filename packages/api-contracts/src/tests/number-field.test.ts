@@ -10,9 +10,9 @@ import {
   countField,
   ID_MAX,
 } from '../core/number-field.js';
-import { BrandIdSchema, BrandUpdateSchema } from '../master-data/brand.js';
-import { UnitBatchIdsSchema, UnitUpdateSchema } from '../master-data/unit.js';
-import { CategorySaveSchema, CategoryUpdateSchema } from '../master-data/category.js';
+import { BrandIdSchema, BrandUpdateSchema } from '../dictionaries/brand.js';
+import { UnitBatchIdsSchema, UnitUpdateSchema } from '../dictionaries/unit.js';
+import { CategorySaveSchema, CategoryUpdateSchema } from '../dictionaries/category.js';
 
 // 取指定路径上第一条 issue 的 message；路径不存在直接失败，避免"改坏了但测试没红"
 function messageAt<T>(result: z.ZodSafeParseResult<T>, path: (string | number)[]): string {

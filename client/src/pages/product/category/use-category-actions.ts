@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import { masterDataApi } from '@/api/master-data';
+import { dictionariesApi } from '@/api/dictionaries';
 import type { FailurePresenter } from '@/api/failure';
 
 /** 分类保存入参（id = 0 表示新建）。编辑时只带真正改动过的字段（差量），parentId 三态：不带=不改 / null=移到一级 / 数字=换父 */
@@ -15,16 +15,16 @@ export interface CategorySavePayload {
 
 /**
  * 分类服务端状态收口：树查询（key 与 CategoryCascader 共享，增删改后全站级联刷新）
- * + 新建/更新/删除。面板/树/弹窗都不直接碰 masterDataApi，
+ * + 新建/更新/删除。面板/树/弹窗都不直接碰 dictionariesApi，
  * 改分类的服务端行为只有这一个入口。
  */
 export function useCategoryActions() {
   const queryClient = useQueryClient();
 
-  const treeQueryKey = ['master-data', 'category', 'tree'] as const;
+  const treeQueryKey = ['dictionaries', 'category', 'tree'] as const;
   const { data: treeData } = useQuery({
     queryKey: treeQueryKey,
-    queryFn: () => masterDataApi.categoryTree({}),
+    queryFn: () => dictionariesApi.categoryTree({}),
   });
 
   // 分类改名/删除会改到别处的**联表副本**：库存列表的分类列（['inventory','stock'] 的
@@ -32,7 +32,7 @@ export function useCategoryActions() {
   // 一直陈旧（keep-alive 页签不重挂载 + refetchOnWindowFocus:false，没有路径能触发重拉）。
   // 坑 135：失效前缀按"谁读了这份数据"列全，不是按"我改了哪张表"。
   function invalidate() {
-    void queryClient.invalidateQueries({ queryKey: ['master-data', 'category'] });
+    void queryClient.invalidateQueries({ queryKey: ['dictionaries', 'category'] });
     void queryClient.invalidateQueries({ queryKey: ['product'] });
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
   }
@@ -44,7 +44,7 @@ export function useCategoryActions() {
   async function loadNode(id: string) {
     const res = await queryClient.fetchQuery({
       queryKey: treeQueryKey,
-      queryFn: () => masterDataApi.categoryTree({}),
+      queryFn: () => dictionariesApi.categoryTree({}),
       staleTime: 0,
     });
     return res.list.find((n) => n.id === id) ?? null;
@@ -64,9 +64,9 @@ export function useCategoryActions() {
         };
         if (values.name !== undefined) body.name = values.name;
         if (values.parentId !== undefined) body.parentId = values.parentId;
-        return masterDataApi.categoryUpdate(body, opts);
+        return dictionariesApi.categoryUpdate(body, opts);
       }
-      return masterDataApi.categoryCreate(
+      return dictionariesApi.categoryCreate(
         { name: values.name ?? '', parentId: values.parentId ?? null },
         opts,
       );
@@ -77,7 +77,7 @@ export function useCategoryActions() {
   // version 随删除一起走：服务端据此拒绝"树已被他人改名/移动"的陈旧快照（不改就退化成照删）
   const { mutate: remove } = useMutation({
     mutationFn: (dto: { id: string; version: number }) =>
-      masterDataApi.categoryDelete({ id: dto.id, version: dto.version }),
+      dictionariesApi.categoryDelete({ id: dto.id, version: dto.version }),
     onSuccess: invalidate,
   });
 

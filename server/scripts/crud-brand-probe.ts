@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { BRAND_STATUS, ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import { MasterDataBrandService } from '../src/modules/product/master-data/master-data-brand.service.js';
+import { BrandService } from '../src/modules/product/dictionaries/brand.service.js';
 import { buildBrandSearchText } from '../src/common/utils/search-text.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
@@ -35,7 +35,7 @@ const CONCURRENCY = 50;
 async function main() {
 
   const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
-  const service = new MasterDataBrandService(prisma, new OperationLogService(prisma));
+  const service = new BrandService(prisma, new OperationLogService(prisma));
 
   const name = `__probe_品牌_${Date.now()}`;
   let brandId: bigint | null = null;

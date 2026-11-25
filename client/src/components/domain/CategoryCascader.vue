@@ -2,7 +2,7 @@
 import { NCascader, type CascaderOption } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { CATEGORY_MAX_LEVEL, type CategoryNodeDto } from '@butler/api-contracts';
-import { masterDataApi } from '@/api/master-data';
+import { dictionariesApi } from '@/api/dictionaries';
 defineOptions({ name: 'CategoryCascader' });
 
 const props = withDefaults(
@@ -20,12 +20,12 @@ const emit = defineEmits<{ 'update:value': [value: string[] | null] }>();
 
 /**
  * 商品分类级联选择（多级树，5 级封顶，任意级可选）：内聚 categoryTree 查询与选项映射，
- * 商品列表 / 商品编辑 / 实时库存 / 盘点范围共用一份查询缓存（key ['master-data','category','tree']，
+ * 商品列表 / 商品编辑 / 实时库存 / 盘点范围共用一份查询缓存（key ['dictionaries','category','tree']，
  * 前缀与分类面板一致，分类增删改后统一失效）。
  */
 const { data } = useQuery({
-  queryKey: ['master-data', 'category', 'tree'],
-  queryFn: () => masterDataApi.categoryTree({}),
+  queryKey: ['dictionaries', 'category', 'tree'],
+  queryFn: () => dictionariesApi.categoryTree({}),
   enabled: computed(() => props.enabled),
 });
 

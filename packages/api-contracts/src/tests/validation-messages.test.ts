@@ -11,7 +11,7 @@ import {
   CategoryIdSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
-} from '../master-data/category.js';
+} from '../dictionaries/category.js';
 import { ORDER_ITEMS_MAX } from '../sales/constants.js';
 import { PAGE_MAX, PageQuerySchema } from '../core/pagination.js';
 import {

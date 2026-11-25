@@ -20,7 +20,7 @@ import {
   UNIT_NAME_MAX,
   UnitUpdateSchema,
   unitContracts,
-} from '../master-data/unit.js';
+} from '../dictionaries/unit.js';
 
 test('UnitCreateSchema：只声明 name，多传的 status 被 strip 掉（全仓无 .strict()）', () => {
   const r = UnitCreateSchema.safeParse({ name: '件', status: 'disabled' });

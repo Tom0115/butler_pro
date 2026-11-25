@@ -117,7 +117,7 @@ butler-pro/
 │   ├── api-contracts/       # @butler/api-contracts：全部 API 契约（zod schema + 端点 + 错误码/权限码常量）
 │   │   └── src/             #  纯 zod/TS，无框架依赖；tsup 预构建输出 dist（main/types 指向 dist）
 │   │       ├── core/        # 跨域公共原语（endpoint / date-field / errors / validation / text-field / money-error-map / constants / zod-locale）
-│   │       ├── master-data/ product/ sales/ inventory/   # 业务子域文件夹（>=300 行或多子实体即升级，子文件 + 聚合 index）
+│   │       ├── dictionaries/ product/ sales/ inventory/   # 业务子域文件夹（>=300 行或多子实体即升级，子文件 + 聚合 index）
 │   │       ├── tests/       # 全部 *.test.ts + schema 收集器（见 testing.md「测试文件放哪」）
 │   │       └── *.ts         # 单实体域：auth / health / customer / purchase / system + 包根 index
 ├── client/                  # @butler/client：Vue 3 前端
@@ -162,7 +162,7 @@ butler-pro/
 - **领域写操作收口对称**：库存唯一入口 = inventory 服务的 `changeStock`（事务 + 行锁 + 流水）——sale / purchase / inventory / 商品导入等一律经它改库存，业务模块禁止散写 `inventories` 表（规则 B1）。
 - **模块依赖方向**：模块间只通过对方 service 调用、禁止循环依赖；跨模块引用常量放对方模块独立常量文件或契约包，禁止从对方 service 文件 import；**common 不反向依赖任何 module**（只允许 type-only import）。
 - **依赖方向（模块内）**：controller → 用例 service → 领域服务/纯函数 → prisma；用例 service 之间禁止互引，共享逻辑下沉为纯函数或领域服务（DB 触碰型共享件同模块下沉独立文件，实例：modules/sale/order-no=单号生成与行锁辅助、modules/sale/product-assert=明细商品存在性前置校验）。
-- **模块内目录编排（与前端「目录编排」同构）**：模块文件少时先平铺（同域文件统一 `<域>-` 前缀，字母序自然成组）；**文件数超 ~10 个或模块内含 ≥2 个内聚子域时收拢**——①`<模块>.module.ts` 与入口 controller 留在模块根，根目录一眼可见「本模块挂了哪些路由端点」；②用例 service 与纯函数按子域进 `<子域>/`，测试随其实现同目录进同一子域（testing.md「server 与实现同目录」不变，**不**因分目录改集中式）；③单个文件不单独建目录；④不建 barrel/index.ts，显式相对路径导入（`.js` 后缀）。实例：product 分 `item/`（商品主体 + 搜索/引用/锁件）+ `master-data/`（品牌/单位/分类三域 service + `master-data-audit` + 分类树件；档案写骨架 `archive-write` 在 `common/crud/`），两个 controller 与 module 留根；sale 分 `order/` + `return/` + `rules/`；inventory 全平铺在 `stock/`（库存唯一入口 inventory.service + 报损报溢 adjust），controller 与 module 留根。
+- **模块内目录编排（与前端「目录编排」同构）**：模块文件少时先平铺（同域文件统一 `<域>-` 前缀，字母序自然成组）；**文件数超 ~10 个或模块内含 ≥2 个内聚子域时收拢**——①`<模块>.module.ts` 与入口 controller 留在模块根，根目录一眼可见「本模块挂了哪些路由端点」；②用例 service 与纯函数按子域进 `<子域>/`，测试随其实现同目录进同一子域（testing.md「server 与实现同目录」不变，**不**因分目录改集中式）；③单个文件不单独建目录；④不建 barrel/index.ts，显式相对路径导入（`.js` 后缀）。实例：product 分 `item/`（商品主体 + 搜索/引用/锁件）+ `dictionaries/`（品牌/单位/分类三域 service + `audit.ts` + 分类树件；档案写骨架 `archive-write` 在 `common/crud/`），两个 controller 与 module 留根；sale 分 `order/` + `return/` + `rules/`；inventory 全平铺在 `stock/`（库存唯一入口 inventory.service + 报损报溢 adjust），controller 与 module 留根。
 - **没有权限层**：系统无权限码（2026-11-02 取消），端点只需登录态；服务层不写 `hasPermission` 之类的字段过滤，敏感动作的边界靠 operation_logs 留痕与状态机（如已作废不可再改）。
 
 ## 前端落位与命名
@@ -174,7 +174,7 @@ butler-pro/
 - **组件命名**：组件文件一律 PascalCase（`CategoryPanel.vue`），模板内标签一律 kebab-case（`<category-panel />`，含 naive 组件 `<n-button>`，eslint `vue/component-name-in-template-casing` 强制）。
 - **每个 SFC 必须 `defineOptions({ name: 'Xxx' })`** 且全仓唯一：路由页取路由 `name`（共用组件的路由用 `meta.cacheName` 指向的名，如 `ProductForm`，它是 KeepAlive 缓存钥匙）；无路由 name 的打印/登录页取「模块+页」唯一驼峰名（`SalePrint`）；其余组件 = 文件名同名 PascalCase（保证全仓唯一，编辑器快速切换与全局搜索不混淆）。
 - **页面目录归属跟菜单/路由走、不跟后端模块走**：客户页在 `pages/customer/`，路由 `/customer`。
-- **components 四桶**（新组件按此准入；拿不准放哪个桶 = 信号，它可能该留在 `pages/`）：①`layout/` 应用骨架——只在 AppLayout 挂载一次的壳件（AppLayout、header/、sidebar/、tabbar/ + AppErrorBoundary）；②`shells/` 页面骨架——整页级骨架与成品模板（ListShell / FormShell / DocShell / DocDetailShell / MasterDataPage）。
+- **components 四桶**（新组件按此准入；拿不准放哪个桶 = 信号，它可能该留在 `pages/`）：①`layout/` 应用骨架——只在 AppLayout 挂载一次的壳件（AppLayout、header/、sidebar/、tabbar/ + AppErrorBoundary）；②`shells/` 页面骨架——整页级骨架与成品模板（ListShell / FormShell / DocShell / DocDetailShell / DictionaryPage）。
 - ③`ui/` 业务无关通用件（换一个项目理论可整包搬走）：ui-icon/、MoneyInput、field-row/、pro-table/、SearchInput、SearchBar + SearchBarFilters、ModalForm、DateRangeFilter、RowActions、StatStrip、PrintToolbar + print-paper-css.ts、use-select-all-on-focus.ts。
 - ④`domain/` 领域绑定控件（挂 butler 领域实体 + 跨 ≥2 页复用）：CustomerSelect / CategoryCascader + 非组件适配器 product-suggest.ts。
 - **四桶配套规则**：**单文件不建目录**（平铺在桶根，只有 pro-table / field-row 这类多文件单元才配文件夹）；不用 `common/` / `business/` 这类无信息量桶名。

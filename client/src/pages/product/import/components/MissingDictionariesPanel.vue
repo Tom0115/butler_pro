@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { NButton, NTag } from 'naive-ui';
 import { toastSuccess } from '@/api/toast';
-import type { ImportMissingMasterDataDto } from '../import-types';
+import type { ImportMissingDictionaryDto } from '../import-types';
 
-defineOptions({ name: 'MissingMasterDataPanel' });
+defineOptions({ name: 'MissingDictionariesPanel' });
 
-const props = defineProps<{ missing: ImportMissingMasterDataDto }>();
+const props = defineProps<{ missing: ImportMissingDictionaryDto }>();
 
 function copy() {
   const lines: string[] = [];

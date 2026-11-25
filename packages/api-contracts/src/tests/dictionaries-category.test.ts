@@ -10,7 +10,7 @@ import {
   CategoryNodeDtoSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
-} from '../master-data/category.js';
+} from '../dictionaries/category.js';
 
 test('CategorySaveSchema：name 必填，parentId 可空但必填（省略会被当作没传而拒）', () => {
   assert.equal(CategorySaveSchema.safeParse({ name: '五金' }).success, false);

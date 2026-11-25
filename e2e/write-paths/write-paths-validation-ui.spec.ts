@@ -20,13 +20,13 @@ import { test, expect, type Page } from '@playwright/test';
 
 const GENERIC_TEXT = '页面出现异常';
 
-// 页面内动态 import 的是 **Vite dev server 的源路径**（'/src/api/master-data.ts'），不是
+// 页面内动态 import 的是 **Vite dev server 的源路径**（'/src/api/dictionaries.ts'），不是
 // 模块 id——tsc 在 e2e/tsconfig.json 里解析不了它（TS2307）。刻意用拼接而不是字面量：
 // 字面量写上去 tsc 会当成真实模块去解析，恒报错；而 `override` 之类指令又会把真实
 // 漂移（文件搬家）一起静音。拼接后 tsc 放弃解析，运行时由 Vite 负责，路径错了
 // 就在浏览器里当场 throw，比编译期指令更诚实。
 function apiModulePath(): string {
-  return ['', 'src', 'api', 'master-data.ts'].join('/');
+  return ['', 'src', 'api', 'dictionaries.ts'].join('/');
 }
 
 /** 页面内直接调用真实 api 函数，捕获其抛出的 RequestError 形状 */
@@ -35,10 +35,10 @@ async function callBrandCreate(page: Page, name: string) {
   return page.evaluate(
     async ([p, n]: [string, string]) => {
       const mod = (await import(/* @vite-ignore */ p)) as {
-        masterDataApi: { brandCreate: (body: { name: string }) => Promise<unknown> };
+        dictionariesApi: { brandCreate: (body: { name: string }) => Promise<unknown> };
       };
       try {
-        await mod.masterDataApi.brandCreate({ name: n });
+        await mod.dictionariesApi.brandCreate({ name: n });
         return { threw: false as const };
       } catch (err) {
         const e = err as { code?: string; message?: string; details?: unknown; handled?: boolean };
@@ -67,7 +67,7 @@ test.describe.serial('前端入参校验通路', () => {
   });
 
   test('v1 前端先拒：toast 是契约原文，不是「页面出现异常」', async ({ page }) => {
-    // 品牌名上限 50（packages/api-contracts/src/master-data/brand.ts 的 requiredTextField('品牌名称', BRAND_NAME_MAX)）
+    // 品牌名上限 50（packages/api-contracts/src/dictionaries/brand.ts 的 requiredTextField('品牌名称', BRAND_NAME_MAX)）
     const result = await callBrandCreate(page, 'x'.repeat(51));
 
     expect(result.threw).toBe(true);
@@ -90,9 +90,9 @@ test.describe.serial('前端入参校验通路', () => {
     await page.evaluate(
       async ([p, n]: [string, string]) => {
         const mod = (await import(/* @vite-ignore */ p)) as {
-          masterDataApi: { brandCreate: (body: { name: string }) => Promise<unknown> };
+          dictionariesApi: { brandCreate: (body: { name: string }) => Promise<unknown> };
         };
-        void mod.masterDataApi.brandCreate({ name: n });
+        void mod.dictionariesApi.brandCreate({ name: n });
       },
       [modPath, 'y'.repeat(51)] as [string, string],
     );

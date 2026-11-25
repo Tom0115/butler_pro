@@ -54,12 +54,12 @@ export const ImportMissingCategoryDtoSchema = z.object({
 });
 export type ImportMissingCategoryDto = z.infer<typeof ImportMissingCategoryDtoSchema>;
 
-export const ImportMissingMasterDataDtoSchema = z.object({
+export const ImportMissingDictionaryDtoSchema = z.object({
   brands: z.array(z.string()),
   units: z.array(z.string()),
   categories: z.array(ImportMissingCategoryDtoSchema),
 });
-export type ImportMissingMasterDataDto = z.infer<typeof ImportMissingMasterDataDtoSchema>;
+export type ImportMissingDictionaryDto = z.infer<typeof ImportMissingDictionaryDtoSchema>;
 
 export const ImportValidateSummaryDtoSchema = z.object({
   total: countField('总数'),
@@ -74,7 +74,7 @@ export type ImportValidateSummaryDto = z.infer<typeof ImportValidateSummaryDtoSc
 
 export const ImportValidateResultSchema = z.object({
   rows: z.array(ImportRowValidationDtoSchema),
-  missing: ImportMissingMasterDataDtoSchema,
+  missing: ImportMissingDictionaryDtoSchema,
   summary: ImportValidateSummaryDtoSchema,
   validatedAt: z.string().optional(),
 });

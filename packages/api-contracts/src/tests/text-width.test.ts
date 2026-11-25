@@ -4,7 +4,7 @@ import { SalesItemInputSchema } from '../sales/sales.js';
 import { SaleReturnItemInputSchema } from '../sales/sale-return.js';
 import { ProductImportRowDtoSchema } from '../product/import/row.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
-import { CATEGORY_PATH_MAX } from '../master-data/category.js';
+import { CATEGORY_PATH_MAX } from '../dictionaries/category.js';
 
 const unitAtLimit = 'u'.repeat(TEXT_LIMITS.unitName);
 const unitOverLimit = 'u'.repeat(TEXT_LIMITS.unitName + 1);

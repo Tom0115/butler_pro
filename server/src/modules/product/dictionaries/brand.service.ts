@@ -19,7 +19,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { brandAuditSnapshot, type BrandDeleteBeforeRow } from './master-data-audit.js';
+import { brandAuditSnapshot, type BrandDeleteBeforeRow } from './audit.js';
 import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../../common/crud/cas.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { containsPattern } from '../../../common/utils/like-escape.js';
@@ -59,7 +59,7 @@ type BrandPageRow = {
 };
 
 @Injectable()
-export class MasterDataBrandService {
+export class BrandService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,

@@ -13,7 +13,7 @@ import {
   NTooltip,
 } from 'naive-ui';
 import { useQueryClient } from '@tanstack/vue-query';
-import { masterDataApi } from '@/api/master-data';
+import { dictionariesApi } from '@/api/dictionaries';
 import { dialog } from '@/api/toast';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
@@ -25,7 +25,7 @@ import { registerTabGuard } from '@/composables/tab-guard';
 import { toastSuccess } from '@/api/toast';
 import { BRAND_NAME_MAX, TEXT_LIMITS, UNIT_NAME_MAX } from '@butler/api-contracts';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
-import MasterDataCreateModal from './form/MasterDataCreateModal.vue';
+import DictionaryCreateModal from './form/DictionaryCreateModal.vue';
 import { useProductForm } from './form/use-product-form';
 import { filterBrandOption } from '@/utils/brand-option-filter';
 
@@ -117,10 +117,10 @@ async function submitBrandCreate(values: { name: string; remark?: string }) {
   }
   brandCreating.value = true;
   try {
-    const r = await masterDataApi.brandCreate(
+    const r = await dictionariesApi.brandCreate(
       values.remark ? { name: values.name, remark: values.remark } : { name: values.name },
     );
-    await queryClient.invalidateQueries({ queryKey: ['master-data', 'brand'] });
+    await queryClient.invalidateQueries({ queryKey: ['dictionaries', 'brand'] });
     formModel.brandId = r.id;
     brandCreateOpen.value = false;
     toastSuccess('品牌已创建');
@@ -143,8 +143,8 @@ async function submitUnitCreate(values: { name: string }) {
   }
   unitCreating.value = true;
   try {
-    const r = await masterDataApi.unitCreate({ name: values.name });
-    await queryClient.invalidateQueries({ queryKey: ['master-data', 'unit'] });
+    const r = await dictionariesApi.unitCreate({ name: values.name });
+    await queryClient.invalidateQueries({ queryKey: ['dictionaries', 'unit'] });
     formModel.unitId = r.id;
     unitCreateOpen.value = false;
     toastSuccess('单位已创建');
@@ -493,7 +493,7 @@ function cancel() {
       @confirm="onCategoryConfirm"
       @cancel="categoryEditing = null"
     />
-    <master-data-create-modal
+    <dictionary-create-modal
       :show="unitCreateOpen"
       title="新建单位"
       label="单位名称"
@@ -503,7 +503,7 @@ function cancel() {
       @cancel="unitCreateOpen = false"
       @submit="submitUnitCreate"
     />
-    <master-data-create-modal
+    <dictionary-create-modal
       :show="brandCreateOpen"
       title="新建品牌"
       label="品牌名称"

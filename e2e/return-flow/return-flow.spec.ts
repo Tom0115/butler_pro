@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { masterDataContracts, productContracts, saleReturnContracts, salesContracts } from '@butler/api-contracts';
+import { dictionariesContracts, productContracts, saleReturnContracts, salesContracts } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 
 // 退货流程业务契约护栏（2026-10-10）：锁灵活退货模型的端到端不变量（退货单独立于原销售单）。锚点商品/单据
@@ -35,7 +35,7 @@ test.describe.serial('退货流程业务契约', () => {
     const existing = await api(page, productContracts.productList, { page: 1, pageSize: 1, keywords: token });
     if (existing.data.total === 0) {
       // 单位列表契约只有 keyword（全量返回、无分页字段——曾被静默剥离，typecheck 揪出）
-      const units = await api(page, masterDataContracts.unitList);
+      const units = await api(page, dictionariesContracts.unitList);
       const unitId = units.data.list[0].id;
       const p = await api(page, productContracts.productCreate, {
         code: PRODUCT_CODE,

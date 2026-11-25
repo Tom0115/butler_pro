@@ -4,7 +4,7 @@ import { ERR, PRODUCT_PRICE_HISTORY_LIMIT, PRODUCT_STOCK_FILTER } from '@butler/
 import type { PriceTarget, ProductDto, ProductListQuery, ProductPriceRefsQuery, ProductPriceRefsResult, ProductStockFilter } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../master-data/category-subtree.js';
+import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../dictionaries/category-subtree.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { exactMoney } from '@butler/money-kernel';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';

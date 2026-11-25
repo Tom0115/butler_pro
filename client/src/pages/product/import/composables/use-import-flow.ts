@@ -191,8 +191,8 @@ export function useImportFlow() {
     }
     void queryClient.invalidateQueries({ queryKey: ['product'] });
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
-    void queryClient.invalidateQueries({ queryKey: ['master-data', 'brand'] });
-    void queryClient.invalidateQueries({ queryKey: ['master-data', 'category'] });
+    void queryClient.invalidateQueries({ queryKey: ['dictionaries', 'brand'] });
+    void queryClient.invalidateQueries({ queryKey: ['dictionaries', 'category'] });
   }
 
   function cancelCommit() {

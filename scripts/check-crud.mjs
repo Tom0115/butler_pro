@@ -74,7 +74,7 @@ const REGISTRY = [
     methods: {},
   },
   {
-    file: 'server/src/modules/product/master-data/master-data-brand.service.ts',
+    file: 'server/src/modules/product/dictionaries/brand.service.ts',
     methods: {
       create: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
       update: [
@@ -115,7 +115,7 @@ const REGISTRY = [
     },
   },
   {
-    file: 'server/src/modules/product/master-data/master-data-unit.service.ts',
+    file: 'server/src/modules/product/dictionaries/unit.service.ts',
     // 单位没有 ensure（商品表单里是纯下拉），也没有 remark/searchToken：模板同构但字段面更小
     methods: {
       create: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
@@ -136,7 +136,7 @@ const REGISTRY = [
     },
   },
   {
-    file: 'server/src/modules/product/master-data/master-data-category.service.ts',
+    file: 'server/src/modules/product/dictionaries/category.service.ts',
     // 分类是结构树：事务参数与咨询锁统一收在 withStructureLock 里，方法体里只有 STRUCT；
     // 没有批量端点、也没有 ensure（树是全量快照，不需要按 id 单取详情）。
     fileRules: [

@@ -2,7 +2,7 @@
 import { ERR, LOG_ACTIONS, UNIT_STATUS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import { MasterDataUnitService } from '../src/modules/product/master-data/master-data-unit.service.js';
+import { UnitService } from '../src/modules/product/dictionaries/unit.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
@@ -13,7 +13,7 @@ const check = makeCheck('crud-unit');
 async function main() {
 
   const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
-  const service = new MasterDataUnitService(prisma, new OperationLogService(prisma));
+  const service = new UnitService(prisma, new OperationLogService(prisma));
 
   const base = `zp${Date.now().toString(36).slice(-6)}`;
   const name = base;

@@ -50,16 +50,16 @@ import {
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.decorators.js';
-import { MasterDataBrandService } from './master-data/master-data-brand.service.js';
-import { MasterDataUnitService } from './master-data/master-data-unit.service.js';
-import { MasterDataCategoryService } from './master-data/master-data-category.service.js';
+import { BrandService } from './dictionaries/brand.service.js';
+import { UnitService } from './dictionaries/unit.service.js';
+import { CategoryService } from './dictionaries/category.service.js';
 
 @Controller('product')
-export class MasterDataController {
+export class DictionariesController {
   constructor(
-    private readonly brand: MasterDataBrandService,
-    private readonly unit: MasterDataUnitService,
-    private readonly category: MasterDataCategoryService,
+    private readonly brand: BrandService,
+    private readonly unit: UnitService,
+    private readonly category: CategoryService,
   ) {}
 
   @Post('brand/list')

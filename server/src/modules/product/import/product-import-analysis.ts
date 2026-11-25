@@ -6,7 +6,7 @@ import {
   normalizeCodeInput,
   type ImportDuplicatePolicy,
   type ImportIssueDto,
-  type ImportMissingMasterDataDto,
+  type ImportMissingDictionaryDto,
   type ImportRowPreviewDto,
   type ImportRowStatus,
   type ProductImportRowDto,
@@ -17,7 +17,7 @@ import { assertCodeShape } from '../item/product-code.js';
 import { dupKeyOf } from '../item/product-shared.js';
 import { addImportIssue, excelRowOf, importRowHasError, importRowHasWarning, isMinGreaterThanMax, mapZodIssues } from './import-rules.js';
 import { applyExistingDuplicates, applyFileDuplicates } from './product-import-duplicates.js';
-import { applyMasterDataValidation, loadImportMasterData } from './product-import-master-data.js';
+import { applyDictionaryValidation, loadImportDictionary } from './product-import-dictionaries.js';
 
 export type ImportAnalysisDb = Pick<
   Prisma.TransactionClient,
@@ -44,7 +44,7 @@ export interface ImportAnalysisRow {
 
 export interface ImportAnalysisResult {
   rows: ImportAnalysisRow[];
-  missing: ImportMissingMasterDataDto;
+  missing: ImportMissingDictionaryDto;
   summary: {
     total: number;
     valid: number;
@@ -111,13 +111,13 @@ export async function analyzeImportRows(
   const works = rows.filter(
     (row): row is ImportAnalysisRow & { data: ProductImportRowDto } => row.data != null,
   );
-  const missing: ImportMissingMasterDataDto = { brands: [], units: [], categories: [] };
+  const missing: ImportMissingDictionaryDto = { brands: [], units: [], categories: [] };
   const seen = {
     brands: new Set<string>(),
     units: new Set<string>(),
     categories: new Set<string>(),
   };
-  const masterData = await loadImportMasterData(db);
+  const dictionaries = await loadImportDictionary(db);
 
   for (const work of works) {
     const data = work.data;
@@ -131,7 +131,7 @@ export async function analyzeImportRows(
       );
     }
 
-    applyMasterDataValidation(work, masterData, missing, seen);
+    applyDictionaryValidation(work, dictionaries, missing, seen);
 
     if (work.codeNorm && !work.codeInvalid) {
       try {

@@ -2,7 +2,7 @@ export type {
   ImportCommitResult,
   ImportDuplicatePolicy,
   ImportIssueDto,
-  ImportMissingMasterDataDto,
+  ImportMissingDictionaryDto,
   ImportRowCommitResult,
   ImportRowCommitStatus,
   ImportRowStatus,

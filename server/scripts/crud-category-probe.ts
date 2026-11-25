@@ -2,7 +2,7 @@
 import { CATEGORY_SORT_ORDER_MAX, ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import { MasterDataCategoryService } from '../src/modules/product/master-data/master-data-category.service.js';
+import { CategoryService } from '../src/modules/product/dictionaries/category.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
@@ -12,7 +12,7 @@ const check = makeCheck('crud-category');
 
 async function main() {
   const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
-  const service = new MasterDataCategoryService(prisma, new OperationLogService(prisma));
+  const service = new CategoryService(prisma, new OperationLogService(prisma));
   const base = `zq${Date.now().toString(36).slice(-6)}`;
   const created: bigint[] = [];
 

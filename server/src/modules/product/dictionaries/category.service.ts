@@ -58,7 +58,7 @@ const CATEGORY_CAS: CasDomain = {
 };
 
 @Injectable()
-export class MasterDataCategoryService {
+export class CategoryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,

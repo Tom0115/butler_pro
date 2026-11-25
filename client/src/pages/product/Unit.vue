@@ -8,11 +8,11 @@ import {
   type BrandStatus,
   type UnitStatus,
 } from '@butler/api-contracts';
-import { masterDataApi } from '@/api/master-data';
-import MasterDataPage from '@/components/shells/MasterDataPage.vue';
+import { dictionariesApi } from '@/api/dictionaries';
+import DictionaryPage from '@/components/shells/DictionaryPage.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 
-// 状态列渲染在 MasterDataPage 的 #status slot；名称弹性列吃余量，其余定宽（列宽持久化键 master-data.单位）
+// 状态列渲染在 DictionaryPage 的 #status slot；名称弹性列吃余量，其余定宽（列宽持久化键 dictionaries.单位）
 const unitColumns: ProColumn[] = [
   { key: 'name', title: '名称' },
   { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
@@ -28,9 +28,9 @@ function useUnitList(
   hideDisabled: Ref<boolean>,
 ) {
   return useQuery({
-    queryKey: ['master-data', 'unit', 'list', keyword, hideDisabled, page, pageSize],
+    queryKey: ['dictionaries', 'unit', 'list', keyword, hideDisabled, page, pageSize],
     queryFn: () =>
-      masterDataApi.unitList({
+      dictionariesApi.unitList({
         keyword: keyword.value || undefined,
         status: hideDisabled.value ? UNIT_STATUS.ENABLED : undefined,
         page: page.value,
@@ -44,24 +44,24 @@ function useUnitList(
 // opts 里带失败呈现器（冲突要由外壳弹两条出路，不能只 toast 一句「请刷新」）
 type WriteOpts = { presentFailure?: (err: unknown) => boolean };
 function batchStatus(ids: string[], status: BrandStatus | UnitStatus, opts?: WriteOpts) {
-  return masterDataApi.unitBatchStatus({ ids, status: status as UnitStatus }, opts);
+  return dictionariesApi.unitBatchStatus({ ids, status: status as UnitStatus }, opts);
 }
 function batchDelete(ids: string[], opts?: WriteOpts): Promise<BatchDeleteResult> {
-  return masterDataApi.unitBatchDelete({ ids }, opts);
+  return dictionariesApi.unitBatchDelete({ ids }, opts);
 }
 // 删除：壳层的 remove 是域无关签名（version 可选），而列表行必带 version——缺版本属于调用方没按行传，
 // 不能拿缺省值去撞契约（会删错行），直接拒绝
 function removeUnit(id: string, version?: number, opts?: WriteOpts): Promise<unknown> {
   if (version === undefined) return Promise.reject(new Error('缺少版本号，已阻止删除'));
-  return masterDataApi.unitDelete({ id, version }, opts);
+  return dictionariesApi.unitDelete({ id, version }, opts);
 }
 // 保存：编辑走差量（name 必带、status 只在确实要改时带上），新建只发 name
 function saveUnit(
   v: { id: string; name: string; remark?: string | null; status?: UnitStatus; version?: number },
   opts?: WriteOpts,
 ) {
-  if (!v.id) return masterDataApi.unitCreate({ name: v.name }, opts);
-  return masterDataApi.unitUpdate(
+  if (!v.id) return dictionariesApi.unitCreate({ name: v.name }, opts);
+  return dictionariesApi.unitUpdate(
     {
       id: v.id,
       name: v.name,
@@ -73,12 +73,12 @@ function saveUnit(
 }
 // 冲突「重新加载」按 id 实取：列表行被筛选/分页挡在外面时也能拿回来
 function loadUnit(id: string) {
-  return masterDataApi.unitDetail({ id });
+  return dictionariesApi.unitDetail({ id });
 }
 </script>
 
 <template>
-  <master-data-page
+  <dictionary-page
     title="单位"
     domain="unit"
     :use-list="useUnitList"

@@ -25,7 +25,7 @@ import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../../common/crud/cas.js';
-import { unitAuditSnapshot, type UnitDeleteBeforeRow } from './master-data-audit.js';
+import { unitAuditSnapshot, type UnitDeleteBeforeRow } from './audit.js';
 
 const UNIT_CAS: CasDomain = {
   domain: 'unit',
@@ -50,7 +50,7 @@ type UnitPageRow = {
 };
 
 @Injectable()
-export class MasterDataUnitService {
+export class UnitService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,

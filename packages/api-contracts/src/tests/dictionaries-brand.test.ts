@@ -2,7 +2,7 @@
 // 删掉 refine 或把 name 改回必填，这里必红——避免「三字段全空」被当成一次成功的保存。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BRAND_STATUS, BrandBatchStatusResultSchema, BrandSaveSchema, BrandUpdateSchema } from '../master-data/brand.js';
+import { BRAND_STATUS, BrandBatchStatusResultSchema, BrandSaveSchema, BrandUpdateSchema } from '../dictionaries/brand.js';
 
 test('BrandUpdateSchema：三字段全缺省（只有 id+version）必须拒绝', () => {
   const r = BrandUpdateSchema.safeParse({ id: '1', version: 0 });
