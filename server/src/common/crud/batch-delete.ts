@@ -73,9 +73,9 @@ export async function runBatchDelete(spec: BatchDeleteSpec): Promise<BatchDelete
         const locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
           SELECT id, name FROM ${Prisma.raw(spec.table)} WHERE id IN (${idList}) ORDER BY id FOR UPDATE
         `;
-        const alive = new Set(locked.map((r) => String(r.id)));
+        const alive = new Set(locked.map((r) => toWireId(r.id)));
         vanished = deletable
-          .filter((d) => !alive.has(String(d.id)))
+          .filter((d) => !alive.has(toWireId(d.id)))
           .map((d) => ({
             id: toWireId(d.id),
             name: d.name,
@@ -84,13 +84,13 @@ export async function runBatchDelete(spec: BatchDeleteSpec): Promise<BatchDelete
           }));
         const aliveIds = locked.map((r) => r.id);
         const inUseNow = await spec.inUseReasons(aliveIds, tx);
-        const removable = locked.filter((r) => !inUseNow.has(String(r.id)));
+        const removable = locked.filter((r) => !inUseNow.has(toWireId(r.id)));
         inUseSkipped = locked
-          .filter((r) => inUseNow.has(String(r.id)))
+          .filter((r) => inUseNow.has(toWireId(r.id)))
           .map((r) => ({
             id: toWireId(r.id),
             name: r.name,
-            reason: inUseNow.get(String(r.id)) as string,
+            reason: inUseNow.get(toWireId(r.id)) as string,
             reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE,
           }));
         deleted = await spec.deleteRows(
