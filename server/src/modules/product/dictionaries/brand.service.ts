@@ -7,8 +7,8 @@ import type {
   BrandBatchIdsDto,
   BrandBatchStatusDto,
   BrandBatchStatusResult,
+  BrandDeleteDto,
   BrandDto,
-  BrandDetailQuery,
   BrandIdDto,
   BrandListQuery,
   BrandOptionsQuery,
@@ -95,7 +95,7 @@ export class BrandService {
     };
   }
 
-  async detail(query: BrandDetailQuery): Promise<BrandDto> {
+  async detail(query: BrandIdDto): Promise<BrandDto> {
     const row = await this.prisma.brand.findUnique({
       where: { id: toDbId(query.id) },
       select: { id: true, name: true, status: true, remark: true, createdAt: true, version: true },
@@ -193,7 +193,7 @@ export class BrandService {
       },
     );
   }
-  async delete(dto: BrandIdDto, operator: AuthUser) {
+  async delete(dto: BrandDeleteDto, operator: AuthUser) {
     return runRowDelete<BrandDeleteBeforeRow>({
       prisma: this.prisma,
       opLog: this.opLog,

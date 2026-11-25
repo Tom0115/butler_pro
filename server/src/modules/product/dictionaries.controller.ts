@@ -2,22 +2,22 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import {
   BrandIdSchema,
+  BrandDeleteSchema,
   BrandBatchIdsSchema,
   BrandBatchStatusSchema,
   BrandListQuerySchema,
   BrandOptionsQuerySchema,
   BrandSaveSchema,
   BrandUpdateSchema,
-  BrandDetailQuerySchema,
   type BrandBatchIdsDto,
   type BrandBatchStatusDto,
+  type BrandDeleteDto,
   type BrandDto,
   type BrandIdDto,
   type BrandListQuery,
   type BrandOptionsQuery,
   type BrandSaveDto,
   type BrandUpdateDto,
-  type BrandDetailQuery,
   CategoryIdSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
@@ -87,7 +87,7 @@ export class DictionariesController {
 
   @Post('brand/delete')
   brandDelete(
-    @Body(new ZodValidationPipe(BrandIdSchema)) dto: BrandIdDto,
+    @Body(new ZodValidationPipe(BrandDeleteSchema)) dto: BrandDeleteDto,
     @CurrentUser() operator: AuthUser,
 
   ) {
@@ -100,7 +100,7 @@ export class DictionariesController {
   }
 
   @Post('brand/detail')
-  brandDetail(@Body(new ZodValidationPipe(BrandDetailQuerySchema)) dto: BrandDetailQuery): Promise<BrandDto> {
+  brandDetail(@Body(new ZodValidationPipe(BrandIdSchema)) dto: BrandIdDto): Promise<BrandDto> {
     return this.brand.detail(dto);
   }
 

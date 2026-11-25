@@ -45,7 +45,7 @@ export type UnitDto = z.infer<typeof UnitDtoSchema>;
 
 export const UnitIdSchema = z.object({
   id: idField(),
-  // 乐观锁：必填——「看到即删」，版本不符拒 PRODUCT_UNIT_VERSION_CONFLICT（与 CategoryIdSchema/BrandIdSchema 同口径，
+  // 乐观锁：必填——「看到即删」，版本不符拒 PRODUCT_UNIT_VERSION_CONFLICT（与 CategoryIdSchema/BrandDeleteSchema 同口径，
   // 2026-11-04 起不再允许缺省：可选就是静默关掉防护，坑 138）；删除仍非幂等——不存在报 UNIT_NOT_FOUND
   version: versionField(),
 });

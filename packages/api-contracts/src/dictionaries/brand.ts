@@ -43,9 +43,9 @@ const brandNameSchema = requiredTextField('品牌名称', BRAND_NAME_MAX);
 
 export const BrandDtoSchema = z.object({
   id: idField(),
-  name: z.string().min(1, '品牌名称不能为空').max(50, '品牌名称最长 50 个字符'),
+  name: z.string(),
   status: brandStatusSchema,
-  remark: z.string().max(TEXT_LIMITS.remark, '备注最长 200 个字符').nullable(),
+  remark: z.string().nullable(),
   createdAt: z.string(),
   // 乐观锁版本号：编辑时随请求回传，服务端 CAS 比对后自增，防两名用户并发改同一品牌造成「后写盖前写」（丢失更新）
   version: versionField(),
@@ -69,14 +69,6 @@ export const BrandListRowSchema = BrandDtoSchema;
 
 export type BrandListRow = z.infer<typeof BrandListRowSchema>;
 
-export const BrandIdSchema = z.object({
-  id: idField(),
-  // 乐观锁（P3）：必填——「看到即删」。删除不可逆，不带版本等于静默关掉防护（坑 138）；
-  // 版本不符拒 BRAND_VERSION_CONFLICT，让用户刷新看当下状态再决定。三个档案域同口径：不存在即 NOT_FOUND，并发已删也报 NOT_FOUND（2026-11-04 去掉品牌幂等例外）
-  version: versionField(),
-});
-export type BrandIdDto = z.infer<typeof BrandIdSchema>;
-
 // ---------------- 查询 ----------------
 
 // 关键字过滤入参（brandOptions 用；不分页，全量返回本地筛选——品牌量级小）
@@ -95,22 +87,12 @@ export const BrandOptionsQuerySchema = z.object({
 export type BrandOptionsQuery = z.infer<typeof BrandOptionsQuerySchema>;
 
 // 品牌列表：管理页分页（page/pageSize 默认 1/20、上限 100），关键字过滤口径同上；status 缺省 = 全部（管理视角默认要看到停用档），传值即按状态过滤
-export const BrandListQuerySchema = z
-  .object({
-    keyword: searchKeyword(100),
-    status: brandStatusSchema.optional(),
-  })
-  .extend(PageQuerySchema.shape);
-
-export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
-
-// 单条详情：按 id 取当前行（含最新 version）。编辑保存冲突后的「重新加载最新数据」走这里——不再从列表结果里按 id 捞，
-// 避免目标行因筛选（如「仅启用」）或分页变化而不在结果里、把「只是被停用」误报成「已被删除」。品牌不存在报 BRAND_NOT_FOUND。
-export const BrandDetailQuerySchema = z.object({
-  id: idField(),
+export const BrandListQuerySchema = PageQuerySchema.extend({
+  keyword: searchKeyword(100),
+  status: brandStatusSchema.optional(),
 });
 
-export type BrandDetailQuery = z.infer<typeof BrandDetailQuerySchema>;
+export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
 
 // ---------------- 批量操作（列表多选 → 批量启停/删除，与商品/客户批量同构） ----------------
 
@@ -148,6 +130,8 @@ export const BrandSaveSchema = z.object({
 
 export type BrandSaveDto = z.infer<typeof BrandSaveSchema>;
 
+export const BRAND_SAVE_FIELDS = fieldList(BrandSaveSchema);
+
 // 编辑入参：在新建基础上加 id 与 status（status 缺省 = 不改动）；version 必填（乐观锁）：调用方须回传列表/详情拿到的当前版本，服务端 CAS 比对，版本不一致即拒（PRODUCT_BRAND_VERSION_CONFLICT），避免并发丢失更新
 // name 也允许缺省（2026-11-05 差量提交）：只改状态/备注的请求不带 name 时，服务端不会拿它参与改名与重名判定——
 // 否则前端「拿到新令牌后整份表单重发」会把别人刚改的名字写回旧值（backend.md §12.1）。三个字段全缺省 = 无意义提交，契约层直接拒。
@@ -169,12 +153,37 @@ export const BrandUpdateSchema = BrandUpdateBodySchema.refine(
 
 export type BrandUpdateDto = z.infer<typeof BrandUpdateSchema>;
 
+// ---------------- 详情 / 删除命令体（命名规约与 customer 同口径：Id = 裸 id 详情读体，Delete = id + version 删除体） ----------------
+
+// 单条详情：按 id 取当前行（含最新 version）。编辑保存冲突后的「重新加载最新数据」走这里——不再从列表结果里按 id 捞，
+// 避免目标行因筛选（如「仅启用」）或分页变化而不在结果里、把「只是被停用」误报成「已被删除」。品牌不存在报 BRAND_NOT_FOUND。
+export const BrandIdSchema = z.object({
+  id: idField(),
+});
+
+export type BrandIdDto = z.infer<typeof BrandIdSchema>;
+
+// 乐观锁（P3）：必填——「看到即删」。删除不可逆，不带版本等于静默关掉防护（坑 138）；
+// 版本不符拒 BRAND_VERSION_CONFLICT，让用户刷新看当下状态再决定。三个档案域同口径：不存在即 NOT_FOUND，并发已删也报 NOT_FOUND（2026-11-04 去掉品牌幂等例外）
+export const BrandDeleteSchema = z.object({
+  id: idField(),
+  version: versionField(),
+});
+export type BrandDeleteDto = z.infer<typeof BrandDeleteSchema>;
+
 // ---------------- 端点 ----------------
 
 export const brandContracts = {
   brandList: defineEndpoint('POST', '/product/brand/list', {
     body: BrandListQuerySchema,
     response: PageResultSchema(BrandListRowSchema),
+  }),
+  // 品牌联想：按关键字查已有品牌（list 页用完整 brandList 亦可，此处供联想框）；返回全量（含停用，item 带 status）——停用品牌由前端灰显过滤，保证编辑「已挂停用品牌」的商品时选项不缺失、表单不被误清
+  brandOptions: defineEndpoint('POST', '/product/brand/options', {
+    body: BrandOptionsQuerySchema,
+    response: z.object({
+      list: z.array(BrandOptionSchema),
+    }),
   }),
   brandCreate: defineEndpoint('POST', '/product/brand/create', {
     body: BrandSaveSchema,
@@ -184,30 +193,23 @@ export const brandContracts = {
     body: BrandUpdateSchema,
     response: BrandDtoSchema,
   }),
+  // 批量删除：被引用品牌跳过并回报，其余删除
   brandDelete: defineEndpoint('POST', '/product/brand/delete', {
-    body: BrandIdSchema,
+    body: BrandDeleteSchema,
     response: z.object({ success: z.literal(true) }),
   }),
-  // 品牌联想：按关键字查已有品牌（list 页用完整 brandList 亦可，此处供联想框）；返回全量（含停用，item 带 status）——停用品牌由前端灰显过滤，保证编辑「已挂停用品牌」的商品时选项不缺失、表单不被误清
-  brandOptions: defineEndpoint('POST', '/product/brand/options', {
-    body: BrandOptionsQuerySchema,
-    response: z.object({
-      list: z.array(BrandOptionSchema),
-    }),
-  }),
-  // 单条详情：冲突恢复与只读详情用；读接口，不带幂等键
-  brandDetail: defineEndpoint('POST', '/product/brand/detail', {
-    body: BrandDetailQuerySchema,
-    response: BrandDtoSchema,
+  brandBatchDelete: defineEndpoint('POST', '/product/brand/batch-delete', {
+    body: BrandBatchIdsSchema,
+    response: BrandBatchDeleteResultSchema,
   }),
   // 批量启停：只改品牌行 status/version，不影响历史商品引用；返回实际变更数 + 逐行跳过原因
   brandBatchStatus: defineEndpoint('POST', '/product/brand/batch-status', {
     body: BrandBatchStatusSchema,
     response: BrandBatchStatusResultSchema,
   }),
-  // 批量删除：被引用品牌跳过并回报，其余删除
-  brandBatchDelete: defineEndpoint('POST', '/product/brand/batch-delete', {
-    body: BrandBatchIdsSchema,
-    response: BrandBatchDeleteResultSchema,
+  // 单条详情：冲突恢复与只读详情用；读接口，不带幂等键
+  brandDetail: defineEndpoint('POST', '/product/brand/detail', {
+    body: BrandIdSchema,
+    response: BrandDtoSchema,
   }),
 };

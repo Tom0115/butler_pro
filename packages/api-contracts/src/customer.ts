@@ -76,6 +76,11 @@ export const CustomerOptionSchema = CustomerDtoSchema.pick({
 
 export type CustomerOption = z.infer<typeof CustomerOptionSchema>;
 
+// 客户列表行：与 DTO 完全同形（列表行独立命名，将来加运行时聚合列时可分化而不动读模型；与品牌域 BrandListRowSchema 同构）
+export const CustomerListRowSchema = CustomerDtoSchema;
+
+export type CustomerListRow = z.infer<typeof CustomerListRowSchema>;
+
 // ---------------- 查询 ----------------
 
 export const CustomerListQuerySchema = PageQuerySchema.extend({
@@ -189,7 +194,7 @@ export type CustomerEnsureResult = z.infer<typeof CustomerEnsureResultSchema>;
 export const customerContracts = {
   customerList: defineEndpoint('POST', '/customer/list', {
     body: CustomerListQuerySchema,
-    response: PageResultSchema(CustomerDtoSchema),
+    response: PageResultSchema(CustomerListRowSchema),
   }),
   customerOptions: defineEndpoint('POST', '/customer/options', {
     body: CustomerOptionsQuerySchema,
