@@ -62,7 +62,7 @@ describe('list 单条语句查询', () => {
 });
 
 describe('品牌关键字走 searchToken', () => {
-  it('list 的 keyword 同时 LIKE search_token 与 name（insensitive），通配符转义', async () => {
+  it('list 的 keyword 走 parseKeywordQuery 纯 token 单路（不再 ILIKE name），精确/前缀 rank 进 ORDER BY', async () => {
     const calls: Array<{ text: string; values: unknown[] }> = [];
     const prisma = {
       $queryRaw: async (q: { strings: string[]; values: unknown[] }) => {
@@ -73,11 +73,31 @@ describe('品牌关键字走 searchToken', () => {
     const service = makeService(prisma, []);
     await service.list({ keyword: 'GONGNIU', page: 1, pageSize: 20 });
     assert.ok(calls[0]!.text.includes('search_token LIKE'));
-    assert.ok(calls[0]!.text.includes('name ILIKE'));
+    assert.equal(calls[0]!.text.includes('name ILIKE'), false);
     assert.ok(calls[0]!.values.includes('%gongniu%'));
+    assert.ok(calls[0]!.text.includes('name_norm'), 'nameRankSql 的 CASE 进 ORDER BY');
   });
 
-  it('options 按 token 过滤，并把 searchToken 回传给前端本地 filter', async () => {
+  it('含符号词取 compact needle（AB-CD → %abcd%），多词元各一枚 needle 以 AND 连接', async () => {
+    const calls: Array<{ text: string; values: unknown[] }> = [];
+    const prisma = {
+      $queryRaw: async (q: { strings: string[]; values: unknown[] }) => {
+        calls.push({ text: q.strings.join('?'), values: q.values });
+        return [];
+      },
+    };
+    const service = makeService(prisma, []);
+    await service.list({ keyword: 'AB-CD 电机', page: 1, pageSize: 20 });
+    assert.ok(calls[0]!.values.includes('%abcd%'));
+    assert.ok(calls[0]!.values.includes('%电机%'));
+    assert.equal(
+      calls[0]!.text.split('search_token LIKE').length - 1,
+      4,
+      '两个词元各一枚 token needle；count 与分页子查询各嵌一遍 whereSql（2×2）',
+    );
+  });
+
+  it('options 按 token 过滤并把 searchToken 回传给前端本地 filter；selectedIds 置顶排序', async () => {
     const calls: Array<{ text: string; values: unknown[] }> = [];
     const prisma = {
       $queryRaw: async (q: { strings: string[]; values: unknown[] }) => {
@@ -86,10 +106,11 @@ describe('品牌关键字走 searchToken', () => {
       },
     };
     const service = makeService(prisma, []);
-    const r = await service.options({ keyword: 'gn' });
+    const r = await service.options({ keyword: 'gn', selectedIds: ['9'] });
     assert.ok(calls[0]!.text.includes('search_token LIKE'));
-    assert.ok(calls[0]!.text.includes('name ILIKE'));
+    assert.equal(calls[0]!.text.includes('name ILIKE'), false);
     assert.ok(calls[0]!.text.includes('status ='));
+    assert.ok(calls[0]!.text.includes('(id IN'), 'selectedIds 置顶（OR 放行 + 排序置顶）');
     assert.ok(calls[0]!.values.includes('%gn%'));
     assert.ok(calls[0]!.values.includes(BRAND_STATUS.ENABLED));
     assert.deepEqual(r.list, [

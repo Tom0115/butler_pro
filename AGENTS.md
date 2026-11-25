@@ -42,7 +42,7 @@
 pnpm dev / lint / gate / gate:full   # 三包并行：dev 起全栈；lint 提交前必跑；gate=lint+typecheck 快速门禁；gate:full=全量门禁（含真库探针，需 dev PG；原名 ci 被 pnpm 11 内置命令遮蔽，坑 105）
 ```
 
-**完整命令表（e2e 护栏族 / 四个真库探针 / tokens:build / db:up / prisma 迁移与 seed）见 `docs/conventions/structure.md` 的「命令速查」段（canonical）；改表先读 `docs/conventions/database.md`（canonical）：`--create-only` → 改名到 `<日期><序号>` 之后 → 删 5 条 trgm 误报 `DROP INDEX` → deploy。**
+**完整命令表（e2e 护栏族 / 四个真库探针 / tokens:build / db:up / prisma 迁移与 seed）见 `docs/conventions/structure.md` 的「命令速查」段（canonical）；改表先读 `docs/conventions/database.md`（canonical）：`--create-only` → 改名到 `<日期><序号>` 之后 → 删 4 条 trgm 误报 `DROP INDEX` → deploy。**
 
 ## 已知坑索引
 

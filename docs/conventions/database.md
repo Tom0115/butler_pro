@@ -10,7 +10,7 @@
 > `server/prisma/migrations/README.md`。
 > 本仓是单人开发 + 单一 dev 库（无生产库、不换操作设备），所以迁移史可以 squash
 > （现行基线 = 2026-11-23 二次 squash 的 8 个 `0_init_*` 文件，70 个历史迁移并入）；
-> 但 schema 表达不了的对象（9 个 CHECK、11 个手写索引、pg_trgm、双角色 ACL）必须保全，
+> 但 schema 表达不了的对象（9 个 CHECK、10 个手写索引、pg_trgm、双角色 ACL）必须保全，
 > 逐项清单见本文件 B 节（canonical）。
 
 ### 一、一条铁律：执行序 = 目录名字典序
@@ -41,7 +41,7 @@ pnpm exec prisma migrate dev --create-only --name add_xxx_field
 mv prisma/migrations/20261123141252_add_xxx_field \
    prisma/migrations/20261123000001_product_add_xxx_field
 
-# 3) ★ 人工审查 SQL，删掉恒有的 5 条 trgm DROP INDEX（坑 61）
+# 3) ★ 人工审查 SQL，删掉恒有的 4 条 trgm DROP INDEX（坑 61）
 
 # 4) 应用
 pnpm exec prisma migrate deploy
@@ -49,10 +49,10 @@ pnpm exec prisma migrate deploy
 # 5) 三条验收（第五节）
 ```
 
-**生成物里恒有的噪音**：每次 `--create-only` 的头部都是这 5 条 `DROP INDEX`——
+**生成物里恒有的噪音**：每次 `--create-only` 的头部都是这 4 条 `DROP INDEX`——
 
 ```
-brands_name_trgm_idx / brands_search_token_trgm_idx / products_search_text_trgm_idx / sale_return_items_search_text_trgm_idx / sales_order_items_search_text_trgm_idx
+brands_search_token_trgm_idx / products_search_text_trgm_idx / sale_return_items_search_text_trgm_idx / sales_order_items_search_text_trgm_idx
 ```
 
 它们是 schema 外手工建的 trgm GIN 索引，Prisma 当漂移处理。**必须删**，删了才算审查过。
@@ -140,7 +140,7 @@ diff /tmp/dev.txt /tmp/new.txt          # 必须为空；两侧行数必须相�
 ```
 
 漂移检查 `pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema --script`
-**只剩 5 条 trgm `DROP INDEX` 是正常的**（坑 61 已知误报）；多出任何 DDL 都说明 schema 与库不一致。
+**只剩 4 条 trgm `DROP INDEX` 是正常的**（坑 61 已知误报）；多出任何 DDL 都说明 schema 与库不一致。
 
 ### 六、红线（做了就错）
 
@@ -172,7 +172,7 @@ diff /tmp/dev.txt /tmp/new.txt          # 必须为空；两侧行数必须相�
   按基线文件 / 增量迁移分节、带行号锚点，可直接查看；那份清单是唯一真源，别处不再复制数字。
 - **新迁移** → 使用 `migrate dev --create-only` 生成后，对 schema 表达不了的语句在上方加一行
   `-- [#手写 <kind>] <一句话理由>`（kind 见登记册），并在同一次改动里往登记册补一行；
-  纯生成语句不加标记（且人工审查时删掉 5 条 trgm 误报 `DROP INDEX`，见第二节）。
+  纯生成语句不加标记（且人工审查时删掉 4 条 trgm 误报 `DROP INDEX`，见第二节）。
 - **校验**：`pnpm gate:full` 里的 `probe:schema`（`server/scripts/schema-drift-probe.ts`）直查 `pg_catalog` 真库，
   断言库中所有表达式 / 部分 / trgm 索引 + CHECK + 扩展与登记册「机器可读清单」**双向相等**，并校验
   ACL / 只增表不变量，防止登记册本身漂掉。`#手写` 行内标记只作人工审查锚点、不进自动对账
@@ -211,7 +211,7 @@ cd server
 pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema --script
 ```
 
-预期只剩 5 条 trgm `DROP INDEX`（坑 61 已知误报）。外加**根本不在 diff 里**的对象要人工核对：
+预期只剩 4 条 trgm `DROP INDEX`（坑 61 已知误报）。外加**根本不在 diff 里**的对象要人工核对：
 9 个 CHECK（diff 全丢）、4 个部分索引的 `WHERE`（diff 丢子句）、2 个 `lower()` 索引、
 `pg_trgm` 扩展、双角色 + ACL。
 
@@ -240,7 +240,6 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 
 | 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
 |---|---|---|---|---|
-| 92 | `brands_name_trgm_idx` GIN(name gin_trgm_ops) | trgm | Prisma 无 GIN / opclass 语法 | `search_token OR name` 的 OR 缺一条索引分支 → 整条查询退化成 Seq Scan |
 | 94 | `brands_search_token_trgm_idx` GIN(search_token gin_trgm_ops) | trgm | 同上 | 品牌列表与下拉关键字检索退化为全表扫，万级行后明显变慢 |
 | 102 | `categories_name_parent_norm_key` UNIQUE(name_norm, parent_id) WHERE parent_id IS NOT NULL | partial-index | Prisma 无部分索引语法 | 同一父级下归一后重名的分类可并存（移动/改名漏检时静默产生重复） |
 | 104 | `categories_name_root_norm_key` UNIQUE(name_norm) WHERE parent_id IS NULL | partial-index | 无部分索引 | 一级分类归一后重名可并存 |
@@ -281,7 +280,8 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 
 > 已随域下线清出登记册的对象（git 历史可考）：fund 域 2 个 CHECK 与 `payments`/`opening_debts`（2026-11-08）、
 > `brands/units/customers/categories` 的 lower 家族与 exact 部分索引（被 name_norm 系取代，2026-11-11）、
-> `idempotency_keys` 的补授权段（表已删，2026-11-21）、stocktake 的 draft 互斥索引（2026-11-08）。
+> `idempotency_keys` 的补授权段（表已删，2026-11-21）、stocktake 的 draft 互斥索引（2026-11-08）、
+> `brands_name_trgm_idx`（品牌检索改纯 search_token 单路，name ILIKE 分支退役，`20261125000001_product_drop_brand_name_trgm`）。
 
 ---
 
@@ -304,7 +304,6 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 
 <!-- handwritten-manifest:start
 index brands_search_token_trgm_idx
-index brands_name_trgm_idx
 index categories_name_parent_norm_key
 index categories_name_root_norm_key
 index categories_parent_sort_uidx
@@ -332,7 +331,7 @@ handwritten-manifest:end -->
 
 ### 阶段二（已实现）：`pnpm probe:schema`
 
-为什么**不**用 `prisma migrate diff` 当判据：实测它只报 5 条 trgm `DROP INDEX`，对
+为什么**不**用 `prisma migrate diff` 当判据：实测它只报 4 条 trgm `DROP INDEX`，对
 `lower()` / 部分唯一、9 条 CHECK、双角色 ACL **完全看不见**（它们不在 schema 建模范围内，diff 直接忽略；
 部分索引更阴险——`WHERE` 子句被静默丢弃但生成成功，坑 61b），靠 diff 只能看见 trgm 一类 → 假绿。
 所以探针改为**直查 `pg_catalog` 真库**，并挂进 `pnpm gate:full`：

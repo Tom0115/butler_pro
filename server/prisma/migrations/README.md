@@ -39,15 +39,15 @@ bootstrap 与 grants 沿用前次基线原文（grants 已剔死表行、补 `pr
 cd server && pnpm exec prisma migrate dev --create-only --name add_xxx_field
 # ★ 改名（语义标注，不再有时序救命作用）：20261123141252_add_xxx_field → 20261123000001_<域名>_<动作>
 #   序号 6 位当日从 000001 起、同日递增
-# ★ 审查：删掉头部的 5 条 trgm DROP INDEX（Prisma 把手工建的 GIN 索引当漂移）
+# ★ 审查：删掉头部的 4 条 trgm DROP INDEX（Prisma 把手工建的 GIN 索引当漂移）
 pnpm exec prisma migrate deploy
 ```
 
-生成物只有那 5 条 `DROP INDEX` 而无真实变更 = 这次不需要迁移，删掉整个目录，别留空迁移。
+生成物只有那 4 条 `DROP INDEX` 而无真实变更 = 这次不需要迁移，删掉整个目录，别留空迁移。
 
 ## 验收判据
 
-"能 deploy 成功"不算通过。schema 表达不了的对象（9 个 CHECK、11 个手写索引、pg_trgm、双角色 ACL）
+"能 deploy 成功"不算通过。schema 表达不了的对象（9 个 CHECK、10 个手写索引、pg_trgm、双角色 ACL）
 逐项清单见 `docs/conventions/database.md`（canonical，机器可读清单由 `pnpm probe:schema` 对账），
 丢掉它们 deploy 照样成功，只是全文检索、大小写唯一、归一唯一、金额非负兜底**静默失效**。
 
