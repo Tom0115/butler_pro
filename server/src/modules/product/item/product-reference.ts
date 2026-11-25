@@ -4,7 +4,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import type { DbGuardMap } from '../../../common/prisma/guard-db.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
-import { disabledMessage } from '../master-data/master-data-shared.js';
+import { disabledMessage } from '../../../common/utils/archive-message.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 
 export const PRODUCT_CAS: CasDomain = {

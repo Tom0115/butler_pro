@@ -33,7 +33,7 @@ import { type KeywordPhrase, buildCustomerSearchText, parseKeywordQuery } from '
 import { containsPattern, prefixPattern } from '../../common/utils/like-escape.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../common/crud/cas.js';
-import { disabledMessage } from '../product/master-data/master-data-shared.js';
+import { disabledMessage } from '../../common/utils/archive-message.js';
 import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '../product/master-data/archive-write.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
