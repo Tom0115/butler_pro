@@ -1,7 +1,7 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { assertNoDuplicateProductIds } from '../order-items.js';
+import { CUSTOM_PRODUCT_UNIT_REQUIRED, LINE_PRICE_INCONSISTENT, assertNoDuplicateProductIds } from '../order-items.js';
 import { assertProductsPresent } from '../product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
 import { discountPrice, exactMoney, lineAmount, exactRate, taxOf } from '@butler/money-kernel';
@@ -64,7 +64,7 @@ export async function buildSaleLines(
   return items.map((i) => {
     const expectedFinal = discountPrice(i.preDiscountUnitPrice, i.discountRate);
     if (expectedFinal !== exactMoney(i.finalUnitPrice)) {
-      throw new BizException(ERR.VALIDATION.FAILED, '折前价、折扣率、折后价不一致');
+      throw new BizException(LINE_PRICE_INCONSISTENT.code, LINE_PRICE_INCONSISTENT.message);
     }
     const amount = lineAmount(i.finalUnitPrice, i.qty);
     const taxAmount = taxOf(amount, i.taxRate);
@@ -72,7 +72,7 @@ export async function buildSaleLines(
       const name = (i.name ?? '').trim();
       if (name === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写名称');
       const unitName = (i.unit ?? '').trim();
-      if (unitName === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写单位');
+      if (unitName === '') throw new BizException(CUSTOM_PRODUCT_UNIT_REQUIRED.code, CUSTOM_PRODUCT_UNIT_REQUIRED.message);
       const spec = (i.spec ?? '').trim() || null;
       return {
         kind: 'custom',

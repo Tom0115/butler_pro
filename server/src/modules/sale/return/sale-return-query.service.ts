@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { ERR, SALE_RETURN_STATUS, type SaleReturnListQuery, type Settlement } from '@butler/api-contracts';
+import { SALE_RETURN_STATUS, type SaleReturnListQuery, type Settlement } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney } from '@butler/money-kernel';
 import { saleReturnHeadDto, saleReturnToDto, type ReturnRow } from './sale-return-dto.js';
 import { buildReturnKeywordWhere, buildSaleSearchPlan } from '../order/sale-search-core.js';
+import { SALE_RETURN_NOT_FOUND } from './sale-return-support.js';
 
 type ReturnItemRaw = {
   id: bigint;
@@ -173,7 +174,7 @@ export class SaleReturnQueryService {
       GROUP BY ro.id, c.name, sro.order_no, op.name
     `;
     const raw = rows[0];
-    if (!raw) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
+    if (!raw) throw new BizException(SALE_RETURN_NOT_FOUND.code, SALE_RETURN_NOT_FOUND.message);
     return saleReturnToDto(this.toRow(raw as ReturnDetailRaw & { id: bigint }));
   }
 

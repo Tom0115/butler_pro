@@ -7,9 +7,12 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec, sumMoney, sumQuantity } from '@butler/money-kernel';
 import { parseDate } from '../../../common/utils/date.js';
 import { collectProductIds, lockSaleProducts } from '../order/sale-order-support.js';
+import { ORDER_EDIT_CONFLICT } from '../sale-fk-guard.js';
 import type { ReturnLine } from './sale-return-line-builder.js';
 
 export { collectProductIds, lockSaleProducts };
+
+export const SALE_RETURN_NOT_FOUND = { code: ERR.ORDER.NOT_EDITABLE, message: '退货单不存在或已被删除' };
 
 export type LockedSaleReturnOrder = {
   returnNo: string;
@@ -38,7 +41,7 @@ export async function lockSaleReturnOrder(
            settlement::text AS settlement, return_amount::text AS "returnAmount"
     FROM sale_return_orders WHERE id = ${id} FOR UPDATE
   `;
-  if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
+  if (rows.length === 0) throw new BizException(SALE_RETURN_NOT_FOUND.code, SALE_RETURN_NOT_FOUND.message);
   const row = rows[0];
   return {
     returnNo: row.returnNo,
@@ -59,7 +62,7 @@ export async function lockEditableSaleReturnOrder(
   const order = await lockSaleReturnOrder(tx, id);
   if (order.status !== SALE_RETURN_STATUS.COMPLETED) throw new BizException(opts.code, opts.message);
   if (expectedVersion !== undefined && order.version !== expectedVersion) {
-    throw new BizException(opts.code, opts.versionMessage ?? '单据已被他人修改，请刷新后重试');
+    throw new BizException(opts.code, opts.versionMessage ?? ORDER_EDIT_CONFLICT.message);
   }
   return order;
 }

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { ERR, SALES_INVOICE_STATUSES, SALES_ORDER_STATUS, type SaleLastPriceQuery, type SalesListQuery, type Settlement } from '@butler/api-contracts';
+import { SALES_INVOICE_STATUSES, SALES_ORDER_STATUS, type SaleLastPriceQuery, type SalesListQuery, type Settlement } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
@@ -9,6 +9,7 @@ import { formatDate } from '../../../common/utils/date.js';
 import { lastPriceRowsSql } from '../rules/sale-last-price.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow, type SaleHeadRow } from './sale-dto.js';
 import { buildSaleKeywordWhere, buildSaleSearchPlan } from './sale-search-core.js';
+import { SALE_ORDER_NOT_FOUND } from './sale-order-support.js';
 
 type SalePageRaw = {
   id: bigint | null;
@@ -222,7 +223,7 @@ export class SaleQueryService {
       GROUP BY so.id, c.name, cr.name
     `;
     const raw = rows[0];
-    if (!raw) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
+    if (!raw) throw new BizException(SALE_ORDER_NOT_FOUND.code, SALE_ORDER_NOT_FOUND.message);
     const row = {
       ...raw,
       customer: raw.customerName == null ? null : { name: raw.customerName },

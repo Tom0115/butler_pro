@@ -15,7 +15,7 @@ import type { AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/lock-customer.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { buildReturnLines, mergeQtyByProduct } from './sale-return-line-builder.js';
-import { saleFkGuard } from '../sale-fk-guard.js';
+import { ORDER_CANCEL_CONFLICT, ORDER_EDIT_CONFLICT, saleFkGuard } from '../sale-fk-guard.js';
 import {
   addReturnStock,
   calculateSaleReturnAmount,
@@ -92,10 +92,7 @@ export class SaleReturnService {
   async update(dto: SaleReturnUpdateDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      saleFkGuard('saleReturnUpdate', {
-        code: ERR.ORDER.NOT_EDITABLE,
-        message: '单据已被他人修改，请刷新后重试',
-      }),
+      saleFkGuard('saleReturnUpdate', ORDER_EDIT_CONFLICT),
       async (tx) => {
       const requestedCustomerId = dto.customerId;
       const customer = requestedCustomerId != null ? await lockCustomerRow(tx, requestedCustomerId) : null;
@@ -171,10 +168,7 @@ export class SaleReturnService {
   async cancel(dto: SaleReturnCancelDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      saleFkGuard('saleReturnCancel', {
-        code: ERR.ORDER.NOT_CANCELLABLE,
-        message: '单据已被他人修改，请刷新后重试',
-      }),
+      saleFkGuard('saleReturnCancel', ORDER_CANCEL_CONFLICT),
       async (tx) => {
       const order = await lockEditableSaleReturnOrder(tx, toDbId(dto.id), undefined, {
         code: ERR.ORDER.NOT_CANCELLABLE,

@@ -11,7 +11,10 @@ import { computeSaleTotals, saleItemCreateData } from '../rules/sale-items.js';
 import { applyOrderDiscount } from '../rules/sale-discount.rules.js';
 import { isCompletedSalesOrder } from './sale-status.js';
 import type { PricedSaleLine } from './sale-line-builder.js';
+import { ORDER_EDIT_CONFLICT } from '../sale-fk-guard.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
+
+export const SALE_ORDER_NOT_FOUND = { code: ERR.ORDER.NOT_EDITABLE, message: '销售单不存在或已被删除' };
 
 export type LockedSaleOrder = {
   status: string;
@@ -42,7 +45,7 @@ export async function lockSaleOrder(tx: Prisma.TransactionClient, id: string): P
            invoice_type::text AS invoice_type, version
     FROM sales_orders WHERE id = ${toDbId(id)} FOR UPDATE
   `;
-  if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
+  if (rows.length === 0) throw new BizException(SALE_ORDER_NOT_FOUND.code, SALE_ORDER_NOT_FOUND.message);
   const r = rows[0];
   return {
     status: r.status,
@@ -65,7 +68,7 @@ export async function lockEditableSaleOrder(
   const locked = await lockSaleOrder(tx, id);
   if (!isCompletedSalesOrder(locked.status)) throw new BizException(opts.code, opts.message);
   if (expectedVersion !== undefined && locked.version !== expectedVersion) {
-    throw new BizException(opts.code, opts.versionMessage ?? '单据已被他人修改，请刷新后重试');
+    throw new BizException(opts.code, opts.versionMessage ?? ORDER_EDIT_CONFLICT.message);
   }
   return locked;
 }
