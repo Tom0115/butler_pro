@@ -23,10 +23,9 @@ import {
   type InsertProductInput,
 } from '../item/product-insert.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import { withBusinessTx } from '../../../common/db/business-tx.js';
+import { runInSavepoint, withBusinessTx } from '../../../common/db/transaction.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { logger } from '../../../common/logger/index.js';
-import { runInSavepoint } from '../../../common/db/savepoint.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { splitImportAliases } from './import-rules.js';
 import { analyzeImportRows, type ImportAnalysisRow } from './product-import-analysis.js';

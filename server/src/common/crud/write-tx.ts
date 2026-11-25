@@ -1,6 +1,5 @@
 import type { Prisma } from '../../generated/prisma-client/client.js';
-import { type TransactionRunner } from '../db/business-tx.js';
-import { withBusinessTx } from '../db/business-tx.js';
+import { type TransactionRunner, withBusinessTx } from '../db/transaction.js';
 import { guardDb, type DbGuardMap } from '../prisma/guard-db.js';
 
 export type WriteTxOptions = DbGuardMap & {

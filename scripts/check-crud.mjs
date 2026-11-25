@@ -11,7 +11,7 @@ import { join } from 'node:path';
 const ROOT = join(import.meta.dirname, '..');
 
 const TX = [/\$transaction\(async \(tx\)/, '写操作必须包在 $transaction 里'];
-// 业务事务内核 business-tx.ts 统一 maxWait 2s / timeout 31s（> 连接级 statement_timeout=30s）+ 并发重试；
+// 业务事务内核 transaction.ts 统一 maxWait 2s / timeout 31s（> 连接级 statement_timeout=30s）+ 并发重试；
 // 写方法统一走 common/crud 的 withWriteTx（withBusinessTx + guardDb）。方法体里看不到这些是对的（封装在核心里），
 // 所以这里改判「有没有走内核」，而内核本身由下面的条目单独钉住——否则把封装删了没人发现。
 const WRITE_TX = [
@@ -34,7 +34,7 @@ const STRUCT = [/withStructureLock\(async \(tx\)/, '结构写必须走 withStruc
 
 const REGISTRY = [
   {
-    file: 'server/src/common/db/business-tx.ts',
+    file: 'server/src/common/db/transaction.ts',
     fileRules: [
       [/\$transaction\(/, '业务事务必须仍由本内核发起（裸写 $transaction 会把 5s 硬编码带回各处）'],
       [/runWithConcurrencyRetry\(/, '事务必须包并发重试（P2010/P2034 序列化失败重试）'],
