@@ -39,6 +39,16 @@ const CATEGORY_NAME_DUPLICATED = {
   message: '同级下已存在同名分类',
 } as const;
 
+export const CATEGORY_NOT_FOUND = {
+  code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
+  message: '分类不存在或已被删除',
+} as const;
+
+export const CATEGORY_PARENT_NOT_FOUND = {
+  code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
+  message: '上级分类不存在',
+} as const;
+
 type CategoryRow = {
   id: bigint;
   parentId: bigint | null;
@@ -53,7 +63,7 @@ let categoryRowsWarned = false;
 
 const CATEGORY_CAS: CasDomain = {
   domain: 'category',
-  notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
+  notFound: CATEGORY_NOT_FOUND,
   conflict: { code: ERR.PRODUCT.CATEGORY_VERSION_CONFLICT, message: '该分类已被他人修改，请刷新后重试' },
 };
 
@@ -81,7 +91,7 @@ export class CategoryService {
           const rows = await this.loadRows(tx);
           const parent = parentId != null ? rows.find((r) => r.id === parentId) : undefined;
           if (parentId != null && !parent) {
-            throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '上级分类不存在');
+            throw new BizException(CATEGORY_PARENT_NOT_FOUND.code, CATEGORY_PARENT_NOT_FOUND.message);
           }
 
           if (parent) {
@@ -125,7 +135,7 @@ export class CategoryService {
       {
         unique: CATEGORY_NAME_DUPLICATED,
 
-        fk: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '上级分类不存在' },
+        fk: CATEGORY_PARENT_NOT_FOUND,
         context: 'categoryCreate',
       },
     );
@@ -142,7 +152,7 @@ export class CategoryService {
           const rows = await this.loadRows(tx);
           const before = rows.find((r) => r.id === id);
           if (!before) {
-            throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
+            throw new BizException(CATEGORY_NOT_FOUND.code, CATEGORY_NOT_FOUND.message);
           }
           assertCasVersion(before, CATEGORY_CAS, dto.version);
 
@@ -161,7 +171,7 @@ export class CategoryService {
           if (parentChanged && targetParentId != null) {
             const target = rows.find((r) => r.id === targetParentId);
             if (!target) {
-              throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '上级分类不存在');
+              throw new BizException(CATEGORY_PARENT_NOT_FOUND.code, CATEGORY_PARENT_NOT_FOUND.message);
             }
 
             if (categoryInSubtreeOf(rows, targetParentId, id)) {
@@ -240,9 +250,9 @@ export class CategoryService {
         }),
       {
         unique: CATEGORY_NAME_DUPLICATED,
-        notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
+        notFound: CATEGORY_NOT_FOUND,
 
-        fk: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '上级分类不存在' },
+        fk: CATEGORY_PARENT_NOT_FOUND,
         context: 'categoryUpdate',
       },
     );

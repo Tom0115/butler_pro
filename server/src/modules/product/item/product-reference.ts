@@ -13,6 +13,11 @@ export const PRODUCT_VERSION_CONFLICT = {
   message: '该商品已被他人修改，请刷新后重试',
 };
 
+const PRODUCT_CATEGORY_MISSING = {
+  code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
+  message: '所选分类不存在或已被删除，请重新选择',
+} as const;
+
 export const PRODUCT_CAS: CasDomain = {
   domain: 'product',
   notFound: PRODUCT_NOT_FOUND,
@@ -138,14 +143,14 @@ export async function lockProductCategory(
     SELECT id FROM categories WHERE id = ${toDbId(categoryId)} FOR SHARE
   `;
   if (rows.length === 0) {
-    throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '所选分类不存在或已被删除，请重新选择');
+    throw new BizException(PRODUCT_CATEGORY_MISSING.code, PRODUCT_CATEGORY_MISSING.message);
   }
 }
 
 export const PRODUCT_FK_GUARD = {
   fkByField: (field: string) => {
     if (field.includes('category')) {
-      return { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '所选分类不存在或已被删除，请重新选择' };
+      return PRODUCT_CATEGORY_MISSING;
     }
     if (field.includes('brand')) {
       return { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '所选品牌不存在或已被删除，请重新选择' };
