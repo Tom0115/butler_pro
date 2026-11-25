@@ -5,6 +5,11 @@ import { toDbId } from '../../common/utils/wire-id.js';
 
 export type CustomerLockRow = { id: bigint; status: string };
 
+export const CUSTOMER_NOT_FOUND_ON_WRITE = {
+  code: ERR.CUSTOMER.NOT_FOUND,
+  message: '客户不存在或已被删除，请重新选择',
+};
+
 export async function lockCustomerRow(
   tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
   customerId: string,
@@ -14,7 +19,7 @@ export async function lockCustomerRow(
   `;
   const customer = rows[0];
   if (!customer) {
-    throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除，请重新选择');
+    throw new BizException(CUSTOMER_NOT_FOUND_ON_WRITE.code, CUSTOMER_NOT_FOUND_ON_WRITE.message);
   }
   return customer;
 }

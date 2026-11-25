@@ -1,4 +1,5 @@
 import { ERR, type ErrorCode } from '@butler/api-contracts';
+import { CUSTOMER_NOT_FOUND_ON_WRITE } from '../customer/lock-customer.js';
 import { PRODUCT_DELETED_ON_WRITE } from './product-assert.js';
 
 export function saleFkGuard(context: string, notFound?: { code: ErrorCode; message: string }) {
@@ -6,7 +7,7 @@ export function saleFkGuard(context: string, notFound?: { code: ErrorCode; messa
     fkByField: (field: string) => {
       if (field.includes('product')) return PRODUCT_DELETED_ON_WRITE;
       if (field.includes('customer')) {
-        return { code: ERR.CUSTOMER.NOT_FOUND, message: '客户不存在或已被删除，请重新选择' };
+        return CUSTOMER_NOT_FOUND_ON_WRITE;
       }
       if (field.includes('creator') || field.includes('operator') || field.includes('user')) {
         return { code: ERR.SYSTEM.USER_NOT_FOUND, message: '操作账号不存在，请重新登录' };
