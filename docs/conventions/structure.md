@@ -41,7 +41,6 @@ pnpm probe:lock         # 真库并发：version CAS 互斥、编辑 vs 作废�
 pnpm probe:crud-brand   # 真库并发写路径：50 并发同行同 version 只 1 成功、失败者不涨版本不留痕、冲突带 currentVersion、空保存不写、50 并发 ensure 只建一条、2 并发删除只成一次、50 并发 create 同名只建一行、50 并发 batchStatus 只推进一次、2 并发 batchDelete 只删一遍、并发增删下 list 分页同快照
 pnpm probe:crud-unit    # 同上的单位域版本（无 ensure）：差量不碰 name、batchStatus 的 skipped 分清 already/missing、陈旧令牌带 details
 pnpm probe:crud-category # 分类域：结构写全在同一把咨询锁内，验的是锁+版本+唯一索引三层——50 并发改名只 1 成功、反向移动 CATEGORY_CYCLE 且结构不动、同级同名只建一行、并发删父建子无孤儿、陈旧令牌删除带 details
-pnpm probe:crud-purchase # 单据域（进货单试点）：并发开单不丢库存（Σ流水=账面）、单号唯一、编辑只赢一次且带 currentVersion、作废只成一次
 pnpm probe:crud-product # 商品域：50 并发编辑只 1 成功且带 currentVersion、差量不碰未提交字段、并发建档只落一行、并发删除只成一次、并发改价只推进一次、并发期初 Σ流水=账面且每商品 INIT 各一条
 pnpm probe:brand-search # 真库 EXPLAIN：商品两段式同时命中两枚索引；品牌 `search_token OR name` 走 BitmapOr + 两枚 trgm（坑 176）
 pnpm probe:category-lock # 真库等锁上限：占锁 12s 时 5s 让路 + 55P03 映射 + 失败不泄漏锁（坑 124）
@@ -119,7 +118,7 @@ butler-pro/
 │   │       ├── core/        # 跨域公共原语（endpoint / date-field / errors / validation / text-field / money-error-map / constants / zod-locale）
 │   │       ├── dictionaries/ product/ sales/ inventory/   # 业务子域文件夹（>=300 行或多子实体即升级，子文件 + 聚合 index）
 │   │       ├── tests/       # 全部 *.test.ts + schema 收集器（见 testing.md「测试文件放哪」）
-│   │       └── *.ts         # 单实体域：auth / health / customer / purchase / system + 包根 index
+│   │       └── *.ts         # 单实体域：auth / health / customer / system + 包根 index
 ├── client/                  # @butler/client：Vue 3 前端
 │   └── src/                 #  App.vue / main.ts 在根
 │       ├── api/             # 类型化 apiClient + define-api + 按域 API 模块（auth/product/sales…）+ toast
@@ -137,7 +136,7 @@ butler-pro/
     └── src/
         ├── common/          # exceptions / filters / interceptors / logger / middleware / pipes / prisma / utils
         ├── config/          # @nestjs/config 类型化配置（env 解析集中于此）
-        └── modules/         # auth / health / inventory / customer / product / prisma / purchase / sale / system
+        └── modules/         # auth / health / inventory / customer / product / prisma / sale / system
             └── <module>/    # controller + service（schema 全在 @butler/api-contracts，模块内不重复定义；模块私有内聚类型就近放模块内）
 ```
 
