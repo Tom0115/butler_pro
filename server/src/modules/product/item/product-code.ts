@@ -1,7 +1,7 @@
 import { AUTO_CODE_PREFIX, codeIssue, ERR, isReservedAutoCode } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { logger } from '../../../common/logger/index.js';
+import { logger } from '../../../common/logger/logger.js';
 
 const COUNTER_SCOPE = 'product';
 

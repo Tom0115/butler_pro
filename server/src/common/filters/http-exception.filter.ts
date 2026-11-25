@@ -8,7 +8,7 @@ import {
 import type { Response } from 'express';
 import { ERR, isMoneyError, mapMoneyError } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
-import { logger } from '../logger';
+import { logger } from '../logger/logger.js';
 import {
   isConcurrencyConflict,
   isPoolAcquireTimeout,

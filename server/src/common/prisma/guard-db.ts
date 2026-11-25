@@ -1,7 +1,7 @@
 import type { ErrorCode } from '@butler/api-contracts';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
-import { logger } from '../logger';
+import { logger } from '../logger/logger.js';
 import { isConcurrencyConflict, isLockTimeout, isPoolAcquireTimeout, isPrismaKnownError, isWaitTimeout, isUniqueViolation, PRISMA_CODES } from './prisma-codes.js';
 
 export interface DbGuardMap {

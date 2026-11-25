@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { createApp } from './create-app.js';
-import { logger } from './common/logger/index.js';
+import { logger } from './common/logger/logger.js';
 
 async function bootstrap(): Promise<void> {
   const app = await createApp();

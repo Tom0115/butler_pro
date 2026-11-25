@@ -1,6 +1,6 @@
 import { ERR, type ErrorCode } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
-import { logger } from '../logger';
+import { logger } from '../logger/logger.js';
 
 export interface CasDomain {
   domain: string;

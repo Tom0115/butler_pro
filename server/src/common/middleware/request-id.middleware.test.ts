@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { NextFunction, Request, Response } from 'express';
 import { requestIdMiddleware } from './request-id.middleware.js';
-import { requestAls, getRequestId } from '../logger';
+import { requestAls, getRequestId } from '../logger/logger.js';
 
 function makeReq(headers: Record<string, string> = {}) {
   return { headers } as unknown as Request;

@@ -2,7 +2,7 @@ import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { PrismaClient } from '../../generated/prisma-client/client.js';
-import { logger } from '../../common/logger/index.js';
+import { logger } from '../../common/logger/logger.js';
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {

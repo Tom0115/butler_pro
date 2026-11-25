@@ -25,7 +25,7 @@ import {
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { runInSavepoint, withBusinessTx } from '../../../common/db/transaction.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { logger } from '../../../common/logger/index.js';
+import { logger } from '../../../common/logger/logger.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { splitImportAliases } from './import-rules.js';
 import { analyzeImportRows, type ImportAnalysisRow } from './product-import-analysis.js';

@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import { requestAls } from '../logger';
+import { requestAls } from '../logger/logger.js';
 
 export function requestIdMiddleware(
   req: Request,

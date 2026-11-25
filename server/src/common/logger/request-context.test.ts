@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { requestAls, getRequestId } from './index.js';
-import { logger } from './index.js';
+import { requestAls, getRequestId } from './logger.js';
+import { logger } from './logger.js';
 
 describe('requestAls / getRequestId', () => {
   it('在 run 的同步上下文内可取到 requestId', () => {
