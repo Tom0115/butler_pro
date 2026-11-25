@@ -64,7 +64,8 @@ const REGISTRY = [
     file: 'server/src/modules/product/master-data/archive-write.ts',
     fileRules: [
       WRITE_TX,
-      [/lockRecheckDeleteGuarded\(/, '批量删除必须走 lockRecheckDeleteGuarded（FOR UPDATE + 锁内复核引用）'],
+      [/ORDER BY id FOR UPDATE/, '批量删除的候选行锁必须是 ORDER BY id FOR UPDATE（按 id 升序锁，挡住并发新增子记录）'],
+      [/recheckInUseReasons\(/, '锁后必须做引用复核（锁内权威判定，跳过语义才准）'],
       [/assertCasVersion\(/, '单条删除必须先比 version（不存在/冲突分别报码）'],
       [/module: spec\.module/, '审计模块必须由调用方传入（品牌/单位/客户不同）'],
       [/code: spec\.inUseCode/, '删除冲突错误码必须由调用方传入'],
@@ -219,14 +220,6 @@ const REGISTRY = [
       batchStatus: [[/runArchiveBatchStatus\(/, '批量启停必须走通用档案批量启停内核']],
       batchDelete: [WRITE_TX, AUDIT_TX],
     },
-  },
-  {
-    file: 'server/src/modules/product/master-data/batch-delete-guarded.ts',
-    fileRules: [
-      [/ORDER BY id FOR UPDATE/, '批量删除的候选行锁必须是 ORDER BY id FOR UPDATE（按 id 升序锁，挡住并发新增子记录）'],
-      [/recheckInUseReasons\(/, '锁后必须做引用复核（锁内权威判定，跳过语义才准）'],
-    ],
-    methods: {},
   },
   {
     file: 'server/src/modules/sale/order/sale.service.ts',

@@ -1,21 +1,18 @@
 import {
   BATCH_DELETE_SKIP_REASON,
   BATCH_SKIP_REASON,
+  type BatchDeleteResult,
   type BatchStatusResult,
   type ErrorCode,
   type LogAction,
   type LogModule,
 } from '@butler/api-contracts';
-import type { Prisma } from '../../../generated/prisma-client/client.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import {
-  lockRecheckDeleteGuarded,
-  type BatchDeleteSkipEntry,
-} from './batch-delete-guarded.js';
 import { assertCasVersion, casDelete, type CasDomain } from '../../../common/crud/cas.js';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 
@@ -136,6 +133,8 @@ export async function runArchiveBatchStatus<S extends string = string>(
   });
 }
 
+type BatchDeleteSkipEntry = BatchDeleteResult['skipped'][number];
+
 export interface ArchiveBatchDeleteSpec {
   prisma: PrismaService;
   opLog: OperationLogService;
@@ -159,7 +158,7 @@ export interface ArchiveBatchDeleteSpec {
 
 export async function runArchiveBatchDelete(
   spec: ArchiveBatchDeleteSpec,
-): Promise<{ deleted: number; skipped: BatchDeleteSkipEntry[] }> {
+): Promise<BatchDeleteResult> {
   const ids = spec.ids.map((id) => toDbId(id));
   const nameOf = new Map((await spec.listNames(ids)).map((r) => [toWireId(r.id), r.name]));
   const inUseById = await spec.inUseReasons(ids);
@@ -187,44 +186,8 @@ export async function runArchiveBatchDelete(
   }
 
   const attempted = spec.ids.length;
-  let deleted = 0;
-  let finalSkipped = skipped;
 
-  if (deletable.length > 0) {
-    const outcome = await withWriteTx(
-      spec.prisma,
-      { fk: { code: spec.inUseCode, message: spec.inUseRaceMessage }, context: spec.context },
-      async (tx) => {
-        const guard = await lockRecheckDeleteGuarded(tx, {
-          table: spec.table,
-          ids: deletable,
-          nameOf,
-          recheckInUseReasons: spec.recheckInUseReasons,
-          deleteRows: spec.deleteRows,
-        });
-        const allSkipped = [...skipped, ...guard.recheckSkipped];
-        await spec.opLog.log(
-          {
-            userId: spec.operator.id,
-            username: spec.operator.username,
-            module: spec.module,
-            action: spec.action,
-            targetDesc: `${spec.label}批量删除（${guard.count} 个，跳过 ${allSkipped.length} 个）`,
-            detail: {
-              attempted,
-              deleted: guard.count,
-              candidates: guard.candidates,
-              skipped: allSkipped,
-            },
-          },
-          { tx },
-        );
-        return { count: guard.count, skipped: allSkipped };
-      },
-    );
-    deleted = outcome.count;
-    finalSkipped = outcome.skipped;
-  } else {
+  if (deletable.length === 0) {
     await withWriteTx(spec.prisma, { context: `${spec.context}Empty` }, async (tx) => {
       await spec.opLog.log(
         {
@@ -238,7 +201,59 @@ export async function runArchiveBatchDelete(
         { tx },
       );
     });
+    return { deleted: 0, skipped };
   }
 
-  return { deleted, skipped: finalSkipped };
+  return withWriteTx(
+    spec.prisma,
+    { fk: { code: spec.inUseCode, message: spec.inUseRaceMessage }, context: spec.context },
+    async (tx) => {
+      const idList = Prisma.join(deletable.map((id) => Prisma.sql`${id}::bigint`));
+      const locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
+        SELECT id, name FROM ${Prisma.raw(spec.table)} WHERE id IN (${idList}) ORDER BY id FOR UPDATE
+      `;
+      const alive = new Set(locked.map((r) => String(r.id)));
+      const vanished: BatchDeleteSkipEntry[] = deletable
+        .filter((id) => !alive.has(String(id)))
+        .map((id) => ({
+          id: toWireId(id),
+          name: nameOf.get(toWireId(id)) ?? `#${id}`,
+          reason: '不存在或已被删除',
+          reasonCode: BATCH_DELETE_SKIP_REASON.MISSING,
+        }));
+      const aliveIds = locked.map((r) => r.id);
+      const inUseNow = aliveIds.length
+        ? await spec.recheckInUseReasons(tx, aliveIds)
+        : new Map<string, string>();
+      const removable = locked.filter((r) => !inUseNow.has(String(r.id)));
+      const inUseSkipped: BatchDeleteSkipEntry[] = locked
+        .filter((r) => inUseNow.has(String(r.id)))
+        .map((r) => ({
+          id: toWireId(r.id),
+          name: r.name,
+          reason: inUseNow.get(String(r.id)) as string,
+          reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE,
+        }));
+      const deleted =
+        removable.length > 0 ? await spec.deleteRows(tx, removable.map((r) => r.id)) : 0;
+      const allSkipped = [...skipped, ...vanished, ...inUseSkipped];
+      await spec.opLog.log(
+        {
+          userId: spec.operator.id,
+          username: spec.operator.username,
+          module: spec.module,
+          action: spec.action,
+          targetDesc: `${spec.label}批量删除（${deleted} 个，跳过 ${allSkipped.length} 个）`,
+          detail: {
+            attempted,
+            deleted,
+            candidates: removable.map((r) => ({ id: toWireId(r.id), name: r.name })),
+            skipped: allSkipped,
+          },
+        },
+        { tx },
+      );
+      return { deleted, skipped: allSkipped };
+    },
+  );
 }
