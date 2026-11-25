@@ -22,7 +22,6 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { containsPattern } from '../../../common/utils/like-escape.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from './archive-write.js';
-import { listArchivePage } from './archive-list-page.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../../common/crud/cas.js';
@@ -42,7 +41,7 @@ const UNIT_DUP_UPDATE_MESSAGE =
   '单位名称已存在（停用档同样占用名称）；请换一个名称，或到单位管理核对同名档案';
 
 type UnitPageRow = {
-  id: bigint;
+  id: bigint | null;
   name: string;
   status: string;
   version: number;
@@ -66,15 +65,25 @@ export class MasterDataUnitService {
     }
     const whereSql =
       conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
-    const { rows, total } = await listArchivePage<UnitPageRow>({
-      db: this.prisma,
-      table: 'units',
-      selectSql: Prisma.sql`id, name, status::text AS status, version, created_at AS "createdAt"`,
-      whereSql,
-      page: query.page,
-      pageSize: query.pageSize,
-    });
-    return { list: rows.map((r) => this.toDto(r)), total };
+    const skip = (query.page - 1) * query.pageSize;
+    const rows = await this.prisma.$queryRaw<UnitPageRow[]>(Prisma.sql`
+      SELECT p.*, c.total_count
+      FROM (SELECT count(*) AS total_count FROM units ${whereSql}) c
+      LEFT JOIN (
+        SELECT id, name, status::text AS status, version, created_at AS "createdAt"
+        FROM units
+        ${whereSql}
+        ORDER BY id DESC
+        LIMIT ${query.pageSize} OFFSET ${skip}
+      ) p ON true
+    `);
+    const total = Number(rows[0]?.total_count ?? 0);
+    return {
+      list: rows
+        .filter((r): r is UnitPageRow & { id: bigint } => r.id != null)
+        .map((r) => this.toDto(r)),
+      total,
+    };
   }
 
   async detail(query: UnitDetailQuery): Promise<UnitDto> {

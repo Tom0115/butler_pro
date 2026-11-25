@@ -27,7 +27,6 @@ import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from './archive-write.js';
-import { listArchivePage } from './archive-list-page.js';
 
 function brandKeywordSql(keyword?: string): Prisma.Sql | null {
   const term = keyword?.trim().toLowerCase();
@@ -50,7 +49,7 @@ const BRAND_DUP_UPDATE_MESSAGE =
   '品牌名称已存在（停用档同样占用名称）；请换一个名称，或到品牌管理核对同名档案';
 
 type BrandPageRow = {
-  id: bigint;
+  id: bigint | null;
   name: string;
   status: string;
   remark: string | null;
@@ -73,15 +72,25 @@ export class MasterDataBrandService {
     if (keywordSql) conds.push(keywordSql);
     const whereSql =
       conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
-    const { rows, total } = await listArchivePage<BrandPageRow>({
-      db: this.prisma,
-      table: 'brands',
-      selectSql: Prisma.sql`id, name, status::text AS status, remark, created_at AS "createdAt", version`,
-      whereSql,
-      page: query.page,
-      pageSize: query.pageSize,
-    });
-    return { list: rows.map((r) => this.toDto(r)), total };
+    const skip = (query.page - 1) * query.pageSize;
+    const rows = await this.prisma.$queryRaw<BrandPageRow[]>(Prisma.sql`
+      SELECT p.*, c.total_count
+      FROM (SELECT count(*) AS total_count FROM brands ${whereSql}) c
+      LEFT JOIN (
+        SELECT id, name, status::text AS status, remark, created_at AS "createdAt", version
+        FROM brands
+        ${whereSql}
+        ORDER BY id DESC
+        LIMIT ${query.pageSize} OFFSET ${skip}
+      ) p ON true
+    `);
+    const total = Number(rows[0]?.total_count ?? 0);
+    return {
+      list: rows
+        .filter((r): r is BrandPageRow & { id: bigint } => r.id != null)
+        .map((r) => this.toDto(r)),
+      total,
+    };
   }
 
   async detail(query: BrandDetailQuery): Promise<BrandDto> {
