@@ -134,17 +134,18 @@ export class BrandService {
   }
 
   async update(dto: BrandUpdateDto, operator: AuthUser) {
+    const id = toDbId(dto.id);
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: BRAND_DUP_UPDATE_MESSAGE }, context: 'brandUpdate' },
       async (tx) => {
         const outcome = await updateWithCas({
           domain: BRAND_CAS,
-          id: toDbId(dto.id),
+          id,
           expectedVersion: dto.version,
           loadBefore: () =>
             tx.brand.findUnique({
-              where: { id: toDbId(dto.id) },
+              where: { id },
               select: {
                 id: true,
                 name: true,
@@ -169,7 +170,7 @@ export class BrandService {
           },
           update: (where, data) => tx.brand.updateManyAndReturn({ where, data }),
           reload: () =>
-            tx.brand.findUnique({ where: { id: toDbId(dto.id) }, select: { version: true } }),
+            tx.brand.findUnique({ where: { id }, select: { version: true } }),
         });
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row, patch } = outcome;
@@ -191,6 +192,7 @@ export class BrandService {
     );
   }
   async delete(dto: BrandDeleteDto, operator: AuthUser) {
+    const id = toDbId(dto.id);
     return runRowDelete<BrandDeleteBeforeRow>({
       prisma: this.prisma,
       opLog: this.opLog,
@@ -207,7 +209,7 @@ export class BrandService {
       inUseMessage: () => '该品牌已被商品引用，无法删除',
       loadBefore: (tx): Promise<BrandDeleteBeforeRow | null> =>
         tx.brand.findUnique({
-          where: { id: toDbId(dto.id) },
+          where: { id },
           select: { name: true, status: true, remark: true, version: true },
         }),
       snapshot: brandAuditSnapshot,
@@ -218,7 +220,7 @@ export class BrandService {
       deleteRow: async (tx, id, version) =>
         (await tx.brand.deleteMany({ where: { id, version } })).count,
       reloadVersion: () =>
-        this.prisma.brand.findUnique({ where: { id: toDbId(dto.id) }, select: { version: true } }),
+        this.prisma.brand.findUnique({ where: { id }, select: { version: true } }),
     });
   }
   async batchStatus(
