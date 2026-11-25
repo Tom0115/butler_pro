@@ -1,4 +1,5 @@
 import { CUSTOMER_SAVE_FIELDS, type CustomerDto, type CustomerSaveDto } from '@butler/api-contracts';
+import { diffFields } from '../../utils/entity-diff';
 
 export interface CustomerFormValues {
   name: string;
@@ -34,9 +35,5 @@ export function buildCustomerPatch(
 ): Partial<CustomerSaveDto> {
   const next = buildCustomerSave(values);
   if (!baseline) return next;
-  const patch: Record<string, unknown> = {};
-  for (const k of CUSTOMER_SAVE_FIELDS) {
-    if (next[k] !== baseline[k]) patch[k] = next[k];
-  }
-  return patch as Partial<CustomerSaveDto>;
+  return diffFields(CUSTOMER_SAVE_FIELDS, next, baseline).patch;
 }

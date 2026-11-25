@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BRAND_STATUS } from '@butler/api-contracts';
+import { BRAND_STATUS, BRAND_UPDATE_FIELDS } from '@butler/api-contracts';
 import { buildBrandPatch, type BrandBaseline } from './brand-patch.js';
 
 const baseline: BrandBaseline = { name: '正泰电工', remark: null, status: BRAND_STATUS.ENABLED };
@@ -42,4 +42,8 @@ test('改名带首尾空格 → 按 trim 后比较，纯空格不算改名', () 
 test('多字段同时改 → 都带上（差量不是只带一个）', () => {
   const r = buildBrandPatch(baseline, { name: '正泰电器', remark: '新备注', status: BRAND_STATUS.DISABLED });
   assert.deepEqual(r.patch, { name: '正泰电器', remark: '新备注', status: BRAND_STATUS.DISABLED });
+});
+
+test('BRAND_UPDATE_FIELDS 钉死为三个可编辑字段（契约漂移即红）', () => {
+  assert.deepEqual([...BRAND_UPDATE_FIELDS].sort(), ['name', 'remark', 'status']);
 });
