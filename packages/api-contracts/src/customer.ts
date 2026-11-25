@@ -12,9 +12,7 @@ import {
 } from './core/batch-result.js';
 import { fieldList } from './core/field-list.js';
 
-// 客户（REQUIREMENTS 3.1 / 5.7）：名称唯一防重，删除保护由 FK 兜底（被销售单/退货单引用即拒）；无供应商半边（供应商不建档）。
-
-// ---------------- 客户 ----------------
+// 客户（REQUIREMENTS 3.1 / 5.7）：名称唯一防重，删除保护由 FK 兜底（被销售单/退货单引用即拒）；无供应商半边（供应商不建档）；文件内段序（backend.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
 
 /** 客户状态：停用 = 退出开单候选与随手建（历史单据不受影响），封闭小集合 */
 export const CUSTOMER_STATUS = {
@@ -31,6 +29,25 @@ export const CUSTOMER_STATUS_NAMES: Record<CustomerStatus, string> = {
 
 // 状态 wire 枚举只此一份（零外部消费故不导出）：本文件四处引用同一实例
 const customerStatusSchema = z.enum([CUSTOMER_STATUS.ENABLED, CUSTOMER_STATUS.DISABLED]);
+
+export const CUSTOMER_TEXT_LIMITS = {
+  name: 100,
+  contact: 50,
+  phone: 20,
+  address: 200,
+  email: 100,
+  wechat: 50,
+  taxNo: 50,
+  bankName: 100,
+  bankAccount: 50,
+} as const;
+
+// 客户名输入规则只此一份：保存与随手建共用（名域工厂：剥不可见字符 + trim 防重档；大小写变体的重档由服务层忽略大小写预检拦截）
+const customerNameSchema = requiredTextField('客户名称', CUSTOMER_TEXT_LIMITS.name);
+
+export const CUSTOMER_OPTIONS_LIMIT = 50;
+
+// ---------------- DTO（读） ----------------
 
 export const CustomerDtoSchema = z.object({
   id: idField(),
@@ -51,16 +68,6 @@ export const CustomerDtoSchema = z.object({
 
 export type CustomerDto = z.infer<typeof CustomerDtoSchema>;
 
-export const CustomerListQuerySchema = PageQuerySchema.extend({
-  keyword: searchKeyword(100),
-  /** 状态筛选：缺省 = 全部（含停用，档案管理视角）；传 enabled 即「隐藏停用」 */
-  status: customerStatusSchema.optional(),
-});
-
-export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
-
-export const CUSTOMER_OPTIONS_LIMIT = 50;
-
 export const CustomerOptionSchema = CustomerDtoSchema.pick({
   id: true,
   name: true,
@@ -68,6 +75,16 @@ export const CustomerOptionSchema = CustomerDtoSchema.pick({
 });
 
 export type CustomerOption = z.infer<typeof CustomerOptionSchema>;
+
+// ---------------- 查询 ----------------
+
+export const CustomerListQuerySchema = PageQuerySchema.extend({
+  keyword: searchKeyword(100),
+  /** 状态筛选：缺省 = 全部（含停用，档案管理视角）；传 enabled 即「隐藏停用」 */
+  status: customerStatusSchema.optional(),
+});
+
+export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
 
 export const CustomerOptionsQuerySchema = z.object({
   keyword: searchKeyword(100),
@@ -80,6 +97,8 @@ export const CustomerOptionsQuerySchema = z.object({
 });
 
 export type CustomerOptionsQuery = z.infer<typeof CustomerOptionsQuerySchema>;
+
+// ---------------- 批量操作（列表多选 → 批量启停/删除，与品牌/商品批量同构） ----------------
 
 /** 客户批量删除的选中 id 集合（上限同商品批量操作） */
 // 用 idListField 而非手拼 id 数组（2026-11-04 商品域审查 F2 的同源修正）：批量入参是集合语义，
@@ -106,20 +125,10 @@ export const CustomerBatchStatusResultSchema = BatchStatusResultSchema;
 
 export type CustomerBatchStatusResult = BatchStatusResult;
 
-export const CUSTOMER_TEXT_LIMITS = {
-  name: 100,
-  contact: 50,
-  phone: 20,
-  address: 200,
-  email: 100,
-  wechat: 50,
-  taxNo: 50,
-  bankName: 100,
-  bankAccount: 50,
-} as const;
+// ---------------- 保存 ----------------
 
 export const CustomerSaveSchema = z.object({
-  name: requiredTextField('客户名称', CUSTOMER_TEXT_LIMITS.name),
+  name: customerNameSchema,
   contact: nullableTextField('联系人', CUSTOMER_TEXT_LIMITS.contact).optional(),
   phone: nullableTightTextField('电话', CUSTOMER_TEXT_LIMITS.phone).optional(),
   address: nullableTextField('地址', CUSTOMER_TEXT_LIMITS.address).optional(),
@@ -132,12 +141,6 @@ export const CustomerSaveSchema = z.object({
 });
 
 export type CustomerSaveDto = z.infer<typeof CustomerSaveSchema>;
-
-export const CustomerIdSchema = z.object({ id: idField() });
-export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
-
-export const CustomerDeleteSchema = z.object({ id: idField(), version: versionField() });
-export type CustomerDeleteDto = z.infer<typeof CustomerDeleteSchema>;
 
 export const CUSTOMER_SAVE_FIELDS = fieldList(CustomerSaveSchema);
 
@@ -158,10 +161,16 @@ export const CustomerUpdateSchema = CustomerUpdateBodySchema.refine(
 );
 export type CustomerUpdateDto = z.infer<typeof CustomerUpdateSchema>;
 
-// ---------------- 客户随手建（2026-09-24，客户域增强④；开单发现客户未建档时顺手建，与品牌 ensure 同构） ----------------
+export const CustomerIdSchema = z.object({ id: idField() });
+export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
+
+export const CustomerDeleteSchema = z.object({ id: idField(), version: versionField() });
+export type CustomerDeleteDto = z.infer<typeof CustomerDeleteSchema>;
+
+// ---------------- 客户随手建（开单发现客户未建档时顺手建） ----------------
 
 export const CustomerEnsureSchema = z.object({
-  name: requiredTextField('客户名称', CUSTOMER_TEXT_LIMITS.name),
+  name: customerNameSchema,
 });
 
 export type CustomerEnsureDto = z.infer<typeof CustomerEnsureSchema>;
