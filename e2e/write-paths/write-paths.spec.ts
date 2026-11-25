@@ -231,7 +231,7 @@ test.describe.serial('写路径业务契约', () => {
     // 批量删除：被引用的锚点单位跳过（不删）、不存在的行也跳过，临时单位照删。
     // anchorId 故意带两遍：契约的 idListField 按集合去重，重复只该出现一条 skipped
     const batchDel = await api(page, dictionariesContracts.unitBatchDelete, {
-      ids: [...tempIds, anchorId, anchorId, 99999999],
+      ids: [...tempIds, anchorId, anchorId, '99999999'],
     });
     expect(batchDel.code).toBe('OK');
     expect(batchDel.data.deleted).toBe(2);

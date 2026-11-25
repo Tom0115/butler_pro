@@ -316,7 +316,7 @@ test.describe.serial('品牌域业务契约', () => {
     expect(restore.code).toBe('OK');
   });
 
-  test('b6b 导入路径品牌解析：按名 auto-create/命中、改名后新名命中、停用拒', async ({ page }) => {
+  test('b6b 导入路径品牌解析：缺失即拒、显式建档按名命中、改名后新名命中、停用拒', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
@@ -340,7 +340,18 @@ test.describe.serial('品牌域业务契约', () => {
       }
     }
 
-    // 1) 未知品牌名导入 → auto-create 品牌，并把商品正确挂到该品牌（两段式检索能按品牌名命中）
+    // 1) 缺失品牌名导入 → 行级拒（commit 端点不 auto-create 字典，a13fa2ae 起 missing 即 PRODUCT_BRAND_NOT_FOUND）
+    const missing1 = await api(page, productImportCommitContract, {
+      rows: [{ name: IMP_PRODUCT, brandName: IMP_BRAND, unitName, salePrice: '10' }],
+      options: {},
+    });
+    expect(missing1.code).toBe('OK');
+    expect(missing1.data.summary.imported).toBe(0);
+    expect(missing1.data.summary.failed).toBe(1);
+    expect(missing1.data.results[0].issues.map((i: any) => i.message).join(' ')).toContain('不存在');
+
+    // 2) 显式建档后按名导入 → 命中该品牌并挂上（两段式检索能按品牌名命中）
+    const impBrandId = await ensureBrand(page, IMP_BRAND);
     const imp1 = await api(page, productImportCommitContract, {
       rows: [{ name: IMP_PRODUCT, brandName: IMP_BRAND, unitName, salePrice: '10' }],
       options: {},
@@ -354,11 +365,8 @@ test.describe.serial('品牌域业务契约', () => {
     const d1 = await api(page, productContracts.productDetail, { id: p1.id });
     expect(d1.data.brandName).toBe(IMP_BRAND);
 
-    // 2) 品牌改名后，按新名导入 → 命中已有品牌（不重复新建），商品挂新名
-    const bl = await api(page, dictionariesContracts.brandList, { page: 1, pageSize: 100, keyword: IMP_BRAND });
-    const impBrand = bl.data.list.find((b: any) => b.name === IMP_BRAND);
-    expect(impBrand).toBeTruthy();
-    const renamed = await updateBrand(page, { id: impBrand.id, name: IMP_BRAND2 });
+    // 3) 品牌改名后，按新名导入 → 命中已有品牌（不重复新建），商品挂新名
+    const renamed = await updateBrand(page, { id: impBrandId, name: IMP_BRAND2 });
     expect(renamed.code).toBe('OK');
     const imp2 = await api(page, productImportCommitContract, {
       rows: [{ name: IMP_PRODUCT2, brandName: IMP_BRAND2, unitName, salePrice: '10' }],
@@ -373,8 +381,8 @@ test.describe.serial('品牌域业务契约', () => {
     const dupBrands = await api(page, dictionariesContracts.brandList, { page: 1, pageSize: 100, keyword: IMP_BRAND2 });
     expect(dupBrands.data.total).toBe(1);
 
-    // 3) 停用品牌 → 导入行级拒（message 含停用），不新建商品
-    const dis = await updateBrand(page, { id: impBrand.id, name: IMP_BRAND2, status: 'disabled' });
+    // 4) 停用品牌 → 导入行级拒（message 含停用），不新建商品
+    const dis = await updateBrand(page, { id: impBrandId, name: IMP_BRAND2, status: 'disabled' });
     expect(dis.code).toBe('OK');
     const imp3 = await api(page, productImportCommitContract, {
       rows: [{ name: 'e2e 导入解析品丙', brandName: IMP_BRAND2, unitName, salePrice: '10' }],
@@ -384,14 +392,14 @@ test.describe.serial('品牌域业务契约', () => {
     expect(
       imp3.data.results[0].issues.map((i) => i.message).join(' '),
     ).toContain('停用');
-    await updateBrand(page, { id: impBrand.id, name: IMP_BRAND2, status: 'enabled' });
+    await updateBrand(page, { id: impBrandId, name: IMP_BRAND2, status: 'enabled' });
 
     // 清理：删导入品（无库存/流水）→ 删品牌
     for (const pid of [p1.id, p2.id]) await deleteProductById(page, pid);
-    const impBrandNow = await brandById(page, impBrand.id);
+    const impBrandNow = await brandById(page, impBrandId);
     expect(impBrandNow).toBeTruthy();
     const delBrand = await api(page, dictionariesContracts.brandDelete, {
-      id: impBrand.id,
+      id: impBrandId,
       version: impBrandNow.version,
     });
     expect(delBrand.code).toBe('OK');
