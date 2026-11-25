@@ -1,6 +1,6 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { containsPattern, escapeLikePattern } from '../../../common/utils/like-escape.js';
-import { type KeywordPhrase, type KeywordUnit, unitNeedles } from '../../../common/utils/search-text.js';
+import type { KeywordPhrase } from '../../../common/utils/search-text.js';
 
 export type BrandKeywordDb = Pick<Prisma.TransactionClient, 'brand'>;
 
@@ -23,12 +23,6 @@ export async function resolveKeywordBrandIds(
     }
   }
   return result;
-}
-
-export function productBrandPhraseMatch(unit: KeywordUnit, brandIds: bigint[]): Prisma.ProductWhereInput {
-  const parts: Prisma.ProductWhereInput[] = unitNeedles(unit).map((n) => ({ searchText: { contains: n } }));
-  if (brandIds.length > 0) parts.push({ brandId: { in: brandIds } });
-  return parts.length === 1 ? parts[0]! : { OR: parts };
 }
 
 export function phraseMatchSql(alias: string, phrase: KeywordPhrase, brandIds: bigint[]): Prisma.Sql {

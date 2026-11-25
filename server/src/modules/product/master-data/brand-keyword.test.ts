@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   resolveKeywordBrandIds,
   phraseMatchSql,
-  productBrandPhraseMatch,
   type BrandKeywordDb,
 } from './brand-keyword.js';
 import { planKeyword, unitNeedles } from '../../../common/utils/search-text.js';
@@ -52,17 +51,6 @@ describe('phraseMatchSql（精确阶段）', () => {
   it('通配符按 LIKE 转义（搜 `50%` 不变通配）', () => {
     const frag = phraseMatchSql('products', { raw: '50%', compact: '50' }, []);
     assert.deepEqual(frag.values, ['%50\\%%', '%50%']);
-  });
-});
-
-describe('productBrandPhraseMatch（Prisma where 版，降级 some 路径）', () => {
-  it('两形态各一条 searchText contains；无品牌 = 单条，有品牌 = OR', () => {
-    assert.deepEqual(productBrandPhraseMatch({ raw: 'k-1', compact: 'k1' }, []), {
-      OR: [{ searchText: { contains: 'k-1' } }, { searchText: { contains: 'k1' } }],
-    });
-    assert.deepEqual(productBrandPhraseMatch({ raw: 'zt', compact: '' }, [3n]), {
-      OR: [{ searchText: { contains: 'zt' } }, { brandId: { in: [3n] } }],
-    });
   });
 });
 
