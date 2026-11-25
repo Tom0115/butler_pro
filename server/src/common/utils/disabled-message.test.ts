@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { disabledMessage } from './archive-message.js';
+import { disabledMessage } from './disabled-message.js';
 
 describe('disabledMessage（档案停用文案单源）', () => {
   it('label 同时进引号前与「…管理」，名称用「」包裹', () => {

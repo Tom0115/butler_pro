@@ -2,7 +2,7 @@
 import type { BrandStatus, UnitStatus } from '@butler/api-contracts';
 
 /** 品牌页与单位页共用的启停状态域（两域同构、常量各自独立；任一域扩状态值时 NAMES_OF 的 Record 类型失配报错） */
-export type ArchiveStatus = BrandStatus | UnitStatus;
+type DictionaryStatus = BrandStatus | UnitStatus;
 
 /** 写请求可选参数：「失败要不要自己弹窗」的请求期声明（api/failure.ts 的 presentFailure 口径） */
 export interface DictionaryWriteOpts {
@@ -16,7 +16,7 @@ export interface DictionarySavePayload {
   /** 备注：undefined = 不改动、null = 清空（差量契约 api.md:15）；新建时空备注落 null */
   remark?: string | null;
   /** 状态（supportsStatus 域有效；仅编辑传，undefined = 不改动） */
-  status?: ArchiveStatus;
+  status?: DictionaryStatus;
   /** 乐观锁版本（version CAS 域有效；编辑时回传列表拿到的当前版本，新建不传） */
   version?: number;
 }
@@ -66,19 +66,19 @@ interface EditShape {
   id: string;
   name: string;
   remark?: string;
-  status?: ArchiveStatus;
+  status?: DictionaryStatus;
   version?: number;
 }
 
 // 停用 Tag 专属灰（弱化表达"不可用"，文字深于占位灰）：口径单源在 styles/tokens.ts tagDisabled
 const DISABLED_TAG_COLOR = tagDisabled;
 
-// 启停值与文案按域取各自单源（STATUS 取 BRAND_STATUS / UNIT_STATUS，停用文案走 common/utils/archive-message.ts：外壳不冒认单一域）
-const STATUS_OF: Record<'brand' | 'unit', { ENABLED: ArchiveStatus; DISABLED: ArchiveStatus }> = {
+// 启停值与文案按域取各自单源（STATUS 取 BRAND_STATUS / UNIT_STATUS，停用文案走 common/utils/disabled-message.ts：外壳不冒认单一域）
+const STATUS_OF: Record<'brand' | 'unit', { ENABLED: DictionaryStatus; DISABLED: DictionaryStatus }> = {
   brand: BRAND_STATUS,
   unit: UNIT_STATUS,
 };
-const NAMES_OF: Record<'brand' | 'unit', Record<ArchiveStatus, string>> = {
+const NAMES_OF: Record<'brand' | 'unit', Record<DictionaryStatus, string>> = {
   brand: BRAND_STATUS_NAMES,
   unit: UNIT_STATUS_NAMES,
 };
@@ -88,7 +88,7 @@ interface SlotRow {
   id: string;
   name: string;
   remark?: string | null;
-  status?: ArchiveStatus;
+  status?: DictionaryStatus;
   version?: number;
 }
 function asRow(row: ProRow): SlotRow {
@@ -120,7 +120,7 @@ const props = withDefaults(
     /** 批量启停（传了才出现多选列与批量下拉；与 batchDelete 一起提供） */
     batchStatus?: (
       ids: string[],
-      status: ArchiveStatus,
+      status: DictionaryStatus,
       opts?: DictionaryWriteOpts,
     ) => Promise<{
       updated: number;
@@ -136,7 +136,7 @@ const props = withDefaults(
       id: string;
       name: string;
       remark?: string | null;
-      status?: ArchiveStatus;
+      status?: DictionaryStatus;
       version: number;
     }>;
   }>(),
@@ -187,7 +187,7 @@ const editing = ref<EditShape | null>(null);
 const formRef = ref<FormInst | null>(null);
 const statusValues = STATUS_OF[props.domain];
 const statusNames = NAMES_OF[props.domain];
-const formModel = reactive<{ name: string; remark: string; status: ArchiveStatus }>({
+const formModel = reactive<{ name: string; remark: string; status: DictionaryStatus }>({
   name: '',
   remark: '',
   status: statusValues.ENABLED,
@@ -231,7 +231,7 @@ const BATCH_ACTIONS: DropdownOption[] = [
 ];
 
 const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
-  mutationFn: (input: { ids: string[]; status: ArchiveStatus }) =>
+  mutationFn: (input: { ids: string[]; status: DictionaryStatus }) =>
     props.batchStatus!(input.ids, input.status),
   onSuccess: (r, input) => {
     const { updated, missing } = summarizeBatchStatus({ updated: r.updated, skipped: r.skipped ?? [] });
@@ -314,7 +314,7 @@ watch(editing, (e) => {
 // 行内启停标记：onSuccess 据此判断这次保存是"启停"还是"弹窗保存"，文案分开
 const statusToggleId = ref<string | null>(null);
 // 打开弹窗那一刻的基线：用来判「有没有真的改动」，避免空保存也发请求（服务端也会兜底 no-op）
-const baseline = ref<{ name: string; remark: string | null; status?: ArchiveStatus } | null>(null);
+const baseline = ref<{ name: string; remark: string | null; status?: DictionaryStatus } | null>(null);
 
 interface SaveInput {
   payload: DictionarySavePayload;

@@ -8,7 +8,7 @@ import {
 } from '@butler/api-contracts';
 import type { TransactionRunner } from '../db/transaction.js';
 import type { OperationLogWriter } from '../logger/operation-log.js';
-import { runArchiveBatchDelete, type ArchiveBatchDeleteSpec } from './archive-write.js';
+import { runBatchDelete, type BatchDeleteSpec } from './batch-delete.js';
 
 interface LoggedEntry {
   targetDesc: string;
@@ -17,10 +17,10 @@ interface LoggedEntry {
 
 interface Harness {
   logs: LoggedEntry[];
-  spec: ArchiveBatchDeleteSpec;
+  spec: BatchDeleteSpec;
 }
 
-function harness(tx: object, overrides: Partial<ArchiveBatchDeleteSpec> = {}): Harness {
+function harness(tx: object, overrides: Partial<BatchDeleteSpec> = {}): Harness {
   const logs: LoggedEntry[] = [];
   const prisma = {
     $transaction: (fn: (client: object) => Promise<unknown>) => fn(tx),
@@ -86,7 +86,7 @@ test('按 id 升序 FOR UPDATE 加锁，复核在锁后，只删无引用行', a
     },
   );
 
-  const out = await runArchiveBatchDelete(h.spec);
+  const out = await runBatchDelete(h.spec);
 
   assert.match(sqlRef.text, /ORDER BY id FOR UPDATE/);
   assert.deepEqual(seq, ['lock', 'refcheck', 'delete']);
@@ -115,7 +115,7 @@ test('加锁只拿到部分候选：锁不到的行补 skipped，名字回填预
     $queryRaw: async () => [{ id: 1n, name: 'A' }],
   });
 
-  const out = await runArchiveBatchDelete(h.spec);
+  const out = await runBatchDelete(h.spec);
 
   assert.deepEqual(out, {
     deleted: 1,
@@ -144,7 +144,7 @@ test('锁内无可删行：不调用 deleteRows，候选与跳过仍对账', asy
     },
   );
 
-  const out = await runArchiveBatchDelete(h.spec);
+  const out = await runBatchDelete(h.spec);
 
   assert.equal(deleteCalled, false);
   assert.deepEqual(out, {
@@ -185,7 +185,7 @@ test('预检已剔除全部候选：不开锁事务，直接记 0 删日志', as
     },
   );
 
-  const out = await runArchiveBatchDelete(h.spec);
+  const out = await runBatchDelete(h.spec);
 
   assert.deepEqual(out, {
     deleted: 0,

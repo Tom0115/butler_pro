@@ -19,7 +19,7 @@ import { findReferencedProductIds } from './product-db.js';
 import { lockProductCategory } from './product-reference.js';
 import { classifyProductDeleteBlock } from './product-delete-eligibility.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { runArchiveBatchStatus } from '../../../common/crud/archive-write.js';
+import { runBatchStatus } from '../../../common/crud/batch-status.js';
 
 @Injectable()
 export class ProductBatchService {
@@ -103,7 +103,7 @@ export class ProductBatchService {
     dto: ProductBatchStatusDto,
     operator: AuthUser,
   ): Promise<ProductBatchStatusResult> {
-    return runArchiveBatchStatus({
+    return runBatchStatus({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,

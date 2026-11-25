@@ -23,9 +23,11 @@
 |---|---|
 | `write-tx.ts` | `withWriteTx` = `withBusinessTx` + `guardDb` 错误翻译的**组合点**——普通 CRUD 写命令默认入口 |
 | `cas.ts` | 乐观锁语义全集：`assertCasVersion` / `requireCasRow` / `casDelete` / `updateWithCas`（version CAS 编辑骨架） |
-| `archive-write.ts` | 档案写骨架三件：单删（事务 + CAS + 引用预检 + 审计快照）/ 批删（锁内复核引用 + skipped 形状）/ 批量启停（按状态幂等）；域差异（错误码/文案/表名/引用判定）全部由 spec 注入，调用方=dictionaries 品牌/单位、客户、商品批量启停 |
+| `row-delete.ts` | 单行删除骨架：事务 + `assertCasVersion` + 引用预检 + 审计快照（+ `casDelete` 收尾）；域差异（错误码/文案/标签）全由 spec 注入，调用方=dictionaries 品牌/单位、客户 |
+| `batch-delete.ts` | 批删骨架：锁内复核引用（`ORDER BY id FOR UPDATE`）→ 只删无引用行 → `{ attempted, deleted, candidates, skipped }`；调用方同上 |
+| `batch-status.ts` | 批量启停骨架：按目标状态幂等，`skipped` 分 `already` / `missing`；调用方=dictionaries 品牌/单位、客户、商品批量启停 |
 
-档案套件的**写骨架**（`archive-write`）服务 3 个模块，已下沉到本层；`modules/product/dictionaries/` 只剩品牌/单位/分类三域 service + `audit.ts` + 分类树件。`utils/` 只收跨域通用原子件（date / like-escape / name-dup / search-text / wire-id）与跨域文案单源（archive-message：档案停用提示，品牌/单位/客户 + 商品导入共用）；域件已归域：销售取号/行项目在 `modules/sale/`，品牌检索（`brand-keyword.ts`，商品检索计划的上游，product/item 与 sale/order 共用）在 `modules/product/item/`，分类树在 `modules/product/dictionaries/`，密码原语在 `modules/auth/`。
+档案套件的**写骨架**（`row-delete` / `batch-delete` / `batch-status`）服务 3 个模块，已下沉到本层；`modules/product/dictionaries/` 只剩品牌/单位/分类三域 service + `audit.ts` + 分类树件。`utils/` 只收跨域通用原子件（date / like-escape / name-dup / search-text / wire-id）与跨域文案单源（`disabled-message.ts`：档案停用提示，品牌/单位/客户 + 商品导入共用）；域件已归域：销售取号/行项目在 `modules/sale/`，品牌检索（`brand-keyword.ts`，商品检索计划的上游，product/item 与 sale/order 共用）在 `modules/product/item/`，分类树在 `modules/product/dictionaries/`，密码原语在 `modules/auth/`。
 
 ## 新写命令选入口
 

@@ -61,14 +61,33 @@ const REGISTRY = [
     methods: {},
   },
   {
-    file: 'server/src/common/crud/archive-write.ts',
+    file: 'server/src/common/crud/row-delete.ts',
+    fileRules: [
+      WRITE_TX,
+      [/assertCasVersion\(/, '单条删除必须先比 version（不存在/冲突分别报码）'],
+      [/module: spec\.module/, '审计模块必须由调用方传入（品牌/单位/客户不同）'],
+      [/code: spec\.inUseCode/, '删除冲突错误码必须由调用方传入'],
+      AUDIT_TX,
+    ],
+    methods: {},
+  },
+  {
+    file: 'server/src/common/crud/batch-delete.ts',
     fileRules: [
       WRITE_TX,
       [/ORDER BY id FOR UPDATE/, '批量删除的候选行锁必须是 ORDER BY id FOR UPDATE（按 id 升序锁，挡住并发新增子记录）'],
       [/recheckInUseReasons\(/, '锁后必须做引用复核（锁内权威判定，跳过语义才准）'],
-      [/assertCasVersion\(/, '单条删除必须先比 version（不存在/冲突分别报码）'],
       [/module: spec\.module/, '审计模块必须由调用方传入（品牌/单位/客户不同）'],
       [/code: spec\.inUseCode/, '删除冲突错误码必须由调用方传入'],
+      AUDIT_TX,
+    ],
+    methods: {},
+  },
+  {
+    file: 'server/src/common/crud/batch-status.ts',
+    fileRules: [
+      WRITE_TX,
+      [/module: spec\.module/, '审计模块必须由调用方传入（品牌/单位/客户不同）'],
       AUDIT_TX,
     ],
     methods: {},
@@ -84,12 +103,12 @@ const REGISTRY = [
       ],
       delete: [
         [/version: dto\.version/, '删除必须把 version 交给通用删除内核'],
-        [/runArchiveDelete[(<]/, '删除必须走通用档案删除内核（事务/审计/CAS 在内核钉住）'],
+        [/runRowDelete[(<]/, '删除必须走通用行级删除内核（事务/审计/CAS 在内核钉住）'],
       ],
-      batchStatus: [[/runArchiveBatchStatus\(/, '批量启停必须走通用档案批量启停内核']],
+      batchStatus: [[/runBatchStatus\(/, '批量启停必须走通用批量启停内核']],
       batchDelete: [
         [/table: 'brands'/, '批量删除必须声明 brands 表'],
-        [/runArchiveBatchDelete\(/, '批量删除必须走通用档案批量删除内核'],
+        [/runBatchDelete\(/, '批量删除必须走通用批量删除内核'],
       ],
     },
   },
@@ -104,13 +123,13 @@ const REGISTRY = [
       ],
       delete: [
         [/version: dto\.version/, '删除必须把 version 交给通用删除内核'],
-        [/runArchiveDelete[(<]/, '删除必须走通用档案删除内核（事务/审计/CAS 在内核钉住）'],
+        [/runRowDelete[(<]/, '删除必须走通用行级删除内核（事务/审计/CAS 在内核钉住）'],
       ],
-      batchStatus: [[/runArchiveBatchStatus\(/, '批量启停必须走通用档案批量启停内核']],
+      batchStatus: [[/runBatchStatus\(/, '批量启停必须走通用批量启停内核']],
       ensure: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
       batchDelete: [
         [/table: 'customers'/, '批量删除必须声明 customers 表'],
-        [/runArchiveBatchDelete\(/, '批量删除必须走通用档案批量删除内核'],
+        [/runBatchDelete\(/, '批量删除必须走通用批量删除内核'],
       ],
     },
   },
@@ -126,12 +145,12 @@ const REGISTRY = [
       ],
       delete: [
         [/version: dto\.version/, '删除必须把 version 交给通用删除内核'],
-        [/runArchiveDelete[(<]/, '删除必须走通用档案删除内核（事务/审计/CAS 在内核钉住）'],
+        [/runRowDelete[(<]/, '删除必须走通用行级删除内核（事务/审计/CAS 在内核钉住）'],
       ],
-      batchStatus: [[/runArchiveBatchStatus\(/, '批量启停必须走通用档案批量启停内核']],
+      batchStatus: [[/runBatchStatus\(/, '批量启停必须走通用批量启停内核']],
       batchDelete: [
         [/table: 'units'/, '批量删除必须声明 units 表'],
-        [/runArchiveBatchDelete\(/, '批量删除必须走通用档案批量删除内核'],
+        [/runBatchDelete\(/, '批量删除必须走通用批量删除内核'],
       ],
     },
   },
@@ -217,7 +236,7 @@ const REGISTRY = [
     file: 'server/src/modules/product/item/product-batch.service.ts',
     methods: {
       batchCategory: [WRITE_TX, AUDIT_TX],
-      batchStatus: [[/runArchiveBatchStatus\(/, '批量启停必须走通用档案批量启停内核']],
+      batchStatus: [[/runBatchStatus\(/, '批量启停必须走通用批量启停内核']],
       batchDelete: [WRITE_TX, AUDIT_TX],
     },
   },

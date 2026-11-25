@@ -33,8 +33,10 @@ import { type KeywordPhrase, buildCustomerSearchText, parseKeywordQuery } from '
 import { containsPattern, prefixPattern } from '../../common/utils/like-escape.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../common/crud/cas.js';
-import { disabledMessage } from '../../common/utils/archive-message.js';
-import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '../../common/crud/archive-write.js';
+import { disabledMessage } from '../../common/utils/disabled-message.js';
+import { runRowDelete } from '../../common/crud/row-delete.js';
+import { runBatchStatus } from '../../common/crud/batch-status.js';
+import { runBatchDelete } from '../../common/crud/batch-delete.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { AuthUser } from '../auth/auth.decorators.js';
@@ -323,7 +325,7 @@ export class CustomerService {
   }
   async delete(dto: CustomerDeleteDto, operator: AuthUser) {
     const id = toDbId(dto.id);
-    return runArchiveDelete<CustomerSelectedRow>({
+    return runRowDelete<CustomerSelectedRow>({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -351,7 +353,7 @@ export class CustomerService {
     dto: CustomerBatchStatusDto,
     operator: AuthUser,
   ): Promise<CustomerBatchStatusResult> {
-    return runArchiveBatchStatus({
+    return runBatchStatus({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -376,7 +378,7 @@ export class CustomerService {
     dto: CustomerBatchIdsDto,
     operator: AuthUser,
   ): Promise<CustomerBatchDeleteResult> {
-    return runArchiveBatchDelete({
+    return runBatchDelete({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,

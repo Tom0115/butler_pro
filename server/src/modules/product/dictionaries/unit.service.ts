@@ -21,7 +21,9 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { containsPattern } from '../../../common/utils/like-escape.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '../../../common/crud/archive-write.js';
+import { runRowDelete } from '../../../common/crud/row-delete.js';
+import { runBatchStatus } from '../../../common/crud/batch-status.js';
+import { runBatchDelete } from '../../../common/crud/batch-delete.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../../common/crud/cas.js';
@@ -167,7 +169,7 @@ export class UnitService {
     );
   }
   async delete(dto: UnitIdDto, operator: AuthUser) {
-    return runArchiveDelete<UnitDeleteBeforeRow>({
+    return runRowDelete<UnitDeleteBeforeRow>({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -201,7 +203,7 @@ export class UnitService {
     dto: UnitBatchStatusDto,
     operator: AuthUser,
   ): Promise<UnitBatchStatusResult> {
-    return runArchiveBatchStatus({
+    return runBatchStatus({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -226,7 +228,7 @@ export class UnitService {
     dto: UnitBatchIdsDto,
     operator: AuthUser,
   ): Promise<UnitBatchDeleteResult> {
-    return runArchiveBatchDelete({
+    return runBatchDelete({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,

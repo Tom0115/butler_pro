@@ -18,3 +18,5 @@ export interface OperationLogWriteOptions {
 export interface OperationLogWriter {
   log(entry: OperationLogEntry, opts?: OperationLogWriteOptions): Promise<unknown>;
 }
+
+export type OperationLogActor = { id: bigint; username: string };

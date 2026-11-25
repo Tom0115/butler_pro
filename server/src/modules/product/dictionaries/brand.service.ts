@@ -26,7 +26,9 @@ import { containsPattern } from '../../../common/utils/like-escape.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { runArchiveDelete, runArchiveBatchStatus, runArchiveBatchDelete } from '../../../common/crud/archive-write.js';
+import { runRowDelete } from '../../../common/crud/row-delete.js';
+import { runBatchStatus } from '../../../common/crud/batch-status.js';
+import { runBatchDelete } from '../../../common/crud/batch-delete.js';
 
 function brandKeywordSql(keyword?: string): Prisma.Sql | null {
   const term = keyword?.trim().toLowerCase();
@@ -192,7 +194,7 @@ export class BrandService {
     );
   }
   async delete(dto: BrandIdDto, operator: AuthUser) {
-    return runArchiveDelete<BrandDeleteBeforeRow>({
+    return runRowDelete<BrandDeleteBeforeRow>({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -226,7 +228,7 @@ export class BrandService {
     dto: BrandBatchStatusDto,
     operator: AuthUser,
   ): Promise<BrandBatchStatusResult> {
-    return runArchiveBatchStatus({
+    return runBatchStatus({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -251,7 +253,7 @@ export class BrandService {
     dto: BrandBatchIdsDto,
     operator: AuthUser,
   ): Promise<BrandBatchDeleteResult> {
-    return runArchiveBatchDelete({
+    return runBatchDelete({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
