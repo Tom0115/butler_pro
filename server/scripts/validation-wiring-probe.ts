@@ -39,16 +39,9 @@ const BODY_LIMIT = '2mb';
 const REQUEST_TIMEOUT_MS = 20_000;
 
 const MIN_PROBED = 62;
-const MIN_ENDPOINTS = 65;
+const MIN_ENDPOINTS = 62;
 
 const MIN_NESTED = 4;
-
-const EMPTY_BODY_ALLOWED: Readonly<Record<string, string>> = {
-  'inventoryContracts.stockWarningCount': '库存预警计数无筛选入参（首页待办），body 声明为 z.object({})',
-  'categoryContracts.categoryTree': '分类树无入参（2026-10-30 移除 keyword），body 声明为 z.object({})',
-  'brandContracts.brandOptions': '品牌下拉恒全量（停用前端灰显、关键字本地 filter，2026-11-25 移除 keyword/includeDisabled/selectedIds），body 声明为 z.object({})',
-};
-const MAX_WHITELIST = 10;
 
 const ENGLISH_RE =
   /Too big|Too small|Invalid |Unrecognized|expected|received|must be|characters|elements|multiple of|one of/i;
@@ -216,9 +209,6 @@ async function main() {
       `契约枚举只拿到 ${endpoints.length} 个 POST 端点（应 ≥ ${MIN_ENDPOINTS}）——枚举逻辑已失效，拒绝以零用例形式"通过"`,
     );
   }
-  if (Object.keys(EMPTY_BODY_ALLOWED).length > MAX_WHITELIST) {
-    throw new Error(`白名单 ${Object.keys(EMPTY_BODY_ALLOWED).length} 条超过上限 ${MAX_WHITELIST}，请复核是否在滥用豁免`);
-  }
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: ['error'],
@@ -255,23 +245,14 @@ async function main() {
     let probed = 0;
     let nestedProbed = 0;
     const failures: string[] = [];
-    const whitelisted: string[] = [];
 
     for (const { key, endpoint } of endpoints) {
-      const reason = EMPTY_BODY_ALLOWED[key];
-      if (reason !== undefined) {
-        const schema = endpoint.bodySchema as z.ZodType;
-        if (!schema.safeParse({}).success) {
-          failures.push(`${key}: 白名单声称允许空 body，但 schema 实际拒绝 {} —— 条目已过期`);
-        }
-        whitelisted.push(key);
-        continue;
-      }
-
       const schema = endpoint.bodySchema as z.ZodType;
       const poison = findPoisonBody(schema);
       if (!poison) {
-        failures.push(`${key}: 造不出被契约拒绝的 body，若确实允许空 body 请登记进白名单并写理由`);
+        failures.push(
+          `${key}: 造不出被契约拒绝的 body —— 零参端点必须省略 body（不声明 bodySchema，见 backend.md 契约模式），非空入参必须可投毒`,
+        );
         continue;
       }
 
@@ -303,13 +284,10 @@ async function main() {
     }
     if (failures.length > 0) {
       for (const f of failures) console.error(`  FAIL ${f}`);
-      console.error(
-        `probe:validation FAIL — ${failures.length} 个端点未通过（探测 ${probed}，白名单 ${whitelisted.length}）`,
-      );
+      console.error(`probe:validation FAIL — ${failures.length} 个端点未通过（探测 ${probed}）`);
       process.exit(1);
     }
 
-    console.log(`  白名单（${whitelisted.length}）：${whitelisted.join('、')}`);
     console.log(
       `probe:validation PASS — ${probed} 个 POST 端点全部返回 200 + VALIDATION_FAILED，中文文案、details 字段定位、data:null 均成立；
   其中 ${nestedProbed} 个带明细数组的端点另行验证了 items.N.field 下标路径不被拍平`,

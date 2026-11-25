@@ -24,7 +24,7 @@ export function useCategoryActions() {
   const treeQueryKey = ['dictionaries', 'category', 'tree'] as const;
   const { data: treeData } = useQuery({
     queryKey: treeQueryKey,
-    queryFn: () => dictionariesApi.categoryTree({}),
+    queryFn: () => dictionariesApi.categoryTree(),
   });
 
   // 分类改名/删除会改到别处的**联表副本**：库存列表的分类列（['inventory','stock'] 的
@@ -44,7 +44,7 @@ export function useCategoryActions() {
   async function loadNode(id: string) {
     const res = await queryClient.fetchQuery({
       queryKey: treeQueryKey,
-      queryFn: () => dictionariesApi.categoryTree({}),
+      queryFn: () => dictionariesApi.categoryTree(),
       staleTime: 0,
     });
     return res.list.find((n) => n.id === id) ?? null;

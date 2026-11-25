@@ -86,7 +86,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   });
   const { data: brandList, isFetching: brandsLoading } = useQuery({
     queryKey: ['dictionaries', 'brand', 'options'],
-    queryFn: () => dictionariesApi.brandOptions({}),
+    queryFn: () => dictionariesApi.brandOptions(),
   });
   // 停用单位不参与新选择：灰显（disabled 禁选）+ 标「（已停用）」，排到末尾——
   // 与品牌口径一致：保留显示便于用户发现"还在、只是停用"，watcher 按 API 全量判存在性不会误清。

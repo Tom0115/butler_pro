@@ -128,7 +128,7 @@ export type ApiResult<T = unknown> = { code: string; message: string; data: T };
 async function apiRetry<T = unknown>(
   page: Page,
   endpoint: Parameters<typeof api>[1],
-  body: unknown,
+  body?: unknown,
 ): Promise<ApiResult<T>> {
   let last: ApiResult<T> | undefined;
   for (let i = 0; i < 8; i += 1) {
@@ -150,7 +150,7 @@ export async function searchProducts(page: Page, keyword: string): Promise<void>
 // ---------------- API 帮手（建数 / 核对） ----------------
 
 export async function treeOf(page: Page): Promise<CategoryNodeDto[]> {
-  const r = await apiRetry<{ list: CategoryNodeDto[] }>(page, categoryContracts.categoryTree, {});
+  const r = await apiRetry<{ list: CategoryNodeDto[] }>(page, categoryContracts.categoryTree);
   expect(r.code).toBe('OK');
   return r.data.list as CategoryNodeDto[];
 }

@@ -10,7 +10,7 @@ const router = useRouter();
 
 const { data: warningData } = useQuery({
   queryKey: ['inventory', 'stock-warning-count'],
-  queryFn: () => inventoryApi.stockWarningCount({}),
+  queryFn: () => inventoryApi.stockWarningCount(),
   refetchInterval: 60_000,
 });
 

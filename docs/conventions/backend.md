@@ -244,6 +244,7 @@
 
 
 - **全 POST + RPC 风格路径**：所有请求统一 `POST /api/<模块>/<动作>`（如 `/api/product/list`、`/api/sale/create`），参数一律放 body——内部系统无缓存/第三方对接需求，统一格式换取最低出错率；**防重复提交**：提交类按钮点击后立即 loading 置灰，关键单据由单号唯一约束兜底。**GET 例外清单（协议端点，非业务端点）：仅 `GET /api/health`**——探活需被 compose healthcheck/浏览器/运维 curl 消费。任何新增业务端点（含只读查询）一律 POST，不设其他例外
+- **零参端点一律省略 body（2026-11-25 统一，此前 z.object({}) 空体与省略 body 两制并存）**：无入参的 POST 端点（auth.me / 各 options / categoryTree / stockWarningCount）契约不声明 `body`，控制器方法不带 `@Body`，前端 `defineApi` 无参调用（wire 上 `defineApi` 恒 POST `{}`，服务端无管道即无校验语义）。**禁止 `z.object({})` 空体声明**——它会让 `probe:validation` 造不出投毒 body 直接 fail（白名单豁免机制已随本裁决删除）；需要"留参位"不是理由，加参数时再加 body schema 并同步 `MIN_ENDPOINTS`（无 bodySchema 的端点不进探针枚举）
 - **响应协议**：
   - 成功：`HTTP 200 { code: 'OK', message: '', data }`
   - 业务失败：`HTTP 200 { code: '错误码常量', message: '可直接展示的中文', data: null, details? }`——**message 给人看（默认 toast），details 给程序用（分支/定位字段）**：`details` 可选，仅在需程序化处理时返回；`VALIDATION_FAILED`（zod 校验失败）统一 `details: [{ field, message }]`（与 zod issues 一一对应，前端映射进 naive 表单定位字段）；其他错误码按需自定义 details 结构，需分支处理的在 api-contracts 可选声明 details schema（TS 类型默认宽泛，声明即收窄）；**商品存在性专用码**：`PRODUCT_NOT_FOUND` 的 details 为 `{ missingProductIds: number[] }`（全量去重升序），不归入 `VALIDATION_FAILED`（后者仅 zod 字段校验），message 只列前 5 个 id

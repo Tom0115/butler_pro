@@ -71,12 +71,6 @@ export type BrandListRow = z.infer<typeof BrandListRowSchema>;
 
 // ---------------- 查询 ----------------
 
-// 品牌下拉入参为空体：恒全量返回（含停用，停用项由前端灰显禁选；筛选页可选），
-// 关键字与拼音命中归前端本地 filter（§14「不参与新选择」而非「不可见」）
-export const BrandOptionsQuerySchema = z.object({});
-
-export type BrandOptionsQuery = z.infer<typeof BrandOptionsQuerySchema>;
-
 // 品牌列表：管理页分页（page/pageSize 默认 1/20、上限 100），关键字过滤口径同上；status 缺省 = 全部（管理视角默认要看到停用档），传值即按状态过滤
 export const BrandListQuerySchema = PageQuerySchema.extend({
   keyword: searchKeyword(100),
@@ -169,11 +163,10 @@ export const brandContracts = {
     body: BrandListQuerySchema,
     response: PageResultSchema(BrandListRowSchema),
   }),
-  // 品牌下拉（商品表单 / 商品与库存筛选共用）：空体查询恒全量（含停用，item 带 status）——
+  // 品牌下拉（商品表单 / 商品与库存筛选共用）：无入参（2026-11-25 起零参端点一律省略 body）恒全量（含停用，item 带 status）——
   // 停用品牌由前端灰显禁选（编辑「已挂停用品牌」的商品时选项不缺失、表单不被误清），筛选场景可选；
   // 关键字/拼音命中由前端用 searchToken 本地 filter 完成，服务端不重复实现
   brandOptions: defineEndpoint('POST', '/product/brand/options', {
-    body: BrandOptionsQuerySchema,
     response: z.object({
       list: z.array(BrandOptionSchema),
     }),

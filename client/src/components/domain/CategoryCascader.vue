@@ -25,7 +25,7 @@ const emit = defineEmits<{ 'update:value': [value: string[] | null] }>();
  */
 const { data } = useQuery({
   queryKey: ['dictionaries', 'category', 'tree'],
-  queryFn: () => dictionariesApi.categoryTree({}),
+  queryFn: () => dictionariesApi.categoryTree(),
   enabled: computed(() => props.enabled),
 });
 

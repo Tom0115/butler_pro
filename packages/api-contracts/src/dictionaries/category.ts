@@ -45,13 +45,6 @@ export const CategoryIdSchema = z.object({
 });
 export type CategoryIdDto = z.infer<typeof CategoryIdSchema>;
 
-// ---------------- 查询 ----------------
-
-// 分类树无入参（已移除 keyword）：按名过滤会把中间层裁掉——父级不在结果集里，前端按 parentId 组树时整枝凭空消失，「平铺返回 + 前端组树」与「服务端按名过滤」互斥；分类量级 <100，面板搜索由前端内存过滤（NTree 的 pattern）承担，保留空对象 body 只为维持「POST 一律带 body schema」的协议形态（与 report.dashboard 同款）
-export const CategoryTreeQuerySchema = z.object({});
-
-export type CategoryTreeQuery = z.infer<typeof CategoryTreeQuerySchema>;
-
 // ---------------- 保存 ----------------
 
 export const CategorySaveSchema = z.object({
@@ -85,8 +78,8 @@ export type CategoryUpdateDto = z.infer<typeof CategoryUpdateSchema>;
 // ---------------- 端点 ----------------
 
 export const categoryContracts = {
+  // 分类树无入参（2026-11-25 起零参端点一律省略 body）：按名过滤会把中间层裁掉——父级不在结果集里，前端按 parentId 组树时整枝凭空消失，「平铺返回 + 前端组树」与「服务端按名过滤」互斥；分类量级 <100，面板搜索由前端内存过滤（NTree 的 pattern）承担
   categoryTree: defineEndpoint('POST', '/product/category/tree', {
-    body: CategoryTreeQuerySchema,
     response: z.object({ list: z.array(CategoryNodeDtoSchema) }),
   }),
   categoryCreate: defineEndpoint('POST', '/product/category/create', {

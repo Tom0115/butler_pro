@@ -6,7 +6,6 @@ import {
   BrandBatchIdsSchema,
   BrandBatchStatusSchema,
   BrandListQuerySchema,
-  BrandOptionsQuerySchema,
   BrandSaveSchema,
   BrandUpdateSchema,
   type BrandBatchIdsDto,
@@ -15,13 +14,11 @@ import {
   type BrandDto,
   type BrandIdDto,
   type BrandListQuery,
-  type BrandOptionsQuery,
   type BrandSaveDto,
   type BrandUpdateDto,
   CategoryIdSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
-  CategoryTreeQuerySchema,
   UnitBatchIdsSchema,
   UnitBatchStatusSchema,
   UnitCreateSchema,
@@ -34,7 +31,6 @@ import {
   type CategoryNodeDto,
   type CategorySaveDto,
   type CategoryUpdateDto,
-  type CategoryTreeQuery,
   type UnitBatchDeleteResult,
   type UnitBatchIdsDto,
   type UnitBatchStatusDto,
@@ -95,7 +91,7 @@ export class DictionariesController {
   }
 
   @Post('brand/options')
-  brandOptions(@Body(new ZodValidationPipe(BrandOptionsQuerySchema)) _query: BrandOptionsQuery) {
+  brandOptions() {
     return this.brand.options();
   }
 
@@ -187,10 +183,7 @@ export class DictionariesController {
   }
 
   @Post('category/tree')
-
-  categoryTree(
-    @Body(new ZodValidationPipe(CategoryTreeQuerySchema)) _query: CategoryTreeQuery,
-  ): Promise<{ list: CategoryNodeDto[] }> {
+  categoryTree(): Promise<{ list: CategoryNodeDto[] }> {
     return this.category.tree();
   }
 

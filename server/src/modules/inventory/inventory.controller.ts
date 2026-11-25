@@ -3,11 +3,9 @@ import {
   InventoryAdjustCreateSchema,
   InventoryRecordListQuerySchema,
   StockListQuerySchema,
-  StockWarningCountQuerySchema,
   type InventoryAdjustCreateDto,
   type InventoryRecordListQuery,
   type StockListQuery,
-  type StockWarningCountQuery,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
@@ -28,7 +26,7 @@ export class InventoryController {
   }
 
   @Post('stock/warning-count')
-  stockWarningCount(@Body(new ZodValidationPipe(StockWarningCountQuerySchema)) _query: StockWarningCountQuery) {
+  stockWarningCount() {
     return this.inventory.stockWarningCount();
   }
 

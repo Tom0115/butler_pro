@@ -6,12 +6,11 @@
 > 注：文中涉及「盘点 / stocktake」的条目（如坑 125/123/92/91/61b）对应功能已于 2026-11-08 下线，条目仅存历史教训（`probe:stocktake` 等判据随之下线）。
 
 ## 环境与工具链
-- 206 probe:validation 空体白名单键照客户端 api 分组名拼（dictionariesContracts.brandOptions）→ 键不匹配条目静默不消费、端点照常走投毒路径，探针不报「白名单有条目没用」，z.object({}) 无字段可投毒时会炸「造不出被契约拒绝的 body」→ 键以探针 collectEndpoints 的契约包组导出名为准（`brandContracts.*` 等 `/Contracts$/` 组）；登记后核对输出「白名单（N）」的 N 与条目数一致，并对齐 MIN_PROBED（endpoints − 白名单 = probed）
 - 201 契约删字段/改入参类型后，探针与 e2e 断言不随编译红：探针把比率传 number（金额内核 `INVALID_DECIMAL` 拦，sale-order/sale-return 族全卡在首条）、e2e 读已删的 `returnedQty` 得 undefined（720675d1 删字段漏改 spec）→ 改契约时 grep `scripts/` 与 `e2e/` 的目标字段/类型；`gate:full` 未收录的探针（sale-order/sale-return/unit-create-race）需手动跑一次，别把「没跑」当「通过」
 - 199 二次 squash（2026-11-23，70→8 基线）实测三坑：①基线目录名带域名时**域名字典序 ≠ 执行序**（`0_init_customer` 排到 `0_init_enums` 前 → 空库 deploy 炸 42704）→ 基线一律 `0_init_<N>_<域名>` 序号显式承载执行序；②`migrate diff` 生成的 GIN 索引带 `ASC` 后缀（`gin_trgm_ops ASC`）PG 直接拒建 `E0A000` → 手删 ASC；③`pg_get_constraintdef` 输出**往返不稳定**（`IN` 列表抄成 `ANY(ARRAY[...]::text[])` 再执行后文本表示变体）→ 快照验收对不齐时改抄原始迁移写法，别信反查输出可原样回放
 - 196 断链条件是**两跳再导出且中间包不在消费者依赖里**（api-contracts dts 对子包整包 `export *` 透传，消费端 node_modules 无该子包 → `TS2305`，C5 并包动因）；**一跳直依赖的值再导出安全**——dts 透传行走消费者自己的 node_modules（api-contracts 再导出内核 MoneyError 与边界常量即活证，2026-11-20 实测 dts 存活）。误判教训：验收 grep 的名字必须与被检名严格一致（曾拿旧名 MAX_MONEY_TEXT 去搜新名 MONEY_MAX_TEXT 得 0 命中，错把「没搜到」当「被丢掉」）
 - 195 探针自造的脏状态（压 0 测自愈、临时改名等）必须 finally 兜底恢复，且断言助手不得 `process.exit`（不走 finally）——auto-code-probe 曾崩在「压 0 之后」把 seq=0 留库，毒化后续每次重跑；scripts/ 已纳入 typecheck（`tsconfig.scripts.json`，2026-11-15），搬函数导致的烂 import 由门禁直接拦截
-- 194 删端点的 commit 漏重校 `probe:validation` 阈值（d771621a 删 SaleHold -5 端点只改了 MIN_NESTED，MIN_ENDPOINTS/MIN_PROBED 仍 77/75 > 实际 72/70，枚举自检直接 throw，逐端点投毒 4 天零用例）→ 契约端点数变动的 commit 必须同步核对这两个阈值与真实计数（endpoints − 白名单 = probed）
+- 194 删端点/去 bodySchema 的 commit 漏重校 `probe:validation` 阈值（d771621a 删 SaleHold -5 端点只改了 MIN_NESTED，MIN_ENDPOINTS/MIN_PROBED 仍 77/75 > 实际 72/70，枚举自检直接 throw，逐端点投毒 4 天零用例；2026-11-25 零参端点统一省略 body 时 3 端点退出枚举，MIN_ENDPOINTS 65→62 同步）→ 端点数或 bodySchema 变动的 commit 必须同步核对阈值与真实计数（带 bodySchema 的枚举数 = probed）
 - 105 pnpm 11 内置 `ci` 命令（clean-install）静默遮蔽根 package.json 同名脚本——`pnpm ci` 只重装依赖就退出 0，全量门禁根本没跑（假绿）→ 脚本已改名 `pnpm gate`；自定义脚本名避开包管理器内置命令名，门禁"成功"要核对本该出现的测试/探针日志
 - 103 主 e2e config 的 testIgnore 是手工死清单——新增带独立 config 的族（brand-rules/write-paths 曾漏）被"无登录态裸跑"成 401 data null 假失败 → 新增一族必同步登记 testIgnore
 - 102 契约字段改名漏改 e2e 手拼 body（expectedUpdatedAt → expectedVersion）→ 接口返回 VALIDATION_FAILED 而 UI 同操作正常，先怀疑调用方字段名；改契约时 grep 必须覆盖 e2e/

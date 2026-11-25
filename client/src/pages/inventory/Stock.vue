@@ -97,7 +97,7 @@ const warningOptions: Array<{
 ];
 const { data: brandList, isFetching: brandsLoading } = useQuery({
   queryKey: ['dictionaries', 'brand', 'options'],
-  queryFn: () => dictionariesApi.brandOptions({}),
+  queryFn: () => dictionariesApi.brandOptions(),
 });
 const brandOptions = computed(() => [
   { label: '全部', value: ALL_BRAND },

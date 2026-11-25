@@ -43,10 +43,6 @@ export const StockListQuerySchema = PageQuerySchema.extend({
 });
 export type StockListQuery = z.infer<typeof StockListQuerySchema>;
 
-/** 库存预警商品数查询（首页待办提醒用，无筛选入参） */
-export const StockWarningCountQuerySchema = z.object({});
-export type StockWarningCountQuery = z.infer<typeof StockWarningCountQuerySchema>;
-
 // 实时库存行（一个商品一行）：warningType negative = 负库存（红，待补录入库——负库存放开后是实物已出、账未入的台账信号）/ low = 低于下限（红，该进货）/ high = 高于上限（黄，积压）/ null = 正常或未设阈值
 export const StockItemDtoSchema = z.object({
   productId: idField(),
@@ -77,9 +73,8 @@ export const stockContracts = {
         totals: z.object({ totalQty: quantityDtoSchema() }),
       }),
     }),
-    /** 库存预警商品数（首页待办提醒）：启用且有上下限阈值的商品中，负/低/高并集计数 */
+    /** 库存预警商品数（首页待办提醒）：无入参（零参端点省略 body），启用且有上下限阈值的商品中，负/低/高并集计数 */
     stockWarningCount: defineEndpoint('POST', '/inventory/stock/warning-count', {
-      body: StockWarningCountQuerySchema,
       response: z.object({ count: z.number() }),
     }),
 };
