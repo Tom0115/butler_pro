@@ -50,7 +50,6 @@ function harness(tx: object, overrides: Partial<BatchDeleteSpec> = {}): Harness 
         { id: 2n, name: 'B' },
       ],
       inUseReasons: async () => new Map<string, string>(),
-      recheckInUseReasons: async () => new Map<string, string>(),
       deleteRows: async (_tx, ids) => ids.length,
       ...overrides,
     },
@@ -73,7 +72,8 @@ test('按 id 升序 FOR UPDATE 加锁，复核在锁后，只删无引用行', a
       },
     },
     {
-      recheckInUseReasons: async (_tx, aliveIds) => {
+      inUseReasons: async (aliveIds, tx) => {
+        if (!tx) return new Map<string, string>();
         seq.push('refcheck');
         assert.deepEqual(aliveIds, [1n, 2n]);
         return new Map([['2', '已被商品引用']]);
@@ -130,23 +130,23 @@ test('加锁只拿到部分候选：锁不到的行补 skipped，名字回填预
   });
 });
 
-test('锁内无可删行：不调用 deleteRows，候选与跳过仍对账', async () => {
-  let deleteCalled = false;
+test('锁内无可删行：deleteRows 收空集，候选与跳过仍对账', async () => {
+  const deletedArgs: bigint[][] = [];
   const h = harness(
     {
       $queryRaw: async () => [],
     },
     {
-      deleteRows: async () => {
-        deleteCalled = true;
-        return 0;
+      deleteRows: async (_tx, ids) => {
+        deletedArgs.push(ids);
+        return ids.length;
       },
     },
   );
 
   const out = await runBatchDelete(h.spec);
 
-  assert.equal(deleteCalled, false);
+  assert.deepEqual(deletedArgs, [[]]);
   assert.deepEqual(out, {
     deleted: 0,
     skipped: [

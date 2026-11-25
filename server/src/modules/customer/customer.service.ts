@@ -389,14 +389,13 @@ export class CustomerService {
       action: LOG_ACTIONS.CUSTOMER_BATCH_DELETE,
       table: 'customers',
       inUseCode: ERR.CUSTOMER.IN_USE,
-      inUseRaceMessage: '删除瞬间有单据挂上了该客户，本次未删除任何客户，请刷新后重试',
+      inUseRaceMessage: '删除时该客户刚产生关联单据，本次删除未生效，请刷新后重试',
       listNames: (ids) =>
         this.prisma.customer.findMany({
           where: { id: { in: ids } },
           select: { id: true, name: true },
         }),
-      inUseReasons: (ids) => this.findInUseReasons(ids),
-      recheckInUseReasons: (tx, aliveIds) => this.findInUseReasons(aliveIds, tx),
+      inUseReasons: (ids, tx) => this.findInUseReasons(ids, tx),
       deleteRows: async (tx, ids) =>
         (await tx.customer.deleteMany({ where: { id: { in: ids } } })).count,
     });

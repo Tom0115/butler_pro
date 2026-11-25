@@ -306,16 +306,16 @@ describe('batchDelete', () => {
     );
   });
 
-  it('并发双删：锁读到 0 行 → 不白调 deleteMany，且响应不会给出 {deleted:0, skipped:[]}', async () => {
+  it('并发双删：锁读到 0 行 → deleteMany 收空集，且响应不会给出 {deleted:0, skipped:[]}', async () => {
     const logs: LogEntry[] = [];
     const optsSeen: Array<{ tx?: unknown } | undefined> = [];
-    let deleteCalled = false;
+    let deletedIds: bigint[] | null = null;
     const tx = {
       $queryRaw: async () => [],
       product: { groupBy: async () => [] },
       brand: {
-        deleteMany: async () => {
-          deleteCalled = true;
+        deleteMany: async (args: { where: { id: { in: bigint[] } } }) => {
+          deletedIds = args.where.id.in;
           return { count: 0 };
         },
       },
@@ -332,7 +332,7 @@ describe('batchDelete', () => {
       r.skipped.map((s) => [s.id, s.reason]),
       [['1', '不存在或已被删除']],
     );
-    assert.equal(deleteCalled, false);
+    assert.deepEqual(deletedIds, []);
     const detail = logs[0]!.detail as { attempted: number; deleted: number; skipped: unknown[] };
     assert.equal(detail.deleted + detail.skipped.length, detail.attempted);
   });

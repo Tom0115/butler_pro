@@ -443,14 +443,14 @@ describe('batchDelete', () => {
     assert.deepEqual(detail.candidates, [{ id: '1', name: 'A' }]);
   });
 
-  it('并发双删锁读到 0 行 → 不白调 deleteMany，且不会返回 {deleted:0, skipped:[]}', async () => {
+  it('并发双删锁读到 0 行 → deleteMany 收空集，且不会返回 {deleted:0, skipped:[]}', async () => {
     const logs: LogEntry[] = [];
     const optsSeen: Array<{ tx?: unknown } | undefined> = [];
-    let deleteCalled = false;
+    let deletedIds: bigint[] | null = null;
     const customer = {
       findMany: async () => [{ id: 1n, name: 'A' }],
-      deleteMany: async () => {
-        deleteCalled = true;
+      deleteMany: async (args: { where: { id: { in: bigint[] } } }) => {
+        deletedIds = args.where.id.in;
         return { count: 0 };
       },
     };
@@ -470,7 +470,7 @@ describe('batchDelete', () => {
       r.skipped.map((s) => [s.id, s.reason]),
       [['1', '不存在或已被删除']],
     );
-    assert.equal(deleteCalled, false);
+    assert.deepEqual(deletedIds, []);
     const detail = logs[0]!.detail as { attempted: number; deleted: number; skipped: unknown[] };
     assert.equal(detail.deleted + detail.skipped.length, detail.attempted);
   });
@@ -500,7 +500,7 @@ describe('batchDelete', () => {
         assert.ok(e instanceof BizException);
         const err = e as BizException;
         assert.equal(err.bizCode, ERR.CUSTOMER.IN_USE);
-        assert.match(err.message, /本次未删除任何客户/);
+        assert.match(err.message, /本次删除未生效/);
         return true;
       },
     );

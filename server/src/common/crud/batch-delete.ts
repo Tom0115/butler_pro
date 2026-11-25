@@ -26,10 +26,9 @@ export interface BatchDeleteSpec {
   inUseCode: ErrorCode;
   inUseRaceMessage: string;
   listNames: (ids: bigint[]) => Promise<Array<{ id: bigint; name: string }>>;
-  inUseReasons: (ids: bigint[]) => Promise<Map<string, string>>;
-  recheckInUseReasons: (
-    tx: Prisma.TransactionClient,
-    aliveIds: bigint[],
+  inUseReasons: (
+    ids: bigint[],
+    tx?: Prisma.TransactionClient,
   ) => Promise<Map<string, string>>;
   deleteRows: (tx: Prisma.TransactionClient, ids: bigint[]) => Promise<number>;
 }
@@ -40,7 +39,7 @@ export async function runBatchDelete(spec: BatchDeleteSpec): Promise<BatchDelete
   const inUseById = await spec.inUseReasons(ids);
 
   const skipped: BatchDeleteSkipEntry[] = [];
-  const deletable: bigint[] = [];
+  const deletable: Array<{ id: bigint; name: string }> = [];
   for (const id of ids) {
     const wire = toWireId(id);
     const name = nameOf.get(wire);
@@ -58,10 +57,8 @@ export async function runBatchDelete(spec: BatchDeleteSpec): Promise<BatchDelete
       skipped.push({ id: wire, name, reason, reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE });
       continue;
     }
-    deletable.push(id);
+    deletable.push({ id, name });
   }
-
-  const attempted = spec.ids.length;
 
   if (deletable.length === 0) {
     await withWriteTx(spec.prisma, { context: `${spec.context}Empty` }, async (tx) => {
@@ -72,7 +69,7 @@ export async function runBatchDelete(spec: BatchDeleteSpec): Promise<BatchDelete
           module: spec.module,
           action: spec.action,
           targetDesc: `${spec.label}批量删除（0 个，跳过 ${skipped.length} 个）`,
-          detail: { attempted, deleted: 0, candidates: [], skipped },
+          detail: { attempted: ids.length, deleted: 0, candidates: [], skipped },
         },
         { tx },
       );
@@ -84,23 +81,21 @@ export async function runBatchDelete(spec: BatchDeleteSpec): Promise<BatchDelete
     spec.prisma,
     { fk: { code: spec.inUseCode, message: spec.inUseRaceMessage }, context: spec.context },
     async (tx) => {
-      const idList = Prisma.join(deletable.map((id) => Prisma.sql`${id}::bigint`));
+      const idList = Prisma.join(deletable.map((d) => Prisma.sql`${d.id}::bigint`));
       const locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
         SELECT id, name FROM ${Prisma.raw(spec.table)} WHERE id IN (${idList}) ORDER BY id FOR UPDATE
       `;
       const alive = new Set(locked.map((r) => String(r.id)));
       const vanished: BatchDeleteSkipEntry[] = deletable
-        .filter((id) => !alive.has(String(id)))
-        .map((id) => ({
-          id: toWireId(id),
-          name: nameOf.get(toWireId(id)) ?? `#${id}`,
+        .filter((d) => !alive.has(String(d.id)))
+        .map((d) => ({
+          id: toWireId(d.id),
+          name: d.name,
           reason: '不存在或已被删除',
           reasonCode: BATCH_DELETE_SKIP_REASON.MISSING,
         }));
       const aliveIds = locked.map((r) => r.id);
-      const inUseNow = aliveIds.length
-        ? await spec.recheckInUseReasons(tx, aliveIds)
-        : new Map<string, string>();
+      const inUseNow = await spec.inUseReasons(aliveIds, tx);
       const removable = locked.filter((r) => !inUseNow.has(String(r.id)));
       const inUseSkipped: BatchDeleteSkipEntry[] = locked
         .filter((r) => inUseNow.has(String(r.id)))
@@ -110,8 +105,10 @@ export async function runBatchDelete(spec: BatchDeleteSpec): Promise<BatchDelete
           reason: inUseNow.get(String(r.id)) as string,
           reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE,
         }));
-      const deleted =
-        removable.length > 0 ? await spec.deleteRows(tx, removable.map((r) => r.id)) : 0;
+      const deleted = await spec.deleteRows(
+        tx,
+        removable.map((r) => r.id),
+      );
       const allSkipped = [...skipped, ...vanished, ...inUseSkipped];
       await spec.opLog.log(
         {
@@ -121,7 +118,7 @@ export async function runBatchDelete(spec: BatchDeleteSpec): Promise<BatchDelete
           action: spec.action,
           targetDesc: `${spec.label}批量删除（${deleted} 个，跳过 ${allSkipped.length} 个）`,
           detail: {
-            attempted,
+            attempted: ids.length,
             deleted,
             candidates: removable.map((r) => ({ id: toWireId(r.id), name: r.name })),
             skipped: allSkipped,

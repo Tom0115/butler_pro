@@ -245,8 +245,7 @@ export class UnitService {
           where: { id: { in: ids } },
           select: { id: true, name: true },
         }),
-      inUseReasons: (ids) => this.findInUseReasons(ids),
-      recheckInUseReasons: (tx, aliveIds) => this.findInUseReasons(aliveIds, tx),
+      inUseReasons: (ids, tx) => this.findInUseReasons(ids, tx),
       deleteRows: async (tx, ids) =>
         (await tx.unit.deleteMany({ where: { id: { in: ids } } })).count,
     });

@@ -76,7 +76,7 @@ const REGISTRY = [
     fileRules: [
       WRITE_TX,
       [/ORDER BY id FOR UPDATE/, '批量删除的候选行锁必须是 ORDER BY id FOR UPDATE（按 id 升序锁，挡住并发新增子记录）'],
-      [/recheckInUseReasons\(/, '锁后必须做引用复核（锁内权威判定，跳过语义才准）'],
+      [/inUseReasons\(aliveIds, tx\)/, '锁后必须做引用复核（锁内权威判定，跳过语义才准）'],
       [/module: spec\.module/, '审计模块必须由调用方传入（品牌/单位/客户不同）'],
       [/code: spec\.inUseCode/, '删除冲突错误码必须由调用方传入'],
       AUDIT_TX,
