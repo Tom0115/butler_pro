@@ -172,7 +172,7 @@ const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
 // 分页状态统一走 usePagination：pageSize 变化回第 1 页由 ProTable 引擎负责（antd 惯例），
 // 越界回收由下面的 clampTo 负责，两处都不再各写一份判断
-const { page, pageSize, pageCount, clampTo } = usePagination();
+const { page, pageSize, clampTo } = usePagination();
 // 「隐藏停用」默认勾选：管理视角先看在用档案（与品牌页同口径，2026-10-29）
 const hideDisabled = ref(true);
 function onHideDisabled(v: boolean) {
@@ -336,9 +336,7 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
         : '保存成功',
     );
     editing.value = null;
-    // 升序列表里新建的行落在最末页：不翻过去，用户停在第 1 页只会看到"保存成功但列表没变"
-    // （单位 15 条、10 条/页即可复现）。编辑不跳页，保持在原页看改动结果。
-    if (!values.id) page.value = pageCount((data.value?.total ?? 0) + 1);
+    if (!values.id) page.value = 1;
     refreshDomain();
   },
   onSettled: () => {

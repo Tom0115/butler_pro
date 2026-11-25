@@ -59,7 +59,7 @@ const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
 // 与商品列表「隐藏停用商品」同款视图开关：勾选只看启用（默认），取消勾选可看停用档
 const hideDisabled = ref(true);
-const { page, pageSize, setPage, pageCount, clampTo } = usePagination();
+const { page, pageSize, setPage, clampTo } = usePagination();
 
 watch(debouncedKeyword, () => setPage(1));
 
@@ -187,8 +187,7 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
         : '保存成功',
     );
     editing.value = null;
-    // 升序列表里新建的品牌落在最末页：不翻过去，用户停在第 1 页会以为没存上
-    if (!values.id) setPage(pageCount((listData.value?.total ?? 0) + 1));
+    if (!values.id) setPage(1);
     refreshList();
   },
   onSettled: () => {
