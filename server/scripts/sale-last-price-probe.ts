@@ -29,7 +29,7 @@ async function main() {
   let unitId: bigint | null = null;
   const saleDto = (date: string) => ({
     customerId: String(customerId), saleDate: date, remark: null,
-    items: [{ productId: String(productId), qty: '1', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null }],
+    items: [{ productId: String(productId), qty: '1', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
     discountAmount: '0', settlement: 'cash',
   }) as never;
   try {

@@ -90,7 +90,7 @@ async function main() {
       saleDate: today,
       remark: null,
       items: [
-        { productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
+        { productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null },
       ],
       discountAmount: '0',
       settlement: 'cash',
@@ -104,7 +104,7 @@ async function main() {
       returnDate: today,
       remark: null,
       items: [
-        { productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
+        { productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null },
       ],
     }) as never;
 
@@ -170,7 +170,7 @@ async function main() {
         returnDate: today,
         remark: null,
         items: [
-          { productId: String(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: 100, taxRate: 0, remark: null },
+          { productId: String(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null },
         ],
       } as never,
       operator,
