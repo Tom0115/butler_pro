@@ -172,11 +172,11 @@ test('锁内无可删行：deleteRows 收空集，候选与跳过仍对账', asy
   });
 });
 
-test('预检已剔除全部候选：不开锁事务，直接记 0 删日志', async () => {
+test('预检已剔除全部候选：锁段不执行，直接记 0 删日志', async () => {
   const h = harness(
     {
       $queryRaw: async () => {
-        throw new Error('预检后无候选时不应进入加锁事务');
+        throw new Error('预检后无候选时不应执行锁段');
       },
     },
     {
