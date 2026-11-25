@@ -443,11 +443,10 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     isCreate.value ? [] : [{ required: true, message: '请输入商品编码', trigger: 'blur' }],
   );
   const nameRule: FormItemRule = { required: true, message: '请输入商品名称', trigger: 'blur' };
-  // 数值型字段必须显式 type: 'number'——async-validator 对带 trigger 等附加键的 required 规则
-  // 走默认 string 类型校验，数字 id 会被判"未填"（见 pitfalls ㉗）
+  // id 是字符串（85fdaa90 起 wire 层统一），required 默认的 string 校验即可；
+  // 坑㉗ 时代的 type: 'number' 在 id 改字符串后会把合法值判"未填"，新建商品被「请选择单位」挡死
   const unitRule: FormItemRule = {
     required: true,
-    type: 'number',
     message: '请选择单位',
     trigger: 'change',
   };
