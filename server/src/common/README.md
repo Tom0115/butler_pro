@@ -24,7 +24,7 @@
 | `write-tx.ts` | `withWriteTx` = `withBusinessTx` + `guardDb` 错误翻译的**组合点**——普通 CRUD 写命令默认入口 |
 | `cas.ts` | 乐观锁语义全集：`assertCasVersion` / `requireCasRow` / `casDelete` / `updateWithCas`（version CAS 编辑骨架） |
 
-档案套件（archive-*/batch-*，品牌/单位/客户共用）在 `modules/product/master-data/`，属域件随域走。`utils/` 只收跨域通用原子件（date / like-escape / name-dup / search-text / wire-id）；域件已归域：销售取号/行项目在 `modules/sale/`，品牌检索与分类树在 `modules/product/master-data/`，密码原语在 `modules/auth/`。
+档案套件（archive-*/batch-*，品牌/单位/客户共用）在 `modules/product/master-data/`，属域件随域走。`utils/` 只收跨域通用原子件（date / like-escape / name-dup / search-text / wire-id）；域件已归域：销售取号/行项目在 `modules/sale/`，品牌检索（`brand-keyword.ts`，商品检索计划的上游，product/item 与 sale/order 共用）在 `modules/product/item/`，分类树在 `modules/product/master-data/`，密码原语在 `modules/auth/`。
 
 ## 新写命令选入口
 

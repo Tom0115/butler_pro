@@ -4,8 +4,7 @@ import {
   resolveKeywordBrandIds,
   phraseMatchSql,
   type BrandKeywordDb,
-} from './brand-keyword.js';
-import { planKeyword, unitNeedles } from '../../../common/utils/search-text.js';
+} from '../brand-keyword.js';
 
 describe('resolveKeywordBrandIds', () => {
   it('单查询把每个词映射为 id 数组（按 search_token 切分，词序无关）', async () => {
@@ -51,25 +50,5 @@ describe('phraseMatchSql（精确阶段）', () => {
   it('通配符按 LIKE 转义（搜 `50%` 不变通配）', () => {
     const frag = phraseMatchSql('products', { raw: '50%', compact: '50' }, []);
     assert.deepEqual(frag.values, ['%50\\%%', '%50%']);
-  });
-});
-
-describe('planKeyword / unitNeedles（两阶段口径）', () => {
-  it('精确阶段按段、回退阶段按词', () => {
-    const plan = planKeyword('K-1 大瓶');
-    assert.deepEqual(plan.precise, [
-      { raw: 'k-1', compact: 'k1' },
-      { raw: '大瓶', compact: '大瓶' },
-    ]);
-    assert.deepEqual(
-      plan.fallback.map((u) => u.raw),
-      ['k', '1', '大瓶'],
-    );
-  });
-
-  it('needle：有 compact 且与 raw 不同才两个，中文段只一个（不漏 id IN 空列表）', () => {
-    assert.deepEqual(unitNeedles({ raw: 'k-1', compact: 'k1' }), ['k-1', 'k1']);
-    assert.deepEqual(unitNeedles({ raw: '大瓶', compact: '大瓶' }), ['大瓶']);
-    assert.deepEqual(unitNeedles({ raw: 'zt', compact: '' }), ['zt']);
   });
 });

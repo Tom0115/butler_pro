@@ -7,8 +7,10 @@ import {
   buildSearchForms,
   buildSearchText,
   parseKeywordQuery,
+  planKeyword,
   splitAliasText,
   splitKeywords,
+  unitNeedles,
 } from './search-text.js';
 
 describe('buildSearchText', () => {
@@ -160,6 +162,26 @@ describe('splitKeywords', () => {
 
   it('不可见字符（零宽/控制符）被 normalize 消除——搜索天然免疫脏粘贴（与 text-field 字符集对齐）', () => {
     assert.deepEqual(splitKeywords('可\u200B乐\uFEFF 63\u0000'), ['可乐', '63']);
+  });
+});
+
+describe('planKeyword / unitNeedles（两阶段口径）', () => {
+  it('精确阶段按段、回退阶段按词', () => {
+    const plan = planKeyword('K-1 大瓶');
+    assert.deepEqual(plan.precise, [
+      { raw: 'k-1', compact: 'k1' },
+      { raw: '大瓶', compact: '大瓶' },
+    ]);
+    assert.deepEqual(
+      plan.fallback.map((u) => u.raw),
+      ['k', '1', '大瓶'],
+    );
+  });
+
+  it('needle：有 compact 且与 raw 不同才两个，中文段只一个（不漏 id IN 空列表）', () => {
+    assert.deepEqual(unitNeedles({ raw: 'k-1', compact: 'k1' }), ['k-1', 'k1']);
+    assert.deepEqual(unitNeedles({ raw: '大瓶', compact: '大瓶' }), ['大瓶']);
+    assert.deepEqual(unitNeedles({ raw: 'zt', compact: '' }), ['zt']);
   });
 });
 
