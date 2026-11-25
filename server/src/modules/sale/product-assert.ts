@@ -9,6 +9,10 @@ export const PRODUCT_DELETED_ON_WRITE = {
 
 const MESSAGE_LIMIT = 5;
 
+export function productMissingMessage(productId: string): string {
+  return `商品 ${productId} 不存在`;
+}
+
 export function missingProductIds(
   requestedIds: readonly (string | null | undefined)[],
   foundIds: readonly bigint[],
@@ -25,7 +29,7 @@ export function assertProductsPresent(
   const missing = missingProductIds(requestedIds, foundIds);
   if (missing.length === 0) return;
   const shown = missing.slice(0, MESSAGE_LIMIT).join('、');
-  throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${shown} 不存在`, {
+  throw new BizException(ERR.PRODUCT.NOT_FOUND, productMissingMessage(shown), {
     missingProductIds: missing,
   } satisfies ProductNotFoundDetails);
 }

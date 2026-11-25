@@ -6,8 +6,10 @@
 //   跨文件复用一律收成 { code, message } 条目随判定件导出。
 // 豁免：*.test.ts（断言用字面量是合理测试姿势，同 check-contract-drift）；
 //   generated/；同文件内重复不拦（product-reference 断言与 FK 映射同句是既定风格）；
-//   模板串/计算文案（disabledMessage）无字面量，天然不涉。
-// 配对形态两种：new BizException(ERR.X, '中文') 与 { code: ERR.X, message: '中文' }。
+//   纯变量拼接（disabledMessage 调用）无字面量，天然不涉。
+// 配对形态四种：new BizException(ERR.X, '中文' | `中文`) 与 { code: ERR.X, message: '中文' | `中文` }；
+//   模板串按源码骨架逐字比对（`商品 ${i.productId} 不存在` 两处同形即红），
+//   插值表达式名不同的两条文案视为不同句，不拦。
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -32,7 +34,9 @@ walk(SCAN_ROOT);
 const HAS_HAN = /[\u4e00-\u9fff]/;
 const SHAPES = [
   /new\s+BizException\(\s*(ERR\.[A-Z_]+(?:\.[A-Z_0-9]+)+)\s*,\s*'([^']*)'/g,
+  /new\s+BizException\(\s*(ERR\.[A-Z_]+(?:\.[A-Z_0-9]+)+)\s*,\s*`([^`]*)`/g,
   /code:\s*(ERR\.[A-Z_]+(?:\.[A-Z_0-9]+)+)\s*,\s{0,40}message:\s*'([^']*)'/g,
+  /code:\s*(ERR\.[A-Z_]+(?:\.[A-Z_0-9]+)+)\s*,\s{0,40}message:\s*`([^`]*)`/g,
 ];
 
 const byKey = new Map();

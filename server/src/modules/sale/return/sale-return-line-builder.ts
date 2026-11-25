@@ -2,7 +2,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { CUSTOM_PRODUCT_UNIT_REQUIRED, LINE_PRICE_INCONSISTENT, assertNoDuplicateProductIds } from '../order-items.js';
-import { assertProductsPresent } from '../product-assert.js';
+import { productMissingMessage, assertProductsPresent } from '../product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
 import {
   discountPrice,
@@ -107,7 +107,7 @@ export async function buildReturnLines(
       };
     }
     const p = byId.get(toDbId(i.productId));
-    if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${i.productId} 不存在`);
+    if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, productMissingMessage(i.productId));
     return {
       productId: toDbId(i.productId),
       productName: p.name,
