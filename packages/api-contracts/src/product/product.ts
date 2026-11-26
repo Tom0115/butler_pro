@@ -292,17 +292,17 @@ const aliasesSchema = z
 const ProductSaveBaseSchema = z.object({
   code: requiredCodeField,
   name: requiredTextField('商品名称', TEXT_LIMITS.productName),
-  aliases: aliasesSchema.default([]),
+  aliases: aliasesSchema.optional(),
   categoryId: nullableIdField().optional(),
-  brandId: nullableIdField().default(null),
-  spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
+  brandId: nullableIdField().optional(),
+  spec: nullableTextField('规格', TEXT_LIMITS.spec).optional(),
   unitId: idField({ message: '请选择单位' }),
   salePrice: moneyInputSchema('请输入销售价'),
   purchasePrice: moneyInputSchema('进货价须为数字').nullable().optional(),
-  minStock: moneyInputSchema('库存下限须为数字').nullable().default(null),
-  maxStock: moneyInputSchema('库存上限须为数字').nullable().default(null),
-  status: productStatusSchema.default(PRODUCT_STATUS.ENABLED),
-  remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).default(null),
+  minStock: moneyInputSchema('库存下限须为数字').nullable().optional(),
+  maxStock: moneyInputSchema('库存上限须为数字').nullable().optional(),
+  status: productStatusSchema.optional(),
+  remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).optional(),
   initialQty: quantityInputSchema('期初库存须为数字')
     .refine((v) => !v.startsWith('-'), '期初库存不能为负')
     .optional(),
@@ -325,16 +325,8 @@ const AT_LEAST_ONE_MESSAGE = { message: '至少要提交一个要改动的字段
 const atLeastOneFieldRefine = (v: Record<string, unknown>): boolean =>
   Object.keys(v).some((k) => k !== 'id' && k !== 'version');
 
-export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
-  initialQty: true,
-  aliases: true,
-  brandId: true,
-  spec: true,
-  minStock: true,
-  maxStock: true,
-  status: true,
-  remark: true,
-})
+export const ProductUpdateSchema = ProductSaveBaseSchema
+  .omit({ initialQty: true })
   .extend({
     id: idField(),
     code: requiredCodeFieldEdit.optional(),
@@ -342,13 +334,6 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
     name: requiredTextField('商品名称', TEXT_LIMITS.productName).optional(),
     unitId: idField({ message: '请选择单位' }).optional(),
     salePrice: moneyInputSchema('请输入销售价').optional(),
-    aliases: aliasesSchema.optional(),
-    brandId: nullableIdField().optional(),
-    spec: nullableTextField('规格', TEXT_LIMITS.spec).optional(),
-    minStock: moneyInputSchema('库存下限须为数字').nullable().optional(),
-    maxStock: moneyInputSchema('库存上限须为数字').nullable().optional(),
-    status: productStatusSchema.optional(),
-    remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).optional(),
   })
   .refine(minMaxRefine, MIN_MAX_MESSAGE)
   .refine(atLeastOneFieldRefine, AT_LEAST_ONE_MESSAGE);

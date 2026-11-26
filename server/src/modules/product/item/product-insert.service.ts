@@ -16,8 +16,8 @@ import { recordPriceHistory } from './product-price-history.js';
 export interface InsertProductSource {
   code?: string;
   name: string;
-  aliases: string[];
-  spec: string | null;
+  aliases?: string[];
+  spec?: string | null;
   categoryId?: string | bigint | null;
   brandId?: string | bigint | null;
   unitId: string | bigint;
@@ -41,6 +41,8 @@ export function buildInsertInput(source: InsertProductSource, code?: string): In
   return {
     ...source,
     code: code ?? source.code ?? '',
+    aliases: source.aliases ?? [],
+    spec: source.spec ?? null,
     categoryId: source.categoryId ?? null,
     brandId: source.brandId ?? null,
     minStock: source.minStock ?? null,

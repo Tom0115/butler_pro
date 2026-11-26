@@ -39,11 +39,11 @@ test('商品名剥完为空 → 拒绝（请输入商品名称）', () => {
 });
 
 test('规格卫生（nullableTextField，2026-10-25）：剥除+trim 入库、空归一 null，三入口同源', () => {
-  // 保存：脏规格净化，空白规格归 null（default(null) 兜缺省）
+  // 保存：脏规格净化，空白规格归 null；契约不填缺省（2026-11-26 起缺席=undefined，建档收口层兜 null）
   const saved = ProductCreateSchema.parse({ ...baseSave, name: '测试品', spec: ' \u200B500g\u200B ' });
   assert.equal(saved.spec, '500g');
   assert.equal(ProductCreateSchema.parse({ ...baseSave, name: '测试品', spec: '   ' }).spec, null);
-  assert.equal(ProductCreateSchema.parse({ ...baseSave, name: '测试品' }).spec, null);
+  assert.equal(ProductCreateSchema.parse({ ...baseSave, name: '测试品' }).spec, undefined);
   // 编辑差量：undefined = 不改动；脏值净化；显式 null = 清空（version 为必填乐观锁令牌，2026-10-31）
   const updBase = { id: '1', version: 0, ...baseSave, name: '测试品' };
   assert.equal(ProductUpdateSchema.parse(updBase).spec, undefined);
