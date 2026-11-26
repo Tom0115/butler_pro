@@ -37,6 +37,42 @@ export const PRODUCT_BATCH_IDS_MAX = 200;
 
 export const productStatusSchema = z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]);
 
+export const PRODUCT_STOCK_FILTER = {
+  IN: 'in',
+  ZERO: 'zero',
+  NEGATIVE: 'negative',
+} as const;
+
+export type ProductStockFilter =
+  (typeof PRODUCT_STOCK_FILTER)[keyof typeof PRODUCT_STOCK_FILTER];
+
+export const AUTO_CODE_PREFIX = 'P';
+export const AUTO_CODE_RESERVED_PATTERN = /^P\d+$/i;
+export const AUTO_CODE_RESERVED_MESSAGE = `以 ${AUTO_CODE_PREFIX} 开头的纯数字是系统自动编码，请换一个`;
+
+export const PRICE_TARGET = { SALE: 'sale', PURCHASE: 'purchase' } as const;
+
+export type PriceTarget = (typeof PRICE_TARGET)[keyof typeof PRICE_TARGET];
+
+export const PRICE_TARGET_NAMES: Record<PriceTarget, string> = { sale: '售价', purchase: '进货价' };
+
+export const PRODUCT_PRICE_HISTORY_LIMIT = 100;
+
+export const PRODUCT_BATCH_DELETE_SKIP_REASON = {
+  MISSING: 'missing',
+  REFERENCED: 'referenced',
+  HAS_STOCK: 'has_stock',
+  HAS_RECORDS: 'has_records',
+} as const;
+
+export const PRODUCT_BATCH_DELETE_SKIP_REASONS = [
+  PRODUCT_BATCH_DELETE_SKIP_REASON.MISSING,
+  PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED,
+  PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK,
+  PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS,
+] as const;
+export type ProductBatchDeleteSkipReason = (typeof PRODUCT_BATCH_DELETE_SKIP_REASONS)[number];
+
 // ---------------- DTO（读） ----------------
 
 export const ProductDtoSchema = z.object({
@@ -65,23 +101,37 @@ export const ProductDtoSchema = z.object({
 
 export type ProductDto = z.infer<typeof ProductDtoSchema>;
 
-export const ProductIdSchema = z.object({ id: idField() });
+export const ProductSuggestItemDtoSchema = z.object({
+  id: idField(),
+  code: z.string(),
+  name: z.string(),
+  spec: z.string().nullable(),
+  brandName: z.string().nullable(),
+  unitName: z.string(),
+  salePrice: moneyDtoSchema(),
+  purchasePrice: moneyDtoSchema().nullable(),
+  qty: quantityDtoSchema().nullable(),
+  status: productStatusSchema,
+});
 
-export type ProductIdDto = z.infer<typeof ProductIdSchema>;
+export type ProductSuggestItemDto = z.infer<typeof ProductSuggestItemDtoSchema>;
 
-export const ProductDeleteSchema = z.object({ id: idField(), version: versionField() });
-export type ProductDeleteDto = z.infer<typeof ProductDeleteSchema>;
+export const ProductPriceRefDtoSchema = z.object({
+  productId: idField(),
+  salePrice: moneyDtoSchema(),
+  purchasePrice: moneyDtoSchema().nullable(),
+});
+
+export const ProductPriceHistoryRowDtoSchema = z.object({
+  id: idField(),
+  target: z.enum([PRICE_TARGET.SALE, PRICE_TARGET.PURCHASE]),
+  fromPrice: moneyDtoSchema().nullable(),
+  toPrice: moneyDtoSchema().nullable(),
+  username: z.string().nullable(),
+  createdAt: z.string(),
+});
 
 // ---------------- 查询 ----------------
-
-export const PRODUCT_STOCK_FILTER = {
-  IN: 'in',
-  ZERO: 'zero',
-  NEGATIVE: 'negative',
-} as const;
-
-export type ProductStockFilter =
-  (typeof PRODUCT_STOCK_FILTER)[keyof typeof PRODUCT_STOCK_FILTER];
 
 export const ProductListQuerySchema = PageQuerySchema.extend({
   keywords: searchKeyword(),
@@ -109,60 +159,78 @@ export const ProductSuggestQuerySchema = z.object({
     .default(20),
 });
 
-export const ProductSuggestItemDtoSchema = z.object({
-  id: idField(),
-  code: z.string(),
-  name: z.string(),
-  spec: z.string().nullable(),
-  brandName: z.string().nullable(),
-  unitName: z.string(),
-  salePrice: moneyDtoSchema(),
-  purchasePrice: moneyDtoSchema().nullable(),
-  qty: quantityDtoSchema().nullable(),
-  status: productStatusSchema,
-});
+export type ProductSuggestQuery = z.infer<typeof ProductSuggestQuerySchema>;
 
 export const ProductSuggestResultSchema = z.object({
   list: z.array(ProductSuggestItemDtoSchema),
   hasMore: z.boolean(),
 });
 
-export type ProductSuggestQuery = z.infer<typeof ProductSuggestQuerySchema>;
-export type ProductSuggestItemDto = z.infer<typeof ProductSuggestItemDtoSchema>;
 export type ProductSuggestResult = z.infer<typeof ProductSuggestResultSchema>;
 
 export const ProductPriceRefsQuerySchema = z.object({
   productIds: idListField({ max: PRODUCT_BATCH_IDS_MAX, emptyMessage: '至少传一个商品' }),
 });
 
-export const ProductPriceRefDtoSchema = z.object({
-  productId: idField(),
-  salePrice: moneyDtoSchema(),
-  purchasePrice: moneyDtoSchema().nullable(),
-});
+export type ProductPriceRefsQuery = z.infer<typeof ProductPriceRefsQuerySchema>;
 
 export const ProductPriceRefsResultSchema = z.object({
   list: z.array(ProductPriceRefDtoSchema),
 });
 
-export type ProductPriceRefsQuery = z.infer<typeof ProductPriceRefsQuerySchema>;
 export type ProductPriceRefsResult = z.infer<typeof ProductPriceRefsResultSchema>;
 
+export const ProductPriceHistoryResultSchema = z.object({
+  list: z.array(ProductPriceHistoryRowDtoSchema),
+  hasMore: z.boolean(),
+});
+
+export type ProductPriceHistoryResult = z.infer<typeof ProductPriceHistoryResultSchema>;
+
+// ---------------- 批量操作（商品列表多选 → 移至分类 / 删除 / 启用停用） ----------------
+
+export const ProductBatchIdsSchema = z.object({
+  ids: idListField({
+    max: PRODUCT_BATCH_IDS_MAX,
+    emptyMessage: '请先勾选商品',
+    maxMessage: `单次最多 ${PRODUCT_BATCH_IDS_MAX} 个商品`,
+  }),
+});
+
+export type ProductBatchIdsDto = z.infer<typeof ProductBatchIdsSchema>;
+
+export const ProductBatchCategorySchema = ProductBatchIdsSchema.extend({
+  categoryId: nullableIdField(),
+});
+
+export type ProductBatchCategoryDto = z.infer<typeof ProductBatchCategorySchema>;
+
+export const ProductBatchStatusSchema = ProductBatchIdsSchema.extend({
+  status: productStatusSchema,
+});
+
+export type ProductBatchStatusDto = z.infer<typeof ProductBatchStatusSchema>;
+
+export const ProductBatchStatusResultSchema = BatchStatusResultSchema;
+export type ProductBatchStatusResult = BatchStatusResult;
+export const ProductBatchCategoryResultSchema = BatchStatusResultSchema;
+export type ProductBatchCategoryResult = BatchStatusResult;
+
+export const ProductBatchDeleteResultSchema = z.object({
+  deleted: countField('删除行数'),
+  skipped: z.array(
+    z.object({
+      id: idField(),
+      name: z.string(),
+      reason: z.string(),
+      reasonCode: z.enum(PRODUCT_BATCH_DELETE_SKIP_REASONS).optional(),
+    }),
+  ),
+});
+
+export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSchema>;
+
 // ---------------- 保存 ----------------
-
-const aliasesSchema = z
-  .array(
-    requiredTextField('别名', 50, { minMessage: '别名不能为空' }).refine(
-      (s) => !s.includes(','),
-      '别名不能包含逗号',
-    ),
-  )
-  .max(20, '别名最多 20 个')
-  .refine((arr) => Array.from(arr.join(',')).length <= 500, '别名总长度最长 500 个字符');
-
-export const AUTO_CODE_PREFIX = 'P';
-export const AUTO_CODE_RESERVED_PATTERN = /^P\d+$/i;
-export const AUTO_CODE_RESERVED_MESSAGE = `以 ${AUTO_CODE_PREFIX} 开头的纯数字是系统自动编码，请换一个`;
 
 const CODE_WHITESPACE_RE = /[\t\n\r\v\f\u3000]/g;
 
@@ -208,6 +276,16 @@ const optionalCodeField = codeText
   .refine((s) => !isReservedAutoCode(s), AUTO_CODE_RESERVED_MESSAGE)
   .transform((s) => (s === '' ? undefined : s))
   .optional();
+
+const aliasesSchema = z
+  .array(
+    requiredTextField('别名', 50, { minMessage: '别名不能为空' }).refine(
+      (s) => !s.includes(','),
+      '别名不能包含逗号',
+    ),
+  )
+  .max(20, '别名最多 20 个')
+  .refine((arr) => Array.from(arr.join(',')).length <= 500, '别名总长度最长 500 个字符');
 
 const ProductSaveBaseSchema = z.object({
   code: requiredCodeField,
@@ -282,64 +360,6 @@ export const ProductCreateSchema = ProductSaveBaseSchema
 
 export type ProductCreateDto = z.infer<typeof ProductCreateSchema>;
 
-// ---------------- 批量操作（商品列表多选 → 移至分类 / 删除 / 启用停用） ----------------
-
-export const ProductBatchIdsSchema = z.object({
-  ids: idListField({
-    max: PRODUCT_BATCH_IDS_MAX,
-    emptyMessage: '请先勾选商品',
-    maxMessage: `单次最多 ${PRODUCT_BATCH_IDS_MAX} 个商品`,
-  }),
-});
-
-export type ProductBatchIdsDto = z.infer<typeof ProductBatchIdsSchema>;
-
-export const ProductBatchCategorySchema = ProductBatchIdsSchema.extend({
-  categoryId: nullableIdField(),
-});
-
-export type ProductBatchCategoryDto = z.infer<typeof ProductBatchCategorySchema>;
-
-export const ProductBatchStatusSchema = ProductBatchIdsSchema.extend({
-  status: productStatusSchema,
-});
-
-export type ProductBatchStatusDto = z.infer<typeof ProductBatchStatusSchema>;
-
-export const ProductBatchStatusResultSchema = BatchStatusResultSchema;
-export type ProductBatchStatusResult = BatchStatusResult;
-export const ProductBatchCategoryResultSchema = BatchStatusResultSchema;
-export type ProductBatchCategoryResult = BatchStatusResult;
-
-export const PRODUCT_BATCH_DELETE_SKIP_REASON = {
-  MISSING: 'missing',
-  REFERENCED: 'referenced',
-  HAS_STOCK: 'has_stock',
-  HAS_RECORDS: 'has_records',
-} as const;
-
-export const PRODUCT_BATCH_DELETE_SKIP_REASONS = [
-  PRODUCT_BATCH_DELETE_SKIP_REASON.MISSING,
-  PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED,
-  PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK,
-  PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS,
-] as const;
-export type ProductBatchDeleteSkipReason = (typeof PRODUCT_BATCH_DELETE_SKIP_REASONS)[number];
-
-export const ProductBatchDeleteResultSchema = z.object({
-  deleted: countField('删除行数'),
-  skipped: z.array(
-    z.object({
-      id: idField(),
-      name: z.string(),
-      reason: z.string(),
-      reasonCode: z.enum(PRODUCT_BATCH_DELETE_SKIP_REASONS).optional(),
-    }),
-  ),
-});
-
-export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSchema>;
-
 export const ProductUpdatePriceSchema = z
   .object({
     id: idField(),
@@ -363,29 +383,12 @@ export const ProductUpdatePriceSchema = z
 
 export type ProductUpdatePriceDto = z.infer<typeof ProductUpdatePriceSchema>;
 
-export const PRICE_TARGET = { SALE: 'sale', PURCHASE: 'purchase' } as const;
+export const ProductIdSchema = z.object({ id: idField() });
 
-export type PriceTarget = (typeof PRICE_TARGET)[keyof typeof PRICE_TARGET];
+export type ProductIdDto = z.infer<typeof ProductIdSchema>;
 
-export const PRICE_TARGET_NAMES: Record<PriceTarget, string> = { sale: '售价', purchase: '进货价' };
-
-export const ProductPriceHistoryRowDtoSchema = z.object({
-  id: idField(),
-  target: z.enum([PRICE_TARGET.SALE, PRICE_TARGET.PURCHASE]),
-  fromPrice: moneyDtoSchema().nullable(),
-  toPrice: moneyDtoSchema().nullable(),
-  username: z.string().nullable(),
-  createdAt: z.string(),
-});
-
-export const PRODUCT_PRICE_HISTORY_LIMIT = 100;
-
-export const ProductPriceHistoryResultSchema = z.object({
-  list: z.array(ProductPriceHistoryRowDtoSchema),
-  hasMore: z.boolean(),
-});
-
-export type ProductPriceHistoryResult = z.infer<typeof ProductPriceHistoryResultSchema>;
+export const ProductDeleteSchema = z.object({ id: idField(), version: versionField() });
+export type ProductDeleteDto = z.infer<typeof ProductDeleteSchema>;
 
 // ---------------- 端点 ----------------
 
