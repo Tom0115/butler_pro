@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { NSelect } from 'naive-ui';
+import type { SelectOption } from 'naive-ui';
+import { CUSTOMER_STATUS } from '@butler/api-contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { customerApi } from '@/api/customer';
-import { useDebounced } from '@/composables/use-debounced';
 import { toastError, toastSuccess } from '@/api/toast';
 defineOptions({ name: 'CustomerSelect' });
 
@@ -13,15 +14,15 @@ const props = withDefaults(
     enabled?: boolean;
     placeholder?: string;
     allowClear?: boolean;
-    /** 含停用客户（收款登记等存量往来场景需要可选已停用客户）；默认只拉启用（开单新引用口径） */
+    /** 停用客户可选（筛选/对账等存量往来场景，2026-11-26 起服务端恒全量、本 prop 只决定可选/灰显）；
+     *  默认灰显禁选 + 标「（已停用）」（开单新引用口径，编辑老单已挂停用客户不丢回显） */
     includeDisabled?: boolean;
-    /** 随手建（2026-09-24，开单场景）：输入无匹配时注入"新建客户「xx」"选项，选中即建并选中 */
+    /** 随手建（开单场景）：本地搜索无匹配时注入"新建客户「xx」"选项，选中即建并选中 */
     allowCreate?: boolean;
-    /** 置顶"零售散客"选项（2026-09-28，散客可空场景 opt-in）：选中即回散客（emit null），
-     *  空值时显示为选中态——解决"选了客户没法选回散客"；搜索中不置顶（结果只含命中项，
-     *  label 回显靠 naive remote 的 memo 选项记忆）。收付款等客户必选场景不传 */
+    /** 置顶"零售散客"选项（散客可空场景 opt-in）：选中即回散客（emit null），
+     *  空值时显示为选中态——解决"选了客户没法选回散客"；搜索中不置顶（结果只含命中项） */
     walkin?: boolean;
-    /** 置顶"全部"选项（2026-10-09，筛选场景 opt-in）：选中即回 null（不筛），空值显示为
+    /** 置顶"全部"选项（筛选场景 opt-in）：选中即回 null（不筛），空值显示为
      *  选中态——筛选下拉"无筛选"态惯例（frontend.md：显式"全部"选项，替代占位符 + 清除），
      *  搜索中不置顶（结果只含命中项）；与 walkin 同改空值回显，不同时使用 */
     allOption?: boolean;
@@ -39,28 +40,34 @@ const props = withDefaults(
 
 const emit = defineEmits<{ 'update:value': [value: string | undefined] }>();
 
-const keyword = ref('');
-const debouncedKeyword = useDebounced(keyword, 300);
-
 const { data, isFetching } = useQuery({
-  queryKey: computed(() => [
-    'customer',
-    'options',
-    props.includeDisabled,
-    props.value ?? null,
-    debouncedKeyword.value,
-  ]),
-  queryFn: () =>
-    customerApi.customerOptions({
-      keyword: debouncedKeyword.value.trim() || undefined,
-      includeDisabled: props.includeDisabled,
-      selectedIds:
-        props.value != null && debouncedKeyword.value.trim() === '' ? [props.value] : undefined,
-    }),
+  queryKey: ['customer', 'options'],
+  queryFn: () => customerApi.customerOptions(),
   enabled: computed(() => props.enabled),
 });
 
-const baseOptions = computed(() => (data.value?.list ?? []).map((c) => ({ value: c.id, label: c.name })));
+function matchOption(pattern: string, option: SelectOption): boolean {
+  const term = pattern.trim().toLowerCase();
+  if (!term) return true;
+  const token = typeof option.searchToken === 'string' ? option.searchToken.toLowerCase() : '';
+  const label = typeof option.label === 'string' ? option.label.toLowerCase() : '';
+  return token.includes(term) || label.includes(term);
+}
+
+const baseOptions = computed(() => {
+  const all = (data.value?.list ?? []).map((c) => {
+    const disabled = !props.includeDisabled && c.status === CUSTOMER_STATUS.DISABLED;
+    return {
+      value: c.id,
+      label: disabled ? `${c.name}（已停用）` : c.name,
+      disabled,
+      searchToken: c.searchToken,
+    };
+  });
+  return props.includeDisabled ? all : all.sort((a, b) => Number(a.disabled) - Number(b.disabled));
+});
+
+const keyword = ref('');
 
 const CREATE_PREFIX = 'create:';
 const WALKIN = 'walkin';
@@ -73,8 +80,7 @@ const options = computed(() => {
     if (props.allOption) base = [{ value: ALL, label: '全部' }, ...base];
   }
   if (!props.allowCreate || !kw) return base;
-  if (debouncedKeyword.value.trim() !== kw) return base;
-  if (baseOptions.value.length > 0) return base;
+  if (base.some((o) => matchOption(kw, o as SelectOption))) return base;
   return [{ value: CREATE_PREFIX + kw, label: `新建客户「${kw}」` }, ...base];
 });
 
@@ -113,10 +119,10 @@ async function onUpdate(v: number | string | null) {
   <n-select
     :value="value ?? (walkin ? WALKIN : allOption ? ALL : null)"
     filterable
-    remote
     :allow-clear="allowClear ?? false"
     :placeholder="placeholder"
     :options="options"
+    :filter="matchOption"
     :loading="isFetching"
     @update:value="onUpdate"
     @search="(kw: string) => (keyword = kw)"

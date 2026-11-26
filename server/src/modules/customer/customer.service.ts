@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import {
-  CUSTOMER_OPTIONS_LIMIT,
   CUSTOMER_STATUS,
   CUSTOMER_UPDATE_FIELDS,
   ERR,
@@ -21,7 +20,6 @@ import type {
   CustomerEnsureResult,
   CustomerListQuery,
   CustomerOption,
-  CustomerOptionsQuery,
   CustomerSaveDto,
   CustomerUpdateDto,
 } from '@butler/api-contracts';
@@ -42,8 +40,6 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import type { AuthUser } from '../auth/auth.decorators.js';
 
 type CustomerNameRow = { id: bigint; name: string; status: string };
-
-type CustomerOptionRow = { id: bigint; name: string; status: string };
 
 type CustomerPageRow = {
   id: bigint | null;
@@ -185,40 +181,17 @@ export class CustomerService {
     };
   }
 
-  async options(query: CustomerOptionsQuery): Promise<{ list: CustomerOption[] }> {
-    const selectedIds = (query.selectedIds ?? []).map((v) => toDbId(v));
-    const browse: Prisma.Sql[] = [];
-    if (!query.includeDisabled) {
-      browse.push(Prisma.sql`status::text = ${CUSTOMER_STATUS.ENABLED}`);
-    }
-    browse.push(...keywordTokenConds(parseKeywordQuery(query.keyword ?? '')));
-    const browseSql = browse.length > 0 ? Prisma.join(browse, ' AND ') : Prisma.sql`TRUE`;
-    const whereSql =
-      selectedIds.length > 0
-        ? Prisma.sql`WHERE ((${browseSql}) OR id IN (${Prisma.join(selectedIds)}))`
-        : Prisma.sql`WHERE ${browseSql}`;
-
-    const orderParts: Prisma.Sql[] = [];
-    if (selectedIds.length > 0) {
-      orderParts.push(Prisma.sql`(id IN (${Prisma.join(selectedIds)})) DESC`);
-    }
-    const rank = nameRankSql(query.keyword ?? '');
-    if (rank) orderParts.push(rank);
-    orderParts.push(Prisma.sql`id DESC`);
-    const orderSql = Prisma.sql`ORDER BY ${Prisma.join(orderParts, ', ')}`;
-
-    const rows = await this.prisma.$queryRaw<CustomerOptionRow[]>(Prisma.sql`
-      SELECT id, name, status::text AS status
-      FROM customers
-      ${whereSql}
-      ${orderSql}
-      LIMIT ${selectedIds.length + CUSTOMER_OPTIONS_LIMIT}
-    `);
+  async options(): Promise<{ list: CustomerOption[] }> {
+    const rows = await this.prisma.customer.findMany({
+      orderBy: { id: 'desc' },
+      select: { id: true, name: true, status: true, searchToken: true },
+    });
     return {
       list: rows.map((r) => ({
         id: toWireId(r.id),
         name: r.name,
         status: r.status as CustomerOption['status'],
+        searchToken: r.searchToken,
       })),
     };
   }

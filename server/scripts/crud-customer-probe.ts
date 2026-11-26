@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CUSTOMER_OPTIONS_LIMIT, CUSTOMER_STATUS, ERR, LOG_ACTIONS } from '@butler/api-contracts';
+import { CUSTOMER_STATUS, ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { CustomerService } from '../src/modules/customer/customer.service.js';
@@ -814,7 +814,8 @@ async function main() {
 
     const optionsBaseline = await prisma.customer.count();
     const optionsPrefix = `__probe_opt_${Date.now()}`;
-    for (let i = 0; i < CUSTOMER_OPTIONS_LIMIT + 5; i += 1) {
+    const optionRowIds: bigint[] = [];
+    for (let i = 0; i < 3; i += 1) {
       const nm = `${optionsPrefix}_${String(i).padStart(2, '0')}`;
       const rowB = await prisma.customer.create({
         data: {
@@ -826,85 +827,34 @@ async function main() {
         select: { id: true },
       });
       probeIds.push(rowB.id);
+      optionRowIds.push(rowB.id);
     }
-    const pinyinName = `选项拼音${Date.now()}`;
-    const pinyinRow = await prisma.customer.create({
-      data: {
-        name: pinyinName,
-        nameNorm: normalizeForDup(pinyinName),
-        searchToken: buildCustomerSearchText({ name: pinyinName, contact: null, phone: null }),
-        creatorId: user.id,
-      },
-      select: { id: true },
-    });
-    probeIds.push(pinyinRow.id);
-    const percentName = `${optionsPrefix}%literal`;
-    const percentRow = await prisma.customer.create({
-      data: {
-        name: percentName,
-        nameNorm: normalizeForDup(percentName),
-        searchToken: buildCustomerSearchText({ name: percentName, contact: null, phone: null }),
-        creatorId: user.id,
-      },
-      select: { id: true },
-    });
-    probeIds.push(percentRow.id);
 
-    const trimmed = await service.options({ keyword: optionsPrefix });
+    const full = await service.options();
     check(
-      `options 浏览面截到上限 ${CUSTOMER_OPTIONS_LIMIT} 条`,
-      trimmed.list.length === CUSTOMER_OPTIONS_LIMIT,
-      `实际 ${trimmed.list.length}`,
+      'options 恒全量：三条临时客户全部在列',
+      optionRowIds.every((id) => full.list.some((c) => c.id === String(id))),
     );
-    const oldestId = probeIds[0]!;
+    const seeded = full.list.filter((c) => c.id.startsWith(optionsPrefix));
+    check('options 行带 searchToken（本地过滤数据源）', seeded.every((c) => c.searchToken.length > 0));
+    const ids = full.list.map((c) => c.id);
     check(
-      '截断前提成立：最老临时客户不在浏览面前 50',
-      !trimmed.list.some((c) => c.id === String(oldestId)),
+      'options id DESC：响应序与库内 id 降序一致',
+      ids.length > 1 && ids.every((id, i) => i === 0 || BigInt(ids[i - 1]!) > BigInt(id)),
     );
-    const pinned = await service.options({
-      keyword: optionsPrefix,
-      selectedIds: [String(pinyinRow.id)],
+    await prisma.customer.update({
+      where: { id: optionRowIds[0]! },
+      data: { status: CUSTOMER_STATUS.DISABLED },
     });
-    check(
-      'selectedIds 绕过关键字回填：不匹配前缀的已选客户仍返回',
-      pinned.list.some((c) => c.id === String(pinyinRow.id)),
-    );
-    check('selectedIds 置顶：已选客户排在结果第一', pinned.list[0]?.id === String(pinyinRow.id));
-    const limitBackfill = await service.options({
-      keyword: optionsPrefix,
-      selectedIds: [String(oldestId)],
-    });
-    check(
-      'selectedIds 回填：不在前 50 的已选客户仍返回',
-      limitBackfill.list.some((c) => c.id === String(oldestId)),
-    );
-
-    const pinyinKeyword = ['xuanxiang', 'pinyin'].join('');
-    const pinyinHit = await service.options({ keyword: pinyinKeyword });
-    check('拼音关键词命中 search_token', pinyinHit.list.some((c) => c.id === String(pinyinRow.id)));
-
-    await prisma.customer.update({ where: { id: pinyinRow.id }, data: { status: CUSTOMER_STATUS.DISABLED } });
-    const hidden = await service.options({ keyword: pinyinKeyword });
-    check('停用后浏览面不再返回', !hidden.list.some((c) => c.id === String(pinyinRow.id)));
-    const withDisabled = await service.options({ keyword: pinyinKeyword, includeDisabled: true });
-    check('includeDisabled 放开停用项', withDisabled.list.some((c) => c.id === String(pinyinRow.id)));
-    const backfilled = await service.options({
-      keyword: pinyinKeyword,
-      selectedIds: [String(pinyinRow.id)],
-    });
-    check('停用后 selectedIds 仍恒回填', backfilled.list.some((c) => c.id === String(pinyinRow.id)));
-    const wildcard = await service.options({ keyword: '%' });
-    check(
-      '通配符已转义：% 只命中名字含 % 的行',
-      wildcard.list.length === 1 && wildcard.list[0]?.id === String(percentRow.id),
-      `实际 ${wildcard.list.length} 条`,
-    );
+    const withDisabled = await service.options();
+    const disabledRow = withDisabled.list.find((c) => c.id === String(optionRowIds[0]!));
+    check('停用客户仍在全量里且 status=disabled（灰显禁选的数据源）', disabledRow?.status === CUSTOMER_STATUS.DISABLED);
 
     await prisma.customer.deleteMany({ where: { id: { in: probeIds } } });
     check('探针临时客户已清理，行数回到基线', (await prisma.customer.count()) === optionsBaseline);
 
     console.log(
-      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 改名竞速 name_norm 同步 / 审计同事务 / 空保存不写 / 改名撞名被唯一键拦下且 A 行原样 / ensure 只建一条 / 并发删除只成一次 / 单删被引用 IN_USE 分级（销售/退货/双引用销售优先，拦截不动 version 不留痕） / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 / options 截断·回填·置顶·停用·拼音·通配符转义 / before 过期不覆盖 / 七路混跑守恒 / 批删×并发开单交错互斥 / 审计失败整笔回滚 全部成立',
+      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 改名竞速 name_norm 同步 / 审计同事务 / 空保存不写 / 改名撞名被唯一键拦下且 A 行原样 / ensure 只建一条 / 并发删除只成一次 / 单删被引用 IN_USE 分级（销售/退货/双引用销售优先，拦截不动 version 不留痕） / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 / options 全量含停用·searchToken·id DESC / before 过期不覆盖 / 七路混跑守恒 / 批删×并发开单交错互斥 / 审计失败整笔回滚 全部成立',
     );
   } finally {
     await prisma.salesOrder

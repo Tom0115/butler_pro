@@ -48,7 +48,7 @@
 - **品牌检索信息拆分 + 两段式（方案 A）**：品牌名**不进** `products.search_text`，改由 `search_token` 承载（`buildBrandSearchText(name)=expandTerm(name).join(' ')` 预生成全拼+首字母）。读侧统一两段式：先在 brands 用 `search_token LIKE '%词%'` 解析出 brand_id 集合（`modules/product/item/brand-keyword.ts` 的 `resolveKeywordBrandIds`，N 词合并成 1 次查询），再对 products 单表 `(search_text LIKE '%词%' OR brand_id IN (...))`——两枚索引同表走 BitmapOr（`products_search_text_trgm_idx` + `products_brand_id_idx`）；**不能写成跨表 OR**（BitmapOr 只能同表，跨表 OR 实测 8ms→142ms 退化）。写侧商品不再读品牌名拼 search_text（`toProductData` 不接收 brandName），品牌建档/改名只维护自身 `search_token`，改名不再触发商品批量重算（原 `brand-rescore` 已删）。行级 `buildItemSearchText` 仍含品牌（销售/退货明细冻结快照，不随品牌改名）。`probe:brand-search` 断言两段式查询同时命中两枚索引。品牌管理页与 `brandOptions` 的 keyword 同样走 `search_token`（2026-11-25 起与客户同构：`parseKeywordQuery` 双形态词元纯 token 单路，`brandKeywordSql` 的 `name ILIKE` 兜底分支与 `brands_name_trgm_idx` 已随迁移 20261125000001 退役）；`brandOptions` 回传 `searchToken`，4 个下拉统一用 `filterBrandOption` 本地过滤。
 - **客户检索单列令牌（2026-11-23 收敛）**：`customers.search_token` 是客户唯一检索列，内容为名称/联系人/电话的原词+紧排+全拼+首字母（`buildCustomerSearchText({name,contact,phone})`）。写侧 create/update（name/contact/phone 任一真变，按终态重建）/ensure 维护；读侧每个关键词只对 `search_token` 做一次 `LIKE`（needle 取 compact，空则回退 raw，仍过 `containsPattern` 转义），不再有 name/phone/remark 分支；备注不参与关键字检索。存量回填 `pnpm db:backfill:customer-token`。
 - **客户列表查询**：单语句「count 子查询 LEFT JOIN 分页子查询」（rows/total 同快照；空页由 LEFT JOIN 保底行带出 total，不再二次计数，全仓列表（客户/品牌/单位/流水）统一这一形，2026-11-25 起品牌与单位各自在 service 内写、公共件 `archive-list-page.ts` 已删）；keyword→SQL 片段两函数收口 `common/utils/search-conditions.ts`（brand/customer 逐字节同构才抽——`search_token LIKE` 词元数组 + `name_norm` 三档 rank；list/options 骨架仍各域内联，差异见 brand↔customer 对齐条）；`ORDER BY` 用 `name_norm` 精确/前缀优先，纯逻辑无索引。客户量小（<100 行），不建 trgm 索引（≤100 行规划器必走 Seq Scan，索引只增写入负担）；量级上来后只给 `search_token` 加一枚 trgm GIN，查询不改。
-- **开单下拉 CustomerSelect**：走独立 `POST /customer/options`（服务端 keyword 检索，防抖 300ms；浏览面固定 `CUSTOMER_OPTIONS_LIMIT=50` 条、不分页无 total）；默认只给启用，`includeDisabled` 放开停用，`selectedIds` 恒回填并置顶（已选停用客户也不丢）。NSelect 必须 `remote`——否则 naive 会对服务端结果再做一次 label 本地过滤，拼音/电话命中会被筛空；契约 option 不暴露 searchToken（无本地 filter）。
+- **开单下拉 CustomerSelect**：走独立 `POST /customer/options`（2026-11-26 起与品牌同构：无入参恒全量、含停用、行带 `searchToken`，服务端不过滤不截断）；停用客户的取舍归前端——开单新引用灰显禁选 + 标「（已停用）」排末尾（编辑老单已挂停用客户不丢回显），筛选/对账场景 `includeDisabled` 可选；关键字/拼音命中由 NSelect `:filter` 本地过滤（token+label contains，同 `filterBrandOption` 口径），NSelect **不再 `remote`**（全量模式下 remote 反而制造防抖请求与回显 memo 复杂度）。量级线：全量舒适到约 3k 客户（~300–450KB JSON / gzip ~100KB），过 1 万再回到服务端 keyword 检索（改造面 = 一个组件 + 一个端点 + 契约，低后悔）。
 - **档案改名乐观锁（品牌/单位）**：`version` 整型列；`BrandService.update` / `UnitService.update` 用 `updateManyAndReturn({ where: { id, version }, data: { ..., version: { increment: 1 } } })` 做 CAS——写与返回是**同一条语句**（PG `RETURNING`），返回空数组即「行已删或 version 陈旧」，再 `findUnique` 区分 `*_NOT_FOUND` / `*_VERSION_CONFLICT`。不要再写「`updateMany` 之后再 `findUnique` 回读」：多一次往返，且回读窗口里被他人再改一次会让审计的 `after` 记成别人的值（禁 `updated_at` 当令牌，坑 74；service 入参 id 只从 dto 取，别让调用点保证两个 id 一致）
 - **停用文案与重名错误码单源**：引用停用档案的提示统一由 `common/utils/disabled-message.ts` 的 `disabledMessage(label, name)` 产出（品牌/单位/客户 + 商品导入共用；此前品牌/单位/导入三处各说一套话）；重名错误码按域取（`PRODUCT_BRAND_EXISTS` / `PRODUCT_UNIT_EXISTS`），`PRODUCT_CODE_EXISTS` 只归商品编码，分类保留 `PRODUCT_NAME_DUPLICATED`（唯一性作用域是同级兄弟）。**品牌/单位唯一性预检不再是写前 check-then-act**——写入口直接 `guardDb`，P2002 由静态 `unique: { code, message }` 翻成 `*_EXISTS`（文案自带「含已停用档」引导，不做回查），真正防重仍是 DB 唯一索引；导入路径的权威判定也不靠上传校验用的名字索引：每行进 `ProductInsertService.insert` 后由 `lockProductBrand` / `lockProductUnit`（`product-reference.ts`，内部 FOR SHARE 锁读 + 不存在/停用/retained 断言）在事务内复检存在性与停用态。**分类是唯一保留内存预检的域**：`assertSiblingNameAvailable` 只是提示层（`rows` 是结构锁内已加载的全表快照，一次比对零额外 SQL，比 P2002 兜底更早给出可定位文案），权威仍是 `(parent_id, lower(name))` 唯一索引；码/文案与 `guardDb` 兜底收敛成 `CATEGORY_NAME_DUPLICATED` 单源。删它的前提只有两条：存量名已归一（迁移 `20261028000012`）+ 所有写入口过 L1 单行归一（`requiredTextField`）
 - **品牌批量（2026-10-29）**：`BrandService.batchStatus` 单条 `updateMany({ where: { id: { in } , status: { not: target } }, data: { status, version: { increment: 1 } } })`——只改状态确实变化的行，全已是目标态时返回 `updated: 0`，version 自增防旧编辑把状态改回。`BrandService.batchDelete` 预检引用后，事务内 `runBatchDelete` 的锁段（`SELECT id, name … ORDER BY id FOR UPDATE`；2026-11-11 由 `FOR NO KEY UPDATE` 修正为 `FOR UPDATE`——只有 `FOR UPDATE` 与并发子记录的 `FOR KEY SHARE` 互斥，锁内复核才权威）锁读，**只有锁住的行走删除**（锁不到的行＝已被另一路删掉，逐行进 `skipped`），`deleted + skipped.length === attempted`；审计 `detail` 固定 `{ attempted, deleted, candidates, skipped }`，`candidates` 只记真正删掉的行（名字从锁读里拿，行删掉再查不到，坑 134/170），FK 兜底 `PRODUCT_IN_USE`。`BrandService.list` 的 rows 与 total 走同一只读 `RepeatableRead` 快照事务，行与 DTO 同形（2026-11-05 起无 `productCount`）；`detail` 按 id 单取单行。
@@ -83,7 +83,7 @@
 |---|---|---|
 | list | 服务端分页（`PageQuerySchema`）+ total，rows 与 total 同一快照（同一 `$transaction([...], { isolationLevel: RepeatableRead })` 里取——READ COMMITTED 两条独立查询会给出「total 说还有、list 空」）；keyword 走 `escapeLikePattern`；行与 DTO 同形、不带聚合列；status 缺省不过滤 | 前端分页；全量下拉 |
 | detail | 行不存在报 `NOT_FOUND`，不返回 null | 返回 null 让前端自己判 |
-| options | 选择面默认只给启用（服务端兜底 `status='enabled'`）；`includeDisabled` 显式放开；**`selectedIds` 恒回填（绕过关键字与状态）并置顶，响应带 `status`**（前端灰显），绝不静默丢引用；不分页、无 total，浏览面 take 固定（客户 `CUSTOMER_OPTIONS_LIMIT`） | 默认全量返回停用；只给启用却不回填已选 → 编辑时静默清空引用；把回填塞进分页 list 的 WHERE → 被 LIMIT 截断、被 keyword AND 掉 |
+| options | **恒全量（品牌/单位/客户 2026-11-26 统一）**：无入参、含停用、行带 `searchToken`、`id DESC`，服务端不过滤不截断、不分页无 total；停用取舍归前端（开单灰显禁选、筛选可选），回显靠全量列表天然成立 | 参数化 options（keyword/selectedIds/limit）——回填与截断是全量模式下不存在的 bug 族；只给启用却不回填已选 → 编辑时静默清空引用 |
 | detail | 按 id 单取；行不存在报 `NOT_FOUND` | 拿列表行猜版本 |
 
 - **多语句读取的收敛落点（2026-11-17）**：`list` 的「行 + total」与 `detail` 的多关联装配一律收敛为**单条 SQL**（CTE + `row_number()` + `LATERAL`/`jsonb_agg`），不要用 Prisma `include` 逐关系拼装——READ COMMITTED 下每条 SELECT 各取各的快照，且 adapter-pg 在事务内 ≥3 include 会并发子查询（§5）。商品详情、进货单详情/写后回读、日志列表、用户列表、客户引用预检、导入字典预取与查重已按此收敛；关键词检索的品牌解析仍保留两段式（跨表 OR 会退化，§A），属有意保留。
@@ -191,7 +191,7 @@
 - `ensure`（find-or-create）：并发结果收敛到同一行。但**建档与审计必须同事务**（否则「建了但无痕」，与 create 同一失败模式），并发收敛靠 DB 唯一索引 + P2002 回读，不靠先查后建。返回的 `created` 只表示「本次调用是否新建」（复用/并发回读/重试都是 false），**不是「恰好一次建档」的凭证**；需要恰好一次的调用方走 create。
 - `sort`（整组覆盖）：重放结果相同，但仍须整组齐全性校验。
 - `category/sort`（树同级整组覆盖）同样幂等，必须在 `pg_advisory_xact_lock` 内执行——整组顺序是一个跨行不变量，行级 version 管不到它。
-- `options` 选择面默认只给启用、已选项按 `selectedIds` 回填（§14）。**客户已落「服务端 take + ids 补齐」形态**（`customer/options`：浏览面固定 50 条，`selectedIds` 恒回填并置顶，不分页无 total）；**品牌/单位仍是全量返回**（启用档案适用到约 500 条，品牌 `searchToken` 约 150–250B/行，200 条约 30–50KB）。品牌/单位触发任一条就升级为同款 take+ids：档案超 500 条、单次响应 > 100KB、打开商品表单出现 > 200ms 可感知卡顿。**不要只加 `take`**——截断会让编辑「引用了被截掉档案」的商品时选项缺失，表单把引用静默清空；这也说明为什么 A 必须配 B。**单位下拉 options 不单独加服务端搜索（2026-11-11 保留现状）**：单位档案量少（通常 < 50），一次全量返回 + 前端本地过滤已足够；单加服务端 keyword 收益低于改造成本，待档案数逼近 500 条时随上面的 B 方案一并升级。
+- `options` 选择面**恒全量**（品牌/单位/客户 2026-11-26 统一：无入参、含停用、行带 `searchToken`、`id DESC`，服务端不过滤不截断；客户自此从「take 50 + selectedIds 回填」收编入全量族）。量级判据：全量舒适到约 3k 行（客户 ~300–450KB JSON / gzip ~100KB），**触发任一条就升级回服务端 keyword 检索（take + ids 补齐形态）**：档案超 1 万条、单次响应 > 1MB、开单页出现 > 200ms 可感知卡顿——升级改造面 = 一个组件 + 一个端点 + 契约，低后悔；**不要只加 `take`**——截断会让编辑「引用了被截掉档案」的单据选项缺失、引用被静默清空，升级必须配 ids 补齐。
 
 ### 12. 并发正确性红线
 
@@ -221,19 +221,19 @@
 | 面 | 默认可见性 | 参数 | 服务端职责 |
 |---|---|---|---|
 | 管理面（列表/搜索/导出） | 全部（含停用） | `status?`、`keyword`、分页 | 默认不过滤，传 status 才收窄 |
-| 选择面（下拉/选择器） | 仅启用 | `includeDisabled?`、`selectedIds?`、`keyword?` | 默认 `status='enabled'`；浏览面 take 固定（客户 `CUSTOMER_OPTIONS_LIMIT=50`）、不分页无 total；`selectedIds` 恒回填并置顶 |
+| 选择面（下拉/选择器） | 全量（含停用，2026-11-26 起） | 无入参（零参端点省略 body） | 恒全量带 `searchToken` 与 `status`、`id DESC`、不分页无 total；停用取舍归前端（开单灰显禁选、筛选可选） |
 | 详情面 | 按 id 恒返回 | id | 不看 status |
 | 写入/引用面 | 事务内二次校验 | `retained` | 见下 |
 
 - **选择面由独立 options 端点承载**：客户 `POST /customer/options`、商品 `POST /product/suggest`、品牌/单位 `*/options`；不要让 `list` 兼职 picker（`surface` 参数已删除，避免第二开关）。
 - **检索口径全仓统一 `search_token` 单列**：客户 token 含名称/联系人/电话（备注不参与），商品 token 含编码/名称/规格/别名/品牌；不再有 picker/manage 两套字段面。
-- **brand↔customer 链路已对齐（2026-11-25），刻意差异登记**：①错误码/审计域归属——品牌挂 `ERR.PRODUCT.BRAND_*`（wire 值 `PRODUCT_BRAND_*`）与 `LOG_MODULES.PRODUCT`（品牌=商品字典，路由 `/product/brand`，审计 module 历史连续），客户独立 `ERR.CUSTOMER.*` + `LOG_MODULES.CUSTOMER`；②`ensure` 仅客户有（开单随手建场景；品牌入口已删，`BRAND_ENSURE` 动作码死码已清）；③options 形态——品牌全量 + 前端本地 filter（`BrandOptionSchema` 带 `searchToken`），客户服务端 LIMIT 50 远程搜索（option 不带 token）；④检索派生字段面——品牌 token 仅名称，客户 token 含名称/联系人/电话；⑤表单形态——品牌弹窗表单（字段少），客户独立表单页 + 详情抽屉（字段多）。
-- **选择面必须 `selectedIds` 回填**：绕过关键字与状态按 id 补回并置顶，响应带 `status` 供前端灰显。这是「编辑老单不静默丢引用」的唯一正解。**禁止把回填塞进分页 list 的 WHERE**——会被 LIMIT 截断、被 keyword AND 掉，`includeDisabled` 分支还可能整段不生效。
+- **brand↔customer 链路已对齐（2026-11-25；options 形态 2026-11-26 起也一致），刻意差异登记**：①错误码/审计域归属——品牌挂 `ERR.PRODUCT.BRAND_*`（wire 值 `PRODUCT_BRAND_*`）与 `LOG_MODULES.PRODUCT`（品牌=商品字典，路由 `/product/brand`，审计 module 历史连续），客户独立 `ERR.CUSTOMER.*` + `LOG_MODULES.CUSTOMER`；②`ensure` 仅客户有（开单随手建场景；品牌入口已删，`BRAND_ENSURE` 动作码死码已清）；③options 两域同为全量 + 前端本地 filter（option 均带 `searchToken`；2026-11-26 客户从 LIMIT 50 远程搜索收编）；④检索派生字段面——品牌 token 仅名称，客户 token 含名称/联系人/电话；⑤表单形态——品牌弹窗表单（字段少），客户独立表单页 + 详情抽屉（字段多）。
+- **选择面全量模式下「编辑老单不静默丢引用」由全量列表天然成立**：停用客户/品牌恒在 options 里（前端灰显禁选或筛选可选），回显永远找得到 label。历史教训（2026-11-26 前的 take+selectedIds 形态）：**禁止把已选回填塞进分页 list 的 WHERE**——会被 LIMIT 截断、被 keyword AND 掉、`includeDisabled` 分支还可能整段不生效；若未来量级逼回服务端检索形态，ids 补齐是硬性配套。
 - **管理面默认含停用、显式 `status` 收窄**；`detail` 恒返回。
 - **写入/引用面**：品牌/单位/客户在事务内、扣库存前 `assert*Usable`，`retained` 放行原单已有引用、新增行才拦；销售单的客户在事务内用 `lockCustomer` 的 `SELECT … FOR SHARE` 取状态再断言（create/update 同口径，停用仍用 retained 放行原客户），消除事务外 check-then-act 与并发停用窗口；**商品写入面不拦**（停用=归档不阻断交易，见 §6 例外）。选择面过滤只是体验层，正确性只看事务内这一层。
 - 文案/错误码单源（`*_DISABLED` + `disabledMessage`）；被拦不写 operation_logs，强制放行须留痕。
 
-验收：list 默认含停用、传 status 收窄；options 默认只启用、`includeDisabled` 出停用、`selectedIds` 回填停用项且排在结果最前；detail 停用可取；维度/客户写入 retained 放行、新增拦；编辑引用已停用品牌的商品不被静默清空。
+验收：list 默认含停用、传 status 收窄；options 恒全量含停用且行带 `searchToken`；detail 停用可取；维度/客户写入 retained 放行、新增拦；编辑引用已停用品牌的商品不被静默清空。
 
 ---
 

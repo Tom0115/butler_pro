@@ -45,8 +45,6 @@ export const CUSTOMER_TEXT_LIMITS = {
 // 客户名输入规则只此一份：保存与随手建共用（名域工厂：剥不可见字符 + trim 防重档；大小写变体的重档由服务层忽略大小写预检拦截）
 const customerNameSchema = requiredTextField('客户名称', CUSTOMER_TEXT_LIMITS.name);
 
-export const CUSTOMER_OPTIONS_LIMIT = 50;
-
 // ---------------- DTO（读） ----------------
 
 export const CustomerDtoSchema = z.object({
@@ -72,6 +70,8 @@ export const CustomerOptionSchema = CustomerDtoSchema.pick({
   id: true,
   name: true,
   status: true,
+}).extend({
+  searchToken: z.string(),
 });
 
 export type CustomerOption = z.infer<typeof CustomerOptionSchema>;
@@ -90,18 +90,6 @@ export const CustomerListQuerySchema = PageQuerySchema.extend({
 });
 
 export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
-
-export const CustomerOptionsQuerySchema = z.object({
-  keyword: searchKeyword(100),
-  includeDisabled: z.boolean().optional(),
-  selectedIds: idListField({
-    max: 200,
-    emptyMessage: '回填 id 不能为空',
-    maxMessage: '回填 id 最多 200 个',
-  }).optional(),
-});
-
-export type CustomerOptionsQuery = z.infer<typeof CustomerOptionsQuerySchema>;
 
 // ---------------- 批量操作（列表多选 → 批量启停/删除，与品牌/商品批量同构） ----------------
 
@@ -196,8 +184,10 @@ export const customerContracts = {
     body: CustomerListQuerySchema,
     response: PageResultSchema(CustomerListRowSchema),
   }),
+  // 客户下拉（开单/筛选/退货共用）：无入参恒全量（含停用）——停用客户由前端承担：
+  // 开单新引用灰显禁选（编辑已挂停用客户的老单选项不缺失），筛选/对账场景可选；
+  // 关键字/拼音命中由前端用 searchToken 本地 filter 完成（与品牌下拉同构），回显靠全量列表天然成立
   customerOptions: defineEndpoint('POST', '/customer/options', {
-    body: CustomerOptionsQuerySchema,
     response: z.object({ list: z.array(CustomerOptionSchema) }),
   }),
   customerCreate: defineEndpoint('POST', '/customer/create', {

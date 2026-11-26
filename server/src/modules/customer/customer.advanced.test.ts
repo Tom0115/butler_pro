@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CUSTOMER_OPTIONS_LIMIT, CUSTOMER_STATUS, CUSTOMER_UPDATE_FIELDS, ERR } from '@butler/api-contracts';
+import { CUSTOMER_STATUS, CUSTOMER_UPDATE_FIELDS, ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { CustomerService } from './customer.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -175,61 +175,29 @@ describe('关键字单列检索', () => {
 });
 
 describe('options 选择面', () => {
-  it('默认只给启用，浏览面不分页、LIMIT 取契约上限', async () => {
-    const { prisma, calls } = captureRaw(() => [
-      { id: 7n, name: '甲公司', status: CUSTOMER_STATUS.ENABLED },
+  it('恒全量 findMany：含停用、id DESC、行带 searchToken，服务端不过滤不截断', async () => {
+    const seen: Array<Record<string, unknown>> = [];
+    const rows = [
+      { id: 9n, name: '乙公司', status: 'disabled', searchToken: '乙公司 yigongsi ygs' },
+      { id: 7n, name: '甲公司', status: 'enabled', searchToken: '甲公司 jiagongsi jgs' },
+    ];
+    const prisma = {
+      customer: {
+        findMany: async (args: Record<string, unknown>) => {
+          seen.push(args);
+          return rows;
+        },
+      },
+    };
+    const service = makeService(prisma, []);
+    const r = await service.options();
+    assert.equal(seen.length, 1);
+    assert.deepEqual(seen[0]!.orderBy, { id: 'desc' });
+    assert.deepEqual(seen[0]!.select, { id: true, name: true, status: true, searchToken: true });
+    assert.deepEqual(r.list, [
+      { id: '9', name: '乙公司', status: 'disabled', searchToken: '乙公司 yigongsi ygs' },
+      { id: '7', name: '甲公司', status: 'enabled', searchToken: '甲公司 jiagongsi jgs' },
     ]);
-    const service = makeService(prisma, []);
-    const r = await service.options({});
-    const text = calls[0]!.text;
-    assert.ok(text.includes('status::text ='));
-    assert.ok(calls[0]!.values.includes(CUSTOMER_STATUS.ENABLED));
-    assert.ok(text.includes('LIMIT'));
-    assert.ok(calls[0]!.values.includes(CUSTOMER_OPTIONS_LIMIT));
-    assert.ok(!text.includes('id IN'));
-    assert.ok(!text.includes('CASE WHEN name_norm ='), '无关键字不加相关性排序');
-    assert.deepEqual(r.list, [{ id: '7', name: '甲公司', status: CUSTOMER_STATUS.ENABLED }]);
-  });
-
-  it('includeDisabled 去掉状态条件（浏览全部含停用）', async () => {
-    const { prisma, calls } = captureRaw(() => []);
-    const service = makeService(prisma, []);
-    await service.options({ includeDisabled: true });
-    assert.ok(!calls[0]!.text.includes('status::text ='));
-    assert.ok(calls[0]!.text.includes('TRUE'));
-  });
-
-  it('keyword 复用 search_token 单列检索：compact needle、多词 AND', async () => {
-    const { prisma, calls } = captureRaw(() => []);
-    const service = makeService(prisma, []);
-    await service.options({ keyword: 'K-1' });
-    assert.ok(calls[0]!.text.includes('search_token LIKE'));
-    assert.ok(calls[0]!.values.includes('%k1%'));
-    assert.ok(!calls[0]!.values.includes('%k-1%'));
-    await service.options({ keyword: '甲 乙' });
-    assert.equal((calls[1]!.text.match(/search_token LIKE/g) ?? []).length, 2);
-    assert.ok(calls[1]!.values.includes('%甲%'));
-    assert.ok(calls[1]!.values.includes('%乙%'));
-    assert.ok(calls[1]!.text.includes('CASE WHEN name_norm ='), '有关键字加相关性排序');
-  });
-
-  it('selectedIds 恒回填：绕过关键字/状态、置顶、LIMIT 随已选数量放宽', async () => {
-    const { prisma, calls } = captureRaw(() => []);
-    const service = makeService(prisma, []);
-    await service.options({ keyword: '甲', selectedIds: ['155', '156'] });
-    const text = calls[0]!.text;
-    assert.ok(text.includes('OR id IN'), '回填走独立的 OR 分支，不被关键字 AND 掉');
-    assert.ok(text.includes('ORDER BY (id IN'), '已选客户钉在结果最前');
-    assert.ok(calls[0]!.values.includes(155n));
-    assert.ok(calls[0]!.values.includes(156n));
-    assert.ok(calls[0]!.values.includes(2 + CUSTOMER_OPTIONS_LIMIT), 'LIMIT = 已选数 + 浏览面上限');
-  });
-
-  it('通配符关键词转义，% 不命中全表', async () => {
-    const { prisma, calls } = captureRaw(() => []);
-    const service = makeService(prisma, []);
-    await service.options({ keyword: '%' });
-    assert.ok(calls[0]!.values.includes('%\\%%'));
   });
 });
 
