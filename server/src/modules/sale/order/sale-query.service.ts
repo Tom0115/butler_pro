@@ -43,7 +43,7 @@ type SaleDetailItemRaw = {
   spec: string | null;
   brandName: string | null;
   productCode: string | null;
-  searchText: string | null;
+  searchText: string;
   qty: string;
   preDiscountUnitPrice: string | null;
   finalUnitPrice: string;
