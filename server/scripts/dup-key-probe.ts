@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
 import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
+import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
 
 function fail(msg: string): never {
@@ -68,17 +69,19 @@ async function main(): Promise<void> {
       if (one.rowCount === 0) {
 
         await client.query(
-          `INSERT INTO products (code, name, dup_key, search_text, unit_id, sale_price, status, updated_at) VALUES ('PROBE-A', '探针商品', 'probe|x|', 'probe', (SELECT id FROM units ORDER BY id LIMIT 1), 1, 'enabled', now())`,
+          `INSERT INTO products (code, name, name_norm, dup_key, search_text, unit_id, sale_price, status, updated_at) VALUES ('PROBE-A', '探针商品', $1, 'probe|x|', 'probe', (SELECT id FROM units ORDER BY id LIMIT 1), 1, 'enabled', now())`,
+          [normalizeForDup('探针商品')],
         );
         await client.query(
-          `INSERT INTO products (code, name, dup_key, search_text, unit_id, sale_price, status, updated_at) VALUES ('PROBE-B', '探针商品', 'probe|x|', 'probe', (SELECT id FROM units ORDER BY id LIMIT 1), 1, 'enabled', now())`,
+          `INSERT INTO products (code, name, name_norm, dup_key, search_text, unit_id, sale_price, status, updated_at) VALUES ('PROBE-B', '探针商品', $1, 'probe|x|', 'probe', (SELECT id FROM units ORDER BY id LIMIT 1), 1, 'enabled', now())`,
+          [normalizeForDup('探针商品')],
         );
       } else {
         const r = one.rows[0];
         await client.query(
-          `INSERT INTO products (code, name, spec, brand_id, dup_key, search_text, unit_id, sale_price, status, updated_at)
-           VALUES ($1, $2, $3, $4, $5, 'probe', $6, $7, 'enabled', now())`,
-          [`PROBE-${Date.now()}`, r.name, r.spec, r.brand_id, r.dup_key, r.unit_id, r.sale_price],
+          `INSERT INTO products (code, name, name_norm, spec, brand_id, dup_key, search_text, unit_id, sale_price, status, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, 'probe', $7, $8, 'enabled', now())`,
+          [`PROBE-${Date.now()}`, r.name, normalizeForDup(r.name), r.spec, r.brand_id, r.dup_key, r.unit_id, r.sale_price],
         );
       }
     } catch (e) {
