@@ -213,13 +213,8 @@ export class CustomerService {
       this.prisma,
       { unique: { code: ERR.CUSTOMER.EXISTS, message: CUSTOMER_DUP_CREATE_MESSAGE }, context: 'customerCreate' },
       async (tx) => {
-        const data = this.toData(dto);
         const row = await tx.customer.create({
-          data: {
-            ...data,
-            ...customerDerivedColumns(data),
-            creatorId: operator.id,
-          },
+          data: { ...this.toData(dto), creatorId: operator.id },
         });
         await this.opLog.log(
           {
@@ -382,13 +377,8 @@ export class CustomerService {
     }
     try {
       const row = await withWriteTx(this.prisma, { context: 'customerEnsure' }, async (tx) => {
-        const data = this.toData({ name: dto.name });
         const created = await tx.customer.create({
-          data: {
-            ...data,
-            ...customerDerivedColumns(data),
-            creatorId: operator.id,
-          },
+          data: { ...this.toData({ name: dto.name }), creatorId: operator.id },
         });
         await this.opLog.log(
           {
@@ -456,7 +446,7 @@ export class CustomerService {
   }
 
   private toData(dto: CustomerSaveDto) {
-    return {
+    const data = {
       name: dto.name,
       status: CUSTOMER_STATUS.ENABLED,
       contact: dto.contact ?? null,
@@ -469,6 +459,7 @@ export class CustomerService {
       bankAccount: dto.bankAccount ?? null,
       remark: dto.remark ?? null,
     };
+    return { ...data, ...customerDerivedColumns(data) };
   }
 
   private toDto(r: {
