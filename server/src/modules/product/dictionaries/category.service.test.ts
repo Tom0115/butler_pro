@@ -67,9 +67,7 @@ function stubService(opts: {
     create?: Record<string, unknown>;
     update?: Record<string, unknown>;
     treeSelect?: Record<string, unknown>;
-
     txOptions?: unknown;
-
     lockTimeout?: unknown;
   };
 }) {
@@ -102,7 +100,6 @@ function stubService(opts: {
         state.locked = true;
         return 1;
       }
-      if (opts.updateThrows) throw opts.updateThrows;
       return 0;
     },
     category: {
@@ -138,18 +135,6 @@ function stubService(opts: {
           parentId: args.data.parentId as bigint | null,
           name: args.data.name as string,
           sortOrder: args.data.sortOrder as number,
-        };
-      },
-      update: async (args: { where: { id: bigint }; data: Record<string, unknown> }) => {
-        mark('category.update');
-        if (opts.updateThrows) throw opts.updateThrows;
-        if (opts.captured) opts.captured.update = args.data;
-        const cur = rows.find((r) => r.id === args.where.id);
-        return {
-          id: args.where.id,
-          parentId: (args.data.parentId as bigint | null | undefined) ?? cur?.parentId ?? null,
-          name: (args.data.name as string | undefined) ?? cur?.name ?? '',
-          sortOrder: (args.data.sortOrder as number | undefined) ?? cur?.sortOrder ?? 0,
         };
       },
       deleteMany: async () => {
