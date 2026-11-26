@@ -458,6 +458,7 @@ export class CustomerService {
   private toData(dto: CustomerSaveDto) {
     return {
       name: dto.name,
+      status: CUSTOMER_STATUS.ENABLED,
       contact: dto.contact ?? null,
       phone: dto.phone ?? null,
       address: dto.address ?? null,

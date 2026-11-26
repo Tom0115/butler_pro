@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS_NAMES, UNIT_UPDATE_FIELDS } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS, UNIT_STATUS_NAMES, UNIT_UPDATE_FIELDS } from '@butler/api-contracts';
 import type {
   UnitBatchDeleteResult,
   UnitBatchIdsDto,
@@ -118,7 +118,7 @@ export class UnitService {
       { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: UNIT_DUP_CREATE_MESSAGE }, context: 'unitCreate' },
       async (tx) => {
           const row = await tx.unit.create({
-            data: { name: dto.name, nameNorm: normalizeForDup(dto.name) },
+            data: this.toData(dto),
           });
           await this.opLog.log(
             {
@@ -135,6 +135,14 @@ export class UnitService {
           return this.toDto(row);
       },
     );
+  }
+
+  private toData(dto: UnitSaveDto) {
+    return {
+      name: dto.name,
+      nameNorm: normalizeForDup(dto.name),
+      status: UNIT_STATUS.ENABLED,
+    };
   }
 
   async update(dto: UnitUpdateDto, operator: AuthUser) {

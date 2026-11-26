@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, UNIT_STATUS } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { UnitService } from './unit.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
@@ -215,12 +215,16 @@ describe('list', () => {
 });
 
 describe('create', () => {
-  it('只落 name：status 不在契约里，服务层也不透传；审计带快照', async () => {
+  it('status 契约不收、服务层也不透传 dto 值，建档显式落默认启用（语义源在服务层，不靠 DB default）；审计带快照', async () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const logs: LogEntry[] = [];
     const { service } = stubService({ captured, logs });
-    await service.create({ name: '件' } as never, operator);
-    assert.deepEqual(captured.createData, { name: '件', nameNorm: normalizeForDup('件') });
+    await service.create({ name: '件', status: 'disabled' } as never, operator);
+    assert.deepEqual(captured.createData, {
+      name: '件',
+      nameNorm: normalizeForDup('件'),
+      status: UNIT_STATUS.ENABLED,
+    });
     assert.deepEqual(logs[0]?.detail, { snapshot: { name: '件', status: 'enabled' } });
   });
 

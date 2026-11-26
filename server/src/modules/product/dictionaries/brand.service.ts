@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { BRAND_STATUS_NAMES, BRAND_UPDATE_FIELDS, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
+import { BRAND_STATUS, BRAND_STATUS_NAMES, BRAND_UPDATE_FIELDS, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type {
   BrandBatchDeleteResult,
   BrandBatchIdsDto,
@@ -57,6 +57,13 @@ type BrandAuditRow = { name: string; status: string; remark: string | null };
 
 function brandAuditSnapshot(row: BrandAuditRow): Record<string, unknown> {
   return { name: row.name, status: row.status, remark: row.remark };
+}
+
+function brandDerivedColumns(name: string): { nameNorm: string; searchToken: string } {
+  return {
+    nameNorm: normalizeForDup(name),
+    searchToken: buildBrandSearchText(name),
+  };
 }
 
 type BrandPageRow = {
@@ -123,13 +130,7 @@ export class BrandService {
       { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: BRAND_DUP_CREATE_MESSAGE }, context: 'brandCreate' },
       async (tx) => {
           const row = await tx.brand.create({
-            data: {
-              name: dto.name,
-              nameNorm: normalizeForDup(dto.name),
-              searchToken: buildBrandSearchText(dto.name),
-              remark: dto.remark ?? null,
-              creatorId: operator.id,
-            },
+            data: { ...this.toData(dto), creatorId: operator.id },
           });
           await this.opLog.log(
             {
@@ -149,6 +150,15 @@ export class BrandService {
     );
   }
 
+  private toData(dto: BrandSaveDto) {
+    return {
+      name: dto.name,
+      ...brandDerivedColumns(dto.name),
+      status: BRAND_STATUS.ENABLED,
+      remark: dto.remark ?? null,
+    };
+  }
+
   async update(dto: BrandUpdateDto, operator: AuthUser) {
     const id = toDbId(dto.id);
     return withWriteTx(
@@ -166,8 +176,9 @@ export class BrandService {
             const name = dto.name;
             if (name !== undefined && changed.has('name')) {
               next.name = name;
-              next.nameNorm = normalizeForDup(name);
-              next.searchToken = buildBrandSearchText(name);
+              const derived = brandDerivedColumns(name);
+              next.nameNorm = derived.nameNorm;
+              next.searchToken = derived.searchToken;
             }
             if (changed.has('status')) next.status = dto.status;
             if (changed.has('remark')) next.remark = dto.remark;
