@@ -1,7 +1,7 @@
-// 单位档案契约单测（随 pnpm test:packages）：锁住 2026-10-29 与品牌对齐的三条口径——
-// 1. 新建不接受 status（此前 create/update 共用 save schema，传了会被服务层静默丢弃）；
+// 单位档案契约单测（随 pnpm test:packages）：锁住与品牌对齐的口径——
+// 1. 新建不接受 status（传了会被服务层静默丢弃）；
 // 2. 编辑必须带 version（乐观锁令牌，缺了就退回"后写盖前写"）；
-// 3. 删除的 version 可选（兼容非 UI 调用方），但带了就要走 CAS。
+// 3. 删除的 version 必填（2026-11-04 起与品牌同口径，可选就是静默关掉防护，坑 138）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR } from '../core/errors.js';
@@ -11,30 +11,30 @@ import {
   UnitBatchIdsSchema,
   UnitBatchStatusSchema,
   UnitBatchStatusResultSchema,
-  UnitCreateSchema,
-  UnitDetailQuerySchema,
+  UnitDeleteSchema,
   UnitDtoSchema,
   UnitIdSchema,
   UnitListQuerySchema,
   UnitListRowSchema,
   UNIT_NAME_MAX,
+  UnitSaveSchema,
   UnitUpdateSchema,
   unitContracts,
 } from '../dictionaries/unit.js';
 
-test('UnitCreateSchema：只声明 name，多传的 status 被 strip 掉（全仓无 .strict()）', () => {
-  const r = UnitCreateSchema.safeParse({ name: '件', status: 'disabled' });
+test('UnitSaveSchema：只声明 name，多传的 status 被 strip 掉（全仓无 .strict()）', () => {
+  const r = UnitSaveSchema.safeParse({ name: '件', status: 'disabled' });
   assert.equal(r.success, true);
   assert.deepEqual(r.data, { name: '件' });
   assert.equal('status' in (r.data as object), false);
 });
 
-test('UnitCreateSchema：name 仍走统一名称字段（trim + 限长 UNIT_NAME_MAX）', () => {
-  assert.deepEqual(UnitCreateSchema.safeParse({ name: '  件  ' }).data, { name: '件' });
+test('UnitSaveSchema：name 仍走统一名称字段（trim + 限长 UNIT_NAME_MAX）', () => {
+  assert.deepEqual(UnitSaveSchema.safeParse({ name: '  件  ' }).data, { name: '件' });
   // 上限由契约常量导出（前端 maxlength 也用它），这里按常量对拍：
   // 改 requiredTextField 的数字而不改常量、或反过来，这条都会红。
-  assert.equal(UnitCreateSchema.safeParse({ name: ''.padEnd(UNIT_NAME_MAX, '字') }).success, true);
-  const tooLong = UnitCreateSchema.safeParse({ name: ''.padEnd(UNIT_NAME_MAX + 1, '字') });
+  assert.equal(UnitSaveSchema.safeParse({ name: ''.padEnd(UNIT_NAME_MAX, '字') }).success, true);
+  const tooLong = UnitSaveSchema.safeParse({ name: ''.padEnd(UNIT_NAME_MAX + 1, '字') });
   assert.equal(tooLong.success, false);
   assert.match(tooLong.error?.issues[0]?.message ?? '', new RegExp(`最长 ${UNIT_NAME_MAX} 个字符`));
 });
@@ -52,10 +52,17 @@ test('UnitUpdateSchema：status 可选，负 version 拒绝', () => {
   assert.equal(UnitUpdateSchema.safeParse({ id: '1', name: '件', version: -1 }).success, false);
 });
 
-test('UnitIdSchema：version 必填（删除不可逆，缺省 = 静默关掉乐观锁），带了不得为负', () => {
-  assert.equal(UnitIdSchema.safeParse({ id: '1' }).success, false);
-  assert.equal(UnitIdSchema.safeParse({ id: '1', version: 0 }).success, true);
-  assert.equal(UnitIdSchema.safeParse({ id: '1', version: -1 }).success, false);
+test('UnitDeleteSchema：version 必填（删除不可逆，缺省 = 静默关掉乐观锁），带了不得为负', () => {
+  assert.equal(UnitDeleteSchema.safeParse({ id: '1' }).success, false);
+  assert.equal(UnitDeleteSchema.safeParse({ id: '1', version: 0 }).success, true);
+  assert.equal(UnitDeleteSchema.safeParse({ id: '1', version: -1 }).success, false);
+});
+
+test('UnitIdSchema：详情读体只收 id（与 BrandIdSchema 同口径），多传字段被 strip', () => {
+  const r = UnitIdSchema.safeParse({ id: '7', version: 3 });
+  assert.equal(r.success, true);
+  assert.deepEqual(r.data, { id: '7' });
+  assert.equal(UnitIdSchema.safeParse({ id: '0' }).success, false);
 });
 
 test('UnitDtoSchema：version 是必读字段（列表/详情都要回传）', () => {
@@ -93,6 +100,19 @@ test('unitList 端点响应是 {list,total}：旧形态（只 list）不再通�
   assert.ok(response);
   assert.equal(response.safeParse({ list: [] }).success, false);
   assert.equal(response.safeParse({ list: [], total: 0 }).success, true);
+});
+
+test('unitOptions 端点：零参（无 bodySchema，2026-11-25 口径与品牌对齐），响应 list 元素只含 id/name/status', () => {
+  const endpoint = unitContracts.unitOptions as unknown as {
+    bodySchema?: unknown;
+    responseSchema: { safeParse: (v: unknown) => { success: boolean } };
+  };
+  assert.equal('bodySchema' in endpoint && endpoint.bodySchema != null, false);
+  assert.equal(
+    endpoint.responseSchema.safeParse({ list: [{ id: '1', name: '件', status: 'enabled' }] }).success,
+    true,
+  );
+  assert.equal(endpoint.responseSchema.safeParse({ list: [{ id: '1' }] }).success, false);
 });
 
 test('UnitBatchIdsSchema：空选择与超上限都给中文（与品牌同口径 200）', () => {
@@ -166,5 +186,4 @@ test('unitDetail 端点：只按 id 取，多余的筛选字段被 strip', () =>
   const r = body.safeParse({ id: '7', keyword: '箱' });
   assert.equal(r.success, true);
   assert.deepEqual(r.data, { id: '7' });
-  assert.equal(UnitDetailQuerySchema.safeParse({ id: '0' }).success, false);
 });

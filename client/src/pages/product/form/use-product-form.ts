@@ -82,7 +82,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   // 增删改后 invalidateQueries(['dictionaries'])，本表单选项随之刷新（单位被删后不再残留旧选项）
   const { data: unitList, isFetching: unitsLoading } = useQuery({
     queryKey: ['dictionaries', 'unit', 'options'],
-    queryFn: () => dictionariesApi.unitOptions({ includeDisabled: true }),
+    queryFn: () => dictionariesApi.unitOptions(),
   });
   const { data: brandList, isFetching: brandsLoading } = useQuery({
     queryKey: ['dictionaries', 'brand', 'options'],

@@ -21,11 +21,10 @@ import {
   CategoryUpdateSchema,
   UnitBatchIdsSchema,
   UnitBatchStatusSchema,
-  UnitCreateSchema,
-  UnitDetailQuerySchema,
+  UnitDeleteSchema,
   UnitIdSchema,
   UnitListQuerySchema,
-  UnitOptionsQuerySchema,
+  UnitSaveSchema,
   UnitUpdateSchema,
   type CategoryIdDto,
   type CategoryNodeDto,
@@ -35,12 +34,11 @@ import {
   type UnitBatchIdsDto,
   type UnitBatchStatusDto,
   type UnitBatchStatusResult,
-  type UnitCreateDto,
-  type UnitDetailQuery,
+  type UnitDeleteDto,
   type UnitDto,
   type UnitIdDto,
   type UnitListQuery,
-  type UnitOptionsQuery,
+  type UnitSaveDto,
   type UnitUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
@@ -126,15 +124,13 @@ export class DictionariesController {
   }
 
   @Post('unit/options')
-  unitOptions(
-    @Body(new ZodValidationPipe(UnitOptionsQuerySchema)) query: UnitOptionsQuery,
-  ) {
-    return this.unit.options(query);
+  unitOptions() {
+    return this.unit.options();
   }
 
   @Post('unit/create')
   unitCreate(
-    @Body(new ZodValidationPipe(UnitCreateSchema)) dto: UnitCreateDto,
+    @Body(new ZodValidationPipe(UnitSaveSchema)) dto: UnitSaveDto,
     @CurrentUser() operator: AuthUser,
 
   ): Promise<UnitDto> {
@@ -151,13 +147,13 @@ export class DictionariesController {
   }
 
   @Post('unit/detail')
-  unitDetail(@Body(new ZodValidationPipe(UnitDetailQuerySchema)) dto: UnitDetailQuery): Promise<UnitDto> {
+  unitDetail(@Body(new ZodValidationPipe(UnitIdSchema)) dto: UnitIdDto): Promise<UnitDto> {
     return this.unit.detail(dto);
   }
 
   @Post('unit/delete')
   unitDelete(
-    @Body(new ZodValidationPipe(UnitIdSchema)) dto: UnitIdDto,
+    @Body(new ZodValidationPipe(UnitDeleteSchema)) dto: UnitDeleteDto,
     @CurrentUser() operator: AuthUser,
 
   ) {

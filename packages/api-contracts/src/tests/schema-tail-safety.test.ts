@@ -20,7 +20,7 @@ import { z } from 'zod';
 import { PageQuerySchema } from '../core/pagination.js';
 import { BrandBatchIdsSchema, BrandBatchStatusSchema, BrandSaveSchema, BrandUpdateSchema } from '../dictionaries/brand.js';
 import { CategorySaveSchema, CategoryUpdateSchema } from '../dictionaries/category.js';
-import { UnitBatchIdsSchema, UnitBatchStatusSchema, UnitCreateSchema, UnitUpdateSchema } from '../dictionaries/unit.js';
+import { UnitBatchIdsSchema, UnitBatchStatusSchema, UnitSaveSchema, UnitUpdateSchema } from '../dictionaries/unit.js';
 import { CustomerSaveSchema, CustomerUpdateSchema } from '../customer.js';
 import {
   ProductBatchCategorySchema,
@@ -40,7 +40,7 @@ const SPLITTABLE = {
   ProductBatchIdsSchema,
   ProductBatchStatusSchema,
   ProductBatchCategorySchema,
-  UnitCreateSchema,
+  UnitSaveSchema,
   BrandSaveSchema,
   CategorySaveSchema,
   CustomerSaveSchema,

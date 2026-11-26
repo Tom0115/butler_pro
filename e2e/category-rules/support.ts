@@ -212,7 +212,7 @@ export async function deleteCategoriesDeepestFirst(page: Page, ids: string[]): P
 }
 
 export async function unitIdOf(page: Page): Promise<string> {
-  const r = await apiRetry<{ list: { id: string }[] }>(page, unitContracts.unitOptions, {});
+  const r = await apiRetry<{ list: { id: string }[] }>(page, unitContracts.unitOptions);
   expect(r.code).toBe('OK');
   return r.data.list[0].id as string;
 }

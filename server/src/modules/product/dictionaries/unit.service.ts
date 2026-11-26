@@ -1,18 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS, UNIT_STATUS_NAMES, UNIT_UPDATE_FIELDS } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS_NAMES, UNIT_UPDATE_FIELDS } from '@butler/api-contracts';
 import type {
   UnitBatchDeleteResult,
   UnitBatchIdsDto,
   UnitBatchStatusDto,
   UnitBatchStatusResult,
-  UnitCreateDto,
-  UnitDetailQuery,
+  UnitDeleteDto,
   UnitDto,
   UnitIdDto,
   UnitListQuery,
-  UnitOptionsQuery,
+  UnitSaveDto,
   UnitUpdateDto,
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
@@ -103,7 +102,7 @@ export class UnitService {
     };
   }
 
-  async detail(query: UnitDetailQuery): Promise<UnitDto> {
+  async detail(query: UnitIdDto): Promise<UnitDto> {
     const row = await this.prisma.unit.findUnique({
       where: { id: toDbId(query.id) },
       select: UNIT_SELECT,
@@ -112,7 +111,7 @@ export class UnitService {
     return this.toDto(row);
   }
 
-  async create(dto: UnitCreateDto, operator: AuthUser) {
+  async create(dto: UnitSaveDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: UNIT_DUP_CREATE_MESSAGE }, context: 'unitCreate' },
@@ -181,7 +180,7 @@ export class UnitService {
       },
     );
   }
-  async delete(dto: UnitIdDto, operator: AuthUser) {
+  async delete(dto: UnitDeleteDto, operator: AuthUser) {
     const id = toDbId(dto.id);
     return runRowDelete<UnitSelectedRow>({
       prisma: this.prisma,
@@ -277,17 +276,8 @@ export class UnitService {
         .map((r) => [toWireId(r.unitId), '已被商品引用']),
     );
   }
-  async options(query: UnitOptionsQuery) {
-    const and: Prisma.UnitWhereInput[] = [];
-    if (!query.includeDisabled) {
-      const statusOr: Prisma.UnitWhereInput[] = [{ status: UNIT_STATUS.ENABLED }];
-      if (query.selectedIds?.length) {
-        statusOr.push({ id: { in: query.selectedIds.map((v) => toDbId(v)) } });
-      }
-      and.push({ OR: statusOr });
-    }
+  async options() {
     const rows = await this.prisma.unit.findMany({
-      where: and.length > 0 ? { AND: and } : {},
       orderBy: { id: 'asc' },
       select: { id: true, name: true, status: true },
     });
