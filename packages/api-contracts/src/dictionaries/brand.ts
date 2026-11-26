@@ -53,13 +53,13 @@ export const BrandDtoSchema = z.object({
 
 export type BrandDto = z.infer<typeof BrandDtoSchema>;
 
-// 品牌下拉选项：在 id/name/status 外带 searchToken（名称+全拼+首字母，小写空格分隔），供前端 NSelect 本地 filter 命中拼音/首字母（服务端不做关键字过滤）；恒全量含停用品牌，停用项由前端灰显，searchToken 只用于筛选不展示。
+// 品牌下拉选项：在 id/name/status 外带 searchText（名称+全拼+首字母，小写空格分隔），供前端 NSelect 本地 filter 命中拼音/首字母（服务端不做关键字过滤）；恒全量含停用品牌，停用项由前端灰显，searchText 只用于筛选不展示。
 export const BrandOptionSchema = BrandDtoSchema.pick({
   id: true,
   name: true,
   status: true,
 }).extend({
-  searchToken: z.string(),
+  searchText: z.string(),
 });
 
 export type BrandOption = z.infer<typeof BrandOptionSchema>;
@@ -165,7 +165,7 @@ export const brandContracts = {
   }),
   // 品牌下拉（商品表单 / 商品与库存筛选共用）：无入参（2026-11-25 起零参端点一律省略 body）恒全量（含停用，item 带 status）——
   // 停用品牌由前端灰显禁选（编辑「已挂停用品牌」的商品时选项不缺失、表单不被误清），筛选场景可选；
-  // 关键字/拼音命中由前端用 searchToken 本地 filter 完成，服务端不重复实现
+  // 关键字/拼音命中由前端用 searchText 本地 filter 完成，服务端不重复实现
   brandOptions: defineEndpoint('POST', '/product/brand/options', {
     response: z.object({
       list: z.array(BrandOptionSchema),

@@ -107,7 +107,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       label: b.status === BRAND_STATUS.DISABLED ? `${b.name}（已停用）` : b.name,
       disabled: b.status === BRAND_STATUS.DISABLED,
       // token 参与本地过滤：输入 gongniu / gn 也能命中（停用后缀不影响）
-      searchToken: b.searchToken,
+      searchText: b.searchText,
     }));
     return all.sort((a, b) => Number(a.disabled) - Number(b.disabled));
   });

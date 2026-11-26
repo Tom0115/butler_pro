@@ -61,7 +61,7 @@ describe('list 单条语句查询', () => {
   });
 });
 
-describe('品牌关键字走 searchToken', () => {
+describe('品牌关键字走 searchText', () => {
   it('list 的 keyword 走 parseKeywordQuery 纯 token 单路（不再 ILIKE name），精确/前缀 rank 进 ORDER BY', async () => {
     const calls: Array<{ text: string; values: unknown[] }> = [];
     const prisma = {
@@ -72,7 +72,7 @@ describe('品牌关键字走 searchToken', () => {
     };
     const service = makeService(prisma, []);
     await service.list({ keyword: 'GONGNIU', page: 1, pageSize: 20 });
-    assert.ok(calls[0]!.text.includes('search_token LIKE'));
+    assert.ok(calls[0]!.text.includes('search_text LIKE'));
     assert.equal(calls[0]!.text.includes('name ILIKE'), false);
     assert.ok(calls[0]!.values.includes('%gongniu%'));
     assert.ok(calls[0]!.text.includes('name_norm'), 'nameRankSql 的 CASE 进 ORDER BY');
@@ -91,7 +91,7 @@ describe('品牌关键字走 searchToken', () => {
     assert.ok(calls[0]!.values.includes('%abcd%'));
     assert.ok(calls[0]!.values.includes('%电机%'));
     assert.equal(
-      calls[0]!.text.split('search_token LIKE').length - 1,
+      calls[0]!.text.split('search_text LIKE').length - 1,
       4,
       '两个词元各一枚 token needle；count 与分页子查询各嵌一遍 whereSql（2×2）',
     );
@@ -100,15 +100,15 @@ describe('品牌关键字走 searchToken', () => {
 });
 
 describe('options', () => {
-  it('空体全量：findMany 无状态过滤含停用、id desc 排序，searchToken 回传前端本地 filter', async () => {
+  it('空体全量：findMany 无状态过滤含停用、id desc 排序，searchText 回传前端本地 filter', async () => {
     let args: Record<string, unknown> | undefined;
     const prisma = {
       brand: {
         findMany: async (a: Record<string, unknown>) => {
           args = a;
           return [
-            { id: 2n, name: '德力西', status: 'disabled', searchToken: '德力西 delixi dlx' },
-            { id: 1n, name: '公牛', status: 'enabled', searchToken: '公牛 gongniu gn' },
+            { id: 2n, name: '德力西', status: 'disabled', searchText: '德力西 delixi dlx' },
+            { id: 1n, name: '公牛', status: 'enabled', searchText: '公牛 gongniu gn' },
           ];
         },
       },
@@ -117,11 +117,11 @@ describe('options', () => {
     const r = await service.options();
     assert.deepEqual(args, {
       orderBy: { id: 'desc' },
-      select: { id: true, name: true, status: true, searchToken: true },
+      select: { id: true, name: true, status: true, searchText: true },
     });
     assert.deepEqual(r.list, [
-      { id: '2', name: '德力西', status: BRAND_STATUS.DISABLED, searchToken: '德力西 delixi dlx' },
-      { id: '1', name: '公牛', status: BRAND_STATUS.ENABLED, searchToken: '公牛 gongniu gn' },
+      { id: '2', name: '德力西', status: BRAND_STATUS.DISABLED, searchText: '德力西 delixi dlx' },
+      { id: '1', name: '公牛', status: BRAND_STATUS.ENABLED, searchText: '公牛 gongniu gn' },
     ]);
   });
 });

@@ -7,6 +7,7 @@ import { SaleService } from '../src/modules/sale/order/sale.service.js';
 import { SaleOutboundService } from '../src/modules/sale/order/sale-outbound.service.js';
 import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.js';
 import { makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
+import { buildCustomerSearchText } from '../src/common/utils/search-text.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
 
 const check = makeCheck('sale-last-price');
@@ -33,7 +34,7 @@ async function main() {
     discountAmount: '0', settlement: 'cash',
   }) as never;
   try {
-    const customer = await prisma.customer.create({ data: { name: `lp${sfx}`, nameNorm: `lp${sfx}` }, select: { id: true } });
+    const customer = await prisma.customer.create({ data: { name: `lp${sfx}`, nameNorm: `lp${sfx}`, searchText: buildCustomerSearchText({ name: `lp${sfx}`, contact: null, phone: null }) }, select: { id: true } });
     customerId = customer.id;
     const unit = await prisma.unit.create({ data: { name: `lpu${sfx}`, nameNorm: `lpu${sfx}` }, select: { id: true } });
     unitId = unit.id;

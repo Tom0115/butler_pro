@@ -21,7 +21,7 @@ import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
 import { changedFields } from '../../../common/crud/changed-fields.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { keywordTokenConds, nameRankSql } from '../../../common/utils/search-conditions.js';
+import { keywordTextConds, nameRankSql } from '../../../common/utils/search-conditions.js';
 import { buildBrandSearchText, parseKeywordQuery } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
@@ -59,10 +59,10 @@ function brandAuditSnapshot(row: BrandAuditRow): Record<string, unknown> {
   return { name: row.name, status: row.status, remark: row.remark };
 }
 
-function brandDerivedColumns(name: string): { nameNorm: string; searchToken: string } {
+function brandDerivedColumns(name: string): { nameNorm: string; searchText: string } {
   return {
     nameNorm: normalizeForDup(name),
-    searchToken: buildBrandSearchText(name),
+    searchText: buildBrandSearchText(name),
   };
 }
 
@@ -87,7 +87,7 @@ export class BrandService {
     const keyword = query.keyword ?? '';
     const conds: Prisma.Sql[] = [];
     if (query.status) conds.push(Prisma.sql`status = ${query.status}::"BrandStatus"`);
-    conds.push(...keywordTokenConds(parseKeywordQuery(keyword)));
+    conds.push(...keywordTextConds(parseKeywordQuery(keyword)));
     const whereSql =
       conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
     const rank = nameRankSql(keyword);
@@ -178,7 +178,7 @@ export class BrandService {
               next.name = name;
               const derived = brandDerivedColumns(name);
               next.nameNorm = derived.nameNorm;
-              next.searchToken = derived.searchToken;
+              next.searchText = derived.searchText;
             }
             if (changed.has('status')) next.status = dto.status;
             if (changed.has('remark')) next.remark = dto.remark;
@@ -305,14 +305,14 @@ export class BrandService {
   async options() {
     const rows = await this.prisma.brand.findMany({
       orderBy: { id: 'desc' },
-      select: { id: true, name: true, status: true, searchToken: true },
+      select: { id: true, name: true, status: true, searchText: true },
     });
     return {
       list: rows.map((r) => ({
         id: toWireId(r.id),
         name: r.name,
         status: r.status as BrandDto['status'],
-        searchToken: r.searchToken,
+        searchText: r.searchText,
       })),
     };
   }

@@ -60,7 +60,7 @@ export function useProductListFilters(resetPage: () => void) {
     ...(brandList.value?.list ?? []).map((b) => ({
       value: b.id,
       label: b.name,
-      searchToken: b.searchToken,
+      searchText: b.searchText,
     })),
   ]);
   const stockOptions: Array<{ label: string; value: typeof ALL_STOCK | ProductStockFilter }> = [

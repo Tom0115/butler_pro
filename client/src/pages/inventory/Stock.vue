@@ -104,7 +104,7 @@ const brandOptions = computed(() => [
   ...(brandList.value?.list ?? []).map((b) => ({
     value: b.id,
     label: b.name,
-    searchToken: b.searchToken,
+    searchText: b.searchText,
   })),
 ]);
 // 品牌在管理页被删除后，筛选残留的 id 无匹配选项（naive 显示裸数字），自动清回"全部"

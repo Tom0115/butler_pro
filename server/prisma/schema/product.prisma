@@ -8,7 +8,7 @@ model Brand {
   id        BigInt      @id @default(autoincrement())
   name      String      @unique @db.VarChar(50)
   nameNorm  String      @unique @map("name_norm") @db.Text
-  searchToken String    @default("") @map("search_token")
+  searchText String    @map("search_text")
 
   version   Int         @default(0)
   status    BrandStatus @default(enabled)

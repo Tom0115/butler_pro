@@ -21,29 +21,29 @@ async function main(): Promise<void> {
       name: string;
       contact: string | null;
       phone: string | null;
-      search_token: string;
-    }>('SELECT id, name, contact, phone, search_token FROM customers ORDER BY id');
+      search_text: string;
+    }>('SELECT id, name, contact, phone, search_text FROM customers ORDER BY id');
     let updated = 0;
     for (const r of rows) {
       const token = buildCustomerSearchText({ name: r.name, contact: r.contact, phone: r.phone });
-      if (token !== r.search_token) {
-        await pool.query('UPDATE customers SET search_token = $1 WHERE id = $2', [token, r.id]);
+      if (token !== r.search_text) {
+        await pool.query('UPDATE customers SET search_text = $1 WHERE id = $2', [token, r.id]);
         updated++;
       }
     }
     const { rows: emptyRows } = await pool.query<{ count: string }>(
-      "SELECT count(*)::text AS count FROM customers WHERE search_token = ''",
+      "SELECT count(*)::text AS count FROM customers WHERE search_text = ''",
     );
     if (emptyRows[0]?.count !== '0') {
-      throw new Error(`仍有 ${emptyRows[0]?.count ?? '?'} 行 search_token 为空`);
+      throw new Error(`仍有 ${emptyRows[0]?.count ?? '?'} 行 search_text 为空`);
     }
-    console.log(`backfill customer search_token：扫描 ${rows.length} 行，更新 ${updated} 行`);
+    console.log(`backfill customer search_text：扫描 ${rows.length} 行，更新 ${updated} 行`);
   } finally {
     await pool.end();
   }
 }
 
 void main().catch((e) => {
-  console.error('backfill customer search_token FAIL —', e instanceof Error ? e.message : e);
+  console.error('backfill customer search_text FAIL —', e instanceof Error ? e.message : e);
   process.exit(1);
 });

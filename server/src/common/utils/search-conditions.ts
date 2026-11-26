@@ -3,9 +3,9 @@ import { containsPattern, prefixPattern } from './like-escape.js';
 import { normalizeForDup } from './name-dup.js';
 import type { KeywordPhrase } from './search-text.js';
 
-export function keywordTokenConds(units: KeywordPhrase[]): Prisma.Sql[] {
+export function keywordTextConds(units: KeywordPhrase[]): Prisma.Sql[] {
   return units.map(
-    (unit) => Prisma.sql`search_token LIKE ${containsPattern(unit.compact || unit.raw)}`,
+    (unit) => Prisma.sql`search_text LIKE ${containsPattern(unit.compact || unit.raw)}`,
   );
 }
 

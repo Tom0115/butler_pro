@@ -50,7 +50,7 @@ async function main() {
     } as AuthUser;
 
     const row = await prisma.customer.create({
-      data: { name, nameNorm: normalizeForDup(name), creatorId: user.id },
+      data: { name, nameNorm: normalizeForDup(name), searchText: buildCustomerSearchText({ name, contact: null, phone: null }), creatorId: user.id },
       select: { id: true, version: true },
     });
     customerId = row.id;
@@ -139,11 +139,11 @@ async function main() {
 
     const clashBase = `${name}_clash`;
     const clashA = await prisma.customer.create({
-      data: { name: `${clashBase}_a`, nameNorm: normalizeForDup(`${clashBase}_a`), creatorId: user.id },
+      data: { name: `${clashBase}_a`, nameNorm: normalizeForDup(`${clashBase}_a`), searchText: buildCustomerSearchText({ name: `${clashBase}_a`, contact: null, phone: null }), creatorId: user.id },
       select: { id: true, name: true, version: true },
     });
     const clashB = await prisma.customer.create({
-      data: { name: `${clashBase}_b`, nameNorm: normalizeForDup(`${clashBase}_b`), creatorId: user.id },
+      data: { name: `${clashBase}_b`, nameNorm: normalizeForDup(`${clashBase}_b`), searchText: buildCustomerSearchText({ name: `${clashBase}_b`, contact: null, phone: null }), creatorId: user.id },
       select: { id: true },
     });
     let clashErr: BizException | undefined;
@@ -204,7 +204,7 @@ async function main() {
 
     const offName = `${name}_off`;
     const offRow = await prisma.customer.create({
-      data: { name: offName, nameNorm: normalizeForDup(offName), status: CUSTOMER_STATUS.DISABLED, creatorId: user.id },
+      data: { name: offName, nameNorm: normalizeForDup(offName), searchText: buildCustomerSearchText({ name: offName, contact: null, phone: null }), status: CUSTOMER_STATUS.DISABLED, creatorId: user.id },
       select: { id: true },
     });
     let offErr: BizException | undefined;
@@ -250,7 +250,7 @@ async function main() {
 
     const staleName = `${name}_stale`;
     const staleRow = await prisma.customer.create({
-      data: { name: staleName, nameNorm: normalizeForDup(staleName), creatorId: user.id },
+      data: { name: staleName, nameNorm: normalizeForDup(staleName), searchText: buildCustomerSearchText({ name: staleName, contact: null, phone: null }), creatorId: user.id },
       select: { id: true },
     });
     let staleErr: BizException | undefined;
@@ -275,7 +275,7 @@ async function main() {
     const fresh = async (suffix: string, extra: Record<string, unknown> = {}) => {
       const nm = `${name}_${suffix}_${Math.random().toString(36).slice(2, 8)}`;
       const created = await prisma.customer.create({
-        data: { name: nm, nameNorm: normalizeForDup(nm), creatorId: user.id, ...extra },
+        data: { name: nm, nameNorm: normalizeForDup(nm), searchText: buildCustomerSearchText({ name: nm, contact: null, phone: null }), creatorId: user.id, ...extra },
         select: { id: true, version: true, name: true },
       });
       return created;
@@ -598,7 +598,7 @@ async function main() {
 
     const stName = `${name}_st`;
     const stRow = await prisma.customer.create({
-      data: { name: stName, nameNorm: normalizeForDup(stName), creatorId: user.id },
+      data: { name: stName, nameNorm: normalizeForDup(stName), searchText: buildCustomerSearchText({ name: stName, contact: null, phone: null }), creatorId: user.id },
       select: { id: true },
     });
     const stSettled = await Promise.allSettled(
@@ -636,12 +636,12 @@ async function main() {
 
     const alName = `${name}_sk_already`;
     const alRow = await prisma.customer.create({
-      data: { name: alName, nameNorm: normalizeForDup(alName), creatorId: user.id, status: CUSTOMER_STATUS.DISABLED },
+      data: { name: alName, nameNorm: normalizeForDup(alName), searchText: buildCustomerSearchText({ name: alName, contact: null, phone: null }), creatorId: user.id, status: CUSTOMER_STATUS.DISABLED },
       select: { id: true },
     });
     const mvName = `${name}_sk_move`;
     const mvRow = await prisma.customer.create({
-      data: { name: mvName, nameNorm: normalizeForDup(mvName), creatorId: user.id },
+      data: { name: mvName, nameNorm: normalizeForDup(mvName), searchText: buildCustomerSearchText({ name: mvName, contact: null, phone: null }), creatorId: user.id },
       select: { id: true },
     });
     const missingId = '999999999';
@@ -685,7 +685,7 @@ async function main() {
     const bdIds: string[] = [];
     for (const suffix of ['bd1', 'bd2']) {
       const nm = `${name}_${suffix}`;
-      const r = await prisma.customer.create({ data: { name: nm, nameNorm: normalizeForDup(nm), creatorId: user.id }, select: { id: true } });
+      const r = await prisma.customer.create({ data: { name: nm, nameNorm: normalizeForDup(nm), searchText: buildCustomerSearchText({ name: nm, contact: null, phone: null }), creatorId: user.id }, select: { id: true } });
       bdIds.push(String(r.id));
     }
     const bdSettled = await Promise.allSettled([
@@ -785,14 +785,14 @@ async function main() {
     const pgIds: bigint[] = [];
     for (let i = 0; i < 30; i += 1) {
       const nm = `${name}_pg_${i}`;
-      const r = await prisma.customer.create({ data: { name: nm, nameNorm: normalizeForDup(nm), creatorId: user.id }, select: { id: true } });
+      const r = await prisma.customer.create({ data: { name: nm, nameNorm: normalizeForDup(nm), searchText: buildCustomerSearchText({ name: nm, contact: null, phone: null }), creatorId: user.id }, select: { id: true } });
       pgIds.push(r.id);
     }
     let churning = true;
     const churn = (async () => {
       for (let round = 1; churning && round <= 300; round += 1) {
         const nm = `${name}_pg_tmp_${round}`;
-        const rowC = await prisma.customer.create({ data: { name: nm, nameNorm: normalizeForDup(nm), creatorId: user.id }, select: { id: true } });
+        const rowC = await prisma.customer.create({ data: { name: nm, nameNorm: normalizeForDup(nm), searchText: buildCustomerSearchText({ name: nm, contact: null, phone: null }), creatorId: user.id }, select: { id: true } });
         await prisma.customer.delete({ where: { id: rowC.id } });
       }
     })();
@@ -821,7 +821,7 @@ async function main() {
         data: {
           name: nm,
           nameNorm: normalizeForDup(nm),
-          searchToken: buildCustomerSearchText({ name: nm, contact: null, phone: null }),
+          searchText: buildCustomerSearchText({ name: nm, contact: null, phone: null }),
           creatorId: user.id,
         },
         select: { id: true },
@@ -836,7 +836,7 @@ async function main() {
       optionRowIds.every((id) => full.list.some((c) => c.id === String(id))),
     );
     const seeded = full.list.filter((c) => c.id.startsWith(optionsPrefix));
-    check('options 行带 searchToken（本地过滤数据源）', seeded.every((c) => c.searchToken.length > 0));
+    check('options 行带 searchText（本地过滤数据源）', seeded.every((c) => c.searchText.length > 0));
     const ids = full.list.map((c) => c.id);
     check(
       'options id DESC：响应序与库内 id 降序一致',
@@ -854,7 +854,7 @@ async function main() {
     check('探针临时客户已清理，行数回到基线', (await prisma.customer.count()) === optionsBaseline);
 
     console.log(
-      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 改名竞速 name_norm 同步 / 审计同事务 / 空保存不写 / 改名撞名被唯一键拦下且 A 行原样 / ensure 只建一条 / 并发删除只成一次 / 单删被引用 IN_USE 分级（销售/退货/双引用销售优先，拦截不动 version 不留痕） / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 / options 全量含停用·searchToken·id DESC / before 过期不覆盖 / 七路混跑守恒 / 批删×并发开单交错互斥 / 审计失败整笔回滚 全部成立',
+      'probe:crud-customer PASS — 并发互斥 / 无丢失更新 / 改名竞速 name_norm 同步 / 审计同事务 / 空保存不写 / 改名撞名被唯一键拦下且 A 行原样 / ensure 只建一条 / 并发删除只成一次 / 单删被引用 IN_USE 分级（销售/退货/双引用销售优先，拦截不动 version 不留痕） / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 / options 全量含停用·searchText·id DESC / before 过期不覆盖 / 七路混跑守恒 / 批删×并发开单交错互斥 / 审计失败整笔回滚 全部成立',
     );
   } finally {
     await prisma.salesOrder

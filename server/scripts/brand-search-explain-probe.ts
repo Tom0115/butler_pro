@@ -19,7 +19,7 @@ function resolveConnectionString(): string {
 
 const TEXT_IDX = 'products_search_text_trgm_idx';
 const BRAND_IDX = 'products_brand_id_idx';
-const BRAND_TOKEN_TRGM = 'brands_search_token_trgm_idx';
+const BRAND_TOKEN_TRGM = 'brands_search_text_trgm_idx';
 
 async function main(): Promise<void> {
   const pool = new Pool({ connectionString: resolveConnectionString() });
@@ -33,16 +33,16 @@ async function main(): Promise<void> {
     if (!names.has(TEXT_IDX)) fail(`缺索引 ${TEXT_IDX}（全文检索会退化为 Seq Scan）`);
     if (!names.has(BRAND_IDX)) fail(`缺索引 ${BRAND_IDX}（品牌两段式无法走 btree）`);
     const col = await client.query(
-      `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'brands' AND column_name = 'search_token'`,
+      `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'brands' AND column_name = 'search_text'`,
     );
-    if (col.rowCount === 0) fail('search_token 列不存在（方案 A 迁移未应用？）');
+    if (col.rowCount === 0) fail('brands.search_text 列不存在（检索列统一迁移未应用？）');
 
     const bIdx = await client.query<{ indexname: string }>(
       `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'brands'`,
     );
     const bNames = new Set(bIdx.rows.map((r) => r.indexname));
     if (!bNames.has(BRAND_TOKEN_TRGM)) fail(`缺索引 ${BRAND_TOKEN_TRGM}（品牌关键字会全表扫）`);
-    if (bNames.has('brands_name_trgm_idx')) fail('brands_name_trgm_idx 已退役（检索纯 token 单路），不应再存在');
+    if (bNames.has('brands_name_trgm_idx')) fail('brands_name_trgm_idx 已退役（检索纯 searchText 单路），不应再存在');
 
     await client.query('BEGIN');
     await client.query('SET LOCAL enable_seqscan = off');
@@ -63,13 +63,13 @@ async function main(): Promise<void> {
     const brandPlan = await client.query<{ 'QUERY PLAN': string }>(
       `EXPLAIN
          SELECT id FROM brands
-          WHERE search_token LIKE '%zhengtai%'
+          WHERE search_text LIKE '%zhengtai%'
           ORDER BY id DESC LIMIT 20`,
     );
     await client.query('ROLLBACK');
     const brandText = brandPlan.rows.map((r) => r['QUERY PLAN']).join('\n');
     if (!brandText.includes(BRAND_TOKEN_TRGM)) fail(`品牌关键字未用到 ${BRAND_TOKEN_TRGM}：\n${brandText}`);
-    if (brandText.includes('BitmapOr')) fail(`品牌关键字已是纯 token 单路，不应再出现 OR 的 BitmapOr：\n${brandText}`);
+    if (brandText.includes('BitmapOr')) fail(`品牌关键字已是纯 searchText 单路，不应再出现 OR 的 BitmapOr：\n${brandText}`);
 
     console.log(`probe:brand-search PASS — 两段式查询同时命中 ${TEXT_IDX} + ${BRAND_IDX}`);
     console.log(

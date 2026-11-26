@@ -16,24 +16,24 @@ function resolveConnectionString(): string {
 async function main(): Promise<void> {
   const pool = new Pool({ connectionString: resolveConnectionString() });
   try {
-    const { rows } = await pool.query<{ id: string; name: string; search_token: string }>(
-      'SELECT id, name, search_token FROM brands ORDER BY id',
+    const { rows } = await pool.query<{ id: string; name: string; search_text: string }>(
+      'SELECT id, name, search_text FROM brands ORDER BY id',
     );
     let updated = 0;
     for (const r of rows) {
       const token = buildBrandSearchText(r.name);
-      if (token !== r.search_token) {
-        await pool.query('UPDATE brands SET search_token = $1 WHERE id = $2', [token, r.id]);
+      if (token !== r.search_text) {
+        await pool.query('UPDATE brands SET search_text = $1 WHERE id = $2', [token, r.id]);
         updated++;
       }
     }
-    console.log(`backfill brand search_token：扫描 ${rows.length} 行，更新 ${updated} 行`);
+    console.log(`backfill brand search_text：扫描 ${rows.length} 行，更新 ${updated} 行`);
   } finally {
     await pool.end();
   }
 }
 
 void main().catch((e) => {
-  console.error('backfill brand search_token FAIL —', e instanceof Error ? e.message : e);
+  console.error('backfill brand search_text FAIL —', e instanceof Error ? e.message : e);
   process.exit(1);
 });

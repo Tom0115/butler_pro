@@ -49,7 +49,7 @@ const { data, isFetching } = useQuery({
 function matchOption(pattern: string, option: SelectOption): boolean {
   const term = pattern.trim().toLowerCase();
   if (!term) return true;
-  const token = typeof option.searchToken === 'string' ? option.searchToken.toLowerCase() : '';
+  const token = typeof option.searchText === 'string' ? option.searchText.toLowerCase() : '';
   const label = typeof option.label === 'string' ? option.label.toLowerCase() : '';
   return token.includes(term) || label.includes(term);
 }
@@ -61,7 +61,7 @@ const baseOptions = computed(() => {
       value: c.id,
       label: disabled ? `${c.name}（已停用）` : c.name,
       disabled,
-      searchToken: c.searchToken,
+      searchText: c.searchText,
     };
   });
   return props.includeDisabled ? all : all.sort((a, b) => Number(a.disabled) - Number(b.disabled));

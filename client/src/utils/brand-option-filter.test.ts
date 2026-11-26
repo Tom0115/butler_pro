@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { filterBrandOption } from './brand-option-filter.js';
 
-const gongniu = { label: '公牛', value: 1, searchToken: '公牛 gongniu gn' };
+const gongniu = { label: '公牛', value: 1, searchText: '公牛 gongniu gn' };
 
 test('filterBrandOption: 中文名、全拼、首字母都能命中', () => {
   assert.equal(filterBrandOption('公牛', gongniu), true);

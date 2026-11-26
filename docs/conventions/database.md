@@ -52,7 +52,7 @@ pnpm exec prisma migrate deploy
 **生成物里恒有的噪音**：每次 `--create-only` 的头部都是这 4 条 `DROP INDEX`——
 
 ```
-brands_search_token_trgm_idx / products_search_text_trgm_idx / sale_return_items_search_text_trgm_idx / sales_order_items_search_text_trgm_idx
+brands_search_text_trgm_idx / products_search_text_trgm_idx / sale_return_items_search_text_trgm_idx / sales_order_items_search_text_trgm_idx
 ```
 
 它们是 schema 外手工建的 trgm GIN 索引，Prisma 当漂移处理。**必须删**，删了才算审查过。
@@ -224,7 +224,7 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 9 个 CHECK（diff 全丢）、4 个部分索引的 `WHERE`（diff 丢子句）、2 个 `lower()` 索引、
 `pg_trgm` 扩展、双角色 + ACL。
 
-`<kind>` 取值：`extension` / `role` / `expr-index` / `partial-index` / `trgm` / `check` / `acl` / `backfill`。
+`<kind>` 取值：`extension` / `role` / `expr-index` / `partial-index` / `trgm` / `check` / `acl` / `backfill` / `rename`。
 
 ---
 
@@ -249,7 +249,7 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 
 | 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
 |---|---|---|---|---|
-| 94 | `brands_search_token_trgm_idx` GIN(search_token gin_trgm_ops) | trgm | 同上 | 品牌列表与下拉关键字检索退化为全表扫，万级行后明显变慢 |
+| 94 | `brands_search_text_trgm_idx` GIN(search_text gin_trgm_ops)（基线建名 `brands_search_token_trgm_idx`，20261126000002 改名） | trgm | 同上 | 品牌列表与下拉关键字检索退化为全表扫，万级行后明显变慢 |
 | 102 | `categories_name_parent_norm_key` UNIQUE(name_norm, parent_id) WHERE parent_id IS NOT NULL | partial-index | Prisma 无部分索引语法 | 同一父级下归一后重名的分类可并存（移动/改名漏检时静默产生重复） |
 | 104 | `categories_name_root_norm_key` UNIQUE(name_norm) WHERE parent_id IS NULL | partial-index | 无部分索引 | 一级分类归一后重名可并存 |
 | 106 | `categories_parent_sort_uidx` UNIQUE(parent_id, sort_order) WHERE parent_id IS NOT NULL | partial-index | 无部分索引 | 同一父级下 sort_order 可重复（建档/移动并发时同级并列，只能靠 id 兜底排序） |
@@ -294,6 +294,17 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 
 ---
 
+### 20261126000002_search_column_rename — 检索词袋列统一（brands/customers 改名）
+
+检索词袋列全仓统一名 `search_text`（原 brands/customers 叫 `search_token`）；同笔 `DROP DEFAULT`，
+派生列不再有 DB 兜底空串，漏写方由 Prisma create 类型检查拦截（语义源在写入器）。
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 4-5 | `ALTER TABLE brands/customers RENAME COLUMN search_token TO search_text` | rename | Prisma diff 对改名只会生成 DROP+ADD（词袋数据全丢） | 列名与 schema 永久漂移，diff 恒报漂移；照生成物跑会清空两列检索数据 |
+| 6 | `ALTER INDEX brands_search_token_trgm_idx RENAME TO brands_search_text_trgm_idx` | rename | 索引名被登记册与 probe:brand-search 断言引用 | 名字三方不一致，探针红 |
+| 8-9 | `ALTER TABLE brands/customers ALTER COLUMN search_text DROP DEFAULT` | rename | 同笔去 DB 兜底（表设计口径：default 仅兜底不承载语义） | 漏写 search_text 的写入方静默落 `''`、该行检索悄悄失效 |
+
 ### 附：不算手写（容易误判，别标记）
 
 以下都是 Prisma schema 能表达、由 `migrate` / diff 生成的普通 DDL：
@@ -312,7 +323,7 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 每行 `<kind> <name>`，`kind ∈ { index, check, extension, role, append_only }`。
 
 <!-- handwritten-manifest:start
-index brands_search_token_trgm_idx
+index brands_search_text_trgm_idx
 index categories_name_parent_norm_key
 index categories_name_root_norm_key
 index categories_parent_sort_uidx

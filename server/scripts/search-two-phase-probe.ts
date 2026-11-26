@@ -147,20 +147,20 @@ async function main(): Promise<void> {
 
     const phoneHits = await customerSvc.list({ keyword: '139-0000', page: 1, pageSize: 20 } as never);
     if (!phoneHits.list.some((r) => r.name === `${PREFIX}cust-phone`)) {
-      fail('客户列表搜电话片段 "139-0000" 没命中（phone 未进 search_token / compact needle 失效）');
+      fail('客户列表搜电话片段 "139-0000" 没命中（phone 未进 search_text / compact needle 失效）');
     }
     const contactHits = await customerSvc.list({ keyword: 'zhangsan', page: 1, pageSize: 20 } as never);
     if (!contactHits.list.some((r) => r.name === `${PREFIX}cust-phone`)) {
-      fail('客户列表搜联系人全拼 "zhangsan" 没命中（search_token 写侧失效？）');
+      fail('客户列表搜联系人全拼 "zhangsan" 没命中（search_text 写侧失效？）');
     }
     const remarkHits = await customerSvc.list({ keyword: '暗号甲', page: 1, pageSize: 20 } as never);
     if (remarkHits.list.some((r) => r.name === `${PREFIX}cust-phone`)) {
       fail('客户列表搜备注命中了客户（备注应退出关键字检索）');
     }
     const emptyToken = await prisma.customer.count({
-      where: { name: { startsWith: PREFIX }, searchToken: '' },
+      where: { name: { startsWith: PREFIX }, searchText: '' },
     });
-    if (emptyToken > 0) fail(`临时客户出现空 search_token ${emptyToken} 行`);
+    if (emptyToken > 0) fail(`临时客户出现空 search_text ${emptyToken} 行`);
 
     const saleSvc = new SaleQueryService(prisma as unknown as PrismaService);
     const saleNarrow = await saleSvc.list({ keyword: `${PREFIX}k-1`, page: 1, pageSize: 5 } as never);

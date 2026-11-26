@@ -640,7 +640,7 @@ describe('batchDelete', () => {
 });
 
 describe('options', () => {
-  it('零参全量：findMany 无 where 含停用、id asc 保持预置单位序，行形 id/name/status（无 searchToken）', async () => {
+  it('零参全量：findMany 无 where 含停用、id asc 保持预置单位序，行形 id/name/status（无 searchText）', async () => {
     let args: Record<string, unknown> | undefined;
     const prisma = {
       unit: {

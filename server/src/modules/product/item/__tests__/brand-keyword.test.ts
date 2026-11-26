@@ -7,19 +7,19 @@ import {
 } from '../brand-keyword.js';
 
 describe('resolveKeywordBrandIds', () => {
-  it('单查询把每个词映射为 id 数组（按 search_token 切分，词序无关）', async () => {
+  it('单查询把每个词映射为 id 数组（按 search_text 切分，词序无关）', async () => {
 
     const table = [
-      { id: 3n, searchToken: 'zheng zhengtai zt' },
-      { id: 8n, searchToken: 'chint chintgroup' },
+      { id: 3n, searchText: 'zheng zhengtai zt' },
+      { id: 8n, searchText: 'chint chintgroup' },
     ];
     let callCount = 0;
     const db = {
       brand: {
-        findMany: async (args: { where: { OR: Array<{ searchToken: { contains: string } }> } }) => {
+        findMany: async (args: { where: { OR: Array<{ searchText: { contains: string } }> } }) => {
           callCount += 1;
-          const needles = args.where.OR.map((o) => o.searchToken.contains.replace(/\\/g, ''));
-          return table.filter((r) => needles.some((c) => r.searchToken.includes(c)));
+          const needles = args.where.OR.map((o) => o.searchText.contains.replace(/\\/g, ''));
+          return table.filter((r) => needles.some((c) => r.searchText.includes(c)));
         },
       },
     } as unknown as BrandKeywordDb;

@@ -28,7 +28,7 @@ describe('buildSearchText', () => {
     assert.ok(st.includes('ksf'), '首字母');
   });
 
-  it('别名进入聚合字段；品牌不进（方案 A：品牌检索在 search_token）', () => {
+  it('别名进入聚合字段；品牌不进（方案 A：品牌检索在 brands.search_text）', () => {
     const st = buildSearchText({
       name: '可乐',
       code: '1003',

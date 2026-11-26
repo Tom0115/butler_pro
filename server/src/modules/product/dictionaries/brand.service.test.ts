@@ -283,7 +283,7 @@ function stubUpdate(opts: {
 }
 
 describe('update', () => {
-  it('命中 version：CAS where 带 id+version，返回行 version 自增且 searchToken 按新名重算', async () => {
+  it('命中 version：CAS where 带 id+version，返回行 version 自增且 searchText 按新名重算', async () => {
     const captured: { where?: Record<string, unknown>; data?: Record<string, unknown> } = {};
     const { service, logs } = stubUpdate({
       before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },
@@ -294,7 +294,7 @@ describe('update', () => {
       operator,
     );
     assert.deepEqual(captured.where, { id: 1n, version: 3 });
-    assert.equal(captured.data?.searchToken, buildBrandSearchText('正泰电工'));
+    assert.equal(captured.data?.searchText, buildBrandSearchText('正泰电工'));
     assert.deepEqual(captured.data?.version, { increment: 1 });
 
     assert.equal(r.version, 4);
@@ -361,7 +361,7 @@ describe('update', () => {
     assert.equal(logs.length, 0);
   });
 
-  it('只改状态（name 缺省）→ data 里没有 name/searchToken，名字不会被 undefined 覆盖', async () => {
+  it('只改状态（name 缺省）→ data 里没有 name/searchText，名字不会被 undefined 覆盖', async () => {
     const captured: { where?: Record<string, unknown>; data?: Record<string, unknown> } = {};
     const { service, logs } = stubUpdate({
       before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },
@@ -373,7 +373,7 @@ describe('update', () => {
     );
 
     assert.equal('name' in (captured.data ?? {}), false);
-    assert.equal('searchToken' in (captured.data ?? {}), false);
+    assert.equal('searchText' in (captured.data ?? {}), false);
     assert.equal('remark' in (captured.data ?? {}), false);
     assert.equal(captured.data?.status, BRAND_STATUS.DISABLED);
     assert.equal(r.version, 4);

@@ -155,14 +155,14 @@
 ### 5.3 商品
 
 - **products**：`code` 唯一（新建留空=服务端分配 `P`+顺序号 P1001…；`P`+纯数字为保留段，手填/导入拒；归一化：全角转半角、不许含空白、字符集限半角可打印 ASCII + 汉字、至少一字母/数字/汉字；编辑必填）、`name`、`aliases`(逗号分隔)、`dup_key` 唯一（`名称|规格|品牌id` 规范化拼接，停用占名，唯一写入点 `toProductData`）、`search_text`(三形态 raw/compact/words+拼音，统一小写)、`category_id`、`brand_id`、`spec`、`unit_id`、`sale_price`、`purchase_price`(人工参考价)、`min_stock`(补货线)、`max_stock`(压货线)、`status`、`version`(乐观锁)、`remark`。
-  - **检索机制**：保存时把 name/code/spec/别名逐条生成 raw/compact/words 三形态拼成一字段；查询两阶段——先精确整段匹配 raw/compact，零命中才回退按空格分词逐词 LIKE AND；品牌名**不进** search_text，检索在 `brands.search_token`（读侧两段式，品牌改名不必重算全表）；相关性排序 = 命中形态分档（编码全等 > 编码前缀 > raw > compact > 其余）+ 词级信号（实现 `product-search-rank.ts`）。判据 `pnpm --filter @butler/server probe:search`。
+  - **检索机制**：保存时把 name/code/spec/别名逐条生成 raw/compact/words 三形态拼成一字段；查询两阶段——先精确整段匹配 raw/compact，零命中才回退按空格分词逐词 LIKE AND；品牌名**不进** products.search_text，检索在 `brands.search_text`（读侧两段式，品牌改名不必重算全表）；相关性排序 = 命中形态分档（编码全等 > 编码前缀 > raw > compact > 其余）+ 词级信号（实现 `product-search-rank.ts`）。判据 `pnpm --filter @butler/server probe:search`。
   - **规模上限重审触发器**：① 商品总数破 3 万；② 搜索 P95 > 200ms；③ EXPLAIN 出现 `Seq Scan on products`。（耗时 ∝ 命中行数，翻页不省钱；两字中文词用不上 trgm 索引。）
   - **并发编辑保护**：`version` 乐观锁，编辑表单装载取 version、保存原样回传，`updateManyAndReturn where {id, version}` CAS 自增，陈旧 → `PRODUCT_VERSION_CONFLICT`；行内改价只自增不校验整行令牌，但所有改价都必须带期望价 CAS（`expectedSalePrice`/`expectedPurchasePrice` → `PRODUCT_PRICE_CHANGED`），不再后写者胜。
 - **product_price_history**（只增不改）：`product_id`(级联删)、`target`(sale/purchase)、`from_price`(null=建档首行)、`to_price`、`username`、`created_at`；索引 `(product_id, created_at desc)`；四路径经 `recordPriceHistory` 收口写入（未变不落行、清空进货价也落一行）；查询 `POST /product/price-history` 最近 100 条带 `hasMore`。
 
 ### 5.4 品牌与单位
 
-- **brands**：`name` 唯一（trim + 空白折叠 + 忽略大小写查重，`LOWER(name)` 表达式唯一索引）、`status`（停用退出新建候选，历史引用不受影响）、`remark`、`creator_id`、`search_token`（名称+全拼+首字母）。重名错误码 `PRODUCT_BRAND_EXISTS`。被商品引用不可删（D2 Restrict）。
+- **brands**：`name` 唯一（trim + 空白折叠 + 忽略大小写查重，`LOWER(name)` 表达式唯一索引）、`status`（停用退出新建候选，历史引用不受影响）、`remark`、`creator_id`、`search_text`（名称+全拼+首字母）。重名错误码 `PRODUCT_BRAND_EXISTS`。被商品引用不可删（D2 Restrict）。
 - **units**：`name` 唯一（口径同品牌，kg/KG 同名）、`status`、时间戳。重名 `PRODUCT_UNIT_EXISTS`。预置常用单位。不做合并/备注/创建人/检索词。
 - 品牌/单位批量操作 ids ≤200；单条删除非幂等 NOT_FOUND。
 

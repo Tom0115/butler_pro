@@ -71,7 +71,7 @@ export const CustomerOptionSchema = CustomerDtoSchema.pick({
   name: true,
   status: true,
 }).extend({
-  searchToken: z.string(),
+  searchText: z.string(),
 });
 
 export type CustomerOption = z.infer<typeof CustomerOptionSchema>;
@@ -186,7 +186,7 @@ export const customerContracts = {
   }),
   // 客户下拉（开单/筛选/退货共用）：无入参恒全量（含停用）——停用客户由前端承担：
   // 开单新引用灰显禁选（编辑已挂停用客户的老单选项不缺失），筛选/对账场景可选；
-  // 关键字/拼音命中由前端用 searchToken 本地 filter 完成（与品牌下拉同构），回显靠全量列表天然成立
+  // 关键字/拼音命中由前端用 searchText 本地 filter 完成（与品牌下拉同构），回显靠全量列表天然成立
   customerOptions: defineEndpoint('POST', '/customer/options', {
     response: z.object({ list: z.array(CustomerOptionSchema) }),
   }),

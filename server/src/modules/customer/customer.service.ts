@@ -28,7 +28,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { buildCustomerSearchText, parseKeywordQuery } from '../../common/utils/search-text.js';
-import { keywordTokenConds, nameRankSql } from '../../common/utils/search-conditions.js';
+import { keywordTextConds, nameRankSql } from '../../common/utils/search-conditions.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, updateWithCas } from '../../common/crud/cas.js';
 import { changedFields } from '../../common/crud/changed-fields.js';
@@ -129,10 +129,10 @@ function customerDerivedColumns(parts: {
   name: string;
   contact: string | null;
   phone: string | null;
-}): { nameNorm: string; searchToken: string } {
+}): { nameNorm: string; searchText: string } {
   return {
     nameNorm: normalizeForDup(parts.name),
-    searchToken: buildCustomerSearchText(parts),
+    searchText: buildCustomerSearchText(parts),
   };
 }
 
@@ -149,7 +149,7 @@ export class CustomerService {
     if (query.status) {
       conds.push(Prisma.sql`status::text = ${query.status}`);
     }
-    conds.push(...keywordTokenConds(parseKeywordQuery(keyword)));
+    conds.push(...keywordTextConds(parseKeywordQuery(keyword)));
     const whereSql =
       conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
     const rank = nameRankSql(keyword);
@@ -185,14 +185,14 @@ export class CustomerService {
   async options(): Promise<{ list: CustomerOption[] }> {
     const rows = await this.prisma.customer.findMany({
       orderBy: { id: 'desc' },
-      select: { id: true, name: true, status: true, searchToken: true },
+      select: { id: true, name: true, status: true, searchText: true },
     });
     return {
       list: rows.map((r) => ({
         id: toWireId(r.id),
         name: r.name,
         status: r.status as CustomerOption['status'],
-        searchToken: r.searchToken,
+        searchText: r.searchText,
       })),
     };
   }
@@ -257,7 +257,7 @@ export class CustomerService {
               const phone = dto.phone !== undefined ? dto.phone : b.phone;
               const derived = customerDerivedColumns({ name, contact, phone });
               if (changed.has('name')) next.nameNorm = derived.nameNorm;
-              next.searchToken = derived.searchToken;
+              next.searchText = derived.searchText;
             }
             return next;
           },
