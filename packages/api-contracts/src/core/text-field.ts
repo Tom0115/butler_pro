@@ -66,7 +66,6 @@ export function foldFullwidth(s: string): string {
 }
 
 const IDENTIFIER_ILLEGAL_RE = /[^\x21-\x7E\u4E00-\u9FFF]/;
-export const IDENTIFIER_CHARSET_MESSAGE = '只能使用半角字母、数字、符号和汉字';
 
 // 身份字段白名单：半角可打印 ASCII（不含空格）+ 汉字，越界一律拒。
 export function isIdentifierCharset(s: string): boolean {

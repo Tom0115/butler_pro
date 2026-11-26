@@ -6,7 +6,6 @@ import { moneyDtoSchema, moneyInputSchema, quantityDtoSchema, quantityInputSchem
 import {
   foldFullwidth,
   hasSearchableChar,
-  IDENTIFIER_CHARSET_MESSAGE,
   isIdentifierCharset,
   nullableTextAreaField,
   nullableTextField,
@@ -241,6 +240,7 @@ export function normalizeCodeInput(raw: string): string {
 }
 
 export const CODE_SPACE_MESSAGE = '不能包含空格';
+export const IDENTIFIER_CHARSET_MESSAGE = '只能使用半角字母、数字、符号和汉字';
 export const CODE_NEEDS_CHAR_MESSAGE = '至少要有一个字母、数字或汉字';
 
 export function codeIssue(s: string): string | null {

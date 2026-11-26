@@ -11,6 +11,7 @@ import {
   AUTO_CODE_WATERMARK_PATTERN,
   CODE_NEEDS_CHAR_MESSAGE,
   CODE_SPACE_MESSAGE,
+  IDENTIFIER_CHARSET_MESSAGE,
   PRODUCT_BATCH_IDS_MAX,
   ProductBatchIdsSchema,
   normalizeCodeInput,
@@ -20,7 +21,6 @@ import {
   ProductUpdateSchema,
 } from '../product/product.js';
 import { ProductImportRowDtoSchema } from '../product/import.js';
-import { IDENTIFIER_CHARSET_MESSAGE } from '../core/text-field.js';
 
 const parse = (input: unknown) => ProductUpdatePriceSchema.safeParse(input);
 
