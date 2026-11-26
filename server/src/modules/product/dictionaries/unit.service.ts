@@ -199,9 +199,7 @@ export class UnitService {
       loadBefore: (tx) => tx.unit.findUnique({ where: { id }, select: UNIT_SELECT }),
       snapshot: unitAuditSnapshot,
       inUseReason: async (tx, id) =>
-        (await tx.product.findFirst({ where: { unitId: id }, select: { id: true } })) !== null
-          ? '已被商品引用'
-          : null,
+        (await this.findInUseReasons([id], tx)).get(toWireId(id)) ?? null,
       deleteRow: async (tx, id, version) =>
         (await tx.unit.deleteMany({ where: { id, version } })).count,
       reloadVersion: () =>

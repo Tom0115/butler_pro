@@ -34,7 +34,7 @@ function stubService(opts: {
     },
   };
   const product = {
-    findFirst: async () => opts.referenced ?? null,
+    groupBy: async () => (opts.referenced ? [{ brandId: 1n, _count: { _all: 1 } }] : []),
   };
 
   const prisma = {

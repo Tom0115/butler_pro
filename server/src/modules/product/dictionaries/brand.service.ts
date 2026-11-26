@@ -215,9 +215,7 @@ export class BrandService {
       loadBefore: (tx) => tx.brand.findUnique({ where: { id }, select: BRAND_SELECT }),
       snapshot: brandAuditSnapshot,
       inUseReason: async (tx, id) =>
-        (await tx.product.findFirst({ where: { brandId: id }, select: { id: true } })) !== null
-          ? '已被商品引用'
-          : null,
+        (await this.findInUseReasons([id], tx)).get(toWireId(id)) ?? null,
       deleteRow: async (tx, id, version) =>
         (await tx.brand.deleteMany({ where: { id, version } })).count,
       reloadVersion: () =>

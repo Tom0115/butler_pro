@@ -126,13 +126,12 @@ function stubService(opts: StubOpts) {
       },
     },
     product: {
-      findFirst: async () => {
-        if (opts.captured) opts.captured.refProbe = true;
-        return opts.referenced ?? null;
-      },
       groupBy: async (args: Record<string, unknown>) => {
-        if (opts.captured) opts.captured.groupByArgs = args;
-        return opts.grouped ?? [];
+        if (opts.captured) {
+          opts.captured.refProbe = true;
+          opts.captured.groupByArgs = args;
+        }
+        return opts.grouped ?? (opts.referenced ? [{ unitId: ROW.id, _count: { _all: 1 } }] : []);
       },
     },
 
