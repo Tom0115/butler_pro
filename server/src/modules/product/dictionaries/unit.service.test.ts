@@ -635,3 +635,33 @@ describe('batchDelete', () => {
     assert.equal(logs.length, 1);
   });
 });
+
+describe('options', () => {
+  it('零参全量：findMany 无 where 含停用、id asc 保持预置单位序，行形 id/name/status（无 searchToken）', async () => {
+    let args: Record<string, unknown> | undefined;
+    const prisma = {
+      unit: {
+        findMany: async (a: Record<string, unknown>) => {
+          args = a;
+          return [
+            { id: 7n, name: '件', status: 'enabled' },
+            { id: 3n, name: '箱', status: 'disabled' },
+          ];
+        },
+      },
+    };
+    const service = new UnitService(
+      prisma as unknown as PrismaService,
+      { log: async () => {} } as unknown as OperationLogService,
+    );
+    const r = await service.options();
+    assert.deepEqual(args, {
+      orderBy: { id: 'asc' },
+      select: { id: true, name: true, status: true },
+    });
+    assert.deepEqual(r.list, [
+      { id: '7', name: '件', status: 'enabled' },
+      { id: '3', name: '箱', status: 'disabled' },
+    ]);
+  });
+});

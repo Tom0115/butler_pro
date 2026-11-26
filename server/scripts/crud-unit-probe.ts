@@ -264,6 +264,12 @@ async function main() {
     );
     const bdLeft = await prisma.unit.count({ where: { id: { in: bdIds.map((i) => toDbId(i)) } } });
     check('行确实都删掉了', bdLeft === 0, `剩 ${bdLeft} 行`);
+    const bdSkipped = bdResults.flatMap((r) => r.skipped) as Array<{ id: string; reasonCode?: string }>;
+    check(
+      'batchDelete：并发落空的一侧 skipped 带 reasonCode=missing（前端按 code 分组）',
+      bdSkipped.length === 2 && bdSkipped.every((s) => s.reasonCode === 'missing'),
+      JSON.stringify(bdSkipped),
+    );
     await prisma.operationLog.deleteMany({ where: { targetId: { in: bdIds.map((i) => toDbId(i)) } } });
 
     const pgIds: bigint[] = [];

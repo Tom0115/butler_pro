@@ -1,6 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
-import { dictionariesContracts } from '@butler/api-contracts';
-import { api } from '../helpers/api';
+import {
+  dictionariesContracts,
+  productContracts,
+  productImportCommitContract,
+} from '@butler/api-contracts';
+import { api, deleteProductById } from '../helpers/api';
 
 // 单位域护栏（2026-11-05）。断言口径：业务字段（name/status/version）与「发没发请求」，
 // 不看视觉；锚点全部本文件自建、末尾自清（删除带行上的 version，走真实乐观锁）。
@@ -13,7 +17,24 @@ const N_RELOAD = `zpR${SFX}`;
 const N_RELOAD_SRV = `zpR${SFX}s`;
 const N_BS1 = `zpB1${SFX}`;
 const N_BS2 = `zpB2${SFX}`;
-const ALL = [N_EMPTY, N_TOGGLE, N_CONFLICT, N_CONFLICT_UI, N_RELOAD, N_RELOAD_SRV, N_BS1, N_BS2];
+const N_REF_U = `zpV${SFX}`;
+const N_REF_P = `zpV${SFX}品`;
+const REF_CODE = `ZV${SFX}`;
+const N_IMP_U = `zpW${SFX}`;
+const IMP_P1 = `zpW${SFX}甲`;
+const IMP_P2 = `zpW${SFX}乙`;
+const ALL = [
+  N_EMPTY,
+  N_TOGGLE,
+  N_CONFLICT,
+  N_CONFLICT_UI,
+  N_RELOAD,
+  N_RELOAD_SRV,
+  N_BS1,
+  N_BS2,
+  N_REF_U,
+  N_IMP_U,
+];
 
 type UnitRow = { id: string; name: string; status: string; version: number };
 
@@ -154,6 +175,125 @@ test.describe.serial('单位域业务契约', () => {
     await page.getByRole('button', { name: /批量操作/ }).hover();
     await page.locator('.n-dropdown-option', { hasText: '批量停用' }).click();
     await expect(page.getByText('所选单位均已是停用状态，无需变更')).toBeVisible();
+  });
+
+  test('u6 停用引用语义：新商品挂停用单位拒 UNIT_DISABLED + 编辑沿用放行', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    const l = await api(page, productContracts.productList, { page: 1, pageSize: 20, keywords: N_REF_P });
+    for (const p of l.data.list) await deleteProductById(page, p.id);
+    const stale = await findUnit(page, N_REF_U);
+    if (stale) await api(page, dictionariesContracts.unitDelete, { id: stale.id, version: stale.version });
+
+    const u = await createUnit(page, N_REF_U);
+    const unitId = String(u);
+    const created = await api(page, productContracts.productCreate, {
+      code: REF_CODE,
+      name: N_REF_P,
+      aliases: [],
+      unitId,
+      salePrice: '10',
+    });
+    expect(created.code).toBe('OK');
+
+    const off = await patchUnit(page, N_REF_U, { status: 'disabled' });
+    expect(off.code).toBe('OK');
+
+    const deny = await api(page, productContracts.productCreate, {
+      code: `${REF_CODE}X`,
+      name: `${N_REF_P}新`,
+      aliases: [],
+      unitId,
+      salePrice: '10',
+    });
+    expect(deny.code).toBe('PRODUCT_UNIT_DISABLED');
+
+    // 编辑沿用放行（retained：unitId 同值沿用 → 停用不拦）
+    const d = await api(page, productContracts.productDetail, { id: created.data.id });
+    expect(d.code).toBe('OK');
+    const update = await api(page, productContracts.productUpdate, {
+      id: created.data.id,
+      version: d.data.version,
+      code: REF_CODE,
+      name: N_REF_P,
+      aliases: [],
+      unitId,
+      salePrice: '11',
+    });
+    expect(update.code).toBe('OK');
+
+    const on = await patchUnit(page, N_REF_U, { status: 'enabled' });
+    expect(on.code).toBe('OK');
+  });
+
+  test('u7 删除双防线：被商品引用 IN_USE 拒，删商品后可删', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    const refUnit = await findUnit(page, N_REF_U);
+    expect(refUnit).toBeTruthy();
+    const denied = await api(page, dictionariesContracts.unitDelete, {
+      id: refUnit!.id,
+      version: refUnit!.version,
+    });
+    expect(denied.code).toBe('PRODUCT_IN_USE');
+    expect(denied.message).toContain('引用');
+
+    const l = await api(page, productContracts.productList, { page: 1, pageSize: 20, keywords: N_REF_P });
+    const p = l.data.list.find((x: any) => x.name === N_REF_P);
+    expect(p).toBeTruthy();
+    const delProduct = await deleteProductById(page, p.id);
+    expect(delProduct.code).toBe('OK');
+
+    const refUnit2 = await findUnit(page, N_REF_U);
+    expect(refUnit2).toBeTruthy();
+    const del = await api(page, dictionariesContracts.unitDelete, {
+      id: refUnit2!.id,
+      version: refUnit2!.version,
+    });
+    expect(del.code).toBe('OK');
+    expect(await findUnit(page, N_REF_U)).toBeUndefined();
+  });
+
+  test('u8 导入路径单位解析：缺失拒 + 停用拒（行级 issue，不整批失败）', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    for (const kw of [IMP_P1, IMP_P2]) {
+      const l = await api(page, productContracts.productList, { page: 1, pageSize: 20, keywords: kw });
+      for (const p of l.data.list) await deleteProductById(page, p.id);
+    }
+    const staleU = await findUnit(page, N_IMP_U);
+    if (staleU) await api(page, dictionariesContracts.unitDelete, { id: staleU.id, version: staleU.version });
+
+    const created = await api(page, dictionariesContracts.unitCreate, { name: N_IMP_U });
+    expect(created.code).toBe('OK');
+    const off = await patchUnit(page, N_IMP_U, { status: 'disabled' });
+    expect(off.code).toBe('OK');
+
+    const missing = await api(page, productImportCommitContract, {
+      rows: [{ name: IMP_P1, unitName: `${N_IMP_U}不存在`, salePrice: '10' }],
+      options: {},
+    });
+    expect(missing.code).toBe('OK');
+    expect(missing.data.summary.imported).toBe(0);
+    expect(missing.data.summary.failed).toBe(1);
+    expect(missing.data.results[0].issues.map((i: any) => i.message).join(' ')).toContain('不存在');
+
+    const disabled = await api(page, productImportCommitContract, {
+      rows: [{ name: IMP_P2, unitName: N_IMP_U, salePrice: '10' }],
+      options: {},
+    });
+    expect(disabled.code).toBe('OK');
+    expect(disabled.data.summary.imported).toBe(0);
+    expect(disabled.data.summary.failed).toBe(1);
+    expect(disabled.data.results[0].issues.map((i: any) => i.message).join(' ')).toContain('已停用');
+
+    const impUnit = await findUnit(page, N_IMP_U);
+    expect(impUnit).toBeTruthy();
+    const del = await api(page, dictionariesContracts.unitDelete, {
+      id: impUnit!.id,
+      version: impUnit!.version,
+    });
+    expect(del.code).toBe('OK');
   });
 
   test('u9 清理本次新建的锚点', async ({ page }) => {
