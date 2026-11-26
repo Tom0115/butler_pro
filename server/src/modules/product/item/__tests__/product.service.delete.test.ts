@@ -108,10 +108,11 @@ const build = (stub: Stub) => {
     product: {
 
       findUnique: async () => (stub.exists === false ? null : { id: 42n, version: 1 }),
-      deleteMany: async (args: { where: { id: { in: bigint[] } } }) => {
+      deleteMany: async (args: { where: { id: bigint | { in: bigint[] } } }) => {
         if (stub.deleteError) throw stub.deleteError;
-        state.deleted += args.where.id.in.length;
-        return { count: args.where.id.in.length };
+        const n = typeof args.where.id === 'object' ? args.where.id.in.length : 1;
+        state.deleted += n;
+        return { count: n };
       },
     },
     inventoryRecord: { count: async () => stub.recordCount },

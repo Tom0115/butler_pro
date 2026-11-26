@@ -4,7 +4,6 @@ import { Prisma } from '../../../../generated/prisma-client/client.js';
 import {
   productAuditSnapshot,
   type ProductAuditRow,
-  type ProductDeleteRow,
 } from '../product-shared.js';
 
 const row = (over: Partial<ProductAuditRow> = {}): ProductAuditRow => ({
@@ -59,7 +58,7 @@ describe('productAuditSnapshot', () => {
 });
 
 describe('productAuditSnapshot · 删除行', () => {
-  const del = (over: Partial<ProductDeleteRow> = {}): ProductDeleteRow => ({
+  const del = (over: Partial<ProductAuditRow> = {}): ProductAuditRow & { id: bigint } => ({
     ...row(),
 
     id: 9n,

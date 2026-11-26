@@ -7,14 +7,43 @@ import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import type { ProductDetailRow } from '../product-shared.js';
 import { ProductUpdateService } from '../product-update.service.js';
 import { ProductPriceService } from '../product-price.service.js';
 import { toProductData } from '../product-shared.js';
 
 const operator: AuthUser = { id: 1n, username: '测试员', name: '测试员', tokenVersion: 0 };
 
-const detail = (over: Partial<ProductDetailRow> = {}): ProductDetailRow => ({
+type DetailFixture = {
+  id: bigint;
+  code: string;
+  name: string;
+  nameNorm: string;
+  aliases: string | null;
+  categoryId: bigint | null;
+  category: { name: string } | null;
+  brandId: bigint | null;
+  brand: { name: string } | null;
+  spec: string | null;
+  specNorm: string | null;
+  unitId: bigint;
+  unit: { name: string } | null;
+  salePrice: Prisma.Decimal;
+  purchasePrice: Prisma.Decimal | null;
+  minStock: Prisma.Decimal | null;
+  maxStock: Prisma.Decimal | null;
+  status: string;
+  version: number;
+  remark: string | null;
+  creatorId: bigint;
+  searchText: string;
+  dupKey: string;
+  createdAt: Date;
+  updatedAt: Date;
+  inventory: { qty: Prisma.Decimal } | null;
+  inventoryRecords: Array<{ changeQty: Prisma.Decimal }>;
+};
+
+const detail = (over: Partial<DetailFixture> = {}): DetailFixture => ({
   id: 42n,
   code: 'T2001',
   name: '得力 A4 复印纸',
@@ -45,7 +74,7 @@ const detail = (over: Partial<ProductDetailRow> = {}): ProductDetailRow => ({
   ...over,
 });
 
-const detailSqlRow = (r: ProductDetailRow) => ({
+const detailSqlRow = (r: DetailFixture) => ({
   id: r.id,
   code: r.code,
   name: r.name,

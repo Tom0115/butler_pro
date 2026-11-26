@@ -7,7 +7,6 @@ import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import { productAuditSnapshot } from '../product-shared.js';
-import type { ProductDetailRow } from '../product-shared.js';
 import type { ProductInsertService } from '../product-insert.service.js';
 import { ProductCreateService } from '../product-create.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
@@ -20,7 +19,37 @@ interface Captured {
   events: string[];
 }
 
-const row: ProductDetailRow = {
+type DetailFixture = {
+  id: bigint;
+  code: string;
+  name: string;
+  nameNorm: string;
+  specNorm: string;
+  aliases: string | null;
+  categoryId: bigint | null;
+  category: { name: string } | null;
+  brandId: bigint | null;
+  brand: { name: string } | null;
+  spec: string | null;
+  unitId: bigint;
+  unit: { name: string } | null;
+  salePrice: Prisma.Decimal;
+  purchasePrice: Prisma.Decimal | null;
+  minStock: Prisma.Decimal | null;
+  maxStock: Prisma.Decimal | null;
+  status: string;
+  version: number;
+  remark: string | null;
+  creatorId: bigint;
+  searchText: string;
+  dupKey: string;
+  createdAt: Date;
+  updatedAt: Date;
+  inventory: { qty: Prisma.Decimal } | null;
+  inventoryRecords: Array<{ changeQty: Prisma.Decimal }>;
+};
+
+const row: DetailFixture = {
   id: 42n,
   code: 'T2001',
   name: '得力 A4 复印纸',
@@ -51,7 +80,7 @@ const row: ProductDetailRow = {
   inventoryRecords: [],
 };
 
-const detailSqlRow = (r: ProductDetailRow) => ({
+const detailSqlRow = (r: DetailFixture) => ({
   id: r.id,
   code: r.code,
   name: r.name,
@@ -110,7 +139,7 @@ const build = (
   const nextSeq = (): bigint =>
     Array.isArray(seq) ? seq[Math.min(seqIndex++, seq.length - 1)] : seq;
 
-  let written: ProductDetailRow | undefined;
+  let written: DetailFixture | undefined;
   let attempts = 0;
   const tx = {
     product: { findUnique: async () => written ?? row },

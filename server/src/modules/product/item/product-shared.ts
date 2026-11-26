@@ -1,4 +1,4 @@
-import type { InventoryBizType, ProductDto, ProductStatus } from '@butler/api-contracts';
+import type { ProductDto, ProductStatus } from '@butler/api-contracts';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { dec } from '@butler/money-kernel';
@@ -96,56 +96,53 @@ export function purchasePriceInput(value: string | null | undefined): { purchase
   return { purchasePrice: value != null ? exactMoney(value) : null };
 }
 
-export type ProductListRow = Prisma.ProductGetPayload<{
-  include: {
-    category: { select: { name: true } };
-    brand: { select: { name: true } };
-    unit: { select: { name: true } };
-    inventory: { select: { qty: true } };
-  };
-}>;
+export interface ProductRow {
+  id: bigint;
+  code: string;
+  name: string;
+  aliases: string | null;
+  categoryId: bigint | null;
+  categoryName: string | null;
+  brandId: bigint | null;
+  brandName: string | null;
+  spec: string | null;
+  unitId: bigint;
+  unitName: string | null;
+  salePrice: string;
+  minStock: string | null;
+  maxStock: string | null;
+  status: string;
+  version: number;
+  remark: string | null;
+  purchasePrice: string | null;
+  createdAt: Date;
+  qty: string | null;
+  initialQty?: string | null;
+}
 
-export type ProductDetailRow = Prisma.ProductGetPayload<{
-  include: {
-    category: { select: { name: true } };
-    brand: { select: { name: true } };
-    unit: { select: { name: true } };
-    inventory: { select: { qty: true } };
-    inventoryRecords: {
-      where: { bizType: InventoryBizType };
-      orderBy: { id: 'asc' };
-      take: 1;
-      select: { changeQty: true };
-    };
-  };
-}>;
-
-export function toProductDto(r: ProductListRow | ProductDetailRow): ProductDto {
-  const records = 'inventoryRecords' in r ? r.inventoryRecords : undefined;
+export function toProductDto(r: ProductRow): ProductDto {
   return {
     id: toWireId(r.id),
     code: r.code,
     name: r.name,
     aliases: splitAliasColumn(r.aliases),
     categoryId: toWireIdOrNull(r.categoryId),
-    categoryName: r.category?.name ?? null,
+    categoryName: r.categoryName ?? null,
     brandId: toWireIdOrNull(r.brandId),
-    brandName: r.brand?.name ?? null,
+    brandName: r.brandName ?? null,
     spec: r.spec,
     unitId: toWireId(r.unitId),
-    unitName: r.unit?.name ?? '',
+    unitName: r.unitName ?? '',
     salePrice: exactMoney(r.salePrice),
     minStock: r.minStock != null ? exactMoney(r.minStock) : null,
     maxStock: r.maxStock != null ? exactMoney(r.maxStock) : null,
-    status: r.status,
-
+    status: r.status as ProductStatus,
     version: r.version,
     remark: r.remark,
-
     purchasePrice: r.purchasePrice != null ? exactMoney(r.purchasePrice) : null,
-    qty: r.inventory ? exactQuantity(r.inventory.qty) : '0.00',
-
-    initialQty: records == null ? undefined : records[0] != null ? exactQuantity(records[0].changeQty) : '0.00',
+    qty: r.qty == null ? '0.00' : exactQuantity(r.qty),
+    initialQty:
+      r.initialQty === undefined ? undefined : r.initialQty == null ? '0.00' : exactQuantity(r.initialQty),
     createdAt: formatDateTime(r.createdAt),
   };
 }
@@ -158,12 +155,16 @@ export interface ProductAuditRow {
   categoryId: bigint | null;
   brandId: bigint | null;
   unitId: bigint;
-  minStock: Prisma.Decimal | null;
-  maxStock: Prisma.Decimal | null;
-  salePrice: Prisma.Decimal;
-  purchasePrice: Prisma.Decimal | null;
+  minStock: Prisma.Decimal | string | null;
+  maxStock: Prisma.Decimal | string | null;
+  salePrice: Prisma.Decimal | string;
+  purchasePrice: Prisma.Decimal | string | null;
   status: string;
   remark: string | null;
+}
+
+function moneyText(v: Prisma.Decimal | string | null): string | null {
+  return v == null ? null : dec(v.toString()).toString();
 }
 
 export function productAuditSnapshot(r: ProductAuditRow) {
@@ -175,20 +176,11 @@ export function productAuditSnapshot(r: ProductAuditRow) {
     categoryId: toWireIdOrNull(r.categoryId),
     brandId: toWireIdOrNull(r.brandId),
     unitId: toWireId(r.unitId),
-    minStock: r.minStock != null ? r.minStock.toString() : null,
-    maxStock: r.maxStock != null ? r.maxStock.toString() : null,
-    salePrice: r.salePrice.toString(),
-    purchasePrice: priceText(r.purchasePrice),
+    minStock: moneyText(r.minStock),
+    maxStock: moneyText(r.maxStock),
+    salePrice: moneyText(r.salePrice),
+    purchasePrice: moneyText(r.purchasePrice),
     status: r.status,
     remark: r.remark,
   };
-}
-
-export interface ProductDeleteRow extends ProductAuditRow {
-  id: bigint;
-}
-
-function priceText(v: Prisma.Decimal | string | null): string | null {
-  if (v == null) return null;
-  return new Prisma.Decimal(v.toString()).toString();
 }

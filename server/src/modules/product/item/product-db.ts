@@ -1,42 +1,16 @@
 import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { throwVersionConflict } from '../../../common/crud/cas.js';
-import type { InventoryService } from '../../inventory/stock/inventory.service.js';
-import type { ProductDeleteRow, ProductDetailRow } from './product-shared.js';
-import { PRODUCT_NOT_FOUND, PRODUCT_VERSION_CONFLICT } from './product-reference.js';
+import type { ProductRow } from './product-shared.js';
+import { PRODUCT_NOT_FOUND } from './product-reference.js';
 
 type ProductDetailDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
-
-type ProductDetailSqlRow = {
-  id: bigint;
-  code: string;
-  name: string;
-  aliases: string | null;
-  categoryId: bigint | null;
-  categoryName: string | null;
-  brandId: bigint | null;
-  brandName: string | null;
-  spec: string | null;
-  unitId: bigint;
-  unitName: string | null;
-  salePrice: string;
-  minStock: string | null;
-  maxStock: string | null;
-  status: string;
-  version: number;
-  remark: string | null;
-  purchasePrice: string | null;
-  createdAt: Date;
-  qty: string | null;
-  initialQty: string | null;
-};
 
 export async function loadProductDetailRow(
   db: ProductDetailDb,
   id: bigint,
-): Promise<ProductDetailRow> {
-  const rows = await db.$queryRaw<ProductDetailSqlRow[]>`
+): Promise<ProductRow> {
+  const rows = await db.$queryRaw<ProductRow[]>`
     SELECT p.id, p.code, p.name, p.aliases,
            p.category_id AS "categoryId", c.name AS "categoryName",
            p.brand_id AS "brandId", b.name AS "brandName",
@@ -67,149 +41,7 @@ export async function loadProductDetailRow(
   if (!row) {
     throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
   }
-  return {
-    id: row.id,
-    code: row.code,
-    name: row.name,
-    aliases: row.aliases,
-    categoryId: row.categoryId,
-    category: row.categoryName == null ? null : { name: row.categoryName },
-    brandId: row.brandId,
-    brand: row.brandName == null ? null : { name: row.brandName },
-    spec: row.spec,
-    unitId: row.unitId,
-    unit: { name: row.unitName ?? '' },
-    salePrice: row.salePrice,
-    minStock: row.minStock,
-    maxStock: row.maxStock,
-    status: row.status,
-    version: row.version,
-    remark: row.remark,
-    purchasePrice: row.purchasePrice,
-    createdAt: row.createdAt,
-    inventory: row.qty == null ? null : { qty: row.qty },
-    inventoryRecords: row.initialQty == null ? [] : [{ changeQty: row.initialQty }],
-  } as unknown as ProductDetailRow;
-}
-
-type ProductDeleteTx = Prisma.TransactionClient;
-
-interface ProductDeleteOutcome {
-
-  rows: ProductDeleteRow[];
-
-  vanished: bigint[];
-
-  purged: number;
-
-  deleted: number;
-}
-
-interface LockedProductRow {
-  id: bigint;
-  version: number;
-  code: string;
-  name: string;
-  spec: string | null;
-  aliases: string | null;
-  categoryId: bigint | null;
-  brandId: bigint | null;
-  unitId: bigint;
-  minStock: string | null;
-  maxStock: string | null;
-  salePrice: string;
-  purchasePrice: string | null;
-  status: string;
-  remark: string | null;
-}
-
-export async function deleteProductsCore(
-  tx: ProductDeleteTx,
-  inventory: Pick<InventoryService, 'lockStockRows' | 'purgeZeroStock'>,
-  ids: readonly bigint[],
-  expectVersion?: { id: bigint; version: number },
-  assertEligible?: (
-    rows: readonly ProductDeleteRow[],
-    stockQty: ReadonlyMap<string, string>,
-  ) => Promise<void>,
-): Promise<ProductDeleteOutcome> {
-
-  const targets = [...new Set(ids)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  if (targets.length === 0) return { rows: [], vanished: [], purged: 0, deleted: 0 };
-
-  const idList = Prisma.join(targets.map((id) => Prisma.sql`${id}::bigint`));
-  const locked = await tx.$queryRaw<LockedProductRow[]>`
-    SELECT id, version, code, name, spec, aliases,
-           category_id AS "categoryId",
-           brand_id AS "brandId",
-           unit_id AS "unitId",
-           min_stock::text AS "minStock",
-           max_stock::text AS "maxStock",
-           sale_price::text AS "salePrice",
-           purchase_price::text AS "purchasePrice",
-           status::text AS "status",
-           remark
-    FROM products
-    WHERE id IN (${idList})
-    ORDER BY id
-    FOR UPDATE
-  `;
-
-  const stockQty = await inventory.lockStockRows(tx, targets);
-
-  const alive = new Set(locked.map((r) => r.id.toString()));
-  const vanished = targets.filter((id) => !alive.has(id.toString()));
-  const rows = locked.map(toDeleteRow);
-
-  if (expectVersion) {
-    const hit = locked.find((r) => r.id === expectVersion.id);
-    if (hit && hit.version !== expectVersion.version) {
-      throwVersionConflict({
-        domain: 'product',
-        ...PRODUCT_VERSION_CONFLICT,
-        currentVersion: hit.version,
-        expectedVersion: expectVersion.version,
-      });
-    }
-  }
-
-  if (rows.length === 0) return { rows, vanished, purged: 0, deleted: 0 };
-
-  if (assertEligible) await assertEligible(rows, stockQty);
-
-  const targetIds = locked.map((r) => r.id);
-
-  const purged = await inventory.purgeZeroStock(tx, targetIds);
-
-  const result = await tx.product.deleteMany({ where: { id: { in: targetIds } } });
-  return { rows, vanished, purged, deleted: result.count };
-}
-
-function toDeleteRow(r: LockedProductRow): ProductDeleteRow {
-  return {
-    id: r.id,
-    code: r.code,
-    name: r.name,
-    spec: r.spec,
-    aliases: r.aliases,
-    categoryId: r.categoryId,
-    brandId: r.brandId,
-    unitId: r.unitId,
-    minStock: decOrNull(r.minStock),
-    maxStock: decOrNull(r.maxStock),
-    salePrice: decOf(r.salePrice),
-    purchasePrice: decOrNull(r.purchasePrice),
-    status: r.status,
-    remark: r.remark,
-  };
-}
-
-function decOf(v: string): Prisma.Decimal {
-  return new Prisma.Decimal(v);
-}
-
-function decOrNull(v: string | null): Prisma.Decimal | null {
-  return v == null ? null : new Prisma.Decimal(v);
+  return row;
 }
 
 type ProductReferenceDb = Pick<Prisma.TransactionClient, '$queryRaw'>;

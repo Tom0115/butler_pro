@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PRODUCT_PRICE_HISTORY_LIMIT, PRODUCT_STOCK_FILTER } from '@butler/api-contracts';
-import type { PriceTarget, ProductDto, ProductListQuery, ProductPriceRefsQuery, ProductPriceRefsResult, ProductStockFilter } from '@butler/api-contracts';
+import type { PriceTarget, ProductDto, ProductListQuery, ProductPriceRefsQuery, ProductPriceRefsResult } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../dictionaries/category-subtree.js';
@@ -9,7 +9,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { exactMoney } from '@butler/money-kernel';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import { buildProductSearchPlan, buildProductSearchOrder, buildProductSearchWhere, type ProductSearchPlan } from './product-search-core.js';
-import { toProductDto, type ProductListRow } from './product-shared.js';
+import { toProductDto } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 import { PRODUCT_NOT_FOUND } from './product-reference.js';
 
@@ -17,21 +17,21 @@ type QueryDb = Prisma.TransactionClient | PrismaService;
 
 type PageRow = {
   id: bigint | null;
-  code: string | null;
-  name: string | null;
+  code: string;
+  name: string;
   aliases: string | null;
   categoryId: bigint | null;
   brandId: bigint | null;
   spec: string | null;
-  unitId: bigint | null;
-  salePrice: string | null;
+  unitId: bigint;
+  salePrice: string;
   minStock: string | null;
   maxStock: string | null;
-  status: string | null;
-  version: number | null;
+  status: string;
+  version: number;
   remark: string | null;
   purchasePrice: string | null;
-  createdAt: Date | null;
+  createdAt: Date;
   categoryName: string | null;
   brandName: string | null;
   unitName: string | null;
@@ -48,15 +48,6 @@ type PriceHistoryRow = {
   username: string | null;
   createdAt: Date;
 };
-
-type FilterStatus = NonNullable<ProductListQuery['status']>;
-
-type ProductFilterCond =
-  | { kind: 'status'; status: FilterStatus }
-  | { kind: 'brand'; brandId: bigint }
-  | { kind: 'stock'; mode: ProductStockFilter }
-  | { kind: 'uncategorized' }
-  | { kind: 'categoryIn'; categoryIds: bigint[] };
 
 @Injectable()
 export class ProductQueryService {
@@ -100,61 +91,40 @@ export class ProductQueryService {
     return undefined;
   }
 
-  private buildFilterConds(
-    query: Omit<ProductListQuery, 'page' | 'pageSize' | 'keywords'>,
-    categoryIds: bigint[] | undefined,
-  ): ProductFilterCond[] {
-    const conds: ProductFilterCond[] = [];
-    if (query.status) {
-      conds.push({ kind: 'status', status: query.status });
-    }
-    if (query.brandId != null) conds.push({ kind: 'brand', brandId: toDbId(query.brandId) });
-    if (
-      query.stock === PRODUCT_STOCK_FILTER.IN ||
-      query.stock === PRODUCT_STOCK_FILTER.ZERO ||
-      query.stock === PRODUCT_STOCK_FILTER.NEGATIVE
-    ) {
-      conds.push({ kind: 'stock', mode: query.stock });
-    }
-    if (query.uncategorized) conds.push({ kind: 'uncategorized' });
-    else if (categoryIds) conds.push({ kind: 'categoryIn', categoryIds });
-    return conds;
-  }
-
   private filterSqlConditions(
     query: Omit<ProductListQuery, 'page' | 'pageSize' | 'keywords'>,
     categoryIds: bigint[] | undefined,
   ): Prisma.Sql[] {
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
-    for (const c of this.buildFilterConds(query, categoryIds)) {
-      conditions.push(this.toSqlCondition(c));
+    if (query.status) {
+      conditions.push(Prisma.sql`status = ${query.status}::"ProductStatus"`);
+    }
+    if (query.brandId != null) {
+      conditions.push(Prisma.sql`"brand_id" = ${toDbId(query.brandId)}`);
+    }
+    if (query.stock === PRODUCT_STOCK_FILTER.IN) {
+      conditions.push(
+        Prisma.sql`EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty > 0)`,
+      );
+    } else if (query.stock === PRODUCT_STOCK_FILTER.ZERO) {
+      conditions.push(
+        Prisma.sql`NOT EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty <> 0)`,
+      );
+    } else if (query.stock === PRODUCT_STOCK_FILTER.NEGATIVE) {
+      conditions.push(
+        Prisma.sql`EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty < 0)`,
+      );
+    }
+    if (query.uncategorized) {
+      conditions.push(Prisma.sql`"category_id" IS NULL`);
+    } else if (categoryIds) {
+      conditions.push(
+        categoryIds.length === 0
+          ? Prisma.sql`FALSE`
+          : Prisma.sql`"category_id" IN (${Prisma.join(categoryIds)})`,
+      );
     }
     return conditions;
-  }
-
-  private toSqlCondition(c: ProductFilterCond): Prisma.Sql {
-    switch (c.kind) {
-      case 'status':
-        return Prisma.sql`status = ${c.status}::"ProductStatus"`;
-      case 'brand':
-        return Prisma.sql`"brand_id" = ${c.brandId}`;
-      case 'stock':
-        if (c.mode === PRODUCT_STOCK_FILTER.IN) {
-          return Prisma.sql`EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty > 0)`;
-        }
-        if (c.mode === PRODUCT_STOCK_FILTER.ZERO) {
-          return Prisma.sql`NOT EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty <> 0)`;
-        }
-        return Prisma.sql`EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty < 0)`;
-      case 'uncategorized':
-        return Prisma.sql`"category_id" IS NULL`;
-      case 'categoryIn':
-        return c.categoryIds.length === 0
-          ? Prisma.sql`FALSE`
-          : Prisma.sql`"category_id" IN (${Prisma.join(c.categoryIds)})`;
-      default:
-        return Prisma.sql`TRUE`;
-    }
   }
 
   private async searchWithOrder(query: ProductListQuery & { keywords: string }) {
@@ -240,28 +210,6 @@ export class ProductQueryService {
     const total = Number(rows[0]?.totalCount ?? 0);
     const list = rows
       .filter((row): row is PageRow & { id: bigint } => row.id != null)
-      .map((row) => ({
-        id: row.id,
-        code: row.code,
-        name: row.name,
-        aliases: row.aliases,
-        categoryId: row.categoryId,
-        brandId: row.brandId,
-        spec: row.spec,
-        unitId: row.unitId,
-        salePrice: row.salePrice,
-        minStock: row.minStock,
-        maxStock: row.maxStock,
-        status: row.status,
-        version: row.version,
-        remark: row.remark,
-        purchasePrice: row.purchasePrice,
-        createdAt: row.createdAt,
-        category: row.categoryName == null ? null : { name: row.categoryName },
-        brand: row.brandName == null ? null : { name: row.brandName },
-        unit: { name: row.unitName ?? '' },
-        inventory: row.qty == null ? null : { qty: row.qty },
-      } as unknown as ProductListRow))
       .map((row) => toProductDto(row));
     return { list, total };
   }

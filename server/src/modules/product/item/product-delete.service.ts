@@ -1,19 +1,35 @@
 import { Injectable } from '@nestjs/common';
 import { ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type { ProductDeleteDto } from '@butler/api-contracts';
-import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { PRODUCT_CAS, PRODUCT_NOT_FOUND } from './product-reference.js';
-import { productAuditSnapshot, type ProductDeleteRow } from './product-shared.js';
-import { deleteProductsCore } from './product-db.js';
+import { PRODUCT_CAS, PRODUCT_NOT_FOUND, PRODUCT_VERSION_CONFLICT } from './product-reference.js';
+import { productAuditSnapshot } from './product-shared.js';
 import { assertProductNotBlockedByDb } from './product-block-guard.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { assertCasVersion } from '../../../common/crud/cas.js';
+import { assertCasVersion, throwVersionConflict } from '../../../common/crud/cas.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
+
+interface LockedProductRow {
+  id: bigint;
+  version: number;
+  code: string;
+  name: string;
+  spec: string | null;
+  aliases: string | null;
+  categoryId: bigint | null;
+  brandId: bigint | null;
+  unitId: bigint;
+  minStock: string | null;
+  maxStock: string | null;
+  salePrice: string;
+  purchasePrice: string | null;
+  status: string;
+  remark: string | null;
+}
 
 @Injectable()
 export class ProductDeleteService {
@@ -44,17 +60,45 @@ export class ProductDeleteService {
         });
         assertCasVersion(before, PRODUCT_CAS, dto.version);
 
-        const outcome = await deleteProductsCore(
-          tx,
-          this.inventory,
-          [productId],
-          { id: productId, version: dto.version },
-          (rows, stockQty) => this.assertDeletable(tx, rows, stockQty),
-        );
-        const locked = outcome.rows[0];
+        const lockedRows = await tx.$queryRaw<LockedProductRow[]>`
+          SELECT id, version, code, name, spec, aliases,
+                 category_id AS "categoryId",
+                 brand_id AS "brandId",
+                 unit_id AS "unitId",
+                 min_stock::text AS "minStock",
+                 max_stock::text AS "maxStock",
+                 sale_price::text AS "salePrice",
+                 purchase_price::text AS "purchasePrice",
+                 status::text AS "status",
+                 remark
+          FROM products
+          WHERE id = ${productId}
+          FOR UPDATE
+        `;
+        const locked = lockedRows[0];
         if (!locked) {
           throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
         }
+        if (locked.version !== dto.version) {
+          throwVersionConflict({
+            domain: 'product',
+            ...PRODUCT_VERSION_CONFLICT,
+            currentVersion: locked.version,
+            expectedVersion: dto.version,
+          });
+        }
+
+        const stockQty = await this.inventory.lockStockRows(tx, [productId]);
+        await assertProductNotBlockedByDb(
+          tx,
+          productId,
+          stockQty.get(String(productId)) ?? null,
+          'delete',
+        );
+
+        await this.inventory.purgeZeroStock(tx, [productId]);
+        await tx.product.deleteMany({ where: { id: productId } });
+
         await this.opLog.log(
           {
             userId: operator.id,
@@ -70,16 +114,5 @@ export class ProductDeleteService {
         return { success: true as const };
       },
     );
-  }
-
-  private async assertDeletable(
-    tx: Prisma.TransactionClient,
-    lockedRows: readonly ProductDeleteRow[],
-    stockQty: ReadonlyMap<string, string>,
-  ): Promise<void> {
-    const locked = lockedRows[0];
-    if (!locked) return;
-    const qty = stockQty.get(String(locked.id)) ?? null;
-    await assertProductNotBlockedByDb(tx, locked.id, qty, 'delete');
   }
 }

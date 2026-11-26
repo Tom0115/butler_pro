@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PrismaClient } from '../src/generated/prisma-client/client.js';
+import { PrismaClient, Prisma } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
-import { deleteProductsCore } from '../src/modules/product/item/product-db.js';
 import { lockProductsForEdit } from '../src/modules/product/item/product-lock.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
@@ -31,6 +30,17 @@ function isDeadlock(e: unknown): boolean {
   if (err?.meta?.code === '40P01') return true;
   const text = `${err?.message ?? ''}`.toLowerCase();
   return text.includes('deadlock') || text.includes('40p01');
+}
+
+async function deleteProductSide(
+  tx: Prisma.TransactionClient,
+  inventory: InventoryService,
+  id: bigint,
+): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM products WHERE id = ${id} FOR UPDATE`;
+  await inventory.lockStockRows(tx, [id]);
+  await inventory.purgeZeroStock(tx, [id]);
+  await tx.product.deleteMany({ where: { id } });
 }
 
 async function purgeProbes(db: PrismaClient) {
@@ -90,7 +100,7 @@ async function main() {
     await sleep(80);
 
     const deleterJob = db.$transaction(
-      async (tx) => deleteProductsCore(tx, inventory, [pid]),
+      async (tx) => deleteProductSide(tx, inventory, pid),
       { maxWait: 5_000, timeout: 15_000 },
     );
 
@@ -155,7 +165,7 @@ async function main() {
     await sleep(80);
 
     const deleteEditJob = db.$transaction(
-      async (tx) => deleteProductsCore(tx, inventory, [pid2]),
+      async (tx) => deleteProductSide(tx, inventory, pid2),
       { maxWait: 5_000, timeout: 15_000 },
     );
 
