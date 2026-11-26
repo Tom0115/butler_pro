@@ -10,7 +10,7 @@ import {
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { disabledMessage } from '../../../common/utils/disabled-message.js';
-import { categoryPathShapeIssue, splitCategoryPath } from './import-rules.js';
+import { addImportIssue, categoryPathShapeIssue, splitCategoryPath } from './import-rules.js';
 import type { ImportAnalysisRow } from './product-import-analysis.js';
 
 type ImportDictionaryDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
@@ -96,12 +96,7 @@ export function applyDictionaryValidation(
   const segs = splitCategoryPath(data.categoryPath);
   const categoryShapeIssue = categoryPathShapeIssue(segs);
   if (categoryShapeIssue) {
-    work.issues.push({
-      severity: IMPORT_ISSUE_SEVERITY.ERROR,
-      column: '分类',
-      code: categoryShapeIssue.code,
-      message: categoryShapeIssue.message,
-    });
+    addImportIssue(work.issues, IMPORT_ISSUE_SEVERITY.ERROR, '分类', categoryShapeIssue.code, categoryShapeIssue.message);
   } else if (segs.length) {
     let parentId: bigint | null = null;
     let missingAt = 0;
@@ -118,12 +113,13 @@ export function applyDictionaryValidation(
       parentId = found;
     }
     if (missingAt > 0) {
-      work.issues.push({
-        severity: IMPORT_ISSUE_SEVERITY.ERROR,
-        column: '分类',
-        code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
-        message: `分类路径"${data.categoryPath}"不存在（第 ${missingAt} 级「${missingName}」缺失）`,
-      });
+      addImportIssue(
+        work.issues,
+        IMPORT_ISSUE_SEVERITY.ERROR,
+        '分类',
+        ERR.PRODUCT.CATEGORY_NOT_FOUND,
+        `分类路径"${data.categoryPath}"不存在（第 ${missingAt} 级「${missingName}」缺失）`,
+      );
       pushUniqueCategory(missing.categories, seen.categories, {
         path: data.categoryPath,
         missingAt,
@@ -136,20 +132,22 @@ export function applyDictionaryValidation(
 
   const unit = index.unitByKey.get(normalizeForDup(data.unitName));
   if (!unit) {
-    work.issues.push({
-      severity: IMPORT_ISSUE_SEVERITY.ERROR,
-      column: '单位名称',
-      code: ERR.PRODUCT.UNIT_NOT_FOUND,
-      message: `单位"${data.unitName}"不存在，请先在单位管理中添加`,
-    });
+    addImportIssue(
+      work.issues,
+      IMPORT_ISSUE_SEVERITY.ERROR,
+      '单位名称',
+      ERR.PRODUCT.UNIT_NOT_FOUND,
+      `单位"${data.unitName}"不存在，请先在单位管理中添加`,
+    );
     pushUniqueStrings(missing.units, seen.units, data.unitName);
   } else if (unit.status === UNIT_STATUS.DISABLED) {
-    work.issues.push({
-      severity: IMPORT_ISSUE_SEVERITY.ERROR,
-      column: '单位名称',
-      code: ERR.PRODUCT.UNIT_DISABLED,
-      message: disabledMessage('单位', data.unitName),
-    });
+    addImportIssue(
+      work.issues,
+      IMPORT_ISSUE_SEVERITY.ERROR,
+      '单位名称',
+      ERR.PRODUCT.UNIT_DISABLED,
+      disabledMessage('单位', data.unitName),
+    );
   } else {
     work.unitId = unit.id;
   }
@@ -159,21 +157,23 @@ export function applyDictionaryValidation(
   const brand = index.brandByKey.get(normalizeForDup(brandName));
   if (!brand) {
     work.brandOk = false;
-    work.issues.push({
-      severity: IMPORT_ISSUE_SEVERITY.ERROR,
-      column: '品牌',
-      code: ERR.PRODUCT.BRAND_NOT_FOUND,
-      message: `品牌"${brandName}"不存在，请先在品牌管理中添加`,
-    });
+    addImportIssue(
+      work.issues,
+      IMPORT_ISSUE_SEVERITY.ERROR,
+      '品牌',
+      ERR.PRODUCT.BRAND_NOT_FOUND,
+      `品牌"${brandName}"不存在，请先在品牌管理中添加`,
+    );
     pushUniqueStrings(missing.brands, seen.brands, brandName);
   } else if (brand.status === BRAND_STATUS.DISABLED) {
     work.brandOk = false;
-    work.issues.push({
-      severity: IMPORT_ISSUE_SEVERITY.ERROR,
-      column: '品牌',
-      code: ERR.PRODUCT.BRAND_DISABLED,
-      message: disabledMessage('品牌', brandName),
-    });
+    addImportIssue(
+      work.issues,
+      IMPORT_ISSUE_SEVERITY.ERROR,
+      '品牌',
+      ERR.PRODUCT.BRAND_DISABLED,
+      disabledMessage('品牌', brandName),
+    );
   } else {
     work.brandId = brand.id;
   }

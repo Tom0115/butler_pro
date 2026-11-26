@@ -4,6 +4,7 @@ import {
   IMPORT_DUPLICATE_POLICY,
   IMPORT_ISSUE_SEVERITY,
   IMPORT_ROW_COMMIT_STATUS,
+  IMPORT_ROW_STATUS,
   LOG_ACTIONS,
   LOG_MODULES,
   PRODUCT_STATUS,
@@ -27,7 +28,7 @@ import { runInSavepoint, withBusinessTx } from '../../../common/db/transaction.j
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { logger } from '../../../common/logger/logger.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { importRowHasError, splitImportAliases } from './import-rules.js';
+import { splitImportAliases } from './import-rules.js';
 import { analyzeImportRows, type ImportAnalysisRow } from './product-import-analysis.js';
 
 const COLUMN_BY_CODE: Record<string, string> = {
@@ -66,7 +67,7 @@ export class ProductImportCommitService {
       for (let i = 0; i < states.length; i += 1) {
         const state = states[i];
         const data = state.data;
-        if (!data || importRowHasError(state.issues)) {
+        if (data == null || state.status === IMPORT_ROW_STATUS.ERROR) {
           results.push({
             row: state.row,
             status: IMPORT_ROW_COMMIT_STATUS.FAILED,

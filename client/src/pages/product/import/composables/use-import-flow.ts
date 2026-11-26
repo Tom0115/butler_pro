@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useQueryClient } from '@tanstack/vue-query';
 import { ERR } from '@butler/api-contracts';
 import { invalidateProductGraph, productApi } from '@/api/product';
@@ -44,7 +44,7 @@ export function useImportFlow() {
   const commitResult = ref<ImportCommitResult | null>(null);
   const processed = ref(0);
   const total = ref(0);
-  const progress = ref(0);
+  const progress = computed(() => (total.value === 0 ? 0 : Math.round((processed.value / total.value) * 100)));
   const cancelRequested = ref(false);
 
   function reset() {
@@ -59,7 +59,6 @@ export function useImportFlow() {
     commitResult.value = null;
     processed.value = 0;
     total.value = 0;
-    progress.value = 0;
     cancelRequested.value = false;
   }
 
@@ -137,7 +136,6 @@ export function useImportFlow() {
     step.value = 'committing';
     total.value = candidates.length;
     processed.value = 0;
-    progress.value = 0;
 
     const chunks: ParsedRow[][] = [];
     for (let i = 0; i < candidates.length; i += PRODUCT_IMPORT_COMMIT_CHUNK) {
@@ -170,7 +168,6 @@ export function useImportFlow() {
         }
       }
       processed.value = Math.min(total.value, (i + 1) * PRODUCT_IMPORT_COMMIT_CHUNK);
-      progress.value = Math.round((processed.value / total.value) * 100);
     }
 
     const results = collected.sort((a, b) => a.row - b.row);
@@ -206,7 +203,6 @@ export function useImportFlow() {
     duplicatePolicy,
     validating,
     parseError,
-    committing,
     commitResult,
     processed,
     total,
@@ -214,7 +210,6 @@ export function useImportFlow() {
     cancelRequested,
     selectFile,
     setPolicy,
-    runValidate,
     commit,
     cancelCommit,
     reset,
