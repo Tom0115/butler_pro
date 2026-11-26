@@ -1,4 +1,4 @@
-export function changedKeys<TField extends PropertyKey>(
+export function changedFields<TField extends PropertyKey>(
   fields: readonly TField[],
   dto: { [K in TField]?: unknown },
   before: { [K in TField]?: unknown },

@@ -26,7 +26,7 @@ import { runBatchDelete } from '../../../common/crud/batch-delete.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
-import { changedKeys } from '../../../common/crud/changed-keys.js';
+import { changedFields } from '../../../common/crud/changed-fields.js';
 
 const UNIT_CAS: CasDomain = {
   domain: 'unit',
@@ -149,13 +149,13 @@ export class UnitService {
           expectedVersion: dto.version,
           loadBefore: () => tx.unit.findUnique({ where: { id }, select: UNIT_SELECT }),
           buildPatch: (b): UnitCasPatch => {
-            const changedFields = changedKeys(UNIT_UPDATE_FIELDS, dto, b);
+            const changed = changedFields(UNIT_UPDATE_FIELDS, dto, b);
             const next: UnitCasPatch = {};
-            if (changedFields.has('name')) {
+            if (changed.has('name')) {
               next.name = dto.name;
               next.nameNorm = normalizeForDup(dto.name);
             }
-            if (changedFields.has('status')) next.status = dto.status;
+            if (changed.has('status')) next.status = dto.status;
             return next;
           },
           update: (where, data) =>
@@ -164,7 +164,7 @@ export class UnitService {
         });
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row, patch } = outcome;
-        const changedFields = UNIT_UPDATE_FIELDS.filter((k) => k in patch);
+        const changed = UNIT_UPDATE_FIELDS.filter((k) => k in patch);
         await this.opLog.log(
           {
             userId: operator.id,
@@ -173,7 +173,7 @@ export class UnitService {
             action: LOG_ACTIONS.UNIT_UPDATE,
             targetId: row.id,
             targetDesc: `单位 ${row.name}`,
-            detail: casAuditDetail(before, row, changedFields),
+            detail: casAuditDetail(before, row, changed),
           },
           { tx },
         );

@@ -31,7 +31,7 @@ import { buildCustomerSearchText, parseKeywordQuery } from '../../common/utils/s
 import { keywordTokenConds, nameRankSql } from '../../common/utils/search-conditions.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, updateWithCas } from '../../common/crud/cas.js';
-import { changedKeys } from '../../common/crud/changed-keys.js';
+import { changedFields } from '../../common/crud/changed-fields.js';
 import { disabledMessage } from '../../common/utils/disabled-message.js';
 import { runRowDelete } from '../../common/crud/row-delete.js';
 import { runBatchStatus } from '../../common/crud/batch-status.js';
@@ -250,18 +250,18 @@ export class CustomerService {
           expectedVersion: dto.version,
           loadBefore: () => tx.customer.findUnique({ where: { id }, select: CUSTOMER_SELECT }),
           buildPatch: (b): CustomerCasPatch => {
-            const changedFields = changedKeys(CUSTOMER_UPDATE_FIELDS, dto, b);
-            if (changedFields.size === 0) return {};
+            const changed = changedFields(CUSTOMER_UPDATE_FIELDS, dto, b);
+            if (changed.size === 0) return {};
             const next: CustomerCasPatch = {};
-            for (const key of changedFields) {
+            for (const key of changed) {
               Object.assign(next, { [key]: dto[key] });
             }
-            if (changedFields.has('name') || changedFields.has('contact') || changedFields.has('phone')) {
+            if (changed.has('name') || changed.has('contact') || changed.has('phone')) {
               const name = dto.name !== undefined ? dto.name : b.name;
               const contact = dto.contact !== undefined ? dto.contact : b.contact;
               const phone = dto.phone !== undefined ? dto.phone : b.phone;
               const derived = customerDerivedColumns({ name, contact, phone });
-              if (changedFields.has('name')) next.nameNorm = derived.nameNorm;
+              if (changed.has('name')) next.nameNorm = derived.nameNorm;
               next.searchToken = derived.searchToken;
             }
             return next;
@@ -276,7 +276,7 @@ export class CustomerService {
         });
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row, patch } = outcome;
-        const changedFields = CUSTOMER_UPDATE_FIELDS.filter((key) => key in patch);
+        const changed = CUSTOMER_UPDATE_FIELDS.filter((key) => key in patch);
 
         await this.opLog.log(
           {
@@ -286,7 +286,7 @@ export class CustomerService {
             action: LOG_ACTIONS.CUSTOMER_UPDATE,
             targetId: row.id,
             targetDesc: `客户 ${row.name}`,
-            detail: casAuditDetail(before, row, changedFields),
+            detail: casAuditDetail(before, row, changed),
           },
           { tx },
         );

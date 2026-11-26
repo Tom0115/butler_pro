@@ -19,7 +19,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
-import { changedKeys } from '../../../common/crud/changed-keys.js';
+import { changedFields } from '../../../common/crud/changed-fields.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { keywordTokenConds, nameRankSql } from '../../../common/utils/search-conditions.js';
 import { buildBrandSearchText, parseKeywordQuery } from '../../../common/utils/search-text.js';
@@ -161,16 +161,16 @@ export class BrandService {
           expectedVersion: dto.version,
           loadBefore: () => tx.brand.findUnique({ where: { id }, select: BRAND_SELECT }),
           buildPatch: (b): BrandCasPatch => {
-            const changedFields = changedKeys(BRAND_UPDATE_FIELDS, dto, b);
+            const changed = changedFields(BRAND_UPDATE_FIELDS, dto, b);
             const next: BrandCasPatch = {};
             const name = dto.name;
-            if (name !== undefined && changedFields.has('name')) {
+            if (name !== undefined && changed.has('name')) {
               next.name = name;
               next.nameNorm = normalizeForDup(name);
               next.searchToken = buildBrandSearchText(name);
             }
-            if (changedFields.has('status')) next.status = dto.status;
-            if (changedFields.has('remark')) next.remark = dto.remark;
+            if (changed.has('status')) next.status = dto.status;
+            if (changed.has('remark')) next.remark = dto.remark;
             return next;
           },
           update: (where, data) =>
@@ -180,7 +180,7 @@ export class BrandService {
         });
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row, patch } = outcome;
-        const changedFields = BRAND_UPDATE_FIELDS.filter((k) => k in patch);
+        const changed = BRAND_UPDATE_FIELDS.filter((k) => k in patch);
         await this.opLog.log(
           {
             userId: operator.id,
@@ -189,7 +189,7 @@ export class BrandService {
             action: LOG_ACTIONS.BRAND_UPDATE,
             targetId: row.id,
             targetDesc: `品牌 ${row.name}`,
-            detail: casAuditDetail(before, row, changedFields),
+            detail: casAuditDetail(before, row, changed),
           },
           { tx },
         );
