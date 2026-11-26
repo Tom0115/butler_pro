@@ -15,7 +15,7 @@
 |---|---|
 | `transaction.ts` | 事务机制三件套（一个文件、四个导出）：**唯一事务入口** `withBusinessTx`（默认 maxWait 2s / timeout 31s，> 连接级 statement_timeout 30s，保 57014 先于 P2028）+ `TransactionRunner` 类型 + `runWithConcurrencyRetry`（40P01/40001 三次退避重试）+ `runInSavepoint`（事务内行级回滚，导入逐行隔离） |
 
-商品行锁在 `modules/product/item/lock-products.ts`、品牌/单位引用锁在 `modules/product/item/product-reference.ts`、客户行锁在 `modules/customer/lock-customer.ts`（域件随域走）。
+商品行锁在 `modules/product/item/product-lock.ts`、品牌/单位/分类引用锁在 `modules/product/dictionaries/reference-lock.ts`、客户行锁在 `modules/customer/customer-lock.ts`（域件随域走）。
 
 ## crud/（模式层：在机制上拼写命令）
 
@@ -27,13 +27,13 @@
 | `batch-delete.ts` | 批删骨架：锁内复核引用（`ORDER BY id FOR UPDATE`）→ 只删无引用行 → `{ attempted, deleted, candidates, skipped }`；调用方同上 |
 | `batch-status.ts` | 批量启停骨架：按目标状态幂等，`skipped` 分 `already` / `missing`；调用方=dictionaries 品牌/单位、客户、商品批量启停 |
 
-档案套件的**写骨架**（`row-delete` / `batch-delete` / `batch-status`）服务 3 个模块，已下沉到本层；`modules/product/dictionaries/` 只剩品牌/单位/分类三域 service + `audit.ts` + 分类树件。`utils/` 只收跨域通用原子件（date / like-escape / name-dup / search-text / wire-id）与跨域文案单源（`disabled-message.ts`：档案停用提示，品牌/单位/客户 + 商品导入共用）；域件已归域：销售取号/行项目在 `modules/sale/`，品牌检索（`brand-keyword.ts`，商品检索计划的上游，product/item 与 sale/order 共用）在 `modules/product/item/`，分类树在 `modules/product/dictionaries/`，密码原语在 `modules/auth/`。
+档案套件的**写骨架**（`row-delete` / `batch-delete` / `batch-status`）服务 3 个模块，已下沉到本层；`modules/product/dictionaries/` 只剩品牌/单位/分类三域 service + 引用锁 `reference-lock.ts` + 分类树件。`utils/` 只收跨域通用原子件（date / like-escape / name-dup / search-text / wire-id）与跨域文案单源（`disabled-message.ts`：档案停用提示，品牌/单位/客户 + 商品导入共用）；域件已归域：销售取号/行项目在 `modules/sale/`，品牌检索（`brand-keyword.ts`，商品检索计划的上游，product/item 与 sale/order 共用）在 `modules/product/item/`，分类树在 `modules/product/dictionaries/`，密码原语在 `modules/auth/`。
 
 ## 新写命令选入口
 
 - **普通 CRUD 写**（重提交防线 = 唯一索引 + version CAS）：走 `withWriteTx`，自动获得事务 + P2002/P2025 翻译。
 - **单据域大事务**（sale / sale-return / inventory-adjust / import-commit）：直连 `withBusinessTx`，错误翻译在事务内逐调用 `guardDb` 定制（fkByField 分流）。
-- **编辑类先锁后写**：涉及商品明细先 `lockProductsForEdit`（`modules/product/item/lock-products.ts`，保 P→I 锁序，防 40P01 死锁环）；涉及客户校验用 `lockCustomerRow`（`modules/customer/lock-customer.ts`）。
+- **编辑类先锁后写**：涉及商品明细先 `lockProductsForEdit`（`modules/product/item/product-lock.ts`，保 P→I 锁序，防 40P01 死锁环）；涉及客户校验用 `lockCustomerRow`（`modules/customer/customer-lock.ts`）。
 - **逐行隔离**（导入行级失败不拖整片）：事务内 `runInSavepoint`。
 - **取号**（`modules/sale/order-no.ts`）一律在**事务外**独立短事务执行，允许跳号（坑 83/185）。
 - **编辑回传 version**：加载后 `assertCasVersion`；标准编辑用 `updateWithCas`；删除用 `casDelete`。
