@@ -5,7 +5,7 @@ import {
   PRODUCT_STATUS_NAMES,
   type ProductDto,
 } from '@butler/api-contracts';
-import { productApi } from '@/api/product';
+import { invalidateProductGraph, productApi } from '@/api/product';
 import { dialog, toastSuccess } from '@/api/toast';
 
 export interface ProductRowNav {
@@ -27,9 +27,8 @@ export function useProductRowActions(nav: ProductRowNav) {
       productApi.productDelete({ id, version }),
     onSuccess: (_r) => {
       toastSuccess('删除成功');
-      void queryClient.invalidateQueries({ queryKey: ['product'] });
       // 删除会一并清掉 qty=0 的库存档案行：库存/汇总页联表读商品，前缀必须一起失效（坑 135）
-      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      invalidateProductGraph(queryClient);
     },
   });
 
@@ -56,9 +55,8 @@ export function useProductRowActions(nav: ProductRowNav) {
       productApi.productBatchStatus({ ids: [row.id], status: next }),
     onSuccess: (_r, { row, next }) => {
       toastSuccess(`已${PRODUCT_STATUS_NAMES[next]}「${row.name}」`);
-      void queryClient.invalidateQueries({ queryKey: ['product'] });
       // 库存页的商品状态列是联表取值：启停后不失效就会一直显示旧状态（坑 135）
-      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      invalidateProductGraph(queryClient);
     },
   });
   function toggleStatus(row: ProductDto) {

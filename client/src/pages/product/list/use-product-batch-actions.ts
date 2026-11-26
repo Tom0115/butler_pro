@@ -8,7 +8,7 @@ import {
   type ProductBatchCategoryDto,
   type ProductBatchStatusDto,
 } from '@butler/api-contracts';
-import { productApi } from '@/api/product';
+import { invalidateProductGraph, productApi } from '@/api/product';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import { summarizeBatchStatus } from '@/utils/batch-skip';
 
@@ -31,9 +31,8 @@ export function useProductBatchActions(selectedKeys: Ref<string[]>) {
   // 三个批量动作成功后的统一收尾：清多选 + 刷新商品域查询
   function afterBatch() {
     selectedKeys.value = [];
-    void queryClient.invalidateQueries({ queryKey: ['product'] });
     // 批量删除会清掉 qty=0 的库存档案行、批量停用会改库存页联表读到的状态列（坑 135）
-    void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    invalidateProductGraph(queryClient);
   }
 
   const batchActions = computed<Array<DropdownOption | DropdownDividerOption>>(() => {

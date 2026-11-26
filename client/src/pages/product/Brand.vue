@@ -27,6 +27,7 @@ import {
   TEXT_LIMITS,
 } from '@butler/api-contracts';
 import { dictionariesApi } from '@/api/dictionaries';
+import { invalidateProductGraph } from '@/api/product';
 import type { RequestError } from '@/api/client';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
@@ -91,8 +92,7 @@ function refreshList() {
   void queryClient.invalidateQueries({ queryKey: ['dictionaries', 'brand'] });
   // 商品列表的 brandName、库存列表的品牌列都是联表取值：品牌改名/合并/启停后必须
   // 让这两处重拉，否则 keep-alive 页签会一直显示旧名字（refetchOnWindowFocus 已关，不会自愈）
-  void queryClient.invalidateQueries({ queryKey: ['product'] });
-  void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+  invalidateProductGraph(queryClient);
 }
 
 // ---------------- 新增 / 编辑弹窗 ----------------

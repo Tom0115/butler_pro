@@ -1,7 +1,7 @@
 import { ref } from 'vue';
 import { useQueryClient } from '@tanstack/vue-query';
 import { ERR } from '@butler/api-contracts';
-import { productApi } from '@/api/product';
+import { invalidateProductGraph, productApi } from '@/api/product';
 import { RequestError } from '@/api/client';
 import { sleep } from '@/api/retry';
 import { toastSuccess, toastWarning } from '@/api/toast';
@@ -189,8 +189,7 @@ export function useImportFlow() {
     } else {
       toastSuccess(`导入完成：成功 ${imported} 行，失败 ${failed} 行，跳过 ${skipped} 行`);
     }
-    void queryClient.invalidateQueries({ queryKey: ['product'] });
-    void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    invalidateProductGraph(queryClient);
     void queryClient.invalidateQueries({ queryKey: ['dictionaries', 'brand'] });
     void queryClient.invalidateQueries({ queryKey: ['dictionaries', 'category'] });
   }

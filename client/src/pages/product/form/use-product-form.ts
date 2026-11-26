@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { FormInst, FormItemRule } from 'naive-ui';
 import type { ProductDto, ProductSaveDto, ProductStatus, ProductUpdateDto } from '@butler/api-contracts';
 import { BRAND_STATUS, ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
-import { productApi } from '@/api/product';
+import { invalidateProductGraph, productApi } from '@/api/product';
 import { RequestError } from '@/api/client';
 import { dictionariesApi } from '@/api/dictionaries';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
@@ -327,12 +327,11 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   /** 保存成功后的收尾：刷新列表缓存 → 跳列表 / 重置继续录入 */
   async function afterSaved(mode: 'save' | 'saveAndNew') {
     toastSuccess('保存成功');
-    void queryClient.invalidateQueries({ queryKey: ['product'] });
     // 保存会动「库存侧读到的联表列」：建档写期初库存（initialQty>0 还有 INIT 流水），编辑换单位会在
     // inventories 落一条 qty=0 的档案行（lockStockRow 的 INSERT ... ON CONFLICT DO NOTHING）。
     // 库存页/汇总页 keep-alive 页签读了这份数据，前缀必须一起失效（坑 135：按"谁读了数据"列全，
     // 不是只失效自己那张表）。非激活页签的查询只被标脏（默认 refetchType='active'），不多花请求。
-    void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    invalidateProductGraph(queryClient);
     if (mode === 'saveAndNew') {
       Object.assign(formModel, emptyForm());
       warningEnabled.value = false;

@@ -11,7 +11,7 @@ import {
   PRODUCT_STATUS_NAMES,
   type ProductDto,
 } from '@butler/api-contracts';
-import { productApi } from '@/api/product';
+import { invalidateProductGraph, productApi } from '@/api/product';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProRow } from '@/components/ui/pro-table';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
@@ -155,7 +155,7 @@ const { editingPrice, priceReference, onUpdatePrice } = useProductPriceEdit();
 
 function closeImport() {
   importOpen.value = false;
-  void queryClient.invalidateQueries({ queryKey: ['product'] });
+  invalidateProductGraph(queryClient);
 }
 
 // ---------------- 导出 Excel（对齐销售/退货单列表：当前筛选全部行 + 当前可见列） ----------------

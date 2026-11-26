@@ -26,6 +26,7 @@ import {
   type UnitStatus,
 } from '@butler/api-contracts';
 import { dictionariesApi } from '@/api/dictionaries';
+import { invalidateProductGraph } from '@/api/product';
 import type { RequestError } from '@/api/client';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
@@ -77,8 +78,7 @@ function refreshList() {
   void queryClient.invalidateQueries({ queryKey: ['dictionaries', 'unit'] });
   // 商品列表的单位列、库存列表都是联表取值：单位改名/启停后必须让这些页签重拉，
   // 否则 keep-alive 页签会一直显示旧名字（refetchOnWindowFocus 已关，不会自愈）
-  void queryClient.invalidateQueries({ queryKey: ['product'] });
-  void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+  invalidateProductGraph(queryClient);
 }
 
 interface UnitEditShape {

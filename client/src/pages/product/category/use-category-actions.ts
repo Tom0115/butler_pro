@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { dictionariesApi } from '@/api/dictionaries';
+import { invalidateProductGraph } from '@/api/product';
 import type { FailurePresenter } from '@/api/failure';
 
 /** 分类保存入参（id = 0 表示新建）。编辑时只带真正改动过的字段（差量），parentId 三态：不带=不改 / null=移到一级 / 数字=换父 */
@@ -33,8 +34,7 @@ export function useCategoryActions() {
   // 坑 135：失效前缀按"谁读了这份数据"列全，不是按"我改了哪张表"。
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ['dictionaries', 'category'] });
-    void queryClient.invalidateQueries({ queryKey: ['product'] });
-    void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    invalidateProductGraph(queryClient);
   }
 
   /**

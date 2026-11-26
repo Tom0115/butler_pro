@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/vue-query';
 import { defineApi } from './define-api';
 import {
   productContracts,
@@ -22,3 +23,8 @@ export const productApi = {
   productImportValidate: defineApi(productImportValidateContract),
   productImportCommit: defineApi(productImportCommitContract),
 };
+
+export function invalidateProductGraph(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: ['product'] });
+  void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+}
