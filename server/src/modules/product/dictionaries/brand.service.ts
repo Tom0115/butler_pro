@@ -41,13 +41,22 @@ const BRAND_DUP_CREATE_MESSAGE =
 const BRAND_DUP_UPDATE_MESSAGE =
   '品牌名称已存在（停用档同样占用名称）；请换一个名称，或到品牌管理核对同名档案';
 
+const BRAND_SELECT = {
+  id: true,
+  name: true,
+  status: true,
+  remark: true,
+  createdAt: true,
+  version: true,
+} satisfies Prisma.BrandSelect;
+
+type BrandSelectedRow = Prisma.BrandGetPayload<{ select: typeof BRAND_SELECT }>;
+
 type BrandAuditRow = { name: string; status: string; remark: string | null };
 
 function brandAuditSnapshot(row: BrandAuditRow): Record<string, unknown> {
   return { name: row.name, status: row.status, remark: row.remark };
 }
-
-type BrandDeleteBeforeRow = BrandAuditRow & { version: number };
 
 type BrandPageRow = {
   id: bigint | null;
@@ -101,7 +110,7 @@ export class BrandService {
   async detail(query: BrandIdDto): Promise<BrandDto> {
     const row = await this.prisma.brand.findUnique({
       where: { id: toDbId(query.id) },
-      select: { id: true, name: true, status: true, remark: true, createdAt: true, version: true },
+      select: BRAND_SELECT,
     });
     if (!row) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
     return this.toDto(row);
@@ -149,18 +158,7 @@ export class BrandService {
           domain: BRAND_CAS,
           id,
           expectedVersion: dto.version,
-          loadBefore: () =>
-            tx.brand.findUnique({
-              where: { id },
-              select: {
-                id: true,
-                name: true,
-                status: true,
-                remark: true,
-                version: true,
-                createdAt: true,
-              },
-            }),
+          loadBefore: () => tx.brand.findUnique({ where: { id }, select: BRAND_SELECT }),
           buildPatch: (b): BrandCasPatch => {
             const changedFields = changedKeys(BRAND_UPDATE_FIELDS, dto, b);
             const next: BrandCasPatch = {};
@@ -174,7 +172,8 @@ export class BrandService {
             if (changedFields.has('remark')) next.remark = dto.remark;
             return next;
           },
-          update: (where, data) => tx.brand.updateManyAndReturn({ where, data }),
+          update: (where, data) =>
+            tx.brand.updateManyAndReturn({ where, data, select: BRAND_SELECT }),
           reload: () =>
             tx.brand.findUnique({ where: { id }, select: { version: true } }),
         });
@@ -199,7 +198,7 @@ export class BrandService {
   }
   async delete(dto: BrandDeleteDto, operator: AuthUser) {
     const id = toDbId(dto.id);
-    return runRowDelete<BrandDeleteBeforeRow>({
+    return runRowDelete<BrandSelectedRow>({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -213,11 +212,7 @@ export class BrandService {
       inUseCode: ERR.PRODUCT.IN_USE,
       inUseRaceMessage: '删除瞬间有商品挂上了该品牌，本次未删除，请刷新后重试',
       inUseMessage: () => '该品牌已被商品引用，无法删除',
-      loadBefore: (tx): Promise<BrandDeleteBeforeRow | null> =>
-        tx.brand.findUnique({
-          where: { id },
-          select: { name: true, status: true, remark: true, version: true },
-        }),
+      loadBefore: (tx) => tx.brand.findUnique({ where: { id }, select: BRAND_SELECT }),
       snapshot: brandAuditSnapshot,
       inUseReason: async (tx, id) =>
         (await tx.product.findFirst({ where: { brandId: id }, select: { id: true } })) !== null
