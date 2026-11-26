@@ -12,410 +12,88 @@ import {
   NRadio,
   NRadioGroup,
   NTag,
-  type DropdownOption,
-  type FormInst,
-  type FormRules,
 } from 'naive-ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   BRAND_NAME_MAX,
   BRAND_STATUS,
   BRAND_STATUS_NAMES,
   ERR,
-  type BrandListRow,
-  type BrandStatus,
   TEXT_LIMITS,
+  type BrandListRow,
+  type BrandUpdateDto,
 } from '@butler/api-contracts';
 import { dictionariesApi } from '@/api/dictionaries';
-import { invalidateProductGraph } from '@/api/product';
-import type { RequestError } from '@/api/client';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import ListShell from '@/components/shells/ListShell.vue';
-import { usePagination } from '@/composables/use-pagination';
-import { useDebounced } from '@/composables/use-debounced';
-import { dialog, toastSuccess, toastWarning } from '@/api/toast';
-import { formatBatchSkipped, summarizeBatchStatus } from '@/utils/batch-skip';
-import { buildBrandPatch, type BrandBaseline, type BrandPatch } from '@/utils/brand-patch';
+import { buildBrandPatch } from '@/utils/brand-patch';
 import { tagDisabled } from '@/styles/tokens';
+import { useDictionaryStatusPage } from './use-dictionary-status-page';
 
 /**
- * 品牌管理（2026-10-28 从共享 DictionaryPage 拆出为独立页）：
- * 品牌域保留「状态筛选 / 批量操作 / 差量提交 + 冲突恢复」三类专属能力。
- *
- * 1) 状态筛选：默认只看在用（「隐藏停用」默认勾选，与商品列表同款视图开关），
- *    取消勾选后列表才带出停用档——作废的牌子不该占满管理视角第一屏；
- * 2) 批量操作：多选批量启停/删除，被引用品牌由服务端跳过并回报；
- * 3) 编辑冲突：服务端带 currentVersion，弹窗给「保留我的修改 / 重新加载最新数据」两条真出路。
+ * 品牌管理（2026-10-28 从共享 DictionaryPage 拆出为独立页；2026-11-26 脚本层重新收敛进
+ * use-dictionary-status-page，模板保持显式——当年外壳的行为级隐患在「共享保存路径」，
+ * 如今差量 patch 构造（buildBrandPatch）仍是本页注入，外壳教训不随收敛回归）
  */
 
 const DISABLED_TAG_COLOR = tagDisabled;
 
-const queryClient = useQueryClient();
-
-// ---------------- 列表查询（关键字防抖 + 隐藏停用 + 服务端分页） ----------------
-const keyword = ref('');
-const debouncedKeyword = useDebounced(keyword);
-// 与商品列表「隐藏停用商品」同款视图开关：勾选只看启用（默认），取消勾选可看停用档
-const hideDisabled = ref(true);
-const { page, pageSize, setPage, clampTo } = usePagination();
-
-watch(debouncedKeyword, () => setPage(1));
-
-function onHideDisabled(v: boolean) {
-  hideDisabled.value = v;
-  setPage(1);
-}
-
-const listQuery = useQuery({
-  queryKey: ['dictionaries', 'brand', 'list', debouncedKeyword, hideDisabled, page, pageSize],
-  queryFn: () =>
-    dictionariesApi.brandList({
-      keyword: debouncedKeyword.value || undefined,
-      status: hideDisabled.value ? BRAND_STATUS.ENABLED : undefined,
-      page: page.value,
-      pageSize: pageSize.value,
-    }),
-  placeholderData: (prev) => prev,
-});
-const { data: listData, isFetching } = listQuery;
-
-// 页码回收：删除/批量删除后 total 变小，当前页可能已越界——不拉回就是「空表 + 共 N 条」
-watch(
-  () => listData.value?.total,
-  (t) => clampTo(t),
-);
-
-function refreshList() {
-  void queryClient.invalidateQueries({ queryKey: ['dictionaries', 'brand'] });
-  // 商品列表的 brandName、库存列表的品牌列都是联表取值：品牌改名/合并/启停后必须
-  // 让这两处重拉，否则 keep-alive 页签会一直显示旧名字（refetchOnWindowFocus 已关，不会自愈）
-  invalidateProductGraph(queryClient);
-}
-
-// ---------------- 新增 / 编辑弹窗 ----------------
-interface BrandEditShape {
-  id: string;
-  name: string;
-  remark?: string;
-  status?: BrandStatus;
-  version?: number;
-}
-
-const editing = ref<BrandEditShape | null>(null);
-const formRef = ref<FormInst | null>(null);
-const formModel = reactive<{ name: string; remark: string; status: BrandStatus }>({
-  name: '',
-  remark: '',
-  status: BRAND_STATUS.ENABLED,
+const dic = useDictionaryStatusPage({
+  domain: 'brand',
+  noun: '品牌',
+  nameMax: BRAND_NAME_MAX,
+  enabled: BRAND_STATUS.ENABLED,
+  disabled: BRAND_STATUS.DISABLED,
+  statusNames: BRAND_STATUS_NAMES,
+  versionConflictCode: ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+  notFoundCode: ERR.PRODUCT.BRAND_NOT_FOUND,
+  list: dictionariesApi.brandList,
+  create: dictionariesApi.brandCreate,
+  update: dictionariesApi.brandUpdate,
+  remove: dictionariesApi.brandDelete,
+  batchStatus: dictionariesApi.brandBatchStatus,
+  batchDelete: dictionariesApi.brandBatchDelete,
+  detail: dictionariesApi.brandDetail,
+  baselineOf: (e) => ({
+    name: e.name,
+    remark: e.remark ?? null,
+    status: e.status ?? BRAND_STATUS.ENABLED,
+  }),
+  buildPatch: (baseline, form) => buildBrandPatch(baseline, form),
+  createBody: ({ name, remark }) => ({ name, remark: remark === '' ? null : remark }),
+  updateBody: (id, version, patch): BrandUpdateDto => ({ id, version, ...patch }),
 });
 
-const nameRules = computed<FormRules>(() => ({
-  name: [
-    { required: true, whitespace: true, message: '请输入品牌名称', trigger: ['input', 'blur'] },
-    { max: BRAND_NAME_MAX, message: `名称最长 ${BRAND_NAME_MAX} 个字符`, trigger: ['input', 'blur'] },
-  ],
-}));
+const {
+  keyword,
+  hideDisabled,
+  onHideDisabled,
+  page,
+  pageSize,
+  listData,
+  isFetching,
+  refreshList,
+  selectedKeys,
+  selectedCount,
+  batchActions: BATCH_ACTIONS,
+  onBatchAction,
+  statusBatching,
+  batchDeleting,
+  editing,
+  modalOpen,
+  formRef,
+  formModel,
+  nameRules,
+  openCreate,
+  openEdit,
+  saving,
+  handleOk,
+  toggleStatus,
+  confirmDelete,
+} = dic;
 
-// 编辑基线：进入弹窗那一刻服务端给出的内容。保存时只发「与基线不同」的字段（差量提交），
-// 冲突后换新令牌重发也只重发这些字段——不会把别人刚改过的其它字段写回旧值（crud.md §12.1）
-const baseline = ref<BrandBaseline | null>(null);
-
-watch(editing, (e) => {
-  if (!e) return;
-  formModel.name = e.name;
-  formModel.remark = e.remark ?? '';
-  formModel.status = e.status ?? BRAND_STATUS.ENABLED;
-  formRef.value?.restoreValidation();
-  baseline.value = e.id
-    ? { name: e.name, remark: e.remark ?? null, status: e.status ?? BRAND_STATUS.ENABLED }
-    : null;
-});
-
-const modalOpen = computed({
-  get: () => !!editing.value,
-  set: (v: boolean) => {
-    if (!v) editing.value = null;
-  },
-});
-
-function openCreate() {
-  editing.value = { id: '', name: '', remark: '' };
-}
-function openEdit(row: BrandListRow) {
-  editing.value = {
-    id: row.id,
-    name: row.name,
-    remark: row.remark ?? undefined,
-    status: row.status,
-    version: row.version,
-  };
-}
-
-// 行内启停标记：onSuccess 据此判断这次保存是"启停"还是"编辑弹窗保存"，文案分开
-const statusToggleId = ref<string | null>(null);
-
-const { mutateAsync: saveAsync, isPending: saving } = useMutation({
-  mutationFn: (values: {
-    id: string;
-    patch: BrandPatch;
-    version?: number;
-    presentFailure?: (err: RequestError) => boolean;
-  }) => {
-    const opts: { presentFailure?: (err: RequestError) => boolean } = {};
-    if (values.presentFailure) opts.presentFailure = values.presentFailure;
-    return values.id
-      ? dictionariesApi.brandUpdate(
-          { id: values.id, version: values.version ?? 0, ...values.patch },
-          opts,
-        )
-      : dictionariesApi.brandCreate(
-          { name: values.patch.name ?? '', remark: values.patch.remark },
-          opts,
-        );
-  },
-  onSuccess: (_saved, values) => {
-    // 行内启停复用保存通道：按意图给文案，点「停用」不该回弹一句「保存成功」
-    const toggling = statusToggleId.value === values.id;
-    toastSuccess(
-      toggling
-        ? values.patch.status === BRAND_STATUS.DISABLED
-          ? '已停用品牌'
-          : '已启用品牌'
-        : '保存成功',
-    );
-    editing.value = null;
-    if (!values.id) setPage(1);
-    refreshList();
-  },
-  onSettled: () => {
-    statusToggleId.value = null;
-  },
-});
-
-async function handleOk(): Promise<boolean> {
-  if (!editing.value) return false;
-  try {
-    await formRef.value?.validate();
-  } catch {
-    return false;
-  }
-  const id = editing.value.id;
-
-  // 编辑走差量：只把改过的字段发出去（新建没有基线，照旧发名称+备注）
-  let patch: BrandPatch;
-  if (!id || baseline.value == null) {
-    const remark = formModel.remark.trim();
-    patch = { name: formModel.name, remark: remark === '' ? null : remark };
-  } else {
-    const diff = buildBrandPatch(baseline.value, {
-      name: formModel.name,
-      remark: formModel.remark,
-      status: formModel.status,
-    });
-    if (!diff.changed) {
-      editing.value = null;
-      toastSuccess('没有需要保存的改动');
-      return true;
-    }
-    patch = diff.patch;
-  }
-
-  try {
-    await saveAsync({
-      id,
-      patch,
-      ...(id ? { version: editing.value.version } : {}),
-      presentFailure: (err) => presentSaveFailure(err, { id, patch }),
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// 保存失败的自呈现（唯一弹点，frontend.md）：只接管版本冲突，其它错返回 false 交回拦截器 toast
-function presentSaveFailure(err: RequestError, ctx: { id: string; patch: BrandPatch }): boolean {
-  if (err.code !== ERR.PRODUCT.BRAND_VERSION_CONFLICT) return false;
-  // 建档路径不该出这个码；真出了交回兜底 toast——绝不静默
-  if (!ctx.id) return false;
-  showVersionConflict(ctx, err);
-  return true;
-}
-
-/**
- * 版本冲突的两条真出路（坑 164，2026-11-05）：服务端在 details 里给了 currentVersion。
- * 两条都必须真的换掉状态，否则用户按同一份旧令牌再点保存只会再撞同一个冲突：
- * 「保留我的修改」用 currentVersion 直接重发同一份差量（内容一个字不动）；
- * 「重新加载最新数据」走 brandDetail 按 id 直取最新行，取不到就明说没保存。
- */
-function showVersionConflict(ctx: { id: string; patch: BrandPatch }, err: RequestError): void {
-  const details = err.details as { currentVersion?: unknown } | undefined;
-  const currentVersion =
-    typeof details?.currentVersion === 'number' ? details.currentVersion : null;
-  dialog.warning({
-    title: '这个品牌刚被其他人改过',
-    content:
-      '为避免覆盖他人的改动，本次修改没有保存。你可以保留当前填写的内容、用最新版本号重新保存；也可以放弃本次修改、重新加载最新档案。',
-    positiveText: '保留我的修改',
-    negativeText: '重新加载最新数据',
-    onPositiveClick: async () => {
-      if (currentVersion == null) {
-        toastWarning('没能取到最新版本号，本次修改仍未保存，请刷新页面后重试');
-        return;
-      }
-      try {
-        await saveAsync({
-          id: ctx.id,
-          patch: ctx.patch,
-          version: currentVersion,
-          presentFailure: (e) => presentSaveFailure(e, ctx),
-        });
-      } catch {
-        toastWarning('仍未保存成功，请稍后重试');
-      }
-    },
-    onNegativeClick: async () => {
-      // 「重新加载」按 id 直取服务端最新行：与列表的筛选/分页无关——行只是被停用（当前筛选看不到）也拿得到，
-      // 不会被误报成「已被删除」（这正是不再加单条详情端点之前的那个缺口）
-      try {
-        const fresh = await dictionariesApi.brandDetail({ id: ctx.id });
-        editing.value = {
-          id: fresh.id,
-          name: fresh.name,
-          remark: fresh.remark ?? undefined,
-          status: fresh.status,
-          version: fresh.version,
-        };
-        toastWarning('已加载服务端最新内容，请确认后再保存');
-      } catch (e) {
-        editing.value = null;
-        toastWarning(
-          (e as RequestError).code === ERR.PRODUCT.BRAND_NOT_FOUND
-            ? '这个品牌已被删除，已关闭编辑窗口'
-            : '没能取到最新内容，已关闭编辑窗口，请刷新列表后重试',
-        );
-      }
-    },
-  });
-}
-
-// 行内启停：走保存通道但**只发 status 一个字段**（差量）——带上整行旧值会把你没看到的改名一起写回
-function toggleStatus(row: BrandListRow) {
-  if (saving.value) return;
-  statusToggleId.value = row.id;
-  void saveAsync({
-    id: row.id,
-    patch: {
-      status: row.status === BRAND_STATUS.ENABLED ? BRAND_STATUS.DISABLED : BRAND_STATUS.ENABLED,
-    },
-    version: row.version,
-    // 启停没有弹窗可留：冲突时刷新列表让用户看到别人的最新状态，再点一次即可
-    presentFailure: (err) => {
-      if (err.code !== ERR.PRODUCT.BRAND_VERSION_CONFLICT) return false;
-      refreshList();
-      toastWarning('这个品牌刚被其他人改过，列表已刷新，请确认后再操作');
-      return true;
-    },
-  }).catch(() => undefined);
-}
-
-const { mutate: deleteMutate } = useMutation({
-  mutationFn: (input: { row: BrandListRow }) =>
-    dictionariesApi.brandDelete({ id: input.row.id, version: input.row.version }),
-  onSuccess: () => {
-    toastSuccess('删除成功');
-    selectedKeys.value = [];
-    refreshList();
-  },
-});
-
-function confirmDelete(row: BrandListRow) {
-  deleteMutate({ row });
-}
-
-// ---------------- 批量操作（多选 → 启停/删除） ----------------
-const selectedKeys = ref<string[]>([]);
-const selectedCount = computed(() => selectedKeys.value.length);
-
-// 筛选/分页变化后清空选择：避免把上一视图的不可见行带进批量操作（ProTable 不会自动剪枝）
-watch([debouncedKeyword, hideDisabled, page, pageSize], () => {
-  selectedKeys.value = [];
-});
-
-const BATCH_ACTIONS: DropdownOption[] = [
-  { label: '批量启用', key: 'enable' },
-  { label: '批量停用', key: 'disable' },
-  { label: '批量删除', key: 'delete' },
-];
-
-const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
-  mutationFn: (input: { ids: string[]; status: BrandStatus }) =>
-    dictionariesApi.brandBatchStatus({ ids: input.ids, status: input.status }),
-  onSuccess: (r, input) => {
-    const label = BRAND_STATUS_NAMES[input.status];
-    const { updated, missing } = summarizeBatchStatus(r);
-    if (updated === 0 && missing === 0) {
-      toastSuccess(`所选品牌均已是${label}状态，无需变更`);
-    } else if (updated === 0) {
-      toastSuccess(`所选 ${missing} 个品牌已不存在（可能刚被他人删除），请刷新列表`);
-    } else {
-      const base =
-        input.status === BRAND_STATUS.ENABLED
-          ? `已启用 ${updated} 个品牌`
-          : `已停用 ${updated} 个品牌（退出新建商品候选，历史商品不受影响）`;
-      toastSuccess(missing > 0 ? `${base}；${missing} 个已不存在` : base);
-    }
-    selectedKeys.value = [];
-    refreshList();
-  },
-});
-
-const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
-  mutationFn: (input: { ids: string[] }) =>
-    dictionariesApi.brandBatchDelete({ ids: input.ids }),
-  onSuccess: (r) => {
-    if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个品牌`);
-    if (r.skipped.length) {
-      toastWarning(`${formatBatchSkipped(r.skipped)}，未删除`);
-    }
-    // 两路都空：选中行在别处刚被删干净了（并发双击删除的可达结果）。不吭声用户会当成按钮没生效
-    if (!r.deleted && !r.skipped.length) {
-      toastWarning('没有可删除的品牌（可能已被他人删除，请刷新）');
-    }
-    selectedKeys.value = [];
-    refreshList();
-  },
-});
-
-function confirmBatchDelete(ids: string[]) {
-  dialog.warning({
-    title: '批量删除品牌',
-    content: `确定删除已选的 ${ids.length} 个品牌？已被商品引用的品牌会被跳过。`,
-    positiveText: '删除',
-    negativeText: '取消',
-    onPositiveClick: () => {
-      batchDeleteMutate({ ids });
-    },
-  });
-}
-
-function onBatchAction(key: string | number) {
-  if (!selectedKeys.value.length) {
-    toastWarning('请先勾选品牌');
-    return;
-  }
-  const ids = selectedKeys.value.map(String);
-  if (key === 'enable' || key === 'disable') {
-    const status = key === 'enable' ? BRAND_STATUS.ENABLED : BRAND_STATUS.DISABLED;
-    batchStatusMutate({ ids, status });
-  }
-  if (key === 'delete') confirmBatchDelete(ids);
-}
-
-// ---------------- 表格列 ----------------
 const columns = computed<ProColumn[]>(() => [
   { key: 'name', title: '名称', minWidth: 160 },
   { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
