@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
-import { assertUnitExists, lockBrandRow, lockUnitRow } from './reference-lock.js';
+import {
+  assertUnitExists,
+  lockBrandRow,
+  lockCategoryRow,
+  lockUnitRow,
+} from './reference-lock.js';
 
 type LockDb = Parameters<typeof lockBrandRow>[0];
 
@@ -113,6 +118,33 @@ describe('lockUnitRow', () => {
   it('停用但 retained（编辑时沿用原单位）→ 放行', async () => {
     const { db } = stubLock([{ name: '箱', status: UNIT_STATUS.DISABLED }]);
     await lockUnitRow(db, '5', true);
+  });
+});
+
+describe('lockCategoryRow', () => {
+  it('FOR SHARE 锁 categories 单行（商品改分类前锁住目标分类，锁序 categories → products）', async () => {
+    const { db, sql } = stubLock([{ name: '电器', status: 'enabled' }]);
+    await lockCategoryRow(db, '9');
+    const { text } = sql();
+    assert.ok(text.includes('FOR SHARE'), '必须是行级共享锁，普通 SELECT 不构成互斥');
+    assert.ok(!text.includes('FOR UPDATE'), '改分类路径不取排他锁');
+    assert.ok(text.includes('FROM categories'), '目标表（model→表名映射）');
+    assert.ok(text.includes('WHERE id ='), '按主键定位单行');
+  });
+
+  it('categoryId 只进参数位', async () => {
+    const { db, sql } = stubLock([]);
+    await catchBiz(() => lockCategoryRow(db, '42'));
+    const { text, values } = sql();
+    assert.ok(!text.includes('42'), 'id 不得拼进 SQL 文本');
+    assert.ok(values.includes(42n), 'id 以参数传递');
+  });
+
+  it('不存在 → CATEGORY_NOT_FOUND，文案可定位到分类字段', async () => {
+    const { db } = stubLock([]);
+    const { code, message } = await catchBiz(() => lockCategoryRow(db, '9'));
+    assert.equal(code, ERR.PRODUCT.CATEGORY_NOT_FOUND);
+    assert.equal(message, '所选分类不存在或已被删除，请重新选择');
   });
 });
 

@@ -7,8 +7,8 @@ import { guardDb } from '../../../common/prisma/guard-db.js';
 import { dec } from '@butler/money-kernel';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
-import { PRODUCT_FK_GUARD, lockProductCategory, productUniqueGuard } from './product-reference.js';
-import { lockBrandRow, lockUnitRow } from '../dictionaries/reference-lock.js';
+import { PRODUCT_FK_GUARD, productUniqueGuard } from './product-reference.js';
+import { lockBrandRow, lockCategoryRow, lockUnitRow } from '../dictionaries/reference-lock.js';
 import { assertCodeShape } from './product-code.js';
 import { purchasePriceInput, toProductData, type ProductEditableInput } from './product-shared.js';
 import { recordPriceHistory } from './product-price-history.js';
@@ -77,7 +77,7 @@ export class ProductInsertService {
       throw new BizException(ERR.VALIDATION.FAILED, '期初库存不能为负');
     }
 
-    if (input.categoryId != null) await lockProductCategory(tx, input.categoryId);
+    if (input.categoryId != null) await lockCategoryRow(tx, input.categoryId);
     if (input.brandId != null) await lockBrandRow(tx, input.brandId);
     await lockUnitRow(tx, input.unitId);
 

@@ -16,7 +16,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { findReferencedProductIds } from './product-db.js';
-import { lockProductCategory } from './product-reference.js';
+import { lockCategoryRow } from '../dictionaries/reference-lock.js';
 import { classifyProductDeleteBlock } from './product-delete-eligibility.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { runBatchStatus } from '../../../common/crud/batch-status.js';
@@ -47,7 +47,7 @@ export class ProductBatchService {
       },
       async (tx) => {
         if (dto.categoryId != null) {
-          await lockProductCategory(tx, dto.categoryId);
+          await lockCategoryRow(tx, dto.categoryId);
         }
         const result = await tx.product.updateManyAndReturn({
 

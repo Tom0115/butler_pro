@@ -9,7 +9,7 @@ type ReferenceLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
 
 type ReferenceRow = { name: string; status: string };
 
-const REFERENCE_TABLE = { brand: 'brands', unit: 'units' } as const;
+const REFERENCE_TABLE = { brand: 'brands', unit: 'units', category: 'categories' } as const;
 
 type ReferenceModel = keyof typeof REFERENCE_TABLE;
 
@@ -86,6 +86,21 @@ export async function lockUnitRow(
 ): Promise<void> {
   const unit = await lockReference(db, 'unit', toDbId(unitId));
   assertUnitUsable(unit, { retained });
+}
+
+export const CATEGORY_NOT_FOUND_ON_WRITE = {
+  code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
+  message: '所选分类不存在或已被删除，请重新选择',
+};
+
+export async function lockCategoryRow(
+  db: ReferenceLockDb,
+  categoryId: string | bigint,
+): Promise<void> {
+  const category = await lockReference(db, 'category', toDbId(categoryId));
+  if (!category) {
+    throw new BizException(CATEGORY_NOT_FOUND_ON_WRITE.code, CATEGORY_NOT_FOUND_ON_WRITE.message);
+  }
 }
 
 export async function assertUnitExists(

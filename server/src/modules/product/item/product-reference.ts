@@ -1,20 +1,13 @@
 import { ERR } from '@butler/api-contracts';
 import type { CasDomain } from '../../../common/crud/cas.js';
-import { Prisma } from '../../../generated/prisma-client/client.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
 import type { DbGuardMap } from '../../../common/prisma/guard-db.js';
-import { toDbId } from '../../../common/utils/wire-id.js';
+import { CATEGORY_NOT_FOUND_ON_WRITE } from '../dictionaries/reference-lock.js';
 
 export const PRODUCT_NOT_FOUND = { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' };
 export const PRODUCT_VERSION_CONFLICT = {
   code: ERR.PRODUCT.VERSION_CONFLICT,
   message: '该商品已被他人修改，请刷新后重试',
 };
-
-const PRODUCT_CATEGORY_MISSING = {
-  code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
-  message: '所选分类不存在或已被删除，请重新选择',
-} as const;
 
 export const PRODUCT_CAS: CasDomain = {
   domain: 'product',
@@ -48,24 +41,10 @@ export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByFiel
   };
 }
 
-type CategoryLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
-
-export async function lockProductCategory(
-  db: CategoryLockDb,
-  categoryId: string | bigint,
-): Promise<void> {
-  const rows = await db.$queryRaw<Array<{ id: bigint }>>`
-    SELECT id FROM categories WHERE id = ${toDbId(categoryId)} FOR SHARE
-  `;
-  if (rows.length === 0) {
-    throw new BizException(PRODUCT_CATEGORY_MISSING.code, PRODUCT_CATEGORY_MISSING.message);
-  }
-}
-
 export const PRODUCT_FK_GUARD = {
   fkByField: (field: string) => {
     if (field.includes('category')) {
-      return PRODUCT_CATEGORY_MISSING;
+      return CATEGORY_NOT_FOUND_ON_WRITE;
     }
     if (field.includes('brand')) {
       return { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '所选品牌不存在或已被删除，请重新选择' };
