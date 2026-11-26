@@ -12,7 +12,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { dec } from '@butler/money-kernel';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { lockProductForEdit } from '../../product/item/lock-products.js';
+import { lockProductForEdit } from '../../product/item/product-lock.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 

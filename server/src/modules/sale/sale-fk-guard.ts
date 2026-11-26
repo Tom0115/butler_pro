@@ -1,5 +1,5 @@
 import { ERR, type ErrorCode } from '@butler/api-contracts';
-import { CUSTOMER_NOT_FOUND_ON_WRITE } from '../customer/lock-customer.js';
+import { CUSTOMER_NOT_FOUND_ON_WRITE } from '../customer/customer-lock.js';
 import { PRODUCT_DELETED_ON_WRITE } from './product-assert.js';
 
 export const ORDER_VERSION_CONFLICT = {

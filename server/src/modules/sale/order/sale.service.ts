@@ -14,7 +14,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleOutboundService } from './sale-outbound.service.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type AuthUser } from '../../auth/auth.decorators.js';
-import { assertCustomerEnabled, lockCustomerRow } from '../../customer/lock-customer.js';
+import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
 import { buildSaleLines } from './sale-line-builder.js';
 import { ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-fk-guard.js';
 import {
