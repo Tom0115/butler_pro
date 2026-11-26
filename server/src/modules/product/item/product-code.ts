@@ -1,4 +1,4 @@
-import { AUTO_CODE_PREFIX, codeIssue, ERR, isReservedAutoCode } from '@butler/api-contracts';
+import { AUTO_CODE_PREFIX, AUTO_CODE_WATERMARK_PATTERN, codeIssue, ERR, isReservedAutoCode } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { logger } from '../../../common/logger/logger.js';
@@ -8,8 +8,6 @@ const AUTO_CODE_SEQ_START = 1000;
 
 type CodeDb = Pick<Prisma.TransactionClient, '$executeRaw' | '$queryRaw'>;
 type CodeQueryDb = Pick<CodeDb, '$queryRaw'>;
-
-const AUTO_CODE_PATTERN = `^${AUTO_CODE_PREFIX}[0-9]{1,18}$`;
 
 export function assertCodeShape(code: string, opts: { generated?: boolean } = {}): void {
   const issue = codeIssue(code);
@@ -36,17 +34,19 @@ export async function nextAutoCode(db: CodeQueryDb): Promise<string> {
   return `${AUTO_CODE_PREFIX}${String(seq)}`;
 }
 
+// 编码计数器"校准到"商品表实际最大编码"的水平
 export async function resyncAutoCodeCounter(db: CodeDb): Promise<void> {
   await db.$executeRaw`
     INSERT INTO "product_code_counters" ("scope", "seq")
     SELECT ${COUNTER_SCOPE}, COALESCE(MAX(substring("code" from 2)::bigint), ${AUTO_CODE_SEQ_START})
       FROM "products"
-     WHERE "code" ~* ${AUTO_CODE_PATTERN}
+     WHERE "code" ~* ${AUTO_CODE_WATERMARK_PATTERN}
     ON CONFLICT ("scope") DO UPDATE
        SET "seq" = GREATEST("product_code_counters"."seq", EXCLUDED."seq")
   `;
 }
 
+// 批量预留商品编码
 export async function reserveAutoCodes(db: CodeDb, count: number): Promise<string[]> {
   if (count <= 0) return [];
   await resyncAutoCodeCounter(db);

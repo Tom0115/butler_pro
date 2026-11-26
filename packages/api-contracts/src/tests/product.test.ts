@@ -4,9 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  AUTO_CODE_MAX_DIGITS,
   AUTO_CODE_PREFIX,
   AUTO_CODE_RESERVED_MESSAGE,
   AUTO_CODE_RESERVED_PATTERN,
+  AUTO_CODE_WATERMARK_PATTERN,
   CODE_NEEDS_CHAR_MESSAGE,
   CODE_SPACE_MESSAGE,
   PRODUCT_BATCH_IDS_MAX,
@@ -129,6 +131,14 @@ test('自动编码保留段（2026-10-31；编辑语义 2026-11-01 收紧）：�
   }
   // 自动分配产出必然落在这段里（前缀与判定同一来源，防两处各写一个字面量）
   assert.ok(AUTO_CODE_RESERVED_PATTERN.test(`${AUTO_CODE_PREFIX}1001`));
+  // 水位扫描形态字节钉死（18 位是 ::bigint 溢出安全界，改坏会崩 resync）
+  assert.equal(AUTO_CODE_WATERMARK_PATTERN, `^${AUTO_CODE_PREFIX}[0-9]{1,${AUTO_CODE_MAX_DIGITS}}$`);
+  assert.equal(AUTO_CODE_WATERMARK_PATTERN, '^P[0-9]{1,18}$');
+  // RESERVED 是全量判定、WATERMARK 是其 18 位截断安全子集
+  const watermarkRe = new RegExp(AUTO_CODE_WATERMARK_PATTERN);
+  assert.ok(watermarkRe.test('P' + '9'.repeat(18)));
+  assert.ok(!watermarkRe.test('P' + '9'.repeat(19)));
+  assert.ok(AUTO_CODE_RESERVED_PATTERN.test('P' + '9'.repeat(19)));
 });
 
 test('编码严格归一化（2026-11-01）：全角段转半角 → 禁空白 → 字符集 → 至少一个字符', () => {

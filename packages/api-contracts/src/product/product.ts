@@ -47,7 +47,9 @@ export type ProductStockFilter =
   (typeof PRODUCT_STOCK_FILTER)[keyof typeof PRODUCT_STOCK_FILTER];
 
 export const AUTO_CODE_PREFIX = 'P';
-export const AUTO_CODE_RESERVED_PATTERN = /^P\d+$/i;
+export const AUTO_CODE_MAX_DIGITS = 18;
+export const AUTO_CODE_RESERVED_PATTERN = new RegExp(`^${AUTO_CODE_PREFIX}[0-9]+$`, 'i');
+export const AUTO_CODE_WATERMARK_PATTERN = `^${AUTO_CODE_PREFIX}[0-9]{1,${AUTO_CODE_MAX_DIGITS}}$`;
 export const AUTO_CODE_RESERVED_MESSAGE = `以 ${AUTO_CODE_PREFIX} 开头的纯数字是系统自动编码，请换一个`;
 
 export const PRICE_TARGET = { SALE: 'sale', PURCHASE: 'purchase' } as const;
