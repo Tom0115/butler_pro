@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { withWriteTx } from './write-tx.js';
-import { assertCasVersion, changedKeys, requireCasRow, throwVersionConflict } from './cas.js';
+import { assertCasVersion, requireCasRow, throwVersionConflict } from './cas.js';
 
 function uniqueError(target = 'name') {
 
@@ -106,31 +106,6 @@ const BRAND_CAS = {
   notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '不存在' },
   conflict: { code: ERR.PRODUCT.BRAND_VERSION_CONFLICT, message: '冲突' },
 };
-
-describe('changedKeys', () => {
-  const fields = ['name', 'contact', 'status'] as const;
-
-  it('undefined = 不改：不入集', () => {
-    const changed = changedKeys(fields, { contact: '李四' }, { name: '甲', contact: '张三' });
-    assert.deepEqual([...changed], ['contact']);
-  });
-
-  it('null 对有值 = 清空：入集', () => {
-    const changed = changedKeys(fields, { contact: null }, { name: '甲', contact: '张三' });
-    assert.deepEqual([...changed], ['contact']);
-  });
-
-  it('值相同不入集（null 对 null 同样不算改动）', () => {
-    const changed = changedKeys(fields, { name: '甲', contact: null }, { name: '甲', contact: null });
-    assert.deepEqual([...changed], []);
-  });
-
-  it('顺序跟随字段清单，可用 has 判定', () => {
-    const changed = changedKeys(fields, { status: 'disabled', name: '乙' }, { name: '甲', status: 'enabled' });
-    assert.deepEqual([...changed], ['name', 'status']);
-    assert.ok(changed.has('status') && !changed.has('contact'));
-  });
-});
 
 describe('requireCasRow', () => {
   it('有行直接返回', async () => {

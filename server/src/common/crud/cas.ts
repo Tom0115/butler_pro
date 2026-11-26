@@ -89,14 +89,6 @@ export async function casDelete(args: {
 
 export type CasPatch<TMutation extends object> = Omit<TMutation, 'version'>;
 
-export function changedKeys<TField extends PropertyKey>(
-  fields: readonly TField[],
-  dto: { [K in TField]?: unknown },
-  before: { [K in TField]?: unknown },
-): Set<TField> {
-  return new Set(fields.filter((key) => dto[key] !== undefined && dto[key] !== before[key]));
-}
-
 export interface CasUpdateArgs<TBefore extends { version: number }, TPatch extends object, TRow> {
   domain: CasDomain;
   id: bigint;
