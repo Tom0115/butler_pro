@@ -453,7 +453,6 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   const salePriceRule: FormItemRule = { required: true, message: '请输入销售价', trigger: 'blur' };
 
   return {
-    editingId,
     isCreate,
     formRef,
     formModel,

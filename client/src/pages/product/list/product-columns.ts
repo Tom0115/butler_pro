@@ -1,16 +1,5 @@
-import type { ProductDto } from '@butler/api-contracts';
 import type { ProColumn } from '@/components/ui/pro-table';
 import { tagDisabled } from '@/styles/tokens';
-
-// 列操作回调（由列表页注入）：查看 = 详情抽屉；删除的确认弹窗在 List.vue 内处理。
-// 价格列的行内改价不经此回调声明——slot 列由 List.vue 直接渲染 PriceEditCell（就近接线）
-export interface ProductColumnHandlers {
-  onView: (row: ProductDto) => void;
-  onEdit: (row: ProductDto) => void;
-  onCopy: (row: ProductDto) => void;
-  onToggleStatus: (row: ProductDto) => void;
-  onDelete: (row: ProductDto) => void;
-}
 
 // 停用 Tag 专属灰（列表状态列与详情抽屉标题共用）：弱化表达"不可用"，口径单源在 styles/tokens.ts
 export const DISABLED_TAG_COLOR = tagDisabled;
@@ -28,7 +17,7 @@ function priceColumn(field: 'salePrice' | 'purchasePrice'): ProColumn {
 
 // 商品列表列定义（ProTable display 形态）：操作列固定在右侧。规格定宽（拖列宽时其他列
 // 纹丝不动——全定宽 + 填充列承接余量，不用弹性列吃余量）
-export function buildProductColumns(_handlers: ProductColumnHandlers): ProColumn[] {
+export function buildProductColumns(): ProColumn[] {
   return [
     { key: 'code', title: '编码', width: 90 },
     // 名称/规格超长省略，悬停 title 全文（表格展示通道自带）

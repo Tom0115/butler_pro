@@ -500,7 +500,6 @@ function cancel() {
       :name-max="UNIT_NAME_MAX"
       :saving="unitCreating"
       @update:show="unitCreateOpen = $event"
-      @cancel="unitCreateOpen = false"
       @submit="submitUnitCreate"
     />
     <dictionary-create-modal
@@ -511,7 +510,6 @@ function cancel() {
       with-remark
       :saving="brandCreating"
       @update:show="brandCreateOpen = $event"
-      @cancel="brandCreateOpen = false"
       @submit="submitBrandCreate"
     />
     <template #footer>

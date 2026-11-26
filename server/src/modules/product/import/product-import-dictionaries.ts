@@ -16,7 +16,7 @@ import type { ImportAnalysisRow } from './product-import-analysis.js';
 type ImportDictionaryDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
 type WorkRow = ImportAnalysisRow & { data: ProductImportRowDto };
 
-export interface ImportDictionaryIndex {
+interface ImportDictionaryIndex {
   categoryIndex: Map<string, bigint>;
   unitByKey: Map<string, { id: bigint; name: string; status: string }>;
   brandByKey: Map<string, { id: bigint; name: string; status: string }>;

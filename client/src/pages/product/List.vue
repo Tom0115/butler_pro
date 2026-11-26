@@ -117,18 +117,10 @@ function openDetailEdit(row: ProductDto) {
 }
 
 // ---------------- 行级动作 / 批量动作 / 行内改价（各自一层）----------------
-const { confirmDelete, toggleStatus, moreOptionsOf, onMoreSelect, rowActionsOf } =
+const { moreOptionsOf, onMoreSelect, rowActionsOf } =
   useProductRowActions({ onView: openDetail, onEdit: openEdit, onCopy: openCopy });
 
-const columns = computed(() =>
-  buildProductColumns({
-    onView: openDetail,
-    onEdit: openEdit,
-    onCopy: openCopy,
-    onToggleStatus: toggleStatus,
-    onDelete: confirmDelete,
-  }),
-);
+const columns = buildProductColumns();
 
 // 已选商品 id（v-model:selected-keys；rowKey=id，跨页保持）——批量层只读不持所有权
 const selectedKeys = ref<string[]>([]);

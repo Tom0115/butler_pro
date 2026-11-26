@@ -19,7 +19,7 @@ import { addImportIssue, excelRowOf, importRowHasError, importRowHasWarning, isM
 import { applyExistingDuplicates, applyFileDuplicates } from './product-import-duplicates.js';
 import { applyDictionaryValidation, loadImportDictionary } from './product-import-dictionaries.js';
 
-export type ImportAnalysisDb = Pick<
+type ImportAnalysisDb = Pick<
   Prisma.TransactionClient,
   'category' | 'unit' | 'brand' | '$queryRaw'
 >;
@@ -42,7 +42,7 @@ export interface ImportAnalysisRow {
   status: ImportRowStatus;
 }
 
-export interface ImportAnalysisResult {
+interface ImportAnalysisResult {
   rows: ImportAnalysisRow[];
   missing: ImportMissingDictionaryDto;
   summary: {

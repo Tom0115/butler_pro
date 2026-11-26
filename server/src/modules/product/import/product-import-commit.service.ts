@@ -27,9 +27,8 @@ import { runInSavepoint, withBusinessTx } from '../../../common/db/transaction.j
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { logger } from '../../../common/logger/logger.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { splitImportAliases } from './import-rules.js';
+import { importRowHasError, splitImportAliases } from './import-rules.js';
 import { analyzeImportRows, type ImportAnalysisRow } from './product-import-analysis.js';
-import { importRowHasError } from './import-rules.js';
 
 const COLUMN_BY_CODE: Record<string, string> = {
   [ERR.PRODUCT.CODE_EXISTS]: '编码',
