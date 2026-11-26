@@ -5,8 +5,6 @@ import { PRODUCT_IMPORT_COMMIT_CHUNK } from './constants.js';
 import { ImportIssueDtoSchema } from './error.js';
 import { ImportOptionsInputSchema } from './options.js';
 
-// 提交（分片）：每片 ≤200 行；返回每行 imported/failed/skipped 与 productId/code。
-
 export const ImportCommitRequestSchema = z.object({
   rows: z
     .array(z.record(z.string(), z.unknown()))
@@ -47,7 +45,6 @@ export const ImportCommitSummaryDtoSchema = z.object({
   failed: countField('失败数'),
   skipped: countField('跳过数'),
 });
-export type ImportCommitSummaryDto = z.infer<typeof ImportCommitSummaryDtoSchema>;
 
 export const ImportCommitResultSchema = z.object({
   results: z.array(ImportRowCommitResultSchema),

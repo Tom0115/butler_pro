@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-// 导入选项：重复商品默认报错（不做 upsert），可选 skip 跳过。
-
 export const IMPORT_DUPLICATE_POLICY = {
   ERROR: 'error',
   SKIP: 'skip',

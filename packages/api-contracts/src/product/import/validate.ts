@@ -5,8 +5,6 @@ import { PRODUCT_IMPORT_ROWS_MAX } from './constants.js';
 import { ImportIssueDtoSchema } from './error.js';
 import { ImportOptionsInputSchema } from './options.js';
 
-// 预检（只读）：整文件一次，返回每行 status+issues、缺失主数据清单与汇总。文件内跨行查重在此完成。
-
 export const ImportValidateRequestSchema = z.object({
   rows: z
     .array(z.record(z.string(), z.unknown()))
@@ -70,7 +68,6 @@ export const ImportValidateSummaryDtoSchema = z.object({
   missingUnits: countField('缺失单位数'),
   missingCategories: countField('缺失分类数'),
 });
-export type ImportValidateSummaryDto = z.infer<typeof ImportValidateSummaryDtoSchema>;
 
 export const ImportValidateResultSchema = z.object({
   rows: z.array(ImportRowValidationDtoSchema),
