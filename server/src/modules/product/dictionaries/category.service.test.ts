@@ -10,7 +10,6 @@ import { CategoryService } from './category.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { logger } from '../../../common/logger/logger.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 
@@ -63,17 +62,11 @@ function stubService(opts: {
   updateThrows?: unknown;
   createThrows?: unknown;
 
-  bulkAffected?: number;
   logs?: LogEntry[];
   captured?: {
     create?: Record<string, unknown>;
     update?: Record<string, unknown>;
     treeSelect?: Record<string, unknown>;
-    sortOrders?: { id: bigint; sortOrder: number }[];
-
-    sortParams?: unknown[];
-
-    sortSql?: string;
 
     txOptions?: unknown;
 
@@ -110,20 +103,7 @@ function stubService(opts: {
         return 1;
       }
       if (opts.updateThrows) throw opts.updateThrows;
-      const values = (isTemplate ? rest : ((first as { values?: unknown[] })?.values ?? [])) as unknown[];
-      const pairs: { id: bigint; sortOrder: number }[] = [];
-      for (let i = 0; i + 1 < values.length; i += 2) {
-        pairs.push({ id: values[i] as bigint, sortOrder: Number(values[i + 1]) });
-      }
-      const finalPairs = pairs.filter((p) => p.sortOrder >= 0);
-      if (finalPairs.length === 0) return pairs.length;
-      mark('category.bulkSort');
-      if (opts.captured?.sortOrders) opts.captured.sortOrders.push(...finalPairs);
-      if (opts.captured) {
-        opts.captured.sortParams = values;
-        opts.captured.sortSql = sql;
-      }
-      return opts.bulkAffected ?? pairs.length;
+      return 0;
     },
     category: {
       findMany: async (args?: { where?: { id?: { in?: bigint[] } }; select?: Record<string, unknown> }) => {
@@ -163,12 +143,6 @@ function stubService(opts: {
       update: async (args: { where: { id: bigint }; data: Record<string, unknown> }) => {
         mark('category.update');
         if (opts.updateThrows) throw opts.updateThrows;
-        if (opts.captured?.sortOrders && args.data.sortOrder != null) {
-          opts.captured.sortOrders.push({
-            id: args.where.id,
-            sortOrder: args.data.sortOrder as number,
-          });
-        }
         if (opts.captured) opts.captured.update = args.data;
         const cur = rows.find((r) => r.id === args.where.id);
         return {
@@ -269,10 +243,7 @@ describe('category create', () => {
     const { service, state } = stubService({ rows: CHAIN });
     await service.create({ name: '插座', parentId: '4' }, operator);
     assert.equal(state.lockCalls, 1);
-    assert.deepEqual(state.ops.slice(0, 2), [
-      { op: 'category.count', locked: true },
-      { op: 'category.findMany', locked: true },
-    ]);
+    assert.deepEqual(state.ops.slice(0, 1), [{ op: 'category.findMany', locked: true }]);
     assert.deepEqual(
       state.ops.filter((o) => !o.locked),
       [],
@@ -696,10 +667,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     const { service, state } = stubService({ rows: CHAIN });
     await service.update({ id: '4', name: 'C4x', parentId: '3', version: 0 }, operator);
     assert.equal(state.lockCalls, 1);
-    assert.deepEqual(state.ops.slice(0, 2), [
-      { op: 'category.count', locked: true },
-      { op: 'category.findMany', locked: true },
-    ]);
+    assert.deepEqual(state.ops.slice(0, 1), [{ op: 'category.findMany', locked: true }]);
     const outside = state.ops.filter((o) => !o.locked).map((o) => o.op);
     assert.deepEqual(outside, [], `锁外执行了：${outside.join(',')}`);
   });
@@ -847,38 +815,12 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
     assert.equal(state.ops.filter((o) => o.op === 'category.findMany').length, 1);
   });
 
-  it('序号没顶到上界时不动同级（归一只在必要时发生）', async () => {
-    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = {};
-    const { service, state } = stubService({
+  it('序号没顶到上界时 append 落同级末位', async () => {
+    const { service } = stubService({
       rows: [row(1, null, '家电'), row(2, 1, 'A', 7)],
-      captured,
     });
     const node = await service.create({ name: 'B', parentId: '1' }, operator);
-    assert.equal(state.ops.filter((o) => o.op === 'category.bulkSort').length, 0);
-    assert.equal(captured.sortOrders, undefined);
     assert.equal(node.sortOrder, 8);
-  });
-
-  it('全表行数超容量契约时告警一次，且不拦截业务', async () => {
-
-    const huge = Array.from({ length: 2001 }, (_, i) => row(i + 1, null, `N${i + 1}`));
-    const calls: { msg: string; ctx?: unknown }[] = [];
-    const originalWarn = logger.warn;
-    logger.warn = ((msg: string, ctx?: unknown) => {
-      calls.push({ msg, ctx });
-    }) as typeof logger.warn;
-    try {
-      const { service } = stubService({ rows: huge });
-      const node = await service.create({ name: '溢出', parentId: null }, operator);
-
-      assert.equal(node.sortOrder, 2002);
-      await service.create({ name: '溢出2', parentId: null }, operator);
-    } finally {
-      logger.warn = originalWarn;
-    }
-
-    assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0].ctx, { rows: 2001, threshold: 2000 });
   });
 
   it('全表行数超过硬上限 → 拒绝新增/移动（CATEGORY_CAPACITY_EXCEEDED）', async () => {
@@ -890,50 +832,33 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
     );
   });
 
-  it('同级序号顶到上界：归档到 1..n，新节点落 n+1，审计记 renumbered', async () => {
-    const logs: LogEntry[] = [];
-    const captured: {
-      create?: Record<string, unknown>;
-      sortOrders?: { id: bigint; sortOrder: number }[];
-    } = { sortOrders: [] };
+  it('同级序号顶到上界 → 拒绝新增（CATEGORY_CAPACITY_EXCEEDED）', async () => {
     const { service } = stubService({
       rows: [row(1, null, '家电'), row(2, 1, 'A', CATEGORY_SORT_ORDER_MAX), row(3, 1, 'B', 1)],
-      logs,
-      captured,
     });
-    const node = await service.create({ name: 'C', parentId: '1' }, operator);
-    assert.deepEqual(captured.sortOrders, [
-      { id: 3n, sortOrder: 1 },
-      { id: 2n, sortOrder: 2 },
-    ]);
-    assert.equal(node.sortOrder, 3);
-    assert.equal((logs[0]?.detail as Record<string, unknown>).renumbered, 2);
+    await assert.rejects(
+      () => service.create({ name: 'C', parentId: '1' }, operator),
+      isBizError(ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED),
+    );
   });
 
-  it('同级 max=上界-1 时仍 append 到上界，不触发归一', async () => {
-    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = {};
-    const { service, state } = stubService({
+  it('同级 max=上界-1 时仍 append 到上界', async () => {
+    const { service } = stubService({
       rows: [row(1, null, '家电'), row(2, 1, 'A', CATEGORY_SORT_ORDER_MAX - 1)],
-      captured,
     });
     const node = await service.create({ name: 'B', parentId: '1' }, operator);
     assert.equal(node.sortOrder, CATEGORY_SORT_ORDER_MAX);
-    assert.equal(state.ops.filter((o) => o.op === 'category.bulkSort').length, 0);
-    assert.equal(captured.sortOrders, undefined);
   });
 
-  it('换父到已顶到上界的同级：归档兄弟后落末位，审计记 renumbered', async () => {
+  it('换父落新同级末位，审计记 sortOrderFrom/sortOrderTo', async () => {
     const logs: LogEntry[] = [];
-    const captured: {
-      update?: Record<string, unknown>;
-      sortOrders?: { id: bigint; sortOrder: number }[];
-    } = { sortOrders: [] };
+    const captured: { update?: Record<string, unknown> } = {};
     const { service } = stubService({
       rows: [
         row(1, null, '家电'),
         row(2, null, '五金'),
-        row(3, 2, 'A', CATEGORY_SORT_ORDER_MAX),
-        row(4, 2, 'B', 1),
+        row(3, 2, 'A', 1),
+        row(4, 2, 'B', 2),
         row(5, null, 'M'),
       ],
       logs,
@@ -942,39 +867,22 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
     await service.update({ id: '5', parentId: '2', version: 0 }, operator);
     assert.equal(captured.update?.parentId, 2n);
     assert.equal(captured.update?.sortOrder, 3);
-    assert.deepEqual(captured.sortOrders, [
-      { id: 4n, sortOrder: 1 },
-      { id: 3n, sortOrder: 2 },
-    ]);
-    assert.equal((logs[0]?.detail as Record<string, unknown>).renumbered, 2);
     assert.equal((logs[0]?.detail as Record<string, unknown>).sortOrderTo, 3);
   });
 
-  it('一级分类顶到上界同样触发归档（parentId null 走 IS NOT DISTINCT FROM）', async () => {
-    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = { sortOrders: [] };
+  it('换父到已顶到上界的同级 → 拒绝移动（CATEGORY_CAPACITY_EXCEEDED）', async () => {
     const { service } = stubService({
-      rows: [row(1, null, 'A', CATEGORY_SORT_ORDER_MAX), row(2, null, 'B', 5)],
-      captured,
-    });
-    const node = await service.create({ name: 'C', parentId: null }, operator);
-    assert.deepEqual(captured.sortOrders, [
-      { id: 2n, sortOrder: 1 },
-      { id: 1n, sortOrder: 2 },
-    ]);
-    assert.equal(node.sortOrder, 3);
-  });
-
-  it('归档影响行数不符 → CATEGORY_STRUCTURE_CHANGED，且不落新行', async () => {
-    const captured: { create?: Record<string, unknown> } = {};
-    const { service } = stubService({
-      rows: [row(1, null, '家电'), row(2, 1, 'A', CATEGORY_SORT_ORDER_MAX), row(3, 1, 'B', 1)],
-      bulkAffected: 1,
-      captured,
+      rows: [
+        row(1, null, '家电'),
+        row(2, null, '五金'),
+        row(3, 2, 'A', CATEGORY_SORT_ORDER_MAX),
+        row(4, 2, 'B', 1),
+        row(5, null, 'M'),
+      ],
     });
     await assert.rejects(
-      () => service.create({ name: 'C', parentId: '1' }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED),
+      () => service.update({ id: '5', parentId: '2', version: 0 }, operator),
+      isBizError(ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED),
     );
-    assert.equal(captured.create, undefined);
   });
 });

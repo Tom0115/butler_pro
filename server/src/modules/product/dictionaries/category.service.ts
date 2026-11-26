@@ -17,7 +17,6 @@ import type {
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { logger } from '../../../common/logger/logger.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
@@ -57,9 +56,7 @@ type CategoryRow = {
   version: number;
 };
 
-const CATEGORY_ROWS_WARN = 2_000;
 const CATEGORY_ROWS_MAX = 5_000;
-let categoryRowsWarned = false;
 
 const CATEGORY_CAS: CasDomain = {
   domain: 'category',
@@ -105,7 +102,7 @@ export class CategoryService {
           }
           this.assertSiblingNameAvailable(rows, dto.name, parentId);
 
-          const { sortOrder, renumbered } = await this.nextSiblingSortOrder(tx, rows, parentId);
+          const sortOrder = this.nextSiblingSortOrder(rows, parentId);
           const created = await tx.category.create({
             data: { name: dto.name, nameNorm: normalizeForDup(dto.name), parentId, sortOrder },
           });
@@ -124,7 +121,6 @@ export class CategoryService {
                 parentId: toWireIdOrNull(parentId),
                 parentName: parent?.name ?? null,
                 sortOrder: created.sortOrder,
-                ...(renumbered > 0 ? { renumbered } : {}),
               },
             },
             { tx },
@@ -194,9 +190,8 @@ export class CategoryService {
           this.assertSiblingNameAvailable(rows, resultingName, targetParentId, id);
 
           let sortOrder: number | undefined;
-          let renumbered = 0;
           if (parentChanged) {
-            ({ sortOrder, renumbered } = await this.nextSiblingSortOrder(tx, rows, targetParentId));
+            sortOrder = this.nextSiblingSortOrder(rows, targetParentId);
           }
 
           const updated = await tx.category.updateManyAndReturn({
@@ -240,7 +235,6 @@ export class CategoryService {
                 ...(sortOrder != null && sortOrder !== before.sortOrder
                   ? { sortOrderFrom: before.sortOrder, sortOrderTo: sortOrder }
                   : {}),
-                ...(renumbered > 0 ? { renumbered } : {}),
               },
             },
             { tx },
@@ -356,72 +350,27 @@ export class CategoryService {
   }
 
   private async loadRows(tx: Prisma.TransactionClient): Promise<CategoryRow[]> {
-    const total = await tx.category.count();
-    if (total > CATEGORY_ROWS_MAX) {
+    const rows = await tx.category.findMany({
+      select: { id: true, parentId: true, name: true, sortOrder: true, version: true },
+    });
+    if (rows.length > CATEGORY_ROWS_MAX) {
       throw new BizException(
         ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED,
         `分类总数超过 ${CATEGORY_ROWS_MAX}，暂不支持新增/移动分类；请先删除无用分类后再试`,
       );
     }
-    const rows = await tx.category.findMany({
-      select: { id: true, parentId: true, name: true, sortOrder: true, version: true },
-    });
-
-    if (rows.length > CATEGORY_ROWS_WARN && !categoryRowsWarned) {
-      categoryRowsWarned = true;
-      logger.warn('分类全表快照超过容量契约，结构写持锁时间会随行数增长', {
-        rows: rows.length,
-        threshold: CATEGORY_ROWS_WARN,
-      });
-    }
     return rows;
   }
 
-  private async nextSiblingSortOrder(
-    tx: Prisma.TransactionClient,
-    rows: readonly CategoryRow[],
-    parentId: bigint | null,
-  ): Promise<{ sortOrder: number; renumbered: number }> {
+  private nextSiblingSortOrder(rows: readonly CategoryRow[], parentId: bigint | null): number {
     const next = (maxSiblingSortOrder(rows, parentId) ?? 0) + 1;
-    if (next <= CATEGORY_SORT_ORDER_MAX) {
-      return { sortOrder: next, renumbered: 0 };
-    }
-    const siblings = rows
-      .filter((r) => r.parentId === parentId)
-      .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : 1));
-    const affected = await this.renumberSiblings(tx, parentId, siblings.map((r) => r.id));
-    if (affected !== siblings.length) {
+    if (next > CATEGORY_SORT_ORDER_MAX) {
       throw new BizException(
-        ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
-        '分类结构已变化，请刷新后重试',
+        ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED,
+        `同级分类排序号已达上限 ${CATEGORY_SORT_ORDER_MAX}，请先删除无用分类后再试`,
       );
     }
-    return { sortOrder: siblings.length + 1, renumbered: siblings.length };
-  }
-
-  private async renumberSiblings(
-    tx: Prisma.TransactionClient,
-    parentId: bigint | null,
-    ids: bigint[],
-  ): Promise<number> {
-    if (ids.length === 0) {
-      throw new BizException(
-        ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
-        '分类结构已变化，请刷新后重试',
-      );
-    }
-    const tempValues = Prisma.join(
-      ids.map((id, index) => Prisma.sql`(${id}::bigint, ${-(index + 1)}::int)`),
-    );
-    const finalValues = Prisma.join(
-      ids.map((id, index) => Prisma.sql`(${id}::bigint, ${index + 1}::int)`),
-    );
-    await tx.$executeRaw(
-      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord FROM (VALUES ${tempValues}) AS v(id, ord) WHERE c."id" = v.id AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`,
-    );
-    return tx.$executeRaw(
-      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord FROM (VALUES ${finalValues}) AS v(id, ord) WHERE c."id" = v.id AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`,
-    );
+    return next;
   }
 
   private assertSiblingNameAvailable(

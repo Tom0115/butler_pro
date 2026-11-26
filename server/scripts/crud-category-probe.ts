@@ -195,60 +195,47 @@ async function main() {
       return row.id;
     };
     await mkAt(`${base}_hi`, overflowParent, CATEGORY_SORT_ORDER_MAX);
-    const lowId = await mkAt(`${base}_lo`, overflowParent, 1);
-    const normalizedNode = await service.create(
-      { name: `${base}_new`, parentId: Number(overflowParent) } as never,
-      operator,
-    );
-    created.push(toDbId(normalizedNode.id));
-    const afterNormalize = await prisma.category.findMany({
-      where: { parentId: overflowParent },
-      select: { id: true, sortOrder: true, name: true },
-      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-    });
+    const beforeOverflow = await prisma.category.count({ where: { parentId: overflowParent } });
+    let createOverflowErr: BizException | undefined;
+    try {
+      await service.create(
+        { name: `${base}_new`, parentId: Number(overflowParent) } as never,
+        operator,
+      );
+    } catch (e) {
+      createOverflowErr = e as BizException;
+    }
+    const afterOverflow = await prisma.category.count({ where: { parentId: overflowParent } });
     check(
-      '序号顶到上界：建档触发同级归档成 1..n',
-      JSON.stringify(afterNormalize.map((r) => r.sortOrder)) === JSON.stringify([1, 2, 3]),
-      JSON.stringify(afterNormalize.map((r) => r.sortOrder)),
-    );
-    check('上界归档后新节点落末位', normalizedNode.sortOrder === 3, `sortOrder=${normalizedNode.sortOrder}`);
-    const createAudit = await prisma.operationLog.findFirst({
-      where: { targetId: toDbId(normalizedNode.id), action: LOG_ACTIONS.CATEGORY_CREATE },
-      select: { detail: true },
-    });
-    check(
-      '建档审计记 renumbered',
-      (createAudit?.detail as { renumbered?: number } | null)?.renumbered === 2,
-      JSON.stringify(createAudit?.detail),
+      '同级序号顶到上界：建档拒绝且不落新行',
+      createOverflowErr?.bizCode === ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED &&
+        afterOverflow === beforeOverflow,
+      `${createOverflowErr?.bizCode} count ${beforeOverflow}->${afterOverflow}`,
     );
 
-    await prisma.category.update({
-      where: { id: lowId },
-      data: { sortOrder: CATEGORY_SORT_ORDER_MAX },
-    });
     const moveId = await mk(`${base}_mv`);
-    await service.update(
-      { id: Number(moveId), parentId: Number(overflowParent), version: 0 } as never,
-      operator,
-    );
-    const afterBoundMove = await prisma.category.findMany({
-      where: { parentId: overflowParent },
-      select: { id: true, sortOrder: true },
-      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    let moveOverflowErr: BizException | undefined;
+    try {
+      await service.update(
+        { id: Number(moveId), parentId: Number(overflowParent), version: 0 } as never,
+        operator,
+      );
+    } catch (e) {
+      moveOverflowErr = e as BizException;
+    }
+    const movedRow = await prisma.category.findUnique({
+      where: { id: moveId },
+      select: { parentId: true },
     });
     check(
-      '换父到上界同级：同样触发归档成 1..n',
-      JSON.stringify(afterBoundMove.map((r) => r.sortOrder)) === JSON.stringify([1, 2, 3, 4]),
-      JSON.stringify(afterBoundMove.map((r) => r.sortOrder)),
-    );
-    check(
-      '换父后的分类落末位',
-      afterBoundMove[afterBoundMove.length - 1]?.id === moveId && afterBoundMove[afterBoundMove.length - 1]?.sortOrder === 4,
-      JSON.stringify({ id: afterBoundMove[afterBoundMove.length - 1]?.id.toString(), sortOrder: afterBoundMove[afterBoundMove.length - 1]?.sortOrder }),
+      '换父到上界同级：拒绝移动且原地不动',
+      moveOverflowErr?.bizCode === ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED &&
+        movedRow?.parentId == null,
+      `${moveOverflowErr?.bizCode} parentId=${movedRow?.parentId}`,
     );
 
     console.log(
-      'probe:crud-category PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / 差量不碰 name / 反向移动防环 / 同级同名只建一行 / 删父建子无孤儿 / 陈旧令牌带 details / 序号上界归档全部成立',
+      'probe:crud-category PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / 差量不碰 name / 反向移动防环 / 同级同名只建一行 / 删父建子无孤儿 / 陈旧令牌带 details / 序号上界拒绝全部成立',
     );
   } finally {
     if (created.length) {
