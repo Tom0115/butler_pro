@@ -4,8 +4,10 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { logger } from '../../../common/logger/logger.js';
 
 const COUNTER_SCOPE = 'product';
+const AUTO_CODE_SEQ_START = 1000;
 
 type CodeDb = Pick<Prisma.TransactionClient, '$executeRaw' | '$queryRaw'>;
+type CodeQueryDb = Pick<CodeDb, '$queryRaw'>;
 
 const AUTO_CODE_PATTERN = `^${AUTO_CODE_PREFIX}[0-9]{1,18}$`;
 
@@ -20,11 +22,9 @@ export function assertCodeShape(code: string, opts: { generated?: boolean } = {}
   }
 }
 
-type CodeQueryDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
-
 export async function nextAutoCode(db: CodeQueryDb): Promise<string> {
   const rows = await db.$queryRaw<Array<{ seq: bigint }>>`
-    INSERT INTO "product_code_counters" ("scope", "seq") VALUES (${COUNTER_SCOPE}, 1001)
+    INSERT INTO "product_code_counters" ("scope", "seq") VALUES (${COUNTER_SCOPE}, ${AUTO_CODE_SEQ_START + 1})
     ON CONFLICT ("scope") DO UPDATE SET "seq" = "product_code_counters"."seq" + 1
     RETURNING "seq"
   `;
@@ -39,7 +39,7 @@ export async function nextAutoCode(db: CodeQueryDb): Promise<string> {
 export async function resyncAutoCodeCounter(db: CodeDb): Promise<void> {
   await db.$executeRaw`
     INSERT INTO "product_code_counters" ("scope", "seq")
-    SELECT ${COUNTER_SCOPE}, COALESCE(MAX(substring("code" from 2)::bigint), 1000)
+    SELECT ${COUNTER_SCOPE}, COALESCE(MAX(substring("code" from 2)::bigint), ${AUTO_CODE_SEQ_START})
       FROM "products"
      WHERE "code" ~* ${AUTO_CODE_PATTERN}
     ON CONFLICT ("scope") DO UPDATE
@@ -52,7 +52,7 @@ export async function reserveAutoCodes(db: CodeDb, count: number): Promise<strin
   await resyncAutoCodeCounter(db);
   const rows = await db.$queryRaw<Array<{ seq: bigint }>>`
     INSERT INTO "product_code_counters" ("scope", "seq")
-    VALUES (${COUNTER_SCOPE}, ${1000 + count})
+    VALUES (${COUNTER_SCOPE}, ${AUTO_CODE_SEQ_START + count})
     ON CONFLICT ("scope") DO UPDATE
        SET "seq" = "product_code_counters"."seq" + ${count}
     RETURNING "seq"

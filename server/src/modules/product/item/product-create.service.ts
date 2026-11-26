@@ -9,7 +9,6 @@ import type { AuthUser } from '../../auth/auth.decorators.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { ProductInsertService, buildInsertInput } from './product-insert.service.js';
 import { PRODUCT_FK_GUARD } from './product-reference.js';
-import { assertUnitExists } from '../dictionaries/reference-lock.js';
 import { loadProductDetailRow } from './product-db.js';
 import { productAuditSnapshot, toProductDto } from './product-shared.js';
 import { isAutoCodeConflict, nextAutoCode, resyncAutoCodeCounter } from './product-code.js';
@@ -23,10 +22,7 @@ export class ProductCreateService {
   ) {}
 
   async create(dto: ProductCreateDto, operator: AuthUser): Promise<ProductDto> {
-    const assignCode = dto.code == null;
-    if (assignCode) await assertUnitExists(this.prisma, dto.unitId, false);
-
-    if (!assignCode) return this.createWithCode(dto, dto.code as string, false, operator);
+    if (dto.code != null) return this.createWithCode(dto, dto.code, false, operator);
 
     const firstCode = await nextAutoCode(this.prisma);
     try {

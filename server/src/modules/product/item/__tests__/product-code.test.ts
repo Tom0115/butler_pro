@@ -115,7 +115,8 @@ describe('resyncAutoCodeCounter', () => {
   it('空表/无 P 码时落到起始值 1000（下一个号仍是 P1001，自愈本身不烧号）', async () => {
     const { db, sql } = fakeExecDb();
     await resyncAutoCodeCounter(db);
-    assert.match(sql[0], /COALESCE\(MAX\(substring\("code" from 2\)::bigint\), 1000\)/);
+    assert.match(sql[0], /COALESCE\(MAX\(substring\("code" from 2\)::bigint\), \?\)/);
+    assert.ok(sql[0].includes(' :: product,1000,'), '起始序号与取号起始同源（AUTO_CODE_SEQ_START）');
     assert.doesNotMatch(sql[0], /, 1000\) \+ 1/, '别在 COALESCE 上加 1，那会把自愈变成烧号');
   });
 

@@ -288,7 +288,7 @@ describe('ProductCreateService.create · 审计日志', () => {
 
     assert.equal(detail.initialQty, undefined);
 
-    assert.equal(captured.unitQueries, 1);
+    assert.equal(captured.unitQueries, 0);
   });
 
   it('日志的 targetDesc 带名称与编码，响应在事务内读全（不再另起一次回读）', async () => {
