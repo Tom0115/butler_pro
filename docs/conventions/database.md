@@ -94,7 +94,16 @@ ALTER TABLE "customers" ADD COLUMN "xxx" VARCHAR(20);
 ALTER TYPE "ProductStatus" ADD VALUE IF NOT EXISTS 'xxx';
 ```
 
-### 四、数据迁移与枚举加值
+### 四、表设计口径（派生列与默认值，2026-11-26 收敛）
+
+- **派生列可空性 = 源列可空性 + 写入器保证**：源必填且归一函数恒产非空 → 派生列 NOT NULL
+  （`name`→`name_norm`、`search_text`；`products.name_norm` 曾是全库唯一可空 name_norm，已收紧）；
+  源可空 → 派生可空（`spec`→`spec_norm`），不给缺值行造假值（`''`/哨兵）钉 NOT NULL。
+- **内容列「null = 无」禁 `''` 表缺失**（`aliases`/`remark`，写入器保证 null，验收含 `''` 计数检查）；
+  唯一性归判重键（`dup_key`、字典 `name_norm` unique），检索派生列不背 unique（同名不同规格合法）；
+  DB `@default` 仅兜底不承载业务语义（如 `status @default(enabled)`，语义源在服务层 create 收口点）。
+
+### 五、数据迁移与枚举加值
 
 - **数据迁移必须幂等**：带 `WHERE` 谓词或 `ON CONFLICT ... DO UPDATE`，空库上 no-op
   （先例见 git 历史 `20261028000011_backfill`：单号计数器播种 / biz_id 回填 / 日志 module 纠正）。
@@ -118,7 +127,7 @@ ALTER TYPE "ProductStatus" ADD VALUE IF NOT EXISTS 'xxx';
   造成「输入侧存什么」与「比对侧比什么」分叉——视觉同名、判重对不上，被误并的名字只能人工订正。
   未来任何名称归一 SQL 都必须逐字对齐当时的 `normalizeNameText`。
 
-### 五、验收判据（"deploy 成功"不算通过）
+### 六、验收判据（"deploy 成功"不算通过）
 
 三条都要绿：
 
@@ -142,7 +151,7 @@ diff /tmp/dev.txt /tmp/new.txt          # 必须为空；两侧行数必须相�
 漂移检查 `pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema --script`
 **只剩 4 条 trgm `DROP INDEX` 是正常的**（坑 61 已知误报）；多出任何 DDL 都说明 schema 与库不一致。
 
-### 六、红线（做了就错）
+### 七、红线（做了就错）
 
 1. **不改已应用的迁移**（基线同样适用）：改内容 `status` 照样绿、`deploy` 报 "No pending migrations"——改动
    **静默不生效**（历史实测：往已应用迁移里加一句 `ALTER TABLE ... ADD COLUMN`，列没建出来）。
@@ -163,7 +172,7 @@ diff /tmp/dev.txt /tmp/new.txt          # 必须为空；两侧行数必须相�
    → 空库 deploy + 全对象快照 diff 为空双验收。`pg_dump --schema-only --no-owner --no-privileges`
    对完整重放库导出仍是对照备选。旧迁移在 git 历史里可 `git show` 取回。
 
-### 七、手写 SQL 的登记与标记
+### 八、手写 SQL 的登记与标记
 
 判定「手写 vs 生成」只有一条标准：**Prisma schema 能表达 → 生成；表达不了 → 手写**
 （表达式索引、部分索引、CHECK、`pg_trgm`、双角色 ACL、数据回填 DML）。

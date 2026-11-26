@@ -3,7 +3,7 @@ import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { buildSearchText } from '../src/common/utils/search-text.js';
-import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
+import { dupKeyOf, normalizeForDup } from '../src/modules/product/item/product-shared.js';
 import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { CustomerService } from '../src/modules/customer/customer.service.js';
@@ -54,7 +54,7 @@ async function main(): Promise<void> {
           code: f.code,
           name: f.name,
           searchText: buildSearchText({ name: f.name, code: f.code }),
-
+          nameNorm: normalizeForDup(f.name),
           dupKey: dupKeyOf(f.name, null, null),
           unitId: unit.id,
           salePrice: '1.00',

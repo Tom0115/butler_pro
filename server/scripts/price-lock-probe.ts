@@ -5,7 +5,7 @@ import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { ProductPriceService } from '../src/modules/product/item/product-price.service.js';
-import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
+import { dupKeyOf, normalizeForDup } from '../src/modules/product/item/product-shared.js';
 import type { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
 
@@ -74,6 +74,7 @@ async function main() {
         purchasePrice: null,
         status: 'enabled',
         searchText: 'probe price lock',
+        nameNorm: normalizeForDup(TAG),
         dupKey: dupKeyOf(TAG, null, null),
       },
       select: { id: true },

@@ -73,7 +73,7 @@ model Product {
   name             String      @db.VarChar(100)
   aliases          String?     @db.VarChar(500)
   searchText       String      @map("search_text")
-  nameNorm         String?     @map("name_norm") @db.Text
+  nameNorm         String      @map("name_norm") @db.Text
   specNorm         String?     @map("spec_norm") @db.Text
 
   categoryId       BigInt?     @map("category_id")

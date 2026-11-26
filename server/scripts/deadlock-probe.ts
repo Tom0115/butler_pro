@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient, Prisma } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
+import { dupKeyOf, normalizeForDup } from '../src/modules/product/item/product-shared.js';
 import { lockProductsForEdit } from '../src/modules/product/item/product-lock.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
@@ -72,6 +72,7 @@ async function main() {
         salePrice: '1.00',
         status: 'enabled',
         searchText: 'probe deadlock',
+        nameNorm: normalizeForDup(TAG),
         dupKey: dupKeyOf(TAG, null, null),
       },
       select: { id: true },
@@ -137,6 +138,7 @@ async function main() {
         salePrice: '1.00',
         status: 'enabled',
         searchText: 'probe edit',
+        nameNorm: normalizeForDup(`${TAG}-EDIT`),
         dupKey: dupKeyOf(`${TAG}-EDIT`, null, null),
       },
       select: { id: true },

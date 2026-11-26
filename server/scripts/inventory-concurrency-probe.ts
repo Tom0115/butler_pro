@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
+import { dupKeyOf, normalizeForDup } from '../src/modules/product/item/product-shared.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
@@ -51,7 +51,7 @@ async function main() {
         salePrice: '1.00',
         status: 'enabled',
         searchText: 'probe inventory',
-
+        nameNorm: normalizeForDup(TAG),
         dupKey: dupKeyOf(TAG, null, null),
       },
       select: { id: true },
