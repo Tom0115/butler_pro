@@ -9,7 +9,7 @@ type ReferenceLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
 
 type ReferenceRow = { name: string; status: string };
 
-const REFERENCE_TABLE = { brand: 'brands', unit: 'units', category: 'categories' } as const;
+const REFERENCE_TABLE = { brand: 'brands', unit: 'units' } as const;
 
 type ReferenceModel = keyof typeof REFERENCE_TABLE;
 
@@ -97,8 +97,10 @@ export async function lockCategoryRow(
   db: ReferenceLockDb,
   categoryId: string | bigint,
 ): Promise<void> {
-  const category = await lockReference(db, 'category', toDbId(categoryId));
-  if (!category) {
+  const rows = await db.$queryRaw<Array<{ id: bigint }>>(Prisma.sql`
+    SELECT id FROM categories WHERE id = ${toDbId(categoryId)} FOR SHARE
+  `);
+  if (rows.length === 0) {
     throw new BizException(CATEGORY_NOT_FOUND_ON_WRITE.code, CATEGORY_NOT_FOUND_ON_WRITE.message);
   }
 }

@@ -129,6 +129,8 @@ describe('lockCategoryRow', () => {
     assert.ok(text.includes('FOR SHARE'), '必须是行级共享锁，普通 SELECT 不构成互斥');
     assert.ok(!text.includes('FOR UPDATE'), '改分类路径不取排他锁');
     assert.ok(text.includes('FROM categories'), '目标表（model→表名映射）');
+    assert.ok(text.includes('SELECT id FROM'), '只取主键：categories 无 status 列，不能套品牌/单位的列清单');
+    assert.ok(!text.includes('status'), '抄 brand/unit 的 SELECT name, status 会撞 42703 column does not exist');
     assert.ok(text.includes('WHERE id ='), '按主键定位单行');
   });
 
