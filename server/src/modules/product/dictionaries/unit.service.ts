@@ -41,13 +41,21 @@ const UNIT_DUP_CREATE_MESSAGE =
 const UNIT_DUP_UPDATE_MESSAGE =
   '单位名称已存在（停用档同样占用名称）；请换一个名称，或到单位管理核对同名档案';
 
+const UNIT_SELECT = {
+  id: true,
+  name: true,
+  status: true,
+  createdAt: true,
+  version: true,
+} satisfies Prisma.UnitSelect;
+
+type UnitSelectedRow = Prisma.UnitGetPayload<{ select: typeof UNIT_SELECT }>;
+
 type UnitAuditRow = { name: string; status: string };
 
 function unitAuditSnapshot(row: UnitAuditRow): Record<string, unknown> {
   return { name: row.name, status: row.status };
 }
-
-type UnitDeleteBeforeRow = UnitAuditRow & { version: number };
 
 type UnitPageRow = {
   id: bigint | null;
@@ -98,7 +106,7 @@ export class UnitService {
   async detail(query: UnitDetailQuery): Promise<UnitDto> {
     const row = await this.prisma.unit.findUnique({
       where: { id: toDbId(query.id) },
-      select: { id: true, name: true, status: true, version: true, createdAt: true },
+      select: UNIT_SELECT,
     });
     if (!row) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
     return this.toDto(row);
@@ -130,19 +138,16 @@ export class UnitService {
   }
 
   async update(dto: UnitUpdateDto, operator: AuthUser) {
+    const id = toDbId(dto.id);
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: UNIT_DUP_UPDATE_MESSAGE }, context: 'unitUpdate' },
       async (tx) => {
         const outcome = await updateWithCas({
           domain: UNIT_CAS,
-          id: toDbId(dto.id),
+          id,
           expectedVersion: dto.version,
-          loadBefore: () =>
-            tx.unit.findUnique({
-              where: { id: toDbId(dto.id) },
-              select: { id: true, name: true, status: true, version: true, createdAt: true },
-            }),
+          loadBefore: () => tx.unit.findUnique({ where: { id }, select: UNIT_SELECT }),
           buildPatch: (b): UnitCasPatch => {
             const changedFields = changedKeys(UNIT_UPDATE_FIELDS, dto, b);
             const next: UnitCasPatch = {};
@@ -153,8 +158,9 @@ export class UnitService {
             if (changedFields.has('status')) next.status = dto.status;
             return next;
           },
-          update: (where, data) => tx.unit.updateManyAndReturn({ where, data }),
-          reload: () => tx.unit.findUnique({ where: { id: toDbId(dto.id) }, select: { version: true } }),
+          update: (where, data) =>
+            tx.unit.updateManyAndReturn({ where, data, select: UNIT_SELECT }),
+          reload: () => tx.unit.findUnique({ where: { id }, select: { version: true } }),
         });
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row, patch } = outcome;
@@ -176,7 +182,8 @@ export class UnitService {
     );
   }
   async delete(dto: UnitIdDto, operator: AuthUser) {
-    return runRowDelete<UnitDeleteBeforeRow>({
+    const id = toDbId(dto.id);
+    return runRowDelete<UnitSelectedRow>({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -190,11 +197,7 @@ export class UnitService {
       inUseCode: ERR.PRODUCT.IN_USE,
       inUseRaceMessage: '删除瞬间有商品挂上了该单位，本次未删除，请刷新后重试',
       inUseMessage: () => '该单位已被商品引用，无法删除',
-      loadBefore: (tx): Promise<UnitDeleteBeforeRow | null> =>
-        tx.unit.findUnique({
-          where: { id: toDbId(dto.id) },
-          select: { name: true, status: true, version: true },
-        }),
+      loadBefore: (tx) => tx.unit.findUnique({ where: { id }, select: UNIT_SELECT }),
       snapshot: unitAuditSnapshot,
       inUseReason: async (tx, id) =>
         (await tx.product.findFirst({ where: { unitId: id }, select: { id: true } })) !== null

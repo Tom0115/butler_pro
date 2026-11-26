@@ -103,7 +103,10 @@ function stubService(opts: StubOpts) {
           opts.captured.updateWhere = args?.where;
           opts.captured.updateData = args?.data;
         }
-        if (args?.select) return opts.batchRows ?? [{ id: 7n }];
+        const whereId = (args?.where as { id?: unknown } | undefined)?.id;
+        if (whereId !== null && typeof whereId === 'object' && 'in' in whereId) {
+          return opts.batchRows ?? [{ id: 7n }];
+        }
         if (opts.casProbe) opts.casProbe();
         if (opts.updateThrows) throw opts.updateThrows;
         if (opts.updateRows) return opts.updateRows;
@@ -442,7 +445,7 @@ describe('delete', () => {
     );
   });
 
-  it('count=0 且行已在前一刻被删 → NOT_FOUND（单位删除非幂等，与品牌相反）', async () => {
+  it('count=0 且行已在前一刻被删 → NOT_FOUND（非幂等，与品牌/分类同口径）', async () => {
     const { service, logs } = stubService({
       findResults: [{ name: '件', status: 'enabled', version: 1 }, null],
       txDeleteCount: 0,
@@ -454,7 +457,7 @@ describe('delete', () => {
     assert.equal(logs.length, 0);
   });
 
-  it('目标本就不存在 → NOT_FOUND，不触发删除（与品牌幂等语义区分）', async () => {
+  it('目标本就不存在 → NOT_FOUND，不触发删除（非幂等，与品牌同口径）', async () => {
     let deleted = false;
     const { service } = stubService({
       findResults: [null],
