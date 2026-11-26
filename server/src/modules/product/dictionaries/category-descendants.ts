@@ -1,7 +1,6 @@
-
 export type CategoryEdge = { id: bigint; parentId: bigint | null };
 
-export function collectDescendantIds<T extends CategoryEdge>(rows: T[], rootId: bigint): bigint[] {
+function buildChildMap(rows: readonly CategoryEdge[]): Map<bigint, bigint[]> {
   const byParent = new Map<bigint, bigint[]>();
   for (const r of rows) {
     if (r.parentId == null) continue;
@@ -9,6 +8,15 @@ export function collectDescendantIds<T extends CategoryEdge>(rows: T[], rootId: 
     if (bucket) bucket.push(r.id);
     else byParent.set(r.parentId, [r.id]);
   }
+  return byParent;
+}
+
+function buildParentIndex(rows: readonly CategoryEdge[]): Map<bigint, bigint | null> {
+  return new Map(rows.map((r) => [r.id, r.parentId]));
+}
+
+export function collectDescendantIds<T extends CategoryEdge>(rows: T[], rootId: bigint): bigint[] {
+  const byParent = buildChildMap(rows);
   const out: bigint[] = [rootId];
   const seen = new Set<bigint>([rootId]);
   for (let i = 0; i < out.length; i++) {
@@ -22,7 +30,7 @@ export function collectDescendantIds<T extends CategoryEdge>(rows: T[], rootId: 
 }
 
 export function categoryDepthOf(rows: readonly CategoryEdge[], id: bigint): number {
-  const parentOf = new Map<bigint, bigint | null>(rows.map((r) => [r.id, r.parentId]));
+  const parentOf = buildParentIndex(rows);
   if (!parentOf.has(id)) return 0;
   const seen = new Set<bigint>([id]);
   let depth = 1;
@@ -30,19 +38,13 @@ export function categoryDepthOf(rows: readonly CategoryEdge[], id: bigint): numb
   while (cursor != null && !seen.has(cursor)) {
     seen.add(cursor);
     depth += 1;
-    cursor = parentOf.has(cursor) ? (parentOf.get(cursor) ?? null) : null;
+    cursor = parentOf.get(cursor) ?? null;
   }
   return depth;
 }
 
 export function categorySubtreeDepthOf(rows: readonly CategoryEdge[], id: bigint): number {
-  const byParent = new Map<bigint, bigint[]>();
-  for (const r of rows) {
-    if (r.parentId == null) continue;
-    const bucket = byParent.get(r.parentId);
-    if (bucket) bucket.push(r.id);
-    else byParent.set(r.parentId, [r.id]);
-  }
+  const byParent = buildChildMap(rows);
   const seen = new Set<bigint>([id]);
   let frontier: bigint[] = [id];
   let depth = 0;
@@ -67,7 +69,7 @@ export function categoryInSubtreeOf(
   nodeId: bigint,
   rootId: bigint,
 ): boolean {
-  const parentOf = new Map<bigint, bigint | null>(rows.map((r) => [r.id, r.parentId]));
+  const parentOf = buildParentIndex(rows);
   const seen = new Set<bigint>();
   let cursor: bigint | null = nodeId;
   while (cursor != null && !seen.has(cursor)) {

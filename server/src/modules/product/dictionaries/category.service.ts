@@ -17,7 +17,6 @@ import type {
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../../common/prisma/guard-db.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import {
@@ -26,7 +25,7 @@ import {
   categorySubtreeDepthOf,
   maxSiblingSortOrder,
 } from './category-descendants.js';
-import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { withWriteTx, type WriteTxOptions } from '../../../common/crud/write-tx.js';
 import { assertCasVersion, casDelete, requireCasRow, type CasDomain } from '../../../common/crud/cas.js';
 
 const CATEGORY_STRUCTURE_LOCK = 83001n;
@@ -38,12 +37,12 @@ const CATEGORY_NAME_DUPLICATED = {
   message: '同级下已存在同名分类',
 } as const;
 
-export const CATEGORY_NOT_FOUND = {
+const CATEGORY_NOT_FOUND = {
   code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
   message: '分类不存在或已被删除',
 } as const;
 
-export const CATEGORY_PARENT_NOT_FOUND = {
+const CATEGORY_PARENT_NOT_FOUND = {
   code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
   message: '上级分类不存在',
 } as const;
@@ -55,6 +54,14 @@ type CategoryRow = {
   sortOrder: number;
   version: number;
 };
+
+const CATEGORY_ROW_SELECT = {
+  id: true,
+  parentId: true,
+  name: true,
+  sortOrder: true,
+  version: true,
+} as const;
 
 const CATEGORY_ROWS_MAX = 5_000;
 
@@ -73,8 +80,7 @@ export class CategoryService {
 
   async tree(): Promise<{ list: CategoryNodeDto[] }> {
     const all = await this.prisma.category.findMany({
-
-      select: { id: true, parentId: true, name: true, sortOrder: true, version: true },
+      select: CATEGORY_ROW_SELECT,
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     });
     return { list: all.map((r) => this.toNode(r)) };
@@ -82,57 +88,53 @@ export class CategoryService {
 
   async create(dto: CategorySaveDto, operator: AuthUser) {
     const parentId = dto.parentId != null ? toDbId(dto.parentId) : null;
-    const node = await guardDb(
-      () =>
-        this.withStructureLock(async (tx) => {
-          const rows = await this.loadRows(tx);
-          const parent = parentId != null ? rows.find((r) => r.id === parentId) : undefined;
-          if (parentId != null && !parent) {
-            throw new BizException(CATEGORY_PARENT_NOT_FOUND.code, CATEGORY_PARENT_NOT_FOUND.message);
-          }
-
-          if (parent) {
-            const parentDepth = categoryDepthOf(rows, parent.id);
-            if (parentDepth + 1 > CATEGORY_MAX_LEVEL) {
-              throw new BizException(
-                ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
-                `分类最多 ${CATEGORY_MAX_LEVEL} 级，该上级已在第 ${parentDepth} 级，不能再建子级`,
-              );
-            }
-          }
-          this.assertSiblingNameAvailable(rows, dto.name, parentId);
-
-          const sortOrder = this.nextSiblingSortOrder(rows, parentId);
-          const created = await tx.category.create({
-            data: { name: dto.name, nameNorm: normalizeForDup(dto.name), parentId, sortOrder },
-          });
-
-          await this.opLog.log(
-            {
-              userId: operator.id,
-              username: operator.username,
-              module: LOG_MODULES.PRODUCT,
-              action: LOG_ACTIONS.CATEGORY_CREATE,
-              targetId: created.id,
-              targetDesc: `分类 ${created.name}${parentId != null ? `（上级：${parent?.name ?? ''}）` : '（一级）'}`,
-
-              detail: {
-                name: created.name,
-                parentId: toWireIdOrNull(parentId),
-                parentName: parent?.name ?? null,
-                sortOrder: created.sortOrder,
-              },
-            },
-            { tx },
-          );
-          const node = this.toNode(created);
-          return node;
-        }),
+    const node = await this.withStructureLock(
       {
         unique: CATEGORY_NAME_DUPLICATED,
-
         fk: CATEGORY_PARENT_NOT_FOUND,
         context: 'categoryCreate',
+      },
+      async (tx) => {
+        const rows = await this.loadRows(tx);
+        const parent = parentId != null ? rows.find((r) => r.id === parentId) : undefined;
+        if (parentId != null && !parent) {
+          throw new BizException(CATEGORY_PARENT_NOT_FOUND.code, CATEGORY_PARENT_NOT_FOUND.message);
+        }
+
+        if (parent) {
+          const parentDepth = categoryDepthOf(rows, parent.id);
+          if (parentDepth + 1 > CATEGORY_MAX_LEVEL) {
+            throw new BizException(
+              ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
+              `分类最多 ${CATEGORY_MAX_LEVEL} 级，该上级已在第 ${parentDepth} 级，不能再建子级`,
+            );
+          }
+        }
+        this.assertSiblingNameAvailable(rows, dto.name, parentId);
+
+        const sortOrder = this.nextSiblingSortOrder(rows, parentId);
+        const created = await tx.category.create({
+          data: { name: dto.name, nameNorm: normalizeForDup(dto.name), parentId, sortOrder },
+        });
+
+        await this.opLog.log(
+          {
+            userId: operator.id,
+            username: operator.username,
+            module: LOG_MODULES.PRODUCT,
+            action: LOG_ACTIONS.CATEGORY_CREATE,
+            targetId: created.id,
+            targetDesc: `分类 ${created.name}${parent ? `（上级：${parent.name}）` : '（一级）'}`,
+            detail: {
+              name: created.name,
+              parentId: toWireIdOrNull(parentId),
+              parentName: parent?.name ?? null,
+              sortOrder: created.sortOrder,
+            },
+          },
+          { tx },
+        );
+        return this.toNode(created);
       },
     );
     return node;
@@ -140,114 +142,106 @@ export class CategoryService {
 
   async update(dto: CategoryUpdateDto, operator: AuthUser) {
     const id = toDbId(dto.id);
-    const nameProvided = dto.name !== undefined;
     const parentProvided = dto.parentId !== undefined;
-    const node = await guardDb(
-      () =>
-        this.withStructureLock(async (tx) => {
-          const rows = await this.loadRows(tx);
-          const before = rows.find((r) => r.id === id);
-          if (!before) {
-            throw new BizException(CATEGORY_NOT_FOUND.code, CATEGORY_NOT_FOUND.message);
-          }
-          assertCasVersion(before, CATEGORY_CAS, dto.version);
-
-          const targetParentId = parentProvided
-            ? dto.parentId != null
-              ? toDbId(dto.parentId)
-              : null
-            : before.parentId;
-          const nameChanged = nameProvided && before.name !== dto.name;
-          const parentChanged = targetParentId !== before.parentId;
-
-          if (!nameChanged && !parentChanged) {
-            return this.toNode(before);
-          }
-
-          if (parentChanged && targetParentId != null) {
-            const target = rows.find((r) => r.id === targetParentId);
-            if (!target) {
-              throw new BizException(CATEGORY_PARENT_NOT_FOUND.code, CATEGORY_PARENT_NOT_FOUND.message);
-            }
-
-            if (categoryInSubtreeOf(rows, targetParentId, id)) {
-              throw new BizException(
-                ERR.PRODUCT.CATEGORY_CYCLE,
-                '不能移动到自己或自己的子分类下',
-              );
-            }
-
-            const movedDepth =
-              categoryDepthOf(rows, targetParentId) + 1 + categorySubtreeDepthOf(rows, id);
-            if (movedDepth > CATEGORY_MAX_LEVEL) {
-              throw new BizException(
-                ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
-                `分类最多 ${CATEGORY_MAX_LEVEL} 级，移动后该分支将到第 ${movedDepth} 级`,
-              );
-            }
-          }
-          const resultingName = nameChanged ? (dto.name as string) : before.name;
-          this.assertSiblingNameAvailable(rows, resultingName, targetParentId, id);
-
-          let sortOrder: number | undefined;
-          if (parentChanged) {
-            sortOrder = this.nextSiblingSortOrder(rows, targetParentId);
-          }
-
-          const updated = await tx.category.updateManyAndReturn({
-            where: { id, version: dto.version },
-            data: {
-
-              ...(nameChanged
-                ? { name: dto.name as string, nameNorm: normalizeForDup(dto.name as string) }
-                : {}),
-              ...(sortOrder != null ? { sortOrder } : {}),
-              ...(parentChanged ? { parentId: targetParentId } : {}),
-              version: { increment: 1 },
-            },
-          });
-
-          const row = await requireCasRow(
-            updated[0] ?? null,
-            () => tx.category.findUnique({ where: { id }, select: { version: true } }),
-            CATEGORY_CAS,
-            dto.version,
-          );
-
-          await this.opLog.log(
-            {
-              userId: operator.id,
-              username: operator.username,
-              module: LOG_MODULES.PRODUCT,
-              action: LOG_ACTIONS.CATEGORY_UPDATE,
-              targetId: row.id,
-              targetDesc: `分类 ${row.name}`,
-              detail: {
-                ...(nameChanged ? { nameFrom: before.name, nameTo: row.name } : {}),
-                ...(parentChanged
-                  ? {
-                      parentMoved: true,
-                      parentIdFrom: toWireIdOrNull(before.parentId),
-                      parentIdTo: toWireIdOrNull(targetParentId),
-                    }
-                  : {}),
-
-                ...(sortOrder != null && sortOrder !== before.sortOrder
-                  ? { sortOrderFrom: before.sortOrder, sortOrderTo: sortOrder }
-                  : {}),
-              },
-            },
-            { tx },
-          );
-          const node = this.toNode(row);
-          return node;
-        }),
+    const node = await this.withStructureLock(
       {
         unique: CATEGORY_NAME_DUPLICATED,
         notFound: CATEGORY_NOT_FOUND,
-
         fk: CATEGORY_PARENT_NOT_FOUND,
         context: 'categoryUpdate',
+      },
+      async (tx) => {
+        const rows = await this.loadRows(tx);
+        const before = rows.find((r) => r.id === id);
+        if (!before) {
+          throw new BizException(CATEGORY_NOT_FOUND.code, CATEGORY_NOT_FOUND.message);
+        }
+        assertCasVersion(before, CATEGORY_CAS, dto.version);
+
+        const targetParentId = parentProvided
+          ? dto.parentId != null
+            ? toDbId(dto.parentId)
+            : null
+          : before.parentId;
+        const nextName = dto.name !== undefined ? dto.name : before.name;
+        const nameChanged = nextName !== before.name;
+        const parentChanged = targetParentId !== before.parentId;
+
+        if (!nameChanged && !parentChanged) {
+          return this.toNode(before);
+        }
+
+        if (parentChanged && targetParentId != null) {
+          const target = rows.find((r) => r.id === targetParentId);
+          if (!target) {
+            throw new BizException(CATEGORY_PARENT_NOT_FOUND.code, CATEGORY_PARENT_NOT_FOUND.message);
+          }
+
+          if (categoryInSubtreeOf(rows, targetParentId, id)) {
+            throw new BizException(
+              ERR.PRODUCT.CATEGORY_CYCLE,
+              '不能移动到自己或自己的子分类下',
+            );
+          }
+
+          const movedDepth =
+            categoryDepthOf(rows, targetParentId) + 1 + categorySubtreeDepthOf(rows, id);
+          if (movedDepth > CATEGORY_MAX_LEVEL) {
+            throw new BizException(
+              ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
+              `分类最多 ${CATEGORY_MAX_LEVEL} 级，移动后该分支将到第 ${movedDepth} 级`,
+            );
+          }
+        }
+        this.assertSiblingNameAvailable(rows, nextName, targetParentId, id);
+
+        let sortOrder: number | undefined;
+        if (parentChanged) {
+          sortOrder = this.nextSiblingSortOrder(rows, targetParentId);
+        }
+
+        const updated = await tx.category.updateManyAndReturn({
+          where: { id, version: dto.version },
+          data: {
+            ...(nameChanged ? { name: nextName, nameNorm: normalizeForDup(nextName) } : {}),
+            ...(sortOrder != null ? { sortOrder } : {}),
+            ...(parentChanged ? { parentId: targetParentId } : {}),
+            version: { increment: 1 },
+          },
+        });
+
+        const row = await requireCasRow(
+          updated[0] ?? null,
+          () => tx.category.findUnique({ where: { id }, select: { version: true } }),
+          CATEGORY_CAS,
+          dto.version,
+        );
+
+        await this.opLog.log(
+          {
+            userId: operator.id,
+            username: operator.username,
+            module: LOG_MODULES.PRODUCT,
+            action: LOG_ACTIONS.CATEGORY_UPDATE,
+            targetId: row.id,
+            targetDesc: `分类 ${row.name}`,
+            detail: {
+              ...(nameChanged ? { nameFrom: before.name, nameTo: row.name } : {}),
+              ...(parentChanged
+                ? {
+                    parentMoved: true,
+                    parentIdFrom: toWireIdOrNull(before.parentId),
+                    parentIdTo: toWireIdOrNull(targetParentId),
+                  }
+                : {}),
+              ...(sortOrder != null && sortOrder !== before.sortOrder
+                ? { sortOrderFrom: before.sortOrder, sortOrderTo: sortOrder }
+                : {}),
+            },
+          },
+          { tx },
+        );
+        return this.toNode(row);
       },
     );
     return node;
@@ -255,104 +249,92 @@ export class CategoryService {
 
   async delete(dto: CategoryIdDto, operator: AuthUser) {
     const categoryId = toDbId(dto.id);
-    await guardDb(
-      () =>
-        this.withStructureLock(async (tx) => {
-
-          const before = await tx.category.findUnique({
-            where: { id: categoryId },
-            select: {
-              name: true,
-              parentId: true,
-              version: true,
-              parent: { select: { name: true } },
-            },
-          });
-          assertCasVersion(before, CATEGORY_CAS, dto.version);
-
-          const childCount = await tx.category.count({ where: { parentId: categoryId } });
-          if (childCount > 0) {
-            throw new BizException(
-              ERR.PRODUCT.CATEGORY_HAS_CHILDREN,
-              `该分类下存在 ${childCount} 个子分类，请先删除子分类`,
-            );
-          }
-
-          const referenced = await tx.product.findFirst({
-            where: { categoryId },
-            select: { id: true },
-          });
-          if (referenced) {
-            throw new BizException(
-              ERR.PRODUCT.IN_USE,
-              '该分类已被商品引用，无法删除（可在商品列表按分类筛选查看，停用商品需先取消勾选「隐藏停用商品」）',
-            );
-          }
-
-          const result = await tx.category.deleteMany({
-            where: { id: categoryId, version: dto.version },
-          });
-
-          await casDelete({
-            count: result.count,
-            domain: CATEGORY_CAS,
-            expectedVersion: dto.version,
-            reload: () => tx.category.findUnique({ where: { id: categoryId }, select: { version: true } }),
-          });
-
-          await this.opLog.log(
-            {
-              userId: operator.id,
-              username: operator.username,
-              module: LOG_MODULES.PRODUCT,
-              action: LOG_ACTIONS.CATEGORY_DELETE,
-              targetId: categoryId,
-              targetDesc: `分类 ${before.name}${before.parent?.name == null ? '（一级）' : `（上级：${before.parent.name}）`}`,
-
-              detail: {
-                name: before.name,
-                parentId: toWireIdOrNull(before.parentId),
-                parentName: before.parent?.name ?? null,
-              },
-            },
-            { tx },
-          );
-          return { success: true as const };
-        }),
+    await this.withStructureLock(
       {
-
         fk: {
           code: ERR.PRODUCT.IN_USE,
           message: '删除瞬间有商品挂上了该分类，本次未删除，请刷新后重试',
         },
         context: 'categoryDelete',
       },
+      async (tx) => {
+        const before = await tx.category.findUnique({
+          where: { id: categoryId },
+          select: {
+            name: true,
+            parentId: true,
+            version: true,
+            parent: { select: { name: true } },
+          },
+        });
+        assertCasVersion(before, CATEGORY_CAS, dto.version);
+
+        const childCount = await tx.category.count({ where: { parentId: categoryId } });
+        if (childCount > 0) {
+          throw new BizException(
+            ERR.PRODUCT.CATEGORY_HAS_CHILDREN,
+            `该分类下存在 ${childCount} 个子分类，请先删除子分类`,
+          );
+        }
+
+        const referenced = await tx.product.findFirst({
+          where: { categoryId },
+          select: { id: true },
+        });
+        if (referenced) {
+          throw new BizException(
+            ERR.PRODUCT.IN_USE,
+            '该分类已被商品引用，无法删除（可在商品列表按分类筛选查看，停用商品需先取消勾选「隐藏停用商品」）',
+          );
+        }
+
+        const result = await tx.category.deleteMany({
+          where: { id: categoryId, version: dto.version },
+        });
+
+        await casDelete({
+          count: result.count,
+          domain: CATEGORY_CAS,
+          expectedVersion: dto.version,
+          reload: () => tx.category.findUnique({ where: { id: categoryId }, select: { version: true } }),
+        });
+
+        await this.opLog.log(
+          {
+            userId: operator.id,
+            username: operator.username,
+            module: LOG_MODULES.PRODUCT,
+            action: LOG_ACTIONS.CATEGORY_DELETE,
+            targetId: categoryId,
+            targetDesc: `分类 ${before.name}${before.parent?.name == null ? '（一级）' : `（上级：${before.parent.name}）`}`,
+            detail: {
+              name: before.name,
+              parentId: toWireIdOrNull(before.parentId),
+              parentName: before.parent?.name ?? null,
+            },
+          },
+          { tx },
+        );
+        return { success: true as const };
+      },
     );
     return { success: true as const };
   }
 
   private async withStructureLock<T>(
+    opts: WriteTxOptions,
     fn: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
-    return withWriteTx(
-      this.prisma,
-      {
-        context: 'categoryStructure',
-      },
-      async (tx) => {
+    return withWriteTx(this.prisma, opts, async (tx) => {
+      await tx.$executeRaw`SELECT set_config('lock_timeout', ${CATEGORY_LOCK_WAIT}, true)`;
 
-        await tx.$executeRaw`SELECT set_config('lock_timeout', ${CATEGORY_LOCK_WAIT}, true)`;
-
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CATEGORY_STRUCTURE_LOCK})`;
-        return fn(tx);
-      },
-    );
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CATEGORY_STRUCTURE_LOCK})`;
+      return fn(tx);
+    });
   }
 
   private async loadRows(tx: Prisma.TransactionClient): Promise<CategoryRow[]> {
-    const rows = await tx.category.findMany({
-      select: { id: true, parentId: true, name: true, sortOrder: true, version: true },
-    });
+    const rows = await tx.category.findMany({ select: CATEGORY_ROW_SELECT });
     if (rows.length > CATEGORY_ROWS_MAX) {
       throw new BizException(
         ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED,

@@ -30,7 +30,7 @@ const ARCHIVE_SNAPSHOT = [
   '档案类 create/单删审计必须带基线快照（detail: { snapshot: xAuditSnapshot(row) }，三类两形规范）',
 ];
 // 分类/结构树域的事务入口是 withStructureLock（咨询锁 + 事务参数都在里面），方法体里看不到 $transaction
-const STRUCT = [/withStructureLock\(async \(tx\)/, '结构写必须走 withStructureLock（咨询锁串行化 + 统一事务参数）'];
+const STRUCT = [/withStructureLock\(/, '结构写必须走 withStructureLock（咨询锁串行化 + 统一事务参数）'];
 
 const REGISTRY = [
   {
