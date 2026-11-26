@@ -18,7 +18,6 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { brandAuditSnapshot, type BrandDeleteBeforeRow } from './audit.js';
 import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../../common/crud/cas.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { keywordTokenConds, nameRankSql } from '../../../common/utils/search-conditions.js';
@@ -41,6 +40,14 @@ const BRAND_DUP_CREATE_MESSAGE =
   '品牌名称已存在；若属已停用的品牌，请在品牌管理中取消「隐藏停用品牌」后启用';
 const BRAND_DUP_UPDATE_MESSAGE =
   '品牌名称已存在（停用档同样占用名称）；请换一个名称，或到品牌管理核对同名档案';
+
+type BrandAuditRow = { name: string; status: string; remark: string | null };
+
+function brandAuditSnapshot(row: BrandAuditRow): Record<string, unknown> {
+  return { name: row.name, status: row.status, remark: row.remark };
+}
+
+type BrandDeleteBeforeRow = BrandAuditRow & { version: number };
 
 type BrandPageRow = {
   id: bigint | null;

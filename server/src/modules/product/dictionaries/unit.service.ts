@@ -27,7 +27,6 @@ import { runBatchDelete } from '../../../common/crud/batch-delete.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, changedKeys, updateWithCas } from '../../../common/crud/cas.js';
-import { unitAuditSnapshot, type UnitDeleteBeforeRow } from './audit.js';
 
 const UNIT_CAS: CasDomain = {
   domain: 'unit',
@@ -41,6 +40,14 @@ const UNIT_DUP_CREATE_MESSAGE =
   '单位名称已存在；若属已停用的单位，请在单位管理中取消「隐藏停用单位」后启用';
 const UNIT_DUP_UPDATE_MESSAGE =
   '单位名称已存在（停用档同样占用名称）；请换一个名称，或到单位管理核对同名档案';
+
+type UnitAuditRow = { name: string; status: string };
+
+function unitAuditSnapshot(row: UnitAuditRow): Record<string, unknown> {
+  return { name: row.name, status: row.status };
+}
+
+type UnitDeleteBeforeRow = UnitAuditRow & { version: number };
 
 type UnitPageRow = {
   id: bigint | null;
