@@ -4,7 +4,7 @@ import {
   categoryDepthOf,
   categoryInSubtreeOf,
   categorySubtreeDepthOf,
-  collectDescendantIds,
+  collectSubtreeIds,
   maxSiblingSortOrder,
 } from './category-descendants.js';
 
@@ -26,51 +26,51 @@ function assertNoDuplicate(ids: readonly bigint[]): void {
   assert.equal(new Set(ids).size, ids.length, `结果有重复 id：${ids.join(',')}`);
 }
 
-describe('collectDescendantIds', () => {
+describe('collectSubtreeIds', () => {
   it('正常树：自身 + 全部子孙，按父子顺序展开', () => {
-    assert.deepEqual(collectDescendantIds(TREE, 1n), [1n, 2n, 3n, 4n]);
+    assert.deepEqual(collectSubtreeIds(TREE, 1n), [1n, 2n, 3n, 4n]);
   });
 
   it('只取子树：不带上层与旁支', () => {
-    assert.deepEqual(collectDescendantIds(TREE, 2n), [2n, 4n]);
+    assert.deepEqual(collectSubtreeIds(TREE, 2n), [2n, 4n]);
   });
 
   it('叶子节点：只返回自身', () => {
-    assert.deepEqual(collectDescendantIds(TREE, 4n), [4n]);
+    assert.deepEqual(collectSubtreeIds(TREE, 4n), [4n]);
   });
 
   it('自挂（parentId = id）：终止且每个 id 只出现一次', () => {
-    const ids = collectDescendantIds(SELF_LOOP, 1n);
+    const ids = collectSubtreeIds(SELF_LOOP, 1n);
     assert.deepEqual(ids, [1n, 2n]);
     assertNoDuplicate(ids);
   });
 
   it('A↔B 互挂：终止，不把自己当自己的子孙再收一遍', () => {
-    const ids = collectDescendantIds(MUTUAL, 1n);
+    const ids = collectSubtreeIds(MUTUAL, 1n);
     assert.deepEqual(ids, [1n, 2n]);
     assertNoDuplicate(ids);
   });
 
   it('长环 1→2→3→1：终止，环外子节点照样收进来', () => {
 
-    const ids = collectDescendantIds(LONG_CYCLE, 2n);
+    const ids = collectSubtreeIds(LONG_CYCLE, 2n);
     assert.deepEqual(ids, [2n, 3n, 5n, 1n]);
     assertNoDuplicate(ids);
   });
 
   it('从环外节点出发也提前收敛（不会沿环无限展开）', () => {
-    const ids = collectDescendantIds(LONG_CYCLE, 5n);
+    const ids = collectSubtreeIds(LONG_CYCLE, 5n);
     assert.deepEqual(ids, [5n]);
   });
 
   it('rootId 不在 rows 里 → 返回 [rootId]（契约：下游有裸拼 IN (...) 的调用点）', () => {
-    assert.deepEqual(collectDescendantIds(TREE, 404n), [404n]);
-    assert.deepEqual(collectDescendantIds([], 404n), [404n]);
+    assert.deepEqual(collectSubtreeIds(TREE, 404n), [404n]);
+    assert.deepEqual(collectSubtreeIds([], 404n), [404n]);
   });
 
   it('不受 CATEGORY_MAX_LEVEL 限制：深链按真实结构展开（这里是 60 层）', () => {
     const deep: Edge[] = Array.from({ length: 60 }, (_, i) => row(i + 1, i === 0 ? null : i));
-    const ids = collectDescendantIds(deep, 1n);
+    const ids = collectSubtreeIds(deep, 1n);
     assert.equal(ids.length, 60);
     assertNoDuplicate(ids);
   });

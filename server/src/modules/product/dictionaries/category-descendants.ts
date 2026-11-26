@@ -15,7 +15,7 @@ function buildParentIndex(rows: readonly CategoryEdge[]): Map<bigint, bigint | n
   return new Map(rows.map((r) => [r.id, r.parentId]));
 }
 
-export function collectDescendantIds<T extends CategoryEdge>(rows: T[], rootId: bigint): bigint[] {
+export function collectSubtreeIds(rows: readonly CategoryEdge[], rootId: bigint): bigint[] {
   const byParent = buildChildMap(rows);
   const out: bigint[] = [rootId];
   const seen = new Set<bigint>([rootId]);

@@ -1,4 +1,4 @@
-import { collectDescendantIds, type CategoryEdge } from './category-descendants.js';
+import { collectSubtreeIds, type CategoryEdge } from './category-descendants.js';
 
 export type CategoryEdgeSource = {
   category: {
@@ -13,5 +13,5 @@ export async function loadCategorySubtreeIds(
   rootId: bigint,
 ): Promise<bigint[]> {
   const rows = await source.category.findMany({ select: { id: true, parentId: true } });
-  return collectDescendantIds(rows, rootId);
+  return collectSubtreeIds(rows, rootId);
 }
