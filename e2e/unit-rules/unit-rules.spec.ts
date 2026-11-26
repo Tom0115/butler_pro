@@ -45,7 +45,7 @@ function rowOf(page: Page, name: string) {
 /** 列表按 id 升序，新建的行落在最后一页 → 先按关键字收窄到目标行（只触发 list，不改数据） */
 async function focusKeyword(page: Page, keyword: string) {
   const wait = page.waitForResponse((r) => r.url().includes('/api/product/unit/list'));
-  await page.getByPlaceholder('名称关键字').fill(keyword);
+  await page.getByPlaceholder('单位名称').fill(keyword);
   await wait;
   await expect(page.locator('tbody tr', { hasText: keyword }).first()).toBeVisible();
 }
@@ -94,7 +94,7 @@ test.describe.serial('单位域业务契约', () => {
     expect(after!.version).toBe(before!.version + 1);
   });
 
-  test('u3 版本冲突 →「保留我的修改」用新令牌重发同一份内容', async ({ page }) => {
+  test('u3 版本冲突 →「保留我的修改」用新令牌重发同一份差量', async ({ page }) => {
     await gotoUnits(page);
     // 页面先加载（手上是旧 version），再用 API 把服务端推进一版 → 行上的令牌必过期
     await focusKeyword(page, N_CONFLICT);
@@ -107,15 +107,16 @@ test.describe.serial('单位域业务契约', () => {
     await nameInput.fill(N_CONFLICT_UI);
     await page.getByRole('button', { name: '确认', exact: true }).click();
 
-    await expect(page.getByText('这条记录刚被别人改过')).toBeVisible();
+    await expect(page.getByText('这个单位刚被其他人改过')).toBeVisible();
     await page.getByRole('button', { name: '保留我的修改' }).click();
     await expect(page.getByText('保存成功')).toBeVisible();
 
     const after = await findUnit(page, N_CONFLICT_UI);
     expect(after).toBeTruthy();
-    // 「保留我的修改」= 用我手上这份内容 + 新令牌重发，所以对方那次停用会被覆盖回表单里的启用态；
-    // 真正要保证的是「我这次改动落库了、没有因为令牌过期而丢掉」。
-    expect(after!.status).toBe('enabled');
+    // 差量语义（与 brand 同构）：重发的只有我这轮改的 {name}——我的改动落库、令牌前进；
+    // 对方的停用不是我这轮改的字段，不被整份旧值覆盖回去
+    expect(after!.status).toBe('disabled');
+    expect(after!.version).toBe(Number((bumped.data as { version: number }).version) + 1);
   });
 
   test('u4 版本冲突 →「重新加载最新」按 id 实取，输入框回到服务端值且不写库', async ({ page }) => {
@@ -129,9 +130,9 @@ test.describe.serial('单位域业务契约', () => {
     await nameInput.fill(N_RELOAD + 'x');
     await page.getByRole('button', { name: '确认', exact: true }).click();
 
-    await expect(page.getByText('这条记录刚被别人改过')).toBeVisible();
+    await expect(page.getByText('这个单位刚被其他人改过')).toBeVisible();
     await page.getByRole('button', { name: '重新加载最新' }).click();
-    await expect(page.getByText('已载入最新内容，请确认后再保存')).toBeVisible();
+    await expect(page.getByText('已加载服务端最新内容，请确认后再保存')).toBeVisible();
     await expect(nameInput).toHaveValue(N_RELOAD_SRV);
     // 没有落库：服务端仍是 API 改的那个名字
     expect(await findUnit(page, N_RELOAD_SRV)).toBeTruthy();

@@ -78,8 +78,8 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     return snapshotOf() !== cleanSnapshot;
   }
 
-  // 品牌/单位的查询统一挂 ['dictionaries', <域>] 前缀——品牌/单位管理页（DictionaryPage）
-  // 增删改后 invalidateQueries(['dictionaries'])，本表单选项随之刷新（单位被删后不再残留旧选项）
+  // 品牌/单位的查询统一挂 ['dictionaries', <域>] 前缀——品牌管理页（Brand.vue）/单位管理页（Unit.vue）
+  // 增删改后 invalidateQueries(['dictionaries', 域])，本表单选项随之刷新（单位被删后不再残留旧选项）
   const { data: unitList, isFetching: unitsLoading } = useQuery({
     queryKey: ['dictionaries', 'unit', 'options'],
     queryFn: () => dictionariesApi.unitOptions(),

@@ -62,7 +62,7 @@ export const semantic = {
 } as const;
 
 // 停用态标签配色（NTag props 用，需具体色值）：弱化表达"不可用"，文字深于占位灰以免像空值。
-// 三处消费：DictionaryPage / Customer / product-columns（口径统一于此，不再各写一套）
+// 消费：Customer / Stock / product-columns / Brand / Unit（口径统一于此，不再各写一套）
 export const tagDisabled = {
   color: palette.zinc[100],
   textColor: palette.zinc[500],
