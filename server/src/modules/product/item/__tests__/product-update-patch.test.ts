@@ -100,6 +100,29 @@ describe('buildProductUpdatePatch · 三态合并', () => {
     assert.equal(cleared.input.spec, null);
     assert.deepEqual(cleared.changed, ['spec', 'searchText', 'dupKey', 'specNorm']);
   });
+
+  it('全可空字段显式 null 逐字段清空、必填字段原样保留（三态全字段扫描）', () => {
+    const out = patch(
+      {
+        spec: 'A4',
+        remark: '旧备注',
+        categoryId: 3n,
+        brandId: 7n,
+        minStock: new Prisma.Decimal('5'),
+        maxStock: new Prisma.Decimal('20'),
+      },
+      { spec: null, remark: null, categoryId: null, brandId: null, minStock: null, maxStock: null },
+    );
+    assert.equal(out.input.spec, null);
+    assert.equal(out.input.remark, null);
+    assert.equal(out.input.categoryId, null);
+    assert.equal(out.input.brandId, null);
+    assert.equal(out.input.minStock, null);
+    assert.equal(out.input.maxStock, null);
+    assert.equal(out.input.code, 'T2001');
+    assert.equal(out.input.unitId, 1n);
+    assert.equal(out.input.status, PRODUCT_STATUS.ENABLED);
+  });
 });
 
 describe('buildProductUpdatePatch · 差量判定', () => {
