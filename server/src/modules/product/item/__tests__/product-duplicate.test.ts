@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { dupKeyOf } from '../product.service.js';
+import { dupKeyOf } from '../product-data.js';
 import { normalizeForDup } from '../../../../common/utils/name-dup.js';
 
 describe('normalizeForDup', () => {

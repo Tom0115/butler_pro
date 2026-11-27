@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
-import { ProductSuggestService } from '../src/modules/product/item/product.service.js';
+import { ProductSuggestService } from '../src/modules/product/item/product-query.service.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;

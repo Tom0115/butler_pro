@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { findReferencedProductIds } from '../product.service.js';
+import { findReferencedProductIds } from '../product-data.js';
 
 type RefDb = Parameters<typeof findReferencedProductIds>[0];
 

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { dupKeyOf } from '../src/modules/product/item/product.service.js';
+import { dupKeyOf } from '../src/modules/product/item/product-data.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
 
 function resolveConnectionString(): string {

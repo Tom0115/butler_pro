@@ -13,7 +13,8 @@ import {
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { assertCodeShape, dupKeyOf } from '../item/product.service.js';
+import { assertCodeShape } from '../item/product.service.js';
+import { dupKeyOf } from '../item/product-data.js';
 import { addImportIssue, excelRowOf, importRowHasError, importRowHasWarning, isMinGreaterThanMax, mapZodIssues } from './import-rules.js';
 import { applyExistingDuplicates, applyFileDuplicates } from './product-import-duplicates.js';
 import { applyDictionaryValidation, loadImportDictionary } from './product-import-dictionaries.js';

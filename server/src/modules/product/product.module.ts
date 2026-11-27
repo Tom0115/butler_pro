@@ -2,16 +2,10 @@ import { Module } from '@nestjs/common';
 import { UnitService } from './dictionaries/unit.service.js';
 import { BrandService } from './dictionaries/brand.service.js';
 import { CategoryService } from './dictionaries/category.service.js';
-import {
-  ProductBatchService,
-  ProductCreateService,
-  ProductDeleteService,
-  ProductInsertService,
-  ProductPriceService,
-  ProductQueryService,
-  ProductSuggestService,
-  ProductUpdateService,
-} from './item/product.service.js';
+import { ProductCreateService, ProductDeleteService, ProductInsertService } from './item/product.service.js';
+import { ProductPriceService, ProductUpdateService } from './item/product-update.service.js';
+import { ProductQueryService, ProductSuggestService } from './item/product-query.service.js';
+import { ProductBatchService } from './item/product-batch.service.js';
 import { ProductImportValidateService } from './import/product-import-validate.service.js';
 import { ProductImportCommitService } from './import/product-import-commit.service.js';
 import { ProductImportController } from './import/product-import.controller.js';

@@ -5,7 +5,7 @@ import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product.service.js';
-import { ProductUpdateService } from '../src/modules/product/item/product.service.js';
+import { ProductUpdateService } from '../src/modules/product/item/product-update.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product.service.js';
 import { SaleService } from '../src/modules/sale/order/sale.service.js';
 import { SaleOutboundService } from '../src/modules/sale/order/sale-outbound.service.js';

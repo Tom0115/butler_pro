@@ -180,11 +180,22 @@ const REGISTRY = [
     },
   },
   {
-    // 商品 item 已收为单文件（product.service.ts）：方法名全文件唯一，规则按方法体直接绑定
+    // 商品 item 拆为 4 个用例 service + product-data 共享底层：规则按方法体直接绑定
     file: 'server/src/modules/product/item/product.service.ts',
     methods: {
       create: [[/this\.createWithCode\(/, 'create 必须走 createWithCode（事务体）']],
       createWithCode: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
+      delete: [
+        WRITE_TX,
+        [/assertCasVersion\(/, '删除必须先比对 version（assertCasVersion，在事务内、引用预检之前）'],
+        AUDIT_TX,
+        ARCHIVE_SNAPSHOT,
+      ],
+    },
+  },
+  {
+    file: 'server/src/modules/product/item/product-update.service.ts',
+    methods: {
       update: [WRITE_TX, [/this\.persistUpdate\(/, 'update 必须走 persistUpdate（事务体）']],
       persistUpdate: [
         [/where: \{ id: toDbId\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
@@ -194,12 +205,11 @@ const REGISTRY = [
       updatePrice: [WRITE_TX, [/this\.assertExpectedPrices\(/, 'updatePrice 必须先校验期望价']],
       loadPriceContext: [[/FOR NO KEY UPDATE/, '改价必须先锁商品行（FOR NO KEY UPDATE，锁内读-比-写）']],
       persistPriceUpdate: [AUDIT_TX],
-      delete: [
-        WRITE_TX,
-        [/assertCasVersion\(/, '删除必须先比对 version（assertCasVersion，在事务内、引用预检之前）'],
-        AUDIT_TX,
-        ARCHIVE_SNAPSHOT,
-      ],
+    },
+  },
+  {
+    file: 'server/src/modules/product/item/product-batch.service.ts',
+    methods: {
       batchCategory: [WRITE_TX, AUDIT_TX],
       batchStatus: [[/runBatchStatus\(/, '批量启停必须走通用批量启停内核']],
       batchDelete: [WRITE_TX, AUDIT_TX],

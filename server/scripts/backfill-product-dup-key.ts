@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
-import { dupKeyOf } from '../src/modules/product/item/product.service.js';
+import { dupKeyOf } from '../src/modules/product/item/product-data.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
 
 function resolveConnectionString(): string {
