@@ -16,7 +16,6 @@ import type {
 } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { dec } from '@butler/money-kernel';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -25,7 +24,7 @@ import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { toDbId, toWireId } from '../../../common/utils/wire-id.js';
 import { lockCategoryRow } from '../dictionaries/reference-lock.js';
-import { classifyProductDeleteBlock, findReferencedProductIds } from './product-data.js';
+import { classifyProductInUse, findReferencedProductIds } from './product-data.js';
 
 @Injectable()
 export class ProductBatchService {
@@ -216,26 +215,22 @@ export class ProductBatchService {
           const records = recordCount.get(key) ?? 0;
           const refs = refCounts.get(r.id) ?? 0;
           const qty = stockQty.get(key) ?? null;
-          const block = classifyProductDeleteBlock({
-            hasStock: qty != null && !dec(qty).isZero(),
-            recordCount: records,
-            refCount: refs,
-          });
-          if (block === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
+          const reason = classifyProductInUse({ qty, recordCount: records, refCount: refs });
+          if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
             skipped.push({
               id: toWireId(r.id),
               name: r.name,
               reason: `已被 ${refs} 条单据明细引用（销售/退货）`,
               reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED,
             });
-          } else if (block === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
+          } else if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
             skipped.push({
               id: toWireId(r.id),
               name: r.name,
               reason: '仍有库存',
               reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK,
             });
-          } else if (block === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS) {
+          } else if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS) {
             skipped.push({
               id: toWireId(r.id),
               name: r.name,

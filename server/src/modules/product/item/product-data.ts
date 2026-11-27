@@ -352,49 +352,44 @@ export async function recordPriceHistory(
   });
 }
 
-type ProductDeleteBlock = Exclude<
+type ProductInUseReason = Exclude<
   ProductBatchDeleteSkipReason,
   typeof PRODUCT_BATCH_DELETE_SKIP_REASON.MISSING
 >;
 
-interface ProductDeleteFacts {
-  hasStock: boolean;
-  recordCount: number;
-  refCount: number;
-}
-
-export function classifyProductDeleteBlock(facts: ProductDeleteFacts): ProductDeleteBlock | null {
-  if (facts.refCount > 0) return PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED;
-  if (facts.hasStock) return PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK;
-  if (facts.recordCount > 0) return PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS;
-  return null;
-}
-
-type ProductBlockReason = 'unit' | 'delete';
-
-interface ProductBlockFacts {
+interface ProductInUseFacts {
   qty: string | null;
   recordCount: number;
   refCount: number;
 }
 
-export function assertProductNotBlocked(
-  block: ProductDeleteBlock | null,
-  facts: ProductBlockFacts,
-  reason: ProductBlockReason,
-): void {
-  if (block === null) return;
+export function classifyProductInUse(facts: ProductInUseFacts): ProductInUseReason | null {
+  if (facts.refCount > 0) return PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED;
+  if (facts.qty != null && !dec(facts.qty).isZero()) {
+    return PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK;
+  }
+  if (facts.recordCount > 0) return PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS;
+  return null;
+}
+
+type ProductMutationAction = 'unit' | 'delete';
+
+export function throwProductInUse(
+  reason: ProductInUseReason,
+  facts: ProductInUseFacts,
+  action: ProductMutationAction,
+): never {
   const { qty, recordCount, refCount } = facts;
   const details = { qty, recordCount, refCount };
-  if (reason === 'unit') {
-    if (block === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
+  if (action === 'unit') {
+    if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
       throw new BizException(
         ERR.PRODUCT.IN_USE,
         `商品已被 ${refCount} 条单据明细引用（含未完成的销售、退货单），单位不可修改；请先处理相关单据，或新建商品`,
         details,
       );
     }
-    if (block === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
+    if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
       throw new BizException(
         ERR.PRODUCT.HAS_STOCK,
         `商品仍有库存（${qty}），单位不可修改；请先将库存调整清零，或新建商品`,
@@ -407,14 +402,14 @@ export function assertProductNotBlocked(
       details,
     );
   }
-  if (block === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
+  if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
     throw new BizException(
       ERR.PRODUCT.IN_USE,
       `商品已被 ${refCount} 条单据明细引用（销售/退货），不可删除；可停用`,
       details,
     );
   }
-  if (block === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
+  if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
     throw new BizException(
       ERR.PRODUCT.HAS_STOCK,
       `商品仍有库存（${qty ?? '0'}），不可删除；请先将库存调整清零；清零后若仍有历史流水，请改用「停用」`,
@@ -428,19 +423,19 @@ export function assertProductNotBlocked(
   );
 }
 
-export async function assertProductNotBlockedByDb(
+export async function assertProductNotInUse(
   tx: Prisma.TransactionClient,
   productId: bigint,
   qty: string | null,
-  reason: 'unit' | 'delete',
+  action: ProductMutationAction,
 ): Promise<void> {
   const refCount = (await findReferencedProductIds(tx, [productId])).get(productId) ?? 0;
   const recordCount = await tx.inventoryRecord.count({ where: { productId } });
-  const hasStock = qty != null && !dec(qty).isZero();
-  const block = classifyProductDeleteBlock({ hasStock, recordCount, refCount });
-  assertProductNotBlocked(
-    block,
-    { qty: qty == null ? null : String(dec(qty)), recordCount, refCount },
-    reason,
-  );
+  const facts: ProductInUseFacts = {
+    qty: qty == null ? null : String(dec(qty)),
+    recordCount,
+    refCount,
+  };
+  const reason = classifyProductInUse(facts);
+  if (reason) throwProductInUse(reason, facts, action);
 }

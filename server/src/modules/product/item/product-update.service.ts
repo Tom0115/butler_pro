@@ -34,7 +34,7 @@ import {
   PRODUCT_CAS,
   PRODUCT_FK_GUARD,
   PRODUCT_NOT_FOUND,
-  assertProductNotBlockedByDb,
+  assertProductNotInUse,
   canonicalAliases,
   canonicalSearchText,
   loadProductDetailRow,
@@ -327,7 +327,7 @@ export class ProductUpdateService {
       throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
     }
     const { qty } = await this.inventory.lockStockRow(tx, toDbId(dto.id), { ensure: false });
-    await assertProductNotBlockedByDb(tx, toDbId(dto.id), qty, 'unit');
+    await assertProductNotInUse(tx, toDbId(dto.id), qty, 'unit');
   }
 
   private async persistUpdate(

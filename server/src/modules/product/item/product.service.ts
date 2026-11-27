@@ -34,7 +34,7 @@ import {
   PRODUCT_FK_GUARD,
   PRODUCT_NOT_FOUND,
   PRODUCT_VERSION_CONFLICT,
-  assertProductNotBlockedByDb,
+  assertProductNotInUse,
   loadProductDetailRow,
   productAuditSnapshot,
   productUniqueGuard,
@@ -353,7 +353,7 @@ export class ProductDeleteService {
         }
 
         const stockQty = await this.inventory.lockStockRows(tx, [productId]);
-        await assertProductNotBlockedByDb(
+        await assertProductNotInUse(
           tx,
           productId,
           stockQty.get(String(productId)) ?? null,
