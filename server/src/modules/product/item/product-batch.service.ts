@@ -24,7 +24,12 @@ import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { toDbId, toWireId } from '../../../common/utils/wire-id.js';
 import { lockCategoryRow } from '../dictionaries/reference-lock.js';
-import { classifyProductInUse, findReferencedProductIds } from './product-data.js';
+import {
+  classifyProductInUse,
+  findReferencedProductIds,
+  productDeleteLine,
+  type ProductDeleteLineRow,
+} from './product-data.js';
 
 @Injectable()
 export class ProductBatchService {
@@ -134,7 +139,7 @@ export class ProductBatchService {
     tx: Prisma.TransactionClient,
     targets: bigint[],
   ): Promise<{
-    locked: Array<{ id: bigint; name: string }>;
+    locked: ProductDeleteLineRow[];
     skipped: ProductBatchDeleteResult['skipped'];
     recordCount: Map<string, number>;
     stockQty: Map<string, string>;
@@ -144,15 +149,19 @@ export class ProductBatchService {
     const recordCount = new Map<string, number>();
     const stockQty = new Map<string, string>();
     const refCounts = new Map<bigint, number>();
-    let locked: Array<{ id: bigint; name: string }> = [];
+    let locked: ProductDeleteLineRow[] = [];
 
     if (targets.length === 0) {
       return { locked, skipped, recordCount, stockQty, refCounts };
     }
 
     const idList = Prisma.join(targets.map((id) => Prisma.sql`${id}::bigint`));
-    locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
-      SELECT id, name FROM products WHERE id IN (${idList}) ORDER BY id FOR UPDATE
+    locked = await tx.$queryRaw<ProductDeleteLineRow[]>`
+      SELECT id, code, name, spec,
+             unit_id AS "unitId",
+             sale_price::text AS "salePrice",
+             purchase_price::text AS "purchasePrice"
+      FROM products WHERE id IN (${idList}) ORDER BY id FOR UPDATE
     `;
     const lockedQty = await this.inventory.lockExistingStockRows(tx, targets);
     for (const [id, qty] of lockedQty) stockQty.set(id, qty);
@@ -209,7 +218,7 @@ export class ProductBatchService {
           await this.loadBatchDeleteFacts(tx, targets);
 
         const deletable: bigint[] = [];
-        const candidates: Array<{ id: string; name: string }> = [];
+        const candidates: ReturnType<typeof productDeleteLine>[] = [];
         for (const r of locked) {
           const key = String(r.id);
           const records = recordCount.get(key) ?? 0;
@@ -239,7 +248,7 @@ export class ProductBatchService {
             });
           } else {
             deletable.push(r.id);
-            candidates.push({ id: toWireId(r.id), name: r.name });
+            candidates.push(productDeleteLine(r));
           }
         }
 

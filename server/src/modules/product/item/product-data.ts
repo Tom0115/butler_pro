@@ -253,6 +253,28 @@ export function productAuditSnapshot(r: ProductAuditRow) {
   };
 }
 
+export interface ProductDeleteLineRow {
+  id: bigint;
+  code: string;
+  name: string;
+  spec: string | null;
+  unitId: bigint;
+  salePrice: Prisma.Decimal | string;
+  purchasePrice: Prisma.Decimal | string | null;
+}
+
+export function productDeleteLine(r: ProductDeleteLineRow) {
+  return {
+    id: toWireId(r.id),
+    code: r.code,
+    name: r.name,
+    spec: r.spec,
+    unitId: toWireId(r.unitId),
+    salePrice: decimalText(r.salePrice),
+    purchasePrice: decimalText(r.purchasePrice),
+  };
+}
+
 type ProductDetailDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
 
 export async function loadProductDetailRow(

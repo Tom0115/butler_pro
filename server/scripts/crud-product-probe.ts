@@ -412,6 +412,27 @@ async function main() {
       (await prisma.product.count({ where: { id: toDbId(bdPlain.id) } })) === 0 &&
         (await prisma.product.count({ where: { id: toDbId(bdStocked.id) } })) === 1,
     );
+    const bdLog = await prisma.operationLog.findFirst({
+      where: { action: LOG_ACTIONS.PRODUCT_BATCH_DELETE },
+      orderBy: { id: 'desc' },
+      select: { detail: true },
+    });
+    const bdDetail = bdLog?.detail as
+      | { candidates?: Array<Record<string, unknown>> }
+      | undefined;
+    const bdLine = bdDetail?.candidates?.find((c) => c.id === bdPlain.id);
+    check(
+      '批量删除：candidates 是 7 字段紧凑快照，价格可审计（坑 171）',
+      bdLine != null &&
+        typeof bdLine.code === 'string' &&
+        bdLine.code.length > 0 &&
+        bdLine.name === `zqbd${sfx}_plain` &&
+        bdLine.spec === null &&
+        bdLine.unitId === String(unitId) &&
+        bdLine.salePrice === '10' &&
+        bdLine.purchasePrice === '6',
+      JSON.stringify(bdLine),
+    );
 
     const bdPairA = await mk(`zqbd${sfx}_pair_a`);
     const bdPairB = await mk(`zqbd${sfx}_pair_b`);

@@ -116,16 +116,9 @@ interface LockedRow {
   code: string;
   name: string;
   spec: string | null;
-  aliases: string | null;
-  categoryId: bigint | null;
-  brandId: bigint | null;
   unitId: bigint;
-  minStock: string | null;
-  maxStock: string | null;
   salePrice: string;
   purchasePrice: string | null;
-  status: string;
-  remark: string | null;
 }
 
 function makeDeleteService(opts: {
@@ -145,16 +138,9 @@ function makeDeleteService(opts: {
     code: `T${id}`,
     name: opts.products.find((p) => p.id === id)?.name ?? '测试商品',
     spec: null,
-    aliases: null,
-    categoryId: null,
-    brandId: null,
     unitId: 1n,
-    minStock: null,
-    maxStock: null,
     salePrice: '12.50',
     purchasePrice: '8.80',
-    status: 'enabled',
-    remark: null,
   });
   const tx = {
     $queryRaw: async (q: unknown) => {
@@ -276,7 +262,7 @@ describe('batchDelete 并发双删的一致性', () => {
       { id: '3', name: '#3', reason: '不存在或已被删除', reasonCode: 'missing' },
     ]);
     assert.equal(r.deleted + r.skipped.length, 3, 'deleted + skipped 必须等于入参数量');
-    assert.equal(state.lockCalls, 1, '内核第一步必须锁库存行（锁序 inventories → products）');
+    assert.equal(state.lockCalls, 1, '锁库存行必须在锁内复核事实前完成（锁序 products → inventories）');
     assert.deepEqual(state.logInTx, [true], '批次审计与删除同一事务');
 
     const detail = logs[0]!.detail as {
@@ -293,8 +279,24 @@ describe('batchDelete 并发双删的一致性', () => {
     );
 
     assert.deepEqual(detail.candidates, [
-      { id: '1', name: '铅笔' },
-      { id: '2', name: '橡皮' },
+      {
+        id: '1',
+        code: 'T1',
+        name: '铅笔',
+        spec: null,
+        unitId: '1',
+        salePrice: '12.5',
+        purchasePrice: '8.8',
+      },
+      {
+        id: '2',
+        code: 'T2',
+        name: '橡皮',
+        spec: null,
+        unitId: '1',
+        salePrice: '12.5',
+        purchasePrice: '8.8',
+      },
     ]);
   });
 
