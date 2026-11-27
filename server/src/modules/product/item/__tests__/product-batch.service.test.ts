@@ -410,4 +410,20 @@ describe('batchDelete 并发双删的一致性', () => {
     );
     assert.equal(logs.length, 1);
   });
+
+  it('skipped 全体按 id 升序：missing id 大于 in-use id 时不得按「先 missing 后 in-use」分段输出', async () => {
+    const logs: LogEntry[] = [];
+    const { service } = makeDeleteService({
+      products: [{ id: 1n, name: '铅笔' }],
+      locked: [1n],
+      stockQty: [{ productId: 1n, qty: '3.00' }],
+      logs,
+    });
+    const r = await service.batchDelete({ ids: ['1', '3'] }, operator);
+    assert.equal(r.deleted, 0);
+    assert.deepEqual(r.skipped, [
+      { id: '1', name: '铅笔', reason: '仍有库存（3）且有出入库流水', reasonCode: 'has_stock' },
+      { id: '3', name: '#3', reason: '商品不存在或已被删除', reasonCode: 'missing' },
+    ]);
+  });
 });

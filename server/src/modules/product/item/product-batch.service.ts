@@ -142,24 +142,22 @@ export class ProductBatchService {
     tx: Prisma.TransactionClient,
     targets: bigint[],
   ): Promise<{
-    locked: Array<ProductAuditRow & { id: bigint }>;
-    skipped: ProductBatchDeleteResult['skipped'];
+    lockedById: Map<bigint, ProductAuditRow & { id: bigint }>;
     recordCount: Map<string, number>;
     stockQty: Map<string, string>;
     refCounts: Map<bigint, number>;
   }> {
-    const skipped: ProductBatchDeleteResult['skipped'] = [];
     const recordCount = new Map<string, number>();
     const stockQty = new Map<string, string>();
     const refCounts = new Map<bigint, number>();
-    let locked: Array<ProductAuditRow & { id: bigint }> = [];
+    const lockedById = new Map<bigint, ProductAuditRow & { id: bigint }>();
 
     if (targets.length === 0) {
-      return { locked, skipped, recordCount, stockQty, refCounts };
+      return { lockedById, recordCount, stockQty, refCounts };
     }
 
     const idList = Prisma.join(targets.map((id) => Prisma.sql`${id}::bigint`));
-    locked = await tx.$queryRaw<Array<ProductAuditRow & { id: bigint }>>`
+    const locked = await tx.$queryRaw<Array<ProductAuditRow & { id: bigint }>>`
       SELECT id, code, name, spec, aliases,
              category_id AS "categoryId",
              brand_id AS "brandId",
@@ -172,20 +170,9 @@ export class ProductBatchService {
              remark
       FROM products WHERE id IN (${idList}) ORDER BY id FOR UPDATE
     `;
+    for (const row of locked) lockedById.set(row.id, row);
     const lockedQty = await this.inventory.lockExistingStockRows(tx, targets);
     for (const [id, qty] of lockedQty) stockQty.set(id, qty);
-
-    const alive = new Set(locked.map((r) => String(r.id)));
-    for (const id of targets) {
-      if (!alive.has(String(id))) {
-        skipped.push({
-          id: toWireId(id),
-          name: `#${id}`,
-          reason: PRODUCT_NOT_FOUND.message,
-          reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.MISSING,
-        });
-      }
-    }
 
     const aliveIds = locked.map((r) => r.id);
     if (aliveIds.length > 0) {
@@ -200,7 +187,7 @@ export class ProductBatchService {
       for (const [id, count] of refed) refCounts.set(id, count);
     }
 
-    return { locked, skipped, recordCount, stockQty, refCounts };
+    return { lockedById, recordCount, stockQty, refCounts };
   }
 
   async batchDelete(
@@ -223,30 +210,41 @@ export class ProductBatchService {
       },
       async (tx) => {
         const attempted = dto.ids.length;
-        const { locked, skipped, recordCount, stockQty, refCounts } =
+        const { lockedById, recordCount, stockQty, refCounts } =
           await this.loadBatchDeleteFacts(tx, targets);
 
+        const skipped: ProductBatchDeleteResult['skipped'] = [];
         const deletable: bigint[] = [];
         const candidates: Array<{ id: string; snapshot: ReturnType<typeof productAuditSnapshot> }> =
           [];
-        for (const r of locked) {
-          const key = String(r.id);
+        for (const id of targets) {
+          const locked = lockedById.get(id);
+          if (!locked) {
+            skipped.push({
+              id: toWireId(id),
+              name: `#${id}`,
+              reason: PRODUCT_NOT_FOUND.message,
+              reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.MISSING,
+            });
+            continue;
+          }
+          const key = String(id);
           const facts = toProductInUseFacts(
             stockQty.get(key) ?? null,
             recordCount.get(key) ?? 0,
-            refCounts.get(r.id) ?? 0,
+            refCounts.get(id) ?? 0,
           );
           const reason = classifyProductInUse(facts);
           if (reason) {
             skipped.push({
-              id: toWireId(r.id),
-              name: r.name,
+              id: toWireId(id),
+              name: locked.name,
               reason: productInUseFactText(reason, facts),
               reasonCode: reason,
             });
           } else {
-            deletable.push(r.id);
-            candidates.push({ id: toWireId(r.id), snapshot: productAuditSnapshot(r) });
+            deletable.push(id);
+            candidates.push({ id: toWireId(id), snapshot: productAuditSnapshot(locked) });
           }
         }
 

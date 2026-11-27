@@ -408,6 +408,11 @@ async function main() {
       JSON.stringify(bdResult.skipped),
     );
     check(
+      '批量删除：skipped 全体按 id 升序（单遍分类契约，missing 不再分段前置）',
+      bdResult.skipped.every((s, i, arr) => i === 0 || BigInt(arr[i - 1]!.id) < BigInt(s.id)),
+      JSON.stringify(bdResult.skipped.map((s) => s.id)),
+    );
+    check(
       '批量删除：被删行确实没了、跳过行还在',
       (await prisma.product.count({ where: { id: toDbId(bdPlain.id) } })) === 0 &&
         (await prisma.product.count({ where: { id: toDbId(bdStocked.id) } })) === 1,
