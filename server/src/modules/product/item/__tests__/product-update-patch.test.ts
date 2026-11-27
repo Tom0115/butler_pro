@@ -113,6 +113,19 @@ describe('buildProductUpdatePatch · 差量判定', () => {
     assert.deepEqual(out.changed, []);
   });
 
+  it('库存上下限数值相等不算变更（库 5 vs 归一 5.00，文本不等数值相等）', () => {
+    const same = patch(
+      { minStock: new Prisma.Decimal('5'), maxStock: new Prisma.Decimal('20') },
+      { minStock: '5', maxStock: '20.0' },
+    );
+    assert.deepEqual(same.changed, []);
+    assert.deepEqual(same.data, {});
+
+    const change = patch({ minStock: new Prisma.Decimal('5.00') }, { minStock: '5.5' });
+    assert.deepEqual(change.data, { minStock: '5.50' });
+    assert.deepEqual(change.changed, ['minStock']);
+  });
+
   it('售价真变：data 与 changed 只含 salePrice', () => {
     const { data, changed } = patch({}, { salePrice: '21' });
     assert.deepEqual(data, { salePrice: '21.00' });

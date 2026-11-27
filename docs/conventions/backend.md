@@ -315,6 +315,7 @@
 - **值域护栏**：上界 = 登记册 `MONEY_MAX_TEXT`/`QUANTITY_MAX_TEXT`（decimal(12,2) → 9999999999.99）；`exactMoney` 严格校验（拒超 2 位/超量级，不静默舍入）、`roundMoney` half-up 量化，超限抛 `OUT_OF_RANGE`；canonical 文本永不输出指数形式。**率（÷100 后的比率）不设常量不设守卫**——百分数 ≤2 位则比率 ≤4 位是数学必然，死守卫防不了任何真实输入。
 - **number 全域禁入**：`DecInput = string | Decimal`，率入参恒 string；`dec()` 用 `Decimal.isDecimal` 识别 Prisma 实例并按 constructor 归一，收到 number 一律 `INVALID_DECIMAL`。页面行状态的率也是 canonical 文本（`normRate`/`normTax` 于 trade-line 单源钳制）。
 - **落库/外发点优先用严格函数**：`exactMoney` 拒绝超过 2 位小数的入参，不静默量化；确需容错归一（如整单优惠入口接收 wire 文本）才用 `roundMoney`，且只用于计算前归一——避免「内存值已取整、DB 列又静默四舍五入」的双口径。
+- **等值/序比较各归其位**：等值比较用 `equalsDecimal`（decimal.ts，域中立原语——数值相等与 scale 无关，金额/数量共用，比较侧无域差异；域差异只在写入侧 `exactMoney`/`exactQuantity` 的校验口径），序比较用 `cmpMoney`；两者均拒 number 拒 null，**null 预检属业务层薄壳职责**（DB 列可空是 schema 事实非数值语义），变更检测（changed 数组）一律走等值原语而非文本 `===`（字典序会错）。
 
 ### 折扣率与行金额
 

@@ -10,7 +10,7 @@ import type {
   ProductStatus,
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { dec, exactMoney, exactQuantity } from '@butler/money-kernel';
+import { dec, equalsDecimal, exactMoney, exactQuantity } from '@butler/money-kernel';
 import type { CasDomain } from '../../../common/crud/cas.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import type { DbGuardMap } from '../../../common/prisma/guard-db.js';
@@ -143,11 +143,11 @@ export function splitAliasColumn(raw: string | null | undefined): string[] {
   return raw ? raw.split(',').filter(Boolean) : [];
 }
 
-export function moneyEquals(a: unknown, b: unknown): boolean {
+export function decimalEquals(a: unknown, b: unknown): boolean {
   const an = a == null ? null : String(a);
   const bn = b == null ? null : String(b);
   if (an === null || bn === null) return an === null && bn === null;
-  return dec(an).equals(dec(bn));
+  return equalsDecimal(an, bn);
 }
 
 export function canonicalSearchText(parts: {

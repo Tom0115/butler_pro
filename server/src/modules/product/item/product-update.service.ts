@@ -38,7 +38,7 @@ import {
   canonicalAliases,
   canonicalSearchText,
   loadProductDetailRow,
-  moneyEquals,
+  decimalEquals,
   productAuditSnapshot,
   productUniqueGuard,
   purchasePriceInput,
@@ -127,7 +127,8 @@ function mergeProductInput(
 
 const TEXT_KEYS = ['code', 'name', 'spec', 'status', 'remark'] as const;
 const ID_KEYS = ['categoryId', 'brandId', 'unitId'] as const;
-const DECIMAL_KEYS = ['salePrice', 'minStock', 'maxStock'] as const;
+const MONEY_KEYS = ['salePrice'] as const;
+const QUANTITY_KEYS = ['minStock', 'maxStock'] as const;
 const DERIVED_KEYS = ['searchText', 'dupKey', 'nameNorm', 'specNorm'] as const;
 
 function collectProductChanges(
@@ -151,8 +152,9 @@ function collectProductChanges(
       canonicalAliases(splitAliasColumn(b.aliases as string | null)).join('\u0001'),
   );
   for (const key of ID_KEYS) keep(key, w[key] === b[key]);
-  for (const key of DECIMAL_KEYS) keep(key, moneyEquals(w[key], b[key]));
-  if ('purchasePrice' in w) keep('purchasePrice', moneyEquals(w.purchasePrice, before.purchasePrice));
+  for (const key of MONEY_KEYS) keep(key, decimalEquals(w[key], b[key]));
+  for (const key of QUANTITY_KEYS) keep(key, decimalEquals(w[key], b[key]));
+  if ('purchasePrice' in w) keep('purchasePrice', decimalEquals(w.purchasePrice, before.purchasePrice));
   for (const key of DERIVED_KEYS) {
     if (key === 'searchText') {
       const beforeAliases = splitAliasColumn(before.aliases);
@@ -466,7 +468,7 @@ export class ProductPriceService {
   private assertExpectedPrices(dto: ProductUpdatePriceDto, ctx: PriceContext): void {
     if (
       dto.expectedSalePrice !== undefined &&
-      !moneyEquals(dto.expectedSalePrice, ctx.saleFrom)
+      !decimalEquals(dto.expectedSalePrice, ctx.saleFrom)
     ) {
       throw new BizException(ERR.PRODUCT.PRICE_CHANGED, PRICE_CHANGED_MESSAGE, {
         salePrice: ctx.saleFrom,
@@ -475,7 +477,7 @@ export class ProductPriceService {
     }
     if (
       dto.expectedPurchasePrice !== undefined &&
-      !moneyEquals(dto.expectedPurchasePrice, ctx.purchaseFrom)
+      !decimalEquals(dto.expectedPurchasePrice, ctx.purchaseFrom)
     ) {
       throw new BizException(ERR.PRODUCT.PRICE_CHANGED, PRICE_CHANGED_MESSAGE, {
         salePrice: ctx.saleFrom,
@@ -489,13 +491,13 @@ export class ProductPriceService {
     let saleTo = ctx.saleFrom;
     let purchaseTo = ctx.purchaseFrom;
 
-    if (dto.salePrice !== undefined && !moneyEquals(dto.salePrice, ctx.saleFrom)) {
+    if (dto.salePrice !== undefined && !decimalEquals(dto.salePrice, ctx.saleFrom)) {
       saleTo = exactMoney(dto.salePrice);
       data.salePrice = saleTo;
     }
     if (dto.purchasePrice !== undefined) {
       const next = dto.purchasePrice == null ? null : exactMoney(dto.purchasePrice);
-      if (!moneyEquals(next, ctx.purchaseFrom)) {
+      if (!decimalEquals(next, ctx.purchaseFrom)) {
         purchaseTo = next;
         data.purchasePrice = next;
       }
