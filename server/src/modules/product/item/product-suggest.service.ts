@@ -4,7 +4,7 @@ import type { ProductSuggestItemDto, ProductSuggestQuery, ProductSuggestResult }
 import { PRODUCT_STATUS } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
-import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPlan } from './product-search-core.js';
+import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPlan } from './product-search.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
 
 type SuggestDb = Pick<Prisma.TransactionClient, '$queryRaw' | 'brand'>;

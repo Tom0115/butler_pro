@@ -8,7 +8,7 @@ import { loadCategorySubtreeIds, type CategoryEdgeSource } from '../dictionaries
 import { formatDateTime } from '../../../common/utils/date.js';
 import { exactMoney } from '@butler/money-kernel';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { buildProductSearchPlan, buildProductSearchOrder, buildProductSearchWhere, type ProductSearchPlan } from './product-search-core.js';
+import { buildProductSearchPlan, buildProductSearchOrder, buildProductSearchWhere, type ProductSearchPlan } from './product-search.js';
 import { toProductDto } from './product-shared.js';
 import { loadProductDetailRow } from './product-db.js';
 import { PRODUCT_NOT_FOUND } from './product-reference.js';

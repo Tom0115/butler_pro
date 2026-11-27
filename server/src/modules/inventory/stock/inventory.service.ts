@@ -9,7 +9,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { dec, exactQuantity, type DecInput } from '@butler/money-kernel';
 import { toWireId, toWireIdOrNull, toDbId } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../product/dictionaries/category-subtree.js';
-import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPlan } from '../../product/item/product-search-core.js';
+import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPlan } from '../../product/item/product-search.js';
 
 type Tx = Prisma.TransactionClient;
 

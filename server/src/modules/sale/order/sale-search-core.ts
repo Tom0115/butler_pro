@@ -1,8 +1,12 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
-import { phraseMatchSql, resolveKeywordBrandIds } from '../../product/item/brand-keyword.js';
 import { unitNeedles, type KeywordUnit } from '../../../common/utils/search-text.js';
-import { buildProductSearchPlan, type ProductSearchPlan } from '../../product/item/product-search-core.js';
+import {
+  buildProductSearchPlan,
+  phraseMatchSql,
+  resolveKeywordBrandIds,
+  type ProductSearchPlan,
+} from '../../product/item/product-search.js';
 
 export function buildSaleSearchPlan(keyword: string): ProductSearchPlan {
   return buildProductSearchPlan(keyword);
