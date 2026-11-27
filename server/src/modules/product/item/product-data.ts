@@ -385,40 +385,40 @@ export function throwProductInUse(
     if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
       throw new BizException(
         ERR.PRODUCT.IN_USE,
-        `商品已被 ${refCount} 条单据明细引用（含未完成的销售、退货单），单位不可修改；请先处理相关单据，或新建商品`,
+        `商品已被 ${refCount} 条单据明细引用，单位不可修改；请新建商品`,
         details,
       );
     }
     if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
       throw new BizException(
         ERR.PRODUCT.HAS_STOCK,
-        `商品仍有库存（${qty}），单位不可修改；请先将库存调整清零，或新建商品`,
+        `商品仍有库存（${qty}）且有出入库流水，单位不可修改；请新建商品`,
         details,
       );
     }
     throw new BizException(
       ERR.PRODUCT.HAS_RECORDS,
-      `商品无库存但有 ${recordCount} 条出入库流水，单位不可修改；请新建商品`,
+      `商品已有 ${recordCount} 条出入库流水，单位不可修改；请新建商品`,
       details,
     );
   }
   if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
     throw new BizException(
       ERR.PRODUCT.IN_USE,
-      `商品已被 ${refCount} 条单据明细引用（销售/退货），不可删除；可停用`,
+      `商品已被 ${refCount} 条单据明细引用（销售/退货），不可删除；请改用「停用」`,
       details,
     );
   }
   if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
     throw new BizException(
       ERR.PRODUCT.HAS_STOCK,
-      `商品仍有库存（${qty ?? '0'}），不可删除；请先将库存调整清零；清零后若仍有历史流水，请改用「停用」`,
+      `商品仍有库存（${qty}）且有出入库流水，不可删除；请改用「停用」`,
       details,
     );
   }
   throw new BizException(
     ERR.PRODUCT.HAS_RECORDS,
-    `商品无库存但有 ${recordCount} 条出入库流水，不可删除；如需停售请改用「停用」`,
+    `商品已有 ${recordCount} 条出入库流水，不可删除；请改用「停用」`,
     details,
   );
 }
