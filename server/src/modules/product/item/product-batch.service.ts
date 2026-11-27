@@ -46,7 +46,9 @@ export class ProductBatchService {
     dto: ProductBatchCategoryDto,
     operator: AuthUser,
   ): Promise<ProductBatchCategoryResult> {
-    const ids = dto.ids.map((n) => toDbId(n));
+    const ids = dto.ids
+      .map((n) => toDbId(n))
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const targetCategoryId = dto.categoryId != null ? toDbId(dto.categoryId) : null;
 
     return withWriteTx(

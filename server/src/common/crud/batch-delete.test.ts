@@ -206,3 +206,31 @@ test('预检已剔除全部候选：锁段不执行，直接记 0 删日志', as
     skipped: out.skipped,
   });
 });
+
+test('skipped 全体按 id 升序：事务内消失行 id 小于事务外预检拒行 id 时不得分段前置', async () => {
+  const h = harness(
+    {
+      $queryRaw: async () => [],
+    },
+    {
+      ids: ['1', '5'],
+      listNames: async () => [
+        { id: 1n, name: 'A' },
+        { id: 5n, name: 'E' },
+      ],
+      inUseReasons: async () => new Map([['5', '已被商品引用']]),
+    },
+  );
+
+  const out = await runBatchDelete(h.spec);
+
+  assert.deepEqual(out.skipped, [
+    {
+      id: '1',
+      name: 'A',
+      reason: '不存在或已被删除',
+      reasonCode: BATCH_DELETE_SKIP_REASON.MISSING,
+    },
+    { id: '5', name: 'E', reason: '已被商品引用', reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE },
+  ]);
+});

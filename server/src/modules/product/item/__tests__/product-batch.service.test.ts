@@ -85,6 +85,17 @@ describe('batchCategory 只写变化行', () => {
     );
     assert.equal(calls.length, 0);
   });
+
+  it('skipped 全体按 id 升序：入参乱序时 restIds 先升序再分类', async () => {
+    const logs: LogEntry[] = [];
+    const { service } = makeService({ changed: [], allIds: [], logs });
+    const r = await service.batchCategory({ ids: ['5', '1'], categoryId: null }, operator);
+    assert.equal(r.updated, 0);
+    assert.deepEqual(r.skipped, [
+      { id: '1', reason: 'missing' },
+      { id: '5', reason: 'missing' },
+    ]);
+  });
 });
 
 describe('batchStatus 只写变化行', () => {
@@ -108,6 +119,17 @@ describe('batchStatus 只写变化行', () => {
       ids: ['3'],
       skipped: [{ id: '4', reason: 'missing' }],
     });
+  });
+
+  it('skipped 全体按 id 升序：入参乱序时 restIds 先升序再分类', async () => {
+    const logs: LogEntry[] = [];
+    const { service } = makeService({ changed: [], allIds: [], logs });
+    const r = await service.batchStatus({ ids: ['9', '4'], status: 'disabled' }, operator);
+    assert.equal(r.updated, 0);
+    assert.deepEqual(r.skipped, [
+      { id: '4', reason: 'missing' },
+      { id: '9', reason: 'missing' },
+    ]);
   });
 });
 
