@@ -71,6 +71,7 @@
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 ## 后端与工程
+- 211 重构 mapper 时把 `x: data.x ?? null` 当纯兜底整行删：这种行是**映射+兜底混合体**——`data.x` 是该字段唯一搬运点、`?? null` 才是兜底，删整行把用户数据静默丢掉（曾把 buildImportSource 的 minStock/maxStock/initialQty 三行当默认值删除 → 导入落库 min/max 全 null）；类型零报错（source 全可选）、单测全绿（insert 桩理想输入恰含 minStock: null），只有真库探针的全字段落库断言（probe:import-v2 落库 min/max=2/20）能逮住 → 动 mapper 前逐行分清映射 vs 兜底：无数据来源的纯赋值（如 status: ENABLED）才可删且须确认别处有等价兜底，混合体只删兜底半边保留映射；判据必须含全字段落库探针（2026-11-27）
 - 210 改服务签名时，测试桩的连带适配**按调用形状扫、不按符号名扫**：`as unknown as XService` 的结构桩不引用被改的符号名、cast 又让它逃过编译期——buildInsertInput 并进 insert 一笔按 `buildInsertInput|codeGenerated|InsertProductInput` grep 全绿，import-commit 测试的第三处 insert 桩仍读 `input.code`，跑包内全量单测才炸 2 例 → 签名/参数位变更要 grep `insert: async` 等桩字面量，并跑全量单测而非只跑改动文件的测试（2026-11-27）
 - 209 category-rules F1/F2 的 total 断言是「接口全量口径 vs UI 过滤视图」直比：`productTotal` 不带 status 过滤，商品列表默认「隐藏停用」→ 库里有停用残留商品（F2 未分类 / F1 残留挂该子树）时 UI 恒比接口少 1，15s poll 也对不齐（本机一条会话外残留停用未分类商品致 F2 稳定红、F1 也曾整轮被它堵在串行链上）；fresh DB 恒绿、脏库必红，HEAD 无改动同样复现（坑 205 同族，非业务回归）→ 复现先查 `products WHERE status='disabled'` 核口径残留再谈改代码；判据 e2e:category-rules 全绿需净库（2026-11-26）
 - 208 锁 helper 跨表复用列清单：`categories` 没有 `status` 列（树结构表，只有 name/parent_id/sort_order/version），把分类行锁并进 brand/unit 的 `SELECT name, status` 构造器 → 真库 42703 `column "status" does not exist`；单测桩返回理想行照样全绿，只有域探针抓得到 → 分类锁单独 `SELECT id`（锁只证存在性时取主键即够），复用 raw SQL 构造器前先对照该表真实列；判据 probe:crud-product + 锁件测试断言 SELECT 列集（2026-11-26）
