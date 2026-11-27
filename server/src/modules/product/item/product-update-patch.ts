@@ -89,7 +89,7 @@ function mergeProductInput(
 
 const TEXT_KEYS = ['code', 'name', 'spec', 'status', 'remark'] as const;
 const ID_KEYS = ['categoryId', 'brandId', 'unitId'] as const;
-const MONEY_KEYS = ['salePrice', 'minStock', 'maxStock'] as const;
+const DECIMAL_KEYS = ['salePrice', 'minStock', 'maxStock'] as const;
 const DERIVED_KEYS = ['searchText', 'dupKey', 'nameNorm', 'specNorm'] as const;
 
 function collectProductChanges(
@@ -113,7 +113,7 @@ function collectProductChanges(
       canonicalAliases(splitAliasColumn(b.aliases as string | null)).join('\u0001'),
   );
   for (const key of ID_KEYS) keep(key, w[key] === b[key]);
-  for (const key of MONEY_KEYS) keep(key, moneyEquals(w[key], b[key]));
+  for (const key of DECIMAL_KEYS) keep(key, moneyEquals(w[key], b[key]));
   if ('purchasePrice' in w) keep('purchasePrice', moneyEquals(w.purchasePrice, before.purchasePrice));
   for (const key of DERIVED_KEYS) {
     if (key === 'searchText') {

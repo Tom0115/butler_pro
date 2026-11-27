@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { moneyInputSchema, quantityInputSchema } from '../../core/money-field.js';
+import { moneyInputSchema, nonNegativeQuantityInputSchema } from '../../core/money-field.js';
 import { countField } from '../../core/number-field.js';
 import { importColumn, requiredTextField } from '../../core/text-field.js';
 import { TEXT_LIMITS } from '../../core/text-limits.js';
@@ -16,11 +16,9 @@ export const ProductImportRowDtoSchema = z.object({
   unitName: requiredTextField('单位名称', TEXT_LIMITS.unitName),
   purchasePrice: moneyInputSchema('进货价须为数字').optional(),
   salePrice: moneyInputSchema('销售价不能为空且须为数字'),
-  initialQty: quantityInputSchema('期初库存须为数字')
-    .refine((v) => !v.startsWith('-'), '期初库存不能为负')
-    .optional(),
-  minStock: moneyInputSchema('库存下限须为数字').optional(),
-  maxStock: moneyInputSchema('库存上限须为数字').optional(),
+  initialQty: nonNegativeQuantityInputSchema('期初库存').optional(),
+  minStock: nonNegativeQuantityInputSchema('库存下限').optional(),
+  maxStock: nonNegativeQuantityInputSchema('库存上限').optional(),
   remark: importColumn('备注', TEXT_LIMITS.longRemark).default(''),
 });
 

@@ -64,8 +64,8 @@ export function toProductData(dto: ProductEditableInput) {
     spec: dto.spec,
     unitId: toDbId(dto.unitId),
     salePrice: exactMoney(dto.salePrice),
-    minStock: dto.minStock != null ? exactMoney(dto.minStock) : null,
-    maxStock: dto.maxStock != null ? exactMoney(dto.maxStock) : null,
+    minStock: dto.minStock != null ? exactQuantity(dto.minStock) : null,
+    maxStock: dto.maxStock != null ? exactQuantity(dto.maxStock) : null,
     status: dto.status,
     remark: dto.remark,
   };
@@ -134,8 +134,8 @@ export function toProductDto(r: ProductRow): ProductDto {
     unitId: toWireId(r.unitId),
     unitName: r.unitName ?? '',
     salePrice: exactMoney(r.salePrice),
-    minStock: r.minStock != null ? exactMoney(r.minStock) : null,
-    maxStock: r.maxStock != null ? exactMoney(r.maxStock) : null,
+    minStock: r.minStock != null ? exactQuantity(r.minStock) : null,
+    maxStock: r.maxStock != null ? exactQuantity(r.maxStock) : null,
     status: r.status as ProductStatus,
     version: r.version,
     remark: r.remark,
@@ -163,7 +163,7 @@ export interface ProductAuditRow {
   remark: string | null;
 }
 
-function moneyText(v: Prisma.Decimal | string | null): string | null {
+function decimalText(v: Prisma.Decimal | string | null): string | null {
   return v == null ? null : dec(v.toString()).toString();
 }
 
@@ -176,10 +176,10 @@ export function productAuditSnapshot(r: ProductAuditRow) {
     categoryId: toWireIdOrNull(r.categoryId),
     brandId: toWireIdOrNull(r.brandId),
     unitId: toWireId(r.unitId),
-    minStock: moneyText(r.minStock),
-    maxStock: moneyText(r.maxStock),
-    salePrice: moneyText(r.salePrice),
-    purchasePrice: moneyText(r.purchasePrice),
+    minStock: decimalText(r.minStock),
+    maxStock: decimalText(r.maxStock),
+    salePrice: decimalText(r.salePrice),
+    purchasePrice: decimalText(r.purchasePrice),
     status: r.status,
     remark: r.remark,
   };

@@ -67,6 +67,42 @@ test('库存上下限：min>max 拒绝；值相等（含字形差异）与单边
   assert.equal(ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', minStock: '2' }).success, true);
 });
 
+test('库存阈值/期初是数量量纲且非负（2026-11-27 统一）：负值拒收，非负由契约保证', () => {
+  const negMin = ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', minStock: '-1' });
+  assert.ok(!negMin.success && negMin.error.issues.some((i) => i.message === '库存下限不能为负'));
+  const negMax = ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', maxStock: '-0.50' });
+  assert.ok(!negMax.success && negMax.error.issues.some((i) => i.message === '库存上限不能为负'));
+  const negQty = ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', initialQty: '-1' });
+  assert.ok(!negQty.success && negQty.error.issues.some((i) => i.message === '期初库存不能为负'));
+  assert.equal(
+    ProductCreateSchema.safeParse({
+      ...baseSave,
+      name: '测试品',
+      minStock: '1.5',
+      maxStock: '20',
+      initialQty: '0',
+    }).success,
+    true,
+  );
+  const rowNeg = ProductImportRowDtoSchema.safeParse({
+    name: '测试品',
+    unitName: '个',
+    salePrice: '5',
+    minStock: '-2',
+  });
+  assert.ok(!rowNeg.success && rowNeg.error.issues.some((i) => i.message === '库存下限不能为负'));
+  assert.equal(
+    ProductImportRowDtoSchema.safeParse({
+      name: '测试品',
+      unitName: '个',
+      salePrice: '5',
+      minStock: '0',
+      maxStock: '10',
+    }).success,
+    true,
+  );
+});
+
 test('商品编码留空即自动（2026-10-31）：新建可省/空白归一 undefined，编辑仍必填', () => {
   // 新建：不传 code 或只填空白 → undefined（服务端在建档事务内分配流水号），不是空串
   const createBase = { unitId: '1', salePrice: '5', name: '测试品' };

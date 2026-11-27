@@ -56,6 +56,13 @@ export function quantityInputSchema(msg = '数量必须是 ≤2 位小数且范�
   return z.string({ error: '数量必须为字符串文本（禁止 number）' }).refine(isQuantityText, msg);
 }
 
+export function nonNegativeQuantityInputSchema(label: string) {
+  return quantityInputSchema(`${label}须为数字`).refine(
+    (v) => !v.startsWith('-'),
+    `${label}不能为负`,
+  );
+}
+
 export function discountRateInputSchema(msg = '折扣率须为 0.01–100 的百分比文本（最多两位小数）') {
   return z.string({ error: '折扣率必须为字符串文本（禁止 number）' }).refine(isDiscountRateText, msg);
 }

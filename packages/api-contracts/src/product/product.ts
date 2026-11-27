@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { dec } from '@butler/money-kernel';
 import { defineEndpoint } from '../core/endpoint.js';
 import { PageQuerySchema, PageResultSchema } from '../core/pagination.js';
-import { moneyDtoSchema, moneyInputSchema, quantityDtoSchema, quantityInputSchema } from '../core/money-field.js';
+import { moneyDtoSchema, moneyInputSchema, nonNegativeQuantityInputSchema, quantityDtoSchema } from '../core/money-field.js';
 import {
   foldFullwidth,
   hasSearchableChar,
@@ -89,15 +89,15 @@ export const ProductDtoSchema = z.object({
   unitId: idField(),
   unitName: z.string(),
   salePrice: moneyDtoSchema(),
-  minStock: moneyDtoSchema().nullable(),
-  maxStock: moneyDtoSchema().nullable(),
+  minStock: quantityDtoSchema().nullable(),
+  maxStock: quantityDtoSchema().nullable(),
   status: productStatusSchema,
   version: versionField(),
   remark: z.string().nullable(),
   purchasePrice: moneyDtoSchema().nullable(),
   qty: quantityDtoSchema().nullable(),
   createdAt: z.string(),
-  initialQty: moneyDtoSchema().optional(),
+  initialQty: quantityDtoSchema().optional(),
 });
 
 export type ProductDto = z.infer<typeof ProductDtoSchema>;
@@ -299,13 +299,11 @@ const ProductSaveBaseSchema = z.object({
   unitId: idField({ message: '请选择单位' }),
   salePrice: moneyInputSchema('请输入销售价'),
   purchasePrice: moneyInputSchema('进货价须为数字').nullable().optional(),
-  minStock: moneyInputSchema('库存下限须为数字').nullable().optional(),
-  maxStock: moneyInputSchema('库存上限须为数字').nullable().optional(),
+  minStock: nonNegativeQuantityInputSchema('库存下限').nullable().optional(),
+  maxStock: nonNegativeQuantityInputSchema('库存上限').nullable().optional(),
   status: productStatusSchema.optional(),
   remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).optional(),
-  initialQty: quantityInputSchema('期初库存须为数字')
-    .refine((v) => !v.startsWith('-'), '期初库存不能为负')
-    .optional(),
+  initialQty: nonNegativeQuantityInputSchema('期初库存').optional(),
 });
 
 const minMaxRefine = (v: { minStock?: string | null; maxStock?: string | null }) => {

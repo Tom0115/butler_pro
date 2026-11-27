@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { discountRateInputSchema, moneyInputSchema, quantityInputSchema, taxRateInputSchema } from '../core/money-field.js';
+import { discountRateInputSchema, moneyInputSchema, nonNegativeQuantityInputSchema, quantityInputSchema, taxRateInputSchema } from '../core/money-field.js';
 import { moneyDtoSchema, quantityDtoSchema } from '../core/money-field.js';
 
 type Case = [string, { safeParse: (value: unknown) => { success: boolean } }, unknown, boolean];
@@ -16,6 +16,11 @@ const cases: Case[] = [
   ['quantityInput -1.00', quantityInputSchema(), '-1.00', true],
   ['quantityInput -0.00', quantityInputSchema(), '-0.00', false],
   ['quantityInput 1.234', quantityInputSchema(), '1.234', false],
+  ['nonNegQuantityInput 0', nonNegativeQuantityInputSchema('库存下限'), '0', true],
+  ['nonNegQuantityInput 1.5', nonNegativeQuantityInputSchema('库存下限'), '1.5', true],
+  ['nonNegQuantityInput -1.00', nonNegativeQuantityInputSchema('库存下限'), '-1.00', false],
+  ['nonNegQuantityInput -0.00', nonNegativeQuantityInputSchema('库存下限'), '-0.00', false],
+  ['nonNegQuantityInput 1.234', nonNegativeQuantityInputSchema('库存下限'), '1.234', false],
   ['discountRate 88', discountRateInputSchema(), '88', true],
   ['discountRate 27.7', discountRateInputSchema(), '27.7', true],
   ['discountRate 0.01', discountRateInputSchema(), '0.01', true],

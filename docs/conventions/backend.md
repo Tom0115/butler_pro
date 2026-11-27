@@ -298,7 +298,7 @@
 
 ### wire 格式（string 模式）
 
-- **canonical 形态**：金额/数量 = `^-?\d+\.\d{2}$` 固定两位，拒绝 `"12"`/`"-0.00"`/科学计数。金额字段恒非负；可为负的计量值（库存/流水）用 `quantityInputSchema`/`quantityDtoSchema`（允许负数、拒绝 `-0.00`）。
+- **canonical 形态**：金额/数量 = `^-?\d+\.\d{2}$` 固定两位，拒绝 `"12"`/`"-0.00"`/科学计数。金额字段恒非负；可为负的计量值（库存/流水）用 `quantityInputSchema`/`quantityDtoSchema`（允许负数、拒绝 `-0.00`）；**数量量纲但语义非负**（商品库存下限/上限、期初库存）用 `nonNegativeQuantityInputSchema(label)`（数量家族 + 拒负号文本，两条文案由 label 派生），响应侧仍是 `quantityDtoSchema`——`products.min_stock/max_stock` 在商品域与库存域必须同一家族，库存阈值不是金额（坑 212）。
 - **输入输出均 strict string**：输入工厂 `moneyInputSchema`/`quantityInputSchema`/`discountRateInputSchema`/`taxRateInputSchema` 只接受字符串文本（最多两位小数），**number 一律拒绝不归一**；响应 DTO 工厂 `moneyDtoSchema`/`quantityDtoSchema`/`discountRateDtoSchema`/`taxRateDtoSchema` 只接受 canonical 文本**绝不归一**——两侧任何一处漏改在 dev 运行时校验立即暴露。
 - **形态与值域单源**：schema 的 refine 直接调用内核值文本函数（`exactMoney`/`exactQuantity` 拒超位宽与超量级，`exactRate` 拒 0–100 之外），没有第二套字符串谓词；失败文案由契约层给出。
 - **折扣率/税率**：wire 与页面状态均为百分比十进制文本（税率 0–100、折扣率 0.01–100，两位小数），**全链路不转 number**——DB 列 `Decimal(5,2)` 两侧直接文本/Decimal 精确存取；内核公式率入参恒 string（`discountPrice`/`taxOf`），边界常量 = 内核 constants `DISCOUNT_RATE_MIN/MAX_TEXT`/`RATE_MIN/MAX_TEXT`（api-contracts core/money-field 一跳再导出，单源）。默认值 `TAX_RATE_DEFAULT_TEXT='0.00'`/`DISCOUNT_RATE_DEFAULT_TEXT='100.00'` 在 api-contracts `sales/constants.ts`。
@@ -371,7 +371,7 @@
 
 ### 契约与前端边界
 
-- 金额/数量校验统一走 api-contracts `core/money-field.ts`：输入 `moneyInputSchema`/`quantityInputSchema`/`discountRateInputSchema`/`taxRateInputSchema`，响应 DTO `moneyDtoSchema`/`quantityDtoSchema`/`discountRateDtoSchema`/`taxRateDtoSchema`；各模块禁止散写 `z.number()` 金额字段或 `multipleOf(0.01)`。
+- 金额/数量校验统一走 api-contracts `core/money-field.ts`：输入 `moneyInputSchema`/`quantityInputSchema`/`nonNegativeQuantityInputSchema`/`discountRateInputSchema`/`taxRateInputSchema`，响应 DTO `moneyDtoSchema`/`quantityDtoSchema`/`discountRateDtoSchema`/`taxRateDtoSchema`；各模块禁止散写 `z.number()` 金额字段或 `multipleOf(0.01)`。
 - **形态/值域规则单一事实源**：schema refine 直接调用内核值文本函数（`exactMoney`/`exactQuantity`/`rateText`），不做第二套正则/位数判断；折扣边界常量 = 内核登记册 `DISCOUNT_RATE_MIN/MAX_TEXT`（core/money-field 同值字面量由测试钉住一致）。
 - **公共校验面用扁平具名导出**（与 `ERR`/`xxxContracts` 的对象聚合分工：领域契约用对象、公共校验物用具名导出）——不引入命名空间双轨（同一事物两种写法即歧义）。契约消费面显著扩大（多端/多人）时再评估。
 - 前端金额预览统一走 `client/src/utils/money.ts`（`moneyText`/`lineAmountText`/`sumText`/`subText`/`taxText`/`discountPriceText`/`discountRateOf`/`cmpMoney`/`isNegMoney`，内部调内核 half-up 公式），保证「预览 = 落库」；金额/数量输入一律 `MoneyInput` 或 ProTable entry 形态的 decimal 列（字符串受控、出参恒为 string——`n-input-number` 的 number 值违反 strict string 契约禁用，min/max 用字符串字面量）；金额比较只用 `cmpMoney`，禁止文本直接 `<` 比较（字典序会错）或 `Number()` 后算术。计算结果不提交，落库仍以服务端为准。
