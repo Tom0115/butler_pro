@@ -308,7 +308,7 @@ export class CustomerService {
       loadBefore: (tx) => tx.customer.findUnique({ where: { id }, select: CUSTOMER_SELECT }),
       snapshot: customerAuditSnapshot,
       inUseReason: async (tx, id) =>
-        (await this.findInUseReasons([id], tx)).get(String(id)) ?? null,
+        (await this.findInUseReasons([id], tx)).get(toWireId(id)) ?? null,
       deleteRow: async (tx, id, version) =>
         (await tx.customer.deleteMany({ where: { id, version } })).count,
       reloadVersion: () =>
@@ -424,7 +424,7 @@ export class CustomerService {
       WHERE customer_id IS NOT NULL
       GROUP BY customer_id
     `;
-    return new Map(rows.map((r) => [r.customerId.toString(), r.reason]));
+    return new Map(rows.map((r) => [toWireId(r.customerId), r.reason]));
   }
 
   private async findCustomerByName(name: string): Promise<CustomerNameRow | null> {
