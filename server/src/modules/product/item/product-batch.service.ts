@@ -154,7 +154,7 @@ export class ProductBatchService {
     locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
       SELECT id, name FROM products WHERE id IN (${idList}) ORDER BY id FOR UPDATE
     `;
-    const lockedQty = await this.inventory.lockStockRows(tx, targets);
+    const lockedQty = await this.inventory.lockExistingStockRows(tx, targets);
     for (const [id, qty] of lockedQty) stockQty.set(id, qty);
 
     const alive = new Set(locked.map((r) => String(r.id)));
@@ -245,7 +245,7 @@ export class ProductBatchService {
 
         let deleted = 0;
         if (deletable.length > 0) {
-          await this.inventory.purgeZeroStock(tx, deletable);
+          await this.inventory.purgeZeroStockRows(tx, deletable);
           const result = await tx.product.deleteMany({ where: { id: { in: deletable } } });
           deleted = result.count;
         }

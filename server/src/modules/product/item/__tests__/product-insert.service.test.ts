@@ -97,7 +97,7 @@ const txStub = (
 
 const inventoryStub = (captured: Captured): InventoryService =>
   ({
-    initStock: async (_tx: unknown, args: { productId: bigint; qty: string }) => {
+    applyOpeningStock: async (_tx: unknown, args: { productId: bigint; qty: string }) => {
       captured.stocked = { productId: args.productId, qty: args.qty };
     },
   }) as unknown as InventoryService;
@@ -167,7 +167,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
     assert.equal(captured.prices?.[1].toPrice, '8.00');
   });
 
-  it('期初库存 > 0：走库存服务的 initStock（建档专用快路径）', async () => {
+  it('期初库存 > 0：走库存服务的 applyOpeningStock（建档专用快路径）', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
     await service.insert(txStub(captured, { id: 77n }), input({ initialQty: '3' }), opts(), operator());

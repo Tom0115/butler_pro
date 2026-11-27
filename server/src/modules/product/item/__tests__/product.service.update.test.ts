@@ -222,11 +222,11 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
   } as unknown as PrismaService;
 
   const inventory = {
-    lockStockRow: async (txArg: unknown, productId: bigint) => {
+    findLockedStockQty: async (txArg: unknown, productId: bigint) => {
 
       assert.equal(txArg, tx);
       spy.lockCalls.push(productId);
-      return { id: 1n, qty: opts.qty ?? '0' };
+      return opts.qty ?? null;
     },
   } as unknown as InventoryService;
 

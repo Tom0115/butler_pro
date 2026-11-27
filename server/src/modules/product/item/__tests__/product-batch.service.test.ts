@@ -222,13 +222,13 @@ function makeDeleteService(opts: {
     },
   };
   const inventory = {
-    lockStockRows: async () => {
+    lockExistingStockRows: async () => {
       state.lockCalls += 1;
       const qty = new Map<string, string>();
       for (const row of opts.stockQty ?? []) qty.set(String(row.productId), row.qty);
       return qty;
     },
-    purgeZeroStock: async (_tx: unknown, ids: bigint[]) => {
+    purgeZeroStockRows: async (_tx: unknown, ids: bigint[]) => {
       state.purged.push(...ids);
       return ids.length;
     },
@@ -320,7 +320,7 @@ describe('batchDelete 并发双删的一致性', () => {
     assert.deepEqual(detail.candidates, [], '一行都没删时不该有快照');
   });
 
-  it('库存非 0 进 skipped（has_stock），复用 lockStockRows 的库存 Map', async () => {
+  it('库存非 0 进 skipped（has_stock），复用 lockExistingStockRows 的库存 Map', async () => {
     const logs: LogEntry[] = [];
     const { service, state } = makeDeleteService({
       products: [{ id: 1n, name: '铅笔' }],

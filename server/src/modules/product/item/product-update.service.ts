@@ -326,7 +326,7 @@ export class ProductUpdateService {
     if (lockedRow.length === 0) {
       throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
     }
-    const { qty } = await this.inventory.lockStockRow(tx, toDbId(dto.id), { ensure: false });
+    const qty = await this.inventory.findLockedStockQty(tx, toDbId(dto.id));
     await assertProductNotInUse(tx, toDbId(dto.id), qty, 'unit');
   }
 

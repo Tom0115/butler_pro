@@ -143,13 +143,13 @@ const build = (stub: Stub) => {
   } as unknown as PrismaService;
   const inventory = {
 
-    lockStockRows: async () => {
+    lockExistingStockRows: async () => {
       state.lockCalls += 1;
       const qty = new Map<string, string>();
       if (stub.qty !== null) qty.set('42', String(stub.qty));
       return qty;
     },
-    purgeZeroStock: async (_tx: unknown, ids: bigint[]) => {
+    purgeZeroStockRows: async (_tx: unknown, ids: bigint[]) => {
       state.purged += ids.length;
       return ids.length;
     },

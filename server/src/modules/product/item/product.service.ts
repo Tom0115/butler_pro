@@ -198,7 +198,7 @@ export class ProductInsertService {
     );
 
     if (initialQty?.gt(0)) {
-      await this.inventory.initStock(tx, {
+      await this.inventory.applyOpeningStock(tx, {
         productId: created.id,
         qty: initialQty.toString(),
         operatorId: operator.id,
@@ -352,7 +352,7 @@ export class ProductDeleteService {
           });
         }
 
-        const stockQty = await this.inventory.lockStockRows(tx, [productId]);
+        const stockQty = await this.inventory.lockExistingStockRows(tx, [productId]);
         await assertProductNotInUse(
           tx,
           productId,
@@ -360,7 +360,7 @@ export class ProductDeleteService {
           'delete',
         );
 
-        await this.inventory.purgeZeroStock(tx, [productId]);
+        await this.inventory.purgeZeroStockRows(tx, [productId]);
         await tx.product.deleteMany({ where: { id: productId } });
 
         await this.opLog.log(
