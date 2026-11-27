@@ -81,11 +81,9 @@ export class ProductInsertService {
     if (input.brandId != null) await lockBrandRow(tx, input.brandId);
     await lockUnitRow(tx, input.unitId);
 
-    const purchase = purchasePriceInput(input.purchasePrice);
-
     const data = {
       ...toProductData(input),
-      ...purchase,
+      ...purchasePriceInput(input.purchasePrice),
       creatorId: input.creatorId,
     };
 
@@ -108,7 +106,7 @@ export class ProductInsertService {
 
     await recordPriceHistory(tx, created.id, operator.username, [
       { target: PRICE_TARGET.SALE, from: null, to: input.salePrice },
-      { target: PRICE_TARGET.PURCHASE, from: null, to: purchase.purchasePrice ?? null },
+      { target: PRICE_TARGET.PURCHASE, from: null, to: data.purchasePrice ?? null },
     ]);
 
     return created;
