@@ -33,13 +33,15 @@ import {
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.decorators.js';
-import { ProductCreateService } from './item/product-create.service.js';
-import { ProductUpdateService } from './item/product-update.service.js';
-import { ProductPriceService } from './item/product-price.service.js';
-import { ProductDeleteService } from './item/product-delete.service.js';
-import { ProductQueryService } from './item/product-query.service.js';
-import { ProductSuggestService } from './item/product-suggest.service.js';
-import { ProductBatchService } from './item/product-batch.service.js';
+import {
+  ProductBatchService,
+  ProductCreateService,
+  ProductDeleteService,
+  ProductPriceService,
+  ProductQueryService,
+  ProductSuggestService,
+  ProductUpdateService,
+} from './item/product.service.js';
 import { toDbId } from '../../common/utils/wire-id.js';
 
 @Controller('product')

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { toProductDto, type ProductRow } from '../product-shared.js';
+import { toProductDto, type ProductRow } from '../product.service.js';
 
 const base: ProductRow = {
   id: 7n,

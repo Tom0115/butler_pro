@@ -180,61 +180,26 @@ const REGISTRY = [
     },
   },
   {
-    // 商品域：只剩 delete（create/update/updatePrice 已迁到独立 service）
-    file: 'server/src/modules/product/item/product-delete.service.ts',
-    fileRules: [
-      [/withWriteTx\(/, '写事务必须走 withWriteTx（事务参数、预算下推、整段 guardDb 都在里面）'],
-    ],
+    // 商品 item 已收为单文件（product.service.ts）：方法名全文件唯一，规则按方法体直接绑定
+    file: 'server/src/modules/product/item/product.service.ts',
     methods: {
+      create: [[/this\.createWithCode\(/, 'create 必须走 createWithCode（事务体）']],
+      createWithCode: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
+      update: [WRITE_TX, [/this\.persistUpdate\(/, 'update 必须走 persistUpdate（事务体）']],
+      persistUpdate: [
+        [/where: \{ id: toDbId\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
+        [/requireCasRow\(/, '空数组必须走 requireCasRow（区分不存在/版本冲突并带 currentVersion）'],
+        AUDIT_TX,
+      ],
+      updatePrice: [WRITE_TX, [/this\.assertExpectedPrices\(/, 'updatePrice 必须先校验期望价']],
+      loadPriceContext: [[/FOR NO KEY UPDATE/, '改价必须先锁商品行（FOR NO KEY UPDATE，锁内读-比-写）']],
+      persistPriceUpdate: [AUDIT_TX],
       delete: [
         WRITE_TX,
-        // 删除的预检（存在性 / 引用 / 库存）必须搬进事务，且版本先判：错误先报版本冲突，不再烧引用查询
         [/assertCasVersion\(/, '删除必须先比对 version（assertCasVersion，在事务内、引用预检之前）'],
         AUDIT_TX,
         ARCHIVE_SNAPSHOT,
       ],
-    },
-  },
-  {
-    file: 'server/src/modules/product/item/product-create.service.ts',
-    fileRules: [
-      WRITE_TX,
-      AUDIT_TX,
-    ],
-    methods: {
-      create: [
-        [/this\.createWithCode\(/, 'create 必须走 createWithCode（事务体）'],
-        ARCHIVE_SNAPSHOT,
-      ],
-    },
-  },
-  {
-    file: 'server/src/modules/product/item/product-update.service.ts',
-    fileRules: [
-      WRITE_TX,
-      [/where: \{ id: toDbId\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
-      [/requireCasRow\(/, '空数组必须走 requireCasRow（区分不存在/版本冲突并带 currentVersion）'],
-      AUDIT_TX,
-    ],
-    methods: {
-      update: [[/this\.persistUpdate\(/, 'update 必须走 persistUpdate（事务体）']],
-    },
-  },
-  {
-    file: 'server/src/modules/product/item/product-price.service.ts',
-    fileRules: [
-      WRITE_TX,
-      [/FOR NO KEY UPDATE/, '改价必须先锁商品行（FOR NO KEY UPDATE，锁内读-比-写）'],
-      AUDIT_TX,
-    ],
-    methods: {
-      updatePrice: [[/this\.assertExpectedPrices\(/, 'updatePrice 必须先校验期望价']],
-    },
-  },
-  {
-    // 商品批量：三个入口都要写+审计同事务；批量启停已接档案内核，改分类/批删仍显式
-    file: 'server/src/modules/product/item/product-batch.service.ts',
-    methods: {
       batchCategory: [WRITE_TX, AUDIT_TX],
       batchStatus: [[/runBatchStatus\(/, '批量启停必须走通用批量启停内核']],
       batchDelete: [WRITE_TX, AUDIT_TX],
@@ -319,7 +284,7 @@ const REGISTRY = [
 ];
 
 function methodBody(text, name) {
-  const re = /^ {2}(?:async )?([A-Za-z_$][\w$]*)\(/gm;
+  const re = /^ {2}(?:(?:private|protected|public|static) )*(?:async )?([A-Za-z_$][\w$]*)\(/gm;
   const starts = [];
   let m;
   while ((m = re.exec(text))) starts.push({ name: m[1], index: m.index });

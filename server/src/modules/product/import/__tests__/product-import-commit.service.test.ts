@@ -4,7 +4,7 @@ import { ERR } from '@butler/api-contracts';
 import { ProductImportCommitService } from '../product-import-commit.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import type { ProductInsertService } from '../../item/product-insert.service.js';
+import type { ProductInsertService } from '../../item/product.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 
 const operator = { id: 1n, username: '测试员', name: '测试员', tokenVersion: 0 };

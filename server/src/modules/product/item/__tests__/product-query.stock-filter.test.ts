@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ProductQueryService } from '../product-query.service.js';
+import { ProductQueryService } from '../product.service.js';
 
 function sqlOf(stock: string): string {
   const svc = new ProductQueryService({} as never);

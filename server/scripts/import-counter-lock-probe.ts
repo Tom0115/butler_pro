@@ -4,10 +4,10 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PRODUCT_STATUS } from '@butler/api-contracts';
 import { ProductImportCommitService } from '../src/modules/product/import/product-import-commit.service.js';
-import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
+import { ProductInsertService } from '../src/modules/product/item/product.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import { nextAutoCode } from '../src/modules/product/item/product-code.js';
+import { nextAutoCode } from '../src/modules/product/item/product.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
 
 function fail(msg: string): never {

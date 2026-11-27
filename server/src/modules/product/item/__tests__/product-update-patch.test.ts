@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { PRODUCT_STATUS } from '@butler/api-contracts';
 import type { ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
-import { toProductData, type ProductEditableInput } from '../product-shared.js';
 import {
   buildProductUpdatePatch,
+  toProductData,
+  type ProductEditableInput,
   type ProductUpdateBefore,
-} from '../product-update-patch.js';
+} from '../product.service.js';
 
 const baseInput = (over: Partial<ProductEditableInput> = {}): ProductEditableInput => ({
   code: 'T2001',

@@ -1,8 +1,8 @@
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
-import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
+import { ProductCreateService } from '../src/modules/product/item/product.service.js';
+import { ProductInsertService } from '../src/modules/product/item/product.service.js';
 import { SaleReturnService } from '../src/modules/sale/return/sale-return.service.js';
 import { SaleReturnQueryService } from '../src/modules/sale/return/sale-return-query.service.js';
 import { makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';

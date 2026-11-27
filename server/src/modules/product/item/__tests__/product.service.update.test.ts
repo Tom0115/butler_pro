@@ -7,9 +7,11 @@ import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import { ProductUpdateService } from '../product-update.service.js';
-import { ProductPriceService } from '../product-price.service.js';
-import { toProductData } from '../product-shared.js';
+import {
+  ProductPriceService,
+  ProductUpdateService,
+  toProductData,
+} from '../product.service.js';
 
 const operator: AuthUser = { id: 1n, username: '测试员', name: '测试员', tokenVersion: 0 };
 

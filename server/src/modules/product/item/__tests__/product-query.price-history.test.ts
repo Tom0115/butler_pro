@@ -4,7 +4,7 @@ import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
-import { ProductQueryService } from '../product-query.service.js';
+import { ProductQueryService } from '../product.service.js';
 
 const historyRow = () => ({
   id: 7n,

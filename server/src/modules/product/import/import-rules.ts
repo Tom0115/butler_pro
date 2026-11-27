@@ -1,7 +1,7 @@
 import { ERR, CATEGORY_MAX_LEVEL, CATEGORY_NAME_MAX, IMPORT_ISSUE_SEVERITY, type ImportIssueDto, type ImportIssueSeverity } from '@butler/api-contracts';
 import type { z } from 'zod';
 import { dec } from '@butler/money-kernel';
-import { normalizeForDup } from '../item/product-shared.js';
+import { normalizeForDup } from '../../../common/utils/name-dup.js';
 
 // 商品导入 v2 纯规则：无 IO、可独立单测；validate 与 commit 共用同一套口径。
 

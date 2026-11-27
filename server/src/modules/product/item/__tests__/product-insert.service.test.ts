@@ -8,7 +8,7 @@ import type { InventoryService } from '../../../inventory/stock/inventory.servic
 import {
   ProductInsertService,
   type InsertProductSource,
-} from '../product-insert.service.js';
+} from '../product.service.js';
 
 interface Captured {
   created?: Record<string, unknown>;

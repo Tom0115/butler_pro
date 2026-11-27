@@ -6,9 +6,11 @@ import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import { productAuditSnapshot } from '../product-shared.js';
-import type { ProductInsertService } from '../product-insert.service.js';
-import { ProductCreateService } from '../product-create.service.js';
+import {
+  ProductCreateService,
+  productAuditSnapshot,
+  type ProductInsertService,
+} from '../product.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 
 interface Captured {
