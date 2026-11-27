@@ -312,7 +312,6 @@ export async function findReferencedProductIds(
       UNION ALL
       SELECT product_id FROM sale_return_items WHERE product_id IN (${idList})
     ) referenced
-    WHERE product_id IS NOT NULL
     GROUP BY product_id
   `;
   for (const row of rows) {
