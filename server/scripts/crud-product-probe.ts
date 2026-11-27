@@ -418,19 +418,25 @@ async function main() {
       select: { detail: true },
     });
     const bdDetail = bdLog?.detail as
-      | { candidates?: Array<Record<string, unknown>> }
+      | { candidates?: Array<{ id: unknown; snapshot?: Record<string, unknown> }> }
       | undefined;
     const bdLine = bdDetail?.candidates?.find((c) => c.id === bdPlain.id);
+    const bdSnap = bdLine?.snapshot;
     check(
-      '批量删除：candidates 是 7 字段紧凑快照，价格可审计（坑 171）',
-      bdLine != null &&
-        typeof bdLine.code === 'string' &&
-        bdLine.code.length > 0 &&
-        bdLine.name === `zqbd${sfx}_plain` &&
-        bdLine.spec === null &&
-        bdLine.unitId === String(unitId) &&
-        bdLine.salePrice === '10' &&
-        bdLine.purchasePrice === '6',
+      '批量删除：candidates 是 {id, snapshot} 全字段审计快照，与单删同形、价格可审计（坑 171）',
+      bdSnap != null &&
+        typeof bdSnap.code === 'string' &&
+        bdSnap.code.length > 0 &&
+        bdSnap.name === `zqbd${sfx}_plain` &&
+        bdSnap.spec === null &&
+        bdSnap.aliases === null &&
+        bdSnap.unitId === String(unitId) &&
+        bdSnap.minStock === null &&
+        bdSnap.maxStock === null &&
+        bdSnap.salePrice === '10' &&
+        bdSnap.purchasePrice === '6' &&
+        bdSnap.status === 'enabled' &&
+        bdSnap.remark === null,
       JSON.stringify(bdLine),
     );
 

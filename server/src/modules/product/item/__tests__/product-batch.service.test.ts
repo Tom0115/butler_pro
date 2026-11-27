@@ -116,9 +116,16 @@ interface LockedRow {
   code: string;
   name: string;
   spec: string | null;
+  aliases: string | null;
+  categoryId: bigint | null;
+  brandId: bigint | null;
   unitId: bigint;
+  minStock: string | null;
+  maxStock: string | null;
   salePrice: string;
   purchasePrice: string | null;
+  status: string;
+  remark: string | null;
 }
 
 function makeDeleteService(opts: {
@@ -138,9 +145,16 @@ function makeDeleteService(opts: {
     code: `T${id}`,
     name: opts.products.find((p) => p.id === id)?.name ?? '测试商品',
     spec: null,
+    aliases: null,
+    categoryId: null,
+    brandId: null,
     unitId: 1n,
+    minStock: null,
+    maxStock: null,
     salePrice: '12.50',
     purchasePrice: '8.80',
+    status: 'enabled',
+    remark: null,
   });
   const tx = {
     $queryRaw: async (q: unknown) => {
@@ -259,7 +273,7 @@ describe('batchDelete 并发双删的一致性', () => {
     const r = await service.batchDelete({ ids: ['1', '2', '3'] }, operator);
     assert.equal(r.deleted, 2);
     assert.deepEqual(r.skipped, [
-      { id: '3', name: '#3', reason: '不存在或已被删除', reasonCode: 'missing' },
+      { id: '3', name: '#3', reason: '商品不存在或已被删除', reasonCode: 'missing' },
     ]);
     assert.equal(r.deleted + r.skipped.length, 3, 'deleted + skipped 必须等于入参数量');
     assert.equal(state.lockCalls, 1, '锁库存行必须在锁内复核事实前完成（锁序 products → inventories）');
@@ -281,21 +295,39 @@ describe('batchDelete 并发双删的一致性', () => {
     assert.deepEqual(detail.candidates, [
       {
         id: '1',
-        code: 'T1',
-        name: '铅笔',
-        spec: null,
-        unitId: '1',
-        salePrice: '12.5',
-        purchasePrice: '8.8',
+        snapshot: {
+          code: 'T1',
+          name: '铅笔',
+          spec: null,
+          aliases: null,
+          categoryId: null,
+          brandId: null,
+          unitId: '1',
+          minStock: null,
+          maxStock: null,
+          salePrice: '12.5',
+          purchasePrice: '8.8',
+          status: 'enabled',
+          remark: null,
+        },
       },
       {
         id: '2',
-        code: 'T2',
-        name: '橡皮',
-        spec: null,
-        unitId: '1',
-        salePrice: '12.5',
-        purchasePrice: '8.8',
+        snapshot: {
+          code: 'T2',
+          name: '橡皮',
+          spec: null,
+          aliases: null,
+          categoryId: null,
+          brandId: null,
+          unitId: '1',
+          minStock: null,
+          maxStock: null,
+          salePrice: '12.5',
+          purchasePrice: '8.8',
+          status: 'enabled',
+          remark: null,
+        },
       },
     ]);
   });
@@ -310,7 +342,7 @@ describe('batchDelete 并发双删的一致性', () => {
     const r = await service.batchDelete({ ids: ['5'] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(r.skipped, [
-      { id: '5', name: '#5', reason: '不存在或已被删除', reasonCode: 'missing' },
+      { id: '5', name: '#5', reason: '商品不存在或已被删除', reasonCode: 'missing' },
     ]);
     assert.deepEqual(state.purged, [], '没有活着的行时不该清库存');
     const detail = logs[0]!.detail as {
@@ -333,7 +365,7 @@ describe('batchDelete 并发双删的一致性', () => {
     const r = await service.batchDelete({ ids: ['1'] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(r.skipped, [
-      { id: '1', name: '铅笔', reason: '仍有库存', reasonCode: 'has_stock' },
+      { id: '1', name: '铅笔', reason: '仍有库存（3）且有出入库流水', reasonCode: 'has_stock' },
     ]);
     assert.deepEqual(state.purged, [], '有库存的行不能清库存');
   });
@@ -367,7 +399,7 @@ describe('batchDelete 并发双删的一致性', () => {
     const r = await service.batchDelete({ ids: ['1', '2'] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(r.skipped, [
-      { id: '1', name: '铅笔', reason: '有 3 条历史流水', reasonCode: 'has_records' },
+      { id: '1', name: '铅笔', reason: '已有 3 条出入库流水', reasonCode: 'has_records' },
       { id: '2', name: '橡皮', reason: '已被 4 条单据明细引用（销售/退货）', reasonCode: 'referenced' },
     ]);
     assert.equal(state.lockCalls, 1, '锁全部候选行后再复核引用（FOR UPDATE 挡住并发新增明细）');

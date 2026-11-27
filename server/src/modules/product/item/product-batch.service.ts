@@ -25,10 +25,13 @@ import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { toDbId, toWireId } from '../../../common/utils/wire-id.js';
 import { lockCategoryRow } from '../dictionaries/reference-lock.js';
 import {
+  PRODUCT_NOT_FOUND,
   classifyProductInUse,
   findReferencedProductIds,
-  productDeleteLine,
-  type ProductDeleteLineRow,
+  productAuditSnapshot,
+  productInUseFactText,
+  toProductInUseFacts,
+  type ProductAuditRow,
 } from './product-data.js';
 
 @Injectable()
@@ -139,7 +142,7 @@ export class ProductBatchService {
     tx: Prisma.TransactionClient,
     targets: bigint[],
   ): Promise<{
-    locked: ProductDeleteLineRow[];
+    locked: Array<ProductAuditRow & { id: bigint }>;
     skipped: ProductBatchDeleteResult['skipped'];
     recordCount: Map<string, number>;
     stockQty: Map<string, string>;
@@ -149,18 +152,24 @@ export class ProductBatchService {
     const recordCount = new Map<string, number>();
     const stockQty = new Map<string, string>();
     const refCounts = new Map<bigint, number>();
-    let locked: ProductDeleteLineRow[] = [];
+    let locked: Array<ProductAuditRow & { id: bigint }> = [];
 
     if (targets.length === 0) {
       return { locked, skipped, recordCount, stockQty, refCounts };
     }
 
     const idList = Prisma.join(targets.map((id) => Prisma.sql`${id}::bigint`));
-    locked = await tx.$queryRaw<ProductDeleteLineRow[]>`
-      SELECT id, code, name, spec,
+    locked = await tx.$queryRaw<Array<ProductAuditRow & { id: bigint }>>`
+      SELECT id, code, name, spec, aliases,
+             category_id AS "categoryId",
+             brand_id AS "brandId",
              unit_id AS "unitId",
+             min_stock::text AS "minStock",
+             max_stock::text AS "maxStock",
              sale_price::text AS "salePrice",
-             purchase_price::text AS "purchasePrice"
+             purchase_price::text AS "purchasePrice",
+             status::text AS "status",
+             remark
       FROM products WHERE id IN (${idList}) ORDER BY id FOR UPDATE
     `;
     const lockedQty = await this.inventory.lockExistingStockRows(tx, targets);
@@ -172,7 +181,7 @@ export class ProductBatchService {
         skipped.push({
           id: toWireId(id),
           name: `#${id}`,
-          reason: '不存在或已被删除',
+          reason: PRODUCT_NOT_FOUND.message,
           reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.MISSING,
         });
       }
@@ -218,37 +227,26 @@ export class ProductBatchService {
           await this.loadBatchDeleteFacts(tx, targets);
 
         const deletable: bigint[] = [];
-        const candidates: ReturnType<typeof productDeleteLine>[] = [];
+        const candidates: Array<{ id: string; snapshot: ReturnType<typeof productAuditSnapshot> }> =
+          [];
         for (const r of locked) {
           const key = String(r.id);
-          const records = recordCount.get(key) ?? 0;
-          const refs = refCounts.get(r.id) ?? 0;
-          const qty = stockQty.get(key) ?? null;
-          const reason = classifyProductInUse({ qty, recordCount: records, refCount: refs });
-          if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
+          const facts = toProductInUseFacts(
+            stockQty.get(key) ?? null,
+            recordCount.get(key) ?? 0,
+            refCounts.get(r.id) ?? 0,
+          );
+          const reason = classifyProductInUse(facts);
+          if (reason) {
             skipped.push({
               id: toWireId(r.id),
               name: r.name,
-              reason: `已被 ${refs} 条单据明细引用（销售/退货）`,
-              reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED,
-            });
-          } else if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
-            skipped.push({
-              id: toWireId(r.id),
-              name: r.name,
-              reason: '仍有库存',
-              reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK,
-            });
-          } else if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS) {
-            skipped.push({
-              id: toWireId(r.id),
-              name: r.name,
-              reason: `有 ${records} 条历史流水`,
-              reasonCode: PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS,
+              reason: productInUseFactText(reason, facts),
+              reasonCode: reason,
             });
           } else {
             deletable.push(r.id);
-            candidates.push(productDeleteLine(r));
+            candidates.push({ id: toWireId(r.id), snapshot: productAuditSnapshot(r) });
           }
         }
 

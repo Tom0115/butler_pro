@@ -253,28 +253,6 @@ export function productAuditSnapshot(r: ProductAuditRow) {
   };
 }
 
-export interface ProductDeleteLineRow {
-  id: bigint;
-  code: string;
-  name: string;
-  spec: string | null;
-  unitId: bigint;
-  salePrice: Prisma.Decimal | string;
-  purchasePrice: Prisma.Decimal | string | null;
-}
-
-export function productDeleteLine(r: ProductDeleteLineRow) {
-  return {
-    id: toWireId(r.id),
-    code: r.code,
-    name: r.name,
-    spec: r.spec,
-    unitId: toWireId(r.unitId),
-    salePrice: decimalText(r.salePrice),
-    purchasePrice: decimalText(r.purchasePrice),
-  };
-}
-
 type ProductDetailDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
 
 export async function loadProductDetailRow(
@@ -395,53 +373,48 @@ export function classifyProductInUse(facts: ProductInUseFacts): ProductInUseReas
 
 type ProductMutationAction = 'unit' | 'delete';
 
+const PRODUCT_IN_USE_CODE = {
+  [PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED]: ERR.PRODUCT.IN_USE,
+  [PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK]: ERR.PRODUCT.HAS_STOCK,
+  [PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS]: ERR.PRODUCT.HAS_RECORDS,
+};
+
+const PRODUCT_IN_USE_TAIL = {
+  unit: '，单位不可修改；请新建商品',
+  delete: '，不可删除；请改用「停用」',
+} satisfies Record<ProductMutationAction, string>;
+
+export function productInUseFactText(
+  reason: ProductInUseReason,
+  facts: ProductInUseFacts,
+): string {
+  if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
+    return `已被 ${facts.refCount} 条单据明细引用（销售/退货）`;
+  }
+  if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
+    return `仍有库存（${facts.qty}）且有出入库流水`;
+  }
+  return `已有 ${facts.recordCount} 条出入库流水`;
+}
+
 export function throwProductInUse(
   reason: ProductInUseReason,
   facts: ProductInUseFacts,
   action: ProductMutationAction,
 ): never {
-  const { qty, recordCount, refCount } = facts;
-  const details = { qty, recordCount, refCount };
-  if (action === 'unit') {
-    if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
-      throw new BizException(
-        ERR.PRODUCT.IN_USE,
-        `商品已被 ${refCount} 条单据明细引用，单位不可修改；请新建商品`,
-        details,
-      );
-    }
-    if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
-      throw new BizException(
-        ERR.PRODUCT.HAS_STOCK,
-        `商品仍有库存（${qty}）且有出入库流水，单位不可修改；请新建商品`,
-        details,
-      );
-    }
-    throw new BizException(
-      ERR.PRODUCT.HAS_RECORDS,
-      `商品已有 ${recordCount} 条出入库流水，单位不可修改；请新建商品`,
-      details,
-    );
-  }
-  if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
-    throw new BizException(
-      ERR.PRODUCT.IN_USE,
-      `商品已被 ${refCount} 条单据明细引用（销售/退货），不可删除；请改用「停用」`,
-      details,
-    );
-  }
-  if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
-    throw new BizException(
-      ERR.PRODUCT.HAS_STOCK,
-      `商品仍有库存（${qty}）且有出入库流水，不可删除；请改用「停用」`,
-      details,
-    );
-  }
   throw new BizException(
-    ERR.PRODUCT.HAS_RECORDS,
-    `商品已有 ${recordCount} 条出入库流水，不可删除；请改用「停用」`,
-    details,
+    PRODUCT_IN_USE_CODE[reason],
+    `商品${productInUseFactText(reason, facts)}${PRODUCT_IN_USE_TAIL[action]}`,
+    { ...facts },
   );
+}
+
+export function toProductInUseFacts(
+  qty: string | null,
+  recordCount: number,
+  refCount: number,
+): ProductInUseFacts {
+  return { qty: qty == null ? null : String(dec(qty)), recordCount, refCount };
 }
 
 export async function assertProductNotInUse(
@@ -452,11 +425,7 @@ export async function assertProductNotInUse(
 ): Promise<void> {
   const refCount = (await findReferencedProductIds(tx, [productId])).get(productId) ?? 0;
   const recordCount = await tx.inventoryRecord.count({ where: { productId } });
-  const facts: ProductInUseFacts = {
-    qty: qty == null ? null : String(dec(qty)),
-    recordCount,
-    refCount,
-  };
+  const facts = toProductInUseFacts(qty, recordCount, refCount);
   const reason = classifyProductInUse(facts);
   if (reason) throwProductInUse(reason, facts, action);
 }
