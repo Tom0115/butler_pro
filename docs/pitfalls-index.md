@@ -71,6 +71,7 @@
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 ## 后端与工程
+- 210 改服务签名时，测试桩的连带适配**按调用形状扫、不按符号名扫**：`as unknown as XService` 的结构桩不引用被改的符号名、cast 又让它逃过编译期——buildInsertInput 并进 insert 一笔按 `buildInsertInput|codeGenerated|InsertProductInput` grep 全绿，import-commit 测试的第三处 insert 桩仍读 `input.code`，跑包内全量单测才炸 2 例 → 签名/参数位变更要 grep `insert: async` 等桩字面量，并跑全量单测而非只跑改动文件的测试（2026-11-27）
 - 209 category-rules F1/F2 的 total 断言是「接口全量口径 vs UI 过滤视图」直比：`productTotal` 不带 status 过滤，商品列表默认「隐藏停用」→ 库里有停用残留商品（F2 未分类 / F1 残留挂该子树）时 UI 恒比接口少 1，15s poll 也对不齐（本机一条会话外残留停用未分类商品致 F2 稳定红、F1 也曾整轮被它堵在串行链上）；fresh DB 恒绿、脏库必红，HEAD 无改动同样复现（坑 205 同族，非业务回归）→ 复现先查 `products WHERE status='disabled'` 核口径残留再谈改代码；判据 e2e:category-rules 全绿需净库（2026-11-26）
 - 208 锁 helper 跨表复用列清单：`categories` 没有 `status` 列（树结构表，只有 name/parent_id/sort_order/version），把分类行锁并进 brand/unit 的 `SELECT name, status` 构造器 → 真库 42703 `column "status" does not exist`；单测桩返回理想行照样全绿，只有域探针抓得到 → 分类锁单独 `SELECT id`（锁只证存在性时取主键即够），复用 raw SQL 构造器前先对照该表真实列；判据 probe:crud-product + 锁件测试断言 SELECT 列集（2026-11-26）
 - 205 brand-rules b1 复用轮 `unitId` 取 `unitList[0]`（id DESC 首条=最新单位），锚点商品跨轮复用后单位漂移：b4「同值沿用」update 被判换单位 → 撞「换单位需零流水」护栏（锚点商品 append-only 流水恒 >0）回 `PRODUCT_IN_USE`；fresh DB 恒绿、脏库必红，HEAD 无改动同样复现（不是业务回归）→ 复用轮改 `productDetail` 取商品现有 `unitId` 锚定（与 b4 取 salePrice 同源），b4 标题同步去已删的 ensure 语义；判据 `pnpm e2e:brand-rules` 10/10
