@@ -63,14 +63,14 @@ function build(failFirstInsert = false): Harness {
   } as unknown as PrismaService;
 
   const inserter = {
-    insert: async (_tx: unknown, input: { code: string }) => {
+    insert: async (_tx: unknown, _source: unknown, opts: { code: string }) => {
       insertCount += 1;
       if (failFirstInsert && insertCount === 1) {
         throw new BizException(ERR.SYSTEM.ERROR, '模拟首行插入失败');
       }
-      codes.push(input.code);
-      events.push('insert:' + input.code);
-      return { id: BigInt(codes.length), code: input.code };
+      codes.push(opts.code);
+      events.push('insert:' + opts.code);
+      return { id: BigInt(codes.length), code: opts.code };
     },
   } as unknown as ProductInsertService;
 

@@ -20,8 +20,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { reserveAutoCodes } from '../item/product-code.js';
 import {
   ProductInsertService,
-  buildInsertInput,
-  type InsertProductInput,
+  type InsertProductSource,
 } from '../item/product-insert.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { runInSavepoint, withBusinessTx } from '../../../common/db/transaction.js';
@@ -108,10 +107,14 @@ export class ProductImportCommitService {
 
         const origin = state.codeNorm === '' ? ('auto' as const) : ('manual' as const);
         const code = origin === 'auto' ? reservedCodes[autoCursor++] : state.codeNorm;
-        const input = this.buildImportInput(state, data, code, operator.id);
         try {
           const written = await runInSavepoint(tx, String(i), () =>
-            this.inserter.insert(tx, input, { origin }, operator),
+            this.inserter.insert(
+              tx,
+              this.buildImportSource(state, data, operator.id),
+              { code, origin },
+              operator,
+            ),
           );
           if (state.dupKey != null) importedNameKeys.add(state.dupKey);
           if (state.codeNorm) importedCodes.add(state.codeNorm.toLowerCase());
@@ -199,31 +202,27 @@ export class ProductImportCommitService {
     });
   }
 
-  private buildImportInput(
+  private buildImportSource(
     state: ImportAnalysisRow,
     data: ProductImportRowDto,
-    code: string,
     creatorId: bigint,
-  ): InsertProductInput {
-    return buildInsertInput(
-      {
-        name: data.name,
-        aliases: splitImportAliases(data.aliases),
-        spec: data.spec.trim() || null,
-        categoryId: state.categoryId,
-        brandId: state.brandId,
-        unitId: state.unitId as bigint,
-        salePrice: data.salePrice,
-        purchasePrice: data.purchasePrice ?? null,
-        minStock: data.minStock ?? null,
-        maxStock: data.maxStock ?? null,
-        status: PRODUCT_STATUS.ENABLED,
-        remark: data.remark || null,
-        initialQty: data.initialQty ?? null,
-        creatorId,
-      },
-      code,
-    );
+  ): InsertProductSource {
+    return {
+      name: data.name,
+      aliases: splitImportAliases(data.aliases),
+      spec: data.spec.trim() || null,
+      categoryId: state.categoryId,
+      brandId: state.brandId,
+      unitId: state.unitId as bigint,
+      salePrice: data.salePrice,
+      purchasePrice: data.purchasePrice ?? null,
+      minStock: data.minStock ?? null,
+      maxStock: data.maxStock ?? null,
+      status: PRODUCT_STATUS.ENABLED,
+      remark: data.remark || null,
+      initialQty: data.initialQty ?? null,
+      creatorId,
+    };
   }
 
   private async reserveImportCodes(dto: ImportCommitRequest): Promise<string[]> {

@@ -185,19 +185,19 @@ const build = (
   const inserter = {
     insert: async (
       _tx: unknown,
-      input: { code: string },
-      opts: { origin?: 'auto' | 'manual' },
+      _source: unknown,
+      opts: { code: string; origin?: 'auto' | 'manual' },
     ) => {
       attempts += 1;
-      captured.events.push('insert:' + input.code);
-      captured.inserts.push({ code: input.code, generated: opts.origin === 'auto' });
+      captured.events.push('insert:' + opts.code);
+      captured.inserts.push({ code: opts.code, generated: opts.origin === 'auto' });
       if (options.failWith !== undefined) throw options.failWith;
       if (options.failCodeOnce && attempts === 1) {
-        throw new BizException(ERR.PRODUCT.CODE_EXISTS, '商品编码"' + input.code + '"已存在', {
+        throw new BizException(ERR.PRODUCT.CODE_EXISTS, '商品编码"' + opts.code + '"已存在', {
           uniqueField: 'code',
         });
       }
-      written = { ...row, code: input.code };
+      written = { ...row, code: opts.code };
       return written;
     },
   } as unknown as ProductInsertService;

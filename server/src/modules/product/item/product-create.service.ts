@@ -6,7 +6,7 @@ import { exactQuantity } from '@butler/money-kernel';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import { ProductInsertService, buildInsertInput } from './product-insert.service.js';
+import { ProductInsertService } from './product-insert.service.js';
 import { PRODUCT_FK_GUARD } from './product-reference.js';
 import { loadProductDetailRow } from './product-db.js';
 import { productAuditSnapshot, toProductDto } from './product-shared.js';
@@ -53,8 +53,8 @@ export class ProductCreateService {
       async (tx) => {
         const created = await this.inserter.insert(
           tx,
-          buildInsertInput({ ...dto, creatorId: operator.id }, code),
-          { origin },
+          { ...dto, creatorId: operator.id },
+          { code, origin },
           operator,
         );
         const detail = await loadProductDetailRow(tx, created.id);

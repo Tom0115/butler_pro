@@ -85,7 +85,6 @@ async function main(): Promise<void> {
       inserter.insert(
         tx,
         {
-          code,
           name: `${NAME_PREFIX}单人${sfx}`,
           aliases: [],
           spec: null,
@@ -101,7 +100,7 @@ async function main(): Promise<void> {
           initialQty: null,
           creatorId: 1n,
         },
-        { origin: 'auto' },
+        { code, origin: 'auto' },
         OPERATOR,
       ),
     );

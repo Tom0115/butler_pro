@@ -7,7 +7,7 @@ import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import {
   ProductInsertService,
-  type InsertProductInput,
+  type InsertProductSource,
 } from '../product-insert.service.js';
 
 interface Captured {
@@ -109,9 +109,7 @@ const operator = (): AuthUser => ({
   tokenVersion: 0,
 });
 
-const input = (over: Partial<InsertProductInput> = {}): InsertProductInput => ({
-
-  code: 'T1009',
+const input = (over: Partial<InsertProductSource> = {}): InsertProductSource => ({
   name: '农夫山泉 550ml',
   aliases: ['农夫'],
   spec: '550ml',
@@ -129,11 +127,17 @@ const input = (over: Partial<InsertProductInput> = {}): InsertProductInput => ({
   ...over,
 });
 
+const opts = (over: { code?: string; origin?: 'auto' | 'manual' } = {}): { code: string; origin: 'auto' | 'manual' } => ({
+  code: 'T1009',
+  origin: 'manual',
+  ...over,
+});
+
 describe('ProductInsertService.insert（建档命令）', () => {
   it('写库数据带唯一性键（名称+规格+品牌规范化拼接）与搜索字段', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.insert(txStub(captured), input(), { origin: 'manual' }, operator());
+    await service.insert(txStub(captured), input(), opts(), operator());
 
     assert.equal(captured.created?.dupKey, '农夫山泉550ml\u0001550ml\u0001');
     assert.equal(typeof captured.created?.searchText, 'string');
@@ -143,7 +147,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
   it('未传进货价（undefined）：写库不带该键，价格历史只有售价一行', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.insert(txStub(captured), input({ purchasePrice: undefined }), { origin: 'manual' }, operator());
+    await service.insert(txStub(captured), input({ purchasePrice: undefined }), opts(), operator());
     assert.equal('purchasePrice' in (captured.created ?? {}), false);
     assert.deepEqual(
       captured.prices?.map((p) => p.target),
@@ -154,7 +158,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
   it('进货价：写库与价格历史吃同一份值（canonical 化后一致）', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.insert(txStub(captured), input({ purchasePrice: '8' }), { origin: 'manual' }, operator());
+    await service.insert(txStub(captured), input({ purchasePrice: '8' }), opts(), operator());
     assert.equal(captured.created?.purchasePrice, '8.00');
     assert.deepEqual(
       captured.prices?.map((p) => p.target),
@@ -166,14 +170,14 @@ describe('ProductInsertService.insert（建档命令）', () => {
   it('期初库存 > 0：走库存服务的 initStock（建档专用快路径）', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.insert(txStub(captured, { id: 77n }), input({ initialQty: '3' }), { origin: 'manual' }, operator());
+    await service.insert(txStub(captured, { id: 77n }), input({ initialQty: '3' }), opts(), operator());
     assert.deepEqual(captured.stocked, { productId: 77n, qty: '3' });
   });
 
   it('期初库存为 0：不碰库存表（0 期初等于没有期初）', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.insert(txStub(captured), input({ initialQty: '0.00' }), { origin: 'manual' }, operator());
+    await service.insert(txStub(captured), input({ initialQty: '0.00' }), opts(), operator());
     assert.equal(captured.stocked, undefined);
   });
 
@@ -181,7 +185,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
     await assert.rejects(
-      () => service.insert(txStub(captured), input({ initialQty: '-1' }), { origin: 'manual' }, operator()),
+      () => service.insert(txStub(captured), input({ initialQty: '-1' }), opts(), operator()),
       (e: unknown) => {
         assert.equal((e as { bizCode?: string }).bizCode, ERR.VALIDATION.FAILED);
         return true;
@@ -195,7 +199,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
     await assert.rejects(
-      () => service.insert(txStub(captured, { throwOnCreate: uniqueError('products_dup_key_key') }), input(), { origin: 'manual' }, operator()),
+      () => service.insert(txStub(captured, { throwOnCreate: uniqueError('products_dup_key_key') }), input(), opts(), operator()),
       (e: unknown) => {
         const err = e as {
           bizCode?: string;
@@ -217,7 +221,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
         service.insert(
           txStub(captured, { throwOnCreate: adapterUniqueError('products_dup_key_key') }),
           input(),
-          { origin: 'manual' },
+          opts(),
           operator(),
         ),
       (e: unknown) => {
@@ -236,7 +240,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
         service.insert(
           txStub({}, { throwOnCreate: uniqueError('products_code_key') }),
           input(),
-          { origin: 'manual' },
+          opts(),
           operator(),
         ),
       (e: unknown) => {
@@ -251,7 +255,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
   it('编码形态闸门：手填 P+数字保留段直接拒（连品牌锁都不进）', async () => {
     const service = new ProductInsertService(inventoryStub({}));
     await assert.rejects(
-      () => service.insert(txStub({}), input({ code: 'P1001' }), { origin: 'manual' }, operator()),
+      () => service.insert(txStub({}), input(), opts({ code: 'P1001' }), operator()),
       (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.CODE_INVALID,
     );
   });
@@ -259,14 +263,14 @@ describe('ProductInsertService.insert（建档命令）', () => {
   it('origin=auto：系统分配的就是 P+数字，跳过保留段判定', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.insert(txStub(captured), input({ code: 'P1001' }), { origin: 'auto' }, operator());
+    await service.insert(txStub(captured), input(), opts({ code: 'P1001', origin: 'auto' }), operator());
     assert.equal(captured.created?.code, 'P1001');
   });
 
   it('事务内 FOR SHARE 锁读单位：并发停用在事务提交前进不来（预检之外的窗口关在事务里）', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.insert(txStub(captured), input(), { origin: 'manual' }, operator());
+    await service.insert(txStub(captured), input(), opts(), operator());
     const unitLock = captured.locks?.find((sql) => sql.includes('FROM units')) ?? '';
     assert.match(unitLock, /FOR SHARE/);
 
@@ -281,7 +285,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
         service.insert(
           txStub(captured, { unit: { name: '箱', status: UNIT_STATUS.DISABLED } }),
           input(),
-          { origin: 'manual' },
+          opts(),
           operator(),
         ),
       (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.UNIT_DISABLED,
@@ -292,7 +296,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
   it('单位不存在：UNIT_NOT_FOUND（FK 只能兜底，文案要能定位到字段）', async () => {
     const service = new ProductInsertService(inventoryStub({}));
     await assert.rejects(
-      () => service.insert(txStub({}, { unit: null }), input(), { origin: 'manual' }, operator()),
+      () => service.insert(txStub({}, { unit: null }), input(), opts(), operator()),
       (e: unknown) => {
         const err = e as { bizCode?: string; bizMessage?: string };
         assert.equal(err.bizCode, ERR.PRODUCT.UNIT_NOT_FOUND);
@@ -305,7 +309,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
   it('带品牌时锁序固定「品牌 → 单位」：同一路径同一锁序，不给死锁留口子', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.insert(txStub(captured), input({ brandId: 5n }), { origin: 'manual' }, operator());
+    await service.insert(txStub(captured), input({ brandId: 5n }), opts(), operator());
     const order = (captured.locks ?? []).map((sql) =>
       sql.includes('FROM brands') ? 'brand' : sql.includes('FROM units') ? 'unit' : 'other',
     );
