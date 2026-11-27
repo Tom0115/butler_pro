@@ -77,7 +77,7 @@ export const PRODUCT_FK_GUARD = {
   },
 } satisfies Pick<DbGuardMap, 'fk' | 'fkByField'>;
 
-const DUP_SEPARATOR = '\u0001';
+export const DUP_SEPARATOR = '\u0001';
 
 export function dupKeyOf(
   name: string,

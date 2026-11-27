@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { PRODUCT_STATUS } from '@butler/api-contracts';
 import type { ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
+import { buildSearchText } from '../../../../common/utils/search-text.js';
 import { buildProductUpdatePatch, type ProductUpdateBefore } from '../product-update.service.js';
-import { toProductData, type ProductEditableInput } from '../product-data.js';
+import { canonicalSearchText, toProductData, type ProductEditableInput } from '../product-data.js';
 
 const baseInput = (over: Partial<ProductEditableInput> = {}): ProductEditableInput => ({
   code: 'T2001',
@@ -197,5 +198,73 @@ describe('buildProductUpdatePatch · 差量判定', () => {
     });
     const out = buildProductUpdatePatch(before, dto({ name: target.name, categoryId: '6', salePrice: '21', purchasePrice: null }));
     assert.deepEqual(out.changed, ['name', 'categoryId', 'salePrice', 'purchasePrice']);
+  });
+
+  it('全字段变更：changed 覆盖全部可比键且按 文本→aliases→id→金额→数量→purchasePrice→派生 顺序', () => {
+    const out = patch(
+      { categoryId: 5n },
+      {
+        name: '新名',
+        spec: 'A4',
+        remark: '备注',
+        aliases: ['新别名'],
+        categoryId: '6',
+        salePrice: '21',
+        minStock: '2',
+        purchasePrice: '13',
+      },
+    );
+    assert.deepEqual(out.changed, [
+      'name',
+      'spec',
+      'remark',
+      'aliases',
+      'categoryId',
+      'salePrice',
+      'minStock',
+      'purchasePrice',
+      'searchText',
+      'dupKey',
+      'nameNorm',
+      'specNorm',
+    ]);
+    assert.deepEqual(Object.keys(out.data), out.changed);
+  });
+
+  it('legacy searchText（别名乱序旧格式）且只改无关字段：不捎带迁移派生列', () => {
+    const legacy = buildSearchText({
+      name: '得力 A4 复印纸',
+      code: 'T2001',
+      spec: null,
+      aliases: ['甲', '乙'],
+    });
+    const out = patch({ aliases: '甲,乙', searchText: legacy }, { minStock: '8' });
+    assert.deepEqual(out.changed, ['minStock']);
+    assert.deepEqual(out.data, { minStock: '8.00' });
+  });
+
+  it('legacy searchText 且文本字段变更：迁移为 canonical 形态', () => {
+    const legacy = buildSearchText({
+      name: '得力 A4 复印纸',
+      code: 'T2001',
+      spec: null,
+      aliases: ['甲', '乙'],
+    });
+    const out = patch({ aliases: '甲,乙', searchText: legacy }, { name: '新名' });
+    assert.ok(out.changed.includes('name'));
+    assert.ok(out.changed.includes('searchText'));
+    assert.equal(
+      out.data.searchText,
+      canonicalSearchText({ name: '新名', code: 'T2001', spec: null, aliases: ['甲', '乙'] }),
+    );
+  });
+
+  it('脏 searchText（既非旧格式也非 canonical）且字段全不变：修复为 canonical', () => {
+    const out = patch({ searchText: 'stale-garbage' }, {});
+    assert.deepEqual(out.changed, ['searchText']);
+    assert.equal(
+      out.data.searchText,
+      canonicalSearchText({ name: '得力 A4 复印纸', code: 'T2001', spec: null, aliases: [] }),
+    );
   });
 });

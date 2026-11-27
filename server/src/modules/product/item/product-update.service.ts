@@ -39,6 +39,7 @@ import {
   canonicalSearchText,
   loadProductDetailRow,
   decimalEquals,
+  DUP_SEPARATOR,
   productAuditSnapshot,
   productUniqueGuard,
   purchasePriceInput,
@@ -125,11 +126,13 @@ function mergeProductInput(
   };
 }
 
-const TEXT_KEYS = ['code', 'name', 'spec', 'status', 'remark'] as const;
-const ID_KEYS = ['categoryId', 'brandId', 'unitId'] as const;
-const MONEY_KEYS = ['salePrice'] as const;
-const QUANTITY_KEYS = ['minStock', 'maxStock'] as const;
-const DERIVED_KEYS = ['searchText', 'dupKey', 'nameNorm', 'specNorm'] as const;
+type ComparableKey = keyof ProductWriteData & keyof ProductUpdateBefore;
+
+const TEXT_KEYS = ['code', 'name', 'spec', 'status', 'remark'] as const satisfies readonly ComparableKey[];
+const ID_KEYS = ['categoryId', 'brandId', 'unitId'] as const satisfies readonly ComparableKey[];
+const MONEY_KEYS = ['salePrice'] as const satisfies readonly ComparableKey[];
+const QUANTITY_KEYS = ['minStock', 'maxStock'] as const satisfies readonly ComparableKey[];
+const DERIVED_KEYS = ['searchText', 'dupKey', 'nameNorm', 'specNorm'] as const satisfies readonly ComparableKey[];
 
 function collectProductChanges(
   write: ProductWriteData,
@@ -137,24 +140,24 @@ function collectProductChanges(
 ): { data: Record<string, unknown>; changed: string[] } {
   const data: Record<string, unknown> = {};
   const changed: string[] = [];
-  const w = write as unknown as Record<string, unknown>;
-  const b = before as unknown as Record<string, unknown>;
-  const keep = (key: string, equal: boolean) => {
+  const keep = <K extends ComparableKey>(key: K, equal: boolean) => {
     if (!equal) {
-      data[key] = w[key];
+      data[key] = write[key];
       changed.push(key);
     }
   };
-  for (const key of TEXT_KEYS) keep(key, w[key] === b[key]);
+  for (const key of TEXT_KEYS) keep(key, write[key] === before[key]);
   keep(
     'aliases',
-    canonicalAliases(splitAliasColumn(w.aliases as string | null)).join('\u0001') ===
-      canonicalAliases(splitAliasColumn(b.aliases as string | null)).join('\u0001'),
+    canonicalAliases(splitAliasColumn(write.aliases)).join(DUP_SEPARATOR) ===
+      canonicalAliases(splitAliasColumn(before.aliases)).join(DUP_SEPARATOR),
   );
-  for (const key of ID_KEYS) keep(key, w[key] === b[key]);
-  for (const key of MONEY_KEYS) keep(key, decimalEquals(w[key], b[key]));
-  for (const key of QUANTITY_KEYS) keep(key, decimalEquals(w[key], b[key]));
-  if ('purchasePrice' in w) keep('purchasePrice', decimalEquals(w.purchasePrice, before.purchasePrice));
+  for (const key of ID_KEYS) keep(key, write[key] === before[key]);
+  for (const key of MONEY_KEYS) keep(key, decimalEquals(write[key], before[key]));
+  for (const key of QUANTITY_KEYS) keep(key, decimalEquals(write[key], before[key]));
+  if (write.purchasePrice !== undefined) {
+    keep('purchasePrice', decimalEquals(write.purchasePrice, before.purchasePrice));
+  }
   for (const key of DERIVED_KEYS) {
     if (key === 'searchText') {
       const beforeAliases = splitAliasColumn(before.aliases);
@@ -173,16 +176,10 @@ function collectProductChanges(
               aliases: beforeAliases,
             })
           : before.searchText;
-      if (w.searchText !== expected) {
-        data.searchText = w.searchText;
-        changed.push('searchText');
-      }
+      keep('searchText', write.searchText === expected);
       continue;
     }
-    if (w[key] !== b[key]) {
-      data[key] = w[key];
-      changed.push(key);
-    }
+    keep(key, write[key] === before[key]);
   }
   return { data, changed };
 }
@@ -200,12 +197,7 @@ export function buildProductUpdatePatch(
   return { input, data, changed, dupKey: write.dupKey };
 }
 
-const PRODUCT_DERIVED_COLUMNS = new Set<string>([
-  'searchText',
-  'dupKey',
-  'nameNorm',
-  'specNorm',
-]);
+const PRODUCT_DERIVED_COLUMNS = new Set<string>(DERIVED_KEYS);
 
 type UpdateContext = {
   before: ProductUpdateBefore;
