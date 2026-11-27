@@ -75,7 +75,7 @@ describe('assertCodeShape', () => {
   });
 
   it('系统自动分配的号跳过保留段判定（否则自动分配全废）', () => {
-    assert.doesNotThrow(() => assertCodeShape('P1001', { generated: true }));
+    assert.doesNotThrow(() => assertCodeShape('P1001', { origin: 'auto' }));
   });
 
   it('禁空白/字符集两条按同一份 codeIssue 口径报错', () => {

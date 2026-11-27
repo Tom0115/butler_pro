@@ -9,10 +9,12 @@ const AUTO_CODE_SEQ_START = 1000;
 type CodeDb = Pick<Prisma.TransactionClient, '$executeRaw' | '$queryRaw'>;
 type CodeQueryDb = Pick<CodeDb, '$queryRaw'>;
 
-export function assertCodeShape(code: string, opts: { generated?: boolean } = {}): void {
+export type ProductCodeOrigin = 'auto' | 'manual';
+
+export function assertCodeShape(code: string, opts: { origin?: ProductCodeOrigin } = {}): void {
   const issue = codeIssue(code);
   if (issue) throw new BizException(ERR.PRODUCT.CODE_INVALID, `编码"${code}"${issue}`);
-  if (opts.generated !== true && isReservedAutoCode(code)) {
+  if (opts.origin !== 'auto' && isReservedAutoCode(code)) {
     throw new BizException(
       ERR.PRODUCT.CODE_INVALID,
       `编码"${code}"是系统自动编码保留段（P+数字），请换一个`,

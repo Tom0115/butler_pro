@@ -101,7 +101,7 @@ async function main(): Promise<void> {
           initialQty: null,
           creatorId: 1n,
         },
-        { codeGenerated: true },
+        { origin: 'auto' },
         OPERATOR,
       ),
     );

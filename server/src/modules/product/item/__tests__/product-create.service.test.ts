@@ -183,10 +183,14 @@ const build = (
   } as unknown as PrismaService;
 
   const inserter = {
-    insert: async (_tx: unknown, input: { code: string }, opts: { codeGenerated?: boolean }) => {
+    insert: async (
+      _tx: unknown,
+      input: { code: string },
+      opts: { origin?: 'auto' | 'manual' },
+    ) => {
       attempts += 1;
       captured.events.push('insert:' + input.code);
-      captured.inserts.push({ code: input.code, generated: opts.codeGenerated === true });
+      captured.inserts.push({ code: input.code, generated: opts.origin === 'auto' });
       if (options.failWith !== undefined) throw options.failWith;
       if (options.failCodeOnce && attempts === 1) {
         throw new BizException(ERR.PRODUCT.CODE_EXISTS, '商品编码"' + input.code + '"已存在', {

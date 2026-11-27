@@ -9,12 +9,11 @@ import type { AuthUser } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { PRODUCT_FK_GUARD, productUniqueGuard } from './product-reference.js';
 import { lockBrandRow, lockCategoryRow, lockUnitRow } from '../dictionaries/reference-lock.js';
-import { assertCodeShape } from './product-code.js';
+import { assertCodeShape, type ProductCodeOrigin } from './product-code.js';
 import { purchasePriceInput, toProductData, type ProductEditableInput } from './product-shared.js';
 import { recordPriceHistory } from './product-price-history.js';
 
 export interface InsertProductSource {
-  code?: string;
   name: string;
   aliases?: string[];
   spec?: string | null;
@@ -37,10 +36,10 @@ export interface InsertProductInput extends ProductEditableInput {
   creatorId: bigint;
 }
 
-export function buildInsertInput(source: InsertProductSource, code?: string): InsertProductInput {
+export function buildInsertInput(source: InsertProductSource, code: string): InsertProductInput {
   return {
     ...source,
-    code: code ?? source.code ?? '',
+    code,
     aliases: source.aliases ?? [],
     spec: source.spec ?? null,
     categoryId: source.categoryId ?? null,
@@ -54,7 +53,7 @@ export function buildInsertInput(source: InsertProductSource, code?: string): In
 }
 
 interface InsertProductOptions {
-  codeGenerated?: boolean;
+  origin: ProductCodeOrigin;
 }
 
 interface InsertProductResult {
@@ -72,7 +71,7 @@ export class ProductInsertService {
     opts: InsertProductOptions,
     operator: AuthUser,
   ): Promise<InsertProductResult> {
-    assertCodeShape(input.code, { generated: opts.codeGenerated });
+    assertCodeShape(input.code, { origin: opts.origin });
 
     const initialQty = input.initialQty == null ? null : dec(input.initialQty);
     if (initialQty?.isNegative()) {

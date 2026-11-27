@@ -106,12 +106,12 @@ export class ProductImportCommitService {
           }
         }
 
-        const codeGenerated = state.codeNorm === '';
-        const code = codeGenerated ? reservedCodes[autoCursor++] : state.codeNorm;
+        const origin = state.codeNorm === '' ? ('auto' as const) : ('manual' as const);
+        const code = origin === 'auto' ? reservedCodes[autoCursor++] : state.codeNorm;
         const input = this.buildImportInput(state, data, code, operator.id);
         try {
           const written = await runInSavepoint(tx, String(i), () =>
-            this.inserter.insert(tx, input, { codeGenerated }, operator),
+            this.inserter.insert(tx, input, { origin }, operator),
           );
           if (state.dupKey != null) importedNameKeys.add(state.dupKey);
           if (state.codeNorm) importedCodes.add(state.codeNorm.toLowerCase());
