@@ -99,9 +99,11 @@ export async function runBatchDelete(spec: BatchDeleteSpec): Promise<BatchDelete
         );
         candidates = removable.map((r) => ({ id: toWireId(r.id), name: r.name }));
       }
-      const allSkipped = [...skipped, ...vanished, ...inUseSkipped].sort((a, b) =>
-        BigInt(a.id) < BigInt(b.id) ? -1 : BigInt(a.id) > BigInt(b.id) ? 1 : 0,
-      );
+      const allSkipped = [...skipped, ...vanished, ...inUseSkipped].sort((a, b) => {
+        const aId = toDbId(a.id);
+        const bId = toDbId(b.id);
+        return aId < bId ? -1 : aId > bId ? 1 : 0;
+      });
       await spec.opLog.log(
         {
           userId: spec.operator.id,
