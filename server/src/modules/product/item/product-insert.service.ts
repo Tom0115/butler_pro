@@ -30,12 +30,6 @@ export interface InsertProductSource {
   creatorId: bigint;
 }
 
-interface InsertProductInput extends ProductEditableInput {
-  purchasePrice?: string | null;
-  initialQty?: string | null;
-  creatorId: bigint;
-}
-
 interface InsertProductOptions {
   code: string;
   origin: ProductCodeOrigin;
@@ -56,7 +50,7 @@ export class ProductInsertService {
     opts: InsertProductOptions,
     operator: AuthUser,
   ): Promise<InsertProductResult> {
-    const input: InsertProductInput = {
+    const editable: ProductEditableInput = {
       ...source,
       code: opts.code,
       aliases: source.aliases ?? [],
@@ -67,24 +61,23 @@ export class ProductInsertService {
       maxStock: source.maxStock ?? null,
       status: source.status ?? PRODUCT_STATUS.ENABLED,
       remark: source.remark ?? null,
-      initialQty: source.initialQty ?? null,
     };
 
-    assertCodeShape(input.code, { origin: opts.origin });
+    assertCodeShape(editable.code, { origin: opts.origin });
 
-    const initialQty = input.initialQty == null ? null : dec(input.initialQty);
+    const initialQty = source.initialQty == null ? null : dec(source.initialQty);
     if (initialQty?.isNegative()) {
       throw new BizException(ERR.VALIDATION.FAILED, '期初库存不能为负');
     }
 
-    if (input.categoryId != null) await lockCategoryRow(tx, input.categoryId);
-    if (input.brandId != null) await lockBrandRow(tx, input.brandId);
-    await lockUnitRow(tx, input.unitId);
+    if (editable.categoryId != null) await lockCategoryRow(tx, editable.categoryId);
+    if (editable.brandId != null) await lockBrandRow(tx, editable.brandId);
+    await lockUnitRow(tx, editable.unitId);
 
     const data = {
-      ...toProductData(input),
-      ...purchasePriceInput(input.purchasePrice),
-      creatorId: input.creatorId,
+      ...toProductData(editable),
+      ...purchasePriceInput(source.purchasePrice),
+      creatorId: source.creatorId,
     };
 
     const created = await guardDb(
@@ -93,7 +86,7 @@ export class ProductInsertService {
           data,
           select: { id: true, code: true },
         }),
-      { ...productUniqueGuard(input.code), ...PRODUCT_FK_GUARD },
+      { ...productUniqueGuard(editable.code), ...PRODUCT_FK_GUARD },
     );
 
     if (initialQty?.gt(0)) {
@@ -105,7 +98,7 @@ export class ProductInsertService {
     }
 
     await recordPriceHistory(tx, created.id, operator.username, [
-      { target: PRICE_TARGET.SALE, from: null, to: input.salePrice },
+      { target: PRICE_TARGET.SALE, from: null, to: editable.salePrice },
       { target: PRICE_TARGET.PURCHASE, from: null, to: data.purchasePrice ?? null },
     ]);
 
