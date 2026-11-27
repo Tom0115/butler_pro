@@ -51,3 +51,8 @@ export function dec(value: DecInput): Decimal {
   }
   return result;
 }
+
+// 精确等值比较：按数值而非文本比较（"3" 与 "3.00" 相等），与 scale 无关，金额/数量两域共用的域中立原语（cmpMoney 的布尔镜像）
+export function equalsDecimal(a: DecInput, b: DecInput): boolean {
+  return dec(a).equals(dec(b));
+}
