@@ -36,10 +36,12 @@ import {
   PRODUCT_FK_GUARD,
   PRODUCT_NOT_FOUND,
   PRODUCT_VERSION_CONFLICT,
-  assertProductNotInUse,
+  productUniqueGuard,
+} from './product-guard.js';
+import { assertProductNotInUse } from './product-in-use.js';
+import {
   loadProductDetailRow,
   productAuditSnapshot,
-  productUniqueGuard,
   purchasePriceInput,
   recordPriceHistory,
   toProductData,

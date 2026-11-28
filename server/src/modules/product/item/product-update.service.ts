@@ -32,11 +32,13 @@ import {
   PRODUCT_CAS,
   PRODUCT_FK_GUARD,
   PRODUCT_NOT_FOUND,
-  assertProductNotInUse,
+  productUniqueGuard,
+} from './product-guard.js';
+import { assertProductNotInUse } from './product-in-use.js';
+import {
   loadProductDetailRow,
   decimalEquals,
   productAuditSnapshot,
-  productUniqueGuard,
   recordPriceHistory,
   toProductDto,
   type PriceChange,

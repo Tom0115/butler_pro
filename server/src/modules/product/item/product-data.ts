@@ -1,81 +1,13 @@
-import {
-  ERR,
-  INVENTORY_BIZ_TYPES,
-  PRODUCT_BATCH_DELETE_SKIP_REASON,
-} from '@butler/api-contracts';
-import type {
-  PriceTarget,
-  ProductBatchDeleteSkipReason,
-  ProductDto,
-  ProductStatus,
-} from '@butler/api-contracts';
+import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
+import type { PriceTarget, ProductDto, ProductStatus } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { dec, equalsDecimal, exactMoney, exactQuantity } from '@butler/money-kernel';
-import type { CasDomain } from '../../../common/crud/cas.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import type { DbGuardMap } from '../../../common/prisma/guard-db.js';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { buildSearchText, compactKey } from '../../../common/utils/search-text.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { toDbId, toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
-import { CATEGORY_NOT_FOUND_ON_WRITE } from '../dictionaries/reference-lock.js';
-
-export const PRODUCT_NOT_FOUND = { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' };
-export const PRODUCT_VERSION_CONFLICT = {
-  code: ERR.PRODUCT.VERSION_CONFLICT,
-  message: '该商品已被他人修改，请刷新后重试',
-};
-
-export const PRODUCT_CAS: CasDomain = {
-  domain: 'product',
-  notFound: PRODUCT_NOT_FOUND,
-  conflict: PRODUCT_VERSION_CONFLICT,
-};
-
-export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByField'> {
-  return {
-    uniqueByField: (target) => {
-      if (target.includes('dup_key')) {
-        return {
-          code: ERR.PRODUCT.NAME_DUPLICATED,
-          message: '商品已存在（名称+规格+品牌相同）；若属已停用的商品，请在商品管理中取消「隐藏停用商品」后启用',
-          details: { uniqueField: 'dup_key' },
-        };
-      }
-      if (target.includes('code')) {
-        return {
-          code: ERR.PRODUCT.CODE_EXISTS,
-          message: `商品编码"${code}"已存在`,
-          details: { uniqueField: 'code' },
-        };
-      }
-
-      return {
-        code: ERR.PRODUCT.CODE_EXISTS,
-        message: '商品编码或「名称+规格+品牌」与已有商品冲突，请核对后再提交',
-      };
-    },
-  };
-}
-
-export const PRODUCT_FK_GUARD = {
-  fkByField: (field: string) => {
-    if (field.includes('category')) {
-      return CATEGORY_NOT_FOUND_ON_WRITE;
-    }
-    if (field.includes('brand')) {
-      return { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '所选品牌不存在或已被删除，请重新选择' };
-    }
-    if (field.includes('unit')) {
-      return { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '所选单位不存在或已被删除，请重新选择' };
-    }
-    return undefined;
-  },
-  fk: {
-    code: ERR.PRODUCT.UNIT_NOT_FOUND,
-    message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试',
-  },
-} satisfies Pick<DbGuardMap, 'fk' | 'fkByField'>;
+import { PRODUCT_NOT_FOUND } from './product-guard.js';
 
 export const DUP_SEPARATOR = '\u0001';
 
@@ -293,33 +225,6 @@ export async function loadProductDetailRow(
   return row;
 }
 
-type ProductReferenceDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
-
-type ProductReferenceCounts = Map<bigint, number>;
-
-export async function findReferencedProductIds(
-  db: ProductReferenceDb,
-  ids: readonly bigint[],
-): Promise<ProductReferenceCounts> {
-  const counts: ProductReferenceCounts = new Map();
-  if (ids.length === 0) return counts;
-
-  const idList = Prisma.join(ids.map((id) => Prisma.sql`${id}::bigint`));
-  const rows = await db.$queryRaw<Array<{ productId: bigint; count: bigint | number }>>`
-    SELECT product_id AS "productId", COUNT(*)::bigint AS count
-    FROM (
-      SELECT product_id FROM sales_order_items WHERE product_id IN (${idList})
-      UNION ALL
-      SELECT product_id FROM sale_return_items WHERE product_id IN (${idList})
-    ) referenced
-    GROUP BY product_id
-  `;
-  for (const row of rows) {
-    counts.set(row.productId, Number(row.count));
-  }
-  return counts;
-}
-
 export interface PriceChange {
   target: PriceTarget;
   from: string | null;
@@ -349,83 +254,4 @@ export async function recordPriceHistory(
       username,
     })),
   });
-}
-
-type ProductInUseReason = Exclude<
-  ProductBatchDeleteSkipReason,
-  typeof PRODUCT_BATCH_DELETE_SKIP_REASON.MISSING
->;
-
-interface ProductInUseFacts {
-  qty: string | null;
-  recordCount: number;
-  refCount: number;
-}
-
-export function classifyProductInUse(facts: ProductInUseFacts): ProductInUseReason | null {
-  if (facts.refCount > 0) return PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED;
-  if (facts.qty != null && !dec(facts.qty).isZero()) {
-    return PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK;
-  }
-  if (facts.recordCount > 0) return PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS;
-  return null;
-}
-
-type ProductMutationAction = 'unit' | 'delete';
-
-const PRODUCT_IN_USE_CODE = {
-  [PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED]: ERR.PRODUCT.IN_USE,
-  [PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK]: ERR.PRODUCT.HAS_STOCK,
-  [PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS]: ERR.PRODUCT.HAS_RECORDS,
-};
-
-const PRODUCT_IN_USE_TAIL = {
-  unit: '，单位不可修改；请新建商品',
-  delete: '，不可删除；请改用「停用」',
-} satisfies Record<ProductMutationAction, string>;
-
-export function productInUseFactText(
-  reason: ProductInUseReason,
-  facts: ProductInUseFacts,
-): string {
-  if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED) {
-    return `已被 ${facts.refCount} 条单据明细引用（销售/退货）`;
-  }
-  if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
-    return `仍有库存（${facts.qty}）且有出入库流水`;
-  }
-  return `已有 ${facts.recordCount} 条出入库流水`;
-}
-
-export function throwProductInUse(
-  reason: ProductInUseReason,
-  facts: ProductInUseFacts,
-  action: ProductMutationAction,
-): never {
-  throw new BizException(
-    PRODUCT_IN_USE_CODE[reason],
-    `商品${productInUseFactText(reason, facts)}${PRODUCT_IN_USE_TAIL[action]}`,
-    { ...facts },
-  );
-}
-
-export function toProductInUseFacts(
-  qty: string | null,
-  recordCount: number,
-  refCount: number,
-): ProductInUseFacts {
-  return { qty: qty == null ? null : String(dec(qty)), recordCount, refCount };
-}
-
-export async function assertProductNotInUse(
-  tx: Prisma.TransactionClient,
-  productId: bigint,
-  qty: string | null,
-  action: ProductMutationAction,
-): Promise<void> {
-  const refCount = (await findReferencedProductIds(tx, [productId])).get(productId) ?? 0;
-  const recordCount = await tx.inventoryRecord.count({ where: { productId } });
-  const facts = toProductInUseFacts(qty, recordCount, refCount);
-  const reason = classifyProductInUse(facts);
-  if (reason) throwProductInUse(reason, facts, action);
 }

@@ -24,15 +24,14 @@ import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { toDbId, toWireId } from '../../../common/utils/wire-id.js';
 import { lockCategoryRow } from '../dictionaries/reference-lock.js';
+import { PRODUCT_NOT_FOUND } from './product-guard.js';
 import {
-  PRODUCT_NOT_FOUND,
   classifyProductInUse,
   findReferencedProductIds,
-  productAuditSnapshot,
   productInUseFactText,
   toProductInUseFacts,
-  type ProductAuditRow,
-} from './product-data.js';
+} from './product-in-use.js';
+import { productAuditSnapshot, type ProductAuditRow } from './product-data.js';
 
 @Injectable()
 export class ProductBatchService {
