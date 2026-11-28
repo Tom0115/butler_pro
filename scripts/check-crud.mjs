@@ -203,7 +203,7 @@ const REGISTRY = [
     methods: {
       update: [WRITE_TX, [/this\.applyUpdate\(/, 'update 必须走 applyUpdate（事务体）']],
       applyUpdate: [
-        [/where: \{ id: toDbId\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
+        [/where: \{ id: productId, version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
         [/requireCasRow\(/, '空数组必须走 requireCasRow（区分不存在/版本冲突并带 currentVersion）'],
         AUDIT_TX,
       ],

@@ -178,8 +178,9 @@ export class ProductUpdateService {
     ctx: UpdateContext,
     operator: AuthUser,
   ): Promise<ProductDto> {
+    const productId = toDbId(dto.id);
     const rows = await tx.product.updateManyAndReturn({
-      where: { id: toDbId(dto.id), version: dto.version },
+      where: { id: productId, version: dto.version },
       data: { ...ctx.data, version: { increment: 1 } },
     });
 
@@ -187,7 +188,7 @@ export class ProductUpdateService {
       rows[0] ?? null,
       () =>
         tx.product.findUnique({
-          where: { id: toDbId(dto.id) },
+          where: { id: productId },
           select: { version: true },
         }),
       PRODUCT_CAS,
