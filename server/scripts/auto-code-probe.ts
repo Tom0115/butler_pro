@@ -5,7 +5,7 @@ import { Prisma, PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
-import { nextAutoCode, resyncAutoCodeCounter } from '../src/modules/product/item/product.service.js';
+import { nextAutoCode, resyncAutoCodeCounter } from '../src/modules/product/item/product-code.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
