@@ -22,7 +22,7 @@ import { type CasDomain, type CasPatch, casAuditDetail, updateWithCas } from '..
 import { changedFields } from '../../../common/crud/changed-fields.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { keywordTextConds, nameRankSql } from '../../../common/utils/search-conditions.js';
-import { buildBrandSearchText } from '../../../common/utils/search-text.js';
+import { buildBrandSearchText } from './brand-search-text.js';
 import { parseKeywordQuery } from '../../../common/utils/keyword-query.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';

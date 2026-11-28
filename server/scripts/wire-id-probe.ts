@@ -4,7 +4,7 @@ import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { CustomerService } from '../src/modules/customer/customer.service.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
-import { buildCustomerSearchText } from '../src/common/utils/search-text.js';
+import { buildCustomerSearchText } from '../src/modules/customer/customer-search-text.js';
 import { toDbId, toWireId } from '../src/common/utils/wire-id.js';
 import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
 

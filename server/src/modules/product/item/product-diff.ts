@@ -1,7 +1,7 @@
 import type { ProductStatus, ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
-import { buildSearchText } from '../../../common/utils/search-text.js';
+import { buildProductSearchText } from './product-search-text.js';
 import {
   canonicalAliases,
   canonicalSearchText,
@@ -123,7 +123,7 @@ function diffProductWrite(
   for (const key of DERIVED_KEYS) {
     if (key === 'searchText') {
       const beforeAliases = splitAliasColumn(before.aliases);
-      const beforeAsStored = buildSearchText({
+      const beforeAsStored = buildProductSearchText({
         name: before.name,
         code: before.code,
         spec: before.spec,

@@ -7,7 +7,7 @@ import { SaleService } from '../src/modules/sale/order/sale.service.js';
 import { SaleOutboundService } from '../src/modules/sale/order/sale-outbound.service.js';
 import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.js';
 import { makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
-import { buildCustomerSearchText } from '../src/common/utils/search-text.js';
+import { buildCustomerSearchText } from '../src/modules/customer/customer-search-text.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
 
 const check = makeCheck('sale-last-price');

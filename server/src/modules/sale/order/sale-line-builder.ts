@@ -3,7 +3,7 @@ import { ERR } from '@butler/api-contracts';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { CUSTOM_PRODUCT_UNIT_REQUIRED, LINE_PRICE_INCONSISTENT, assertNoDuplicateProductIds } from '../order-items.js';
 import { productMissingMessage, assertProductsPresent } from '../product-assert.js';
-import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
+import { buildItemSearchText, splitAliasText } from '../item-search-text.js';
 import { discountPrice, exactMoney, lineAmount, exactRate, taxOf } from '@butler/money-kernel';
 import { toDbId } from '../../../common/utils/wire-id.js';
 export type PricedSaleLine = {

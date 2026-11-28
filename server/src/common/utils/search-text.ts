@@ -65,8 +65,8 @@ function expandTermInitials(term: string): string[] {
   return [...results];
 }
 
-// 多词汇成词袋：逐词取三形态、去重、空格连接——search_text 的最终形态
-function collectForms(terms: Array<string | null | undefined>, pinyinMode: 'full' | 'initials'): string {
+// 多词汇成词袋：逐词取三形态、去重、空格连接——各域 search_text 拼装件的唯一底座
+export function buildSearchBag(terms: Array<string | null | undefined>, pinyinMode: 'full' | 'initials'): string {
   const out = new Set<string>();
   for (const term of terms) {
     if (!term) continue;
@@ -76,53 +76,5 @@ function collectForms(terms: Array<string | null | undefined>, pinyinMode: 'full
     for (const word of forms.words) out.add(word);
   }
   return [...out].join(' ');
-}
-
-// 商品 search_text：名称 + 编码 + 规格 + 别名（全量拼音）
-export function buildSearchText(parts: {
-  name: string;
-  code: string;
-  spec?: string | null;
-  aliases?: string[];
-}): string {
-  return collectForms([parts.name, parts.code, parts.spec, ...(parts.aliases ?? [])], 'full');
-}
-
-// 品牌 search_text：仅名称
-export function buildBrandSearchText(name: string): string {
-  return collectForms([name], 'full');
-}
-
-// 客户 search_text：名称 + 联系人 + 电话
-export function buildCustomerSearchText(parts: {
-  name: string;
-  contact?: string | null;
-  phone?: string | null;
-}): string {
-  return collectForms([parts.name, parts.contact, parts.phone], 'full');
-}
-
-// 行项目 search_text：名称/编码/规格/品牌名/别名/单位（首字母模式，省体积）
-export function buildItemSearchText(parts: {
-  name: string;
-  code?: string | null;
-  spec?: string | null;
-  brandName?: string | null;
-  aliases?: string[];
-  unit?: string | null;
-}): string {
-  return collectForms(
-    [parts.name, parts.code, parts.spec, parts.brandName, ...(parts.aliases ?? []), parts.unit],
-    'initials',
-  );
-}
-
-// 别名拆分：按半角/全角逗号切、去空白项
-export function splitAliasText(raw: string | null | undefined): string[] {
-  if (!raw) return [];
-  return raw
-    .split(/[,，]/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
 }
 

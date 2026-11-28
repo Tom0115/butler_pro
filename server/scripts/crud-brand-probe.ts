@@ -5,7 +5,7 @@ import { BRAND_STATUS, ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { BrandService } from '../src/modules/product/dictionaries/brand.service.js';
-import { buildBrandSearchText } from '../src/common/utils/search-text.js';
+import { buildBrandSearchText } from '../src/modules/product/dictionaries/brand-search-text.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import type { AuthUser } from '../src/modules/auth/auth.decorators.js';

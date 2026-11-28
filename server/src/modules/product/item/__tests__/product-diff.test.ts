@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PRODUCT_STATUS } from '@butler/api-contracts';
 import type { ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
-import { buildSearchText } from '../../../../common/utils/search-text.js';
+import { buildProductSearchText } from '../product-search-text.js';
 import { buildProductUpdatePatch, type ProductUpdateBefore } from '../product-diff.js';
 import { canonicalSearchText, toProductData, type ProductEditableInput } from '../product-write.js';
 
@@ -255,7 +255,7 @@ describe('buildProductUpdatePatch · 差量判定', () => {
   });
 
   it('legacy searchText（别名乱序旧格式）且只改无关字段：不捎带迁移派生列', () => {
-    const legacy = buildSearchText({
+    const legacy = buildProductSearchText({
       name: '得力 A4 复印纸',
       code: 'T2001',
       spec: null,
@@ -267,7 +267,7 @@ describe('buildProductUpdatePatch · 差量判定', () => {
   });
 
   it('legacy searchText 且文本字段变更：迁移为 canonical 形态', () => {
-    const legacy = buildSearchText({
+    const legacy = buildProductSearchText({
       name: '得力 A4 复印纸',
       code: 'T2001',
       spec: null,

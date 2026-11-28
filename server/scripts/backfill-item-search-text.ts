@@ -2,7 +2,7 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
-import { buildItemSearchText, splitAliasText } from '../src/common/utils/search-text.js';
+import { buildItemSearchText, splitAliasText } from '../src/modules/sale/item-search-text.js';
 
 const BATCH = 1000;
 

@@ -6,7 +6,7 @@ import { BrandService } from './brand.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { buildBrandSearchText } from '../../../common/utils/search-text.js';
+import { buildBrandSearchText } from './brand-search-text.js';
 
 type LogEntry = Record<string, unknown>;
 

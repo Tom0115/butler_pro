@@ -7,7 +7,7 @@ import { CustomerService } from '../src/modules/customer/customer.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import { parseDate } from '../src/common/utils/date.js';
-import { buildCustomerSearchText } from '../src/common/utils/search-text.js';
+import { buildCustomerSearchText } from '../src/modules/customer/customer-search-text.js';
 import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
 

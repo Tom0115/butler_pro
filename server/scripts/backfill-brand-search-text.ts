@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
-import { buildBrandSearchText } from '../src/common/utils/search-text.js';
+import { buildBrandSearchText } from '../src/modules/product/dictionaries/brand-search-text.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
-import { buildSearchText } from '../src/common/utils/search-text.js';
+import { buildProductSearchText } from '../src/modules/product/item/product-search-text.js';
 
 function splitAliasColumn(raw: string | null): string[] {
   return raw ? raw.split(',').filter(Boolean) : [];
@@ -30,7 +30,7 @@ async function main(): Promise<void> {
     }>('SELECT id, code, name, spec, aliases, search_text FROM products ORDER BY id');
     let updated = 0;
     for (const r of rows) {
-      const expected = buildSearchText({
+      const expected = buildProductSearchText({
         name: r.name,
         code: r.code,
         spec: r.spec,

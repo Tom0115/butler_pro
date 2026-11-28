@@ -2,7 +2,8 @@ import type { PriceTarget, ProductStatus } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { equalsDecimal, exactMoney, exactQuantity } from '@butler/money-kernel';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
-import { buildSearchText, compactKey } from '../../../common/utils/search-text.js';
+import { compactKey } from '../../../common/utils/search-text.js';
+import { buildProductSearchText } from './product-search-text.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 
 export const DUP_SEPARATOR = '\u0001';
@@ -45,7 +46,7 @@ export function toProductData(dto: ProductEditableInput) {
     code: dto.code,
     name: dto.name,
     aliases: aliases.length ? aliases.join(',') : null,
-    searchText: buildSearchText({
+    searchText: buildProductSearchText({
       name: dto.name,
       code: dto.code,
       spec: dto.spec,
@@ -84,7 +85,7 @@ export function canonicalSearchText(parts: {
   spec: string | null | undefined;
   aliases: readonly string[];
 }): string {
-  return buildSearchText({ ...parts, aliases: canonicalAliases(parts.aliases) });
+  return buildProductSearchText({ ...parts, aliases: canonicalAliases(parts.aliases) });
 }
 
 export function purchasePriceInput(value: string | null | undefined): { purchasePrice?: string | null } {
