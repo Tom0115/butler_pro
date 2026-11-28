@@ -75,18 +75,18 @@ export class ProductUpdateService {
         context: 'productUpdate',
       },
       async (tx) => {
-        const ctx = await this.loadUpdateContext(tx, dto);
+        const ctx = await this.buildUpdateContext(tx, dto);
         if (ctx.changed.length === 0) {
           return toProductDto(await loadProductDetailRow(tx, toDbId(dto.id)));
         }
-        await this.lockUpdateTargets(tx, dto, ctx);
-        await this.assertUnitChangeAllowed(tx, dto, ctx);
-        return this.persistUpdate(tx, dto, ctx, operator);
+        await this.lockChangedDictionaryRows(tx, dto, ctx);
+        await this.assertUnitChangeEligible(tx, dto, ctx);
+        return this.applyUpdate(tx, dto, ctx, operator);
       },
     );
   }
 
-  private async loadUpdateContext(
+  private async buildUpdateContext(
     tx: Prisma.TransactionClient,
     dto: ProductUpdateDto,
   ): Promise<UpdateContext> {
@@ -135,7 +135,7 @@ export class ProductUpdateService {
     return { before, input, data, changed, unitChanged };
   }
 
-  private async lockUpdateTargets(
+  private async lockChangedDictionaryRows(
     tx: Prisma.TransactionClient,
     dto: ProductUpdateDto,
     ctx: UpdateContext,
@@ -155,7 +155,7 @@ export class ProductUpdateService {
     }
   }
 
-  private async assertUnitChangeAllowed(
+  private async assertUnitChangeEligible(
     tx: Prisma.TransactionClient,
     dto: ProductUpdateDto,
     ctx: UpdateContext,
@@ -171,7 +171,7 @@ export class ProductUpdateService {
     await assertProductNotInUse(tx, toDbId(dto.id), qty, 'unit');
   }
 
-  private async persistUpdate(
+  private async applyUpdate(
     tx: Prisma.TransactionClient,
     dto: ProductUpdateDto,
     ctx: UpdateContext,
