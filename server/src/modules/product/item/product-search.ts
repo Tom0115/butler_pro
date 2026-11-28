@@ -4,7 +4,7 @@ import {
   escapeLikePattern,
   prefixPattern,
 } from '../../../common/utils/like-escape.js';
-import { compactKey } from '../../../common/utils/search-text.js';
+import { compactKey } from '../../../common/utils/search-forms.js';
 import {
   parseKeywordQuery,
   splitKeywords,

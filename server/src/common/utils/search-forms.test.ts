@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSearchForms } from './search-text.js';
+import { buildSearchForms } from './search-forms.js';
 
 describe('buildSearchForms（三形态：raw 保符号 / compact 连写 / words 分词）', () => {
   it('K-1型开关：raw 保横线、compact 连写、words 拆开', () => {

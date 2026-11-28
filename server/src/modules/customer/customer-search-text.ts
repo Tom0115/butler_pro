@@ -1,4 +1,4 @@
-import { buildSearchBag } from '../../common/utils/search-text.js';
+import { buildSearchBag } from '../../common/utils/search-forms.js';
 
 // 客户 search_text：名称 + 联系人 + 电话
 export function buildCustomerSearchText(parts: {

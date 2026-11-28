@@ -1,4 +1,4 @@
-import { buildSearchBag } from '../../common/utils/search-text.js';
+import { buildSearchBag } from '../../common/utils/search-forms.js';
 
 // 行项目 search_text：名称/编码/规格/品牌名/别名/单位（首字母模式，省体积）
 export function buildItemSearchText(parts: {

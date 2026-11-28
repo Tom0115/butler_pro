@@ -2,7 +2,7 @@ import type { PriceTarget, ProductStatus } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { equalsDecimal, exactMoney, exactQuantity } from '@butler/money-kernel';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
-import { compactKey } from '../../../common/utils/search-text.js';
+import { compactKey } from '../../../common/utils/search-forms.js';
 import { buildProductSearchText } from './product-search-text.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 

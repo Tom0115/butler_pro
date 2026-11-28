@@ -1,4 +1,4 @@
-import { normalize, toCompactForm, toRawForm } from './search-text.js';
+import { normalize, toCompactForm, toRawForm } from './search-forms.js';
 
 // fallback 档切词：归一（弃符号）后按空白切——precise 档未命中时的降级关键词
 export function splitKeywords(input: string): string[] {
