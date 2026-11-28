@@ -161,14 +161,15 @@ export class ProductUpdateService {
     ctx: UpdateContext,
   ): Promise<void> {
     if (!ctx.unitChanged) return;
+    const productId = toDbId(dto.id);
     const lockedRow = await tx.$queryRaw<Array<{ id: bigint }>>`
-      SELECT id FROM products WHERE id = ${toDbId(dto.id)} FOR UPDATE
+      SELECT id FROM products WHERE id = ${productId} FOR UPDATE
     `;
     if (lockedRow.length === 0) {
       throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
     }
-    const qty = await this.inventory.findLockedStockQty(tx, toDbId(dto.id));
-    await assertProductNotInUse(tx, toDbId(dto.id), qty, 'unit');
+    const qty = await this.inventory.findLockedStockQty(tx, productId);
+    await assertProductNotInUse(tx, productId, qty, 'unit');
   }
 
   private async applyUpdate(
