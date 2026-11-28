@@ -1,7 +1,7 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { containsPattern, prefixPattern } from './like-escape.js';
 import { normalizeForDup } from './name-dup.js';
-import type { KeywordPhrase } from './search-text.js';
+import type { KeywordPhrase } from './keyword-query.js';
 
 export function keywordTextConds(units: KeywordPhrase[]): Prisma.Sql[] {
   return units.map(

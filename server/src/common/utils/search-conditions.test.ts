@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { keywordTextConds, nameRankSql } from './search-conditions.js';
-import { parseKeywordQuery } from './search-text.js';
+import { parseKeywordQuery } from './keyword-query.js';
 
 describe('keywordTextConds', () => {
   it('空关键词零词元 → 空数组，调用方自行兜 TRUE', () => {

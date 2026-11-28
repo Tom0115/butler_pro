@@ -4,12 +4,12 @@ import {
   escapeLikePattern,
   prefixPattern,
 } from '../../../common/utils/like-escape.js';
+import { compactKey } from '../../../common/utils/search-text.js';
 import {
-  compactKey,
   parseKeywordQuery,
   splitKeywords,
   type KeywordPhrase,
-} from '../../../common/utils/search-text.js';
+} from '../../../common/utils/keyword-query.js';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 
 export type BrandKeywordDb = Pick<Prisma.TransactionClient, 'brand'>;

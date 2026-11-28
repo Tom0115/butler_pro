@@ -1,6 +1,6 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
-import { unitNeedles, type KeywordUnit } from '../../../common/utils/search-text.js';
+import { unitNeedles, type KeywordUnit } from '../../../common/utils/keyword-query.js';
 import {
   buildProductSearchPlan,
   phraseMatchSql,

@@ -1,8 +1,8 @@
 import { pinyin } from 'pinyin-pro';
 import { foldFullwidth, stripInvisible } from '@butler/api-contracts';
 
-// 关键词归一（严格档）：弃符号与非白名单文字（拉丁/汉字/希腊/西里尔/数字外全弃），供词袋与拼音展开用
-function normalize(raw: string): string {
+// 关键词归一（严格档）：弃符号与非白名单文字（拉丁/汉字/希腊/西里尔/数字外全弃），供词袋、拼音展开与查询降级分词用
+export function normalize(raw: string): string {
 
   return foldFullwidth(stripInvisible(raw.replace(/[\t\n\r\v\f]/g, ' ')))
     .replace(/[^\p{Script=Latin}\p{Script=Han}\p{Script=Greek}\p{Script=Cyrillic}\d]+/gu, ' ')
@@ -13,7 +13,7 @@ function normalize(raw: string): string {
 export type SearchForms = { raw: string; compact: string; words: string[] };
 
 // 宽松归一（raw 档）：保符号、空白压缩、小写——精确阶段 LIKE 匹配的形态
-function toRawForm(value: string): string {
+export function toRawForm(value: string): string {
   return foldFullwidth(stripInvisible(value.replace(/[\t\n\r\v\f]/g, ' ')))
     .replace(/\s+/g, ' ')
     .trim()
@@ -21,7 +21,7 @@ function toRawForm(value: string): string {
 }
 
 // 紧排形态（compact 档）：去符号只留小写字母数字汉字——加速档匹配用
-function toCompactForm(raw: string): string {
+export function toCompactForm(raw: string): string {
   return raw.replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
 }
 
@@ -126,38 +126,3 @@ export function splitAliasText(raw: string | null | undefined): string[] {
     .filter((s) => s.length > 0);
 }
 
-// fallback 档切词：归一（弃符号）后按空白切——precise 档未命中时的降级关键词
-export function splitKeywords(input: string): string[] {
-  return normalize(input)
-    .split(/\s+/)
-    .filter((s) => s.length > 0);
-}
-
-export type KeywordPhrase = { raw: string; compact: string };
-
-// precise 档切词：保符号 raw + 每词 compact——精确阶段的双形态关键词
-export function parseKeywordQuery(input: string): KeywordPhrase[] {
-  const text = toRawForm(input);
-  if (!text) return [];
-  return text
-    .split(' ')
-    .filter((s) => s.length > 0)
-    .map((raw) => ({ raw, compact: toCompactForm(raw) }));
-}
-
-export type KeywordUnit = KeywordPhrase;
-
-export type KeywordPlan = { precise: KeywordUnit[]; fallback: KeywordUnit[] };
-
-// 两阶段检索计划：precise（保符号双形态）+ fallback（弃符号降级词）
-export function planKeyword(input: string): KeywordPlan {
-  return {
-    precise: parseKeywordQuery(input),
-    fallback: splitKeywords(input).map((w) => ({ raw: w, compact: '' })),
-  };
-}
-
-// 一个关键词的 LIKE 匹配形态：compact 有意义（非空且异于 raw）时 raw + compact 双 needle，否则只 raw
-export function unitNeedles(unit: KeywordUnit): string[] {
-  return unit.compact && unit.compact !== unit.raw ? [unit.raw, unit.compact] : [unit.raw];
-}
