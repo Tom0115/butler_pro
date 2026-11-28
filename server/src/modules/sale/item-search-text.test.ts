@@ -28,6 +28,12 @@ describe('buildItemSearchText（销售明细行级版：原词+首字母，无�
     assert.ok(st.includes('2p') && st.includes('40a'), '规格分词');
     assert.ok(st.includes('台'));
   });
+
+  it('混排行首字母带紧排变体：快打连打 dlq63a 命中（2026-11-28）', () => {
+    const st = buildItemSearchText({ name: '断路器 63A', code: 'P00123', unit: '个' });
+    assert.ok(st.includes('dlq 63a'), '首字母原态（空界继承建档名）');
+    assert.ok(st.includes('dlq63a'), '首字母紧排：连打不再零结果');
+  });
 });
 
 describe('splitAliasText', () => {

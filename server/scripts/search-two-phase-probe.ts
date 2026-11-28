@@ -43,6 +43,7 @@ async function main(): Promise<void> {
     { name: 'SKU-1线', code: '__probe_search_sku1' },
     { name: '可乐（大瓶）', code: '__probe_search_cola' },
     { name: '！！！1w', code: '__probe_search_bang' },
+    { name: '可口可乐 330ml', code: '__probe_search_kele' },
   ];
 
   const created: bigint[] = [];
@@ -106,6 +107,15 @@ async function main(): Promise<void> {
     const asciiBang = await search('!!!');
     if (!asciiBang.some((r) => r.name === '！！！1w')) {
       fail(`搜 "!!!" 没命中 "！！！1w"（命中 ${asciiBang.length} 行）`);
+    }
+
+    const pinyinCompact = await search('kekoukele330ml');
+    if (!pinyinCompact.some((r) => r.name === '可口可乐 330ml')) {
+      fail(`搜 "kekoukele330ml" 没命中 "可口可乐 330ml"（拼音展开缺紧排变体，建档空格连打漏，命中 ${pinyinCompact.length} 行）`);
+    }
+    const initialsCompact = await search('kkkl330ml');
+    if (!initialsCompact.some((r) => r.name === '可口可乐 330ml')) {
+      fail(`搜 "kkkl330ml" 没命中 "可口可乐 330ml"（首字母展开缺紧排变体，命中 ${initialsCompact.length} 行）`);
     }
 
     const stock = await new InventoryService(prisma as unknown as PrismaService).stockList({
@@ -198,7 +208,7 @@ async function main(): Promise<void> {
     }
 
     console.log(
-      'probe:search PASS — 三形态索引 + 两阶段检索 + 客户单列检索全部断言成立（含纯符号关键词不 500、库存/客户/销售/退货四处列表与商品同口径、条目表精确支真能命中、客户备注不参与关键字）',
+      'probe:search PASS — 三形态索引 + 两阶段检索 + 客户单列检索全部断言成立（含纯符号关键词不 500、库存/客户/销售/退货四处列表与商品同口径、条目表精确支真能命中、客户备注不参与关键字、拼音展开紧排变体连打命中）',
     );
   } finally {
     if (custIds.length > 0) {

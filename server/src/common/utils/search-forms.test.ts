@@ -22,4 +22,16 @@ describe('buildSearchForms（三形态：raw 保符号 / compact 连写 / words 
     assert.ok(f.words.includes('dlq'));
     assert.ok(!f.words.includes('duanluqi'));
   });
+
+  it('混排词拼音展开带紧排变体：连打空界不漏（2026-11-28）', () => {
+    const f = buildSearchForms('可口可乐 330ml');
+    assert.ok(f.words.includes('kekoukele 330ml'), '全拼原态（空界继承建档名）');
+    assert.ok(f.words.includes('kekoukele330ml'), '全拼紧排（建档空格习惯查询方无法复现）');
+    assert.ok(f.words.includes('kkkl330ml'), '首字母紧排（快打自然连打）');
+  });
+
+  it('纯汉字词紧排变体与原态去重，词袋零增量', () => {
+    assert.deepEqual(buildSearchForms('可乐').words, ['可乐', 'kele', 'kl']);
+    assert.deepEqual(buildSearchForms('断路器', 'initials').words, ['断路器', 'dlq']);
+  });
 });

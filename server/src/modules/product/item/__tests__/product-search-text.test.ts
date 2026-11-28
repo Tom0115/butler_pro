@@ -48,6 +48,13 @@ describe('buildProductSearchText', () => {
     assert.ok(st.includes('k') && st.includes('1'), '分词形态仍在（兜写法差异）');
   });
 
+  it('混排词拼音紧排变体进词袋：整拼连打能命中（2026-11-28）', () => {
+    const st = buildProductSearchText({ name: '可口可乐 330ml', code: 'P1001' });
+    assert.ok(st.includes('kekoukele 330ml'), '全拼原态（空界继承建档名）');
+    assert.ok(st.includes('kekoukele330ml'), '全拼紧排：`kekoukele330ml` 连打不再零结果');
+    assert.ok(st.includes('kkkl330ml'), '首字母紧排：快打连打命中');
+  });
+
   it('全角字母数字先折半角（2026-10-31）：否则全角行任何关键词都搜不到', () => {
     const st = buildProductSearchText({ name: 'ＡＢＣ开关', code: 'Ｐ１００１' });
     assert.ok(st.includes('abc'), '全角 ＡＢＣ 折叠成 abc 才进得了白名单');

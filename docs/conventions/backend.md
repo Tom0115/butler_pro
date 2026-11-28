@@ -501,15 +501,15 @@
 |---|---|---|
 | `raw` 保符号 | `k-1型开关` | 含符号的输入整段命中，不被拆成 `k` 和 `1` |
 | `compact` 连写 | `k1型开关` | 搜 `k1` 也能找到 `K-1` |
-| `words` 分词 + 拼音 | `k 1 型开关 xingkaiguan xk` | 兜写法差异（拼音、符号变体、多词） |
+| `words` 分词 + 拼音（展开串各带紧排变体） | `k 1型开关 k 1xingkaiguan k1xingkaiguan k 1xkg k1xkg` | 兜写法差异（拼音、符号变体、多词、连打） |
 
-三种都写进 `search_text`（LIKE 是子串匹配，谁命中都算）。查询分两阶段：**先精确**——每段输入整段匹配 `raw` / `compact`（`k-1` 只认 `%k-1%` 或 `%k1%`），品牌按同两形态在 `brands.search_text` 上命中；**精确零命中才回退**到分词逐词 AND（旧口径，召回高但会把 `k-1` 拆成 k 和 1）。
+三种都写进 `search_text`（LIKE 是子串匹配，谁命中都算）。**拼音展开串必带紧排变体**（2026-11-28）：展开串的空界继承建档名混排处的空格习惯（`可乐 330ml` 全拼是 `kekoukele 330ml`），查询方无法复现建档空格，与 raw 同理须 compact 对冲——`kekoukele330ml` / `kkkl330ml` 连打才命中；纯汉字词紧排=原态，Set 去重零增量。查询分两阶段：**先精确**——每段输入整段匹配 `raw` / `compact`（`k-1` 只认 `%k-1%` 或 `%k1%`），品牌按同两形态在 `brands.search_text` 上命中；**精确零命中才回退**到分词逐词 AND（旧口径，召回高但会把 `k-1` 拆成 k 和 1）。
 
 **零命中就是零命中**：输入里没有任何能进词袋的字符（`@@@`、`%`）时，精确阶段是最终答案，**不再回退成"不过滤"**——否则搜 `@` 会把全表当结果返回（2026-11-01 起五处列表统一如此）。
 
 **列表检索口径（2026-11-23 定口径，2026-11-28 随文件拆分更正表述）**：商品、实时库存、销售单、销售退货走两阶段检索（精确 = `parseKeywordQuery` 双形态词元，回退 = `splitKeywords` 降级分词；两阶段由各调用点按 phase 取用，无 `planKeyword` 中间层——它曾是只被测试引用的影子抽象，已删），SQL 支共用 `phraseMatchSql`、档案支共用 `productBrandPhraseMatch`；客户/品牌走单列 `search_text` 检索（不参与两阶段回退，见上方客户段与品牌段）。商品列表排命中形态档（编码相等/前缀），销售/退货排序落在单号/名称，客户落在名称精确/前缀。
 
-判据：`pnpm --filter @butler/server probe:search`（含客户单列检索）——`k1` 命中 `K-1型开关`、`k-1` **不**命中 `K2-1`/`SKU-1`、`可乐【大瓶】` 命中 `可乐（大瓶）`、纯符号关键词不 500、库存/客户两处列表同样不退化、销售/退货的条目表精确支真能命中（不是恒走回退）、客户电话/联系人全拼命中且备注不参与。改了 `search_text` 的生成规则必须重跑四个回填脚本（`db:backfill:product-search` / `db:backfill:brand-search` / `backfill-item-search-text.ts` / `backfill-return-item-search-text.ts`），否则存量行只有旧形态、精确阶段命中不到；客户 `search_text` 另跑 `pnpm db:backfill:customer-search`。
+判据：`pnpm --filter @butler/server probe:search`（含客户单列检索）——`k1` 命中 `K-1型开关`、`k-1` **不**命中 `K2-1`/`SKU-1`、`可乐【大瓶】` 命中 `可乐（大瓶）`、纯符号关键词不 500、库存/客户两处列表同样不退化、销售/退货的条目表精确支真能命中（不是恒走回退）、客户电话/联系人全拼命中且备注不参与、`kekoukele330ml`/`kkkl330ml` 连打命中 `可口可乐 330ml`（拼音展开必带紧排变体）。改了 `search_text` 的生成规则必须重跑四个回填脚本（`db:backfill:product-search` / `db:backfill:brand-search` / `backfill-item-search-text.ts` / `backfill-return-item-search-text.ts`），否则存量行只有旧形态、精确阶段命中不到；客户 `search_text` 另跑 `pnpm db:backfill:customer-search`。
 
 ### 五、输入 → 落库 → 搜得到吗
 
@@ -526,6 +526,7 @@
 | `!!!` / `🍺` 当名称 | `!!!` / `🍺` 原样 | 能，整段照输即命中（`raw` 形态保符号）；单字符 `!` 也命中 |
 | `!!!` 当编码 | — 拒（至少要有一个字母、数字或汉字） | — |
 | `可乐` | `可乐` | 能，输 `可乐` / `kele` / `kl` |
+| `可口可乐 330ml` | 原样 | 能，输 `kekoukele 330ml` / `kekoukele330ml`（拼音连打）/ `kkkl330ml` 任一 |
 | `正　　泰` | `正 泰`（空白压缩） | 能，且与 `正 泰` 视为同名 |
 
 ### 六、边界情形（这一版只有这些）

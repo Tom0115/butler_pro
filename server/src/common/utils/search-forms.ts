@@ -39,7 +39,7 @@ export function buildSearchForms(value: string, pinyinMode: 'full' | 'initials' 
   return { raw, compact, words };
 }
 
-// 全量形态展开：归一词 + 全拼 + 拼音首字母（仅含汉字才做拼音）
+// 全量形态展开：归一词 + 全拼 + 首字母，展开串各补紧排变体（空界继承建档习惯，不紧排则连打不中）；仅含汉字才做拼音
 function expandTerm(term: string): string[] {
   const results = new Set<string>();
   const clean = normalize(term);
@@ -47,20 +47,29 @@ function expandTerm(term: string): string[] {
   if (/[\p{Script=Han}]/u.test(term)) {
     const full = normalize(pinyin(term, { toneType: 'none', type: 'array', nonZh: 'consecutive' }).join(''));
     const abbr = normalize(pinyin(term, { pattern: 'first', toneType: 'none', type: 'array', nonZh: 'consecutive' }).join(''));
-    if (full) results.add(full);
-    if (abbr) results.add(abbr);
+    if (full) {
+      results.add(full);
+      results.add(toCompactForm(full));
+    }
+    if (abbr) {
+      results.add(abbr);
+      results.add(toCompactForm(abbr));
+    }
   }
   return [...results];
 }
 
-// 首字母模式展开：归一词 + 拼音首字母（省体积档，不做全拼）
+// 首字母模式展开：归一词 + 首字母 + 其紧排变体（省体积档，不做全拼）
 function expandTermInitials(term: string): string[] {
   const results = new Set<string>();
   const clean = normalize(term);
   if (clean) results.add(clean);
   if (/[\p{Script=Han}]/u.test(term)) {
     const abbr = normalize(pinyin(term, { pattern: 'first', toneType: 'none', type: 'array', nonZh: 'consecutive' }).join(''));
-    if (abbr) results.add(abbr);
+    if (abbr) {
+      results.add(abbr);
+      results.add(toCompactForm(abbr));
+    }
   }
   return [...results];
 }
