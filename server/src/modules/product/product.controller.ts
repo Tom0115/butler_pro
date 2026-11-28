@@ -33,7 +33,8 @@ import {
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.decorators.js';
-import { ProductCreateService, ProductDeleteService } from './item/product.service.js';
+import { ProductCreateService } from './item/product-create.service.js';
+import { ProductDeleteService } from './item/product-delete.service.js';
 import { ProductPriceService, ProductUpdateService } from './item/product-update.service.js';
 import { ProductQueryService, ProductSuggestService } from './item/product-query.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';

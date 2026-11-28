@@ -180,11 +180,16 @@ const REGISTRY = [
     },
   },
   {
-    // 商品 item 拆为 4 个用例 service + product-data 共享底层：规则按方法体直接绑定
-    file: 'server/src/modules/product/item/product.service.ts',
+    // 商品 item 拆为用例 service + 共享底层（code/guard/in-use/row/write/diff）：规则按方法体直接绑定
+    file: 'server/src/modules/product/item/product-create.service.ts',
     methods: {
       create: [[/this\.createWithCode\(/, 'create 必须走 createWithCode（事务体）']],
       createWithCode: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
+    },
+  },
+  {
+    file: 'server/src/modules/product/item/product-delete.service.ts',
+    methods: {
       delete: [
         WRITE_TX,
         [/assertCasVersion\(/, '删除必须先比对 version（assertCasVersion，在事务内、引用预检之前）'],

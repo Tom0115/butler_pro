@@ -4,7 +4,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PRODUCT_STATUS } from '@butler/api-contracts';
 import { ProductImportCommitService } from '../src/modules/product/import/product-import-commit.service.js';
-import { ProductInsertService } from '../src/modules/product/item/product.service.js';
+import { ProductInsertService } from '../src/modules/product/item/product-create.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { nextAutoCode } from '../src/modules/product/item/product-code.js';
@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     const singleStarted = performance.now();
     const code = await nextAutoCode(prisma);
     const single = await prisma.$transaction((tx) =>
-      inserter.insert(
+      inserter.applyCreation(
         tx,
         {
           name: `${NAME_PREFIX}单人${sfx}`,

@@ -6,7 +6,7 @@ import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import { ProductCreateService, type ProductInsertService } from '../product.service.js';
+import { ProductCreateService, type ProductInsertService } from '../product-create.service.js';
 import { productAuditSnapshot } from '../product-row.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 
@@ -182,13 +182,13 @@ const build = (
   } as unknown as PrismaService;
 
   const inserter = {
-    insert: async (
+    applyCreation: async (
       _tx: unknown,
       _source: unknown,
       opts: { code: string; origin?: 'auto' | 'manual' },
     ) => {
       attempts += 1;
-      captured.events.push('insert:' + opts.code);
+      captured.events.push('applyCreation:' + opts.code);
       captured.inserts.push({ code: opts.code, generated: opts.origin === 'auto' });
       if (options.failWith !== undefined) throw options.failWith;
       if (options.failCodeOnce && attempts === 1) {
@@ -214,7 +214,7 @@ describe('ProductCreateService.create · 自动编码取号', () => {
   it('自动编码先取号、再开业务事务（取号不在事务内）', async () => {
     const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
     await build(captured, 1037n).create(dto({ code: undefined }), operator);
-    assert.deepEqual(captured.events.slice(0, 3), ['orderNo', 'transaction', 'insert:P1037']);
+    assert.deepEqual(captured.events.slice(0, 3), ['orderNo', 'transaction', 'applyCreation:P1037']);
     assert.equal(captured.inserts[0]?.code, 'P1037');
   });
 
@@ -223,7 +223,7 @@ describe('ProductCreateService.create · 自动编码取号', () => {
     await build(captured).create(dto({ code: 'T2001' }), operator);
     assert.ok(!captured.events.includes('orderNo'));
     assert.ok(!captured.events.includes('resync'));
-    assert.deepEqual(captured.events, ['transaction', 'insert:T2001']);
+    assert.deepEqual(captured.events, ['transaction', 'applyCreation:T2001']);
   });
 
   it('首次撞码：抬水位后重取一次并重开事务', async () => {
@@ -235,11 +235,11 @@ describe('ProductCreateService.create · 自动编码取号', () => {
     assert.deepEqual(captured.events, [
       'orderNo',
       'transaction',
-      'insert:P1001',
+      'applyCreation:P1001',
       'resync',
       'orderNo',
       'transaction',
-      'insert:P2000',
+      'applyCreation:P2000',
     ]);
     assert.deepEqual(
       captured.inserts.map((x) => x.code),

@@ -7,7 +7,7 @@ import type { InventoryService } from '../../../inventory/stock/inventory.servic
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
-import { ProductDeleteService } from '../product.service.js';
+import { ProductDeleteService } from '../product-delete.service.js';
 
 const operator: AuthUser = {
   id: 1n,

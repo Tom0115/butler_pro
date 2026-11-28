@@ -21,7 +21,7 @@ import { reserveAutoCodes } from '../item/product-code.js';
 import {
   ProductInsertService,
   type InsertProductSource,
-} from '../item/product.service.js';
+} from '../item/product-create.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { runInSavepoint, withBusinessTx } from '../../../common/db/transaction.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
@@ -109,7 +109,7 @@ export class ProductImportCommitService {
         const code = origin === 'auto' ? reservedCodes[autoCursor++] : state.codeNorm;
         try {
           const written = await runInSavepoint(tx, String(i), () =>
-            this.inserter.insert(
+            this.inserter.applyCreation(
               tx,
               this.buildImportSource(state, data, operator.id),
               { code, origin },
