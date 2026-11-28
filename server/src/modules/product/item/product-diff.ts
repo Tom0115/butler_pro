@@ -11,7 +11,7 @@ import {
   splitAliasColumn,
   toProductData,
   type ProductEditableInput,
-} from './product-data.js';
+} from './product-write.js';
 
 export interface ProductUpdateBefore {
   code: string;

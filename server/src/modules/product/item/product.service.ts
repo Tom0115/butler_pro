@@ -41,13 +41,17 @@ import {
 import { assertProductNotInUse } from './product-in-use.js';
 import {
   loadProductDetailRow,
+  productAuditColumns,
   productAuditSnapshot,
+  toProductDto,
+  type ProductLockedRow,
+} from './product-row.js';
+import {
   purchasePriceInput,
   recordPriceHistory,
   toProductData,
-  toProductDto,
   type ProductEditableInput,
-} from './product-data.js';
+} from './product-write.js';
 
 export interface InsertProductSource {
   name: string;
@@ -205,24 +209,6 @@ export class ProductCreateService {
   }
 }
 
-interface LockedProductRow {
-  id: bigint;
-  version: number;
-  code: string;
-  name: string;
-  spec: string | null;
-  aliases: string | null;
-  categoryId: bigint | null;
-  brandId: bigint | null;
-  unitId: bigint;
-  minStock: string | null;
-  maxStock: string | null;
-  salePrice: string;
-  purchasePrice: string | null;
-  status: string;
-  remark: string | null;
-}
-
 @Injectable()
 export class ProductDeleteService {
   constructor(
@@ -252,17 +238,8 @@ export class ProductDeleteService {
         });
         assertCasVersion(before, PRODUCT_CAS, dto.version);
 
-        const lockedRows = await tx.$queryRaw<LockedProductRow[]>`
-          SELECT id, version, code, name, spec, aliases,
-                 category_id AS "categoryId",
-                 brand_id AS "brandId",
-                 unit_id AS "unitId",
-                 min_stock::text AS "minStock",
-                 max_stock::text AS "maxStock",
-                 sale_price::text AS "salePrice",
-                 purchase_price::text AS "purchasePrice",
-                 status::text AS "status",
-                 remark
+        const lockedRows = await tx.$queryRaw<ProductLockedRow[]>`
+          SELECT id, version, ${productAuditColumns()}
           FROM products
           WHERE id = ${productId}
           FOR UPDATE

@@ -5,7 +5,7 @@ import type { ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { buildSearchText } from '../../../../common/utils/search-text.js';
 import { buildProductUpdatePatch, type ProductUpdateBefore } from '../product-diff.js';
-import { canonicalSearchText, toProductData, type ProductEditableInput } from '../product-data.js';
+import { canonicalSearchText, toProductData, type ProductEditableInput } from '../product-write.js';
 
 const baseInput = (over: Partial<ProductEditableInput> = {}): ProductEditableInput => ({
   code: 'T2001',

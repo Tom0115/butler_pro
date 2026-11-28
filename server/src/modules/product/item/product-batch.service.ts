@@ -31,7 +31,7 @@ import {
   productInUseFactText,
   toProductInUseFacts,
 } from './product-in-use.js';
-import { productAuditSnapshot, type ProductAuditRow } from './product-data.js';
+import { productAuditColumns, productAuditSnapshot, type ProductAuditRow } from './product-row.js';
 
 @Injectable()
 export class ProductBatchService {
@@ -159,16 +159,7 @@ export class ProductBatchService {
 
     const idList = Prisma.join(targets.map((id) => Prisma.sql`${id}::bigint`));
     const locked = await tx.$queryRaw<Array<ProductAuditRow & { id: bigint }>>`
-      SELECT id, code, name, spec, aliases,
-             category_id AS "categoryId",
-             brand_id AS "brandId",
-             unit_id AS "unitId",
-             min_stock::text AS "minStock",
-             max_stock::text AS "maxStock",
-             sale_price::text AS "salePrice",
-             purchase_price::text AS "purchasePrice",
-             status::text AS "status",
-             remark
+      SELECT id, ${productAuditColumns()}
       FROM products WHERE id IN (${idList}) ORDER BY id FOR UPDATE
     `;
     for (const row of locked) lockedById.set(row.id, row);

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Prisma } from '../../../../generated/prisma-client/client.js';
-import { recordPriceHistory } from '../product-data.js';
+import { recordPriceHistory } from '../product-write.js';
 
 type Rows = Array<Record<string, unknown>>;
 

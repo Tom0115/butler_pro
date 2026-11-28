@@ -8,7 +8,7 @@ import type { InventoryService } from '../../../inventory/stock/inventory.servic
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import { ProductPriceService, ProductUpdateService } from '../product-update.service.js';
-import { toProductData } from '../product-data.js';
+import { toProductData } from '../product-write.js';
 
 const operator: AuthUser = { id: 1n, username: '测试员', name: '测试员', tokenVersion: 0 };
 

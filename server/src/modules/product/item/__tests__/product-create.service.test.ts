@@ -7,7 +7,7 @@ import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import { ProductCreateService, type ProductInsertService } from '../product.service.js';
-import { productAuditSnapshot } from '../product-data.js';
+import { productAuditSnapshot } from '../product-row.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 
 interface Captured {

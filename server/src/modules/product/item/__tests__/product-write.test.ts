@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { toProductData, purchasePriceInput, splitAliasColumn } from '../product-data.js';
+import { toProductData, purchasePriceInput, splitAliasColumn } from '../product-write.js';
 
 const baseInput = {
   code: '2001',

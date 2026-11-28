@@ -35,15 +35,13 @@ import {
   productUniqueGuard,
 } from './product-guard.js';
 import { assertProductNotInUse } from './product-in-use.js';
+import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
 import {
-  loadProductDetailRow,
   decimalEquals,
-  productAuditSnapshot,
   recordPriceHistory,
-  toProductDto,
   type PriceChange,
   type ProductEditableInput,
-} from './product-data.js';
+} from './product-write.js';
 import {
   buildProductUpdatePatch,
   idEquals,

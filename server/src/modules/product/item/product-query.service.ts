@@ -31,7 +31,7 @@ import {
   type ProductSearchPlan,
 } from './product-search.js';
 import { PRODUCT_NOT_FOUND } from './product-guard.js';
-import { loadProductDetailRow, toProductDto } from './product-data.js';
+import { loadProductDetailRow, toProductDto } from './product-row.js';
 
 type QueryDb = Prisma.TransactionClient | PrismaService;
 

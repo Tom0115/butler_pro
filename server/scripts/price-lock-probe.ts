@@ -5,7 +5,7 @@ import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { ProductPriceService } from '../src/modules/product/item/product-update.service.js';
-import { dupKeyOf } from '../src/modules/product/item/product-data.js';
+import { dupKeyOf } from '../src/modules/product/item/product-write.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import type { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
