@@ -4,7 +4,7 @@ import { PRODUCT_STATUS } from '@butler/api-contracts';
 import type { ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { buildSearchText } from '../../../../common/utils/search-text.js';
-import { buildProductUpdatePatch, type ProductUpdateBefore } from '../product-update.service.js';
+import { buildProductUpdatePatch, type ProductUpdateBefore } from '../product-diff.js';
 import { canonicalSearchText, toProductData, type ProductEditableInput } from '../product-data.js';
 
 const baseInput = (over: Partial<ProductEditableInput> = {}): ProductEditableInput => ({
