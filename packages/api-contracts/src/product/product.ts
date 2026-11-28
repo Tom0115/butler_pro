@@ -306,16 +306,24 @@ const ProductSaveBaseSchema = z.object({
   initialQty: nonNegativeQuantityInputSchema('期初库存').optional(),
 });
 
-const minMaxRefine = (v: { minStock?: string | null; maxStock?: string | null }) => {
-  if (v.minStock == null || v.maxStock == null) return true;
+// 库存下限 > 上限（任一缺失不算越界）。
+export function isStockRangeReversed(
+  min: string | null | undefined,
+  max: string | null | undefined,
+): boolean {
+  if (min == null || max == null) return false;
+  return dec(min).gt(dec(max));
+}
+
+const stockRangeRefine = (v: { minStock?: string | null; maxStock?: string | null }) => {
   try {
-    return dec(v.minStock).lte(dec(v.maxStock));
+    return !isStockRangeReversed(v.minStock, v.maxStock);
   } catch {
     return false;
   }
 };
 
-const MIN_MAX_MESSAGE = { message: '库存下限不能大于上限', path: ['maxStock'] };
+const STOCK_RANGE_MESSAGE = { message: '库存下限不能大于上限', path: ['maxStock'] };
 
 export type ProductSaveDto = z.infer<typeof ProductSaveBaseSchema>;
 
@@ -333,7 +341,7 @@ export const ProductUpdateSchema = ProductSaveBaseSchema
     unitId: idField({ message: '请选择单位' }).optional(),
     salePrice: moneyInputSchema('请输入销售价').optional(),
   })
-  .refine(minMaxRefine, MIN_MAX_MESSAGE)
+  .refine(stockRangeRefine, STOCK_RANGE_MESSAGE)
   .refine(atLeastOneFieldRefine, AT_LEAST_ONE_MESSAGE);
 
 export type ProductUpdateDto = z.infer<typeof ProductUpdateSchema>;
@@ -341,7 +349,7 @@ export type ProductUpdateDto = z.infer<typeof ProductUpdateSchema>;
 export const ProductCreateSchema = ProductSaveBaseSchema
   .omit({ status: true })
   .extend({ code: optionalCodeField })
-  .refine(minMaxRefine, MIN_MAX_MESSAGE);
+  .refine(stockRangeRefine, STOCK_RANGE_MESSAGE);
 
 export type ProductCreateDto = z.infer<typeof ProductCreateSchema>;
 

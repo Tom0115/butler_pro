@@ -5,6 +5,7 @@ import {
   LOG_MODULES,
   PRICE_TARGET,
   isReservedAutoCode,
+  isStockRangeReversed,
 } from '@butler/api-contracts';
 import type {
   ProductDto,
@@ -38,7 +39,6 @@ import { assertProductNotInUse } from './product-in-use.js';
 import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
 import {
   decimalEquals,
-  isMinGreaterThanMax,
   recordPriceHistory,
   type PriceChange,
   type ProductEditableInput,
@@ -128,7 +128,7 @@ export class ProductUpdateService {
     if (dto.unitId !== undefined) {
       await assertUnitExists(tx, dto.unitId, !unitChanged);
     }
-    if (isMinGreaterThanMax(input.minStock, input.maxStock)) {
+    if (isStockRangeReversed(input.minStock, input.maxStock)) {
       throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
     }
 

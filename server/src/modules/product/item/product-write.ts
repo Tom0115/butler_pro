@@ -1,6 +1,6 @@
 import type { PriceTarget, ProductStatus } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { dec, equalsDecimal, exactMoney, exactQuantity } from '@butler/money-kernel';
+import { equalsDecimal, exactMoney, exactQuantity } from '@butler/money-kernel';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { buildSearchText, compactKey } from '../../../common/utils/search-text.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
@@ -85,15 +85,6 @@ export function canonicalSearchText(parts: {
   aliases: readonly string[];
 }): string {
   return buildSearchText({ ...parts, aliases: canonicalAliases(parts.aliases) });
-}
-
-// 库存下限 > 上限（任一缺失不算越界）。
-export function isMinGreaterThanMax(
-  min: string | null | undefined,
-  max: string | null | undefined,
-): boolean {
-  if (min == null || max == null) return false;
-  return dec(min).gt(dec(max));
 }
 
 export function purchasePriceInput(value: string | null | undefined): { purchasePrice?: string | null } {
