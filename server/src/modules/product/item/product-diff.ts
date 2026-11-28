@@ -96,7 +96,7 @@ const MONEY_KEYS = ['salePrice'] as const satisfies readonly ComparableKey[];
 const QUANTITY_KEYS = ['minStock', 'maxStock'] as const satisfies readonly ComparableKey[];
 const DERIVED_KEYS = ['searchText', 'dupKey', 'nameNorm', 'specNorm'] as const satisfies readonly ComparableKey[];
 
-function collectProductChanges(
+function diffProductWrite(
   write: ProductWriteData,
   before: ProductUpdateBefore,
 ): { data: Record<string, unknown>; changed: string[] } {
@@ -155,7 +155,7 @@ export function buildProductUpdatePatch(
     ...toProductData(input),
     ...purchasePriceInput(dto.purchasePrice),
   };
-  const { data, changed } = collectProductChanges(write, before);
+  const { data, changed } = diffProductWrite(write, before);
   return { input, data, changed, dupKey: write.dupKey };
 }
 
