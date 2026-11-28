@@ -1,6 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { toProductData, purchasePriceInput, splitAliasColumn } from '../product-write.js';
+import {
+  isMinGreaterThanMax,
+  toProductData,
+  purchasePriceInput,
+  splitAliasColumn,
+} from '../product-write.js';
 
 const baseInput = {
   code: '2001',
@@ -80,5 +85,19 @@ describe('purchasePriceInput（进货价三态，2026-11-02 起无权限门）',
   it('值 canonical 化，null = 清空', () => {
     assert.deepEqual(purchasePriceInput('9.9'), { purchasePrice: '9.90' });
     assert.deepEqual(purchasePriceInput(null), { purchasePrice: null });
+  });
+});
+
+describe('isMinGreaterThanMax（库存下限/上限越界谓词，update 与导入共用）', () => {
+  it('只在两者都存在时比较', () => {
+    assert.equal(isMinGreaterThanMax('5.00', '3.00'), true);
+    assert.equal(isMinGreaterThanMax('3.00', '5.00'), false);
+    assert.equal(isMinGreaterThanMax(undefined, '5.00'), false);
+    assert.equal(isMinGreaterThanMax('5.00', null), false);
+  });
+
+  it('数值比较不踩文本形态（12.9 > 12.100）', () => {
+    assert.equal(isMinGreaterThanMax('12.9', '12.100'), true);
+    assert.equal(isMinGreaterThanMax('0.001', '0.01'), false);
   });
 });

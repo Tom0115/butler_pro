@@ -14,8 +14,8 @@ import {
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { assertCodeShape } from '../item/product-code.js';
-import { dupKeyOf } from '../item/product-write.js';
-import { addImportIssue, excelRowOf, importRowHasError, importRowHasWarning, isMinGreaterThanMax, mapZodIssues } from './import-rules.js';
+import { dupKeyOf, isMinGreaterThanMax } from '../item/product-write.js';
+import { addImportIssue, excelRowOf, importRowHasError, importRowHasWarning, mapZodIssues } from './import-rules.js';
 import { applyExistingDuplicates, applyFileDuplicates } from './product-import-duplicates.js';
 import { applyDictionaryValidation, loadImportDictionary } from './product-import-dictionaries.js';
 

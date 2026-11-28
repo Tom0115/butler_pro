@@ -1,6 +1,5 @@
 import { ERR, CATEGORY_MAX_LEVEL, CATEGORY_NAME_MAX, IMPORT_ISSUE_SEVERITY, type ImportIssueDto, type ImportIssueSeverity } from '@butler/api-contracts';
 import type { z } from 'zod';
-import { dec } from '@butler/money-kernel';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 
 // 商品导入 v2 纯规则：无 IO、可独立单测；validate 与 commit 共用同一套口径。
@@ -87,15 +86,6 @@ export function splitCategoryPath(raw: string): string[] {
 // 文件内查重键：名称|规格|品牌名（不落库，仅同文件内比对）。
 export function fileDupKeyOf(name: string, spec: string, brandName: string): string {
   return `${normalizeForDup(name)}\u0001${normalizeForDup(spec)}\u0001${normalizeForDup(brandName)}`;
-}
-
-// 库存下限 > 上限（任一缺失不算越界）。
-export function isMinGreaterThanMax(
-  min: string | null | undefined,
-  max: string | null | undefined,
-): boolean {
-  if (min == null || max == null) return false;
-  return dec(min).gt(dec(max));
 }
 
 interface FileDuplicateEntry {

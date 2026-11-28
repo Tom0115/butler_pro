@@ -13,7 +13,7 @@ import type {
 } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { dec, exactMoney } from '@butler/money-kernel';
+import { exactMoney } from '@butler/money-kernel';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -38,6 +38,7 @@ import { assertProductNotInUse } from './product-in-use.js';
 import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
 import {
   decimalEquals,
+  isMinGreaterThanMax,
   recordPriceHistory,
   type PriceChange,
   type ProductEditableInput,
@@ -127,11 +128,7 @@ export class ProductUpdateService {
     if (dto.unitId !== undefined) {
       await assertUnitExists(tx, dto.unitId, !unitChanged);
     }
-    if (
-      input.minStock != null &&
-      input.maxStock != null &&
-      dec(input.minStock).gt(dec(input.maxStock))
-    ) {
+    if (isMinGreaterThanMax(input.minStock, input.maxStock)) {
       throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
     }
 

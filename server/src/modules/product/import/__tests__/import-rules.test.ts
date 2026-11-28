@@ -6,7 +6,6 @@ import {
   detectFileDuplicates,
   excelRowOf,
   fileDupKeyOf,
-  isMinGreaterThanMax,
   mapZodIssues,
   splitCategoryPath,
   splitImportAliases,
@@ -20,13 +19,6 @@ test('splitImportAliases 拆半角逗号/中文逗号/顿号并去空白', () =>
 test('splitCategoryPath 逐级拆分并去空白/空段', () => {
   assert.deepEqual(splitCategoryPath('家用电器/ 厨房电器 /'), ['家用电器', '厨房电器']);
   assert.deepEqual(splitCategoryPath(''), []);
-});
-
-test('isMinGreaterThanMax 只在两者都存在时比较', () => {
-  assert.equal(isMinGreaterThanMax('5.00', '3.00'), true);
-  assert.equal(isMinGreaterThanMax('3.00', '5.00'), false);
-  assert.equal(isMinGreaterThanMax(undefined, '5.00'), false);
-  assert.equal(isMinGreaterThanMax('5.00', null), false);
 });
 
 test('excelRowOf 优先真实行号，缺省回落下标 + 2', () => {
