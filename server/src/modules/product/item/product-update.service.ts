@@ -365,7 +365,7 @@ export class ProductPriceService {
     const row = await loadProductDetailRow(tx, updated.id);
 
     let afterPurchasePrice: string | null = null;
-    if (row.purchasePrice != null) afterPurchasePrice = exactMoney(row.purchasePrice.toString());
+    if (row.purchasePrice != null) afterPurchasePrice = exactMoney(row.purchasePrice);
 
     await this.opLog.log(
       {
@@ -378,7 +378,7 @@ export class ProductPriceService {
         detail: {
           before: { salePrice: ctx.saleFrom, purchasePrice: ctx.purchaseFrom },
           after: {
-            salePrice: exactMoney(row.salePrice.toString()),
+            salePrice: exactMoney(row.salePrice),
             purchasePrice: afterPurchasePrice,
           },
         },
