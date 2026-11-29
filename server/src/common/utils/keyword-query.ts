@@ -26,28 +26,27 @@ export function unitNeedles(unit: KeywordUnit): string[] {
   return unit.compact && unit.compact !== unit.raw ? [unit.raw, unit.compact] : [unit.raw];
 }
 
-// 2b 兜底切分：仅当词同时含汉字与字母/数字时按 汉字/字母/数字 三类边界切开（跨字段连打的零命中兜底）；纯拉丁与纯汉字词不切，编码精度不伤
+// 2b 兜底切分：在 汉字/字母/数字 三类边界切开混排连打词（跨字段连打的零命中兜底）；单字母段视为编码前缀与相邻数字粘住不拆（p1001 不切），切不出两个部件维持 null
 export function splitMixedWord(word: string): string[] | null {
-  if (!/[\p{Script=Han}]/u.test(word) || !/[a-z0-9]/.test(word)) return null;
-  const parts: string[] = [];
-  let current = '';
-  let currentClass: 'han' | 'digit' | 'letter' | null = null;
-  const classOf = (ch: string): 'han' | 'digit' | 'letter' => {
-    if (/[\p{Script=Han}]/u.test(ch)) return 'han';
-    if (/[0-9]/.test(ch)) return 'digit';
-    return 'letter';
-  };
+  const runs: Array<{ cls: 'han' | 'digit' | 'letter'; text: string }> = [];
   for (const ch of word) {
-    const cls = classOf(ch);
-    if (cls !== currentClass) {
-      if (current) parts.push(current);
-      current = ch;
-      currentClass = cls;
+    const cls = /[\p{Script=Han}]/u.test(ch) ? 'han' : /[0-9]/.test(ch) ? 'digit' : 'letter';
+    const last = runs[runs.length - 1];
+    if (last && last.cls === cls) last.text += ch;
+    else runs.push({ cls, text: ch });
+  }
+  const singleLetter = (r: { cls: string; text: string }) => r.cls === 'letter' && [...r.text].length < 2;
+  const parts: string[] = [];
+  let current = runs[0].text;
+  for (let i = 0; i < runs.length - 1; i++) {
+    if (singleLetter(runs[i]) || singleLetter(runs[i + 1])) {
+      current += runs[i + 1].text;
     } else {
-      current += ch;
+      parts.push(current);
+      current = runs[i + 1].text;
     }
   }
-  if (current) parts.push(current);
-  const kept = parts.filter((p) => (classOf(p[0]) === 'han' ? [...p].length >= 2 : true));
+  parts.push(current);
+  const kept = parts.filter((p) => !(/[\p{Script=Han}]/u.test(p[0]) && [...p].length < 2));
   return kept.length >= 2 ? kept : null;
 }

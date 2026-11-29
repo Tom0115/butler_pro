@@ -51,15 +51,18 @@ describe('unitNeedles（needle 口径）', () => {
 });
 
 describe('splitMixedWord（2b 兜底切分，2026-11-29）', () => {
-  it('混排词按 汉字/字母/数字 三类边界切开', () => {
+  it('混排词按 汉字/字母/数字 三类边界切开（纯拉丁拼音连打也切）', () => {
     assert.deepEqual(splitMixedWord('可乐330ml'), ['可乐', '330', 'ml']);
     assert.deepEqual(splitMixedWord('kekou可乐'), ['kekou', '可乐']);
     assert.deepEqual(splitMixedWord('农夫550ml山泉'), ['农夫', '550', 'ml', '山泉']);
+    assert.deepEqual(splitMixedWord('feizhaishui330ml'), ['feizhaishui', '330', 'ml']);
   });
 
-  it('纯拉丁与纯汉字词不切（p1001/330ml 编码精度不伤）', () => {
+  it('单字母段与相邻数字粘住：p1001/33a44/1a 不切（编码词在精确阶段就该命中，精度不伤）', () => {
     assert.equal(splitMixedWord('p1001'), null);
-    assert.equal(splitMixedWord('330ml'), null);
+    assert.equal(splitMixedWord('33a44'), null);
+    assert.equal(splitMixedWord('1a'), null);
+    assert.equal(splitMixedWord('1001'), null);
     assert.equal(splitMixedWord('可口可乐'), null);
   });
 
