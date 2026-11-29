@@ -1,7 +1,7 @@
 import { pinyin } from 'pinyin-pro';
 import { foldFullwidth, NON_WORD_RUN_RE, stripInvisible } from '@butler/api-contracts';
 
-// 关键词归一（严格档）：词内容白名单单源 text-field 的 \p{L}\p{N}（任何文字的字母与数字是词，其余整段成墙）+ NFC 与 L0/编码门对齐——供词袋、拼音展开与查询降级分词用
+// 关键词归一：任意文本 → 小写词串（NFC 合成 → 折全角 → 剥不可见 → 非字母数字整段变空格）；词内容类单源 text-field，供词袋/拼音展开/查询分词
 export function normalize(raw: string): string {
   return foldFullwidth(stripInvisible(raw.replace(/[\t\n\r\v\f]/g, ' ').normalize('NFC')))
     .replace(NON_WORD_RUN_RE, ' ')
