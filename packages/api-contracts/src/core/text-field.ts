@@ -53,9 +53,11 @@ export function toMultiLine(raw: unknown): string {
 }
 
 const WORD_CONTENT_CLASS = '\\p{L}\\p{N}';
+const HAN_SCRIPT_CLASS = '\\p{Script=Han}';
 
 export const NON_WORD_RUN_RE = new RegExp(`[^${WORD_CONTENT_CLASS}]+`, 'gu');
 export const HAS_WORD_CHAR_RE = new RegExp(`[${WORD_CONTENT_CLASS}]`, 'u');
+export const HAS_HAN_RE = new RegExp(`[${HAN_SCRIPT_CLASS}]`, 'u');
 
 // 是否含词内容字符（\p{L}\p{N}，搜索分词白名单的单源定义）：名称不再用它当门；商品编码仍用它——身份值要能区分，`!!!` 与 `???` 在单据上手抄会混。charset 门先拦，本类比身份字符集宽出的部分（希腊/西里尔/全角数字/①）在编码宇宙内不可达，换源对编码门零行为变化。
 export function hasSearchableChar(s: string): boolean {

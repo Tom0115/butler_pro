@@ -66,6 +66,12 @@ describe('normalize（词内容白名单 \\p{L}\\p{N}，2026-11-29）', () => {
     assert.equal(normalize('nai\u0308ve'), 'naïve');
   });
 
+  it('toRawForm NFC 对齐（2026-11-29）：分解式存量在 raw 档合成，精确 needle 两侧同字节', () => {
+    const raw = toRawForm('cafe\u0301 330ml');
+    assert.equal(raw, 'café 330ml');
+    assert.ok(!raw.includes('\u0301'), '组合音符已被合成，不再逐字节穿透');
+  });
+
   it('符号仍是墙、全角仍折：既有口径零回归', () => {
     assert.equal(normalize('可乐（大瓶）'), '可乐 大瓶');
     assert.equal(normalize('Ａ／Ｂ'), 'a b');

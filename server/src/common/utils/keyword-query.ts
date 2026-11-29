@@ -1,3 +1,4 @@
+import { HAS_HAN_RE } from '@butler/api-contracts';
 import { normalize, toCompactForm, toRawForm } from './search-forms.js';
 
 // fallback 档切词：归一（弃符号）后按空白切——precise 档未命中时的降级关键词
@@ -30,7 +31,7 @@ export function unitNeedles(unit: KeywordUnit): string[] {
 export function splitMixedWord(word: string): string[] | null {
   const runs: Array<{ cls: 'han' | 'digit' | 'letter'; text: string }> = [];
   for (const ch of word) {
-    const cls = /[\p{Script=Han}]/u.test(ch) ? 'han' : /[0-9]/.test(ch) ? 'digit' : 'letter';
+    const cls = HAS_HAN_RE.test(ch) ? 'han' : /[0-9]/.test(ch) ? 'digit' : 'letter';
     const last = runs[runs.length - 1];
     if (last && last.cls === cls) last.text += ch;
     else runs.push({ cls, text: ch });
@@ -47,6 +48,6 @@ export function splitMixedWord(word: string): string[] | null {
     }
   }
   parts.push(current);
-  const kept = parts.filter((p) => !(/[\p{Script=Han}]/u.test(p[0]) && [...p].length < 2));
+  const kept = parts.filter((p) => !(HAS_HAN_RE.test(p[0]) && [...p].length < 2));
   return kept.length >= 2 ? kept : null;
 }
