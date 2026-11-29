@@ -217,11 +217,17 @@ test('requiredTextField：纯符号 / 纯 emoji 名称照存（名称无检索�
   for (const ok of ['!!!', '（）', '🐛', '🍺🍺']) {
     assert.equal(brandName.parse(ok), ok, `${ok} 应原样通过`);
   }
-  // 判定函数本身还在（编码门用）：词袋白名单之外的字符返回 false
+  // 判定函数本身还在（编码门用）：词内容白名单（\p{L}\p{N}，单源 2026-11-29）之外的字符返回 false
   assert.equal(hasSearchableChar('牌'), true);
   assert.equal(hasSearchableChar('A'), true);
   assert.equal(hasSearchableChar('Ω'), true);
   assert.equal(hasSearchableChar('🐛'), false);
+  assert.equal(hasSearchableChar('한글'), true, '韩文属字母（\\p{L}）');
+  assert.equal(hasSearchableChar('٣'), true, '阿拉伯数字属数字（\\p{N}）');
+  assert.equal(hasSearchableChar('①'), true, '圈号属数字（\\p{No}），收编≠NFKC 替换');
+  assert.equal(hasSearchableChar('!!!'), false);
+  assert.equal(hasSearchableChar('　'), false, '全角空格是墙不是词内容');
+  assert.equal(hasSearchableChar('【】'), false);
   // 必填与长度照旧，且留空只报「请输入」一条
   const empty = brandName.safeParse('   ');
   assert.ok(!empty.success);

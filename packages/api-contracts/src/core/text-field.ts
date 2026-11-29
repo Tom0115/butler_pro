@@ -51,11 +51,14 @@ export function toMultiLine(raw: unknown): string {
   ).trim();
 }
 
-const SEARCHABLE_CHAR_RE = /[\p{Script=Latin}\p{Script=Han}\p{Script=Greek}\p{Script=Cyrillic}\d]/u;
+const WORD_CONTENT_CLASS = '\\p{L}\\p{N}';
 
-// 是否含可检索字符（与搜索词袋白名单同源）：名称不再用它当门；商品编码仍用它——身份值要能区分，`!!!` 与 `???` 在单据上手抄会混。
+export const NON_WORD_RUN_RE = new RegExp(`[^${WORD_CONTENT_CLASS}]+`, 'gu');
+export const HAS_WORD_CHAR_RE = new RegExp(`[${WORD_CONTENT_CLASS}]`, 'u');
+
+// 是否含词内容字符（\p{L}\p{N}，搜索分词白名单的单源定义）：名称不再用它当门；商品编码仍用它——身份值要能区分，`!!!` 与 `???` 在单据上手抄会混。charset 门先拦，本类比身份字符集宽出的部分（希腊/西里尔/全角数字/①）在编码宇宙内不可达，换源对编码门零行为变化。
 export function hasSearchableChar(s: string): boolean {
-  return SEARCHABLE_CHAR_RE.test(s);
+  return HAS_WORD_CHAR_RE.test(s);
 }
 
 // 全角整段 → 半角（含标点与全角空格）：给编码归一与派生数据用，自由文本不用。
