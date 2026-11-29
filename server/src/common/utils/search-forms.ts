@@ -10,7 +10,9 @@ import {
 
 // 归一共同前奏：换行制表变空格 → NFC 合成 → 剥不可见 → 折全角——raw/词串/紧排三档共享的第一段
 function wordPrelude(value: string): string {
-  return foldFullwidth(stripInvisible(value.replace(SINGLELINE_BREAK_RE, ' ').normalize('NFC')));
+  return foldFullwidth(
+    stripInvisible(value.replace(SINGLELINE_BREAK_RE, ' ').normalize('NFC')),
+  );
 }
 
 // raw 档归一（保符号基线）：前奏 → 空白压成单空格 → 去首尾 → 小写；产出各域 blob 的 raw token 与精确阶段 needle
@@ -28,12 +30,19 @@ export function toCompactForm(value: string): string {
   return normalize(value).replace(WHITESPACE_RUN_RE, '');
 }
 
-// 拼音档展开：无汉字直接返回 null；有汉字时全拼/首字母各走「pinyin 逐字转换（非汉字原样透传）→ normalize 洗 → compact 收口」同一条流水线——产出 buildFieldTokens 的全拼/首字母两 token
+// 拼音档展开：无汉字直接返回 null；有汉字时全拼/首字母各走「pinyin 逐字转换（非汉字原样透传）→ compact 收口」同一条流水线——产出 buildFieldTokens 的全拼/首字母两 token
 export function expandPinyinCompact(raw: string): { full: string; abbr: string } | null {
   if (!HAS_HAN_RE.test(raw)) return null;
-  const full = toCompactForm(normalize(pinyin(raw, { toneType: 'none', type: 'array', nonZh: 'consecutive' }).join('')));
+  const full = toCompactForm(
+    pinyin(raw, { toneType: 'none', type: 'array', nonZh: 'consecutive' }).join(''),
+  );
   const abbr = toCompactForm(
-    normalize(pinyin(raw, { pattern: 'first', toneType: 'none', type: 'array', nonZh: 'consecutive' }).join('')),
+    pinyin(raw, {
+      pattern: 'first',
+      toneType: 'none',
+      type: 'array',
+      nonZh: 'consecutive',
+    }).join(''),
   );
   return { full, abbr };
 }

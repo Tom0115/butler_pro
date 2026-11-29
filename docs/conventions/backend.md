@@ -432,7 +432,7 @@
 | `isIdentifierCharset` | L2 门 | 同上 | 半角 ASCII 可打印（**不含空格**）+ 汉字的白名单判定 | 商品编码（表单与导入行内） |
 | `stripInvisible` | L0 内核 | 同上 | 剥控制符与零宽族（保留 ZWJ/ZWNJ） | 只被 L0/L1 调用，**业务代码别直接用** |
 | `toCompareKey` | L3 | 同上 | `toSingleLine` 之后再**全角换半角 + 小写**，产出比对用的键（**已弃用**，见下） | 无——档案判重已改用 `normalizeForDup` |
-| `normalize` | L3 | `server/src/common/utils/search-forms.ts`（连同 `toRawForm`/`toCompactForm` 三档归一件同文件，查询侧 `keyword-query.ts` 经它们洗切） | NFC + 全角换半角 + 剥不可见 + **词内容白名单外替换成空格**（`\p{L}\p{N}`，单源 text-field `NON_WORD_RUN_RE`——任何文字的字母与数字是词，其余整段成墙） + 小写 + `trim`（入口先把换行/制表变空格） | 查询分词（`splitKeywords`）、拼音展开清洗（`expandPinyinCompact`） |
+| `normalize` | L3 | `server/src/common/utils/search-forms.ts`（连同 `toRawForm`/`toCompactForm` 三档归一件同文件，查询侧 `keyword-query.ts` 经它们洗切） | NFC + 全角换半角 + 剥不可见 + **词内容白名单外替换成空格**（`\p{L}\p{N}`，单源 text-field `NON_WORD_RUN_RE`——任何文字的字母与数字是词，其余整段成墙） + 小写 + `trim`（入口先把换行/制表变空格） | 查询分词（`splitKeywords`）、拼音展开清洗（`expandPinyinCompact` 经 `toCompactForm` 间接） |
 | `expandPinyinCompact` / `buildFieldTokens` / `dedupeSubsumed` | L3 | `server/src/common/utils/search-forms.ts` | 商品四形态机器：拼音档收口紧排（查询词永不含空格，紧排唯一可达）/ 单字段 raw+compact+双紧排（展开串 <2 字符丢弃）/ 子串裁剪（被任一 token 包含即删，命中行为恒等） | 商品专用拼装 `product-search-text.ts`（客户/品牌/行项目不用） |
 | `splitMixedWord` | L3 | `server/src/common/utils/keyword-query.ts` | 2b 兜底切分：汉字/字母/数字三类边界切开混排连打词；单字母段与相邻数字粘住（`p1001` 不切）；汉字部件 <2 字符丢弃、切剩 <2 部件返回 null | 商品回退零命中后的第三段（`product-search.ts` looseWords） |
 | `normalizeForDup` | L3 | `server/src/common/utils/name-dup.ts`（无再导出，直接引本文件） | 剥不可见 + 全角换半角（含标点）+ **删掉全部空白** + 小写（**刻意不加 NFC**——NFC 可能让两个既有不同 dup_key 合并撞唯一索引，分解式存量在判重层保持原状） | 档案 `name_norm`（品牌/单位/客户/分类）与商品 `dup_key` **共用**（名+规格+品牌） |
