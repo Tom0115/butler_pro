@@ -20,12 +20,12 @@ export function toRawForm(value: string): string {
 
 // 关键词归一（词串档）：raw 档基线 + 符号整段成墙（\p{L}\p{N} 单源 text-field）——产出回退分词与 2b needle
 export function normalize(raw: string): string {
-  return toRawForm(raw).replace(NON_WORD_RUN_RE, ' ').toLowerCase().trim();
+  return toRawForm(raw).replace(NON_WORD_RUN_RE, ' ').trim();
 }
 
 // compact 档 = 词串去墙：与 normalize 同一条管线，仅把词边界（空格）删掉——blob 的紧排 token，供省符号连打命中与 spec_norm/排序 spec 档
 export function toCompactForm(value: string): string {
-  return normalize(value).replace(/\s+/g, '');
+  return normalize(value).replace(WHITESPACE_RUN_RE, '');
 }
 
 // 拼音档展开：无汉字直接返回 null；有汉字时全拼/首字母各走「pinyin 逐字转换（非汉字原样透传）→ normalize 洗 → compact 收口」同一条流水线——产出 buildFieldTokens 的全拼/首字母两 token
