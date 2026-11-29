@@ -13,4 +13,9 @@ describe('buildBrandSearchText（方案 A：品牌检索令牌）', () => {
   it('非汉字名原样小写', () => {
     assert.equal(buildBrandSearchText('CHINT'), 'chint');
   });
+
+  it('词内容白名单（2026-11-29）：非四族文字进词袋（韩文品牌名可检索）', () => {
+    const st = buildBrandSearchText('후루루차');
+    assert.equal(st.split(' ').includes('후루루차'), true, '韩文原词与分词形态都存活');
+  });
 });

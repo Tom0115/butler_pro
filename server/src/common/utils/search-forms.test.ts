@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFieldTokens, buildSearchForms, dedupeSubsumed, expandPinyinCompact } from './search-forms.js';
+import { buildFieldTokens, buildSearchForms, dedupeSubsumed, expandPinyinCompact, normalize } from './search-forms.js';
 
 describe('buildSearchForms（三形态：raw 保符号 / compact 连写 / words 分词）', () => {
   it('K-1型开关：raw 保横线、compact 连写、words 拆开', () => {
@@ -69,5 +69,20 @@ describe('dedupeSubsumed（子串裁剪）', () => {
 
   it('先 Set 去重再裁剪', () => {
     assert.deepEqual(dedupeSubsumed(['ab', 'abc', 'ab']), ['abc']);
+  });
+});
+
+describe('normalize（词内容白名单 \\p{L}\\p{N}，2026-11-29）', () => {
+  it('任何文字的字母数字是词：圈号不劈、韩文存活、分解式 NFC 合成', () => {
+    assert.equal(normalize('产品①号'), '产品①号');
+    assert.equal(normalize('후루루차'), '후루루차');
+    assert.equal(normalize('nai\u0308ve'), 'naïve');
+  });
+
+  it('符号仍是墙、全角仍折：既有口径零回归', () => {
+    assert.equal(normalize('可乐（大瓶）'), '可乐 大瓶');
+    assert.equal(normalize('Ａ／Ｂ'), 'a b');
+    assert.equal(normalize('♥♥可乐！'), '可乐');
+    assert.equal(normalize('K-1型开关'), 'k 1型开关');
   });
 });

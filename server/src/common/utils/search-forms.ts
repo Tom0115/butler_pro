@@ -1,11 +1,10 @@
 import { pinyin } from 'pinyin-pro';
-import { foldFullwidth, stripInvisible } from '@butler/api-contracts';
+import { foldFullwidth, NON_WORD_RUN_RE, stripInvisible } from '@butler/api-contracts';
 
-// 关键词归一（严格档）：弃符号与非白名单文字（拉丁/汉字/希腊/西里尔/数字外全弃），供词袋、拼音展开与查询降级分词用
+// 关键词归一（严格档）：词内容白名单单源 text-field 的 \p{L}\p{N}（任何文字的字母与数字是词，其余整段成墙）+ NFC 与 L0/编码门对齐——供词袋、拼音展开与查询降级分词用
 export function normalize(raw: string): string {
-
-  return foldFullwidth(stripInvisible(raw.replace(/[\t\n\r\v\f]/g, ' ')))
-    .replace(/[^\p{Script=Latin}\p{Script=Han}\p{Script=Greek}\p{Script=Cyrillic}\d]+/gu, ' ')
+  return foldFullwidth(stripInvisible(raw.replace(/[\t\n\r\v\f]/g, ' ').normalize('NFC')))
+    .replace(NON_WORD_RUN_RE, ' ')
     .toLowerCase()
     .trim();
 }

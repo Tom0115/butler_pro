@@ -34,6 +34,12 @@ describe('buildItemSearchText（销售明细行级版：原词+首字母，无�
     assert.ok(st.includes('dlq 63a'), '首字母原态（空界继承建档名）');
     assert.ok(st.includes('dlq63a'), '首字母紧排：连打不再零结果');
   });
+
+  it('词内容白名单（2026-11-29）：规格里的圈号不劈词（首字母档）', () => {
+    const st = buildItemSearchText({ name: '福佳白啤', spec: '330ml×24①', unit: '箱' });
+    assert.ok(st.split(' ').includes('330ml×24①'), '① 属数字（\\p{N}）不是墙');
+    assert.ok(st.includes('330ml 24①'), '分词形态圈号存活');
+  });
 });
 
 describe('splitAliasText', () => {

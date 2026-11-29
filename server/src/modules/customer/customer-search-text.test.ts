@@ -22,4 +22,12 @@ describe('buildCustomerSearchText（客户检索令牌：名称 + 联系人 + �
   it('只有电话时也进令牌', () => {
     assert.ok(buildCustomerSearchText({ name: '甲', phone: '13900001111' }).includes('13900001111'));
   });
+
+  it('词内容白名单（2026-11-29）：①不劈词、拼音展开透传、韩文存活', () => {
+    const st = buildCustomerSearchText({ name: '张三①号', contact: null });
+    assert.ok(st.includes('张三①号'), '① 是数字（\\p{N}）不是墙');
+    assert.ok(st.includes('zhangsan①hao'), '拼音展开里非汉字透传');
+    const kr = buildCustomerSearchText({ name: '후루루차', contact: null });
+    assert.ok(kr.split(' ').includes('후루루차'), '韩文进原词与分词形态');
+  });
 });

@@ -40,6 +40,11 @@ describe('splitKeywords', () => {
   it('不可见字符（零宽/控制符）被 normalize 消除——搜索天然免疫脏粘贴（与 text-field 字符集对齐）', () => {
     assert.deepEqual(splitKeywords('可\u200B乐\uFEFF 63\u0000'), ['可乐', '63']);
   });
+
+  it('词内容白名单（2026-11-29）：①/韩文成词不消失', () => {
+    assert.deepEqual(splitKeywords('产品①号'), ['产品①号']);
+    assert.deepEqual(splitKeywords('후루루차 __probe_search'), ['후루루차', 'probe', 'search'], '下划线是墙');
+  });
 });
 
 describe('unitNeedles（needle 口径）', () => {
