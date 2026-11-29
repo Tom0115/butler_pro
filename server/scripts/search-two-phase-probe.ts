@@ -37,13 +37,14 @@ async function main(): Promise<void> {
   const unit = await prisma.unit.findFirst({ select: { id: true } });
   if (!unit) fail('库里没有单位，无法建临时商品');
 
-  const fixtures = [
+  const fixtures: Array<{ name: string; code: string; spec?: string; aliases?: string[] }> = [
     { name: 'K-1型开关', code: '__probe_search_k1' },
     { name: 'K2-1插座', code: '__probe_search_k21' },
     { name: 'SKU-1线', code: '__probe_search_sku1' },
     { name: '可乐（大瓶）', code: '__probe_search_cola' },
     { name: '！！！1w', code: '__probe_search_bang' },
     { name: '可口可乐 330ml', code: '__probe_search_kele' },
+    { name: '可口可乐', code: '__probe_search_kele2', spec: '330ml', aliases: ['可乐', '肥宅水'] },
   ];
 
   const created: bigint[] = [];
@@ -55,9 +56,11 @@ async function main(): Promise<void> {
         data: {
           code: f.code,
           name: f.name,
-          searchText: buildProductSearchText({ name: f.name, code: f.code }),
+          spec: f.spec ?? null,
+          aliases: f.aliases?.length ? f.aliases.join(',') : null,
+          searchText: buildProductSearchText({ name: f.name, code: f.code, spec: f.spec, aliases: f.aliases }),
           nameNorm: normalizeForDup(f.name),
-          dupKey: dupKeyOf(f.name, null, null),
+          dupKey: dupKeyOf(f.name, f.spec ?? null, null),
           unitId: unit.id,
           salePrice: '1.00',
         },
@@ -116,6 +119,31 @@ async function main(): Promise<void> {
     const initialsCompact = await search('kkkl330ml');
     if (!initialsCompact.some((r) => r.name === '可口可乐 330ml')) {
       fail(`搜 "kkkl330ml" 没命中 "可口可乐 330ml"（首字母展开缺紧排变体，命中 ${initialsCompact.length} 行）`);
+    }
+
+    const crossMixed = await search('肥宅水330ml');
+    if (!crossMixed.some((r) => r.name === '可口可乐')) {
+      fail(`搜 "肥宅水330ml" 没命中 可口可乐（别名×规格跨字段连打，2b 兜底切分失效，命中 ${crossMixed.length} 行）`);
+    }
+    const crossPinyin = await search('feizhaishui330ml');
+    if (!crossPinyin.some((r) => r.name === '可口可乐')) {
+      fail(`搜 "feizhaishui330ml" 没命中 可口可乐（别名全拼×规格跨字段连打，2b 失效）`);
+    }
+    const crossInitials = await search('fzs330ml');
+    if (!crossInitials.some((r) => r.name === '可口可乐')) {
+      fail(`搜 "fzs330ml" 没命中 可口可乐（别名首字母×规格跨字段连打，2b 失效）`);
+    }
+    const aliasHit = await search('肥宅水');
+    if (!aliasHit.some((r) => r.name === '可口可乐')) {
+      fail(`搜 "肥宅水" 没命中 可口可乐（别名未进 search_text）`);
+    }
+    const specHit = await search('330ml');
+    if (!specHit.some((r) => r.name === '可口可乐')) {
+      fail(`搜 "330ml" 没命中 可口可乐（规格未进 search_text，命中 ${specHit.length} 行）`);
+    }
+    const negative = await search('插座肥宅水');
+    if (negative.length !== 0) {
+      fail(`搜 "插座肥宅水" 命中 ${negative.length} 行，期望 0（纯汉字词不该被 2b 切开误召回）`);
     }
 
     const stock = await new InventoryService(prisma as unknown as PrismaService).stockList({
@@ -208,7 +236,7 @@ async function main(): Promise<void> {
     }
 
     console.log(
-      'probe:search PASS — 三形态索引 + 两阶段检索 + 客户单列检索全部断言成立（含纯符号关键词不 500、库存/客户/销售/退货四处列表与商品同口径、条目表精确支真能命中、客户备注不参与关键字、拼音展开紧排变体连打命中）',
+      'probe:search PASS — 商品四形态索引 + 两阶段检索 + 2b 兜底切分 + 客户单列检索全部断言成立（含纯符号关键词不 500、库存/客户/销售/退货四处列表与商品同口径、条目表精确支真能命中、客户备注不参与关键字、拼音紧排连打命中、别名×规格跨字段连打命中、纯汉字负例零命中）',
     );
   } finally {
     if (custIds.length > 0) {
