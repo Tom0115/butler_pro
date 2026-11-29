@@ -1,6 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFieldTokens, dedupeSubsumed, expandPinyinCompact, normalize } from './search-forms.js';
+import {
+  buildFieldTokens,
+  dedupeSubsumed,
+  expandPinyinCompact,
+  normalize,
+  toCompactForm,
+  toRawForm,
+} from './search-forms.js';
 
 describe('expandPinyinCompact（商品四形态拼音档，2026-11-29）', () => {
   it('混排名收口为全拼/首字母紧排各一串', () => {
@@ -35,6 +42,20 @@ describe('dedupeSubsumed（子串裁剪）', () => {
 
   it('先 Set 去重再裁剪', () => {
     assert.deepEqual(dedupeSubsumed(['ab', 'abc', 'ab']), ['abc']);
+  });
+});
+
+describe('toCompactForm（compact 档：删非词内容，2026-11-29 换源 \\p{L}\\p{N}）', () => {
+  it('常规输入零差异：符号空格删除、汉字字母数字保留', () => {
+    assert.equal(toCompactForm('可乐（大瓶）'), '可乐大瓶');
+    assert.equal(toCompactForm(toRawForm('K-1型 开关(大瓶)')), 'k1型开关大瓶');
+    assert.equal(toCompactForm('330ml'), '330ml');
+  });
+
+  it('词内容收编：é/韩文/① 存活（假连写焊接消失）、全角自足折叠', () => {
+    assert.equal(toCompactForm('café'), 'café');
+    assert.equal(toCompactForm('한a글b'), '한a글b');
+    assert.equal(toCompactForm('ＡＢＣ'), 'abc');
   });
 });
 

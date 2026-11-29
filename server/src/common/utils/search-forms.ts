@@ -1,6 +1,7 @@
 import { pinyin } from 'pinyin-pro';
 import {
   foldFullwidth,
+  NON_WORD_CHAR_RE,
   NON_WORD_RUN_RE,
   SINGLELINE_BREAK_RE,
   stripInvisible,
@@ -22,14 +23,14 @@ export function toRawForm(value: string): string {
     .toLowerCase();
 }
 
-// compact 档：删掉全部非 [a-z0-9汉字] 字符（符号与空格一并去除）——产出各域 blob 的 compact token，供省符号连打命中与 compactKey/spec_norm 判定
-export function toCompactForm(raw: string): string {
-  return raw.replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
+// compact 档：小写 → 折全角 → 删全部非词内容字符（\p{L}\p{N} 单源 text-field，符号/空格/非本族文字一并删除）——产出各域 blob 的 compact token，供省符号连打命中与 compactKey/spec_norm 判定
+export function toCompactForm(value: string): string {
+  return foldFullwidth(value.toLowerCase()).replace(NON_WORD_CHAR_RE, '');
 }
 
-// 紧排判重键：先 raw 档归一再 compact 档删符号，两连收口——产出商品 spec_norm 落库值与 relevanceOrderSql 的 spec 精确/前缀档 needle
+// 紧排判重键：compact 档直接收口（自足版已内含小写/折全角）——产出商品 spec_norm 落库值与 relevanceOrderSql 的 spec 精确/前缀档 needle
 export function compactKey(value: string): string {
-  return toCompactForm(toRawForm(value));
+  return toCompactForm(value);
 }
 
 // 拼音档展开：无汉字直接返回 null；有汉字时全拼/首字母各走「pinyin 逐字转换（非汉字原样透传）→ normalize 洗 → compact 收口」同一条流水线——产出 buildFieldTokens 的全拼/首字母两 token

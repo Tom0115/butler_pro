@@ -508,7 +508,7 @@
 | 全拼紧排 | `k1xingkaiguan` | `kekoukele330ml` 式全拼连打 |
 | 首字母紧排 | `k1xkg` | `kkkl330ml` 式首字母连打 |
 
-拼装 = code/name/别名/spec 逐字段四形态 → 全局子串裁剪（被任一 token 包含即删，LIKE 子串匹配下命中行为恒等：别名 `可乐` ⊂ `可口可乐` 时整组消失）。**紧排-only（2026-11-29）**：查询词按空格切段、永不含空格，带空界的展开串结构性不可达——2026-11-28 的「展开串带紧排变体」双形态作废，只留紧排；分词词袋同理退役（query 词是 raw/compact token 的子串，无需独立词 token）。**全站同一台机器（2026-11-29）**：客户（name/contact/phone）、品牌（name）、行项目（快照 code/name/别名/spec/**brand_name**；**unit 出场**——属性非身份，单字词洪泛）都是同一套 `buildFieldTokens` + `dedupeSubsumed`，拼装件只差字段清单；旧 `buildSearchBag`/`buildSearchForms` 三形态机器与 `search-conditions.ts`（keywordTextConds/nameRankSql）已整体删除。
+拼装 = code/name/别名/spec 逐字段四形态 → 全局子串裁剪（被任一 token 包含即删，LIKE 子串匹配下命中行为恒等：别名 `可乐` ⊂ `可口可乐` 时整组消失）。**紧排-only（2026-11-29）**：查询词按空格切段、永不含空格，带空界的展开串结构性不可达——2026-11-28 的「展开串带紧排变体」双形态作废，只留紧排；分词词袋同理退役（query 词是 raw/compact token 的子串，无需独立词 token）。**compact 档同步词内容单源（2026-11-29 二次换源）**：`toCompactForm` 删除集从 `[a-z0-9汉字]` 换 `\p{L}\p{N}` 并自足折叠/小写——é/韩文/① 不再被删（非本族文字连打可命中），旧删除造成的假连写焊接（`한A글B`→`ab`）消失；**不做重音折叠**（`café` 的 compact 是 `café` 不是 `cafe`——那需要 NFD 剥音符，明确不做）。**全站同一台机器（2026-11-29）**：客户（name/contact/phone）、品牌（name）、行项目（快照 code/name/别名/spec/**brand_name**；**unit 出场**——属性非身份，单字词洪泛）都是同一套 `buildFieldTokens` + `dedupeSubsumed`，拼装件只差字段清单；旧 `buildSearchBag`/`buildSearchForms` 三形态机器与 `search-conditions.ts`（keywordTextConds/nameRankSql）已整体删除。
 
 **全站 blob 的唯一检索消费契约是子串语义**（`LIKE %词%` / `contains` / `includes`）：禁止对 `search_text` 做等值、前缀或逐 token 解析——裁剪后它不是「全形态清单」，任何 token 级语义都会被裁剪改变行为；需要精确/前缀/打分语义时挂独立列（`code` 全等/前缀、`name_norm`/`spec_norm` 即既有模式）。全仓现状核查（2026-11-29）：排序里碰 blob 的仅 raw/compact 两档 `LIKE %..%`，品牌解析用 `contains`/`includes`，其余档位与词级信号全在行字段上，零违例；写侧「存量 == 重算」的一致性比较不受此限（它本来就要求逐字节确定）。
 
