@@ -5,25 +5,25 @@ import {
   NON_WORD_RUN_RE,
   SINGLELINE_BREAK_RE,
   stripInvisible,
+  WHITESPACE_RUN_RE,
 } from '@butler/api-contracts';
 
-// 关键词归一：换行制表变空格 → NFC 合成 → 剥不可见 → 折全角 → 非\p{L}\p{N}连续段换成一个空格 → 小写 → 去首尾；供 splitKeywords 回退分词与拼音展开串清洗
-export function normalize(raw: string): string {
-  return foldFullwidth(stripInvisible(raw.replace(SINGLELINE_BREAK_RE, ' ').normalize('NFC')))
-    .replace(NON_WORD_RUN_RE, ' ')
-    .toLowerCase()
-    .trim();
+// 归一共同前奏：换行制表变空格 → NFC 合成 → 剥不可见 → 折全角——raw/词串/紧排三档共享的第一段
+function wordPrelude(value: string): string {
+  return foldFullwidth(stripInvisible(value.replace(SINGLELINE_BREAK_RE, ' ').normalize('NFC')));
 }
 
-// raw 档归一：换行制表变空格 → NFC 合成 → 剥不可见 → 折全角 → 空白压成单空格 → 去首尾 → 小写（**保符号**）；产出各域 blob 的 raw token 与精确阶段 needle
+// raw 档归一（保符号基线）：前奏 → 空白压成单空格 → 去首尾 → 小写；产出各域 blob 的 raw token 与精确阶段 needle
 export function toRawForm(value: string): string {
-  return foldFullwidth(stripInvisible(value.replace(SINGLELINE_BREAK_RE, ' ').normalize('NFC')))
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
+  return wordPrelude(value).replace(WHITESPACE_RUN_RE, ' ').trim().toLowerCase();
 }
 
-// compact 档 = 词串去墙：与 normalize 同一条管线（NFC → 折全角 → 白名单成墙 → 小写 → 去尾），仅把词边界（空格）删掉——blob 的紧排 token，供省符号连打命中与 spec_norm/排序 spec 档
+// 关键词归一（词串档）：raw 档基线 + 符号整段成墙（\p{L}\p{N} 单源 text-field）——产出回退分词与 2b needle
+export function normalize(raw: string): string {
+  return toRawForm(raw).replace(NON_WORD_RUN_RE, ' ').toLowerCase().trim();
+}
+
+// compact 档 = 词串去墙：与 normalize 同一条管线，仅把词边界（空格）删掉——blob 的紧排 token，供省符号连打命中与 spec_norm/排序 spec 档
 export function toCompactForm(value: string): string {
   return normalize(value).replace(/\s+/g, '');
 }
