@@ -9,7 +9,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { dec, exactQuantity, type DecInput } from '@butler/money-kernel';
 import { toWireId, toWireIdOrNull, toDbId } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../product/dictionaries/category-subtree.js';
-import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPlan } from '../../product/item/product-search.js';
+import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPhase, type ProductSearchPlan } from '../../product/item/product-search.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -187,14 +187,16 @@ export class InventoryService {
       if (precise.total > 0) return precise;
       if (plan.words.length === 0) return precise;
     }
-    return this.loadStockPage(query, categoryIds, plan, 'fallback');
+    const fallback = await this.loadStockPage(query, categoryIds, plan, 'fallback');
+    if (fallback.total > 0 || plan.looseWords == null) return fallback;
+    return this.loadStockPage(query, categoryIds, plan, 'fallback-split');
   }
 
   private async loadStockPage(
     query: StockListQuery,
     categoryIds: bigint[] | undefined,
     plan: ProductSearchPlan,
-    phase: 'precise' | 'fallback',
+    phase: ProductSearchPhase,
   ) {
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
     if (categoryIds?.length) {
@@ -230,7 +232,7 @@ export class InventoryService {
       ? await buildProductSearchWhere(this.prisma, plan, phase, conditions, 'products')
       : Prisma.join(conditions, ' AND ');
     const orderSql = plan.words.length
-      ? buildProductSearchOrder(plan)
+      ? buildProductSearchOrder(plan, phase)
       : query.warning
         ? Prisma.sql`COALESCE(inventory_qty, 0) ASC, id`
         : Prisma.sql`id`;

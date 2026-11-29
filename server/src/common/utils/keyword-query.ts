@@ -25,3 +25,29 @@ export type KeywordUnit = KeywordPhrase;
 export function unitNeedles(unit: KeywordUnit): string[] {
   return unit.compact && unit.compact !== unit.raw ? [unit.raw, unit.compact] : [unit.raw];
 }
+
+// 2b 兜底切分：仅当词同时含汉字与字母/数字时按 汉字/字母/数字 三类边界切开（跨字段连打的零命中兜底）；纯拉丁与纯汉字词不切，编码精度不伤
+export function splitMixedWord(word: string): string[] | null {
+  if (!/[\p{Script=Han}]/u.test(word) || !/[a-z0-9]/.test(word)) return null;
+  const parts: string[] = [];
+  let current = '';
+  let currentClass: 'han' | 'digit' | 'letter' | null = null;
+  const classOf = (ch: string): 'han' | 'digit' | 'letter' => {
+    if (/[\p{Script=Han}]/u.test(ch)) return 'han';
+    if (/[0-9]/.test(ch)) return 'digit';
+    return 'letter';
+  };
+  for (const ch of word) {
+    const cls = classOf(ch);
+    if (cls !== currentClass) {
+      if (current) parts.push(current);
+      current = ch;
+      currentClass = cls;
+    } else {
+      current += ch;
+    }
+  }
+  if (current) parts.push(current);
+  const kept = parts.filter((p) => (classOf(p[0]) === 'han' ? [...p].length >= 2 : true));
+  return kept.length >= 2 ? kept : null;
+}

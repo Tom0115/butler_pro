@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseKeywordQuery, splitKeywords, unitNeedles } from './keyword-query.js';
+import { parseKeywordQuery, splitKeywords, splitMixedWord, unitNeedles } from './keyword-query.js';
 
 describe('parseKeywordQuery（两阶段搜索的输入侧）', () => {
   it('k-1 是一段：raw 保符号，compact 去掉符号', () => {
@@ -47,5 +47,25 @@ describe('unitNeedles（needle 口径）', () => {
     assert.deepEqual(unitNeedles({ raw: 'k-1', compact: 'k1' }), ['k-1', 'k1']);
     assert.deepEqual(unitNeedles({ raw: '大瓶', compact: '大瓶' }), ['大瓶']);
     assert.deepEqual(unitNeedles({ raw: 'zt', compact: '' }), ['zt']);
+  });
+});
+
+describe('splitMixedWord（2b 兜底切分，2026-11-29）', () => {
+  it('混排词按 汉字/字母/数字 三类边界切开', () => {
+    assert.deepEqual(splitMixedWord('可乐330ml'), ['可乐', '330', 'ml']);
+    assert.deepEqual(splitMixedWord('kekou可乐'), ['kekou', '可乐']);
+    assert.deepEqual(splitMixedWord('农夫550ml山泉'), ['农夫', '550', 'ml', '山泉']);
+  });
+
+  it('纯拉丁与纯汉字词不切（p1001/330ml 编码精度不伤）', () => {
+    assert.equal(splitMixedWord('p1001'), null);
+    assert.equal(splitMixedWord('330ml'), null);
+    assert.equal(splitMixedWord('可口可乐'), null);
+  });
+
+  it('护栏：汉字部件 <2 字符丢弃，切剩不足 2 部件维持 null', () => {
+    assert.equal(splitMixedWord('乐3'), null, '乐 被弃后只剩一个部件，维持零命中');
+    assert.deepEqual(splitMixedWord('可乐3'), ['可乐', '3'], '数字部件单字符保留');
+    assert.deepEqual(splitMixedWord('乐330ml'), ['330', 'ml'], '弃 乐 后仍有两个部件');
   });
 });

@@ -28,6 +28,7 @@ import {
   buildProductSearchOrder,
   buildProductSearchPlan,
   buildProductSearchWhere,
+  type ProductSearchPhase,
   type ProductSearchPlan,
 } from './product-search.js';
 import { PRODUCT_NOT_FOUND } from './product-guard.js';
@@ -157,20 +158,22 @@ export class ProductQueryService {
       if (precise.total > 0) return precise;
       if (plan.words.length === 0) return precise;
     }
-    return this.runSearchPhase(query, plan, 'fallback');
+    const fallback = await this.runSearchPhase(query, plan, 'fallback');
+    if (fallback.total > 0 || plan.looseWords == null) return fallback;
+    return this.runSearchPhase(query, plan, 'fallback-split');
   }
 
   private async runSearchPhase(
     query: ProductListQuery & { keywords: string },
     plan: ProductSearchPlan,
-    phase: 'precise' | 'fallback',
+    phase: ProductSearchPhase,
   ) {
     return this.runIdQuery(
       async (_db, categoryIds) => {
         const base = this.filterSqlConditions(query, categoryIds);
         return buildProductSearchWhere(this.prisma, plan, phase, base, 'products');
       },
-      buildProductSearchOrder(plan),
+      buildProductSearchOrder(plan, phase),
       query,
     );
   }
@@ -335,7 +338,10 @@ export class ProductSuggestService {
       return preciseRows;
     }
     const fallbackWhere = await buildProductSearchWhere(db, plan, 'fallback', base, 'products');
-    return this.runQuery(db, fallbackWhere, orderSql, limit);
+    const fallbackRows = await this.runQuery(db, fallbackWhere, orderSql, limit);
+    if (fallbackRows.length > 0 || plan.looseWords == null) return fallbackRows;
+    const splitWhere = await buildProductSearchWhere(db, plan, 'fallback-split', base, 'products');
+    return this.runQuery(db, splitWhere, buildProductSearchOrder(plan, 'fallback-split'), limit);
   }
 
   private runQuery(db: SuggestDb, whereSql: Prisma.Sql, orderSql: Prisma.Sql, limit: number): Promise<SuggestRow[]> {

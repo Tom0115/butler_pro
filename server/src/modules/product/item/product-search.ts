@@ -8,6 +8,7 @@ import { compactKey } from '../../../common/utils/search-forms.js';
 import {
   parseKeywordQuery,
   splitKeywords,
+  splitMixedWord,
   type KeywordPhrase,
 } from '../../../common/utils/keyword-query.js';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
@@ -111,15 +112,19 @@ export interface ProductSearchPlan {
   words: string[];
   phrases: KeywordPhrase[];
   rankExtra: { phrase: string; compact: string; codePrefixPattern: string };
+  looseWords: string[] | null;
 }
 
-export type ProductSearchPhase = 'precise' | 'fallback';
+export type ProductSearchPhase = 'precise' | 'fallback' | 'fallback-split';
 
 export function buildProductSearchPlan(keyword: string): ProductSearchPlan {
   const q = keyword.trim();
   const words = splitKeywords(keyword);
   const phrases = parseKeywordQuery(q);
   const first = phrases[0];
+  const looseWords = words.some((w) => splitMixedWord(w) !== null)
+    ? [...new Set(words.flatMap((w) => splitMixedWord(w) ?? [w]))]
+    : null;
   return {
     q,
     words,
@@ -129,6 +134,7 @@ export function buildProductSearchPlan(keyword: string): ProductSearchPlan {
       compact: first?.compact ?? '',
       codePrefixPattern: prefixPattern(first?.raw ?? ''),
     },
+    looseWords,
   };
 }
 
@@ -153,14 +159,16 @@ export async function buildProductSearchWhere(
       conditions.push(phraseMatchSql(alias, phrase, brandIds));
     }
   } else {
-    const brandIdsByWord = await resolveKeywordBrandIds(db, plan.words);
-    for (const word of plan.words) {
+    const words = phase === 'fallback-split' ? (plan.looseWords ?? plan.words) : plan.words;
+    const brandIdsByWord = await resolveKeywordBrandIds(db, words);
+    for (const word of words) {
       conditions.push(phraseMatchSql(alias, { raw: word, compact: '' }, brandIdsByWord.get(word) ?? []));
     }
   }
   return conditions.length > 0 ? Prisma.join(conditions, ' AND ') : Prisma.sql`TRUE`;
 }
 
-export function buildProductSearchOrder(plan: ProductSearchPlan): Prisma.Sql {
-  return relevanceOrderSql(plan.q, plan.words, plan.rankExtra);
+// 排序：2b 阶段的词级信号用切分后的 parts，其余阶段用原词
+export function buildProductSearchOrder(plan: ProductSearchPlan, phase: ProductSearchPhase = 'fallback'): Prisma.Sql {
+  return relevanceOrderSql(plan.q, phase === 'fallback-split' ? (plan.looseWords ?? plan.words) : plan.words, plan.rankExtra);
 }
