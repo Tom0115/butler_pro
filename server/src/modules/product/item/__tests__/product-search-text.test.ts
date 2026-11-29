@@ -2,64 +2,65 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildProductSearchText } from '../product-search-text.js';
 
-describe('buildProductSearchText', () => {
-  it('汉字生成 原词 + 全拼 + 首字母 三种形态', () => {
+describe('buildProductSearchText（四形态 + 子串裁剪，2026-11-29）', () => {
+  it('汉字字段四形态：raw + compact(同形去重) + 全拼紧排 + 首字母紧排', () => {
     const st = buildProductSearchText({ name: '农心辛拉面', code: '1001' });
-    assert.ok(st.includes('农心辛拉面'), '原词保留');
-    assert.ok(st.includes('nongxinxinlamian'), '全拼');
-    assert.ok(st.includes('nxxlm'), '首字母');
+    assert.deepEqual(st.split(' '), ['1001', '农心辛拉面', 'nongxinxinlamian', 'nxxlm']);
   });
 
-  it('混合中英数：非汉字原样保留小写（500ml×24/箱）', () => {
-    const st = buildProductSearchText({ name: '康师傅', code: '1002', spec: '500ml×24/箱' });
-    assert.ok(st.includes('500ml'), '数字字母原样');
-    assert.ok(st.includes('kangshifu'), '名称全拼');
-    assert.ok(st.includes('ksf'), '首字母');
-  });
-
-  it('别名进入聚合字段；品牌不进（方案 A：品牌检索在 brands.search_text）', () => {
+  it('别名是名称子串时整组 token 消失（子串裁剪）；独立别名保留四形态', () => {
     const st = buildProductSearchText({
-      name: '可乐',
+      name: '可口可乐',
       code: '1003',
-      aliases: ['快乐水', '肥宅水'],
+      aliases: ['可乐', '肥宅水'],
     });
-    assert.ok(st.includes('kele'));
-    assert.ok(st.includes('kls'));
-    assert.ok(st.includes('fzs'));
-    assert.doesNotMatch(st, /kekoukele/, '品牌名不进 products.search_text');
+    assert.deepEqual(st.split(' '), [
+      '1003',
+      '可口可乐',
+      'kekoukele',
+      'kkkl',
+      '肥宅水',
+      'feizhaishui',
+      'fzs',
+    ]);
+    assert.ok(!st.split(' ').includes('可乐'), '别名组被名称组吃掉');
+    assert.ok(!st.split(' ').includes('kele'));
+    assert.ok(!st.split(' ').includes('kl'));
   });
 
-  it('统一小写；raw 形态保符号，分词形态去符号（2026-11-01 三形态）', () => {
-    const st = buildProductSearchText({ name: 'ZT 农心白罐', code: '1004' });
-    assert.doesNotMatch(st, /[A-Z\uFF01-\uFF5E]/, '产物里不该有大写与全角');
-    for (const t of st.split(' ')) {
-      assert.doesNotMatch(t, /[A-Z]/, '每个词形都小写');
-      assert.doesNotMatch(t, /[\uFF01-\uFF5E]/, '每个词形都无全角');
-    }
-    assert.ok(st.includes('zt'));
-    assert.ok(st.includes('nx'), '农心 → nx');
-    assert.ok(st.includes('bg'), '白罐 → bg');
+  it('混排规格逐形态：raw 保符号、compact 连写、双紧排（符号在展开串里收口掉）', () => {
+    const st = buildProductSearchText({ name: '康师傅', code: '1002', spec: '500ml×24/箱' });
+    assert.ok(st.includes('500ml×24/箱'), 'raw 保符号');
+    assert.ok(st.includes('500ml24箱'), 'compact 去符号连写');
+    assert.ok(st.includes('500ml24xiang'), '全拼紧排');
+    assert.ok(st.includes('500ml24x'), '首字母紧排');
+    assert.ok(st.includes('kangshifu') && st.includes('ksf'));
   });
 
-  it('raw / compact 形态进索引：含符号的词条能整段被搜到（K-1）', () => {
-    const st = buildProductSearchText({ name: 'K-1型开关', code: 'K-1' });
-    assert.ok(st.includes('k-1型开关'), 'raw：保符号，可被 `k-1` 子串命中');
-    assert.ok(st.includes('k1型开关'), 'compact：连写，可被 `k1` 命中');
-    assert.ok(st.includes('k') && st.includes('1'), '分词形态仍在（兜写法差异）');
+  it('单字名：全拼保留、单字首字母丢弃（<2 字符噪声护栏）', () => {
+    const st = buildProductSearchText({ name: '笔', code: '1005' });
+    assert.deepEqual(st.split(' '), ['1005', '笔', 'bi']);
+    assert.ok(!st.split(' ').includes('b'));
   });
 
-  it('混排词拼音紧排变体进词袋：整拼连打能命中（2026-11-28）', () => {
+  it('纯符号名：raw 保留（纯符号关键词靠它命中）；被 raw 包含的 compact 与编码 token 裁剪', () => {
+    const st = buildProductSearchText({ name: '！！！1w', code: '!!!' });
+    assert.deepEqual(st.split(' '), ['!!!1w']);
+  });
+
+  it('混排名带空格：紧排-only（带空界拼音展开退役，2026-11-29）', () => {
     const st = buildProductSearchText({ name: '可口可乐 330ml', code: 'P1001' });
-    assert.ok(st.includes('kekoukele 330ml'), '全拼原态（空界继承建档名）');
-    assert.ok(st.includes('kekoukele330ml'), '全拼紧排：`kekoukele330ml` 连打不再零结果');
-    assert.ok(st.includes('kkkl330ml'), '首字母紧排：快打连打命中');
+    assert.equal(st, 'p1001 可口可乐 330ml 可口可乐330ml kekoukele330ml kkkl330ml');
+    assert.ok(!st.includes('kekoukele 330ml'), '带空界展开串不可达，不再生成');
   });
 
-  it('全角字母数字先折半角（2026-10-31）：否则全角行任何关键词都搜不到', () => {
-    const st = buildProductSearchText({ name: 'ＡＢＣ开关', code: 'Ｐ１００１' });
-    assert.ok(st.includes('abc'), '全角 ＡＢＣ 折叠成 abc 才进得了白名单');
-    assert.ok(st.includes('kaiguan') || st.includes('kg'), '汉字部分不受影响');
-    assert.doesNotMatch(st, /[\uFF01-\uFF5E]/, '产物里不该残留全角字母数字');
-    assert.doesNotMatch(st, /\u3000/, '全角空格折成半角后被去符号吃掉');
+  it('纯拉丁规格不生成展开（恒等展开不产生）；全角先折半角', () => {
+    const st = buildProductSearchText({ name: '雪碧', code: '1006', spec: '330ml' });
+    assert.deepEqual(st.split(' ').filter((t) => t === '330ml'), ['330ml']);
+    assert.deepEqual(st.split(' '), ['1006', '雪碧', 'xuebi', 'xb', '330ml']);
+
+    const fw = buildProductSearchText({ name: 'ＡＢＣ开关', code: '1004' });
+    assert.deepEqual(fw.split(' '), ['1004', 'abc开关', 'abckaiguan', 'abckg']);
+    assert.doesNotMatch(fw, /[\uFF01-\uFF5E\u3000]/, '产物里不残留全角');
   });
 });

@@ -98,6 +98,18 @@ describe('buildProductUpdatePatch · 三态合并', () => {
 
     const cleared = patch(beforeSpec, { spec: null });
     assert.equal(cleared.input.spec, null);
+    assert.deepEqual(cleared.changed, ['spec', 'dupKey', 'specNorm']);
+  });
+
+  it('spec 清空且其 token 被名称子串吃掉时 blob 不变：searchText 不进 changed（2026-11-29 子串裁剪）', () => {
+    const withUniqueSpec = toProductData(baseInput({ spec: '80g' }));
+    const beforeUnique: Partial<ProductUpdateBefore> = {
+      spec: '80g',
+      searchText: withUniqueSpec.searchText,
+      dupKey: withUniqueSpec.dupKey,
+      specNorm: withUniqueSpec.specNorm,
+    };
+    const cleared = patch(beforeUnique, { spec: null });
     assert.deepEqual(cleared.changed, ['spec', 'searchText', 'dupKey', 'specNorm']);
   });
 
