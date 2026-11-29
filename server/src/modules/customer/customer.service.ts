@@ -28,8 +28,13 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { buildCustomerSearchText } from './customer-search-text.js';
-import { parseKeywordQuery } from '../../common/utils/keyword-query.js';
-import { keywordTextConds, nameRankSql } from '../../common/utils/search-conditions.js';
+import {
+  buildProductSearchPlan,
+  buildProductSearchWhere,
+  relevanceOrderSql,
+  type ProductSearchPhase,
+  type ProductSearchPlan,
+} from '../product/item/product-search.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { type CasDomain, type CasPatch, casAuditDetail, updateWithCas } from '../../common/crud/cas.js';
 import { changedFields } from '../../common/crud/changed-fields.js';
@@ -145,17 +150,46 @@ export class CustomerService {
   ) {}
 
   async list(query: CustomerListQuery) {
-    const keyword = query.keyword ?? '';
-    const conds: Prisma.Sql[] = [];
+    const base: Prisma.Sql[] = [];
     if (query.status) {
-      conds.push(Prisma.sql`status::text = ${query.status}`);
+      base.push(Prisma.sql`status::text = ${query.status}`);
     }
-    conds.push(...keywordTextConds(parseKeywordQuery(keyword)));
-    const whereSql =
-      conds.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
-    const rank = nameRankSql(keyword);
-    const orderSql = rank
-      ? Prisma.sql`ORDER BY ${rank}, id DESC`
+    const keyword = query.keyword ?? '';
+    if (!keyword.trim()) return this.fetchPage(query, base, null);
+
+    const plan = buildProductSearchPlan(keyword);
+    if (plan.phrases.length > 0) {
+      const precise = await this.fetchPage(query, base, { plan, phase: 'precise' });
+      if (precise.total > 0) return precise;
+      if (plan.words.length === 0) return precise;
+    }
+    const fallback = await this.fetchPage(query, base, { plan, phase: 'fallback' });
+    if (fallback.total > 0 || plan.looseWords == null) return fallback;
+    return this.fetchPage(query, base, { plan, phase: 'fallback-split' });
+  }
+
+  private async fetchPage(
+    query: CustomerListQuery,
+    base: Prisma.Sql[],
+    search: { plan: ProductSearchPlan; phase: ProductSearchPhase } | null,
+  ) {
+    const kw = search
+      ? await buildProductSearchWhere(this.prisma, search.plan, search.phase, base, 'customers', {
+          brandSurface: false,
+        })
+      : null;
+    const whereSql = kw
+      ? Prisma.sql`WHERE ${kw}`
+      : base.length > 0
+        ? Prisma.sql`WHERE ${Prisma.join(base, ' AND ')}`
+        : Prisma.empty;
+    const orderSql = search
+      ? Prisma.sql`ORDER BY ${relevanceOrderSql(
+          search.plan.q,
+          search.phase === 'fallback-split' ? (search.plan.looseWords ?? search.plan.words) : search.plan.words,
+          undefined,
+          { specSurface: false },
+        )}`
       : Prisma.sql`ORDER BY id DESC`;
 
     const skip = (query.page - 1) * query.pageSize;

@@ -13,11 +13,17 @@ export function buildSaleSearchPlan(keyword: string): ProductSearchPlan {
   return buildProductSearchPlan(keyword);
 }
 
-// 命中行定位的词集：精确词元双形态 ∪ 回退分词去重——行 blob 含任一词即该行命中
+// 命中行定位的词集：精确词元双形态 ∪ 回退分词 ∪ 2b 切分词去重——与列表命中语义对齐（单据经切分词命中时，含任一切分词的行即命中行）
 export function detailMatchNeedles(keyword: string): string[] {
   if (!keyword.trim()) return [];
   const plan = buildSaleSearchPlan(keyword);
-  return [...new Set([...plan.phrases.flatMap(unitNeedles), ...plan.words])];
+  return [
+    ...new Set([
+      ...plan.phrases.flatMap(unitNeedles),
+      ...plan.words,
+      ...(plan.looseWords ?? []),
+    ]),
+  ];
 }
 
 function headPattern(value: string): string {

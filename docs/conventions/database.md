@@ -10,7 +10,7 @@
 > `server/prisma/migrations/README.md`。
 > 本仓是单人开发 + 单一 dev 库（无生产库、不换操作设备），所以迁移史可以 squash
 > （现行基线 = 2026-11-23 二次 squash 的 8 个 `0_init_*` 文件，70 个历史迁移并入）；
-> 但 schema 表达不了的对象（9 个 CHECK、10 个手写索引、pg_trgm、双角色 ACL）必须保全，
+> 但 schema 表达不了的对象（9 个 CHECK、11 个手写索引、pg_trgm、双角色 ACL）必须保全，
 > 逐项清单见本文件 B 节（canonical）。
 
 ### 一、一条铁律：执行序 = 目录名字典序
@@ -49,10 +49,10 @@ pnpm exec prisma migrate deploy
 # 5) 三条验收（第五节）
 ```
 
-**生成物里恒有的噪音**：每次 `--create-only` 的头部都是这 4 条 `DROP INDEX`——
+**生成物里恒有的噪音**：每次 `--create-only` 的头部都是这 5 条 `DROP INDEX`——
 
 ```
-brands_search_text_trgm_idx / products_search_text_trgm_idx / sale_return_items_search_text_trgm_idx / sales_order_items_search_text_trgm_idx
+brands_search_text_trgm_idx / customers_search_text_trgm_idx / products_search_text_trgm_idx / sale_return_items_search_text_trgm_idx / sales_order_items_search_text_trgm_idx
 ```
 
 它们是 schema 外手工建的 trgm GIN 索引，Prisma 当漂移处理。**必须删**，删了才算审查过。
@@ -149,7 +149,7 @@ diff /tmp/dev.txt /tmp/new.txt          # 必须为空；两侧行数必须相�
 ```
 
 漂移检查 `pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema --script`
-**只剩 4 条 trgm `DROP INDEX` 是正常的**（坑 61 已知误报）；多出任何 DDL 都说明 schema 与库不一致。
+**只剩 5 条 trgm `DROP INDEX` 是正常的**（坑 61 已知误报）；多出任何 DDL 都说明 schema 与库不一致。
 
 ### 七、红线（做了就错）
 
@@ -220,7 +220,7 @@ cd server
 pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema --script
 ```
 
-预期只剩 4 条 trgm `DROP INDEX`（坑 61 已知误报）。外加**根本不在 diff 里**的对象要人工核对：
+预期只剩 5 条 trgm `DROP INDEX`（坑 61 已知误报）。外加**根本不在 diff 里**的对象要人工核对：
 9 个 CHECK（diff 全丢）、4 个部分索引的 `WHERE`（diff 丢子句）、2 个 `lower()` 索引、
 `pg_trgm` 扩展、双角色 + ACL。
 
@@ -328,6 +328,7 @@ index categories_name_parent_norm_key
 index categories_name_root_norm_key
 index categories_parent_sort_uidx
 index categories_root_sort_uidx
+index customers_search_text_trgm_idx
 index products_search_text_trgm_idx
 index products_code_lower_key
 index users_username_lower_key

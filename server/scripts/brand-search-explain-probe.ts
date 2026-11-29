@@ -62,9 +62,11 @@ async function main(): Promise<void> {
     await client.query('SET LOCAL enable_indexscan = off');
     const brandPlan = await client.query<{ 'QUERY PLAN': string }>(
       `EXPLAIN
-         SELECT id FROM brands
+         SELECT id, name FROM brands
           WHERE search_text LIKE '%zhengtai%'
-          ORDER BY id DESC LIMIT 20`,
+          ORDER BY CASE WHEN name_norm = 'zhengtai' THEN 0 WHEN name_norm LIKE 'zhengtai%' THEN 1 ELSE 2 END,
+                 name ASC, id ASC
+          LIMIT 20`,
     );
     await client.query('ROLLBACK');
     const brandText = brandPlan.rows.map((r) => r['QUERY PLAN']).join('\n');

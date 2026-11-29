@@ -138,14 +138,17 @@ describe('关键字单列检索', () => {
     assert.ok(text.includes('CASE WHEN name_norm ='), '精确/前缀优先排序');
   });
 
-  it('关键词取 compact needle；纯符号回退 raw', async () => {
+  it('双形态 needle：符号词 raw+compact 并用，纯符号词只有 raw（2026-11-29 对齐商品 precise）', async () => {
     const { prisma, calls } = captureRaw(() => []);
     const service = makeService(prisma, []);
     await service.list({ keyword: 'K-1', page: 1, pageSize: 20 });
-    assert.ok(calls[0]!.values.includes('%k1%'), 'compact needle');
-    assert.ok(!calls[0]!.values.includes('%k-1%'), '不再双 needle');
+    assert.ok(calls[0]!.values.includes('%k-1%'), 'precise raw needle 保符号');
+    assert.ok(calls[0]!.values.includes('%k1%'), 'precise compact needle 兜符号变体');
+    assert.equal(calls[0]!.text.split('search_text LIKE').length - 1, 4, '双形态 × count/分页两处 WHERE（4）');
+    const afterFirst = calls.length;
     await service.list({ keyword: '★★★', page: 1, pageSize: 20 });
-    assert.ok(calls[1]!.values.includes('%★★★%'), '纯符号关键词回退 raw');
+    assert.ok(calls[afterFirst]!.values.includes('%★★★%'), '纯符号词只有 raw needle（precise）');
+    assert.equal(calls[afterFirst]!.text.split('search_text LIKE').length - 1, 2, '★ 不劈词：单 needle × 两处 WHERE');
   });
 
   it('多词仍按 AND 叠加，每个词一条 search_text 条件', async () => {
@@ -169,8 +172,11 @@ describe('关键字单列检索', () => {
     });
     assert.ok(calls[0]!.text.includes('status::text ='));
     assert.ok(calls[0]!.values.includes(CUSTOMER_STATUS.ENABLED));
+    const afterFirst = calls.length;
     await service.list({ keyword: '甲', page: 1, pageSize: 20 });
-    assert.ok(!calls[1]!.text.includes('status::text ='));
+    for (const c of calls.slice(afterFirst)) {
+      assert.ok(!c.text.includes('status::text ='), '缺省不过滤：该次检索的每一阶段都不带 status');
+    }
   });
 });
 

@@ -232,6 +232,13 @@ async function main(): Promise<void> {
     if (remarkHits.list.some((r) => r.name === `${PREFIX}cust-phone`)) {
       fail('客户列表搜备注命中了客户（备注应退出关键字检索）');
     }
+
+    const custTwoB = await customerSvc.list({ keyword: '张三13900001111', page: 1, pageSize: 20 } as never);
+    if (!custTwoB.list.some((r) => r.name === `${PREFIX}cust-phone`)) {
+      fail(
+        '搜 "张三13900001111" 没命中联系人+电话客户（2b 兜底切分的客户面：[张三,13900001111] AND；旧单阶段 compact 单 needle 零命中必红）',
+      );
+    }
     const emptyToken = await prisma.customer.count({
       where: { name: { startsWith: PREFIX }, searchText: '' },
     });

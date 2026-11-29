@@ -78,7 +78,7 @@ describe('品牌关键字走 searchText', () => {
     assert.ok(calls[0]!.text.includes('name_norm'), 'nameRankSql 的 CASE 进 ORDER BY');
   });
 
-  it('含符号词取 compact needle（AB-CD → %abcd%），多词元各一枚 needle 以 AND 连接', async () => {
+  it('双形态词元：符号词 raw+compact 两 needle（%ab-cd% OR %abcd%），多词元 AND', async () => {
     const calls: Array<{ text: string; values: unknown[] }> = [];
     const prisma = {
       $queryRaw: async (q: { strings: string[]; values: unknown[] }) => {
@@ -88,12 +88,13 @@ describe('品牌关键字走 searchText', () => {
     };
     const service = makeService(prisma, []);
     await service.list({ keyword: 'AB-CD 电机', page: 1, pageSize: 20 });
-    assert.ok(calls[0]!.values.includes('%abcd%'));
+    assert.ok(calls[0]!.values.includes('%ab-cd%'), 'raw needle 保符号');
+    assert.ok(calls[0]!.values.includes('%abcd%'), 'compact needle 兜符号变体');
     assert.ok(calls[0]!.values.includes('%电机%'));
     assert.equal(
       calls[0]!.text.split('search_text LIKE').length - 1,
-      4,
-      '两个词元各一枚 token needle；count 与分页子查询各嵌一遍 whereSql（2×2）',
+      6,
+      'precise 档：符号词 raw+compact 两枚、纯汉字词合一，count 与分页各嵌一遍 whereSql（3×2）',
     );
   });
 

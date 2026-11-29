@@ -13,6 +13,7 @@ import {
   SalesIdSchema,
   type SalesIdDto,
   SalesDetailQuerySchema,
+  type SalesDetailQueryDto,
   NamedRefDtoSchema,
   type NamedRefDto,
   saleDocStatusSchema,
@@ -162,8 +163,8 @@ export const SalesInvoiceUpdateSchema = z.object({
 });
 export type SalesInvoiceUpdateDto = z.infer<typeof SalesInvoiceUpdateSchema>;
 
-export { SalesIdSchema };
-export type { SalesIdDto };
+export { SalesIdSchema, SalesDetailQuerySchema };
+export type { SalesIdDto, SalesDetailQueryDto };
 
 // ---------------- 最近成交价参考（开单单价格下拉，3.2，2026-09-24） ----------------
 

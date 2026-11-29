@@ -58,15 +58,19 @@ export function relevanceOrderSql(
   q: string,
   words: string[],
   exact?: { phrase: string; compact: string; codePrefixPattern: string },
+  opts?: { specSurface?: boolean },
 ): Prisma.Sql {
+  const specSurface = opts?.specSurface ?? true;
   const nameNorm = normalizeForDup(q);
   const nameNormPrefix = prefixPattern(nameNorm);
-  const specNorm = compactKey(q);
+  const specNorm = specSurface ? compactKey(q) : '';
   const specNormPrefix = prefixPattern(specNorm);
   const specExact = specNorm ? Prisma.sql`WHEN spec_norm = ${specNorm} THEN 0` : Prisma.empty;
   const specPrefix = specNorm ? Prisma.sql`WHEN spec_norm LIKE ${specNormPrefix} THEN 1` : Prisma.empty;
 
-  const txt = Prisma.sql`lower(name || ' ' || coalesce(spec, ''))`;
+  const txt = specSurface
+    ? Prisma.sql`lower(name || ' ' || coalesce(spec, ''))`
+    : Prisma.sql`lower(name)`;
   const first = words[0];
   const position = first
     ? Prisma.sql`COALESCE(NULLIF(position(${first} in ${txt}), 0), ${UNMATCHED_POSITION_SQL})`
@@ -144,11 +148,15 @@ export async function buildProductSearchWhere(
   phase: ProductSearchPhase,
   baseConditions: Prisma.Sql[],
   alias = 'products',
+  opts?: { brandSurface?: boolean },
 ): Promise<Prisma.Sql> {
+  const brandSurface = opts?.brandSurface ?? true;
   const conditions = [...baseConditions];
   if (phase === 'precise') {
     const needles = [...new Set(plan.phrases.flatMap((p) => [p.raw, p.compact]).filter(Boolean))];
-    const brandIdsByNeedle = await resolveKeywordBrandIds(db, needles);
+    const brandIdsByNeedle = brandSurface
+      ? await resolveKeywordBrandIds(db, needles)
+      : new Map<string, bigint[]>();
     for (const phrase of plan.phrases) {
       const brandIds = [
         ...new Set([
@@ -160,7 +168,9 @@ export async function buildProductSearchWhere(
     }
   } else {
     const words = phase === 'fallback-split' ? (plan.looseWords ?? plan.words) : plan.words;
-    const brandIdsByWord = await resolveKeywordBrandIds(db, words);
+    const brandIdsByWord = brandSurface
+      ? await resolveKeywordBrandIds(db, words)
+      : new Map<string, bigint[]>();
     for (const word of words) {
       conditions.push(phraseMatchSql(alias, { raw: word, compact: '' }, brandIdsByWord.get(word) ?? []));
     }
