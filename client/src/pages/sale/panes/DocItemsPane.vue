@@ -27,9 +27,11 @@ const props = withDefaults(
     initialLoading: boolean;
     /** 高度机构的重置/量测依赖源 */
     measureKey?: unknown;
+    /** 行级样式钩子（透传 ProTable.rowClass，如搜索命中行高亮） */
+    rowClass?: (row: ProRow) => string | undefined;
     paneClass?: string;
   }>(),
-  { measureKey: undefined, paneClass: '' },
+  { measureKey: undefined, rowClass: undefined, paneClass: '' },
 );
 
 const emit = defineEmits<{ close: [] }>();
@@ -93,6 +95,7 @@ const rootClass = computed(() => ['doc-items-pane', props.paneClass]);
       :summary="summary"
       summary-label="合计"
       empty="暂无明细行"
+      :row-class="rowClass"
     >
       <template
         v-for="name in Object.keys($slots)"

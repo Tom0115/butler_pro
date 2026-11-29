@@ -8,7 +8,7 @@ import { exactMoney, exactQuantity } from '@butler/money-kernel';
 import { formatDate } from '../../../common/utils/date.js';
 import { lastPriceRowsSql } from '../rules/sale-last-price.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow, type SaleHeadRow } from './sale-dto.js';
-import { buildSaleKeywordWhere, buildSaleSearchPlan } from './sale-search-core.js';
+import { buildSaleKeywordWhere, buildSaleSearchPlan, detailMatchNeedles } from './sale-search-core.js';
 import { SALE_ORDER_NOT_FOUND } from './sale-order-support.js';
 
 type SalePageRaw = {
@@ -198,7 +198,7 @@ export class SaleQueryService {
     return { list: rows.map((r) => ({ id: toWireId(r.creator.id), name: r.creator.name })) };
   }
 
-  async detail(id: bigint, db: Prisma.TransactionClient | PrismaService = this.prisma) {
+  async detail(id: bigint, db: Prisma.TransactionClient | PrismaService = this.prisma, keyword?: string) {
     const rows = await db.$queryRaw<SaleDetailRaw[]>`
       SELECT so.id, so.order_no AS "orderNo", so.customer_id AS "customerId",
              c.name AS "customerName", so.status::text AS status, so.settlement::text AS settlement,
@@ -239,6 +239,11 @@ export class SaleQueryService {
       row.items.map((i) => ({ amount: i.lineAmount, taxAmount: i.taxAmount, taxRate: i.taxRate })),
       row.discountAmount,
     );
+    const needles = detailMatchNeedles(keyword ?? '');
+    dto.items = row.items.map((item, idx) => ({
+      ...dto.items[idx],
+      searchMatched: needles.some((n) => (item.searchText ?? '').includes(n)),
+    }));
     return dto;
   }
 

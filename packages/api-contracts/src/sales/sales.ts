@@ -12,6 +12,7 @@ import {
   SALE_DOC_STATUS,
   SalesIdSchema,
   type SalesIdDto,
+  SalesDetailQuerySchema,
   NamedRefDtoSchema,
   type NamedRefDto,
   saleDocStatusSchema,
@@ -201,7 +202,7 @@ export const salesContracts = {
     response: z.object({ list: z.array(SalesCreatorOptionsDtoSchema) }),
   }),
   salesDetail: defineEndpoint('POST', '/sale/detail', {
-    body: SalesIdSchema,
+    body: SalesDetailQuerySchema,
     response: SalesOrderDtoSchema,
   }),
   salesCreate: defineEndpoint('POST', '/sale/create', {

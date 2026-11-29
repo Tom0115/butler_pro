@@ -12,12 +12,12 @@ defineOptions({ name: 'OrderItemsPane' });
 
 // 销售单列表·商品明细底窗（主从，2026-10-07 定稿）：壳与高度机构走 DocItemsPane 共用单源，
 // 本文件只负责"取哪张单、算什么合计、哪些槽位降档"。
-const props = defineProps<{ order: { id: string } | null; open: boolean }>();
+const props = defineProps<{ order: { id: string } | null; open: boolean; keyword: string | null }>();
 const emit = defineEmits<{ close: [] }>();
 
 const { data: detail, isFetching } = useQuery({
-  queryKey: computed(() => ['sale', 'detail', props.order?.id]),
-  queryFn: () => salesApi.salesDetail({ id: props.order!.id }),
+  queryKey: computed(() => ['sale', 'detail', props.order?.id, props.keyword]),
+  queryFn: () => salesApi.salesDetail({ id: props.order!.id, keyword: props.keyword ?? undefined }),
   enabled: computed(() => props.order != null && props.open),
   staleTime: 60_000,
   placeholderData: keepPreviousData,
@@ -46,8 +46,12 @@ interface PaneRow {
   discountRate?: number;
   taxRate?: number;
   taxAmount?: string;
+  searchMatched?: boolean;
 }
 const asRow = (row: ProRow) => row as PaneRow;
+
+// 搜索命中行高亮：详情带 keyword 时服务端逐行标记（2026-11-29 命中行定位）
+const rowClass = (row: ProRow) => (asRow(row).searchMatched ? 'is-search-hit' : undefined);
 </script>
 
 <template>
@@ -62,6 +66,7 @@ const asRow = (row: ProRow) => row as PaneRow;
     :summary="summary"
     :initial-loading="isFetching && !detail"
     :measure-key="detail"
+    :row-class="rowClass"
     @close="emit('close')"
   >
     <template #discountRate="{ row }">

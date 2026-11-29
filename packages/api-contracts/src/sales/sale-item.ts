@@ -23,6 +23,7 @@ export const SaleItemDtoSchema = z.object({
   taxRate: taxRateDtoSchema(),
   taxAmount: moneyDtoSchema(),
   remark: z.string().nullable(),
+  searchMatched: z.boolean(),
 });
 
 export type SaleItemDto = z.infer<typeof SaleItemDtoSchema>;

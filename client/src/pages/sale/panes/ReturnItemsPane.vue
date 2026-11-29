@@ -12,12 +12,12 @@ defineOptions({ name: 'ReturnItemsPane' });
 
 // 退货单列表·明细底窗（2026-10-10 对齐销售列表主从联动）：壳与高度机构走 DocItemsPane
 // 共用单源，本文件只负责"取哪张单、算什么合计、哪些槽位降档"。
-const props = defineProps<{ order: { id: string } | null; open: boolean }>();
+const props = defineProps<{ order: { id: string } | null; open: boolean; keyword: string | null }>();
 const emit = defineEmits<{ close: [] }>();
 
 const { data: detail, isFetching } = useQuery({
-  queryKey: computed(() => ['sale', 'return', 'detail', props.order?.id]),
-  queryFn: () => saleReturnApi.saleReturnDetail({ id: props.order!.id }),
+  queryKey: computed(() => ['sale', 'return', 'detail', props.order?.id, props.keyword]),
+  queryFn: () => saleReturnApi.saleReturnDetail({ id: props.order!.id, keyword: props.keyword ?? undefined }),
   enabled: computed(() => props.order != null && props.open),
   staleTime: 60_000,
   placeholderData: keepPreviousData,
@@ -44,8 +44,12 @@ const rows = computed<ProRow[] | undefined>(() => detail.value?.items as ProRow[
 interface PaneRow {
   taxRate?: number;
   taxAmount?: string;
+  searchMatched?: boolean;
 }
 const asRow = (row: ProRow) => row as PaneRow;
+
+// 搜索命中行高亮：详情带 keyword 时服务端逐行标记（2026-11-29 命中行定位）
+const rowClass = (row: ProRow) => (asRow(row).searchMatched ? 'is-search-hit' : undefined);
 </script>
 
 <template>
@@ -60,6 +64,7 @@ const asRow = (row: ProRow) => row as PaneRow;
     :summary="summary"
     :initial-loading="isFetching && !detail"
     :measure-key="detail"
+    :row-class="rowClass"
     @close="emit('close')"
   >
     <template #taxRate="{ row }">

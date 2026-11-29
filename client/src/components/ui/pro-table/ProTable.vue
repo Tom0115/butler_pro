@@ -96,6 +96,9 @@ const props = withDefaults(
     /** 当前行（display 主从联动，2026-10-08）：外部驱动的单选高亮行（键形态 = rowKey 取值）。
      *  主色浅底与 entry 激活行/已选行同源 token，悬停不覆盖、固定列随行同色 */
     activeRowKey?: ProSelectionKey | null;
+    /** 行级样式钩子（display）：按行数据返回追加 class（如搜索命中行 is-search-hit），
+     *  返回 undefined 即无追加；与 activeRowKey 并存（当前行优先级更高） */
+    rowClass?: (row: Row) => string | undefined;
     /** 分页配置：local = 本地切片；remote = 只渲染分页条外抛翻页；false/不传 = 不分页 */
     pagination?: ProPagination | false;
     /** 页码（v-model:page，1 起） */
@@ -130,6 +133,7 @@ const props = withDefaults(
     selectable: false,
     selectedKeys: undefined,
     activeRowKey: undefined,
+    rowClass: undefined,
     pagination: undefined,
     page: undefined,
     pageSize: undefined,
@@ -615,10 +619,13 @@ defineExpose({
             <tr
               v-for="row in rowModel.rows"
               :key="row.id"
-              :class="{
-                'is-row-active': isEntry ? cell.isActiveRow(row.original) : isActiveRow(row.id),
-                'is-selected': !isEntry && selectable && row.getIsSelected(),
-              }"
+              :class="[
+                {
+                  'is-row-active': isEntry ? cell.isActiveRow(row.original) : isActiveRow(row.id),
+                  'is-selected': !isEntry && selectable && row.getIsSelected(),
+                },
+                rowClass?.(row.original),
+              ]"
               @click="!isEntry && emit('row-click', row.original, row.index)"
               @dblclick="!isEntry && emit('row-dblclick', row.original, row.index, rowDblclickKey($event))"
             >

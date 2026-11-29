@@ -342,6 +342,7 @@ const columns = saleListColumns;
     <order-items-pane
       :order="paneOrder"
       :open="paneOpen"
+      :keyword="applied.keyword ?? null"
       @close="paneOpen = false"
     />
   </list-shell>

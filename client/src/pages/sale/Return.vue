@@ -519,6 +519,7 @@ const columns = computed<ProColumn[]>(() => [
     <return-items-pane
       :order="paneOrder"
       :open="paneOpen"
+      :keyword="keyword || null"
       @close="paneOpen = false"
     />
   </list-shell>

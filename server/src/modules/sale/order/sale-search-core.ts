@@ -13,6 +13,13 @@ export function buildSaleSearchPlan(keyword: string): ProductSearchPlan {
   return buildProductSearchPlan(keyword);
 }
 
+// 命中行定位的词集：精确词元双形态 ∪ 回退分词去重——行 blob 含任一词即该行命中
+export function detailMatchNeedles(keyword: string): string[] {
+  if (!keyword.trim()) return [];
+  const plan = buildSaleSearchPlan(keyword);
+  return [...new Set([...plan.phrases.flatMap(unitNeedles), ...plan.words])];
+}
+
 function headPattern(value: string): string {
   return `%${escapeLikePattern(value)}%`;
 }

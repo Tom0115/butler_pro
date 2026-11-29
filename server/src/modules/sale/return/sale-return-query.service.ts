@@ -6,7 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney } from '@butler/money-kernel';
 import { saleReturnHeadDto, saleReturnToDto, type ReturnRow } from './sale-return-dto.js';
-import { buildReturnKeywordWhere, buildSaleSearchPlan } from '../order/sale-search-core.js';
+import { buildReturnKeywordWhere, buildSaleSearchPlan, detailMatchNeedles } from '../order/sale-search-core.js';
 import { SALE_RETURN_NOT_FOUND } from './sale-return-support.js';
 
 type ReturnItemRaw = {
@@ -17,6 +17,7 @@ type ReturnItemRaw = {
   brandName: string | null;
   spec: string | null;
   unitName: string | null;
+  searchText: string | null;
   qty: string;
   preDiscountUnitPrice: string | null;
   finalUnitPrice: string;
@@ -151,6 +152,7 @@ export class SaleReturnQueryService {
   async detail(
     id: bigint,
     db: Pick<Prisma.TransactionClient, '$queryRaw'> = this.prisma,
+    keyword?: string,
   ) {
     const rows = await db.$queryRaw<ReturnDetailRaw[]>`
       SELECT ro.id, ro.return_no AS "returnNo", ro.sales_order_id AS "salesOrderId",
@@ -162,7 +164,7 @@ export class SaleReturnQueryService {
              COALESCE(jsonb_agg(jsonb_build_object(
                'id', sri.id, 'productId', sri.product_id, 'productName', sri.product_name,
                'productCode', sri.product_code, 'brandName', sri.brand_name, 'spec', sri.spec,
-               'unitName', sri.unit_name, 'qty', sri.qty::text,
+               'unitName', sri.unit_name, 'searchText', sri.search_text, 'qty', sri.qty::text,
                'preDiscountUnitPrice', sri.pre_discount_unit_price::text,
                'finalUnitPrice', sri.final_unit_price::text,
                'discountRate', sri.discount_rate::text, 'lineAmount', sri.line_amount::text,
@@ -178,7 +180,13 @@ export class SaleReturnQueryService {
     `;
     const raw = rows[0];
     if (!raw) throw new BizException(SALE_RETURN_NOT_FOUND.code, SALE_RETURN_NOT_FOUND.message);
-    return saleReturnToDto(this.toRow(raw as ReturnDetailRaw & { id: bigint }));
+    const dto = saleReturnToDto(this.toRow(raw as ReturnDetailRaw & { id: bigint }));
+    const needles = detailMatchNeedles(keyword ?? '');
+    dto.items = raw.items.map((item, idx) => ({
+      ...dto.items[idx],
+      searchMatched: needles.some((n) => (item.searchText ?? '').includes(n)),
+    }));
+    return dto;
   }
 
   async operatorOptions() {

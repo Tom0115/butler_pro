@@ -6,7 +6,7 @@ import {
   SaleReturnUpdateSchema,
   SalesCancelSchema,
   SalesCreateSchema,
-  SalesIdSchema,
+  SalesDetailQuerySchema,
   SalesInvoiceUpdateSchema,
   SalesListQuerySchema,
   SalesUpdateSchema,
@@ -18,7 +18,7 @@ import {
   type SaleReturnUpdateDto,
   type SalesCancelDto,
   type SalesCreateDto,
-  type SalesIdDto,
+  type SalesDetailQueryDto,
   type SalesInvoiceUpdateDto,
   type SalesListQuery,
   type SalesUpdateDto,
@@ -59,8 +59,8 @@ export class SaleController {
   }
 
   @Post('detail')
-  salesDetail(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
-    return this.saleQuery.detail(toDbId(dto.id));
+  salesDetail(@Body(new ZodValidationPipe(SalesDetailQuerySchema)) dto: SalesDetailQueryDto) {
+    return this.saleQuery.detail(toDbId(dto.id), undefined, dto.keyword);
   }
 
   @Post('create')
@@ -107,8 +107,8 @@ export class SaleController {
   }
 
   @Post('return/detail')
-  saleReturnDetail(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
-    return this.saleReturnQuery.detail(toDbId(dto.id));
+  saleReturnDetail(@Body(new ZodValidationPipe(SalesDetailQuerySchema)) dto: SalesDetailQueryDto) {
+    return this.saleReturnQuery.detail(toDbId(dto.id), undefined, dto.keyword);
   }
 
   @Post('return/create')

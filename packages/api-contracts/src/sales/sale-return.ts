@@ -10,7 +10,7 @@ import { idField, nullableIdField, optionalIdField, versionField } from '../core
 import { TEXT_LIMITS } from '../core/text-limits.js';
 import {
   SALE_DOC_STATUS,
-  SalesIdSchema,
+  SalesDetailQuerySchema,
   NamedRefDtoSchema,
   type NamedRefDto,
   saleDocStatusSchema,
@@ -140,7 +140,7 @@ export const saleReturnContracts = {
     }),
   }),
   saleReturnDetail: defineEndpoint('POST', '/sale/return/detail', {
-    body: SalesIdSchema,
+    body: SalesDetailQuerySchema,
     response: SaleReturnDtoSchema,
   }),
   saleReturnCreate: defineEndpoint('POST', '/sale/return/create', {

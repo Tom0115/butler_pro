@@ -555,6 +555,15 @@
   background: var(--pt-row-active-bg);
 }
 
+/* 搜索命中行（display，2026-11-29）：多行集合成员，主色浅底与当前行同源 token；
+   hover 不覆盖（命中态是用户主动要的信号，不是瞬态路过） */
+.mode-display .pt-table tbody tr.is-search-hit td {
+  background: var(--pt-row-active-bg);
+}
+.mode-display .pt-table tbody tr.is-search-hit:not(.is-row-active):hover td {
+  background: var(--pt-row-active-bg);
+}
+
 /* 悬停：entry 灰（瞬态路过），display 更轻一档 */
 .pt-table tbody tr:not(.is-row-active):not(.is-selected):hover td {
   background: var(--pt-row-hover);
