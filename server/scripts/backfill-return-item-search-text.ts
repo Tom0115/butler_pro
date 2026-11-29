@@ -53,9 +53,8 @@ async function main(): Promise<void> {
               spec: i.spec ?? p.spec,
               brandName: i.brandName ?? p.brand?.name ?? null,
               aliases: splitAliasText(p.aliases),
-              unit: i.unitName ?? p.unit?.name ?? null,
             })
-          : buildItemSearchText({ name: i.productName ?? '', spec: i.spec, unit: i.unitName });
+          : buildItemSearchText({ name: i.productName ?? '', spec: i.spec });
         return prisma.saleReturnItem.update({ where: { id: i.id }, data: { searchText } });
       }),
       { timeout: 60_000 },

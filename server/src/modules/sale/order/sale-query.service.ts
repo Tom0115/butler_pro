@@ -111,7 +111,10 @@ export class SaleQueryService {
       if (plan.words.length === 0) return precise;
     }
     const keywordWhere = await buildSaleKeywordWhere(this.prisma, plan, 'fallback');
-    return this.fetchPage(query, Prisma.sql`${base} AND ${keywordWhere}`);
+    const fallback = await this.fetchPage(query, Prisma.sql`${base} AND ${keywordWhere}`);
+    if (fallback.total > 0 || plan.looseWords == null) return fallback;
+    const splitWhere = await buildSaleKeywordWhere(this.prisma, plan, 'fallback-split');
+    return this.fetchPage(query, Prisma.sql`${base} AND ${splitWhere}`);
   }
 
   private async fetchPage(query: SalesListQuery, whereSql: Prisma.Sql) {

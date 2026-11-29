@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { buildProductSearchText } from '../src/modules/product/item/product-search-text.js';
+import { buildItemSearchText } from '../src/modules/sale/item-search-text.js';
 import { dupKeyOf } from '../src/modules/product/item/product-write.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
 import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
@@ -49,6 +50,7 @@ async function main(): Promise<void> {
   ];
 
   const created: bigint[] = [];
+  const fixtureOrderIds: bigint[] = [];
 
   const custIds: bigint[] = [];
   try {
@@ -69,6 +71,31 @@ async function main(): Promise<void> {
       });
       created.push(row.id);
     }
+
+    const fixtureOrder = await prisma.salesOrder.create({
+      data: {
+        orderNo: `${PREFIX}so1`,
+        totalAmount: '10.00',
+        saleDate: new Date(),
+        creatorId: 1n,
+        items: {
+          create: [
+            {
+              productName: '可口可乐',
+              unitName: '个',
+              spec: '330ml',
+              searchText: buildItemSearchText({ name: '可口可乐', spec: '330ml' }),
+              qty: '1.00',
+              preDiscountUnitPrice: '10.00',
+              finalUnitPrice: '10.00',
+              lineAmount: '10.00',
+            },
+          ],
+        },
+      },
+      select: { id: true },
+    });
+    fixtureOrderIds.push(fixtureOrder.id);
 
     const k1 = await search(`${PREFIX}k1`);
     if (!k1.some((r) => r.name === 'K-1型开关')) {
@@ -244,10 +271,24 @@ async function main(): Promise<void> {
       if (hit.total < 1) fail(`退货列表搜 "${anyReturnItem.productCode}" 零命中（条目表精确支失效，永远走回退）`);
     }
 
+    const saleTwoB = await saleSvc.list({ keyword: '可乐330ml', page: 1, pageSize: 5 } as never);
+    const saleBlob = JSON.stringify(saleTwoB.list);
+    if (saleTwoB.total !== 1 || !saleBlob.includes(`${PREFIX}so1`)) {
+      fail(
+        `搜 "可乐330ml" 命中 ${saleTwoB.total} 单，期望恰 1 单销售夹具（2b 兜底切分的销售面：[可乐,330,ml] AND；旧两阶段下零命中必红）`,
+      );
+    }
+
     console.log(
-      'probe:search PASS — 商品四形态索引 + 两阶段检索 + 2b 兜底切分 + 词内容白名单 + 客户单列检索全部断言成立（含纯符号关键词不 500、库存/客户/销售/退货四处列表与商品同口径、条目表精确支真能命中、客户备注不参与关键字、拼音紧排连打命中、别名×规格跨字段连打命中、纯汉字负例零命中、韩文成词参与 AND）',
+      'probe:search PASS — 商品四形态索引 + 两阶段检索 + 2b 兜底切分 + 词内容白名单 + 客户单列检索全部断言成立（含纯符号关键词不 500、库存/客户/销售/退货四处列表与商品同口径、条目表精确支真能命中、客户备注不参与关键字、拼音紧排连打命中、别名×规格跨字段连打命中、纯汉字负例零命中、韩文成词参与 AND、销售面跨字段连打恰中 1 单）',
     );
   } finally {
+    if (fixtureOrderIds.length > 0) {
+      await prisma.salesOrderItem.deleteMany({ where: { salesOrder: { orderNo: { startsWith: PREFIX } } } });
+      await prisma.salesOrder.deleteMany({ where: { orderNo: { startsWith: PREFIX } } });
+      const leftOrders = await prisma.salesOrder.count({ where: { orderNo: { startsWith: PREFIX } } });
+      if (leftOrders > 0) fail(`清理不干净，残留 ${leftOrders} 张临时销售单`);
+    }
     if (custIds.length > 0) {
       await prisma.customer.deleteMany({ where: { id: { in: custIds } } });
       const leftCust = await prisma.customer.count({ where: { name: { startsWith: PREFIX } } });

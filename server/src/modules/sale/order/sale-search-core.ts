@@ -5,6 +5,7 @@ import {
   buildProductSearchPlan,
   phraseMatchSql,
   resolveKeywordBrandIds,
+  type ProductSearchPhase,
   type ProductSearchPlan,
 } from '../../product/item/product-search.js';
 
@@ -16,14 +17,18 @@ function headPattern(value: string): string {
   return `%${escapeLikePattern(value)}%`;
 }
 
+function phaseUnits(plan: ProductSearchPlan, phase: ProductSearchPhase): KeywordUnit[] {
+  if (phase === 'precise') return plan.phrases;
+  const words = phase === 'fallback-split' ? (plan.looseWords ?? plan.words) : plan.words;
+  return words.map((word) => ({ raw: word, compact: '' }));
+}
+
 export async function buildSaleKeywordWhere(
   db: Pick<Prisma.TransactionClient, 'brand'>,
   plan: ProductSearchPlan,
-  phase: 'precise' | 'fallback',
+  phase: ProductSearchPhase,
 ): Promise<Prisma.Sql> {
-  const units: KeywordUnit[] = phase === 'precise'
-    ? plan.phrases
-    : plan.words.map((word) => ({ raw: word, compact: '' }));
+  const units = phaseUnits(plan, phase);
   if (units.length === 0) return Prisma.sql`TRUE`;
   const brandIdsByNeedle = await resolveKeywordBrandIds(db, units.flatMap(unitNeedles));
   const parts: Prisma.Sql[] = [];
@@ -46,11 +51,9 @@ export async function buildSaleKeywordWhere(
 export async function buildReturnKeywordWhere(
   db: Pick<Prisma.TransactionClient, 'brand'>,
   plan: ProductSearchPlan,
-  phase: 'precise' | 'fallback',
+  phase: ProductSearchPhase,
 ): Promise<Prisma.Sql> {
-  const units: KeywordUnit[] = phase === 'precise'
-    ? plan.phrases
-    : plan.words.map((word) => ({ raw: word, compact: '' }));
+  const units = phaseUnits(plan, phase);
   if (units.length === 0) return Prisma.sql`TRUE`;
   const brandIdsByNeedle = await resolveKeywordBrandIds(db, units.flatMap(unitNeedles));
   const parts: Prisma.Sql[] = [];
