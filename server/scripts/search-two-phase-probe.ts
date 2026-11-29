@@ -45,6 +45,7 @@ async function main(): Promise<void> {
     { name: '！！！1w', code: '__probe_search_bang' },
     { name: '可口可乐 330ml', code: '__probe_search_kele' },
     { name: '可口可乐', code: '__probe_search_kele2', spec: '330ml', aliases: ['可乐', '肥宅水'] },
+    { name: '__probe_search_후루루차型', code: '__probe_search_kr' },
   ];
 
   const created: bigint[] = [];
@@ -146,6 +147,14 @@ async function main(): Promise<void> {
       fail(`搜 "插座肥宅水" 命中 ${negative.length} 行，期望 0（纯汉字词不该被 2b 切开误召回）`);
     }
 
+    const koreanWords = await search('후루루차 __probe_search');
+    const koreanHits = koreanWords.filter((r) => r.name === '__probe_search_후루루차型');
+    if (koreanHits.length !== 1 || koreanWords.length !== 1) {
+      fail(
+        `搜 "후루루차 __probe_search" 命中 ${koreanWords.length} 行，期望恰 1 行韩文夹具（词内容白名单：韩文须成词参与 AND；旧四族枚举下韩文词消失会命中全部夹具）`,
+      );
+    }
+
     const stock = await new InventoryService(prisma as unknown as PrismaService).stockList({
       keyword: `${PREFIX}k-1`,
       page: 1,
@@ -236,7 +245,7 @@ async function main(): Promise<void> {
     }
 
     console.log(
-      'probe:search PASS — 商品四形态索引 + 两阶段检索 + 2b 兜底切分 + 客户单列检索全部断言成立（含纯符号关键词不 500、库存/客户/销售/退货四处列表与商品同口径、条目表精确支真能命中、客户备注不参与关键字、拼音紧排连打命中、别名×规格跨字段连打命中、纯汉字负例零命中）',
+      'probe:search PASS — 商品四形态索引 + 两阶段检索 + 2b 兜底切分 + 词内容白名单 + 客户单列检索全部断言成立（含纯符号关键词不 500、库存/客户/销售/退货四处列表与商品同口径、条目表精确支真能命中、客户备注不参与关键字、拼音紧排连打命中、别名×规格跨字段连打命中、纯汉字负例零命中、韩文成词参与 AND）',
     );
   } finally {
     if (custIds.length > 0) {
