@@ -37,7 +37,7 @@
 - **商品管理**：字段 = 编码（留空则服务端分配 `P`+顺序号，从 P1001 起；`P`+纯数字为系统保留段，手填/导入拒；大小写视为同码）、名称、别名（可多个）、分类（多级树可空）、品牌、规格、单位、进货价（人工参考价，全员可见可改）、销售价、库存下限（补货线）、库存上限（压货线）、状态、备注。无最低售价字段、无自动成本字段。
   - **唯一性**：`products.dup_key` = 规范化后的 `名称|规格|品牌id`，唯一索引拒绝重复；**停用商品同样占名**；撞键返回 `PRODUCT_NAME_DUPLICATED` 静态提示（不返回占用者信息）。同名不同规格/不同品牌属合法常态。
   - **商品复制**：行"复制"按钮带出全部基础字段（编码留空重分配），改名改规格保存建档。
-  - **搜索**：单框多关键词空格 AND，每词命中 名称/编码/规格/品牌/别名/拼音首字母任一，全部命中才返回；分类筛选独立；「隐藏停用商品」默认勾选。
+  - **搜索**：单框多关键词空格 AND，每词命中 名称/编码/规格/品牌/别名/拼音全拼/首字母任一，全部命中才返回；分类筛选独立；「隐藏停用商品」默认勾选。
   - **Excel 批量导入**：模板列齐全，自动生成 search_text、期初库存生成"期初"流水；**逐行反馈**（N 行返回 N 条结果、顺序一致，单行失败只废那行，端点只拦信封级错误、上限 300 行）。
   - **单品快速改价**：列表售价/进货价列**双击**行内编辑（单击无副作用），回车/失焦保存、Esc 取消；保存 toast 不带撤销；进货价可首填、可清空（清空 = 提交 null 并落"→ 清空"历史）；所有改价都带**期望价 CAS**，不符回 `PRODUCT_PRICE_CHANGED`。
   - **价格变动历史**：四条改价路径收口写 `product_price_history`，详情抽屉时间线可查。
@@ -154,8 +154,8 @@
 
 ### 5.3 商品
 
-- **products**：`code` 唯一（新建留空=服务端分配 `P`+顺序号 P1001…；`P`+纯数字为保留段，手填/导入拒；归一化：全角转半角、不许含空白、字符集限半角可打印 ASCII + 汉字、至少一字母/数字/汉字；编辑必填）、`name`、`aliases`(逗号分隔)、`dup_key` 唯一（`名称|规格|品牌id` 规范化拼接，停用占名，唯一写入点 `toProductData`）、`search_text`(三形态 raw/compact/words+拼音，统一小写)、`category_id`、`brand_id`、`spec`、`unit_id`、`sale_price`、`purchase_price`(人工参考价)、`min_stock`(补货线)、`max_stock`(压货线)、`status`、`version`(乐观锁)、`remark`。
-  - **检索机制**：保存时把 name/code/spec/别名逐条生成 raw/compact/words 三形态拼成一字段；查询两阶段——先精确整段匹配 raw/compact，零命中才回退按空格分词逐词 LIKE AND；品牌名**不进** products.search_text，检索在 `brands.search_text`（读侧两段式，品牌改名不必重算全表）；相关性排序 = 命中形态分档（编码全等 > 编码前缀 > raw > compact > 其余）+ 词级信号（实现 `product-search-rank.ts`）。判据 `pnpm --filter @butler/server probe:search`。
+- **products**：`code` 唯一（新建留空=服务端分配 `P`+顺序号 P1001…；`P`+纯数字为保留段，手填/导入拒；归一化：全角转半角、不许含空白、字符集限半角可打印 ASCII + 汉字、至少一字母/数字/汉字；编辑必填）、`name`、`aliases`(逗号分隔)、`dup_key` 唯一（`名称|规格|品牌id` 规范化拼接，停用占名，唯一写入点 `toProductData`）、`search_text`(四形态 raw/compact/全拼紧排/首字母紧排 + 全局子串裁剪，统一小写)、`category_id`、`brand_id`、`spec`、`unit_id`、`sale_price`、`purchase_price`(人工参考价)、`min_stock`(补货线)、`max_stock`(压货线)、`status`、`version`(乐观锁)、`remark`。
+  - **检索机制**：保存时把 code/name/别名/spec 逐字段生成四形态（raw 保符号 / compact 去符号连写 / 全拼紧排 / 首字母紧排，展开串 <2 字符丢弃），经全局子串裁剪（被任一 token 包含即删，别名是名称子串时整组消失）拼成一字段；带空界展开串与分词词袋已退役——查询词按空格切段永不含空格，结构性不可达。查询三段：先精确整段匹配 raw/compact，零命中回退分词逐词 LIKE AND，仍零命中且有混排词时 2b 兜底切分（汉字/字母/数字边界切开、单字母段与相邻数字粘住保编码精度、切剩 <2 部件维持零命中；商品列表/suggest/库存三入口）。品牌名**不进** products.search_text，检索在 `brands.search_text`（读侧两段式，品牌改名不必重算全表）；相关性排序 = 命中形态分档（编码全等 > 编码前缀 > raw > compact > 其余）+ 词级信号（`product-search.ts` relevanceOrderSql）。判据 `pnpm --filter @butler/server probe:search`。
   - **规模上限重审触发器**：① 商品总数破 3 万；② 搜索 P95 > 200ms；③ EXPLAIN 出现 `Seq Scan on products`。（耗时 ∝ 命中行数，翻页不省钱；两字中文词用不上 trgm 索引。）
   - **并发编辑保护**：`version` 乐观锁，编辑表单装载取 version、保存原样回传，`updateManyAndReturn where {id, version}` CAS 自增，陈旧 → `PRODUCT_VERSION_CONFLICT`；行内改价只自增不校验整行令牌，但所有改价都必须带期望价 CAS（`expectedSalePrice`/`expectedPurchasePrice` → `PRODUCT_PRICE_CHANGED`），不再后写者胜。
 - **product_price_history**（只增不改）：`product_id`(级联删)、`target`(sale/purchase)、`from_price`(null=建档首行)、`to_price`、`username`、`created_at`；索引 `(product_id, created_at desc)`；四路径经 `recordPriceHistory` 收口写入（未变不落行、清空进货价也落一行）；查询 `POST /product/price-history` 最近 100 条带 `hasMore`。

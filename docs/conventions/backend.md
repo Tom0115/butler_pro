@@ -433,6 +433,8 @@
 | `stripInvisible` | L0 内核 | 同上 | 剥控制符与零宽族（保留 ZWJ/ZWNJ） | 只被 L0/L1 调用，**业务代码别直接用** |
 | `toCompareKey` | L3 | 同上 | `toSingleLine` 之后再**全角换半角 + 小写**，产出比对用的键（**已弃用**，见下） | 无——档案判重已改用 `normalizeForDup` |
 | `normalize` | L3 | `server/src/common/utils/search-forms.ts`（连同 `toRawForm`/`toCompactForm` 三档归一件同文件，查询侧 `keyword-query.ts` 经它们洗切） | 全角换半角 + 剥不可见 + **白名单外替换成空格** + 小写 + `trim`（入口先把换行/制表变空格） | 建 `search_text`、查询分词 |
+| `expandPinyinCompact` / `buildFieldTokens` / `dedupeSubsumed` | L3 | `server/src/common/utils/search-forms.ts` | 商品四形态机器：拼音档收口紧排（查询词永不含空格，紧排唯一可达）/ 单字段 raw+compact+双紧排（展开串 <2 字符丢弃）/ 子串裁剪（被任一 token 包含即删，命中行为恒等） | 商品专用拼装 `product-search-text.ts`（客户/品牌/行项目不用） |
+| `splitMixedWord` | L3 | `server/src/common/utils/keyword-query.ts` | 2b 兜底切分：汉字/字母/数字三类边界切开混排连打词；单字母段与相邻数字粘住（`p1001` 不切）；汉字部件 <2 字符丢弃、切剩 <2 部件返回 null | 商品回退零命中后的第三段（`product-search.ts` looseWords） |
 | `normalizeForDup` | L3 | `server/src/common/utils/name-dup.ts`（无再导出，直接引本文件） | 剥不可见 + 全角换半角（含标点）+ **删掉全部空白** + 小写 | 档案 `name_norm`（品牌/单位/客户/分类）与商品 `dup_key` **共用**（名+规格+品牌） |
 | `foldFullwidth` | L3 工具 | `text-field.ts` | 逐字符全角→半角（含标点，不做 NFKC 兼容替换） | 派生数据；`foldFullwidthAlnum`（L0）是它的"只字母数字"版 |
 
@@ -496,20 +498,27 @@
 
 **判据**：这个字符串是"某个东西的名字"还是"用来找东西的线索"？前者原样/拒绝，后者变词。
 
-**搜索侧具体怎么做（2026-11-01：索引三形态 + 查询两阶段）**
+**搜索侧具体怎么做（2026-11-29：商品四形态 + 子串裁剪 + 查询三段；客户/品牌/行项目沿用三形态）**
+
+商品（`products.search_text`，拼装件 `product-search-text.ts`，机器 `buildFieldTokens`/`dedupeSubsumed`）：
 | 形态 | 例（`K-1型开关`） | 用途 |
 |---|---|---|
 | `raw` 保符号 | `k-1型开关` | 含符号的输入整段命中，不被拆成 `k` 和 `1` |
-| `compact` 连写 | `k1型开关` | 搜 `k1` 也能找到 `K-1` |
-| `words` 分词 + 拼音（展开串各带紧排变体） | `k 1型开关 k 1xingkaiguan k1xingkaiguan k 1xkg k1xkg` | 兜写法差异（拼音、符号变体、多词、连打） |
+| `compact` 连写 | `k1型开关` | 搜 `k1` 也能找到 `K-1`（`【】`/`（）` 符号变体同此兜住） |
+| 全拼紧排 | `k1xingkaiguan` | `kekoukele330ml` 式全拼连打 |
+| 首字母紧排 | `k1xkg` | `kkkl330ml` 式首字母连打 |
 
-三种都写进 `search_text`（LIKE 是子串匹配，谁命中都算）。**拼音展开串必带紧排变体**（2026-11-28）：展开串的空界继承建档名混排处的空格习惯（`可乐 330ml` 全拼是 `kekoukele 330ml`），查询方无法复现建档空格，与 raw 同理须 compact 对冲——`kekoukele330ml` / `kkkl330ml` 连打才命中；纯汉字词紧排=原态，Set 去重零增量。查询分两阶段：**先精确**——每段输入整段匹配 `raw` / `compact`（`k-1` 只认 `%k-1%` 或 `%k1%`），品牌按同两形态在 `brands.search_text` 上命中；**精确零命中才回退**到分词逐词 AND（旧口径，召回高但会把 `k-1` 拆成 k 和 1）。
+拼装 = code/name/别名/spec 逐字段四形态 → 全局子串裁剪（被任一 token 包含即删，LIKE 子串匹配下命中行为恒等：别名 `可乐` ⊂ `可口可乐` 时整组消失）。**紧排-only（2026-11-29）**：查询词按空格切段、永不含空格，带空界的展开串结构性不可达——2026-11-28 的「展开串带紧排变体」双形态作废，只留紧排；分词词袋同理退役（query 词是 raw/compact token 的子串，无需独立词 token）。
+
+客户/品牌/行项目（`buildSearchBag` 三形态机器，沿用旧口径）：`raw`/`compact`/`words` 分词+拼音（行项目 initials 档），三形态表同旧版——改这台机器才牵动四个回填脚本。
+
+查询三段（商品列表 / suggest / 库存列表）：**先精确**——每段输入整段匹配 `raw` / `compact`（`k-1` 只认 `%k-1%` 或 `%k1%`），品牌按同两形态在 `brands.search_text` 上命中；**精确零命中才回退**分词逐词 AND（召回高但会把 `k-1` 拆成 k 和 1）；**回退仍零命中且有混排词才 2b 兜底切分**——`splitMixedWord` 把词在汉字/字母/数字三类边界切开（`可乐330ml`→`可乐`+`330`+`ml`，名规分列时的跨字段连打唯此可达），单字母段与相邻数字粘住（`p1001` 不切，编码词精确阶段就该命中），汉字部件 <2 字符丢弃、切剩 <2 部件维持零命中。销售/退货/客户/品牌不参与 2b。
 
 **零命中就是零命中**：输入里没有任何能进词袋的字符（`@@@`、`%`）时，精确阶段是最终答案，**不再回退成"不过滤"**——否则搜 `@` 会把全表当结果返回（2026-11-01 起五处列表统一如此）。
 
-**列表检索口径（2026-11-23 定口径，2026-11-28 随文件拆分更正表述）**：商品、实时库存、销售单、销售退货走两阶段检索（精确 = `parseKeywordQuery` 双形态词元，回退 = `splitKeywords` 降级分词；两阶段由各调用点按 phase 取用，无 `planKeyword` 中间层——它曾是只被测试引用的影子抽象，已删），SQL 支共用 `phraseMatchSql`、档案支共用 `productBrandPhraseMatch`；客户/品牌走单列 `search_text` 检索（不参与两阶段回退，见上方客户段与品牌段）。商品列表排命中形态档（编码相等/前缀），销售/退货排序落在单号/名称，客户落在名称精确/前缀。
+**列表检索口径（2026-11-29 随 2b 更新）**：商品、实时库存走三段检索（精确 = `parseKeywordQuery` 双形态词元，回退 = `splitKeywords` 降级分词，回退零命中且有混排词时 2b = `splitMixedWord` 兜底切分；相位由各调用点按 phase 取用），销售单/销售退货走两阶段（无 2b），SQL 支共用 `phraseMatchSql`、档案支共用 `productBrandPhraseMatch`；客户/品牌走单列 `search_text` 检索（不参与两阶段回退，见上方客户段与品牌段）。商品列表排命中形态档（编码相等/前缀），销售/退货排序落在单号/名称，客户落在名称精确/前缀。
 
-判据：`pnpm --filter @butler/server probe:search`（含客户单列检索）——`k1` 命中 `K-1型开关`、`k-1` **不**命中 `K2-1`/`SKU-1`、`可乐【大瓶】` 命中 `可乐（大瓶）`、纯符号关键词不 500、库存/客户两处列表同样不退化、销售/退货的条目表精确支真能命中（不是恒走回退）、客户电话/联系人全拼命中且备注不参与、`kekoukele330ml`/`kkkl330ml` 连打命中 `可口可乐 330ml`（拼音展开必带紧排变体）。改了 `search_text` 的生成规则必须重跑四个回填脚本（`db:backfill:product-search` / `db:backfill:brand-search` / `backfill-item-search-text.ts` / `backfill-return-item-search-text.ts`），否则存量行只有旧形态、精确阶段命中不到；客户 `search_text` 另跑 `pnpm db:backfill:customer-search`。
+判据：`pnpm --filter @butler/server probe:search`（含客户单列检索）——`k1` 命中 `K-1型开关`、`k-1` **不**命中 `K2-1`/`SKU-1`、`可乐【大瓶】` 命中 `可乐（大瓶）`、纯符号关键词不 500、库存/客户两处列表同样不退化、销售/退货的条目表精确支真能命中（不是恒走回退）、客户电话/联系人全拼命中且备注不参与、`kekoukele330ml`/`kkkl330ml` 连打命中 `可口可乐 330ml`（紧排）、`肥宅水330ml`/`feizhaishui330ml`/`fzs330ml` 跨字段连打命中（2b）、纯汉字负例 `插座肥宅水` 零命中。改**商品拼装**（`product-search-text.ts`/`buildFieldTokens` 系）只重跑 `db:backfill:product-search`（二跑"更新 0 行"即幂等证据）；改**共用三形态机器**（`buildSearchForms`/`buildSearchBag`/`expandTerm`）才需四个回填（`db:backfill:product-search` / `db:backfill:brand-search` / `backfill-item-search-text.ts` / `backfill-return-item-search-text.ts`），否则存量行只有旧形态、精确阶段命中不到；客户 `search_text` 另跑 `pnpm db:backfill:customer-search`。
 
 ### 五、输入 → 落库 → 搜得到吗
 
@@ -527,6 +536,7 @@
 | `!!!` 当编码 | — 拒（至少要有一个字母、数字或汉字） | — |
 | `可乐` | `可乐` | 能，输 `可乐` / `kele` / `kl` |
 | `可口可乐 330ml` | 原样 | 能，输 `kekoukele 330ml` / `kekoukele330ml`（拼音连打）/ `kkkl330ml` 任一 |
+| 名称`可口可乐` + 规格`330ml`（名规分列） | 原样 | 能，输 `可乐330ml` / `kkkl330ml`（跨字段连打走 2b 兜底切分） |
 | `正　　泰` | `正 泰`（空白压缩） | 能，且与 `正 泰` 视为同名 |
 
 ### 六、边界情形（这一版只有这些）
@@ -574,7 +584,7 @@
 
 1. **先改这一页，再改代码**（文档与代码不一致时以本页为准，改代码顺手改本页）。
 2. **规则只许一处实现**：新形态在本页加一行 + 给单测，不在调用点写 `.replace(...)`。
-3. **改契约/规则必须同时动测试**：`packages/api-contracts/src/tests/text-field.test.ts`（卫生与长度）、`packages/api-contracts/src/tests/product.test.ts`（编码白名单/保留段/留空自动）、`server/src/modules/product/item/__tests__/product-search-text.test.ts`（能搜到；三形态机器本体在 `server/src/common/utils/search-forms.test.ts`）、`server/src/modules/product/item/__tests__/product-duplicate.test.ts`（防重）。
+3. **改契约/规则必须同时动测试**：`packages/api-contracts/src/tests/text-field.test.ts`（卫生与长度）、`packages/api-contracts/src/tests/product.test.ts`（编码白名单/保留段/留空自动）、`server/src/modules/product/item/__tests__/product-search-text.test.ts`（能搜到；形态机器本体含商品四形态原语在 `server/src/common/utils/search-forms.test.ts`、查询侧切分在 `server/src/common/utils/keyword-query.test.ts`）、`server/src/modules/product/item/__tests__/product-duplicate.test.ts`（防重）。
 
 ### 十、相关文档
 
