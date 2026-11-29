@@ -25,7 +25,8 @@ function cleanText(raw: unknown): string {
     : '';
 }
 
-const SINGLELINE_BREAK_RE = /[\t\n\r\v\f]/g;
+// 单行域断行族（\t\n\r\v\f → 空格；坑 145：它们是分隔符，变空格不删除）——toSingleLine 与搜索归一件共用的单一来源
+export const SINGLELINE_BREAK_RE = /[\t\n\r\v\f]/g;
 const WHITESPACE_RUN_RE = /\s+/g;
 
 // L1 单行：换行/制表先变空格再压空白（空格是分隔符，直接删会把词粘死）。

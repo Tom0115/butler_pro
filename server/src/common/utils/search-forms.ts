@@ -1,9 +1,14 @@
 import { pinyin } from 'pinyin-pro';
-import { foldFullwidth, NON_WORD_RUN_RE, stripInvisible } from '@butler/api-contracts';
+import {
+  foldFullwidth,
+  NON_WORD_RUN_RE,
+  SINGLELINE_BREAK_RE,
+  stripInvisible,
+} from '@butler/api-contracts';
 
 // 关键词归一：换行制表变空格 → NFC 合成 → 剥不可见 → 折全角 → 非\p{L}\p{N}连续段换成一个空格 → 小写 → 去首尾；供 splitKeywords 回退分词与拼音展开串清洗
 export function normalize(raw: string): string {
-  return foldFullwidth(stripInvisible(raw.replace(/[\t\n\r\v\f]/g, ' ').normalize('NFC')))
+  return foldFullwidth(stripInvisible(raw.replace(SINGLELINE_BREAK_RE, ' ').normalize('NFC')))
     .replace(NON_WORD_RUN_RE, ' ')
     .toLowerCase()
     .trim();
@@ -11,7 +16,7 @@ export function normalize(raw: string): string {
 
 // raw 档归一：换行制表变空格 → 剥不可见 → 折全角 → 空白压成单空格 → 去首尾 → 小写（**保符号**）；产出各域 blob 的 raw token 与 compactKey 前置
 export function toRawForm(value: string): string {
-  return foldFullwidth(stripInvisible(value.replace(/[\t\n\r\v\f]/g, ' ')))
+  return foldFullwidth(stripInvisible(value.replace(SINGLELINE_BREAK_RE, ' ')))
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
