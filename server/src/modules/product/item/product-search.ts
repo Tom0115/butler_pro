@@ -4,8 +4,7 @@ import {
   escapeLikePattern,
   prefixPattern,
 } from '../../../common/utils/like-escape.js';
-import { compactKey } from '../../../common/utils/search-forms.js';
-import {
+import { toCompactForm } from '../../../common/utils/search-forms.js';import {
   parseKeywordQuery,
   splitKeywords,
   splitMixedWord,
@@ -63,7 +62,7 @@ export function relevanceOrderSql(
   const specSurface = opts?.specSurface ?? true;
   const nameNorm = normalizeForDup(q);
   const nameNormPrefix = prefixPattern(nameNorm);
-  const specNorm = specSurface ? compactKey(q) : '';
+  const specNorm = specSurface ? toCompactForm(q) : '';
   const specNormPrefix = prefixPattern(specNorm);
   const specExact = specNorm ? Prisma.sql`WHEN spec_norm = ${specNorm} THEN 0` : Prisma.empty;
   const specPrefix = specNorm ? Prisma.sql`WHEN spec_norm LIKE ${specNormPrefix} THEN 1` : Prisma.empty;

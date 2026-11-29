@@ -2,7 +2,7 @@ import type { PriceTarget, ProductStatus } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { equalsDecimal, exactMoney, exactQuantity } from '@butler/money-kernel';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
-import { compactKey } from '../../../common/utils/search-forms.js';
+import { toCompactForm } from '../../../common/utils/search-forms.js';
 import { buildProductSearchText } from './product-search-text.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 
@@ -54,7 +54,7 @@ export function toProductData(dto: ProductEditableInput) {
     }),
 
     nameNorm: normalizeForDup(dto.name),
-    specNorm: dto.spec ? compactKey(dto.spec) : null,
+    specNorm: dto.spec ? toCompactForm(dto.spec) : null,
     dupKey: dupKeyOf(dto.name, dto.spec, dto.brandId),
     categoryId: dto.categoryId != null ? toDbId(dto.categoryId) : null,
     brandId: dto.brandId != null ? toDbId(dto.brandId) : null,

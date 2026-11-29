@@ -15,7 +15,7 @@ export function normalize(raw: string): string {
     .trim();
 }
 
-// raw 档归一：换行制表变空格 → 剥不可见 → 折全角 → 空白压成单空格 → 去首尾 → 小写（**保符号**）；产出各域 blob 的 raw token 与 compactKey 前置
+// raw 档归一：换行制表变空格 → 剥不可见 → 折全角 → 空白压成单空格 → 去首尾 → 小写（**保符号**）；产出各域 blob 的 raw token
 export function toRawForm(value: string): string {
   return foldFullwidth(stripInvisible(value.replace(SINGLELINE_BREAK_RE, ' ')))
     .replace(/\s+/g, ' ')
@@ -23,14 +23,9 @@ export function toRawForm(value: string): string {
     .toLowerCase();
 }
 
-// compact 档：小写 → 折全角 → 删全部非词内容字符（\p{L}\p{N} 单源 text-field，符号/空格/非本族文字一并删除）——产出各域 blob 的 compact token，供省符号连打命中与 compactKey/spec_norm 判定
+// compact 档：小写 → 折全角 → 删全部非词内容字符（\p{L}\p{N} 单源 text-field，符号/空格/非本族文字一并删除）——产出各域 blob 的 compact token 与商品 spec_norm，供省符号连打命中与排序 spec 档判定
 export function toCompactForm(value: string): string {
   return foldFullwidth(value.toLowerCase()).replace(NON_WORD_CHAR_RE, '');
-}
-
-// 紧排判重键：compact 档直接收口（自足版已内含小写/折全角）——产出商品 spec_norm 落库值与 relevanceOrderSql 的 spec 精确/前缀档 needle
-export function compactKey(value: string): string {
-  return toCompactForm(value);
 }
 
 // 拼音档展开：无汉字直接返回 null；有汉字时全拼/首字母各走「pinyin 逐字转换（非汉字原样透传）→ normalize 洗 → compact 收口」同一条流水线——产出 buildFieldTokens 的全拼/首字母两 token
