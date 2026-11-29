@@ -1,7 +1,7 @@
 import { pinyin } from 'pinyin-pro';
 import { foldFullwidth, NON_WORD_RUN_RE, stripInvisible } from '@butler/api-contracts';
 
-// 关键词归一：任意文本 → 小写词串（NFC 合成 → 折全角 → 剥不可见 → 非字母数字整段变空格）；词内容类单源 text-field，供词袋/拼音展开/查询分词
+// 关键词归一：换行制表变空格 → NFC 合成 → 剥不可见 → 折全角 → 非\p{L}\p{N}连续段换成一个空格 → 小写 → 去首尾；供 splitKeywords 回退分词与拼音展开串清洗
 export function normalize(raw: string): string {
   return foldFullwidth(stripInvisible(raw.replace(/[\t\n\r\v\f]/g, ' ').normalize('NFC')))
     .replace(NON_WORD_RUN_RE, ' ')
@@ -9,7 +9,7 @@ export function normalize(raw: string): string {
     .trim();
 }
 
-// 宽松归一（raw 档）：保符号、空白压缩、小写——精确阶段 LIKE 匹配的形态
+// raw 档归一：换行制表变空格 → 剥不可见 → 折全角 → 空白压成单空格 → 去首尾 → 小写（**保符号**）；产出各域 blob 的 raw token 与 compactKey 前置
 export function toRawForm(value: string): string {
   return foldFullwidth(stripInvisible(value.replace(/[\t\n\r\v\f]/g, ' ')))
     .replace(/\s+/g, ' ')
@@ -17,17 +17,17 @@ export function toRawForm(value: string): string {
     .toLowerCase();
 }
 
-// 紧排形态（compact 档）：去符号只留小写字母数字汉字——加速档匹配用
+// compact 档：删掉全部非 [a-z0-9汉字] 字符（符号与空格一并去除）——产出各域 blob 的 compact token，供省符号连打命中与 compactKey/spec_norm 判定
 export function toCompactForm(raw: string): string {
   return raw.replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
 }
 
-// 紧排判重键：value → compact 形态（外部对 value 做紧排比较的入口）
+// 紧排判重键：先 raw 档归一再 compact 档删符号，两连收口——产出商品 spec_norm 落库值与 relevanceOrderSql 的 spec 精确/前缀档 needle
 export function compactKey(value: string): string {
   return toCompactForm(toRawForm(value));
 }
 
-// 商品四形态的拼音档：全拼/首字母各收口为紧排串（查询词永不含空格，紧排是唯一可达形态），不含汉字返回 null
+// 拼音档展开：无汉字直接返回 null；有汉字时全拼/首字母各走「pinyin 逐字转换（非汉字原样透传）→ normalize 洗 → compact 收口」同一条流水线——产出 buildFieldTokens 的全拼/首字母两 token
 export function expandPinyinCompact(raw: string): { full: string; abbr: string } | null {
   if (!/[\p{Script=Han}]/u.test(raw)) return null;
   const full = toCompactForm(normalize(pinyin(raw, { toneType: 'none', type: 'array', nonZh: 'consecutive' }).join('')));
@@ -37,7 +37,7 @@ export function expandPinyinCompact(raw: string): { full: string; abbr: string }
   return { full, abbr };
 }
 
-// 单字段四形态：raw 保符号 + compact 连写 + 全拼紧排 + 首字母紧排；展开串 <2 字符丢弃（单字首字母噪声），raw/compact 不受此限
+// 单字段四形态：toRawForm 出 raw → toCompactForm 出 compact（与 raw 同形则不重复）→ expandPinyinCompact 出全拼/首字母（<2 字符丢弃，raw/compact 不受此限）——全站四个 blob 拼装件（商品/客户/品牌/行项目）的逐字段原料
 export function buildFieldTokens(value: string): string[] {
   const raw = toRawForm(value);
   if (!raw) return [];
@@ -52,7 +52,7 @@ export function buildFieldTokens(value: string): string[] {
   return tokens;
 }
 
-// 子串裁剪：被任一其他 token 包含的 token 恒可删（子串匹配下命中行为完全一致），保留首次出现顺序
+// 子串裁剪：Set 去空去重 → 删掉被任一其他 token 包含的 token（子串匹配下命中行为恒等）→ 保留首次出现顺序——四个 blob 拼装件的收口步
 export function dedupeSubsumed(tokens: string[]): string[] {
   const unique = [...new Set(tokens.filter(Boolean))];
   return unique.filter((t) => !unique.some((o) => o !== t && o.includes(t)));
