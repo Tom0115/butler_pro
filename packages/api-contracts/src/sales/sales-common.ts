@@ -107,10 +107,10 @@ export const SaleItemInputSchema = z.object({
 }).superRefine((value, ctx) => {
   if (value.productId == null) {
     if (value.name == null || value.name.trim() === '') {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['name'], message: '自定义商品需填写名称' });
+      ctx.addIssue({ code: 'custom', path: ['name'], message: '自定义商品需填写名称' });
     }
     if (value.unit == null || value.unit.trim() === '') {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['unit'], message: '自定义商品需填写单位' });
+      ctx.addIssue({ code: 'custom', path: ['unit'], message: '自定义商品需填写单位' });
     }
   }
 });
