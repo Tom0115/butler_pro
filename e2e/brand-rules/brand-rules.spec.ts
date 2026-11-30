@@ -428,11 +428,11 @@ test.describe.serial('品牌域业务契约', () => {
     });
     expect(byInitials.data.list.some((b: any) => b.id === brandId)).toBe(true);
 
-    // 品牌下拉：无入参全量返回含该品牌，searchToken 回传给前端本地 filter
+    // 品牌下拉：无入参全量返回含该品牌，searchText 回传给前端本地 filter
     const options = await api(page, dictionariesContracts.brandOptions);
     const hit = options.data.list.find((b: any) => b.id === brandId);
     expect(hit).toBeTruthy();
-    expect(hit.searchToken).toContain('pinpai');
+    expect(hit.searchText).toContain('pinpai');
   });
 
   test('b7 收尾恒等式：库存 0 + 锚点品牌 enabled 且复名 + 乙/临时不存在', async ({ page }) => {
