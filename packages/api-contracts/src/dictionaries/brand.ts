@@ -73,7 +73,7 @@ export type BrandListRow = z.infer<typeof BrandListRowSchema>;
 
 // 品牌列表：管理页分页（page/pageSize 默认 1/20、上限 100），关键字过滤口径同上；status 缺省 = 全部（管理视角默认要看到停用档），传值即按状态过滤
 export const BrandListQuerySchema = PageQuerySchema.extend({
-  keyword: searchKeyword(100),
+  keyword: searchKeyword(),
   status: brandStatusSchema.optional(),
 });
 

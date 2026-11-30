@@ -69,10 +69,12 @@ test('requiredTextField：名称内部连续空白折叠为单个半角空格（
   assert.equal(brandName.parse('正\t泰'), '正 泰');
 });
 
-test('searchKeyword：剥不可见 + trim，缺省 undefined，max 可选（2026-10-25 P5）', () => {
+test('searchKeyword：剥不可见 + trim，缺省 undefined，缺省档 100，max 可覆盖（2026-10-25 P5；2026-11-30 统一档）', () => {
   assert.equal(searchKeyword().parse(' 农\u200B心 '), '农心');
   assert.equal(searchKeyword().parse(''), '');
   assert.equal(searchKeyword().parse(undefined), undefined);
+  assert.equal(searchKeyword().safeParse('x'.repeat(100)).success, true);
+  assert.equal(searchKeyword().safeParse('x'.repeat(101)).success, false);
   assert.equal(searchKeyword(5).safeParse('x'.repeat(6)).success, false);
   assert.equal(searchKeyword(5).safeParse('x'.repeat(5)).success, true);
 });
@@ -80,7 +82,7 @@ test('searchKeyword：剥不可见 + trim，缺省 undefined，max 可选（2026
 // 超长文案（2026-10-26）：这个 message 会原样进用户可见输出（服务端 ZodValidationPipe
 // 拼进 BizException.message；前端 defineApi 直接 toast），裸 max 会吐 zod 英文原文
 test('searchKeyword：超长给中文文案，不是 zod 英文原文', () => {
-  const bad = searchKeyword(100).safeParse('x'.repeat(101));
+  const bad = searchKeyword().safeParse('x'.repeat(101));
   assert.ok(bad.success === false);
   assert.equal(bad.error.issues[0].message, '关键字最长 100 个字符');
 });

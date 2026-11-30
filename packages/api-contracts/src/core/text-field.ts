@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TEXT_LIMITS } from './text-limits.js';
 
 // 全仓输入文本的清洗工厂：L0 cleanText → L1 单行/多行 → L2 角色（身份白名单 / 名称 / 自由文本）；规则与字段归类见 docs/conventions/backend.md——改这里之前先读那页。
 
@@ -150,8 +151,11 @@ export function importColumn(label: string, max: number) {
     .pipe(z.string().max(max, `${label}最长 ${max} 个字符`));
 }
 
-// 查询关键词：L1 单行（粘贴多列不粘词），max 缺省不设限、falsy 表示不过滤。
-export function searchKeyword(max?: number) {
-  const base = z.string().transform((s) => toSingleLine(s));
-  return (max != null ? base.pipe(z.string().max(max, `关键字最长 ${max} 个字符`)) : base).optional();
+// 查询关键词：L1 单行（粘贴多列不粘词），缺省档 = TEXT_LIMITS.searchKeyword（全站统一：列表/详情/下拉同关键词同档，防联动请求被档差拒掉），falsy 表示不过滤。
+export function searchKeyword(max: number = TEXT_LIMITS.searchKeyword) {
+  return z
+    .string()
+    .transform((s) => toSingleLine(s))
+    .pipe(z.string().max(max, `关键字最长 ${max} 个字符`))
+    .optional();
 }

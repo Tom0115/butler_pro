@@ -51,7 +51,7 @@ export const SalesIdSchema = z.object({ id: idField() });
 export type SalesIdDto = z.infer<typeof SalesIdSchema>;
 
 export const SalesDetailQuerySchema = SalesIdSchema.extend({
-  keyword: searchKeyword(50),
+  keyword: searchKeyword(),
 });
 export type SalesDetailQueryDto = z.infer<typeof SalesDetailQuerySchema>;
 

@@ -84,7 +84,7 @@ export type CustomerListRow = z.infer<typeof CustomerListRowSchema>;
 // ---------------- 查询 ----------------
 
 export const CustomerListQuerySchema = PageQuerySchema.extend({
-  keyword: searchKeyword(100),
+  keyword: searchKeyword(),
   /** 状态筛选：缺省 = 全部（含停用，档案管理视角）；传 enabled 即「隐藏停用」 */
   status: customerStatusSchema.optional(),
 });

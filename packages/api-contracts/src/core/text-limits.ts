@@ -8,4 +8,5 @@ export const TEXT_LIMITS = {
   remark: 200,
   longRemark: 500,
   username: 50,
+  searchKeyword: 100,
 } as const;

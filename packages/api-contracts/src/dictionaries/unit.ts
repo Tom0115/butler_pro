@@ -61,7 +61,7 @@ export type UnitListRow = z.infer<typeof UnitListRowSchema>;
 
 // 单位列表：服务端分页（page/pageSize 默认 1/20、上限 100）+ 关键字 + 状态筛选；status 缺省 = 不过滤（管理视角默认「隐藏停用」由前端复选框控制，契约不设默认值）
 export const UnitListQuerySchema = PageQuerySchema.extend({
-  keyword: searchKeyword(100),
+  keyword: searchKeyword(),
   status: unitStatusSchema.optional(),
 });
 

@@ -160,8 +160,8 @@ export const LOG_ACTION_NAMES: Record<LogAction | 'sales_invoice_update', string
 const userStatusSchema = z.enum([USER_STATUS.ENABLED, USER_STATUS.DISABLED]);
 
 export const UserListQuerySchema = PageQuerySchema.extend({
-  username: searchKeyword(100),
-  name: searchKeyword(100),
+  username: searchKeyword(),
+  name: searchKeyword(),
   status: userStatusSchema.optional(),
 });
 
@@ -213,7 +213,7 @@ export type UserIdDto = z.infer<typeof UserIdSchema>;
 
 export const LogListQuerySchema = refineDateWindow(
   PageQuerySchema.extend({
-    module: searchKeyword(100),
+    module: searchKeyword(),
     userId: optionalIdField(),
     startDate: dateStringSchema.optional(), // 'YYYY-MM-DD'
     endDate: dateStringSchema.optional(),

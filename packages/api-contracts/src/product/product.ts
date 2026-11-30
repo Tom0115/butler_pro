@@ -148,7 +148,7 @@ export const ProductListQuerySchema = PageQuerySchema.extend({
 export type ProductListQuery = z.infer<typeof ProductListQuerySchema>;
 
 export const ProductSuggestQuerySchema = z.object({
-  keywords: searchKeyword(50).refine((v) => (v ?? '').trim().length > 0, {
+  keywords: searchKeyword().refine((v) => (v ?? '').trim().length > 0, {
     message: '请输入商品关键字',
     path: ['keywords'],
   }),
