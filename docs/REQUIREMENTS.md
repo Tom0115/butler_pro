@@ -58,16 +58,16 @@
 - **批量涂刷**：明细折扣率/税率列头涂刷器一键覆盖**仅已录商品的行**（空行不写），输入值会话记忆；不落库任何整单率，事实源仍是行级率。
 - **开票列开关**：单据头"开票"意图按钮切换税率/税额列成组显隐；**语义 = 本单开票模式，税与开票绑定**（税率 > 0 ⟺ 模式开着）；关闭且有非零税行弹确认清零。
 - **价税口径（价外税计入应收）**：成交价即不含税单价；税率列自由输入 0–100 两位小数（默认 0 = 不加收，系统不判合法性），税额列只读 = round2(行金额 × 税率/100)；`应收 = Σ行(金额 + 税额) − 整单优惠`；行级 `tax_rate`/`tax_amount` + 头表 `tax_total` 落库（税额服务端算）；开票参考 detail `invoiceSummary` 三值（金额内核 `invoiceReference` 同源，纯派生不落库）。
-- **开票管理**：系统只存**开票标记**（`invoice_type` none↔general，点即切换，不弹窗）；不替会计开票、不存 PDF、不记票号；详情/POS 展示不含税净额与税额（`invoiceSummary`，服务端由 `invoiceReference` 派生、纯展示不落库）。
+- **开票参考展示**：详情/POS 展示不含税净额与税额（`invoiceSummary`，服务端由 `invoiceReference` 派生、纯展示不落库）；系统不替会计开票、不存 PDF、不记票号。
 - **明细行字段锁定**：选中商品后身份字段（编码/名称/品牌/规格/单位）锁定，可重新搜索换商品；交易字段（数量/单价/折扣率/税率/备注）可改；自定义行全部可编辑；选中商品数量默认 1。
 - **两种行快照**：`list_price` 档案售价快照 + 商品身份快照（名称+规格=完整商品），行创建时点定格、改单重建行刷新，档案后改不影响历史单。
 - **价格参考下拉**：选品后单价格下拉显示"保持当前 / 最近成交价 / 零售价 / 进货价（仅可见时）"，点击才显式选用，绝不自动带入；`POST /sale/last-price` 批量（≤50 品）。
 - **自定义行 = 非库存商品销售**：手打名称/单位/数量/单价随单销售（`product_id` 空 + 名称快照），不出库不扣库存、无商品维度；退货不支持自定义行。
 - **库存允许为负**：出库不拦截不归零，负数 = 待补录入库运营信号，流水/列表/预警如实呈现负值。
 - **针式打印送货单**：241×140 二联二等分压感纸；内容单号/日期/客户/明细/合计与大写/签字位；**双引擎**（C-Lodop 静默打印在场优先，不在/失败降级浏览器打印 Print.vue，偏移校准共用存储）；详见 `docs/DEPLOY.md`。多行分页为规划中（每页固定行数、重复单头表头、末页补白）。
-- **销售单详情页** `/sale/detail/:id`：单头 + 明细 ProTable（12 列）+ 合计条 + 金额区 + 开票信息 + 底部操作栏（作废/退货/标记开票/打印/编辑）；fullPath 成签多单并行。
+- **销售单详情页** `/sale/detail/:id`：单头 + 明细 ProTable（12 列）+ 合计条 + 金额区 + 底部操作栏（作废/退货/打印/编辑）；fullPath 成签多单并行。
 - **作废**：已出库单全员可用，整单回滚库存，不限当日，原因留痕；退货单独立于原销售单，**原单存在有效退货单仍可作废**（作废只回滚本销售单数量，已退货部分由退货单自行冲减）。
-- **销售单列表**：SearchBar（搜索 + 筛选开关）+ SearchBarFilters 展开区；日期行快捷下拉↔日期范围双向联动（今天/昨天/近7天/本月默认/上月/全部）；检索为**表单模式**（填完点查询，回车即查，无防抖；日期即改即查）；主搜索框 = **整单全文检索**（空格分词 AND，命中单头或任意明细行含拼音）；折叠结构化筛选（客户/业务员/隐藏作废默认/开票）；表格列 + 默认隐藏集；商品明细底窗（主从联动）；**导出 Excel**（当前筛选全量、列跟可见列、金额数值单元格、上限 5000）；操作列分层（查看/修改/打印 内联 + 更多下拉）；表底合计条（当前筛选全量：合计/单数/应收/优惠）。
+- **销售单列表**：SearchBar（搜索 + 筛选开关）+ SearchBarFilters 展开区；日期行快捷下拉↔日期范围双向联动（今天/昨天/近7天/本月默认/上月/全部）；检索为**表单模式**（填完点查询，回车即查，无防抖；日期即改即查）；主搜索框 = **整单全文检索**（空格分词 AND，命中单头或任意明细行含拼音）；折叠结构化筛选（客户/业务员/隐藏作废默认）；表格列 + 默认隐藏集；商品明细底窗（主从联动）；**导出 Excel**（当前筛选全量、列跟可见列、金额数值单元格、上限 5000）；操作列分层（查看/修改/打印 内联 + 更多下拉）；表底合计条（当前筛选全量：合计/单数/应收/优惠）。
 
 **销售退货（独立退货单、灵活退货模型）**
 
@@ -142,7 +142,7 @@
 
 ### 5.1 销售相关
 
-- **sales_orders**：`order_no`(XS…) 唯一、`customer_id`(空=散客)、`status` completed/cancelled、`settlement` cash/credit、`total_amount`(=折后净额=Σ行(金额+税额)−优惠)、`tax_total`、`discount_amount`(折前=total+discount)、`sale_date`、`completed_at`、`cancel_reason/cancelled_by/cancelled_at`、`invoice_type` none/general、`remark`、`creator_id`。无 paid_amount/payment_method/payment_status 三字段。
+- **sales_orders**：`order_no`(XS…) 唯一、`customer_id`(空=散客)、`status` completed/cancelled、`settlement` cash/credit、`total_amount`(=折后净额=Σ行(金额+税额)−优惠)、`tax_total`、`discount_amount`(折前=total+discount)、`sale_date`、`completed_at`、`cancel_reason/cancelled_by/cancelled_at`、`remark`、`creator_id`。无 paid_amount/payment_method/payment_status 三字段。
 - **sales_order_items**：`product_id`(null=自定义行)、身份快照 `product_name/unit_name/spec/brand_name/product_code`（行创建时点定格）、`search_text`(行级聚合快照，trgm GIN)、`qty`、`list_price`(档案售价快照)、`unit_price`、`amount`(不含税)、`tax_rate`、`tax_amount`(=round2(amount×rate/100) 计入应收)、`remark`。
 - **sale_return_orders**：`return_no`(TH…)、`sales_order_id`(可空)、`customer_id`、`return_amount`(=Σ行(金额+税额))、`settlement`、`return_date`、`status` completed/cancelled、作废信息、`operator_id`。
 - **sale_return_items**：`product_id`(**可空**=自定义行只退钱不动库存，FK Restrict)、身份快照（同销售，回退当前档案值展示）、`qty`、`unit_price`(折后退回单价)、`discount_rate`(默认100)、`amount`、`tax_rate`(继承原行)、`tax_amount`。

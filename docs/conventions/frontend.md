@@ -65,7 +65,7 @@
 - **基础**：naive NForm/NFormItem（`:model` + `:rules`，提交前 `formRef.validate()`，reject 即校验失败保持弹窗）；规则与后端 zod schema 保持一致（人肉对照，**后端为准**）。
 - **明细行录入**：走 ProTable（entry/display），不再用"表单 + 逐行 NFormItem"承载明细——表格统一后全仓已无逐行 `:model="item"` 用法。
 - **编辑页差量提交抽纯函数**：页面同目录 `<域>-patch.ts`（样板 `utils/brand-patch.ts`、`pages/customer/customer-patch.ts`），可编辑字段面一律由契约常量派生（如 `CUSTOMER_SAVE_FIELDS`）——禁手抄字段清单（漏登记 = 编辑态该字段静默不保存），配字段面对账单测。
-- **筛选下拉的"无筛选"态**：一律显式"全部"选项（value `'all'`，查询构建出口折叠为 undefined——样板 sale/List 业务员与开票、product/List 品牌库存状态），禁"不限"占位符 + clearable（空态语义要可见可点）；远程搜索型选择器例外（如客户——选项区被搜索结果占据），保留"全部××"占位 + allow-clear。
+- **筛选下拉的"无筛选"态**：一律显式"全部"选项（value `'all'`，查询构建出口折叠为 undefined——样板 sale/List 业务员、product/List 品牌库存状态），禁"不限"占位符 + clearable（空态语义要可见可点）；远程搜索型选择器例外（如客户——选项区被搜索结果占据），保留"全部××"占位 + allow-clear。
 
 ### 页签栏与 KeepAlive
 
