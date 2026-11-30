@@ -73,6 +73,7 @@
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 ## 后端与工程
+- 215 数量判正 refine 照抄 adjust.ts 的零形态正则 `/^-?0+(\.0+)?$/` 会漏放任意负数：该正则语义是「不能为 0」（调整数量允许负方向），而数量域 `exactQuantity` 本就接受负文本，销售 qty 收数量域时首版只拦零形态，`-1.00` 直过 refine（2026-11-30 被新增契约断言当场拦下）→ 判正=两条件缺一不可 `!v.startsWith('-') && !/^0+(\.0+)?$/.test(v)`，已收口为 money-field 的 `positiveQuantityInputSchema` 工厂勿再散写；判据 validation-messages.test.ts 销售 qty 断言（0.00/-1.00 拒「数量须大于 0」）
 - 214 商品检索 2b 兜底切分门若只看「含汉字」会漏纯拉丁拼音连打：feizhaishui330ml/fzs330ml 是纯拉丁词被旧门挡住，别名×规格跨字段连打仍零命中（正是设计矩阵的主场景，probe:search 真库断言逮住）→ 门=「切得出≥2 部件」而非「含汉字」，单字母段与相邻数字粘住不拆（p1001/33a44 编码词永不切——精确阶段就该命中，走到 2b 的纯拉丁词只剩拼音连打类）；判据 keyword-query.test.ts splitMixedWord 组 + probe:search 跨字段三断言（2026-11-29）
 - 213 商品删除/换单位拦截文案把「清零库存」「处理相关单据」列为出路，但流水只增不改（铁律7/8+B1 收口必写流水）、作废只冲正不删明细——引用与流水永不清零，有库存必有流水，清零后必然撞 HAS_RECORDS，用户照做白做一次调整还多写流水 → 拦截文案出路必须对照域不可逆事实核验：只写必然可达的真出路（删除→停用/单位→新建商品），HAS_STOCK 文案带「且有出入库流水」预答清零之问；句式统一〈不可逆事实〉，〈后果〉；〈唯一真出路〉；判据：文案无钉点（码与 details 才是钉点），改文案后人工核一条出路是否恒可达（5884ada5，2026-11-27）
 - 212 库存阈值 `min_stock`/`max_stock` 一列两域两口径：商品域契约与映射器当金额（`moneyInputSchema`/`exactMoney`），库存域当数量（`quantityDtoSchema`/`exactQuantity`），同一列在两个接口上家族不同；今天零可观测（`MONEY_SCALE`=`QUANTITY_SCALE`=2、上界同为 9999999999.99，内核两函数只差文案标签），但数量口径一调整就一侧过一侧拒，类型/单测/`db-alignment-guard`（只钉宽度与枚举）全不拦 → 判据不是"数值对不对"而是"量纲归属"：阈值与期初跟数量走、非负交给契约工厂 `nonNegativeQuantityInputSchema(label)`（同时消掉 4 处手写 `!startsWith('-')` refine），四处对称改（create/update 基座、导入行、`toProductData`/`toProductDto`），并把本地 `moneyText`/`MONEY_KEYS` 改成 decimal 命名——新字段先问"这是钱还是量"再选家族（2026-11-27）
