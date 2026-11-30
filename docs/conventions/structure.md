@@ -45,7 +45,7 @@ pnpm probe:crud-category # 分类域：结构写全在同一把咨询锁内，�
 pnpm probe:crud-product # 商品域：50 并发编辑只 1 成功且带 currentVersion、差量不碰未提交字段、并发建档只落一行、并发删除只成一次、并发改价只推进一次、并发期初 Σ流水=账面且每商品 INIT 各一条
 pnpm probe:brand-search # 真库 EXPLAIN：商品两段式同时命中两枚索引；品牌 keyword 纯 `search_token` 单路命中一枚 trgm（坑 176 的 OR 双路 2026-11-25 已退役）
 pnpm probe:category-lock # 真库等锁上限：占锁 12s 时 5s 让路 + 55P03 映射 + 失败不泄漏锁（坑 124）
-pnpm probe:time         # 真库时刻列语义：completed_at ≡ created_at、schema 默认值在位（坑 76）
+pnpm probe:time         # 真库时刻列语义：updated_at 不早于 created_at（坑 76 存续不变量；completed_at 已退役删除）
 pnpm probe:orderno      # 真库单号并发：50 并发全成功 + 号不重复 + 允许跳号（坑 83）
 pnpm probe:inventory    # 真库库存并发：首插不撞唯一键 + 单 draft 由 DB 互斥 + A1 恒等（坑 91）
 pnpm probe:deadlock     # 真库锁序：商品删除与库存变更交叉并发不成环（ABBA 不死锁，失败留痕）

@@ -30,58 +30,11 @@ async function main() {
 
   try {
 
-    let same = false;
-    let detail = '';
-    try {
-      await prisma.$transaction(async (tx) => {
-        const [row] = await tx.$queryRaw<Array<{ same: boolean; delta: string }>>`
-          INSERT INTO sales_orders (
-            order_no, status, settlement, total_amount, tax_total, discount_amount,
-            sale_date, creator_id, version, updated_at
-          )
-          VALUES (
-            ${`__PROBE_${Date.now()}__`}, 'completed', 'cash', 0, 0, 0,
-            CURRENT_DATE, (SELECT id FROM users ORDER BY id LIMIT 1), 0, CURRENT_TIMESTAMP
-          )
-          RETURNING completed_at = created_at AS same,
-                    (EXTRACT(EPOCH FROM (created_at - completed_at)) * 1000)::text AS delta`;
-        same = row.same;
-        detail = `created_at - completed_at = ${Number(row.delta).toFixed(3)}ms`;
-        throw new Error('__probe_rollback__');
-      });
-    } catch (e) {
-      if ((e as Error).message !== '__probe_rollback__') throw e;
-    }
-    check(
-      '新建单：completed_at ≡ created_at（同一事务时刻，无"完成早于创建"倒挂）',
-      same,
-      detail,
-    );
-
-    const [def] = await prisma.$queryRaw<Array<{ default: string | null }>>`
-      SELECT column_default AS default FROM information_schema.columns
-      WHERE table_schema = 'public' AND table_name = 'sales_orders' AND column_name = 'completed_at'`;
-    check(
-      'schema：completed_at 保留 DB 默认值（CURRENT_TIMESTAMP）',
-      def.default != null && /CURRENT_TIMESTAMP|now\(\)/i.test(def.default),
-      `实测 default=${def.default}`,
-    );
-
-    const [legacy] = await prisma.$queryRaw<Array<{ inverted: number; total: number }>>`
-      SELECT
-        count(*) FILTER (WHERE completed_at IS NOT NULL AND completed_at < created_at)::int AS inverted,
-        count(*)::int AS total
-      FROM sales_orders`;
-    console.log(
-      `  info 历史存量：${legacy.inverted}/${legacy.total} 行 completed_at < created_at` +
-        `（修复前写入的历史事实，按"不篡改历史"原则保留；新写入不再产生）`,
-    );
-
     const [upd] = await prisma.$queryRaw<Array<{ inverted: number }>>`
       SELECT count(*) FILTER (WHERE updated_at < created_at)::int AS inverted FROM sales_orders`;
     check('sales_orders：updated_at 不早于 created_at', upd.inverted === 0, `倒挂 ${upd.inverted} 行`);
 
-    console.log('probe:time PASS — 新建单两列恒等 / schema 默认值在位 / 更新链不倒挂');
+    console.log('probe:time PASS — 更新链不倒挂（时刻列只余 created_at/updated_at；completed_at 已退役删除）');
   } finally {
     await prisma.$disconnect();
   }

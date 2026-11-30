@@ -22,7 +22,6 @@ type SalePageRaw = {
   taxTotal: string | null;
   discountAmount: string | null;
   saleDate: Date | null;
-  completedAt: Date | null;
   cancelReason: string | null;
   remark: string | null;
   creatorName: string | null;
@@ -64,7 +63,6 @@ type SaleDetailRaw = {
   taxTotal: string;
   discountAmount: string;
   saleDate: Date;
-  completedAt: Date | null;
   cancelReason: string | null;
   remark: string | null;
   creatorName: string;
@@ -135,7 +133,7 @@ export class SaleQueryService {
              c.name AS "customerName", so.status::text AS status, so.settlement::text AS settlement,
              so.total_amount::text AS "totalAmount", so.tax_total::text AS "taxTotal",
              so.discount_amount::text AS "discountAmount",
-             so.sale_date AS "saleDate", so.completed_at AS "completedAt",
+             so.sale_date AS "saleDate",
              so.cancel_reason AS "cancelReason", so.remark,
              cr.name AS "creatorName", so.created_at AS "createdAt",
              so.updated_at AS "updatedAt", so.version,
@@ -162,7 +160,6 @@ export class SaleQueryService {
         taxTotal: row.taxTotal ?? '0',
         discountAmount: row.discountAmount ?? '0',
         saleDate: row.saleDate!,
-        completedAt: row.completedAt,
         cancelReason: row.cancelReason,
         remark: row.remark,
         creator: { name: row.creatorName! },
@@ -196,7 +193,7 @@ export class SaleQueryService {
              c.name AS "customerName", so.status::text AS status, so.settlement::text AS settlement,
              so.total_amount::text AS "totalAmount", so.tax_total::text AS "taxTotal",
              so.discount_amount::text AS "discountAmount",
-             so.sale_date AS "saleDate", so.completed_at AS "completedAt",
+             so.sale_date AS "saleDate",
              so.cancel_reason AS "cancelReason", so.remark,
              cr.name AS "creatorName", so.created_at AS "createdAt",
              so.updated_at AS "updatedAt", so.version,

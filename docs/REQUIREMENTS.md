@@ -142,7 +142,7 @@
 
 ### 5.1 销售相关
 
-- **sales_orders**：`order_no`(XS…) 唯一、`customer_id`(空=散客)、`status` completed/cancelled、`settlement` cash/credit、`total_amount`(=折后净额=Σ行(金额+税额)−优惠)、`tax_total`、`discount_amount`(折前=total+discount)、`sale_date`、`completed_at`、`cancel_reason/cancelled_by/cancelled_at`、`remark`、`creator_id`。无 paid_amount/payment_method/payment_status 三字段。
+- **sales_orders**：`order_no`(XS…) 唯一、`customer_id`(空=散客)、`status` completed/cancelled、`settlement` cash/credit、`total_amount`(=折后净额=Σ行(金额+税额)−优惠)、`tax_total`、`discount_amount`(折前=total+discount)、`sale_date`、`cancel_reason/cancelled_by/cancelled_at`、`remark`、`creator_id`。无 paid_amount/payment_method/payment_status 三字段。无 completed_at（两态化后开单即出库，与 created_at 同刻冗余，2026-11-30 物理删除）。
 - **sales_order_items**：`product_id`(null=自定义行)、身份快照 `product_name/unit_name/spec/brand_name/product_code`（行创建时点定格）、`search_text`(行级聚合快照，trgm GIN)、`qty`、`list_price`(档案售价快照)、`unit_price`、`amount`(不含税)、`tax_rate`、`tax_amount`(=round2(amount×rate/100) 计入应收)、`remark`。
 - **sale_return_orders**：`return_no`(TH…)、`sales_order_id`(可空)、`customer_id`、`return_amount`(=Σ行(金额+税额))、`settlement`、`return_date`、`status` completed/cancelled、作废信息、`operator_id`。
 - **sale_return_items**：`product_id`(**可空**=自定义行只退钱不动库存，FK Restrict)、身份快照（同销售，回退当前档案值展示）、`qty`、`unit_price`(折后退回单价)、`discount_rate`(默认100)、`amount`、`tax_rate`(继承原行)、`tax_amount`。

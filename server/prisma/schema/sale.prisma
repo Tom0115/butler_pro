@@ -22,7 +22,6 @@ model SalesOrder {
   discountAmount Decimal          @default(0) @map("discount_amount") @db.Decimal(12, 2)
   saleDate       DateTime         @map("sale_date") @db.Date
 
-  completedAt    DateTime?        @default(now()) @map("completed_at") @db.Timestamptz(3)
   cancelReason   String?          @map("cancel_reason") @db.VarChar(200)
   cancelledBy    BigInt?          @map("cancelled_by")
   cancelledAt    DateTime?        @map("cancelled_at") @db.Timestamptz(3)

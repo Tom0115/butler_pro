@@ -57,7 +57,6 @@ export const SalesOrderDtoSchema = z.object({
   // 结算方式（现结/赊账二分——赊账进客户往来余额等收款冲抵，现结当场两清不进余额）：标记是成交方式的事实，可编辑纠错，不随收款自动变化
   settlement: settlementSchema(),
   saleDate: z.string(),
-  completedAt: z.string().nullable(),
   cancelReason: z.string().nullable(),
   remark: z.string().nullable(),
   /** 业务员（开单人署名，users.name；2026-10-12 称谓统一——UI 原「开单人」并轨） */

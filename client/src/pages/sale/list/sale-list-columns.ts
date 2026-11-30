@@ -46,8 +46,7 @@ export function exportCellText(
 export const saleListColumns: ProColumn[] = [
   { key: 'orderNo', title: '单号', width: 160, slot: 'orderNo' },
   { key: 'saleDate', title: '销售日期', width: 110 },
-  // 制单时间（2026-10-08 定稿：出库时间列退役——两态化后 completedAt ≡ createdAt 恒同刻，
-  // 展示二选一留系统事实源；completedAt 底层字段留档不删）——时间族与销售日期相邻
+  // 制单时间（出库时间列已退役——两态化后开单即出库，制单时间即系统事实源）——时间族与销售日期相邻
   {
     key: 'createdAt',
     title: '制单时间',

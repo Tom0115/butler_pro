@@ -18,7 +18,6 @@ export type SaleHeadRow = {
   taxTotal: DecInput;
   discountAmount: DecInput;
   saleDate: Date;
-  completedAt: Date | null;
   cancelReason: string | null;
   remark: string | null;
   creator: { name: string };
@@ -40,7 +39,6 @@ export function saleHeadDto(r: SaleHeadRow) {
     discountAmount: exactMoney(r.discountAmount),
 
     saleDate: formatDate(r.saleDate),
-    completedAt: r.completedAt ? formatDateTime(r.completedAt) : null,
     cancelReason: r.cancelReason,
     remark: r.remark,
     creatorName: r.creator.name,
