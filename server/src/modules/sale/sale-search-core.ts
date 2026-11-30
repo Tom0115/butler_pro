@@ -1,13 +1,13 @@
-import { Prisma } from '../../../generated/prisma-client/client.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
-import { unitNeedles, type KeywordUnit } from '../../../common/utils/keyword-query.js';
+import { Prisma } from '../../generated/prisma-client/client.js';
+import { escapeLikePattern } from '../../common/utils/like-escape.js';
+import { unitNeedles, type KeywordUnit } from '../../common/utils/keyword-query.js';
 import {
   buildProductSearchPlan,
   phraseMatchSql,
   resolveKeywordBrandIds,
   type ProductSearchPhase,
   type ProductSearchPlan,
-} from '../../product/item/product-search.js';
+} from '../product/item/product-search.js';
 
 export function buildSaleSearchPlan(keyword: string): ProductSearchPlan {
   return buildProductSearchPlan(keyword);

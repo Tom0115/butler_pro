@@ -28,6 +28,7 @@ import { SaleService } from './order/sale.service.js';
 import { SaleQueryService } from './order/sale-query.service.js';
 import { SaleReturnService } from './return/sale-return.service.js';
 import { SaleReturnQueryService } from './return/sale-return-query.service.js';
+
 import { toDbId } from '../../common/utils/wire-id.js';
 
 @Controller('sale')

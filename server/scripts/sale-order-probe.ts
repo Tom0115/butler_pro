@@ -4,7 +4,6 @@ import { OperationLogService } from '../src/modules/system/operation-log.service
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-create.service.js';
 import { SaleService } from '../src/modules/sale/order/sale.service.js';
-import { SaleOutboundService } from '../src/modules/sale/order/sale-outbound.service.js';
 import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.js';
 import { makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
@@ -17,7 +16,7 @@ async function main() {
   const inventory = new InventoryService(prisma);
   const opLog = new OperationLogService(prisma);
   const productSvc = new ProductCreateService(prisma, opLog, new ProductInsertService(inventory));
-  const saleSvc = new SaleService(prisma, inventory, opLog, new SaleOutboundService(inventory), new SaleQueryService(prisma));
+  const saleSvc = new SaleService(prisma, inventory, opLog, new SaleQueryService(prisma));
   const query = new SaleQueryService(prisma);
   const user = await prisma.user.findFirst({ select: { id: true, username: true } });
   if (!user) throw new Error('users 表为空');

@@ -6,7 +6,6 @@ import { OperationLogService } from '../src/modules/system/operation-log.service
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-create.service.js';
 import { SaleService } from '../src/modules/sale/order/sale.service.js';
-import { SaleOutboundService } from '../src/modules/sale/order/sale-outbound.service.js';
 import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.js';
 import { SaleReturnService } from '../src/modules/sale/return/sale-return.service.js';
 import { SaleReturnQueryService } from '../src/modules/sale/return/sale-return-query.service.js';
@@ -27,7 +26,7 @@ async function main() {
     opLog,
     new ProductInsertService(inventory),
   );
-  const saleSvc = new SaleService(prisma, inventory, opLog, new SaleOutboundService(inventory), new SaleQueryService(prisma));
+  const saleSvc = new SaleService(prisma, inventory, opLog, new SaleQueryService(prisma));
   const returnQuery = new SaleReturnQueryService(prisma);
   const returnSvc = new SaleReturnService(prisma, inventory, opLog, returnQuery);
 

@@ -4,7 +4,7 @@ import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import type { AuthUser } from '../../../auth/auth.decorators.js';
-import { SaleService } from '../sale.service.js';
+import { SaleService, saleOutbound, type SaleOutboundLine } from '../sale.service.js';
 
 const operator = { id: 1n, username: 't', name: 't', tokenVersion: 0 } as AuthUser;
 
@@ -108,11 +108,6 @@ function makeHarness(options: { existing?: unknown; customerStatus?: string } = 
       auditTx.push(opts?.tx === tx);
     },
   };
-  const outboundSvc = {
-    outbound: async () => {
-      events.push('outbound');
-    },
-  };
   const querySvc = {
     detail: async (_id: unknown, db?: unknown) => {
       events.push('detail');
@@ -125,7 +120,6 @@ function makeHarness(options: { existing?: unknown; customerStatus?: string } = 
     prisma as never,
     inventory as never,
     opLog as never,
-    outboundSvc as never,
     querySvc as never,
   );
   return { service, events, auditTx, detailTx };
@@ -258,5 +252,72 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
     assert.ok(iLockOrder >= 0 && iStock > iLockOrder, `先锁单头后回滚库存，事件=${events.join(',')}`);
     assert.ok(iUpdate > iStock && iLog > iUpdate, `先作废后审计，事件=${events.join(',')}`);
     assert.equal(auditTx.at(-1), true, '作废审计必须在事务内');
+  });
+});
+
+function outboundLine(productId: bigint | null, qty = '1.00'): SaleOutboundLine {
+  return { productId, qty };
+}
+
+function makeOutboundInventory() {
+  const calls: Array<{ productId: bigint; changeQty: string; bizType: string; bizId: bigint | null }> = [];
+  const inventory = {
+    changeStock: async (_tx: unknown, input: { productId: bigint; changeQty: { toString(): string }; bizType: string; bizId: bigint | null }) => {
+      calls.push({
+        productId: input.productId,
+        changeQty: input.changeQty.toString(),
+        bizType: input.bizType,
+        bizId: input.bizId,
+      });
+      return { afterQty: '0' };
+    },
+  };
+  return { inventory, calls };
+}
+
+describe('saleOutbound（出库扣库）', () => {
+  it('乱序录入 → 实际扣库按 productId 升序（锁序全局一致，防成环死锁）', async () => {
+    const { inventory, calls } = makeOutboundInventory();
+    await saleOutbound({} as never, inventory as never, 42n, [outboundLine(105n), outboundLine(101n), outboundLine(103n)], 7n);
+    assert.deepEqual(
+      calls.map((c) => c.productId),
+      [101n, 103n, 105n],
+    );
+  });
+
+  it('扣的是负数（出库）；bizType/bizId/操作人原样透传', async () => {
+    const { inventory, calls } = makeOutboundInventory();
+    await saleOutbound({} as never, inventory as never, 42n, [outboundLine(101n, '2.50')], 9n);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.changeQty, '-2.5');
+    assert.equal(calls[0]!.bizType, 'sale_out');
+    assert.equal(calls[0]!.bizId, 42n);
+  });
+
+  it('自定义行（productId 空）跳过，不影响其余行的顺序', async () => {
+    const { inventory, calls } = makeOutboundInventory();
+    await saleOutbound({} as never, inventory as never, 42n, [outboundLine(103n), outboundLine(null), outboundLine(101n)], 7n);
+    assert.deepEqual(
+      calls.map((c) => c.productId),
+      [101n, 103n],
+    );
+  });
+
+  it('不修改调用方传入的数组（排序必须作用在副本上）', async () => {
+    const { inventory } = makeOutboundInventory();
+    const input = [outboundLine(105n), outboundLine(101n)];
+    const snapshot = input.map((l) => l.productId);
+    await saleOutbound({} as never, inventory as never, 42n, input, 7n);
+    assert.deepEqual(
+      input.map((l) => l.productId),
+      snapshot,
+      '原地 sort 会改写调用方单据行数组（调用方后续还要用它建明细行）',
+    );
+  });
+
+  it('空行集不报错', async () => {
+    const { inventory, calls } = makeOutboundInventory();
+    await saleOutbound({} as never, inventory as never, 42n, [], 7n);
+    assert.equal(calls.length, 0);
   });
 });

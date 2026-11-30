@@ -35,5 +35,5 @@
 - **单据域大事务**（sale / sale-return / inventory-adjust / import-commit）：直连 `withBusinessTx`，错误翻译在事务内逐调用 `guardDb` 定制（fkByField 分流）。
 - **编辑类先锁后写**：涉及商品明细先 `lockProductsForEdit`（`modules/product/item/product-lock.ts`，保 P→I 锁序，防 40P01 死锁环）；涉及客户校验用 `lockCustomerRow`（`modules/customer/customer-lock.ts`）。
 - **逐行隔离**（导入行级失败不拖整片）：事务内 `runInSavepoint`。
-- **取号**（`modules/sale/order-no.ts`）一律在**事务外**独立短事务执行，允许跳号（坑 83/185）。
+- **取号**（`modules/sale/sale-shared.ts` 的 `nextOrderNo`）一律在**事务外**独立短事务执行，允许跳号（坑 83/185）。
 - **编辑回传 version**：加载后 `assertCasVersion`；标准编辑用 `updateWithCas`；删除用 `casDelete`。

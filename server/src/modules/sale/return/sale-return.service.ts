@@ -10,23 +10,21 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
-import { nextOrderNo } from '../order-no.js';
+import { collectProductIds, lockSaleProducts, nextOrderNo, ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-shared.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { buildReturnLines, mergeQtyByProduct } from './sale-return-line-builder.js';
-import { ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-fk-guard.js';
 import {
   addReturnStock,
+  buildReturnLines,
   calculateSaleReturnAmount,
-  collectProductIds,
   lockEditableSaleReturnOrder,
-  lockSaleProducts,
   logSaleReturnAction,
+  mergeQtyByProduct,
   reverseReturnStock,
   saleReturnOrderCommonData,
   sumReturnQty,
-} from './sale-return-support.js';
+} from './sale-return-write.js';
 
 @Injectable()
 export class SaleReturnService {

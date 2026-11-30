@@ -1,32 +1,62 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, LOG_ACTIONS, SALES_ORDER_STATUS, SETTLEMENT, type Settlement } from '@butler/api-contracts';
-import type {
-  SalesCancelDto,
-  SalesCreateDto,
-  SalesUpdateDto,
+import {
+  ERR,
+  INVENTORY_BIZ_TYPES,
+  LOG_ACTIONS,
+  SALES_ORDER_STATUS,
+  SETTLEMENT,
+  type Settlement,
+  type SalesCancelDto,
+  type SalesCreateDto,
+  type SalesUpdateDto,
 } from '@butler/api-contracts';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { nextOrderNo } from '../order-no.js';
+import { collectProductIds, lockSaleProducts, nextOrderNo, ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-shared.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import { SaleOutboundService } from './sale-outbound.service.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
-import { buildSaleLines } from './sale-line-builder.js';
-import { ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-fk-guard.js';
 import {
+  buildSaleLines,
   calculateSaleOrderTotals,
-  collectProductIds,
   lockEditableSaleOrder,
-  lockSaleProducts,
   logSaleAction,
   reverseSaleStock,
   saleOrderCommonData,
   sumSaleQty,
-} from './sale-order-support.js';
+} from './sale-write.js';
+import { dec } from '@butler/money-kernel';
 import { toDbId } from '../../../common/utils/wire-id.js';
+
+export interface SaleOutboundLine {
+  productId: bigint | null;
+  qty: string;
+}
+
+export async function saleOutbound(
+  tx: Prisma.TransactionClient,
+  inventory: InventoryService,
+  orderId: bigint,
+  lines: SaleOutboundLine[],
+  operatorId: bigint,
+): Promise<void> {
+
+  const ordered = lines
+    .filter((l): l is SaleOutboundLine & { productId: bigint } => l.productId != null)
+    .sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0));
+  for (const l of ordered) {
+    await inventory.changeStock(tx, {
+      productId: l.productId,
+      changeQty: dec(l.qty).negated().toString(),
+      bizType: INVENTORY_BIZ_TYPES.SALE_OUT,
+      bizId: orderId,
+      operatorId,
+    });
+  }
+}
 
 @Injectable()
 export class SaleService {
@@ -34,7 +64,6 @@ export class SaleService {
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
-    private readonly outboundSvc: SaleOutboundService,
     private readonly querySvc: SaleQueryService,
   ) {}
 
@@ -68,7 +97,7 @@ export class SaleService {
           }),
         },
       });
-      await this.outboundSvc.outbound(tx, created.id, lines, operator.id);
+      await saleOutbound(tx, this.inventory, created.id, lines, operator.id);
       await logSaleAction(
         this.opLog,
         operator,
@@ -132,7 +161,7 @@ export class SaleService {
           version: { increment: 1 },
         },
       });
-      await this.outboundSvc.outbound(tx, toDbId(dto.id), lines, operator.id);
+      await saleOutbound(tx, this.inventory, toDbId(dto.id), lines, operator.id);
       await logSaleAction(
         this.opLog,
         operator,

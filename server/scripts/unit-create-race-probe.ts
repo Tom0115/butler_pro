@@ -8,7 +8,6 @@ import { ProductCreateService } from '../src/modules/product/item/product-create
 import { ProductUpdateService } from '../src/modules/product/item/product-update.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-create.service.js';
 import { SaleService } from '../src/modules/sale/order/sale.service.js';
-import { SaleOutboundService } from '../src/modules/sale/order/sale-outbound.service.js';
 import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.js';
 import { ERR } from '@butler/api-contracts';
 import { makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
@@ -30,7 +29,6 @@ async function main() {
     prisma,
     inventory,
     opLog,
-    new SaleOutboundService(inventory),
     new SaleQueryService(prisma),
   );
 

@@ -6,10 +6,22 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
 import { formatDate } from '../../../common/utils/date.js';
-import { lastPriceRowsSql } from '../rules/sale-last-price.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow, type SaleHeadRow } from './sale-dto.js';
-import { buildSaleKeywordWhere, buildSaleSearchPlan, detailMatchNeedles } from './sale-search-core.js';
-import { SALE_ORDER_NOT_FOUND } from './sale-order-support.js';
+import { buildSaleKeywordWhere, buildSaleSearchPlan, detailMatchNeedles } from '../sale-search-core.js';
+import { SALE_ORDER_NOT_FOUND } from './sale-write.js';
+
+export function lastPriceRowsSql(customerId: string, productIds: string[]): Prisma.Sql {
+  return Prisma.sql`
+    SELECT DISTINCT ON (soi.product_id)
+      soi.product_id, soi.final_unit_price AS unit_price, soi.qty, so.sale_date, so.order_no
+    FROM sales_order_items soi
+    JOIN sales_orders so ON so.id = soi.sales_order_id
+    WHERE so.customer_id = ${toDbId(customerId)}
+      AND so.status = ${SALES_ORDER_STATUS.COMPLETED}::"SalesOrderStatus"
+      AND soi.product_id IN (${Prisma.join(productIds.map((id) => toDbId(id)))})
+    ORDER BY soi.product_id, so.sale_date DESC, so.id DESC, soi.id DESC
+  `;
+}
 
 type SalePageRaw = {
   id: bigint | null;
