@@ -8,14 +8,13 @@ import { idField, nullableIdField, optionalIdField, versionField } from '../core
 import { TEXT_LIMITS } from '../core/text-limits.js';
 import {
   NamedRefDtoSchema,
-  ORDER_ITEMS_MAX,
   SALE_DOC_STATUS,
   SaleItemDtoSchema,
-  SaleItemInputSchema,
   SETTLEMENT,
   SaleDocDetailQuerySchema,
   saleDocStatusSchema,
   saleDocListBaseQuerySchema,
+  saleItemsArraySchema,
   settlementSchema,
   type NamedRefDto,
   type SaleDocStatus,
@@ -84,10 +83,7 @@ export const SaleReturnCreateSchema = z.object({
   /** 退货日期（业务日期，可补录昨天退的单；开单页默认今天） */
   returnDate: dateStringSchema,
   remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).default(null),
-  items: z
-    .array(SaleItemInputSchema)
-    .min(1, '至少一条退货明细')
-    .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
+  items: saleItemsArraySchema('至少一条退货明细'),
   // 兼容保留：独立退货不做服务端超退拦截，仅作日志留痕
   confirmOverReturn: z.boolean().default(false),
   // 结算方式：取本单 DTO（散客默认现结）；赊账退货冲减客户往来余额
@@ -110,10 +106,7 @@ export const SaleReturnUpdateSchema = z.object({
   /** 退货日期（业务日期，可补录） */
   returnDate: dateStringSchema,
   remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).optional(),
-  items: z
-    .array(SaleItemInputSchema)
-    .min(1, '至少一条退货明细')
-    .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
+  items: saleItemsArraySchema('至少一条退货明细'),
   confirmOverReturn: z.boolean().default(false),
   /** 省略 = 保持原结算方式；显式传入才改写 */
   settlement: settlementSchema().optional(),

@@ -117,3 +117,9 @@ export const SaleItemInputSchema = z
   });
 
 export type SaleItemInput = z.infer<typeof SaleItemInputSchema>;
+
+export const saleItemsArraySchema = (minMessage: string) =>
+  z
+    .array(SaleItemInputSchema)
+    .min(1, minMessage)
+    .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`);
