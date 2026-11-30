@@ -36,8 +36,6 @@ export const SALES_ORDER_STATUS_NAMES: Record<SalesOrderStatus, string> = {
 // 两组 wire 枚举各只此一份（裸字面量归位域常量；零外部消费故不导出）
 const salesOrderStatusSchema = saleDocStatusSchema;
 
-const amount = moneyInputSchema;
-
 // ---------------- DTO ----------------
 
 export const SalesOrderItemDtoSchema = SaleItemDtoSchema;
@@ -109,7 +107,7 @@ export const SalesCreateSchema = z.object({
     .min(1, '至少一条销售明细')
     .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   /** 整单优惠（抹零/砍价让利，0 = 无）；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计，应收 = 折前价税合计 − 优惠 */
-  discountAmount: amount('整单优惠必须是数字').default('0'),
+  discountAmount: moneyInputSchema('整单优惠必须是数字').default('0'),
   /** 结算方式（2026-10-13 资金往来回归，默认现结；散客服务端钳制现结——无主之债不设） */
   settlement: settlementSchema().default(SETTLEMENT.CASH),
 });
@@ -128,7 +126,7 @@ export const SalesUpdateSchema = z.object({
     .min(1, '至少一条销售明细')
     .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前价税合计）；省略 = 保持原优惠，显式传入才改写 */
-  discountAmount: amount('整单优惠必须是数字').optional(),
+  discountAmount: moneyInputSchema('整单优惠必须是数字').optional(),
   /** 省略 = 保持原结算方式；显式传入才改写 */
   settlement: settlementSchema().optional(),
   /** 并发令牌：详情读到的 version 原样回传；不一致 = 单据已被他人修改 */
