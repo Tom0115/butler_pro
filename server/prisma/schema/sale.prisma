@@ -61,7 +61,7 @@ model SalesOrderItem {
   productName  String     @map("product_name") @db.VarChar(200)
   unitName     String     @map("unit_name") @db.VarChar(50)
 
-  spec         String?    @db.VarChar(50)
+  spec         String?    @db.VarChar(100)
   brandName    String?    @map("brand_name") @db.VarChar(50)
   productCode  String?    @map("product_code") @db.VarChar(32)
   searchText   String     @map("search_text")
@@ -126,7 +126,7 @@ model SaleReturnItem {
   productName   String          @map("product_name") @db.VarChar(200)
   productCode   String?         @map("product_code") @db.VarChar(32)
   brandName     String?         @map("brand_name") @db.VarChar(50)
-  spec          String?         @db.VarChar(50)
+  spec          String?         @db.VarChar(100)
   unitName      String          @map("unit_name") @db.VarChar(50)
 
   searchText    String          @map("search_text")

@@ -80,7 +80,7 @@ model Product {
   category         Category?   @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   brandId          BigInt?     @map("brand_id")
   brand            Brand?      @relation(fields: [brandId], references: [id], onDelete: Restrict)
-  spec             String?     @db.VarChar(50)
+  spec             String?     @db.VarChar(100)
 
   dupKey           String      @unique @map("dup_key") @db.Text
   unitId           BigInt      @map("unit_id")
