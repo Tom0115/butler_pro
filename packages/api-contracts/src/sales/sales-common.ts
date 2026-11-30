@@ -70,8 +70,6 @@ export function salesDocListBaseQuerySchema() {
 
 // ---------------- 明细行 ----------------
 
-const amount = moneyInputSchema;
-
 export const SaleItemDtoSchema = z.object({
   id: idField(),
   productId: idField().nullable(),
@@ -93,26 +91,28 @@ export const SaleItemDtoSchema = z.object({
 
 export type SaleItemDto = z.infer<typeof SaleItemDtoSchema>;
 
-export const SaleItemInputSchema = z.object({
-  productId: nullableIdField(),
-  name: nullableTextField('名称', 100).default(null),
-  qty: positiveQuantityInputSchema(),
-  preDiscountUnitPrice: amount('折前成交单价必须是数字'),
-  finalUnitPrice: amount('单价必须是数字'),
-  unit: nullableTextField('单位', TEXT_LIMITS.unitName).default(null),
-  spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
-  discountRate: discountRateInputSchema().default(DISCOUNT_RATE_DEFAULT_TEXT),
-  taxRate: taxRateInputSchema().default(TAX_RATE_DEFAULT_TEXT),
-  remark: nullableTextField('备注', TEXT_LIMITS.remark).default(null),
-}).superRefine((value, ctx) => {
-  if (value.productId == null) {
-    if (value.name == null || value.name.trim() === '') {
-      ctx.addIssue({ code: 'custom', path: ['name'], message: '自定义商品需填写名称' });
+export const SaleItemInputSchema = z
+  .object({
+    productId: nullableIdField(),
+    name: nullableTextField('名称', 100).default(null),
+    qty: positiveQuantityInputSchema(),
+    preDiscountUnitPrice: moneyInputSchema('折前成交单价必须是数字'),
+    finalUnitPrice: moneyInputSchema('单价必须是数字'),
+    unit: nullableTextField('单位', TEXT_LIMITS.unitName).default(null),
+    spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
+    discountRate: discountRateInputSchema().default(DISCOUNT_RATE_DEFAULT_TEXT),
+    taxRate: taxRateInputSchema().default(TAX_RATE_DEFAULT_TEXT),
+    remark: nullableTextField('备注', TEXT_LIMITS.remark).default(null),
+  })
+  .superRefine((value, ctx) => {
+    if (value.productId == null) {
+      if (value.name == null || value.name.trim() === '') {
+        ctx.addIssue({ code: 'custom', path: ['name'], message: '自定义商品需填写名称' });
+      }
+      if (value.unit == null || value.unit.trim() === '') {
+        ctx.addIssue({ code: 'custom', path: ['unit'], message: '自定义商品需填写单位' });
+      }
     }
-    if (value.unit == null || value.unit.trim() === '') {
-      ctx.addIssue({ code: 'custom', path: ['unit'], message: '自定义商品需填写单位' });
-    }
-  }
-});
+  });
 
 export type SaleItemInput = z.infer<typeof SaleItemInputSchema>;
