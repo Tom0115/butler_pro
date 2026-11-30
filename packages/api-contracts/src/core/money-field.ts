@@ -63,6 +63,13 @@ export function nonNegativeQuantityInputSchema(label: string) {
   );
 }
 
+export function positiveQuantityInputSchema(label = '数量') {
+  return quantityInputSchema(`${label}必须是数字`).refine(
+    (v) => !v.startsWith('-') && !/^0+(\.0+)?$/.test(v),
+    `${label}须大于 0`,
+  );
+}
+
 export function discountRateInputSchema(msg = '折扣率须为 0.01–100 的百分比文本（最多两位小数）') {
   return z.string({ error: '折扣率必须为字符串文本（禁止 number）' }).refine(isDiscountRateText, msg);
 }

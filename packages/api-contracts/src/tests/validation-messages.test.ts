@@ -12,7 +12,7 @@ import {
   CategorySaveSchema,
   CategoryUpdateSchema,
 } from '../dictionaries/category.js';
-import { ORDER_ITEMS_MAX } from '../sales/sales-common.js';
+import { ORDER_ITEMS_MAX, SaleItemDtoSchema } from '../sales/sales-common.js';
 import { PAGE_MAX, PageQuerySchema } from '../core/pagination.js';
 import {
   SaleLastPriceQuerySchema,
@@ -137,6 +137,49 @@ test('单据明细行数上限：销售/退货/进货六处同口径', () => {
     assert.equal(issue.message, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`);
     assertChinese(issue.message);
   }
+});
+
+test('销售明细 qty：数量域收口（正数、两位小数文本）', () => {
+  const item = (qty: string) => ({
+    productId: '1',
+    qty,
+    preDiscountUnitPrice: '1.00',
+    finalUnitPrice: '1.00',
+  });
+  const base = { saleDate: '2026-10-01' };
+  assert.equal(
+    messageAt(SalesCreateSchema.safeParse({ ...base, items: [item('0.00')] }), ['items', 0, 'qty']),
+    '数量须大于 0',
+  );
+  assert.equal(
+    messageAt(SalesCreateSchema.safeParse({ ...base, items: [item('-1.00')] }), ['items', 0, 'qty']),
+    '数量须大于 0',
+  );
+  assert.equal(SalesCreateSchema.safeParse({ ...base, items: [item('1.5')] }).success, true);
+
+  const dtoRow = {
+    id: '1',
+    productId: '1',
+    productName: '商品',
+    productCode: null,
+    brand: null,
+    spec: null,
+    unitName: '个',
+    qty: '1.50',
+    preDiscountUnitPrice: '1.00',
+    finalUnitPrice: '1.00',
+    discountRate: '100.00',
+    lineAmount: '1.50',
+    taxRate: '0.00',
+    taxAmount: '0.00',
+    remark: null,
+    searchMatched: false,
+  };
+  assert.equal(SaleItemDtoSchema.safeParse(dtoRow).success, true);
+  assert.equal(
+    messageAt(SaleItemDtoSchema.safeParse({ ...dtoRow, qty: '1.5' }), ['qty']),
+    '数量文本必须是规范的两位小数',
+  );
 });
 
 test('全部采样文案都不含 zod 英文原文', () => {

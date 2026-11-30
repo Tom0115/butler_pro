@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { PageQuerySchema } from '../core/pagination.js';
 import { dateStringSchema } from '../core/date-field.js';
-import { discountRateDtoSchema, discountRateInputSchema, moneyDtoSchema, moneyInputSchema, taxRateDtoSchema, taxRateInputSchema } from '../core/money-field.js';
+import { discountRateDtoSchema, discountRateInputSchema, moneyDtoSchema, moneyInputSchema, positiveQuantityInputSchema, quantityDtoSchema, taxRateDtoSchema, taxRateInputSchema } from '../core/money-field.js';
 import { idField, nullableIdField, optionalIdField } from '../core/number-field.js';
 import { nullableTextField, searchKeyword } from '../core/text-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
@@ -80,7 +80,7 @@ export const SaleItemDtoSchema = z.object({
   brand: z.string().nullable(),
   spec: z.string().nullable(),
   unitName: z.string(),
-  qty: moneyDtoSchema(),
+  qty: quantityDtoSchema(),
   preDiscountUnitPrice: moneyDtoSchema(),
   finalUnitPrice: moneyDtoSchema(),
   discountRate: discountRateDtoSchema(),
@@ -96,7 +96,7 @@ export type SaleItemDto = z.infer<typeof SaleItemDtoSchema>;
 export const SaleItemInputSchema = z.object({
   productId: nullableIdField(),
   name: nullableTextField('名称', 100).default(null),
-  qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
+  qty: positiveQuantityInputSchema(),
   preDiscountUnitPrice: amount('折前成交单价必须是数字'),
   finalUnitPrice: amount('单价必须是数字'),
   unit: nullableTextField('单位', TEXT_LIMITS.unitName).default(null),

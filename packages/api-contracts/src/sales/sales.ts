@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { PageResultSchema } from '../core/pagination.js';
 import { dateStringSchema, refineDateWindow } from '../core/date-field.js';
-import { moneyDtoSchema, moneyInputSchema } from '../core/money-field.js';
+import { moneyDtoSchema, moneyInputSchema, quantityDtoSchema } from '../core/money-field.js';
 import { nullableTextAreaField, nullableTextField } from '../core/text-field.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
@@ -158,9 +158,9 @@ export type SaleLastPriceQuery = z.infer<typeof SaleLastPriceQuerySchema>;
 export const SaleLastPriceItemDtoSchema = z.object({
   productId: idField(),
   /** 折后成交单价（canonical 两位文本） */
-  unitPrice: z.string(),
+  unitPrice: moneyDtoSchema(),
   /** 成交数量（canonical 两位文本——量大优惠场景下数量与价格共同构成参考） */
-  qty: z.string(),
+  qty: quantityDtoSchema(),
   /** 业务日期 YYYY-MM-DD（补录单日期可辨） */
   saleDate: z.string(),
   orderNo: z.string(),
