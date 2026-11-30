@@ -13,9 +13,9 @@ import {
   SaleItemDtoSchema,
   SaleItemInputSchema,
   SETTLEMENT,
-  SalesDetailQuerySchema,
+  SaleDocDetailQuerySchema,
   saleDocStatusSchema,
-  salesDocListBaseQuerySchema,
+  saleDocListBaseQuerySchema,
   settlementSchema,
   type NamedRefDto,
   type SaleDocStatus,
@@ -82,7 +82,7 @@ export type SalesOrderDto = z.infer<typeof SalesOrderDtoSchema>;
 // ---------------- 输入 ----------------
 
 export const SalesListQuerySchema = refineDateWindow(
-  salesDocListBaseQuerySchema().extend({
+  saleDocListBaseQuerySchema().extend({
     status: salesOrderStatusSchema.optional(),
     creatorId: optionalIdField(),
   }),
@@ -178,7 +178,7 @@ export const salesContracts = {
     response: z.object({ list: z.array(SalesCreatorOptionsDtoSchema) }),
   }),
   salesDetail: defineEndpoint('POST', '/sale/detail', {
-    body: SalesDetailQuerySchema,
+    body: SaleDocDetailQuerySchema,
     response: SalesOrderDtoSchema,
   }),
   salesCreate: defineEndpoint('POST', '/sale/create', {

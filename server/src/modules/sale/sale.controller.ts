@@ -6,7 +6,7 @@ import {
   SaleReturnUpdateSchema,
   SalesCancelSchema,
   SalesCreateSchema,
-  SalesDetailQuerySchema,
+  SaleDocDetailQuerySchema,
   SalesListQuerySchema,
   SalesUpdateSchema,
   SaleLastPriceQuerySchema,
@@ -17,7 +17,7 @@ import {
   type SaleReturnUpdateDto,
   type SalesCancelDto,
   type SalesCreateDto,
-  type SalesDetailQueryDto,
+  type SaleDocDetailQueryDto,
   type SalesListQuery,
   type SalesUpdateDto,
 } from '@butler/api-contracts';
@@ -57,7 +57,7 @@ export class SaleController {
   }
 
   @Post('detail')
-  salesDetail(@Body(new ZodValidationPipe(SalesDetailQuerySchema)) dto: SalesDetailQueryDto) {
+  salesDetail(@Body(new ZodValidationPipe(SaleDocDetailQuerySchema)) dto: SaleDocDetailQueryDto) {
     return this.saleQuery.detail(toDbId(dto.id), undefined, dto.keyword);
   }
 
@@ -96,7 +96,7 @@ export class SaleController {
   }
 
   @Post('return/detail')
-  saleReturnDetail(@Body(new ZodValidationPipe(SalesDetailQuerySchema)) dto: SalesDetailQueryDto) {
+  saleReturnDetail(@Body(new ZodValidationPipe(SaleDocDetailQuerySchema)) dto: SaleDocDetailQueryDto) {
     return this.saleReturnQuery.detail(toDbId(dto.id), undefined, dto.keyword);
   }
 

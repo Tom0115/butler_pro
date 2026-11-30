@@ -7,6 +7,7 @@ import { nullableTextField, searchKeyword } from '../core/text-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
 
 // 销售域公共件单文件（原 constants / settlement / sales-common / sales-query-base / sale-item 五件合一）：枚举与常量 → 共享单据件 → 明细行三区，依赖单向排列；仅 sales.ts 与 sale-return.ts 消费，禁止反向导入两域文件（防循环导入）。
+// 命名宪法：Sales 复数=销售单域专有（SalesCreateSchema 等）；Sale 单数前缀=跨销售/退货两单据的行级共享件（SaleItemDto、SaleLastPrice 等）；saleDoc 前缀=单据级共享件（SaleDocIdSchema、saleDocListBaseQuerySchema 等）；无前缀=域级常量件（SETTLEMENT、ORDER_ITEMS_MAX 等）。
 
 // ---------------- 枚举与常量 ----------------
 
@@ -47,18 +48,18 @@ export const DISCOUNT_RATE_DEFAULT_TEXT = '100.00';
 
 // ---------------- 共享单据件 ----------------
 
-export const SalesIdSchema = z.object({ id: idField() });
-export type SalesIdDto = z.infer<typeof SalesIdSchema>;
+export const SaleDocIdSchema = z.object({ id: idField() });
+export type SaleDocIdDto = z.infer<typeof SaleDocIdSchema>;
 
-export const SalesDetailQuerySchema = SalesIdSchema.extend({
+export const SaleDocDetailQuerySchema = SaleDocIdSchema.extend({
   keyword: searchKeyword(),
 });
-export type SalesDetailQueryDto = z.infer<typeof SalesDetailQuerySchema>;
+export type SaleDocDetailQueryDto = z.infer<typeof SaleDocDetailQuerySchema>;
 
 export const NamedRefDtoSchema = z.object({ id: idField(), name: z.string() });
 export type NamedRefDto = z.infer<typeof NamedRefDtoSchema>;
 
-export function salesDocListBaseQuerySchema() {
+export function saleDocListBaseQuerySchema() {
   return PageQuerySchema.extend({
     keyword: searchKeyword(),
     dateFrom: dateStringSchema.optional(),

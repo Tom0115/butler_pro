@@ -13,9 +13,9 @@ import {
   SaleItemDtoSchema,
   SaleItemInputSchema,
   SETTLEMENT,
-  SalesDetailQuerySchema,
+  SaleDocDetailQuerySchema,
   saleDocStatusSchema,
-  salesDocListBaseQuerySchema,
+  saleDocListBaseQuerySchema,
   settlementSchema,
   type NamedRefDto,
   type SaleDocStatus,
@@ -75,7 +75,7 @@ export const SaleReturnDtoSchema = SaleReturnHeadDtoSchema.extend({
 export type SaleReturnDto = z.infer<typeof SaleReturnDtoSchema>;
 
 export const SaleReturnListQuerySchema = refineDateWindow(
-  salesDocListBaseQuerySchema().extend({
+  saleDocListBaseQuerySchema().extend({
     salesOrderId: optionalIdField(),
     operatorId: optionalIdField(),
   }),
@@ -144,7 +144,7 @@ export const saleReturnContracts = {
     }),
   }),
   saleReturnDetail: defineEndpoint('POST', '/sale/return/detail', {
-    body: SalesDetailQuerySchema,
+    body: SaleDocDetailQuerySchema,
     response: SaleReturnDtoSchema,
   }),
   saleReturnCreate: defineEndpoint('POST', '/sale/return/create', {
