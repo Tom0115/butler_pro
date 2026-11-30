@@ -40,7 +40,7 @@ async function stockOf(page: Page): Promise<string> {
   const r = await api(page, productContracts.productList, { page: 1, pageSize: 5, keywords: PRODUCT_NAME });
   expect(r.code).toBe('OK');
   expect(r.data.total).toBe(1);
-  return r.data.list[0].qty as string;
+  return r.data.list[0].stockQty as string;
 }
 
 /** 锚点商品当前乐观锁版本（编辑契约 version 必填，每次写自增 → 连续编辑必须逐次取最新） */

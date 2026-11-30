@@ -28,7 +28,7 @@ export function buildProductColumns(): ProColumn[] {
     priceColumn('salePrice'),
     // 成本列只留人工维护的进货价（无自动维护的均价）
     priceColumn('purchasePrice'),
-    { key: 'qty', title: '库存', width: 90, align: 'right', format: (row) => String(row.qty ?? 0) },
+    { key: 'stockQty', title: '库存', width: 90, align: 'right', format: (row) => String(row.stockQty ?? 0) },
     { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
     { key: 'actions', title: '操作', width: 150, align: 'center', fixed: 'right', slot: 'actions' },
   ];

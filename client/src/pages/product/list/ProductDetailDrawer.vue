@@ -185,7 +185,7 @@ function openSales() {
             bordered
           >
             <n-descriptions-item label="当前库存">
-              {{ detail.qty ?? '0' }}
+              {{ detail.stockQty ?? '0' }}
             </n-descriptions-item>
             <n-descriptions-item label="补货线">
               {{ detail.minStock ?? '' }}

@@ -62,7 +62,7 @@ async function stockOf(page: Page): Promise<string> {
   const r = await api(page, productContracts.productList, { page: 1, pageSize: 5, keywords: PRODUCT_NAME });
   expect(r.code).toBe('OK');
   expect(r.data.total).toBe(1);
-  return r.data.list[0].qty as string;
+  return r.data.list[0].stockQty as string;
 }
 
 // 编辑体：id / version 由 helper 统一注入，其余字段按用例覆盖

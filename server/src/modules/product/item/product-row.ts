@@ -28,7 +28,7 @@ export interface ProductRow {
   remark: string | null;
   purchasePrice: string | null;
   createdAt: Date;
-  qty: string | null;
+  stockQty: string | null;
   initialQty?: string | null;
 }
 
@@ -52,7 +52,7 @@ export function toProductDto(r: ProductRow): ProductDto {
     version: r.version,
     remark: r.remark,
     purchasePrice: r.purchasePrice != null ? exactMoney(r.purchasePrice) : null,
-    qty: r.qty == null ? '0.00' : exactQuantity(r.qty),
+    stockQty: r.stockQty == null ? '0.00' : exactQuantity(r.stockQty),
     initialQty:
       r.initialQty === undefined ? undefined : r.initialQty == null ? '0.00' : exactQuantity(r.initialQty),
     createdAt: formatDateTime(r.createdAt),
@@ -132,7 +132,7 @@ export async function loadProductDetailRow(
            c.name AS "categoryName",
            b.name AS "brandName",
            u.name AS "unitName",
-           i.qty::text AS "qty",
+           i.qty::text AS "stockQty",
            rec.change_qty::text AS "initialQty"
     FROM products p
     LEFT JOIN categories c ON c.id = p.category_id

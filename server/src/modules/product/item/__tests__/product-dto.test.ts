@@ -22,7 +22,7 @@ const base: ProductRow = {
   version: 2,
   remark: null,
   createdAt: new Date('2026-11-03T02:00:00.000Z'),
-  qty: '0.00',
+  stockQty: '0.00',
 };
 
 const detailRow = (initialQty: string | null): ProductRow => ({ ...base, initialQty });

@@ -37,14 +37,14 @@ type ProductInUseReason = Exclude<
 >;
 
 interface ProductInUseFacts {
-  qty: string | null;
+  stockQty: string | null;
   recordCount: number;
   refCount: number;
 }
 
 export function classifyProductInUse(facts: ProductInUseFacts): ProductInUseReason | null {
   if (facts.refCount > 0) return PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED;
-  if (facts.qty != null && !dec(facts.qty).isZero()) {
+  if (facts.stockQty != null && !dec(facts.stockQty).isZero()) {
     return PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK;
   }
   if (facts.recordCount > 0) return PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS;
@@ -72,7 +72,7 @@ export function productInUseFactText(
     return `已被 ${facts.refCount} 条单据明细引用（销售/退货）`;
   }
   if (reason === PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK) {
-    return `仍有库存（${facts.qty}）且有出入库流水`;
+    return `仍有库存（${facts.stockQty}）且有出入库流水`;
   }
   return `已有 ${facts.recordCount} 条出入库流水`;
 }
@@ -94,7 +94,7 @@ export function toProductInUseFacts(
   recordCount: number,
   refCount: number,
 ): ProductInUseFacts {
-  return { qty: qty == null ? null : String(dec(qty)), recordCount, refCount };
+  return { stockQty: qty == null ? null : String(dec(qty)), recordCount, refCount };
 }
 
 export async function assertProductNotInUse(

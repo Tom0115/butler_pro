@@ -93,7 +93,7 @@ const detailSqlRow = (r: DetailFixture) => ({
   remark: r.remark,
   purchasePrice: r.purchasePrice?.toString() ?? null,
   createdAt: r.createdAt,
-  qty: r.inventory?.qty?.toString() ?? null,
+  stockQty: r.inventory?.qty?.toString() ?? null,
   initialQty: r.inventoryRecords[0]?.changeQty?.toString() ?? null,
 });
 

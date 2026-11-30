@@ -20,7 +20,7 @@ async function stockOf(page: Page): Promise<string> {
   const r = await api(page, productContracts.productList, { page: 1, pageSize: 5, keywords: token });
   expect(r.code).toBe('OK');
   expect(r.data.total).toBe(1);
-  return r.data.list[0].qty as string;
+  return r.data.list[0].stockQty as string;
 }
 
 test.describe.serial('退货流程业务契约', () => {

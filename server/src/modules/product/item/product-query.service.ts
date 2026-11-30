@@ -56,7 +56,7 @@ type PageRow = {
   categoryName: string | null;
   brandName: string | null;
   unitName: string | null;
-  qty: string | null;
+  stockQty: string | null;
   totalCount: bigint | number;
 };
 
@@ -219,7 +219,7 @@ export class ProductQueryService {
              c.name AS "categoryName",
              b.name AS "brandName",
              u.name AS "unitName",
-             i.qty::text AS "qty",
+             i.qty::text AS "stockQty",
              t.total AS "totalCount"
       FROM total t
       LEFT JOIN page ON TRUE
@@ -292,7 +292,7 @@ type SuggestRow = {
   purchasePrice: string | null;
   brandName: string | null;
   unitName: string;
-  qty: string | null;
+  stockQty: string | null;
 };
 
 @Injectable()
@@ -323,7 +323,7 @@ export class ProductSuggestService {
       unitName: row.unitName,
       salePrice: exactMoney(row.salePrice),
       purchasePrice: row.purchasePrice == null ? null : exactMoney(row.purchasePrice),
-      qty: row.qty == null ? '0.00' : exactQuantity(row.qty),
+      stockQty: row.stockQty == null ? '0.00' : exactQuantity(row.stockQty),
       status: row.status as ProductSuggestItemDto['status'],
     }));
     return { list, hasMore };
@@ -357,7 +357,7 @@ export class ProductSuggestService {
              p.sale_price::text AS "salePrice",
              p.purchase_price::text AS "purchasePrice",
              b.name AS "brandName", u.name AS "unitName",
-             i.qty::text AS qty, m.rn
+             i.qty::text AS "stockQty", m.rn
       FROM matched m
       JOIN products p ON p.id = m.id
       LEFT JOIN brands b ON b.id = p.brand_id

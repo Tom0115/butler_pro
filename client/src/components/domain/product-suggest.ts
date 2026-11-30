@@ -55,7 +55,7 @@ export function productSuggest(options: ProductSuggestOptions = {}) {
         align: 'right',
         render: (p) => (p.purchasePrice == null ? '' : money(p.purchasePrice)),
       },
-      { key: 'qty', title: '库存', width: 90, align: 'right', render: (p) => (p.qty == null ? '' : p.qty) },
+      { key: 'stockQty', title: '库存', width: 90, align: 'right', render: (p) => (p.stockQty == null ? '' : p.stockQty) },
     ],
     onPick: (p, row) => {
       row.productId = p.id;

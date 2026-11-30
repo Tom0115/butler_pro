@@ -27,7 +27,7 @@ const productRow = (id: bigint) => ({
   purchasePrice: '2.20',
   brandName: '品牌',
   unitName: '瓶',
-  qty: '10.00',
+  stockQty: '10.00',
 });
 
 test('suggest 单SQL返回 limit+1、计算 hasMore 并映射轻量字段', async () => {
@@ -44,7 +44,7 @@ test('suggest 单SQL返回 limit+1、计算 hasMore 并映射轻量字段', asyn
     unitName: '瓶',
     salePrice: '3.50',
     purchasePrice: '2.20',
-    qty: '10.00',
+    stockQty: '10.00',
     status: 'enabled',
   });
   assert.equal(sql.length, 1);

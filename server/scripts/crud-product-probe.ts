@@ -219,7 +219,7 @@ async function main() {
       .delete({ id: stocked.id, version: stocked.version } as never, operator)
       .then(
         () => null,
-        (e: unknown) => e as { bizCode?: string; bizDetails?: { qty?: string; recordCount?: number } },
+        (e: unknown) => e as { bizCode?: string; bizDetails?: { stockQty?: string; recordCount?: number } },
       );
     check(
       '有库存商品删除被拒且码为 HAS_STOCK',
@@ -227,8 +227,8 @@ async function main() {
       String(stockFail?.bizCode),
     );
     check(
-      'HAS_STOCK details 带 qty / recordCount',
-      stockFail?.bizDetails?.recordCount === 1 && String(stockFail?.bizDetails?.qty) === '2',
+      'HAS_STOCK details 带 stockQty / recordCount',
+      stockFail?.bizDetails?.recordCount === 1 && String(stockFail?.bizDetails?.stockQty) === '2',
       JSON.stringify(stockFail?.bizDetails),
     );
 

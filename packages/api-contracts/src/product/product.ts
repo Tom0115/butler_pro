@@ -95,7 +95,7 @@ export const ProductDtoSchema = z.object({
   version: versionField(),
   remark: z.string().nullable(),
   purchasePrice: moneyDtoSchema().nullable(),
-  qty: quantityDtoSchema().nullable(),
+  stockQty: quantityDtoSchema().nullable(),
   createdAt: z.string(),
   initialQty: quantityDtoSchema().optional(),
 });
@@ -111,7 +111,7 @@ export const ProductSuggestItemDtoSchema = z.object({
   unitName: z.string(),
   salePrice: moneyDtoSchema(),
   purchasePrice: moneyDtoSchema().nullable(),
-  qty: quantityDtoSchema().nullable(),
+  stockQty: quantityDtoSchema().nullable(),
   status: productStatusSchema,
 });
 
