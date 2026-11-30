@@ -78,7 +78,7 @@ export function onReturnBaseChange(line: ReturnLine) {
   recalcDiscountedPrice(line);
 }
 
-/** 提交明细映射：filled 行 → SaleReturnItemInput（与 filled 同序——服务端校验错误
+/** 提交明细映射：filled 行 → SaleItemInput（与 filled 同序——服务端校验错误
  *  items.N 下标回查行号依赖这一对齐）。标准行发商品引用 + 折扣率存档（unitPrice = 折后
  *  计算结果）；自定义行（productId 空）发手打名称/单位/规格——只退钱不动库存（折扣率
  *  无基准价，恒 100） */

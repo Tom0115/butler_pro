@@ -19,8 +19,6 @@ import {
   settlementSchema,
   type NamedRefDto,
   type SaleDocStatus,
-  type SaleItemDto,
-  type SaleItemInput as SaleItemInputBase,
 } from './sales-common.js';
 
 // 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）：开单即出库（C1 两态化）——提交 = 出库扣库存，一个时刻；结算分现结/赊账（settlement，见 settlement.ts）：销售只记应收金额，无实收/付款状态/支付方式字段，赊账进客户往来余额；明细改价不设下限（低于进货价软警示不拦截）；unit_price = 折后成交单价（不含税口径），discount_rate 百分比存档（100 = 无折扣）；整单优惠：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），折前合计 = totalAmount + discountAmount，服务端钳制 0 ≤ 优惠 ≤ 折前价税合计；价税口径（价外税计入应收）：成交价为不含税单价，行级 taxRate 存档 + taxAmount = round2(amount × rate/100) 服务端算落库，应收 = totalAmount = Σ(金额 + 税额) − 优惠，税额合计 taxTotal 单头存档；系统不判断税率合法性、不自动加价——税率填几客户就多付几。
@@ -37,9 +35,6 @@ export const SALES_ORDER_STATUS_NAMES: Record<SalesOrderStatus, string> = {
 const salesOrderStatusSchema = saleDocStatusSchema;
 
 // ---------------- DTO ----------------
-
-export const SalesOrderItemDtoSchema = SaleItemDtoSchema;
-export type SalesOrderItemDto = SaleItemDto;
 
 export const SalesOrderDtoSchema = z.object({
   id: idField(),
@@ -74,7 +69,7 @@ export const SalesOrderDtoSchema = z.object({
       amountWithTax: moneyDtoSchema(),
     })
     .optional(),
-  items: z.array(SalesOrderItemDtoSchema).optional(), // 仅详情返回（已知坑⑩）
+  items: z.array(SaleItemDtoSchema).optional(), // 仅详情返回（已知坑⑩）
 });
 
 export type SalesOrderDto = z.infer<typeof SalesOrderDtoSchema>;
@@ -95,15 +90,12 @@ export type SalesListQuery = z.infer<typeof SalesListQuerySchema>;
 export const SalesCreatorOptionsDtoSchema = NamedRefDtoSchema;
 export type SalesCreatorOptionsDto = NamedRefDto;
 
-export const SalesItemInputSchema = SaleItemInputSchema;
-export type SalesItemInput = SaleItemInputBase;
-
 export const SalesCreateSchema = z.object({
   customerId: nullableIdField().default(null), // null = 散客
   saleDate: dateStringSchema,
   remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).default(null),
   items: z
-    .array(SalesItemInputSchema)
+    .array(SaleItemInputSchema)
     .min(1, '至少一条销售明细')
     .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   /** 整单优惠（抹零/砍价让利，0 = 无）；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计，应收 = 折前价税合计 − 优惠 */
@@ -122,7 +114,7 @@ export const SalesUpdateSchema = z.object({
   saleDate: dateStringSchema,
   remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).optional(),
   items: z
-    .array(SalesItemInputSchema)
+    .array(SaleItemInputSchema)
     .min(1, '至少一条销售明细')
     .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前价税合计）；省略 = 保持原优惠，显式传入才改写 */

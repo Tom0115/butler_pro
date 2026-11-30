@@ -14,7 +14,7 @@ import {
   PAGE_SIZE_MAX,
   SALE_RETURN_STATUS,
   SALE_RETURN_STATUS_NAMES,
-  type SaleReturnListDto,
+  type SaleReturnHeadDto,
   type SaleReturnListQuery,
 } from '@butler/api-contracts';
 import { saleReturnApi } from '@/api/sales';
@@ -149,17 +149,17 @@ function listQueryParams(p: number, ps: number): SaleReturnListQuery {
 //（顺序固定：查看、修改、打印），作废收「更多」下拉；作废行 = 查看/复制退货 平铺。
 // 「更多」按行动态生成：已确认行 = 作废（红字——坑 56：NDropdown 选项体
 // 不吃外部 class，函数式 label 自绘）；作废行无菜单项（复制退货已内联平铺）
-function moreOptionsOf(row: SaleReturnListDto): DropdownOption[] {
+function moreOptionsOf(row: SaleReturnHeadDto): DropdownOption[] {
   if (row.status !== SALE_RETURN_STATUS.COMPLETED) return [];
   return [{ label: () => h('span', { class: 'text-error' }, '作废'), key: 'void' }];
 }
 
-function onMoreSelect(row: SaleReturnListDto, key: string | number) {
+function onMoreSelect(row: SaleReturnHeadDto, key: string | number) {
   if (key === 'void') onVoid(row);
 }
 
 function rowActionsOf(row: ProRow) {
-  const r = row as SaleReturnListDto;
+  const r = row as SaleReturnHeadDto;
   return [
     { key: 'view', label: '查看', onClick: () => openDetail(r.id) },
     {
@@ -190,7 +190,7 @@ const { mutate: cancelMutate } = useMutation({
   },
 });
 
-function onVoid(row: SaleReturnListDto) {
+function onVoid(row: SaleReturnHeadDto) {
   if (!row.canCancel) return;
   confirmWithReason({
     title: '作废退货单',
@@ -261,14 +261,14 @@ function exportCellText(
   row: ProRow,
   col: { key: string; format?: (row: ProRow) => string },
 ): string | number {
-  const r = row as SaleReturnListDto;
-  if (AMOUNT_KEYS.has(col.key)) return Number(String(r[col.key as keyof SaleReturnListDto] ?? '0'));
+  const r = row as SaleReturnHeadDto;
+  if (AMOUNT_KEYS.has(col.key)) return Number(String(r[col.key as keyof SaleReturnHeadDto] ?? '0'));
   if (col.key === 'returnNo') return r.returnNo;
   if (col.key === 'customerName') return r.customerName ?? '散客';
   if (col.key === 'salesOrderNo') return r.salesOrderNo ?? '';
   if (col.key === 'status') return SALE_RETURN_STATUS_NAMES[r.status];
   if (col.format) return col.format(row);
-  return String(r[col.key as keyof SaleReturnListDto] ?? '');
+  return String(r[col.key as keyof SaleReturnHeadDto] ?? '');
 }
 
 async function onExport() {
@@ -310,7 +310,7 @@ const columns = computed<ProColumn[]>(() => [
     key: 'customerName',
     title: '客户',
     width: 130,
-    format: (row) => String((row as SaleReturnListDto).customerName ?? '散客'),
+    format: (row) => String((row as SaleReturnHeadDto).customerName ?? '散客'),
   },
   { key: 'salesOrderNo', title: '原销售单', width: 150, slot: 'salesOrderNo' },
   {
@@ -318,11 +318,11 @@ const columns = computed<ProColumn[]>(() => [
     title: '退款金额',
     width: 110,
     align: 'right',
-    format: (row) => money((row as SaleReturnListDto).returnAmount),
+    format: (row) => money((row as SaleReturnHeadDto).returnAmount),
   },
   { key: 'status', title: '状态', width: 84, align: 'center', slot: 'status' },
   { key: 'returnDate', title: '退货日期', width: 110 },
-  { key: 'remark', title: '备注', minWidth: 120, format: (row) => String((row as SaleReturnListDto).remark ?? '') },
+  { key: 'remark', title: '备注', minWidth: 120, format: (row) => String((row as SaleReturnHeadDto).remark ?? '') },
   { key: 'operatorName', title: '经办人', width: 90, defaultHidden: true },
   { key: 'createdAt', title: '制单时间', width: 150, defaultHidden: true },
   {
@@ -501,7 +501,7 @@ const columns = computed<ProColumn[]>(() => [
           :bordered="false"
           :type="row.status === SALE_RETURN_STATUS.COMPLETED ? 'success' : 'default'"
         >
-          {{ SALE_RETURN_STATUS_NAMES[(row as SaleReturnListDto).status] }}
+          {{ SALE_RETURN_STATUS_NAMES[(row as SaleReturnHeadDto).status] }}
         </n-tag>
       </template>
       <template #actions="{ row }">

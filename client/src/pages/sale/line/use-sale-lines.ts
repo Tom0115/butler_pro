@@ -57,7 +57,7 @@ export function isEffectiveLine(line: PosLine): boolean {
   return line.productId != null || (line.name ?? '').trim() !== '';
 }
 
-// 提交明细映射（开单/编辑共用）：filled 行 → SalesItemInput。**必须与 filled 同序遍历**——
+// 提交明细映射（开单/编辑共用）：filled 行 → SaleItemInput。**必须与 filled 同序遍历**——
 // 服务端校验错误的 items.N 下标对 filled 而言，saleCellMarks 回查行号依赖这一对齐
 export function saleItemsOf(lines: PosLine[]) {
   return lines.map((l) => ({

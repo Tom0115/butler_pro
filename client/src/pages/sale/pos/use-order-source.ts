@@ -1,4 +1,4 @@
-import type { SalesOrderDto, SalesOrderItemDto } from '@butler/api-contracts';
+import type { SaleItemDto, SalesOrderDto } from '@butler/api-contracts';
 import { cmpMoney } from '@/utils/money';
 import type { PosLine } from '../line/use-sale-lines';
 
@@ -14,7 +14,7 @@ let seq = 1;
 /** 契约明细 → 行状态。身份字段读行快照（2026-10-06 起行创建时点定格，存量历史行
  *  回退档案值已在服务端 DTO 完成）；PosLine 可选字段语义是"未选"（undefined）而非
  *  null——自定义行/无编码经 ?? 转换 */
-export function dtoToLine(it: SalesOrderItemDto): PosLine {
+export function dtoToLine(it: SaleItemDto): PosLine {
   return {
     key: seq++,
     productId: it.productId ?? undefined,
