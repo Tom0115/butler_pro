@@ -1,6 +1,14 @@
 import { z } from 'zod';
-import { idField } from '../core/number-field.js';
-import { searchKeyword } from '../core/text-field.js';
+import { PageQuerySchema } from '../core/pagination.js';
+import { dateStringSchema } from '../core/date-field.js';
+import { discountRateDtoSchema, discountRateInputSchema, moneyDtoSchema, moneyInputSchema, taxRateDtoSchema, taxRateInputSchema } from '../core/money-field.js';
+import { idField, nullableIdField, optionalIdField } from '../core/number-field.js';
+import { nullableTextField, searchKeyword } from '../core/text-field.js';
+import { TEXT_LIMITS } from '../core/text-limits.js';
+
+// 销售域公共件单文件（原 constants / settlement / sales-common / sales-query-base / sale-item 五件合一）：枚举与常量 → 共享单据件 → 明细行三区，依赖单向排列；仅 sales.ts 与 sale-return.ts 消费，禁止反向导入两域文件（防循环导入）。
+
+// ---------------- 枚举与常量 ----------------
 
 export const SALE_DOC_STATUS = {
   COMPLETED: 'completed',
@@ -14,6 +22,31 @@ export const saleDocStatusSchema = z.enum([
   SALE_DOC_STATUS.CANCELLED,
 ]);
 
+// 结算方式是销售/退货单共用的 wire 枚举，物理上归销售域（钱的口径在这里定义）——单一来源，避免同一个 'cash' | 'credit' 在多个文件里各写一份。
+export const SETTLEMENT = {
+  CASH: 'cash',
+  CREDIT: 'credit',
+} as const;
+
+export type Settlement = z.infer<ReturnType<typeof settlementSchema>>;
+
+// 结算方式（销售/退货单上的成交方式标记；默认现结）：标记是事实，可编辑纠错，不随其他单据变化；工厂函数风格对齐 moneyInputSchema（调用处 settlementSchema()）。
+export const settlementSchema = () => z.enum([SETTLEMENT.CASH, SETTLEMENT.CREDIT]);
+
+export const SETTLEMENT_NAMES: Record<Settlement, string> = {
+  cash: '现结',
+  credit: '赊账',
+};
+
+// 单据明细行数上限（销售/退货共用）：不是业务规定，而是补「无上限」的洞——此前数组只有 .min(1)，2MB body 允许塞几千行，服务端逐行 insert + 逐商品取库存行锁最终撞 statement_timeout(30s) 或请求超时(45s) 整单回滚，用户只看到「系统繁忙」；500 的依据：正常单据 <20 行、留两个数量级余量，千行级属 Excel 导入场景。
+export const ORDER_ITEMS_MAX = 500;
+
+// 默认税率 0.00 = 默认不加收、默认折扣率 100.00 = 默认无折扣（业务策略，不是金额规则；canonical 两位文本）
+export const TAX_RATE_DEFAULT_TEXT = '0.00';
+export const DISCOUNT_RATE_DEFAULT_TEXT = '100.00';
+
+// ---------------- 共享单据件 ----------------
+
 export const SalesIdSchema = z.object({ id: idField() });
 export type SalesIdDto = z.infer<typeof SalesIdSchema>;
 
@@ -24,3 +57,62 @@ export type SalesDetailQueryDto = z.infer<typeof SalesDetailQuerySchema>;
 
 export const NamedRefDtoSchema = z.object({ id: idField(), name: z.string() });
 export type NamedRefDto = z.infer<typeof NamedRefDtoSchema>;
+
+export function salesDocListBaseQuerySchema() {
+  return PageQuerySchema.extend({
+    keyword: searchKeyword(),
+    dateFrom: dateStringSchema.optional(),
+    dateTo: dateStringSchema.optional(),
+    hideCancelled: z.boolean().optional(),
+    customerId: optionalIdField(),
+  });
+}
+
+// ---------------- 明细行 ----------------
+
+const amount = moneyInputSchema;
+
+export const SaleItemDtoSchema = z.object({
+  id: idField(),
+  productId: idField().nullable(),
+  productName: z.string(),
+  productCode: z.string().nullable(),
+  brand: z.string().nullable(),
+  spec: z.string().nullable(),
+  unitName: z.string(),
+  qty: moneyDtoSchema(),
+  preDiscountUnitPrice: moneyDtoSchema(),
+  finalUnitPrice: moneyDtoSchema(),
+  discountRate: discountRateDtoSchema(),
+  lineAmount: moneyDtoSchema(),
+  taxRate: taxRateDtoSchema(),
+  taxAmount: moneyDtoSchema(),
+  remark: z.string().nullable(),
+  searchMatched: z.boolean(),
+});
+
+export type SaleItemDto = z.infer<typeof SaleItemDtoSchema>;
+
+export const SaleItemInputSchema = z.object({
+  productId: nullableIdField(),
+  name: nullableTextField('名称', 100).default(null),
+  qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
+  preDiscountUnitPrice: amount('折前成交单价必须是数字'),
+  finalUnitPrice: amount('单价必须是数字'),
+  unit: nullableTextField('单位', TEXT_LIMITS.unitName).default(null),
+  spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
+  discountRate: discountRateInputSchema().default(DISCOUNT_RATE_DEFAULT_TEXT),
+  taxRate: taxRateInputSchema().default(TAX_RATE_DEFAULT_TEXT),
+  remark: nullableTextField('备注', TEXT_LIMITS.remark).default(null),
+}).superRefine((value, ctx) => {
+  if (value.productId == null) {
+    if (value.name == null || value.name.trim() === '') {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['name'], message: '自定义商品需填写名称' });
+    }
+    if (value.unit == null || value.unit.trim() === '') {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['unit'], message: '自定义商品需填写单位' });
+    }
+  }
+});
+
+export type SaleItemInput = z.infer<typeof SaleItemInputSchema>;

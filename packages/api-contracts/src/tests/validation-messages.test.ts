@@ -12,7 +12,7 @@ import {
   CategorySaveSchema,
   CategoryUpdateSchema,
 } from '../dictionaries/category.js';
-import { ORDER_ITEMS_MAX } from '../sales/constants.js';
+import { ORDER_ITEMS_MAX } from '../sales/sales-common.js';
 import { PAGE_MAX, PageQuerySchema } from '../core/pagination.js';
 import {
   SaleLastPriceQuerySchema,

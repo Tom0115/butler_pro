@@ -3,21 +3,25 @@ import { defineEndpoint } from '../core/endpoint.js';
 import { PageResultSchema } from '../core/pagination.js';
 import { dateStringSchema, refineDateWindow } from '../core/date-field.js';
 import { moneyDtoSchema } from '../core/money-field.js';
-import { SETTLEMENT, settlementSchema } from './settlement.js';
-import { ORDER_ITEMS_MAX } from './constants.js';
 import { nullableTextAreaField, nullableTextField } from '../core/text-field.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
 import {
-  SALE_DOC_STATUS,
-  SalesDetailQuerySchema,
   NamedRefDtoSchema,
-  type NamedRefDto,
+  ORDER_ITEMS_MAX,
+  SALE_DOC_STATUS,
+  SaleItemDtoSchema,
+  SaleItemInputSchema,
+  SETTLEMENT,
+  SalesDetailQuerySchema,
   saleDocStatusSchema,
+  salesDocListBaseQuerySchema,
+  settlementSchema,
+  type NamedRefDto,
   type SaleDocStatus,
+  type SaleItemDto,
+  type SaleItemInput as SaleItemInputBase,
 } from './sales-common.js';
-import { SaleItemDtoSchema, SaleItemInputSchema, type SaleItemDto, type SaleItemInput as SaleItemInputBase } from './sale-item.js';
-import { salesDocListBaseQuerySchema } from './sales-query-base.js';
 
 /** 销售退货单状态（对应 DB enum SaleReturnStatus）：完成/作废两态，常量单一来源 */
 export const SALE_RETURN_STATUS = SALE_DOC_STATUS;
