@@ -103,7 +103,7 @@ export function tightTextField(
   const min = opts?.min ?? 1;
   return z
     .string()
-    .transform((s) => toSingleLine(s).replace(/\s+/g, ''))
+    .transform((s) => toSingleLine(s).replace(WHITESPACE_RUN_RE, ''))
     .pipe(
       z
         .string()
@@ -126,7 +126,7 @@ export function nullableTextField(label: string, max: number) {
 export function nullableTightTextField(label: string, max: number) {
   return z
     .string()
-    .transform((s) => toSingleLine(s).replace(/\s+/g, ''))
+    .transform((s) => toSingleLine(s).replace(WHITESPACE_RUN_RE, ''))
     .pipe(z.string().max(max, `${label}最长 ${max} 个字符`))
     .transform((s) => s || null)
     .nullable();
