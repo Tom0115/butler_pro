@@ -22,7 +22,7 @@ import {
 import { SaleItemDtoSchema, SaleItemInputSchema, type SaleItemDto, type SaleItemInput as SaleItemInputBase } from './sale-item.js';
 import { salesDocListBaseQuerySchema } from './sales-query-base.js';
 
-// 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）：开单即出库（C1 两态化）——提交 = 出库扣库存，一个时刻；结算分现结/赊账（settlement，见 settlement.ts）：销售只记应收金额，无实收/付款状态/支付方式字段，赊账进客户往来余额；明细改价不设下限（低于进货价软警示不拦截）；unit_price = 折后成交单价（不含税口径），discount_rate 百分比存档（100 = 无折扣）；整单优惠：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），折前合计 = totalAmount + discountAmount，服务端钳制 0 ≤ 优惠 ≤ 折前价税合计；价税口径（价外税计入应收）：成交价为不含税单价，行级 taxRate 存档 + taxAmount = round2(amount × rate/100) 服务端算落库，应收 = totalAmount = Σ(金额 + 税额) − 优惠，税额合计 taxTotal 单头存档；系统不判断税率合法性、不自动加价——税率填几客户就多付几；开票记录（C8）单头仅一个开票标记（内部复用 invoice_type 列存储），状态推导不落库，与金额链解耦、标记零冲正，开票清单服务端组文本供复制发会计。
+// 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）：开单即出库（C1 两态化）——提交 = 出库扣库存，一个时刻；结算分现结/赊账（settlement，见 settlement.ts）：销售只记应收金额，无实收/付款状态/支付方式字段，赊账进客户往来余额；明细改价不设下限（低于进货价软警示不拦截）；unit_price = 折后成交单价（不含税口径），discount_rate 百分比存档（100 = 无折扣）；整单优惠：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），折前合计 = totalAmount + discountAmount，服务端钳制 0 ≤ 优惠 ≤ 折前价税合计；价税口径（价外税计入应收）：成交价为不含税单价，行级 taxRate 存档 + taxAmount = round2(amount × rate/100) 服务端算落库，应收 = totalAmount = Σ(金额 + 税额) − 优惠，税额合计 taxTotal 单头存档；系统不判断税率合法性、不自动加价——税率填几客户就多付几。
 
 export const SALES_ORDER_STATUS = SALE_DOC_STATUS;
 export type SalesOrderStatus = SaleDocStatus;
@@ -32,17 +32,8 @@ export const SALES_ORDER_STATUS_NAMES: Record<SalesOrderStatus, string> = {
   cancelled: '已作废',
 };
 
-// 开票记录（C8 开票参考）：一个布尔位——已开票/未开票，别无其他（发票号录入退役，老数据号码在 DB 封存不再暴露）；内部存储复用 invoice_type 列（none ↔ general，零迁移；历史有号单天然已开），与金额链解耦、标记零冲正
-export const SALES_INVOICE_STATUSES = {
-  NONE: 'none',
-  INVOICED: 'invoiced',
-} as const;
-
-export type SalesInvoiceStatus = (typeof SALES_INVOICE_STATUSES)[keyof typeof SALES_INVOICE_STATUSES];
-
 // 两组 wire 枚举各只此一份（裸字面量归位域常量；零外部消费故不导出）
 const salesOrderStatusSchema = saleDocStatusSchema;
-const salesInvoiceStatusSchema = z.enum([SALES_INVOICE_STATUSES.NONE, SALES_INVOICE_STATUSES.INVOICED]);
 
 const amount = moneyInputSchema;
 
@@ -63,8 +54,6 @@ export const SalesOrderDtoSchema = z.object({
   taxTotal: moneyDtoSchema(),
   /** 整单优惠存档（0 = 无）；折前价税合计 = totalAmount + discountAmount */
   discountAmount: moneyDtoSchema(),
-  /** 开票状态（推导不落库，2026-10-08 标记终版）：none 未开票 / invoiced 已开票 */
-  invoiceStatus: salesInvoiceStatusSchema,
   // 结算方式（现结/赊账二分——赊账进客户往来余额等收款冲抵，现结当场两清不进余额）：标记是成交方式的事实，可编辑纠错，不随收款自动变化
   settlement: settlementSchema(),
   saleDate: z.string(),
@@ -75,7 +64,7 @@ export const SalesOrderDtoSchema = z.object({
   creatorName: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
-  // 并发令牌：编辑/开票标记时原样回传，服务端 CAS 比较；与 updatedAt（展示用，秒级字符串）解耦——秒级时间戳做令牌会在同秒内失去区分力。
+  // 并发令牌：编辑时原样回传，服务端 CAS 比较；与 updatedAt（展示用，秒级字符串）解耦——秒级时间戳做令牌会在同秒内失去区分力。
   version: versionField(),
   canEdit: z.boolean(),
   canCancel: z.boolean(),
@@ -98,7 +87,6 @@ export const SalesListQuerySchema = refineDateWindow(
   salesDocListBaseQuerySchema().extend({
     status: salesOrderStatusSchema.optional(),
     creatorId: optionalIdField(),
-    invoiceStatus: salesInvoiceStatusSchema.optional(),
   }),
   'dateFrom',
   'dateTo',
@@ -155,14 +143,6 @@ export const SalesCancelSchema = z.object({
 });
 export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
 
-// 开票标记（C8 开票参考）：一个布尔位即全部——true 已开票 / false 未开票；轻量专径不动单据其余字段，与金额链解耦（改单不冲正、不重出）
-export const SalesInvoiceUpdateSchema = z.object({
-  id: idField(),
-  invoiced: z.boolean(),
-  expectedVersion: versionField({ minMessage: '缺少版本信息' }),
-});
-export type SalesInvoiceUpdateDto = z.infer<typeof SalesInvoiceUpdateSchema>;
-
 export { SalesIdSchema, SalesDetailQuerySchema };
 export type { SalesIdDto, SalesDetailQueryDto };
 
@@ -218,11 +198,6 @@ export const salesContracts = {
   salesCancel: defineEndpoint('POST', '/sale/cancel', {
     body: SalesCancelSchema,
     response: z.object({ success: z.literal(true) }),
-  }),
-  /** 开票补录（C8）：只改发票三字段，乐观锁防并发；作废单不可补录 */
-  salesInvoiceUpdate: defineEndpoint('POST', '/sale/invoice-update', {
-    body: SalesInvoiceUpdateSchema,
-    response: SalesOrderDtoSchema,
   }),
   /** 最近成交价参考：客户×商品集 → 每品最近一次成交（详见 SaleLastPriceQuerySchema 头注释） */
   saleLastPrice: defineEndpoint('POST', '/sale/last-price', {

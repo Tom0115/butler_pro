@@ -7,7 +7,6 @@ import {
   SalesCancelSchema,
   SalesCreateSchema,
   SalesDetailQuerySchema,
-  SalesInvoiceUpdateSchema,
   SalesListQuerySchema,
   SalesUpdateSchema,
   SaleLastPriceQuerySchema,
@@ -19,7 +18,6 @@ import {
   type SalesCancelDto,
   type SalesCreateDto,
   type SalesDetailQueryDto,
-  type SalesInvoiceUpdateDto,
   type SalesListQuery,
   type SalesUpdateDto,
 } from '@butler/api-contracts';
@@ -88,15 +86,6 @@ export class SaleController {
 
   ) {
     return this.sale.cancel(dto, operator);
-  }
-
-  @Post('invoice-update')
-  salesInvoiceUpdate(
-    @Body(new ZodValidationPipe(SalesInvoiceUpdateSchema)) dto: SalesInvoiceUpdateDto,
-    @CurrentUser() operator: AuthUser,
-
-  ) {
-    return this.sale.invoiceUpdate(dto, operator);
   }
 
   @Post('return/list')

@@ -1,5 +1,4 @@
 import {
-  SALES_INVOICE_STATUSES,
   SALES_ORDER_STATUS_NAMES,
   type SalesOrderDto,
 } from '@butler/api-contracts';
@@ -12,17 +11,10 @@ import { SALES_STATUS_COLOR, statusTag, type StatusTone } from '@/utils/status-c
  * 销售单列表的列定义与单元格取值（自 sale/List.vue 抽出，2026-10-24）。
  *
  * 分三块：`saleListColumns`（静态列定义，无响应式依赖，故用常量而非 computed）、
- * `invoiceViewOf`/`statusViewOf`（模板 slot 与导出共用的取值，凡两处以上取同一个值
+ * `statusViewOf`（模板 slot 与导出共用的取值，凡两处以上取同一个值
  * 都走这里，避免 tag 与导出文案分叉）、`exportCellText`（导出单元格，金额出数值便于
  * 在 Excel 里直接加总）。
  */
-
-// 开票 slot 取值（2026-10-08 标记终版）：未开票 灰 / 已开票 绿
-export function invoiceViewOf(row: ProRow): { kind: 'none' | 'invoiced' } {
-  const r = row as SalesOrderDto;
-  if (r.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED) return { kind: 'invoiced' };
-  return { kind: 'none' };
-}
 
 export function statusViewOf(row: ProRow): { type: StatusTone; text: string } {
   const v = (row as SalesOrderDto).status;
@@ -44,17 +36,12 @@ export function exportCellText(
   }
   if (col.key === 'orderNo') return r.orderNo;
   if (col.key === 'status') return statusViewOf(row).text;
-  if (col.key === 'invoiceStatus') {
-    const v = invoiceViewOf(row);
-    if (v.kind === 'invoiced') return '已开票';
-    return '未开票';
-  }
   if (col.format) return col.format(row);
   return String(r[col.key as keyof SalesOrderDto] ?? '');
 }
 
 // 列序（2026-10-16 用户定稿）：身份三件套（单号/日期/客户）→ 钱（应收+折前/优惠）→
-// 跟进状态（状态/开票/打印）→ 经手与便签（业务员/制单时间/备注）→ 操作。销售日期
+// 跟进状态（状态/打印）→ 经手与便签（业务员/制单时间/备注）→ 操作。销售日期
 // 紧跟单号：列表按日期倒序排，日期是浏览主轴
 export const saleListColumns: ProColumn[] = [
   { key: 'orderNo', title: '单号', width: 160, slot: 'orderNo' },
@@ -101,7 +88,6 @@ export const saleListColumns: ProColumn[] = [
     format: (row) => money(row.discountAmount as string),
   },
   { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
-  { key: 'invoiceStatus', title: '开票', width: 84, align: 'center', slot: 'invoiceStatus' },
   { key: 'creatorName', title: '业务员', width: 90, defaultHidden: true },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   // 行内操作列（固定右侧）：内联高频 + 「更多」下拉低频，见 use-sale-list-actions 注释

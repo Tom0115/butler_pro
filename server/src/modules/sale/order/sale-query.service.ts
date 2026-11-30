@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { SALES_INVOICE_STATUSES, SALES_ORDER_STATUS, type SaleLastPriceQuery, type SalesListQuery, type Settlement } from '@butler/api-contracts';
+import { SALES_ORDER_STATUS, type SaleLastPriceQuery, type SalesListQuery, type Settlement } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
@@ -21,7 +21,6 @@ type SalePageRaw = {
   totalAmount: string | null;
   taxTotal: string | null;
   discountAmount: string | null;
-  invoiceType: string | null;
   saleDate: Date | null;
   completedAt: Date | null;
   cancelReason: string | null;
@@ -64,7 +63,6 @@ type SaleDetailRaw = {
   totalAmount: string;
   taxTotal: string;
   discountAmount: string;
-  invoiceType: string;
   saleDate: Date;
   completedAt: Date | null;
   cancelReason: string | null;
@@ -91,11 +89,6 @@ export class SaleQueryService {
     if (query.dateTo) conditions.push(Prisma.sql`so.sale_date <= ${query.dateTo}::date`);
     if (query.customerId != null) conditions.push(Prisma.sql`so.customer_id = ${toDbId(query.customerId)}`);
     if (query.creatorId != null) conditions.push(Prisma.sql`so.creator_id = ${toDbId(query.creatorId)}`);
-    if (query.invoiceStatus === SALES_INVOICE_STATUSES.NONE) {
-      conditions.push(Prisma.sql`so.invoice_type = 'none'::"SalesInvoiceType"`);
-    } else if (query.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED) {
-      conditions.push(Prisma.sql`so.invoice_type <> 'none'::"SalesInvoiceType"`);
-    }
     return conditions;
   }
 
@@ -141,7 +134,7 @@ export class SaleQueryService {
       SELECT so.id, so.order_no AS "orderNo", so.customer_id AS "customerId",
              c.name AS "customerName", so.status::text AS status, so.settlement::text AS settlement,
              so.total_amount::text AS "totalAmount", so.tax_total::text AS "taxTotal",
-             so.discount_amount::text AS "discountAmount", so.invoice_type::text AS "invoiceType",
+             so.discount_amount::text AS "discountAmount",
              so.sale_date AS "saleDate", so.completed_at AS "completedAt",
              so.cancel_reason AS "cancelReason", so.remark,
              cr.name AS "creatorName", so.created_at AS "createdAt",
@@ -168,7 +161,6 @@ export class SaleQueryService {
         totalAmount: row.totalAmount ?? '0',
         taxTotal: row.taxTotal ?? '0',
         discountAmount: row.discountAmount ?? '0',
-        invoiceType: row.invoiceType ?? 'none',
         saleDate: row.saleDate!,
         completedAt: row.completedAt,
         cancelReason: row.cancelReason,
@@ -203,7 +195,7 @@ export class SaleQueryService {
       SELECT so.id, so.order_no AS "orderNo", so.customer_id AS "customerId",
              c.name AS "customerName", so.status::text AS status, so.settlement::text AS settlement,
              so.total_amount::text AS "totalAmount", so.tax_total::text AS "taxTotal",
-             so.discount_amount::text AS "discountAmount", so.invoice_type::text AS "invoiceType",
+             so.discount_amount::text AS "discountAmount",
              so.sale_date AS "saleDate", so.completed_at AS "completedAt",
              so.cancel_reason AS "cancelReason", so.remark,
              cr.name AS "creatorName", so.created_at AS "createdAt",

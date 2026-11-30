@@ -1,6 +1,6 @@
 
 import type { Prisma } from '../../../generated/prisma-client/client.js';
-import { SALES_INVOICE_STATUSES, type Settlement } from '@butler/api-contracts';
+import type { Settlement } from '@butler/api-contracts';
 import { exactMoney, exactQuantity, invoiceReference, exactRate } from '@butler/money-kernel';
 import type { DecInput } from '@butler/money-kernel';
 import { formatDate, formatDateTime } from '../../../common/utils/date.js';
@@ -17,7 +17,6 @@ export type SaleHeadRow = {
   totalAmount: DecInput;
   taxTotal: DecInput;
   discountAmount: DecInput;
-  invoiceType: string;
   saleDate: Date;
   completedAt: Date | null;
   cancelReason: string | null;
@@ -40,7 +39,6 @@ export function saleHeadDto(r: SaleHeadRow) {
     taxTotal: exactMoney(r.taxTotal),
     discountAmount: exactMoney(r.discountAmount),
 
-    invoiceStatus: r.invoiceType !== 'none' ? SALES_INVOICE_STATUSES.INVOICED : SALES_INVOICE_STATUSES.NONE,
     saleDate: formatDate(r.saleDate),
     completedAt: r.completedAt ? formatDateTime(r.completedAt) : null,
     cancelReason: r.cancelReason,

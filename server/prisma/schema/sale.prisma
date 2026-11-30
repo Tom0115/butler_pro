@@ -4,12 +4,6 @@ enum SalesOrderStatus {
   cancelled
 }
 
-enum SalesInvoiceType {
-  none
-  general
-  special
-}
-
 enum SettlementType {
   cash
   credit
@@ -33,9 +27,6 @@ model SalesOrder {
   cancelledBy    BigInt?          @map("cancelled_by")
   cancelledAt    DateTime?        @map("cancelled_at") @db.Timestamptz(3)
   remark         String?          @db.VarChar(500)
-  invoiceType    SalesInvoiceType @default(none) @map("invoice_type")
-  invoiceNo      String?          @map("invoice_no") @db.VarChar(20)
-  invoiceDate    DateTime?        @map("invoice_date") @db.Date
   creatorId      BigInt           @map("creator_id")
   creator        User             @relation(fields: [creatorId], references: [id])
   items          SalesOrderItem[]

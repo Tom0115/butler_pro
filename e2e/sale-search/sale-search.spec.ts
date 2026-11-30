@@ -3,7 +3,7 @@ import { salesContracts } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 
 // 销售列表全文检索语义锁定（2026-10-08 定稿契约）：主搜索框空格分词多词 AND，
-// 每词命中 = 单头（单号/客户/发票号，大小写不敏感）或任意明细行（行级/档案
+// 每词命中 = 单头（单号/客户，大小写不敏感）或任意明细行（行级/档案
 // search_text 含拼音），同单全词满足。本 spec 锁五条端到端不变量：
 // 商品维度唯一词 / 单号小写（insensitive 回归位）/ 跨维交叉 AND / 零命中 /
 // 隐藏作废联动。锚点单自建自清（自定义行不动物库存），token 每轮唯一防残留串数。
@@ -29,7 +29,7 @@ async function createAnchor(page: Page, token: string): Promise<{ id: string; or
 }
 
 async function searchMainBox(page: Page, text: string): Promise<void> {
-  // 主搜索框定位用 /商品/ 子串——placeholder 文案会随手改（如"单号/客户/商品/编码/发票号"），
+  // 主搜索框定位用 /商品/ 子串——placeholder 文案会随手改（如"单号/客户/商品/编码"），
   // 锚定语义词比锚定全文稳
   const input = page.getByPlaceholder(/商品/);
   await input.fill(text);

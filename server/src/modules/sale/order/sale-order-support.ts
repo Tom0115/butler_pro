@@ -23,7 +23,6 @@ export type LockedSaleOrder = {
   settlement: Settlement;
   totalAmount: string;
   discountAmount: string;
-  invoiceType: string;
   version: number;
 };
 
@@ -36,13 +35,12 @@ export async function lockSaleOrder(tx: Prisma.TransactionClient, id: string): P
       settlement: Settlement;
       total_amount: string;
       discount_amount: string;
-      invoice_type: string;
       version: number;
     }>
   >`
     SELECT status::text AS status, order_no, customer_id, settlement::text AS settlement,
            total_amount::text AS total_amount, discount_amount::text AS discount_amount,
-           invoice_type::text AS invoice_type, version
+           version
     FROM sales_orders WHERE id = ${toDbId(id)} FOR UPDATE
   `;
   if (rows.length === 0) throw new BizException(SALE_ORDER_NOT_FOUND.code, SALE_ORDER_NOT_FOUND.message);
@@ -54,7 +52,6 @@ export async function lockSaleOrder(tx: Prisma.TransactionClient, id: string): P
     settlement: r.settlement,
     totalAmount: r.total_amount,
     discountAmount: r.discount_amount,
-    invoiceType: r.invoice_type,
     version: r.version,
   };
 }

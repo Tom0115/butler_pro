@@ -44,11 +44,11 @@ test('契约枚举 ↔ prisma 枚举：9 对集合双向相等', () => {
   }
 });
 
-test('generated client 枚举清单封闭（10 个 = 9 对 + SalesInvoiceType）', () => {
+test('generated client 枚举清单封闭（9 个 = 9 对）', () => {
   const statusTypeKeys = Object.keys(generated)
     .filter((k) => /Status$|Type$|Target$/.test(k))
     .sort();
-  const expected = [...pairedNames, 'SalesInvoiceType'].sort();
+  const expected = [...pairedNames].sort();
   assert.deepEqual(statusTypeKeys, expected);
 });
 

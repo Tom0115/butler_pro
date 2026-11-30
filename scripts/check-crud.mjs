@@ -238,12 +238,6 @@ const REGISTRY = [
         [/lockSaleProducts\(/, '作废必须锁明细商品行（锁序 products→inventories）'],
         [/version: \{ increment: 1 \}/, '作废必须推进 version（否则编辑方 CAS 看不到作废）'],
       ],
-      invoiceUpdate: [
-        WRITE_TX,
-        SALE_AUDIT_TX,
-        [/lockEditableSaleOrder\(/, '开票标记必须先锁单头校验状态/version'],
-        [/version: \{ increment: 1 \}/, '开票标记必须推进 version'],
-      ],
     },
   },
   {

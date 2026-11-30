@@ -3,7 +3,6 @@ import { ERR, LOG_ACTIONS, SALES_ORDER_STATUS, SETTLEMENT, type Settlement } fro
 import type {
   SalesCancelDto,
   SalesCreateDto,
-  SalesInvoiceUpdateDto,
   SalesUpdateDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -206,37 +205,4 @@ export class SaleService {
     });
   }
 
-  async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: AuthUser) {
-    return withWriteTx(
-      this.prisma,
-      saleFkGuard('salesInvoiceUpdate', ORDER_VERSION_CONFLICT),
-      async (tx) => {
-      const locked = await lockEditableSaleOrder(tx, dto.id, dto.expectedVersion, {
-        code: ERR.ORDER.NOT_EDITABLE,
-        message: '仅已出库的销售单可标记开票',
-      });
-      await tx.salesOrder.update({
-        where: { id: toDbId(dto.id), version: dto.expectedVersion },
-        data: {
-          invoiceType: dto.invoiced ? 'general' : 'none',
-          invoiceNo: null,
-          invoiceDate: null,
-          version: { increment: 1 },
-        },
-      });
-      await logSaleAction(
-        this.opLog,
-        operator,
-        tx,
-        LOG_ACTIONS.SALES_INVOICE_UPDATE,
-        toDbId(dto.id),
-        `销售单 ${locked.orderNo}${dto.invoiced ? ' 标记已开票' : ' 取消开票标记'}`,
-        {
-          before: { invoiced: locked.invoiceType !== 'none' },
-          after: { invoiced: dto.invoiced },
-        },
-      );
-      return this.querySvc.detail(toDbId(dto.id), tx);
-    });
-  }
 }

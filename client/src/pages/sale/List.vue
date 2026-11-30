@@ -25,7 +25,6 @@ import { useSaleListFilters } from './list/use-sale-list-filters';
 import { useSaleListActions } from './list/use-sale-list-actions';
 import {
   exportCellText,
-  invoiceViewOf,
   saleListColumns,
   statusViewOf,
 } from './list/sale-list-columns';
@@ -40,8 +39,6 @@ const { page, pageSize, setPage } = usePagination();
 const {
   hideCancelled,
   keyword,
-  invoiceFilter,
-  invoiceFilterOptions,
   filterCustomerId,
   filterCreatorId,
   creatorOptions,
@@ -141,7 +138,7 @@ async function onExport() {
   });
 }
 
-// 行内动作（作废/详情/打印/开票标记）与「内联高频 + 更多下拉」的列组合成
+// 行内动作（作废/详情/打印）与「内联高频 + 更多下拉」的列组合成
 const { openDetail, moreOptionsOf, onMoreSelect, rowActionsOf } = useSaleListActions();
 
 const columns = saleListColumns;
@@ -152,7 +149,7 @@ const columns = saleListColumns;
     <template #filter>
       <!-- 检索区（2026-10-06 三轮定稿：行为归组件、布局归页面）——SearchBar 拥有
            搜索 + 筛选开关行为（v-model:open 页面持有）；日期字段行独立左侧；
-           展开区（开票筛选，低频收纳）由本页渲染在筛选容器层 = 全宽 + 文档流推挤
+           展开区（结构化筛选，低频收纳）由本页渲染在筛选容器层 = 全宽 + 文档流推挤
            表格，不困在 SearchBar 盒宽里也不走定位 -->
       <div class="flex flex-wrap justify-between gap-3">
         <date-range-filter
@@ -181,7 +178,7 @@ const columns = saleListColumns;
           v-model:open="advOpen"
           filterable
           :pending="draftPending"
-          placeholder="单号/客户/商品/编码/发票号"
+          placeholder="单号/客户/商品/编码"
           :active-count="activeCount"
           @search="applyFilters"
         />
@@ -211,17 +208,6 @@ const columns = saleListColumns;
             <n-select
               v-model:value="filterCreatorId"
               :options="creatorOptions"
-              class="w-[160px]!"
-            />
-          </field-row>
-          <field-row
-            label="开票"
-            label-width="72px"
-            label-align="right"
-          >
-            <n-select
-              v-model:value="invoiceFilter"
-              :options="invoiceFilterOptions"
               class="w-[160px]!"
             />
           </field-row>
@@ -299,24 +285,6 @@ const columns = saleListColumns;
           {{ row.orderNo }}
         </n-button>
       </template>
-      <template #invoiceStatus="{ row }">
-        <!-- 开票标记两态 tag（2026-10-08 标记终版）：未开票=灰 / 已开票=绿 -->
-        <n-tag
-          v-if="invoiceViewOf(row).kind === 'none'"
-          size="small"
-          :bordered="false"
-        >
-          未开票
-        </n-tag>
-        <n-tag
-          v-else
-          type="success"
-          size="small"
-          :bordered="false"
-        >
-          已开票
-        </n-tag>
-      </template>
       <template #status="{ row }">
         <n-tag
           size="small"
@@ -327,7 +295,7 @@ const columns = saleListColumns;
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <!-- .stop：操作列按钮不触发行点击主从。已出库 = 查看/修改/打印 + 更多（开票/作废）；
+        <!-- .stop：操作列按钮不触发行点击主从。已出库 = 查看/修改/打印 + 更多（作废）；
              作废行 = 查看/复制开单（错单作废重开场景——真实动作平铺不藏菜单；详情页
              复制开单同口径放行作废单） -->
         <row-actions

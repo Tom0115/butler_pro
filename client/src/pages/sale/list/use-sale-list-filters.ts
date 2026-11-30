@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/vue-query';
 import type { SalesListQuery } from '@butler/api-contracts';
-import { SALES_INVOICE_STATUSES, type SalesInvoiceStatus } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { dateWindowParams, optionalText, pageParams } from '@/utils/list-query';
 import {
@@ -47,18 +46,11 @@ export function useSaleListFilters(resetPage: () => void) {
     resetPage();
   }
 
-  // 开票筛选（C8 开票参考）：全部 / 未开票 / 已开票。
   // 筛选下拉「无筛选」态惯例（2026-10-07 用户定稿）：显式「全部」选项（value 'all'，
   // formSnapshot 出口折叠为 undefined），不用「不限」占位符 + clearable——空态语义
   // 可见可点击
-  const invoiceFilter = ref<'all' | SalesInvoiceStatus>('all');
-  const invoiceFilterOptions = [
-    { label: '全部', value: 'all' },
-    { label: '已开票', value: SALES_INVOICE_STATUSES.INVOICED },
-    { label: '未开票', value: SALES_INVOICE_STATUSES.NONE },
-  ];
   // 折叠区结构化筛选（2026-10-07 终版：客户/商品名称/商品编号/规格型号/业务员/状态/
-  // 开票/打印）：客户精确（CustomerSelect 领域组件，includeDisabled——对账要能选到
+  // 打印）：客户精确（CustomerSelect 领域组件，includeDisabled——对账要能选到
   // 停用的存量往来客户）；商品名称/编号/规格文本模糊走明细行子查询（快照优先、历史
   // 空快照回退档案值）。以上全部为**草稿**
   const filterCustomerId = ref<string | null>(null);
@@ -83,7 +75,6 @@ export function useSaleListFilters(resetPage: () => void) {
       hideCancelled: hideCancelled.value,
       customerId: filterCustomerId.value,
       creatorId: filterCreatorId.value === 'all' ? undefined : filterCreatorId.value,
-      invoiceFilter: invoiceFilter.value === 'all' ? undefined : invoiceFilter.value,
     };
   }
   function snapshot() {
@@ -100,7 +91,6 @@ export function useSaleListFilters(resetPage: () => void) {
     hideCancelled.value = true;
     filterCustomerId.value = null;
     filterCreatorId.value = 'all';
-    invoiceFilter.value = 'all';
     applyFilters();
   }
   const activeCount = computed(() => {
@@ -109,7 +99,6 @@ export function useSaleListFilters(resetPage: () => void) {
       // hideCancelled 不计：选中是默认视图态（非收窄条件），反选（看全部含作废）也不算「筛着」
       a.customerId != null,
       a.creatorId != null,
-      a.invoiceFilter != null,
     ].filter(Boolean).length;
   });
   // 草稿待应用（不含日期——日期即改即查无待应用态）：筛选开关点亮提示「有条件填了还没查」
@@ -133,11 +122,6 @@ export function useSaleListFilters(resetPage: () => void) {
       keyword: optionalText(applied.value.keyword),
       customerId: applied.value.customerId ?? undefined,
       creatorId: applied.value.creatorId ?? undefined,
-      invoiceStatus:
-        applied.value.invoiceFilter === SALES_INVOICE_STATUSES.NONE ||
-        applied.value.invoiceFilter === SALES_INVOICE_STATUSES.INVOICED
-          ? applied.value.invoiceFilter
-          : undefined,
       ...dateWindowParams(applied.value.dateRange),
     };
   }
@@ -146,8 +130,6 @@ export function useSaleListFilters(resetPage: () => void) {
     // 控件绑定（草稿层）
     hideCancelled,
     keyword,
-    invoiceFilter,
-    invoiceFilterOptions,
     filterCustomerId,
     filterCreatorId,
     creatorOptions,

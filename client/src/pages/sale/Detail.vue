@@ -1,13 +1,11 @@
 <script setup lang="ts">
 // 销售单详情页（3.2，2026-09-28 落地，替代 SalesDetailDrawer 窄抽屉）：单 sheet + 分割线分区——
 // ①单头 ②明细 ProTable + 合计条（2026-10-07 doc-table 退役，统一唯一表格物种） ③金额区（收据式左 420px，与开单页结算区同起点）
-// ④双栏（开票信息｜关联退货单）+ 底部操作栏（编辑/打印/开票/退货/作废，口径与列表行内一致）
+// ④底部操作栏（编辑/打印/退货/作废，口径与列表行内一致）
 defineOptions({ name: 'SaleDetail' });
 import { NButton, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
-  ERR,
-  SALES_INVOICE_STATUSES,
   SALES_ORDER_STATUS,
   SALES_ORDER_STATUS_NAMES,
 } from '@butler/api-contracts';
@@ -32,7 +30,7 @@ const queryClient = useQueryClient();
 const orderId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
 const idValid = computed(() => orderId.value !== '');
 
-const { data: detail, isFetching, isError, refetch } = useQuery({
+const { data: detail, isFetching, isError } = useQuery({
   queryKey: ['sale', 'detail', orderId],
   queryFn: () => salesApi.salesDetail({ id: orderId.value }),
   enabled: idValid,
@@ -73,7 +71,7 @@ const showActions = computed(
       detail.value.canEdit),
 );
 
-// ---- 操作（与列表行内同口径：编辑/开票 canEdit；打印/退货 completed） ----
+// ---- 操作（与列表行内同口径：编辑 canEdit；打印/退货 completed） ----
 const { mutate: cancelMutate } = useMutation({
   mutationFn: (args: { id: string; cancelReason: string | null }) => salesApi.salesCancel(args),
   onSuccess: () => {
@@ -113,31 +111,6 @@ async function onPrint() {
   }
   window.open(`/sale/print/${detail.value.id}`, '_blank');
 }
-
-// 开票标记（2026-10-08 标记终版）：链接点即切换（布尔位不值得弹窗）；复制清单 = 服务端
-// 组好的交接文本发会计
-const { mutate: invoiceMutate } = useMutation({
-  mutationFn: (args: { invoiced: boolean }) =>
-    salesApi.salesInvoiceUpdate(
-      {
-        id: detail.value!.id,
-        invoiced: args.invoiced,
-        expectedVersion: detail.value!.version,
-      },
-      {
-        presentFailure: (err) => {
-          if (err.code !== ERR.ORDER.VERSION_CONFLICT) return false;
-          toastWarning('单据刚被他人修改，已刷新到最新版本，请再操作一次');
-          void refetch();
-          return true;
-        },
-      },
-    ),
-  onSuccess: (d) => {
-    toastSuccess(d.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED ? '已标记开票' : '已取消开票标记');
-    void queryClient.invalidateQueries({ queryKey: ['sale'] });
-  },
-});
 </script>
 
 <template>
@@ -252,37 +225,6 @@ const { mutate: invoiceMutate } = useMutation({
         </div>
       </template>
     </template>
-    <template #extra>
-      <template v-if="detail">
-        <h4 class="mb-2.5 text-base font-semibold">
-          开票信息
-          <span
-            v-if="detail.canEdit"
-            class="ml-3 cursor-pointer text-sm font-normal text-primary"
-            @click="invoiceMutate({ invoiced: detail.invoiceStatus !== SALES_INVOICE_STATUSES.INVOICED })"
-          >
-            {{ detail.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED ? '取消开票标记' : '标记已开票' }}
-          </span>
-        </h4>
-        <div class="flex flex-wrap items-center gap-x-[28px] gap-y-1.5 text-sm">
-          <span class="inline-flex items-center gap-1.5">
-            <span class="text-weak">状态</span>
-            <n-tag
-              v-if="detail.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED"
-              type="success"
-              size="small"
-              :bordered="false"
-            >
-              已开票
-            </n-tag>
-            <span
-              v-else
-              class="text-weak"
-            >未开票</span>
-          </span>
-        </div>
-      </template>
-    </template>
     <template #actions>
       <n-button
         v-if="detail?.canCancel"
@@ -305,12 +247,6 @@ const { mutate: invoiceMutate } = useMutation({
         @click="router.push(`/sale/pos?copyFrom=${detail!.id}`)"
       >
         复制开单
-      </n-button>
-      <n-button
-        v-if="detail?.canEdit"
-        @click="invoiceMutate({ invoiced: detail!.invoiceStatus !== SALES_INVOICE_STATUSES.INVOICED })"
-      >
-        {{ detail!.invoiceStatus === SALES_INVOICE_STATUSES.INVOICED ? '取消开票标记' : '标记已开票' }}
       </n-button>
       <n-button
         v-if="detail?.status === SALES_ORDER_STATUS.COMPLETED"
