@@ -67,13 +67,13 @@ test('商品别名：条目超长与逗号禁令都给明确中文', () => {
   assert.equal(messageAt(commaAlias, ['aliases', 0]), '别名不能包含逗号');
 });
 
-test('最近成交价/进货价批量：空选择与 50 上限都给明确中文', () => {
+test('最近成交价批量：空选择与上限都给明确中文', () => {
   assert.equal(messageAt(SaleLastPriceQuerySchema.safeParse({ customerId: '1', productIds: [] }), ['productIds']), '请先选择商品');
   const saleTooMany = SaleLastPriceQuerySchema.safeParse({
     customerId: '1',
-    productIds: Array.from({ length: 51 }, (_, i) => String(i + 1)),
+    productIds: Array.from({ length: ORDER_ITEMS_MAX + 1 }, (_, i) => String(i + 1)),
   });
-  assert.equal(messageAt(saleTooMany, ['productIds']), '一次最多查询 50 个商品的最近成交价');
+  assert.equal(messageAt(saleTooMany, ['productIds']), `一次最多查询 ${ORDER_ITEMS_MAX} 个商品的最近成交价`);
 });
 
 

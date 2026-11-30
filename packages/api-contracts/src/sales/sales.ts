@@ -129,13 +129,13 @@ export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
 
 // ---------------- 最近成交价参考（开单单价格下拉，3.2，2026-09-24） ----------------
 
-// 口径：仅 completed 单（cancelled 交易未发生不参与；两态化后无草稿态），取「该客户×该商品」最近一行明细（明细行倒序，同单多行取最后一行）；unit_price 是折后成交价（实付口径）；散客（customerId 空）前端不查；批量 ≤ 50 品、一次拉齐开单页全部行
+// 口径：仅 completed 单（cancelled 交易未发生不参与；两态化后无草稿态），取「该客户×该商品」最近一行明细（明细行倒序，同单多行取最后一行）；unit_price 是折后成交价（实付口径）；散客（customerId 空）前端不查；批量上限与单据行数同尺（ORDER_ITEMS_MAX——入参 ⊆ 当前单明细行，合法单据的查询必然在限内）、一次拉齐开单页全部行
 export const SaleLastPriceQuerySchema = z.object({
   customerId: idField(),
   productIds: z
     .array(idField())
     .min(1, '请先选择商品')
-    .max(50, '一次最多查询 50 个商品的最近成交价'),
+    .max(ORDER_ITEMS_MAX, `一次最多查询 ${ORDER_ITEMS_MAX} 个商品的最近成交价`),
 });
 export type SaleLastPriceQuery = z.infer<typeof SaleLastPriceQuerySchema>;
 
