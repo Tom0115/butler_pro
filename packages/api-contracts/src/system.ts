@@ -179,7 +179,7 @@ export const UserDtoSchema = z.object({
 
 export type UserDto = z.infer<typeof UserDtoSchema>;
 
-export const UserCreateSchema = z.object({
+export const UserCreateSchema = z.strictObject({
   // 登录名：剥不可见字符 + trim（防视觉同名实异），长度护栏保留
   username: tightTextField('用户名', TEXT_LIMITS.username, {
     min: 2,
@@ -193,7 +193,7 @@ export const UserCreateSchema = z.object({
 
 export type UserCreateDto = z.infer<typeof UserCreateSchema>;
 
-export const UserUpdateSchema = z.object({
+export const UserUpdateSchema = z.strictObject({
   id: idField(),
   name: requiredTextField('用户名称', USER_NAME_MAX),
   remark: nullableTextAreaField('备注', TEXT_LIMITS.remark).optional(),
@@ -201,14 +201,14 @@ export const UserUpdateSchema = z.object({
 
 export type UserUpdateDto = z.infer<typeof UserUpdateSchema>;
 
-export const UserResetPasswordSchema = z.object({
+export const UserResetPasswordSchema = z.strictObject({
   id: idField(),
   newPassword: newPasswordSchema,
 });
 
 export type UserResetPasswordDto = z.infer<typeof UserResetPasswordSchema>;
 
-export const UserIdSchema = z.object({ id: idField() });
+export const UserIdSchema = z.strictObject({ id: idField() });
 export type UserIdDto = z.infer<typeof UserIdSchema>;
 
 export const LogListQuerySchema = refineDateWindow(

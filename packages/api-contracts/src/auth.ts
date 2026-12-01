@@ -19,7 +19,7 @@ export const newPasswordSchema = z
     `密码最长 ${PASSWORD_MAX_BYTES} 字节（1 个汉字占 3 字节）`,
   );
 
-export const LoginRequestSchema = z.object({
+export const LoginRequestSchema = z.strictObject({
   // 用户名与创建口径同源（去全部空白 + 长度护栏），避免登录输入与建档口径不一致
   username: tightTextField('用户名', TEXT_LIMITS.username, { min: 1, minMessage: '请输入用户名' }),
   // 密码是逐字节凭据：不做任何清洗/归一（会改变合法密码），只校验非空
@@ -53,7 +53,7 @@ export const JwtPayloadSchema = z.object({
 
 export type JwtPayload = z.infer<typeof JwtPayloadSchema>;
 
-export const ChangePasswordSchema = z.object({
+export const ChangePasswordSchema = z.strictObject({
   oldPassword: z.string().min(1, '请输入原密码'),
   newPassword: newPasswordSchema,
 });
