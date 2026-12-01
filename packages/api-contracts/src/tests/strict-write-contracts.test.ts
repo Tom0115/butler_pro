@@ -3,22 +3,17 @@ import assert from 'node:assert/strict';
 import type { z } from 'zod';
 import * as contracts from '../index.js';
 import { SaleItemInputSchema } from '../sales/sales-common.js';
+import { SalesCreateSchema } from '../sales/sales.js';
 import { ImportOptionsInputSchema } from '../product/import/options.js';
+import { validationSummary } from '../core/validation.js';
 import { isSchema } from './schema-collect.helper.js';
 
 const WRITE_ACTION =
   /(Create|Update|Delete|Cancel|Batch|Ensure|ResetPassword|ToggleStatus|ChangePassword|Login|Adjust|Validate|Commit)/i;
 
 const NOT_YET_STRICT = new Set<string>([
-  '/sale/create',
-  '/sale/update',
-  '/sale/cancel',
-  '/sale/return/create',
-  '/sale/return/update',
-  '/sale/return/cancel',
   '/product/import/validate',
   '/product/import/commit',
-  'nested:saleItems',
   'nested:importOptions',
 ]);
 
@@ -87,4 +82,19 @@ test('NOT_YET_STRICT 与实际一致：已收紧必须从清单删除、条目�
     if (isStrict(schema)) conflicts.push(`${id}: 已收紧，请从 NOT_YET_STRICT 删除`);
   }
   assert.deepEqual(conflicts, [], conflicts.join('\n'));
+});
+
+test('单据明细行未知键：报错字段保留数组下标（items.0.bogus）', () => {
+  const result = SalesCreateSchema.safeParse({
+    saleDate: '2026-12-01',
+    items: [
+      { productId: '1', qty: '1', preDiscountUnitPrice: '10', finalUnitPrice: '10', bogus: 1 },
+    ],
+  });
+  assert.ok(!result.success);
+  const summary = validationSummary(result.error);
+  assert.ok(
+    summary.details.some((d) => d.field === 'items.0.bogus' && d.message === '出现未知字段：bogus'),
+    JSON.stringify(summary.details),
+  );
 });

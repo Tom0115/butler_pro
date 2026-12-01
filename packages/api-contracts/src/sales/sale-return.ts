@@ -77,7 +77,7 @@ export const SaleReturnListQuerySchema = refineDateWindow(
 );
 export type SaleReturnListQuery = z.infer<typeof SaleReturnListQuerySchema>;
 
-export const SaleReturnCreateSchema = z.object({
+export const SaleReturnCreateSchema = z.strictObject({
   salesOrderId: nullableIdField().default(null), // 可空软引用 = 无关联退货；仅作带数快捷方式/追溯，不参与状态校验、不继承客户/结算、不作超退硬拦截
   customerId: nullableIdField().default(null), // 散客退货可为空
   /** 退货日期（业务日期，可补录昨天退的单；开单页默认今天） */
@@ -92,14 +92,14 @@ export const SaleReturnCreateSchema = z.object({
 export type SaleReturnCreateDto = z.infer<typeof SaleReturnCreateSchema>;
 
 // 作废（2026-10-09 对齐销售单作废定稿：警告确认即执行，原因录入退役——留痕走操作日志）
-export const SaleReturnCancelSchema = z.object({
+export const SaleReturnCancelSchema = z.strictObject({
   id: idField(),
   cancelReason: nullableTextField('作废原因', 200).default(null),
 });
 export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
 
 // 编辑（对齐销售单）：未作废随时可改，保存 = 冲正重出——原标准行 reverse 扣回 → 新明细 sale_return 回增 → 重算退款金额，乐观锁 = version CAS（B3）；退货单独立，原单不参与，无超退硬拦截
-export const SaleReturnUpdateSchema = z.object({
+export const SaleReturnUpdateSchema = z.strictObject({
   id: idField(),
   /** 省略 = 保持原客户；显式 null = 改为散客 */
   customerId: nullableIdField().optional(),

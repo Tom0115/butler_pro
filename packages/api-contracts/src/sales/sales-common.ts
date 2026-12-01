@@ -93,7 +93,7 @@ export const SaleItemDtoSchema = z.object({
 export type SaleItemDto = z.infer<typeof SaleItemDtoSchema>;
 
 export const SaleItemInputSchema = z
-  .object({
+  .strictObject({
     productId: nullableIdField(),
     name: nullableTextField('名称', 100).default(null),
     qty: positiveQuantityInputSchema(),

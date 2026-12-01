@@ -90,7 +90,7 @@ export type SalesListQuery = z.infer<typeof SalesListQuerySchema>;
 export const SalesCreatorOptionsDtoSchema = NamedRefDtoSchema;
 export type SalesCreatorOptionsDto = NamedRefDto;
 
-export const SalesCreateSchema = z.object({
+export const SalesCreateSchema = z.strictObject({
   customerId: nullableIdField().default(null), // null = 散客
   saleDate: dateStringSchema,
   remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).default(null),
@@ -104,7 +104,7 @@ export const SalesCreateSchema = z.object({
 export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
 
 // 编辑：completed 自动冲正重出，乐观锁 = version CAS（B3）；文本字段 .optional() 是差量语义（坑 109）：undefined = 不改动、显式 null = 清空
-export const SalesUpdateSchema = z.object({
+export const SalesUpdateSchema = z.strictObject({
   id: idField(),
   /** 省略 = 保持原客户；显式 null = 改为散客 */
   customerId: nullableIdField().optional(),
@@ -121,7 +121,7 @@ export const SalesUpdateSchema = z.object({
 export type SalesUpdateDto = z.infer<typeof SalesUpdateSchema>;
 
 // 作废（2026-10-08 定稿：原因录入退役，警告确认即执行；原因留操作日志不占字段语义）
-export const SalesCancelSchema = z.object({
+export const SalesCancelSchema = z.strictObject({
   id: idField(),
   cancelReason: nullableTextField('作废原因', 200).default(null),
 });
