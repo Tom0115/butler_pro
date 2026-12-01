@@ -13,6 +13,7 @@ import {
   CODE_SPACE_MESSAGE,
   IDENTIFIER_CHARSET_MESSAGE,
   PRODUCT_BATCH_IDS_MAX,
+  STOCK_RANGE_MESSAGE_TEXT,
   ProductBatchIdsSchema,
   normalizeCodeInput,
   ProductCreateSchema,
@@ -62,7 +63,7 @@ test('规格卫生（nullableTextField，2026-10-25）：剥除+trim 入库、�
 
 test('库存上下限：min>max 拒绝；值相等（含字形差异）与单边空通过（Decimal 比较）', () => {
   const bad = ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', minStock: '5', maxStock: '3' });
-  assert.ok(!bad.success && bad.error.issues.some((i) => i.message === '库存下限不能大于上限'));
+  assert.ok(!bad.success && bad.error.issues.some((i) => i.message === STOCK_RANGE_MESSAGE_TEXT));
   assert.equal(ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', minStock: '3.00', maxStock: '3' }).success, true);
   assert.equal(ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', minStock: '2' }).success, true);
 });

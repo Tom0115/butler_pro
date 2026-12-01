@@ -323,7 +323,9 @@ const stockRangeRefine = (v: { minStock?: string | null; maxStock?: string | nul
   }
 };
 
-const STOCK_RANGE_MESSAGE = { message: '库存下限不能大于上限', path: ['maxStock'] };
+export const STOCK_RANGE_MESSAGE_TEXT = '库存下限不能大于上限';
+
+const STOCK_RANGE_MESSAGE = { message: STOCK_RANGE_MESSAGE_TEXT, path: ['maxStock'] };
 
 export type ProductSaveDto = z.infer<typeof ProductSaveBaseSchema>;
 

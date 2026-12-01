@@ -1,6 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { AUTO_CODE_RESERVED_MESSAGE, ERR, LOG_ACTIONS, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
+import {
+  AUTO_CODE_RESERVED_MESSAGE,
+  ERR,
+  LOG_ACTIONS,
+  PRODUCT_STATUS,
+  STOCK_RANGE_MESSAGE_TEXT,
+  UNIT_STATUS,
+} from '@butler/api-contracts';
 import type { ProductUpdateDto, ProductUpdatePriceDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { AuthUser } from '../../../auth/auth.decorators.js';
@@ -714,5 +721,33 @@ describe('ProductPriceService.updatePrice · 清空进货价（三态）', () =>
     assert.deepEqual(spy.priceRows, [
       { productId: 42n, target: 'purchase', fromPrice: null, toPrice: '8.00', username: '测试员' },
     ]);
+  });
+});
+
+describe('ProductUpdateService.update · 库存区间（库内上限 + 单边入参合并后判定）', () => {
+  it('只提交下限且合并后越界：VALIDATION_FAILED 带 maxStock 字段定位，一行都不写', async () => {
+    const { svc, spy } = buildUpdate({
+      before: { ...beforeRow(), maxStock: new Prisma.Decimal('5') },
+    });
+    await assert.rejects(
+      () => svc.update(updateDto({ minStock: '10', code: undefined, unitId: undefined }), operator),
+      (e: unknown) => {
+        const err = e as { bizCode?: string; bizMessage?: string; bizDetails?: unknown };
+        assert.equal(err.bizCode, ERR.VALIDATION.FAILED);
+        assert.equal(err.bizMessage, STOCK_RANGE_MESSAGE_TEXT);
+        assert.deepEqual(err.bizDetails, [{ field: 'maxStock', message: STOCK_RANGE_MESSAGE_TEXT }]);
+        return true;
+      },
+    );
+    assert.equal(spy.casCalls, 0);
+    assert.deepEqual(spy.priceRows, []);
+    assert.deepEqual(spy.logs, []);
+  });
+
+  it('库内上限为空时单边下限不构成越界（放行）', async () => {
+    const { svc, spy } = buildUpdate();
+    await svc.update(updateDto({ minStock: '10', code: undefined, unitId: undefined }), operator);
+    assert.equal(spy.casCalls, 1);
+    assert.equal(spy.wrote?.minStock, '10.00');
   });
 });

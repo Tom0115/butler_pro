@@ -3,6 +3,7 @@ import {
   IMPORT_ISSUE_SEVERITY,
   IMPORT_ROW_STATUS,
   ProductImportRowDtoSchema,
+  STOCK_RANGE_MESSAGE_TEXT,
   isStockRangeReversed,
   normalizeCodeInput,
   type ImportDuplicatePolicy,
@@ -128,7 +129,7 @@ export async function analyzeImportRows(
         IMPORT_ISSUE_SEVERITY.ERROR,
         '库存下限',
         ERR.PRODUCT.IMPORT_MIN_GT_MAX,
-        '库存下限不能大于上限',
+        STOCK_RANGE_MESSAGE_TEXT,
       );
     }
 

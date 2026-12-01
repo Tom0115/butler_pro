@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { FormInst, FormItemRule } from 'naive-ui';
 import type { ProductDto, ProductSaveDto, ProductStatus, ProductUpdateDto } from '@butler/api-contracts';
-import { BRAND_STATUS, ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, PRODUCT_STATUS, STOCK_RANGE_MESSAGE_TEXT, UNIT_STATUS, isStockRangeReversed } from '@butler/api-contracts';
 import { invalidateProductGraph, productApi } from '@/api/product';
 import { RequestError } from '@/api/client';
 import { dictionariesApi } from '@/api/dictionaries';
@@ -327,8 +327,8 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   /** 保存成功后的收尾：刷新列表缓存 → 跳列表 / 重置继续录入 */
   async function afterSaved(mode: 'save' | 'saveAndNew') {
     toastSuccess('保存成功');
-    // 保存会动「库存侧读到的联表列」：建档写期初库存（initialQty>0 还有 INIT 流水），编辑换单位会在
-    // inventories 落一条 qty=0 的档案行（lockStockRow 的 INSERT ... ON CONFLICT DO NOTHING）。
+    // 保存会动「库存侧读到的联表列」：建档写期初库存（initialQty>0 还有 INIT 流水）；编辑换单位不落库存行，
+    // 但库存列表/汇总联表读的是 products 的 unit 列，换单位后单位名会变，同属库存侧读取面。
     // 库存页/汇总页 keep-alive 页签读了这份数据，前缀必须一起失效（坑 135：按"谁读了数据"列全，
     // 不是只失效自己那张表）。非激活页签的查询只被标脏（默认 refetchType='active'），不多花请求。
     invalidateProductGraph(queryClient);
@@ -450,6 +450,21 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     trigger: 'change',
   };
   const salePriceRule: FormItemRule = { required: true, message: '请输入销售价', trigger: 'blur' };
+  const maxStockRule: FormItemRule = {
+    trigger: 'blur',
+    message: STOCK_RANGE_MESSAGE_TEXT,
+    validator: () => {
+      if (!warningEnabled.value) return true;
+      const min = formModel.minStock.trim() || null;
+      const max = formModel.maxStock.trim() || null;
+      if (min == null || max == null) return true;
+      try {
+        return !isStockRangeReversed(min, max);
+      } catch {
+        return true;
+      }
+    },
+  };
 
   return {
     isCreate,
@@ -467,6 +482,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     nameRule,
     unitRule,
     salePriceRule,
+    maxStockRule,
     submit,
   };
 }

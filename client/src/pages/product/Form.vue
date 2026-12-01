@@ -53,6 +53,7 @@ const {
   nameRule,
   unitRule,
   salePriceRule,
+  maxStockRule,
   submit,
 } = useProductForm({ onSavedToList: () => void router.push('/product/list') });
 
@@ -422,6 +423,7 @@ function cancel() {
           label="压货线"
           path="maxStock"
           label-width="72"
+          :rule="maxStockRule"
         >
           <money-input
             v-model:model-value="formModel.maxStock"

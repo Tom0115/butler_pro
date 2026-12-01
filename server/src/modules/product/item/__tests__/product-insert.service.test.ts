@@ -133,7 +133,7 @@ const opts = (over: { code?: string; origin?: 'auto' | 'manual' } = {}): { code:
   ...over,
 });
 
-describe('ProductInsertService.insert（建档命令）', () => {
+describe('ProductInsertService.applyCreation（建档命令）', () => {
   it('写库数据带唯一性键（名称+规格+品牌规范化拼接）与搜索字段', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));

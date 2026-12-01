@@ -4,6 +4,7 @@ import {
   LOG_ACTIONS,
   LOG_MODULES,
   PRICE_TARGET,
+  STOCK_RANGE_MESSAGE_TEXT,
   isReservedAutoCode,
   isStockRangeReversed,
 } from '@butler/api-contracts';
@@ -129,7 +130,9 @@ export class ProductUpdateService {
       await assertUnitExists(tx, dto.unitId, !unitChanged);
     }
     if (isStockRangeReversed(input.minStock, input.maxStock)) {
-      throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
+      throw new BizException(ERR.VALIDATION.FAILED, STOCK_RANGE_MESSAGE_TEXT, [
+        { field: 'maxStock', message: STOCK_RANGE_MESSAGE_TEXT },
+      ]);
     }
 
     return { before, input, data, changed, unitChanged };
