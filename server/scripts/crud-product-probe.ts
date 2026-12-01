@@ -8,7 +8,7 @@ import { ProductUpdateService } from '../src/modules/product/item/product-update
 import { ProductPriceService } from '../src/modules/product/item/product-update.service.js';
 import { ProductDeleteService } from '../src/modules/product/item/product-delete.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-create.service.js';
-import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
+import { ProductQueryService, ProductSuggestService } from '../src/modules/product/item/product-query.service.js';
 import { ProductBatchService } from '../src/modules/product/item/product-batch.service.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
 import { normalizeForDup } from '../src/common/utils/name-dup.js';
@@ -62,6 +62,27 @@ async function main() {
 
     const base = await mk(`zqp${sfx}`);
     createdIds.push(toDbId(base.id));
+    const detailRow = await query.detail(toDbId(base.id));
+    const listPage = await query.list({ page: 1, pageSize: 20, keywords: `zqp${sfx}` } as never);
+    const listRow = listPage.list.find((row) => row.id === base.id);
+    const suggestPage = await new ProductSuggestService(prisma).suggest({
+      keywords: `zqp${sfx}`,
+      limit: 20,
+    } as never);
+    const suggestRow = suggestPage.list.find((row) => row.id === base.id);
+    check(
+      '读侧单位名完整：detail / list / suggest 三面 unitName 均非空（兜底不得掩盖联表缺失）',
+      detailRow.unitName.length > 0 &&
+        listRow != null &&
+        listRow.unitName.length > 0 &&
+        suggestRow != null &&
+        suggestRow.unitName.length > 0,
+      JSON.stringify({
+        detail: detailRow.unitName,
+        list: listRow?.unitName ?? null,
+        suggest: suggestRow?.unitName ?? null,
+      }),
+    );
     const createLog = await prisma.operationLog.findFirst({
       where: { targetId: toDbId(base.id), action: LOG_ACTIONS.PRODUCT_CREATE },
       select: { detail: true },
