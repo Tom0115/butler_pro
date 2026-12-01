@@ -239,8 +239,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   });
 
   /** 表单值 → 契约保存体（新建/编辑/防重重发共用，防字段漂移） */
-  function buildBase(values: ProductFormValues): ProductSaveDto {
-    return {
+  function buildBase(values: ProductFormValues): ProductSaveDto {    return {
       code: values.code.trim(),
       name: values.name.trim(),
       aliases: values.aliases ?? [],
@@ -424,6 +423,64 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       toastSuccess('没有需要保存的改动');
       return;
     }
+    if (editingId.value != null && needsDimensionConfirm()) {
+      confirmDimensionChange(() => doSave(mode));
+      return;
+    }
+    await doSave(mode);
+  }
+
+  function needsDimensionConfirm(): boolean {
+    if (baseline == null) return false;
+    return formModel.unitId !== baseline.unitId;
+  }
+
+  function unitLabelOf(id: string | null, fallback: string): string {
+    return unitOptions.value.find((u) => u.value === id)?.label ?? fallback;
+  }
+
+  function dimensionConfirmLines(): string[] {
+    const unitLabel = unitLabelOf(formModel.unitId, '（新单位）');
+    const lines: Array<[string, string]> = [];
+    if (formModel.salePrice !== '') lines.push(['销售价', `${formModel.salePrice} / ${unitLabel}`]);
+    if (formModel.purchasePrice !== '') lines.push(['进货价', `${formModel.purchasePrice} / ${unitLabel}`]);
+    if (warningEnabled.value && formModel.minStock !== '') lines.push(['补货线', `${formModel.minStock} / ${unitLabel}`]);
+    if (warningEnabled.value && formModel.maxStock !== '') lines.push(['压货线', `${formModel.maxStock} / ${unitLabel}`]);
+    return lines.map(([label, value]) => `${label}：${value}`);
+  }
+
+  function confirmDimensionChange(proceed: () => Promise<void>) {
+    const lines = dimensionConfirmLines();
+    const fromLabel = unitLabelOf(baseline?.unitId ?? null, '原单位');
+    const toLabel = unitLabelOf(formModel.unitId, '新单位');
+    dialog.warning({
+      title: '单位已变更，请确认量纲',
+      content: () =>
+        h('div', { class: 'flex flex-col gap-2 text-sm leading-relaxed' }, [
+          h('div', `主单位由「${fromLabel}」改为「${toLabel}」。`),
+          ...(lines.length > 0
+            ? [
+                h('div', '以下数字不会自动换算，保存后将按新单位理解：'),
+                h(
+                  'div',
+                  { class: 'text-faint' },
+                  lines.map((l) => h('div', l)),
+                ),
+                h('div', '若计量口径已变，请返回修改这几个数字；确认按原数字无误则继续保存。'),
+              ]
+            : [h('div', '价格与库存上下限为空，无需换算。确认继续保存。')]),
+        ]),
+      positiveText: '确认保存',
+      negativeText: '返回修改',
+      onPositiveClick: async () => {
+        await proceed();
+      },
+    });
+  }
+
+  async function doSave(mode: 'save' | 'saveAndNew') {
+    const values: ProductFormValues = { ...formModel, aliases: [...formModel.aliases] };
+    const patch = editingId.value == null ? null : editPayload(values);
     try {
       await saveAsync({ values, patch });
     } catch (err) {
