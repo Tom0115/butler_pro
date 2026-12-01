@@ -68,7 +68,7 @@
 
 | # | 段 | 必须做的事 | 落点 | 漏了会怎样 |
 |---|---|---|---|---|
-| 1 | 契约 | 端点 + body/response schema + 错误码进契约包；可空字段三态（undefined 不改 / null 清空）；数组必须有 `.max()`；id/version 用 `idField`/`versionField`；**写契约一律 `z.strictObject`**（未知字段拒收并回字段级 `details`，拼错键当场 400 而不是静默 no-op；读/查询契约不在此列） | `packages/api-contracts` | 前后端漂移；脏数据到服务层才炸 500；拼错字段被静默丢弃（提示成功但没改 / 建档缺字段） |
+| 1 | 契约 | 端点 + body/response schema + 错误码进契约包；可空字段三态（undefined 不改 / null 清空）；数组必须有 `.max()`；id/version 用 `idField`/`versionField`；**写契约一律 `z.strictObject`**（未知字段拒收并回字段级 `details`，拼错键当场 400 而不是静默 no-op；明细行等嵌套写对象同样；未知键报错路径带父路径与下标，如 `items.0.xxx`；读/查询契约不在此列） | `packages/api-contracts` | 前后端漂移；脏数据到服务层才炸 500；拼错字段被静默丢弃（提示成功但没改 / 建档缺字段） |
 | 2 | 路由 | 全 `POST /api/<模块>/<动作>`；`@Body()` 配 `ZodValidationPipe`；操作者用 `@CurrentUser()` | controller | 绕过校验；审计缺人 |
 | 3 | 守卫 | 鉴权（`JwtAuthGuard`） | `common/security` | 未登录写入 |
 | 4 | 预读 | 事务外只做快路径：取 before 快照，version 过期**优先于**引用判定；引用预检 `findFirst` 命中即停；before 只喂审计与快路径，**算增量一律锁内重读**（§12） | service | 审计无 before；用户先去改一堆商品 |

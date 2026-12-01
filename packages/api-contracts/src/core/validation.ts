@@ -15,7 +15,11 @@ interface ValidationSummary {
 export function validationSummary(error: z.ZodError): ValidationSummary {
   const all: FieldError[] = error.issues.flatMap((issue) => {
     if (issue.code === 'unrecognized_keys') {
-      return issue.keys.map((key) => ({ field: key, message: `${UNKNOWN_FIELD_MESSAGE}：${key}` }));
+      const prefix = issue.path.map((p) => String(p)).join('.');
+      return issue.keys.map((key) => ({
+        field: prefix ? `${prefix}.${key}` : key,
+        message: `${UNKNOWN_FIELD_MESSAGE}：${key}`,
+      }));
     }
     return [{ field: issue.path.map((p) => String(p)).join('.') || '(root)', message: issue.message }];
   });

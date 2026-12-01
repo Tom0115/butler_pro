@@ -78,6 +78,16 @@ test('validationSummary：未知键展开后仍受上限截断', () => {
   assert.ok(s.message.endsWith('；另有 3 处同类错误未列出'));
 });
 
+test('validationSummary：嵌套对象的未知键保留父路径与下标（items.0.bogus）', () => {
+  const r = z
+    .object({ items: z.array(z.strictObject({ qty: z.string() })) })
+    .safeParse({ items: [{ qty: '1', bogus: 1 }] });
+  assert.ok(!r.success);
+  assert.deepEqual(validationSummary(r.error).details, [
+    { field: 'items.0.bogus', message: '出现未知字段：bogus' },
+  ]);
+});
+
 test('refineDateWindow：反区间拒、错误挂 to 端、缺省与正区间放行', () => {
   const bad = SalesListQuerySchema.safeParse({ dateFrom: '2026-01-10', dateTo: '2026-01-01' });
   assert.equal(bad.success, false);
