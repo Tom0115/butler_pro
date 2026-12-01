@@ -39,7 +39,6 @@ interface ProductUpdatePatch {
   input: ProductEditableInput;
   data: ProductUpdateData;
   changed: ComparableKey[];
-  dupKey: string;
 }
 
 export function idEquals(a: unknown, b: unknown): boolean {
@@ -158,7 +157,7 @@ export function buildProductUpdatePatch(
     ...purchasePriceInput(dto.purchasePrice),
   };
   const { data, changed } = diffProductWrite(write, before);
-  return { input, data, changed, dupKey: write.dupKey };
+  return { input, data, changed };
 }
 
 export const PRODUCT_DERIVED_COLUMNS = new Set<string>(DERIVED_KEYS);

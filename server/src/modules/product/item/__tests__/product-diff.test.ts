@@ -60,7 +60,6 @@ describe('buildProductUpdatePatch · 三态合并', () => {
     assert.deepEqual(out.input, { ...baseInput(), salePrice: '19.9' });
     assert.deepEqual(out.data, {});
     assert.deepEqual(out.changed, []);
-    assert.equal(out.dupKey, toProductData(baseInput()).dupKey);
   });
 
   it('显式 null 覆盖 before 的非空值（清空）', () => {
