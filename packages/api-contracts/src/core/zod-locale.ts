@@ -107,6 +107,8 @@ function epochText(ms: number | bigint | undefined): string {
   return Number.isNaN(d.getTime()) ? String(ms) : d.toISOString().slice(0, 16).replace('T', ' ');
 }
 
+export const UNKNOWN_FIELD_MESSAGE = '出现未知字段';
+
 // 覆写表：命中返回中文文案；返回 undefined 交给官方 zhCN（未来新增 code 的兜底）
 function override(issue: LocaleIssue): string | undefined {
   switch (issue.code) {
@@ -173,7 +175,7 @@ function override(issue: LocaleIssue): string | undefined {
     case 'not_multiple_of':
       return `必须是 ${issue.divisor} 的倍数`;
     case 'unrecognized_keys':
-      return `出现未知字段：${(issue.keys ?? []).join('、')}`;
+      return `${UNKNOWN_FIELD_MESSAGE}：${(issue.keys ?? []).join('、')}`;
     case 'invalid_union':
       return '输入格式不正确';
     case 'invalid_element':

@@ -22,6 +22,8 @@ import {
   ProductUpdateSchema,
 } from '../product/product.js';
 import { ProductImportRowDtoSchema } from '../product/import.js';
+import { validationSummary } from '../core/validation.js';
+import type { z } from 'zod';
 
 const parse = (input: unknown) => ProductUpdatePriceSchema.safeParse(input);
 
@@ -237,9 +239,11 @@ test('编码严格归一化（2026-11-01）：全角段转半角 → 禁空白 �
   assert.equal(msgOf('\u200BX-1\u200B'), 'OK:X-1');
 });
 
-test('编辑不再有确认放行口（2026-11-02 唯一性交给数据库唯一索引）：confirmed 是多余键，解析后被丢弃', () => {
+test('编辑不再有确认放行口（2026-11-02 唯一性交给数据库唯一索引）：confirmed 作为未知字段被拒收', () => {
   const base = { id: '1', version: 0, ...baseSave, name: '测试品' };
-  assert.equal('confirmed' in ProductUpdateSchema.parse({ ...base, confirmed: true }), false);
+  const parsed = ProductUpdateSchema.safeParse({ ...base, confirmed: true });
+  assert.ok(!parsed.success);
+  assert.ok(parsed.error.issues.some((i) => i.code === 'unrecognized_keys' && i.keys.includes('confirmed')));
 });
 
 test('编辑乐观锁令牌（2026-10-31）：version 必填且非负整数', () => {
@@ -330,4 +334,47 @@ test('批量 ids：重复 id 按集合去重（保持首次出现顺序）', () 
   assert.equal(ProductBatchIdsSchema.parse({ ids: many }).ids.length, PRODUCT_BATCH_IDS_MAX);
   assert.equal(ProductBatchIdsSchema.safeParse({ ids: [...many, String(PRODUCT_BATCH_IDS_MAX + 1)] }).success, false);
   assert.equal(ProductBatchIdsSchema.safeParse({ ids: [] }).success, false);
+});
+
+test('写契约 strict：未知字段拒收并给出字段级中文定位（2026-12-01）', () => {
+  const fieldsOf = (
+    schema: { safeParse: (value: unknown) => z.ZodSafeParseResult<unknown> },
+    body: unknown,
+  ) => {
+    const result = schema.safeParse(body);
+    assert.ok(!result.success);
+    return validationSummary(result.error).details.map((d) => d.field);
+  };
+
+  const updateUnknown = ProductUpdateSchema.safeParse({ id: '1', version: 0, salePirce: '21.00' });
+  assert.ok(!updateUnknown.success);
+  const updateSummary = validationSummary(updateUnknown.error);
+  assert.deepEqual(updateSummary.details[0], { field: 'salePirce', message: '出现未知字段：salePirce' });
+  assert.ok(updateSummary.message.startsWith('salePirce: 出现未知字段：salePirce'));
+
+  assert.ok(!ProductUpdateSchema.safeParse({ id: '1', version: 0, name: '新名', salePirce: '21.00' }).success);
+  assert.ok(fieldsOf(ProductUpdateSchema, { id: '1', version: 0, initialQty: '5' }).includes('initialQty'));
+  assert.ok(
+    fieldsOf(ProductCreateSchema, { name: '测试品', unitId: '1', salePrice: '5', purhcasePrice: '9' }).includes(
+      'purhcasePrice',
+    ),
+  );
+  assert.ok(
+    fieldsOf(ProductCreateSchema, { name: '测试品', unitId: '1', salePrice: '5', status: 'disabled' }).includes('status'),
+  );
+  assert.ok(
+    fieldsOf(ProductUpdatePriceSchema, { id: '1', salePrice: '21', expectedSaleprice: '19.9' }).includes(
+      'expectedSaleprice',
+    ),
+  );
+  const multi = fieldsOf(ProductUpdateSchema, { id: '1', version: 0, foo: 1, bar: 2 });
+  assert.deepEqual(multi.slice(0, 2), ['foo', 'bar']);
+  assert.equal(multi.filter((field) => field === 'foo' || field === 'bar').length, 2);
+
+  assert.equal(ProductUpdateSchema.safeParse({ id: '1', version: 0, name: '新名' }).success, true);
+  assert.equal(ProductCreateSchema.safeParse({ name: '测试品', unitId: '1', salePrice: '5' }).success, true);
+  assert.equal(
+    ProductUpdatePriceSchema.safeParse({ id: '1', salePrice: '21', expectedSalePrice: '19.9' }).success,
+    true,
+  );
 });

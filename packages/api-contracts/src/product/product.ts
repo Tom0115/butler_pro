@@ -289,7 +289,7 @@ const aliasesSchema = z
   .max(20, '别名最多 20 个')
   .refine((arr) => Array.from(arr.join(',')).length <= 500, '别名总长度最长 500 个字符');
 
-const ProductSaveBaseSchema = z.object({
+const ProductSaveBaseSchema = z.strictObject({
   code: requiredCodeField,
   name: requiredTextField('商品名称', TEXT_LIMITS.productName),
   aliases: aliasesSchema.optional(),
@@ -356,7 +356,7 @@ export const ProductCreateSchema = ProductSaveBaseSchema
 export type ProductCreateDto = z.infer<typeof ProductCreateSchema>;
 
 export const ProductUpdatePriceSchema = z
-  .object({
+  .strictObject({
     id: idField(),
     salePrice: moneyInputSchema('售价须为数字').optional(),
     purchasePrice: moneyInputSchema('进货价须为数字').nullable().optional(),

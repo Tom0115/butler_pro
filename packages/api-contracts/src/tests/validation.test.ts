@@ -57,6 +57,27 @@ test('validationSummary：空 issues 兜底「参数校验失败」', () => {
   assert.equal(s.message, '参数校验失败');
 });
 
+test('validationSummary：unrecognized_keys 展开为每个未知键一条字段级错误', () => {
+  const r = z.strictObject({ a: z.string() }).safeParse({ a: '1', foo: 1, bar: 2 });
+  assert.ok(!r.success);
+  const s = validationSummary(r.error);
+  assert.deepEqual(s.details, [
+    { field: 'foo', message: '出现未知字段：foo' },
+    { field: 'bar', message: '出现未知字段：bar' },
+  ]);
+  assert.equal(s.message, 'foo: 出现未知字段：foo；bar: 出现未知字段：bar');
+});
+
+test('validationSummary：未知键展开后仍受上限截断', () => {
+  const body: Record<string, unknown> = {};
+  for (let i = 0; i < VALIDATION_DETAILS_MAX + 3; i += 1) body[`x${i}`] = 1;
+  const r = z.strictObject({}).safeParse(body);
+  assert.ok(!r.success);
+  const s = validationSummary(r.error);
+  assert.equal(s.details.length, VALIDATION_DETAILS_MAX);
+  assert.ok(s.message.endsWith('；另有 3 处同类错误未列出'));
+});
+
 test('refineDateWindow：反区间拒、错误挂 to 端、缺省与正区间放行', () => {
   const bad = SalesListQuerySchema.safeParse({ dateFrom: '2026-01-10', dateTo: '2026-01-01' });
   assert.equal(bad.success, false);

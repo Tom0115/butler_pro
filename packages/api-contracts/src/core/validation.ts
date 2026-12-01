@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { FieldError } from './errors.js';
+import { UNKNOWN_FIELD_MESSAGE } from './zod-locale.js';
 
 // 校验失败汇总（下沉单源）：zod issues → 协议化的 { message, details }；服务端 ZodValidationPipe 与前端 zod-error 的唯一共同实现——写两份必漂移，字段拼接/截断上限/尾注文案任一端改动另一端必跟丢；details 形状 = FieldError[]（与 zod issues 一一对应，前端映射进表单定位字段）。
 
@@ -12,10 +13,12 @@ interface ValidationSummary {
 }
 
 export function validationSummary(error: z.ZodError): ValidationSummary {
-  const all: FieldError[] = error.issues.map((issue) => ({
-    field: issue.path.map((p) => String(p)).join('.') || '(root)',
-    message: issue.message,
-  }));
+  const all: FieldError[] = error.issues.flatMap((issue) => {
+    if (issue.code === 'unrecognized_keys') {
+      return issue.keys.map((key) => ({ field: key, message: `${UNKNOWN_FIELD_MESSAGE}：${key}` }));
+    }
+    return [{ field: issue.path.map((p) => String(p)).join('.') || '(root)', message: issue.message }];
+  });
   const details = all.slice(0, VALIDATION_DETAILS_MAX);
   const omitted = all.length - details.length;
   const head = details.map((d) => `${d.field}: ${d.message}`).join('；');
