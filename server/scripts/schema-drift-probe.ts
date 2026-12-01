@@ -9,7 +9,7 @@ type Kind = (typeof KIND)[number];
 
 const MIN_COUNT: Record<Kind, number> = {
   index: 6,
-  check: 9,
+  check: 11,
   extension: 1,
   role: 2,
   append_only: 2,

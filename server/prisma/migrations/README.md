@@ -47,7 +47,7 @@ pnpm exec prisma migrate deploy
 
 ## 验收判据
 
-"能 deploy 成功"不算通过。schema 表达不了的对象（9 个 CHECK、10 个手写索引、pg_trgm、双角色 ACL）
+"能 deploy 成功"不算通过。schema 表达不了的对象（CHECK / 手写索引 / pg_trgm / 双角色 ACL）
 逐项清单见 `docs/conventions/database.md`（canonical，机器可读清单由 `pnpm probe:schema` 对账），
 丢掉它们 deploy 照样成功，只是全文检索、大小写唯一、归一唯一、金额非负兜底**静默失效**。
 

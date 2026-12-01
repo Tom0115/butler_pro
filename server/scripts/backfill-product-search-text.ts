@@ -29,6 +29,7 @@ async function main(): Promise<void> {
       search_text: string;
     }>('SELECT id, code, name, spec, aliases, search_text FROM products ORDER BY id');
     let updated = 0;
+    let skipped = 0;
     for (const r of rows) {
       const expected = buildProductSearchText({
         name: r.name,
@@ -36,12 +37,17 @@ async function main(): Promise<void> {
         spec: r.spec,
         aliases: splitAliasColumn(r.aliases),
       });
-      if (expected !== r.search_text) {
-        await pool.query('UPDATE products SET search_text = $1 WHERE id = $2', [expected, r.id]);
-        updated++;
-      }
+      if (expected === r.search_text) continue;
+      const res = await pool.query(
+        'UPDATE products SET search_text = $1 WHERE id = $2 AND search_text IS NOT DISTINCT FROM $3',
+        [expected, r.id, r.search_text],
+      );
+      if (res.rowCount === 1) updated += 1;
+      else skipped += 1;
     }
-    console.log(`backfill product search_text：扫描 ${rows.length} 行，更新 ${updated} 行`);
+    console.log(
+      `backfill product search_text：扫描 ${rows.length} 行，更新 ${updated} 行，跳过 ${skipped} 行（读取后被并发改过或已删除，可重跑）`,
+    );
   } finally {
     await pool.end();
   }

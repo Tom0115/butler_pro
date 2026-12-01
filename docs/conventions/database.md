@@ -10,7 +10,7 @@
 > `server/prisma/migrations/README.md`。
 > 本仓是单人开发 + 单一 dev 库（无生产库、不换操作设备），所以迁移史可以 squash
 > （现行基线 = 2026-11-23 二次 squash 的 8 个 `0_init_*` 文件，70 个历史迁移并入）；
-> 但 schema 表达不了的对象（9 个 CHECK、11 个手写索引、pg_trgm、双角色 ACL）必须保全，
+> 但 schema 表达不了的对象（11 个 CHECK、11 个手写索引、pg_trgm、双角色 ACL）必须保全，
 > 逐项清单见本文件 B 节（canonical）。
 
 ### 一、一条铁律：执行序 = 目录名字典序
@@ -114,6 +114,12 @@ ALTER TYPE "ProductStatus" ADD VALUE IF NOT EXISTS 'xxx';
   把话说明白（「请先跑 db:backfill:xxx」），否则运维只看到一句 `null value in column`。
   先例见 git 历史（`20261102000027/28_product_dup_key`，坑 149）；squash 基线把历史三步法包袱消化成
   「建表即 NOT NULL + 唯一索引」，但**未来对已有数据的库**加派生列约束时三步法与哨兵仍然适用。
+- **派生列回填必须条件写（坑 215）**：脚本「读快照 → 重算 → 写回」只按 `WHERE id = $1` 覆盖，
+  与在线改名/改规格并发时会把业务写侧刚重算的新值写回旧值（检索失效、`dup_key` 与业务列脱耦）。
+  条件谓词是**要写的那个派生列**的旧值（`AND <col> IS NOT DISTINCT FROM <读取到的值>`，可空列必须用它而非 `=`），
+  不是 `version`（整行令牌会把无关字段变更整行跳过，且脚本不能涨版本）；0 行即计入 skipped 并提示重跑（幂等）。
+  Prisma 侧用 `updateMany` + `where` 带旧值（单行 `update` 在行被并发删除时抛 P2025 打断整批）。
+  判据 `scripts/check-backfill-derived-guard.mjs`（挂 `pnpm lint`）。
 - **枚举加值不要显式 `BEGIN; ... COMMIT;`**：新值在同一事务里不可用，
   `CREATE TABLE ... DEFAULT '新值'` 报 `ERROR: unsafe use of new value "x" of enum type "..."`，
   `HINT: New enum values must be committed before they can be used.`
@@ -165,7 +171,7 @@ diff /tmp/dev.txt /tmp/new.txt          # 必须为空；两侧行数必须相�
    长迁移拆小、每条语句自身可重入；失败恢复用
    `pnpm exec prisma migrate resolve --rolled-back <迁移名>` 再 deploy，并手工清掉半成品对象。
 6. **squash 历史迁移时基线不能裸信 `migrate diff --from-empty`**（2026-11-23 实测，坑 61b/199）：
-   diff 会静默丢 9 个 CHECK、4 个部分索引的 `WHERE` 子句（**生成照样成功、语义错**：root 索引变全量
+   diff 会静默丢 11 个 CHECK、4 个部分索引的 `WHERE` 子句（**生成照样成功、语义错**：root 索引变全量
    即禁止跨父级同名）、2 个 `lower()` 表达式索引与 pg_trgm 扩展 / 双角色 ACL（trgm GIN 反而能生成，
    但带非法 `ASC` 后缀）。正确姿势：diff 生成主体 → 从现库 `pg_catalog` 反查补齐
    （`pg_get_constraintdef` / `pg_indexes.indexdef`；注意反查输出**往返不稳定**，CHECK 抄原始写法，坑 199）
@@ -221,7 +227,7 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 ```
 
 预期只剩 5 条 trgm `DROP INDEX`（坑 61 已知误报）。外加**根本不在 diff 里**的对象要人工核对：
-9 个 CHECK（diff 全丢）、4 个部分索引的 `WHERE`（diff 丢子句）、2 个 `lower()` 索引、
+11 个 CHECK（diff 全丢）、4 个部分索引的 `WHERE`（diff 丢子句）、2 个 `lower()` 索引、
 `pg_trgm` 扩展、双角色 + ACL。
 
 `<kind>` 取值：`extension` / `role` / `expr-index` / `partial-index` / `trgm` / `check` / `acl` / `backfill` / `rename`。
@@ -305,6 +311,18 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 | 6 | `ALTER INDEX brands_search_token_trgm_idx RENAME TO brands_search_text_trgm_idx` | rename | 索引名被登记册与 probe:brand-search 断言引用 | 名字三方不一致，探针红 |
 | 8-9 | `ALTER TABLE brands/customers ALTER COLUMN search_text DROP DEFAULT` | rename | 同笔去 DB 兜底（表设计口径：default 仅兜底不承载语义） | 漏写 search_text 的写入方静默落 `''`、该行检索悄悄失效 |
 
+### 20261201000001_product_amounts_stock_range_check — 商品金额/库存阈值兜底
+
+商品域是「金额/数量非负 + min<=max」唯一没有 CHECK 的域（销售/退货/流水都已有）：此前只有契约层
+（`moneyInputSchema` / `nonNegativeQuantityInputSchema` / `isStockRangeReversed`）把守，而金额内核
+`exactMoney` / `exactQuantity` 的界值检查用 `abs`（允许负值）——绕过契约的写入（运维脚本 / 未来批量端点）可落负价或 min>max。
+同一迁移带存量校验 `DO $$` 哨兵：违反时按行数报错并整笔回滚，不抛裸 23514。
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 30-33 | `products_amounts_non_negative` CHECK(sale_price >= 0 且 purchase_price IS NULL 或 >= 0) | check | Prisma schema 无 CHECK 语法 | 负售价/负进货价可落库，进入开单软警示与价格史比较，金额口径从源头失真 |
+| 35-42 | `products_stock_range_valid` CHECK(min_stock/max_stock 各自 NULL 或 >= 0，且任一为 NULL 或 min<=max) | check | 同上 | 负阈值或下限大于上限可落库，库存预警（补货线/压货线）判断静默失效 |
+
 ### 附：不算手写（容易误判，别标记）
 
 以下都是 Prisma schema 能表达、由 `migrate` / diff 生成的普通 DDL：
@@ -335,6 +353,8 @@ index users_username_lower_key
 index sale_return_items_search_text_trgm_idx
 index sales_order_items_search_text_trgm_idx
 check inventory_records_biz_type_check
+check products_amounts_non_negative
+check products_stock_range_valid
 check sale_return_items_amounts_non_negative
 check sale_return_items_qty_positive
 check sale_return_items_rates_in_range
@@ -353,7 +373,7 @@ handwritten-manifest:end -->
 ### 阶段二（已实现）：`pnpm probe:schema`
 
 为什么**不**用 `prisma migrate diff` 当判据：实测它只报 4 条 trgm `DROP INDEX`，对
-`lower()` / 部分唯一、9 条 CHECK、双角色 ACL **完全看不见**（它们不在 schema 建模范围内，diff 直接忽略；
+`lower()` / 部分唯一、11 条 CHECK、双角色 ACL **完全看不见**（它们不在 schema 建模范围内，diff 直接忽略；
 部分索引更阴险——`WHERE` 子句被静默丢弃但生成成功，坑 61b），靠 diff 只能看见 trgm 一类 → 假绿。
 所以探针改为**直查 `pg_catalog` 真库**，并挂进 `pnpm gate:full`：
 

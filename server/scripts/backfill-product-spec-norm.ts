@@ -19,23 +19,31 @@ async function main(): Promise<void> {
   try {
     let lastId = '0';
     let total = 0;
+    let updated = 0;
+    let skipped = 0;
     for (;;) {
-      const { rows } = await pool.query<{ id: string; spec: string | null }>(
-        'SELECT id::text AS id, spec FROM "products" WHERE id > $1::bigint ORDER BY id ASC LIMIT 1000',
+      const { rows } = await pool.query<{ id: string; spec: string | null; spec_norm: string | null }>(
+        'SELECT id::text AS id, spec, spec_norm FROM "products" WHERE id > $1::bigint ORDER BY id ASC LIMIT 1000',
         [lastId],
       );
       if (rows.length === 0) break;
       for (const row of rows) {
-        await pool.query('UPDATE "products" SET spec_norm = $1 WHERE id = $2::bigint', [
-          row.spec == null ? null : toCompactForm(row.spec),
-          row.id,
-        ]);
+        const expected = row.spec == null ? null : toCompactForm(row.spec);
+        if (expected === row.spec_norm) continue;
+        const res = await pool.query(
+          'UPDATE "products" SET spec_norm = $1 WHERE id = $2::bigint AND spec_norm IS NOT DISTINCT FROM $3',
+          [expected, row.id, row.spec_norm],
+        );
+        if (res.rowCount === 1) updated += 1;
+        else skipped += 1;
       }
       total += rows.length;
       lastId = rows[rows.length - 1]!.id;
-      console.log(`[backfill] products.spec_norm: 累计 ${total} 行`);
+      console.log(`[backfill] products.spec_norm: 累计 ${total} 行，更新 ${updated}，跳过 ${skipped}`);
     }
-    console.log(`[backfill] products.spec_norm: 完成，共 ${total} 行`);
+    console.log(
+      `[backfill] products.spec_norm: 完成，共 ${total} 行，更新 ${updated} 行，跳过 ${skipped} 行（读取后被并发改过或已删除，可重跑）`,
+    );
   } finally {
     await pool.end();
   }

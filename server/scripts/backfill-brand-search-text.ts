@@ -20,14 +20,20 @@ async function main(): Promise<void> {
       'SELECT id, name, search_text FROM brands ORDER BY id',
     );
     let updated = 0;
+    let skipped = 0;
     for (const r of rows) {
       const token = buildBrandSearchText(r.name);
-      if (token !== r.search_text) {
-        await pool.query('UPDATE brands SET search_text = $1 WHERE id = $2', [token, r.id]);
-        updated++;
-      }
+      if (token === r.search_text) continue;
+      const res = await pool.query(
+        'UPDATE brands SET search_text = $1 WHERE id = $2 AND search_text IS NOT DISTINCT FROM $3',
+        [token, r.id, r.search_text],
+      );
+      if (res.rowCount === 1) updated += 1;
+      else skipped += 1;
     }
-    console.log(`backfill brand search_text：扫描 ${rows.length} 行，更新 ${updated} 行`);
+    console.log(
+      `backfill brand search_text：扫描 ${rows.length} 行，更新 ${updated} 行，跳过 ${skipped} 行（读取后被并发改过或已删除，可重跑）`,
+    );
   } finally {
     await pool.end();
   }

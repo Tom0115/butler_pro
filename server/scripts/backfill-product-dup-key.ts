@@ -25,14 +25,20 @@ async function main(): Promise<void> {
       dup_key: string | null;
     }>('SELECT id, name, spec, brand_id, dup_key FROM products ORDER BY id');
     let updated = 0;
+    let skipped = 0;
     for (const r of rows) {
       const key = dupKeyOf(r.name, r.spec, r.brand_id != null ? toDbId(r.brand_id) : null);
-      if (key !== r.dup_key) {
-        await pool.query('UPDATE products SET dup_key = $1 WHERE id = $2', [key, r.id]);
-        updated++;
-      }
+      if (key === r.dup_key) continue;
+      const res = await pool.query(
+        'UPDATE products SET dup_key = $1 WHERE id = $2 AND dup_key IS NOT DISTINCT FROM $3',
+        [key, r.id, r.dup_key],
+      );
+      if (res.rowCount === 1) updated += 1;
+      else skipped += 1;
     }
-    console.log(`backfill product dup_key：扫描 ${rows.length} 行，更新 ${updated} 行`);
+    console.log(
+      `backfill product dup_key：扫描 ${rows.length} 行，更新 ${updated} 行，跳过 ${skipped} 行（读取后被并发改过或已删除，可重跑）`,
+    );
   } finally {
     await pool.end();
   }

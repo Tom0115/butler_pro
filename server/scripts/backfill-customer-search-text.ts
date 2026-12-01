@@ -24,12 +24,16 @@ async function main(): Promise<void> {
       search_text: string;
     }>('SELECT id, name, contact, phone, search_text FROM customers ORDER BY id');
     let updated = 0;
+    let skipped = 0;
     for (const r of rows) {
       const token = buildCustomerSearchText({ name: r.name, contact: r.contact, phone: r.phone });
-      if (token !== r.search_text) {
-        await pool.query('UPDATE customers SET search_text = $1 WHERE id = $2', [token, r.id]);
-        updated++;
-      }
+      if (token === r.search_text) continue;
+      const res = await pool.query(
+        'UPDATE customers SET search_text = $1 WHERE id = $2 AND search_text IS NOT DISTINCT FROM $3',
+        [token, r.id, r.search_text],
+      );
+      if (res.rowCount === 1) updated += 1;
+      else skipped += 1;
     }
     const { rows: emptyRows } = await pool.query<{ count: string }>(
       "SELECT count(*)::text AS count FROM customers WHERE search_text = ''",
@@ -37,7 +41,9 @@ async function main(): Promise<void> {
     if (emptyRows[0]?.count !== '0') {
       throw new Error(`仍有 ${emptyRows[0]?.count ?? '?'} 行 search_text 为空`);
     }
-    console.log(`backfill customer search_text：扫描 ${rows.length} 行，更新 ${updated} 行`);
+    console.log(
+      `backfill customer search_text：扫描 ${rows.length} 行，更新 ${updated} 行，跳过 ${skipped} 行（读取后被并发改过或已删除，可重跑）`,
+    );
   } finally {
     await pool.end();
   }

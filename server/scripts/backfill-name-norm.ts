@@ -14,7 +14,7 @@ function resolveConnectionString(): string {
   return url;
 }
 
-type Row = { id: string; name: string; parentId?: string | null };
+type Row = { id: string; name: string; name_norm: string; parentId?: string | null };
 
 async function backfillTable(
   pool: Pool,
@@ -41,13 +41,21 @@ async function backfillTable(
     process.exitCode = 1;
     return false;
   }
+  let updated = 0;
+  let skipped = 0;
   for (const row of rows) {
-    await pool.query(`UPDATE "${table}" SET name_norm = $1 WHERE id = $2`, [
-      normalizeForDup(row.name),
-      row.id,
-    ]);
+    const expected = normalizeForDup(row.name);
+    if (expected === row.name_norm) continue;
+    const res = await pool.query(
+      `UPDATE "${table}" SET name_norm = $1 WHERE id = $2 AND name_norm IS NOT DISTINCT FROM $3`,
+      [expected, row.id, row.name_norm],
+    );
+    if (res.rowCount === 1) updated += 1;
+    else skipped += 1;
   }
-  console.log(`[backfill] ${table}: 扫描 ${rows.length} 行，已写入 name_norm`);
+  console.log(
+    `[backfill] ${table}: 扫描 ${rows.length} 行，更新 ${updated} 行，跳过 ${skipped} 行（读取后被并发改过或已删除，可重跑）`,
+  );
   return true;
 }
 
@@ -58,7 +66,7 @@ async function main() {
       const ok = await backfillTable(
         pool,
         table,
-        `SELECT id::text AS id, name FROM "${table}"`,
+        `SELECT id::text AS id, name, name_norm FROM "${table}"`,
         (row) => normalizeForDup(row.name),
       );
       if (!ok) return;
@@ -66,7 +74,7 @@ async function main() {
     const ok = await backfillTable(
       pool,
       'categories',
-      'SELECT id::text AS id, name, parent_id::text AS "parentId" FROM "categories"',
+      'SELECT id::text AS id, name, name_norm, parent_id::text AS "parentId" FROM "categories"',
       (row) => `${row.parentId ?? 'root'}\u0000${normalizeForDup(row.name)}`,
     );
     if (!ok) return;
