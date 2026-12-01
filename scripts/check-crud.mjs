@@ -1,12 +1,12 @@
 // CRUD 骨架守护（挂 pnpm lint）：把「写命令九段」里最容易被手滑删掉、而单测/探针都发现不了的那几行钉住。
-// 判据是一条：删掉 CAS 的 version、把 opLog 挪出事务、绕开 withBusinessTx/withWriteTx 内核——本检查必红。
+// 判据是一条：删掉 CAS 的 version、把 opLog 挪出事务、绕开 withBusinessTx/withWriteTx 内核、新增库存写入口不登记 CHANGE_STOCK_CALLERS——本检查必红。
 // 它只检查方法体里还有没有这些结构，不判断写法优劣；
 // 有意重构（比如换掉事务封装）时改 REGISTRY 是一步显式动作，而不是让门禁静默放行。
 //
 // 为什么不做成「扫描所有 service」：判定「这是不是一个写方法」的启发式一定会误伤（ensure/options/list 都有写）。
 // 采用白名单登记：新增一个照抄模板的域时，把它登记进来，正是我们希望发生的动作。
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..');
 
@@ -306,6 +306,51 @@ function methodBody(text, name) {
 const violations = [];
 let checked = 0;
 
+const CHANGE_STOCK_CALLERS = {
+  'server/src/modules/product/item/product-create.service.ts':
+    '建档期初：同一事务里刚建的商品，库存行必不存在（applyOpeningStock 专用快路径）',
+  'server/src/modules/inventory/stock/inventory-adjust.service.ts':
+    '函数内先 lockProductForEdit(tx, productId) 再 changeStock',
+  'server/src/modules/sale/order/sale.service.ts':
+    'create/update/cancel 均先 lockSaleProducts，再经 saleOutbound / 冲正调 changeStock',
+  'server/src/modules/sale/order/sale-write.ts':
+    '被 sale.service 调用；商品行锁在上游（编辑/作废先 lockSaleProducts）',
+  'server/src/modules/sale/return/sale-return-write.ts':
+    '被 sale-return.service 调用；商品行锁在上游（create/update/cancel 先 lockSaleProducts）',
+};
+
+const STOCK_WRITE_RE = /\b(?:changeStock|applyOpeningStock)\(/;
+
+function collectSourceFiles(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    if (name === 'generated' || name === 'node_modules') continue;
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) out.push(...collectSourceFiles(path));
+    else if (name.endsWith('.ts') && !name.endsWith('.test.ts')) out.push(path);
+  }
+  return out;
+}
+
+const stockCallers = collectSourceFiles(join(ROOT, 'server', 'src'))
+  .map((path) => ({ path, rel: relative(ROOT, path).replace(/\\/g, '/') }))
+  .filter((f) => f.rel !== 'server/src/modules/inventory/stock/inventory.service.ts')
+  .filter((f) => STOCK_WRITE_RE.test(readFileSync(f.path, 'utf8')))
+  .map((f) => f.rel);
+
+for (const caller of stockCallers) {
+  if (!(caller in CHANGE_STOCK_CALLERS)) {
+    violations.push(
+      `${caller}: 新增库存写入口未登记——必须在同一事务内先锁 products 行，并在 CHANGE_STOCK_CALLERS 登记「商品行锁在哪」（换单位资格判定依赖此前提）`,
+    );
+  }
+}
+for (const registered of Object.keys(CHANGE_STOCK_CALLERS)) {
+  if (!stockCallers.includes(registered)) {
+    violations.push(`${registered}: 已登记但不再调用 changeStock/applyOpeningStock（改名/删除后请同步登记）`);
+  }
+}
+
 for (const entry of REGISTRY) {
   const text = readFileSync(join(ROOT, entry.file), 'utf8');
   // 文件级规则：检查落在事务封装（如 withStructureLock）里的公共骨架，方法体里看不到
@@ -330,4 +375,4 @@ if (violations.length) {
   for (const v of violations) console.error('  ' + v);
   process.exit(1);
 }
-console.log(`[check-crud] clean（${checked} 个写方法的骨架完整）`);
+console.log(`[check-crud] clean（${checked} 个写方法的骨架完整；库存写入口 ${stockCallers.length} 个已登记商品行锁位置）`);
