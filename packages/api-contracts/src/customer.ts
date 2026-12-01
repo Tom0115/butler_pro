@@ -96,14 +96,14 @@ export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
 /** 客户批量删除的选中 id 集合（上限同商品批量操作） */
 // 用 idListField 而非手拼 id 数组（2026-11-04 商品域审查 F2 的同源修正）：批量入参是集合语义，
 // 重复 id 会让 skipped 与审计把同一行说两遍，也会占掉「单次最多 200 个」的名额
-export const CustomerBatchIdsSchema = z.object({
+export const CustomerBatchIdsSchema = z.strictObject({
   ids: idListField({ max: 200, emptyMessage: '请先勾选客户', maxMessage: '单次最多 200 个客户' }),
 });
 
 export type CustomerBatchIdsDto = z.infer<typeof CustomerBatchIdsSchema>;
 
 /** 客户批量启停（列表多选 → 启用/停用，商品批量启停同口径；停用=退出开单候选，历史单据不受影响） */
-export const CustomerBatchStatusSchema = z.object({
+export const CustomerBatchStatusSchema = z.strictObject({
   ids: idListField({ max: 200, emptyMessage: '请先勾选客户', maxMessage: '单次最多 200 个客户' }),
   status: customerStatusSchema,
 });
@@ -120,7 +120,7 @@ export type CustomerBatchStatusResult = BatchStatusResult;
 
 // ---------------- 保存 ----------------
 
-export const CustomerSaveSchema = z.object({
+export const CustomerSaveSchema = z.strictObject({
   name: customerNameSchema,
   contact: nullableTextField('联系人', CUSTOMER_TEXT_LIMITS.contact).optional(),
   phone: nullableTightTextField('电话', CUSTOMER_TEXT_LIMITS.phone).optional(),
@@ -157,12 +157,12 @@ export type CustomerUpdateDto = z.infer<typeof CustomerUpdateSchema>;
 export const CustomerIdSchema = z.object({ id: idField() });
 export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
 
-export const CustomerDeleteSchema = z.object({ id: idField(), version: versionField() });
+export const CustomerDeleteSchema = z.strictObject({ id: idField(), version: versionField() });
 export type CustomerDeleteDto = z.infer<typeof CustomerDeleteSchema>;
 
 // ---------------- 客户随手建（开单发现客户未建档时顺手建） ----------------
 
-export const CustomerEnsureSchema = z.object({
+export const CustomerEnsureSchema = z.strictObject({
   name: customerNameSchema,
 });
 
