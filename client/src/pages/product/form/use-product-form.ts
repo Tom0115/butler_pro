@@ -239,7 +239,8 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   });
 
   /** 表单值 → 契约保存体（新建/编辑/防重重发共用，防字段漂移） */
-  function buildBase(values: ProductFormValues): ProductSaveDto {    return {
+  function buildBase(values: ProductFormValues): ProductSaveDto {
+    return {
       code: values.code.trim(),
       name: values.name.trim(),
       aliases: values.aliases ?? [],

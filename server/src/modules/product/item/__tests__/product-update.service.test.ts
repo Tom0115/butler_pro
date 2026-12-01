@@ -181,8 +181,11 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
       if (sql.includes('sales_order_items')) {
         return opts.refs ? [{ productId: 42n, count: opts.refs }] : [];
       }
-      if (sql.includes('SELECT name FROM units')) return [{ name: '箱' }];
-      if (sql.includes('FROM units')) return [{ name: '个', status: UNIT_STATUS.ENABLED }];
+      if (sql.includes('FROM units')) {
+        const values = Array.isArray(q) ? (q as unknown[]) : ((q as { values?: unknown[] })?.values ?? []);
+        const unitId = values.find((v) => typeof v === 'bigint');
+        return [{ name: unitId === 1n ? '箱' : '个', status: UNIT_STATUS.ENABLED }];
+      }
       return [{ name: '个', status: UNIT_STATUS.ENABLED }];
     },
     unit: { findUnique: async () => ({ name: '箱', status: UNIT_STATUS.ENABLED }) },
@@ -514,6 +517,13 @@ describe('ProductUpdateService.update · 换单位的库存门槛', () => {
       rawSql.some((s) => s.includes('products') && /FOR\s+UPDATE/i.test(s)),
       '改单位必须在事务内对 products 行加 FOR UPDATE',
     );
+  });
+
+  it('新旧单位行都加 FOR SHARE（旧单位名快照定格，不被并发改名穿透）', async () => {
+    const { svc, rawSql } = buildUpdate({ qty: '0', records: 0 });
+    await svc.update(updateDto({ unitId: '2' }), operator);
+    const unitShares = rawSql.filter((s) => s.includes('FROM units') && /FOR\s+SHARE/i.test(s));
+    assert.equal(unitShares.length, 2, `新旧单位各一把 FOR SHARE，实际 ${unitShares.length}`);
   });
 
   it('不换单位：不发 products FOR UPDATE', async () => {

@@ -158,6 +158,7 @@ export class ProductUpdateService {
       await lockBrandRow(tx, ctx.input.brandId, false);
     }
     if (ctx.unitChanged) {
+      ctx.beforeUnitName = await lockUnitRow(tx, ctx.before.unitId, true);
       ctx.afterUnitName = await lockUnitRow(tx, ctx.input.unitId);
     }
   }
@@ -175,10 +176,6 @@ export class ProductUpdateService {
     if (lockedRow.length === 0) {
       throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
     }
-    const unitRows = await tx.$queryRaw<Array<{ name: string }>>`
-      SELECT name FROM units WHERE id = ${ctx.before.unitId}
-    `;
-    ctx.beforeUnitName = unitRows[0]?.name ?? null;
     const qty = await this.inventory.findLockedStockQty(tx, productId);
     await assertProductNotInUse(tx, productId, qty, 'unit');
   }
