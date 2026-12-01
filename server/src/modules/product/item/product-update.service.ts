@@ -221,6 +221,8 @@ export class ProductUpdateService {
     }
 
     const detailRow = await loadProductDetailRow(tx, updated.id);
+    const businessChanged = ctx.changed.filter((key) => !PRODUCT_DERIVED_COLUMNS.has(key));
+    const derivedOnly = businessChanged.length === 0 && ctx.changed.length > 0;
     await this.opLog.log(
       {
         userId: operator.id,
@@ -232,7 +234,8 @@ export class ProductUpdateService {
         detail: {
           before: productAuditSnapshot(ctx.before),
           after: productAuditSnapshot(updated),
-          changed: ctx.changed.filter((key) => !PRODUCT_DERIVED_COLUMNS.has(key)),
+          changed: businessChanged,
+          ...(derivedOnly ? { derivedRebuild: true } : {}),
         },
       },
       { tx },

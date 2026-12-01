@@ -422,8 +422,27 @@ describe('ProductUpdateService.update · 真差量 & 假价格历史回归（202
     assert.equal(spy.wrote?.nameNorm, base.nameNorm);
     assert.equal(spy.wrote?.specNorm, base.specNorm);
     assert.deepEqual(spy.wrote?.version, { increment: 1 });
-    const log = spy.logs.at(-1) as { detail?: { changed?: unknown } };
+    const log = spy.logs.at(-1) as { detail?: { changed?: unknown; derivedRebuild?: unknown } };
     assert.deepEqual(log.detail?.changed, []);
+    assert.equal(log.detail?.derivedRebuild, true);
+  });
+
+  it('业务字段 + 派生列同时变：不出现 derivedRebuild（业务 diff 已解释这次写）', async () => {
+    const { svc, spy } = buildUpdate({
+      before: {
+        ...beforeRow(),
+        searchText: 'stale-search',
+        dupKey: 'stale-dup',
+        nameNorm: 'stale-name',
+        specNorm: 'stale-spec',
+      },
+    });
+
+    await svc.update(updateDto({ name: '得力 A4 复印纸 80g' }), operator);
+
+    const log = spy.logs.at(-1) as { detail?: { changed?: unknown; derivedRebuild?: unknown } };
+    assert.deepEqual(log.detail?.changed, ['name']);
+    assert.equal('derivedRebuild' in (log.detail ?? {}), false);
   });
 
   it('真 no-op 但令牌陈旧 → 仍报 VERSION_CONFLICT（P2-1：空改动不绕过乐观锁）', async () => {
