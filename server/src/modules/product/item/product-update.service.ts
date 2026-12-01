@@ -49,12 +49,13 @@ import {
   idEquals,
   PRODUCT_DERIVED_COLUMNS,
   type ProductUpdateBefore,
+  type ProductUpdateData,
 } from './product-diff.js';
 
 type UpdateContext = {
   before: ProductUpdateBefore;
   input: ProductEditableInput;
-  data: Record<string, unknown>;
+  data: ProductUpdateData;
   changed: string[];
   unitChanged: boolean;
 };

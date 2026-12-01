@@ -37,8 +37,8 @@ export type ProductWriteData = ReturnType<typeof toProductData> & { purchasePric
 
 interface ProductUpdatePatch {
   input: ProductEditableInput;
-  data: Record<string, unknown>;
-  changed: string[];
+  data: ProductUpdateData;
+  changed: ComparableKey[];
   dupKey: string;
 }
 
@@ -90,6 +90,8 @@ function mergeProductInput(
 
 type ComparableKey = keyof ProductWriteData & keyof ProductUpdateBefore;
 
+export type ProductUpdateData = Partial<Pick<ProductWriteData, ComparableKey>>;
+
 const TEXT_KEYS = ['code', 'name', 'spec', 'status', 'remark'] as const satisfies readonly ComparableKey[];
 const ID_KEYS = ['categoryId', 'brandId', 'unitId'] as const satisfies readonly ComparableKey[];
 const MONEY_KEYS = ['salePrice'] as const satisfies readonly ComparableKey[];
@@ -99,9 +101,9 @@ const DERIVED_KEYS = ['searchText', 'dupKey', 'nameNorm', 'specNorm'] as const s
 function diffProductWrite(
   write: ProductWriteData,
   before: ProductUpdateBefore,
-): { data: Record<string, unknown>; changed: string[] } {
-  const data: Record<string, unknown> = {};
-  const changed: string[] = [];
+): { data: ProductUpdateData; changed: ComparableKey[] } {
+  const data: ProductUpdateData = {};
+  const changed: ComparableKey[] = [];
   const keep = <K extends ComparableKey>(key: K, equal: boolean) => {
     if (!equal) {
       data[key] = write[key];
