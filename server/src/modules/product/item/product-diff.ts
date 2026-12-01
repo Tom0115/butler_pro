@@ -89,6 +89,8 @@ function mergeProductInput(
 
 type ComparableKey = keyof ProductWriteData & keyof ProductUpdateBefore;
 
+export type { ComparableKey };
+
 export type ProductUpdateData = Partial<Pick<ProductWriteData, ComparableKey>>;
 
 const TEXT_KEYS = ['code', 'name', 'spec', 'status', 'remark'] as const satisfies readonly ComparableKey[];
@@ -96,6 +98,8 @@ const ID_KEYS = ['categoryId', 'brandId', 'unitId'] as const satisfies readonly 
 const MONEY_KEYS = ['salePrice'] as const satisfies readonly ComparableKey[];
 const QUANTITY_KEYS = ['minStock', 'maxStock'] as const satisfies readonly ComparableKey[];
 const DERIVED_KEYS = ['searchText', 'dupKey', 'nameNorm', 'specNorm'] as const satisfies readonly ComparableKey[];
+
+export const PRODUCT_DERIVED_COLUMNS: ReadonlySet<ComparableKey> = new Set(DERIVED_KEYS);
 
 function diffProductWrite(
   write: ProductWriteData,
@@ -159,5 +163,3 @@ export function buildProductUpdatePatch(
   const { data, changed } = diffProductWrite(write, before);
   return { input, data, changed };
 }
-
-export const PRODUCT_DERIVED_COLUMNS = new Set<string>(DERIVED_KEYS);

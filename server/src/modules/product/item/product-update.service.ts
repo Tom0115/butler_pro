@@ -48,6 +48,7 @@ import {
   buildProductUpdatePatch,
   idEquals,
   PRODUCT_DERIVED_COLUMNS,
+  type ComparableKey,
   type ProductUpdateBefore,
   type ProductUpdateData,
 } from './product-diff.js';
@@ -56,7 +57,7 @@ type UpdateContext = {
   before: ProductUpdateBefore;
   input: ProductEditableInput;
   data: ProductUpdateData;
-  changed: string[];
+  changed: ComparableKey[];
   unitChanged: boolean;
 };
 
