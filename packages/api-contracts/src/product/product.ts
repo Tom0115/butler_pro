@@ -190,7 +190,7 @@ export type ProductPriceHistoryResult = z.infer<typeof ProductPriceHistoryResult
 
 // ---------------- 批量操作（商品列表多选 → 移至分类 / 删除 / 启用停用） ----------------
 
-export const ProductBatchIdsSchema = z.object({
+export const ProductBatchIdsSchema = z.strictObject({
   ids: idListField({
     max: PRODUCT_BATCH_IDS_MAX,
     emptyMessage: '请先勾选商品',
@@ -382,7 +382,7 @@ export const ProductIdSchema = z.object({ id: idField() });
 
 export type ProductIdDto = z.infer<typeof ProductIdSchema>;
 
-export const ProductDeleteSchema = z.object({ id: idField(), version: versionField() });
+export const ProductDeleteSchema = z.strictObject({ id: idField(), version: versionField() });
 export type ProductDeleteDto = z.infer<typeof ProductDeleteSchema>;
 
 // ---------------- 端点 ----------------

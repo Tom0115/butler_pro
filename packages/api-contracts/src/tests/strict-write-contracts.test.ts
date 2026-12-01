@@ -10,10 +10,6 @@ const WRITE_ACTION =
   /(Create|Update|Delete|Cancel|Batch|Ensure|ResetPassword|ToggleStatus|ChangePassword|Login|Adjust|Validate|Commit)/i;
 
 const NOT_YET_STRICT = new Set<string>([
-  '/product/delete',
-  '/product/batch-category',
-  '/product/batch-status',
-  '/product/batch-delete',
   '/product/brand/create',
   '/product/brand/update',
   '/product/brand/delete',

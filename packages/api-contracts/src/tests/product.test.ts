@@ -14,7 +14,9 @@ import {
   IDENTIFIER_CHARSET_MESSAGE,
   PRODUCT_BATCH_IDS_MAX,
   STOCK_RANGE_MESSAGE_TEXT,
+  ProductBatchCategorySchema,
   ProductBatchIdsSchema,
+  ProductBatchStatusSchema,
   normalizeCodeInput,
   ProductCreateSchema,
   ProductDeleteSchema,
@@ -377,4 +379,16 @@ test('写契约 strict：未知字段拒收并给出字段级中文定位（2026
     ProductUpdatePriceSchema.safeParse({ id: '1', salePrice: '21', expectedSalePrice: '19.9' }).success,
     true,
   );
+});
+
+test('商品批量/删除契约 strict：未知字段拒收（Wave 1）', () => {
+  assert.ok(!ProductBatchIdsSchema.safeParse({ ids: ['1'], extra: 1 }).success);
+  assert.ok(!ProductBatchCategorySchema.safeParse({ ids: ['1'], categoryId: null, extra: 1 }).success);
+  assert.ok(!ProductBatchStatusSchema.safeParse({ ids: ['1'], status: 'disabled', extra: 1 }).success);
+  assert.ok(!ProductDeleteSchema.safeParse({ id: '1', version: 0, extra: 1 }).success);
+
+  assert.equal(ProductBatchIdsSchema.safeParse({ ids: ['1'] }).success, true);
+  assert.equal(ProductBatchCategorySchema.safeParse({ ids: ['1'], categoryId: null }).success, true);
+  assert.equal(ProductBatchStatusSchema.safeParse({ ids: ['1'], status: 'disabled' }).success, true);
+  assert.equal(ProductDeleteSchema.safeParse({ id: '1', version: 0 }).success, true);
 });
