@@ -11,7 +11,7 @@ export const ImportDuplicatePolicySchema = z.enum([
 ]);
 export type ImportDuplicatePolicy = z.infer<typeof ImportDuplicatePolicySchema>;
 
-export const ImportOptionsInputSchema = z.object({
+export const ImportOptionsInputSchema = z.strictObject({
   duplicatePolicy: ImportDuplicatePolicySchema.default(IMPORT_DUPLICATE_POLICY.ERROR),
 });
 export type ImportOptionsInput = z.infer<typeof ImportOptionsInputSchema>;

@@ -5,7 +5,7 @@ import { PRODUCT_IMPORT_COMMIT_CHUNK } from './constants.js';
 import { ImportIssueDtoSchema } from './error.js';
 import { ImportOptionsInputSchema } from './options.js';
 
-export const ImportCommitRequestSchema = z.object({
+export const ImportCommitRequestSchema = z.strictObject({
   rows: z
     .array(z.record(z.string(), z.unknown()))
     .min(1, '没有可提交的数据')

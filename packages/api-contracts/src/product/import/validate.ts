@@ -5,7 +5,7 @@ import { PRODUCT_IMPORT_ROWS_MAX } from './constants.js';
 import { ImportIssueDtoSchema } from './error.js';
 import { ImportOptionsInputSchema } from './options.js';
 
-export const ImportValidateRequestSchema = z.object({
+export const ImportValidateRequestSchema = z.strictObject({
   rows: z
     .array(z.record(z.string(), z.unknown()))
     .min(1, '没有可导入的数据')
