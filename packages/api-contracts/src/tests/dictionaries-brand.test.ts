@@ -25,11 +25,11 @@ test('BrandUpdateSchema：version 仍必填（缺令牌 = 退回后写覆盖，�
   assert.deepEqual(r.error?.issues[0]?.path, ['version']);
 });
 
-test('BrandSaveSchema（新建）仍要求 name，且不接受 status', () => {
+test('BrandSaveSchema（新建）仍要求 name；新建带 status 会被拒收（strict）', () => {
   assert.equal(BrandSaveSchema.safeParse({ remark: '只给备注' }).success, false);
   const r = BrandSaveSchema.safeParse({ name: '正泰', status: BRAND_STATUS.DISABLED });
-  assert.equal(r.success, true);
-  assert.equal('status' in (r.data as object), false);
+  assert.ok(!r.success);
+  assert.ok(r.error.issues.some((i) => i.code === 'unrecognized_keys' && i.keys.includes('status')));
 });
 
 test('BrandBatchStatusResultSchema：skipped 只说 already/missing 两种原因，别的值不放行', () => {

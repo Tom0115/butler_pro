@@ -39,7 +39,7 @@ export const CategoryNodeDtoSchema = z.object({
 export type CategoryNodeDto = z.infer<typeof CategoryNodeDtoSchema>;
 
 // 删除入参：id + 必填的乐观锁版本——「看到即删」，用户点删除的那棵树若已被他人改名/移动就版本不符即拒（PRODUCT_CATEGORY_VERSION_CONFLICT），让他刷新看当下状态再决定，而不是删掉一份已经不是他看到的数据；此前可选等于静默关掉防护（不带版本就不校验），可选只给测试与将来的人工调用留了条无须负责的路；品牌/单位 BrandDeleteSchema/UnitIdSchema 2026-11-04 起同口径必填（删除不可逆，统一不给缺省口子），分类删除只有一个入口
-export const CategoryIdSchema = z.object({
+export const CategoryIdSchema = z.strictObject({
   id: idField(),
   version: versionField(),
 });
@@ -47,7 +47,7 @@ export type CategoryIdDto = z.infer<typeof CategoryIdSchema>;
 
 // ---------------- 保存 ----------------
 
-export const CategorySaveSchema = z.object({
+export const CategorySaveSchema = z.strictObject({
   name: requiredTextField('分类名称', TEXT_LIMITS.categoryName),
   // null = 一级分类；必须是「可空但必填」（nullable 而非 optional）——本 schema 被 CategoryUpdateSchema 复用，放宽成 optional 后编辑时省略 parentId 会被当成 null、静默把分类移到一级（比 422 难查得多），要放宽只能另建新建专用 schema
   parentId: nullableIdField(),
@@ -62,7 +62,7 @@ export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;
 // - 不收 sortOrder：位置是组内相对顺序、由服务端在建档/移动时 append=max+1 维护；行级令牌只守身份+命名+归属。
 // - 不再复用 CategorySaveSchema：它的 parentId 是「可空但必填」，在上面放宽成 optional 会污染新建语义（省略=移级）；另建一份终端 schema，跨字段校验落在这里。
 export const CategoryUpdateSchema = z
-  .object({
+  .strictObject({
     name: requiredTextField('分类名称', TEXT_LIMITS.categoryName).optional(),
     parentId: nullableIdField().optional(),
     id: idField(),

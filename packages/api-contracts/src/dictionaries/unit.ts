@@ -69,13 +69,13 @@ export type UnitListQuery = z.infer<typeof UnitListQuerySchema>;
 
 // ---------------- 批量操作（列表多选 → 批量启停/删除，与品牌/商品/客户同构） ----------------
 
-export const UnitBatchIdsSchema = z.object({
+export const UnitBatchIdsSchema = z.strictObject({
   ids: idListField({ max: 200, emptyMessage: '请先勾选单位', maxMessage: '单次最多 200 个单位' }),
 });
 
 export type UnitBatchIdsDto = z.infer<typeof UnitBatchIdsSchema>;
 
-export const UnitBatchStatusSchema = z.object({
+export const UnitBatchStatusSchema = z.strictObject({
   ids: idListField({ max: 200, emptyMessage: '请先勾选单位', maxMessage: '单次最多 200 个单位' }),
   status: unitStatusSchema,
 });
@@ -95,7 +95,7 @@ export type UnitBatchDeleteResult = BatchDeleteResult;
 // ---------------- 保存 ----------------
 
 // 新建入参：不含 status——新建恒为启用（停用/启用走编辑或行内开关），契约上不接受 status，避免「传了停用却建成启用」的静默不一致
-export const UnitSaveSchema = z.object({
+export const UnitSaveSchema = z.strictObject({
   name: unitNameSchema,
 });
 
@@ -134,7 +134,7 @@ export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 
 // 乐观锁：必填——「看到即删」，版本不符拒 PRODUCT_UNIT_VERSION_CONFLICT（与 BrandDeleteSchema 同口径，
 // 2026-11-04 起不再允许缺省：可选就是静默关掉防护，坑 138）；删除仍非幂等——不存在报 UNIT_NOT_FOUND
-export const UnitDeleteSchema = z.object({
+export const UnitDeleteSchema = z.strictObject({
   id: idField(),
   version: versionField(),
 });

@@ -22,11 +22,10 @@ import {
   unitContracts,
 } from '../dictionaries/unit.js';
 
-test('UnitSaveSchema：只声明 name，多传的 status 被 strip 掉（全仓无 .strict()）', () => {
+test('UnitSaveSchema：只声明 name，多传的 status 作为未知字段被拒收（strict）', () => {
   const r = UnitSaveSchema.safeParse({ name: '件', status: 'disabled' });
-  assert.equal(r.success, true);
-  assert.deepEqual(r.data, { name: '件' });
-  assert.equal('status' in (r.data as object), false);
+  assert.ok(!r.success);
+  assert.ok(r.error.issues.some((i) => i.code === 'unrecognized_keys' && i.keys.includes('status')));
 });
 
 test('UnitSaveSchema：name 仍走统一名称字段（trim + 限长 UNIT_NAME_MAX）', () => {

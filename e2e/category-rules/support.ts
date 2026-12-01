@@ -163,12 +163,10 @@ export async function createCategory(
   page: Page,
   n: string,
   parentId: string | null = null,
-  sortOrder?: number,
 ): Promise<CategoryNodeDto> {
   const r = await apiRetry<unknown>(page, categoryContracts.categoryCreate, {
     name: n,
     parentId,
-    ...(sortOrder == null ? {} : { sortOrder }),
   });
   expect(r.code, `建分类失败：${r.code} ${r.message}`).toBe('OK');
   return r.data as CategoryNodeDto;

@@ -81,13 +81,13 @@ export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
 
 // ---------------- 批量操作（列表多选 → 批量启停/删除，与商品/客户批量同构） ----------------
 
-export const BrandBatchIdsSchema = z.object({
+export const BrandBatchIdsSchema = z.strictObject({
   ids: idListField({ max: 200, emptyMessage: '请先勾选品牌', maxMessage: '单次最多 200 个品牌' }),
 });
 
 export type BrandBatchIdsDto = z.infer<typeof BrandBatchIdsSchema>;
 
-export const BrandBatchStatusSchema = z.object({
+export const BrandBatchStatusSchema = z.strictObject({
   ids: idListField({ max: 200, emptyMessage: '请先勾选品牌', maxMessage: '单次最多 200 个品牌' }),
   status: brandStatusSchema,
 });
@@ -107,7 +107,7 @@ export type BrandBatchDeleteResult = BatchDeleteResult;
 // ---------------- 保存 ----------------
 
 // 新建入参：不含 status——新建恒为启用（停用/启用走编辑或行内开关），契约上不接受 status，避免「传了停用却建成启用」的静默不一致。
-export const BrandSaveSchema = z.object({
+export const BrandSaveSchema = z.strictObject({
   name: brandNameSchema,
   // 差量语义：undefined = 不改动，显式 null = 清空；此前 z.string().max(200).optional() 收不了 null，客户端把「清空备注」发成 undefined 就变成「不改动」——备注一旦填过就再也删不掉；nullableTextAreaField 同时补上剥不可见字符与 trim，并保留换行
   remark: nullableTextAreaField('备注', TEXT_LIMITS.remark).optional(),
@@ -150,7 +150,7 @@ export type BrandIdDto = z.infer<typeof BrandIdSchema>;
 
 // 乐观锁（P3）：必填——「看到即删」。删除不可逆，不带版本等于静默关掉防护（坑 138）；
 // 版本不符拒 BRAND_VERSION_CONFLICT，让用户刷新看当下状态再决定。三个档案域同口径：不存在即 NOT_FOUND，并发已删也报 NOT_FOUND（2026-11-04 去掉品牌幂等例外）
-export const BrandDeleteSchema = z.object({
+export const BrandDeleteSchema = z.strictObject({
   id: idField(),
   version: versionField(),
 });

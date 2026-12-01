@@ -84,9 +84,9 @@ test('删除入参的 version 必填：不带版本 = 关掉乐观锁，必须�
   assert.equal(CategoryIdSchema.safeParse({ id: '1', version: 0 }).success, true);
 });
 
-test('编辑入参不收 sortOrder：旧调用方带该键不报错、但拿不到（2026-11-01）', () => {
-  // 位置只归排序端点（CategoryUpdateSchema.omit）：旧客户端继续携带不会 4xx，
-  // 但服务端拿不到它（分类已不提供手动排序）
+test('编辑/新建入参都不收 sortOrder：带该键被拒收（strict；位置由服务端 append 维护）', () => {
+  // 位置只归服务端（建档/移动时 append=max+1，无独立排序端点）：任何入口带 sortOrder
+  // 都说明调用方用了不存在的契约，作为未知字段直接报错，而不是静默丢弃
   const parsed = CategoryUpdateSchema.safeParse({
     id: '1',
     name: '类',
@@ -94,13 +94,12 @@ test('编辑入参不收 sortOrder：旧调用方带该键不报错、但拿不�
     version: 0,
     sortOrder: 3,
   });
-  assert.equal(parsed.success, true);
-  assert.equal(Object.hasOwn(parsed.data ?? {}, 'sortOrder'), false);
-  // 新建仍可指定初始位置（行尚不存在，没有"旧快照写回"的问题）
-  assert.equal(
-    CategorySaveSchema.safeParse({ name: '类', parentId: null, sortOrder: 3 }).success,
-    true,
-  );
+  assert.ok(!parsed.success);
+  assert.ok(parsed.error.issues.some((i) => i.code === 'unrecognized_keys' && i.keys.includes('sortOrder')));
+
+  const save = CategorySaveSchema.safeParse({ name: '类', parentId: null, sortOrder: 3 });
+  assert.ok(!save.success);
+  assert.ok(save.error.issues.some((i) => i.code === 'unrecognized_keys' && i.keys.includes('sortOrder')));
 });
 
 test('用户名：过短与过长都给明确中文', () => {
