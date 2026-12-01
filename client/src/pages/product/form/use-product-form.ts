@@ -340,6 +340,9 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     } else {
       // 保存成功后表单值不再是「装载快照」：不重记干净态就会在下次进入另一件商品的编辑页时
       // 弹「放弃未保存的修改？」。必须在跳转前重记（守卫在导航时同步读 isDirty）。
+      // baseline 同步刷新：同页签再次编辑同一商品不重装载（loadedRouteKey 命中），陈旧
+      // baseline 会让差量重发旧值、量纲确认拿错"原单位"。
+      baseline = buildBase(formModel);
       markClean();
       opts.onSavedToList();
     }
