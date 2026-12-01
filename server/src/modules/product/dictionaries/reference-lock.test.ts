@@ -119,6 +119,11 @@ describe('lockUnitRow', () => {
     const { db } = stubLock([{ name: '箱', status: UNIT_STATUS.DISABLED }]);
     await lockUnitRow(db, '5', true);
   });
+
+  it('放行路径返回单位名（审计 unitChange 快照用）', async () => {
+    const { db } = stubLock([{ name: '个', status: 'enabled' }]);
+    assert.equal(await lockUnitRow(db, '5'), '个');
+  });
 });
 
 describe('lockCategoryRow', () => {

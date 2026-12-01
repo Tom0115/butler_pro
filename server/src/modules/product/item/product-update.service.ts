@@ -59,6 +59,8 @@ type UpdateContext = {
   data: ProductUpdateData;
   changed: ComparableKey[];
   unitChanged: boolean;
+  beforeUnitName: string | null;
+  afterUnitName: string | null;
 };
 
 @Injectable()
@@ -137,7 +139,7 @@ export class ProductUpdateService {
       ]);
     }
 
-    return { before, input, data, changed, unitChanged };
+    return { before, input, data, changed, unitChanged, beforeUnitName: null, afterUnitName: null };
   }
 
   private async lockChangedDictionaryRows(
@@ -156,7 +158,7 @@ export class ProductUpdateService {
       await lockBrandRow(tx, ctx.input.brandId, false);
     }
     if (ctx.unitChanged) {
-      await lockUnitRow(tx, ctx.input.unitId);
+      ctx.afterUnitName = await lockUnitRow(tx, ctx.input.unitId);
     }
   }
 
@@ -173,6 +175,10 @@ export class ProductUpdateService {
     if (lockedRow.length === 0) {
       throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
     }
+    const unitRows = await tx.$queryRaw<Array<{ name: string }>>`
+      SELECT name FROM units WHERE id = ${ctx.before.unitId}
+    `;
+    ctx.beforeUnitName = unitRows[0]?.name ?? null;
     const qty = await this.inventory.findLockedStockQty(tx, productId);
     await assertProductNotInUse(tx, productId, qty, 'unit');
   }
@@ -236,6 +242,15 @@ export class ProductUpdateService {
           before: productAuditSnapshot(ctx.before),
           after: productAuditSnapshot(updated),
           changed: businessChanged,
+          ...(ctx.unitChanged
+            ? {
+                unitChange: {
+                  from: ctx.beforeUnitName,
+                  to: ctx.afterUnitName,
+                  pricesRetained: true,
+                },
+              }
+            : {}),
           ...(derivedOnly ? { derivedRebuild: true } : {}),
         },
       },

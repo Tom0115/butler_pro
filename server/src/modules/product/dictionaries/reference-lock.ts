@@ -83,9 +83,10 @@ export async function lockUnitRow(
   db: ReferenceLockDb,
   unitId: string | bigint,
   retained = false,
-): Promise<void> {
+): Promise<string | null> {
   const unit = await lockReference(db, 'unit', toDbId(unitId));
   assertUnitUsable(unit, { retained });
+  return unit?.name ?? null;
 }
 
 export const CATEGORY_NOT_FOUND_ON_WRITE = {

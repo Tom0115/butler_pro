@@ -181,6 +181,8 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
       if (sql.includes('sales_order_items')) {
         return opts.refs ? [{ productId: 42n, count: opts.refs }] : [];
       }
+      if (sql.includes('SELECT name FROM units')) return [{ name: '箱' }];
+      if (sql.includes('FROM units')) return [{ name: '个', status: UNIT_STATUS.ENABLED }];
       return [{ name: '个', status: UNIT_STATUS.ENABLED }];
     },
     unit: { findUnique: async () => ({ name: '箱', status: UNIT_STATUS.ENABLED }) },
@@ -499,6 +501,10 @@ describe('ProductUpdateService.update · 换单位的库存门槛', () => {
     assert.deepEqual(spy.lockCalls, [42n]);
     assert.equal(spy.wrote?.unitId, 2n);
     assert.equal(spy.casCalls, 1);
+    const log = spy.logs.at(-1) as {
+      detail?: { unitChange?: { from?: string; to?: string; pricesRetained?: boolean } };
+    };
+    assert.deepEqual(log.detail?.unitChange, { from: '箱', to: '个', pricesRetained: true });
   });
 
   it('换单位时对 products 行加 FOR UPDATE（关掉并发新增单据明细的窗口）', async () => {
