@@ -89,7 +89,7 @@ type SaleProductSnapshot = {
   code: string;
   aliases: string | null;
   brand: { name: string } | null;
-  unit: { name: string } | null;
+  unit: { name: string };
 };
 
 type PricedAmounts = {
@@ -147,16 +147,12 @@ function buildStandardSaleLine(
   const productId = toDbId(item.productId as string);
   const p = byId.get(productId);
   if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, productMissingMessage(item.productId as string));
-  const unitName = p.unit?.name?.trim() ?? '';
-  if (unitName === '') {
-    throw new BizException(ERR.VALIDATION.FAILED, `商品 ${p.name} 缺少单位，不能开单`);
-  }
   const brandName = p.brand?.name ?? null;
   return {
     kind: 'standard',
     productId,
     productName: p.name,
-    unitName,
+    unitName: p.unit.name,
     spec: p.spec,
     brandName,
     productCode: p.code,

@@ -126,13 +126,7 @@ export async function buildReturnLines(
       productCode: p.code,
       brandName: p.brand?.name ?? null,
       spec: p.spec,
-      unitName: (() => {
-        const unitName = p.unit?.name ?? null;
-        if (unitName == null || unitName.trim() === '') {
-          throw new BizException(ERR.VALIDATION.FAILED, `商品 ${p.name} 缺少单位，不能退货`);
-        }
-        return unitName;
-      })(),
+      unitName: p.unit.name,
       searchText: buildItemSearchText({
         name: p.name,
         code: p.code,
