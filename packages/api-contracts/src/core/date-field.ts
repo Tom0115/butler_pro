@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
-const DAY_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
+export const DAY_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 
-function isRealCalendarDay(s: string): boolean {
-  if (!DAY_SHAPE.test(s)) return true;
+export function isRealCalendarDay(s: string): boolean {
   const [y, m, d] = s.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   return (
@@ -11,10 +10,16 @@ function isRealCalendarDay(s: string): boolean {
   );
 }
 
-export const dateStringSchema = z
-  .string()
-  .regex(DAY_SHAPE, '日期格式须为 YYYY-MM-DD')
-  .refine(isRealCalendarDay, '日期不存在');
+export const dateStringSchema = z.string().check((ctx) => {
+  const v = ctx.value;
+  if (!DAY_SHAPE.test(v)) {
+    ctx.issues.push({ code: 'custom', input: v, message: '日期格式须为 YYYY-MM-DD' });
+    return;
+  }
+  if (!isRealCalendarDay(v)) {
+    ctx.issues.push({ code: 'custom', input: v, message: '日期不存在' });
+  }
+});
 
 export function refineDateWindow<S extends z.ZodObject<z.ZodRawShape>>(
   schema: S,
