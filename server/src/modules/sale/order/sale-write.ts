@@ -124,18 +124,16 @@ function priceSaleLine(item: SaleLineInput): PricedAmounts {
 }
 
 function buildCustomSaleLine(item: SaleLineInput, priced: PricedAmounts): PricedSaleLine {
-  const name = (item.name ?? '').trim();
-  const unitName = (item.unit ?? '').trim();
-  const spec = (item.spec ?? '').trim() || null;
+  const name = item.name ?? '';
   return {
     kind: 'custom',
     productId: null,
     productName: name,
-    unitName,
-    spec,
+    unitName: item.unit ?? '',
+    spec: item.spec,
     brandName: null,
     productCode: null,
-    searchText: buildItemSearchText({ name, spec }),
+    searchText: buildItemSearchText({ name, spec: item.spec }),
     ...priced,
     remark: item.remark,
   };
