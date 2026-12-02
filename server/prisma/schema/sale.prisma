@@ -35,9 +35,10 @@ model SalesOrder {
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   saleReturnOrders SaleReturnOrder[]
 
-  @@index([customerId])
+  @@index([customerId, status, saleDate(sort: Desc), id(sort: Desc)])
   @@index([creatorId])
-  @@index([status, saleDate])
+  @@index([saleDate(sort: Desc), id(sort: Desc)])
+  @@index([status, saleDate(sort: Desc), id(sort: Desc)])
   @@map("sales_orders")
 }
 
@@ -101,7 +102,9 @@ model SaleReturnOrder {
 
   @@index([salesOrderId])
   @@index([customerId])
-  @@index([status, returnDate])
+  @@index([operatorId])
+  @@index([returnDate(sort: Desc), id(sort: Desc)])
+  @@index([status, returnDate(sort: Desc), id(sort: Desc)])
   @@map("sale_return_orders")
 }
 
