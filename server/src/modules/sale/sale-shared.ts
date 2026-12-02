@@ -102,7 +102,7 @@ export async function nextOrderNo(
 ): Promise<string> {
   const scope = SCOPES[table];
 
-  const day = formatDate(new Date());
+  const day = formatDate();
 
   const rows = await db.$queryRaw<Array<{ seq: number }>>`
     INSERT INTO order_no_counters (scope, day, seq)
