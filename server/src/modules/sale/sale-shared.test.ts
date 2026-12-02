@@ -4,6 +4,7 @@ import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import {
+  assertNoDuplicateProductIds,
   assertProductsPresent,
   isCompletedSalesOrder,
   missingProductIds,
@@ -118,6 +119,26 @@ describe('assertProductsPresent（统一 PRODUCT_NOT_FOUND）', () => {
 
   it('全部存在时不抛', () => {
     assert.doesNotThrow(() => assertProductsPresent(['1', null], [1n]));
+  });
+});
+
+describe('assertNoDuplicateProductIds（明细判重）', () => {
+  it('重复时抛 ORDER_ITEM_PRODUCT_DUPLICATED，message 列出全部重复 id', () => {
+    assert.throws(
+      () => assertNoDuplicateProductIds(['7', '3', '7', '3', '9']),
+      (err: unknown) => {
+        assert.ok(err instanceof BizException);
+        assert.equal(err.bizCode, ERR.ORDER.ITEM_PRODUCT_DUPLICATED);
+        assert.notEqual(err.bizCode, ERR.VALIDATION.FAILED);
+        assert.equal(err.bizMessage, '明细中存在重复商品（商品 7、3），请合并同商品行');
+        return true;
+      },
+    );
+  });
+
+  it('无重复不抛；自定义行（null）已在上游过滤，不参与判重', () => {
+    assert.doesNotThrow(() => assertNoDuplicateProductIds(['1', '2', '3']));
+    assert.doesNotThrow(() => assertNoDuplicateProductIds([]));
   });
 });
 
