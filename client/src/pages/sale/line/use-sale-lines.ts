@@ -105,6 +105,31 @@ export function saleCellMarks(
   return { marks, first };
 }
 
+export function formatDuplicateProductError<T>(
+  err: RequestError,
+  lines: readonly T[],
+  filled: readonly T[],
+): string | null {
+  if (err.code !== ERR.ORDER.ITEM_PRODUCT_DUPLICATED || !Array.isArray(err.details)) return null;
+  const parts: string[] = [];
+  for (const item of err.details as Array<{ name?: unknown; spec?: unknown; indices?: unknown }>) {
+    if (typeof item?.name !== 'string' || !Array.isArray(item.indices)) continue;
+    const rows = item.indices
+      .filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0)
+      .map((idx) => {
+        const line = filled[idx];
+        const rowIdx = line != null ? lines.indexOf(line) : -1;
+        return rowIdx >= 0 ? rowIdx + 1 : idx + 1;
+      });
+    if (rows.length < 2) continue;
+    const spec = typeof item.spec === 'string' && item.spec.trim() ? `（${item.spec.trim()}）` : '';
+    parts.push(`第 ${rows.join('、')} 行「${item.name}${spec}」`);
+    if (parts.length >= 5) break;
+  }
+  if (parts.length === 0) return null;
+  return `${parts.join('；')}重复，请合并同商品行`;
+}
+
 /**
  * 销售开单行状态（3.2 最高频页面，键盘优先）。EntryTable 版：行对象由本模块创建、
  * 组件经 v-model 原位改值——**不做不可变替换**（行对象身份是组件激活格/编辑态的归属依据，

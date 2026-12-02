@@ -48,22 +48,48 @@ export const SALE_ITEM_PRODUCT_DUPLICATED = {
 
 const DUP_NAME_LIMIT = 5;
 
+export type DuplicateProductDetail = {
+  productId: string;
+  name: string;
+  spec: string | null;
+  indices: number[];
+};
+
+function formatProductLabel(name: string, spec?: string | null): string {
+  const s = spec?.trim();
+  return s ? `${name}（${s}）` : name;
+}
+
 export function saleItemDupMessage(dupNames: string[]): string {
   const shown = dupNames.slice(0, DUP_NAME_LIMIT).join('、');
   return `明细中存在重复商品（${shown}），请合并同商品行`;
 }
 
-export function assertNoDuplicateProductNames(
-  products: ReadonlyArray<{ id: bigint; name: string }>,
+export function assertNoDuplicateProducts(
+  items: ReadonlyArray<{ productId?: string | null }>,
+  byId: ReadonlyMap<bigint, { name: string; spec?: string | null }>,
 ): void {
-  const seen = new Set<bigint>();
-  const dups = new Set<string>();
-  for (const p of products) {
-    if (seen.has(p.id)) dups.add(p.name);
-    seen.add(p.id);
+  const groups = new Map<string, number[]>();
+  items.forEach((item, idx) => {
+    if (item.productId == null) return;
+    const list = groups.get(item.productId);
+    if (list) list.push(idx);
+    else groups.set(item.productId, [idx]);
+  });
+  const dups: DuplicateProductDetail[] = [];
+  for (const [productId, indices] of groups) {
+    if (indices.length < 2) continue;
+    const info = byId.get(toDbId(productId));
+    dups.push({
+      productId,
+      name: info?.name ?? productId,
+      spec: info?.spec?.trim() || null,
+      indices,
+    });
   }
-  if (dups.size > 0) {
-    throw new BizException(SALE_ITEM_PRODUCT_DUPLICATED.code, saleItemDupMessage([...dups]));
+  if (dups.length > 0) {
+    const labels = dups.map((d) => formatProductLabel(d.name, d.spec));
+    throw new BizException(SALE_ITEM_PRODUCT_DUPLICATED.code, saleItemDupMessage(labels), dups);
   }
 }
 

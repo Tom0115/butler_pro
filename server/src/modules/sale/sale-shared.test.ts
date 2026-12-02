@@ -4,7 +4,7 @@ import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import {
-  assertNoDuplicateProductNames,
+  assertNoDuplicateProducts,
   assertProductsPresent,
   isCompletedSalesOrder,
   missingProductIds,
@@ -122,35 +122,49 @@ describe('assertProductsPresent（统一 PRODUCT_NOT_FOUND）', () => {
   });
 });
 
-describe('assertNoDuplicateProductNames（明细判重）', () => {
-  it('重复时抛 ORDER_ITEM_PRODUCT_DUPLICATED，message 列出全部重复商品名', () => {
+describe('assertNoDuplicateProducts（明细判重）', () => {
+  it('重复时抛 ORDER_ITEM_PRODUCT_DUPLICATED，message 带规格且 details 含下标', () => {
+    const byId = new Map([
+      [7n, { name: '可乐', spec: '500ml' }],
+      [3n, { name: '雪碧', spec: null }],
+      [9n, { name: '芬达', spec: '330ml' }],
+    ]);
     assert.throws(
       () =>
-        assertNoDuplicateProductNames([
-          { id: 7n, name: '可乐' },
-          { id: 3n, name: '雪碧' },
-          { id: 7n, name: '可乐' },
-          { id: 3n, name: '雪碧' },
-          { id: 9n, name: '芬达' },
-        ]),
+        assertNoDuplicateProducts(
+          [
+            { productId: '7' },
+            { productId: null },
+            { productId: '3' },
+            { productId: '7' },
+            { productId: '3' },
+            { productId: '9' },
+          ],
+          byId,
+        ),
       (err: unknown) => {
         assert.ok(err instanceof BizException);
         assert.equal(err.bizCode, ERR.ORDER.ITEM_PRODUCT_DUPLICATED);
         assert.notEqual(err.bizCode, ERR.VALIDATION.FAILED);
-        assert.equal(err.bizMessage, '明细中存在重复商品（可乐、雪碧），请合并同商品行');
+        assert.equal(err.bizMessage, '明细中存在重复商品（可乐（500ml）、雪碧），请合并同商品行');
+        assert.deepEqual(err.bizDetails, [
+          { productId: '7', name: '可乐', spec: '500ml', indices: [0, 3] },
+          { productId: '3', name: '雪碧', spec: null, indices: [2, 4] },
+        ]);
         return true;
       },
     );
   });
 
   it('message 截断前 5 个重复名', () => {
+    const ids = [1n, 2n, 3n, 4n, 5n, 6n, 7n];
+    const byId = new Map(ids.map((id) => [id, { name: `商品${id}`, spec: null }]));
     assert.throws(
       () =>
-        assertNoDuplicateProductNames(
-          [1n, 2n, 3n, 4n, 5n, 6n, 7n].flatMap((id) => [
-            { id, name: `商品${id}` },
-            { id, name: `商品${id}` },
-          ])),
+        assertNoDuplicateProducts(
+          ids.flatMap((id) => [{ productId: String(id) }, { productId: String(id) }]),
+          byId,
+        ),
       (err: unknown) => {
         assert.ok(err instanceof BizException);
         assert.equal(err.bizMessage, '明细中存在重复商品（商品1、商品2、商品3、商品4、商品5），请合并同商品行');
@@ -159,9 +173,15 @@ describe('assertNoDuplicateProductNames（明细判重）', () => {
     );
   });
 
-  it('无重复不抛', () => {
-    assert.doesNotThrow(() => assertNoDuplicateProductNames([{ id: 1n, name: 'a' }, { id: 2n, name: 'b' }]));
-    assert.doesNotThrow(() => assertNoDuplicateProductNames([]));
+  it('无重复或仅自定义行不抛', () => {
+    const byId = new Map([
+      [1n, { name: 'a', spec: null }],
+      [2n, { name: 'b', spec: null }],
+    ]);
+    assert.doesNotThrow(() =>
+      assertNoDuplicateProducts([{ productId: '1' }, { productId: null }, { productId: null }, { productId: '2' }], byId),
+    );
+    assert.doesNotThrow(() => assertNoDuplicateProducts([], byId));
   });
 });
 

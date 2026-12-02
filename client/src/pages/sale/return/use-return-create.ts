@@ -6,9 +6,10 @@ import { useRoute, useRouter } from 'vue-router';
 import dayjs from 'dayjs';
 import { saleReturnApi, salesApi } from '@/api/sales';
 import { registerTabGuard } from '@/composables/tab-guard';
-import { dialog, toastInfo, toastSuccess, toastWarning } from '@/api/toast';
+import { dialog, toastError, toastInfo, toastSuccess, toastWarning } from '@/api/toast';
 import type { RequestError } from '@/api/client';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
+import { formatDuplicateProductError } from '../line/use-sale-lines';
 import { makeReturnLine, returnCellMarks, returnItemsOf, type ReturnLine } from './use-return-lines';
 
 export interface ReturnCreateContext {
@@ -224,6 +225,11 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
   }
 
   function presentSubmitFailure(err: RequestError): boolean {
+    const dupMsg = formatDuplicateProductError(err, lines.value, filled.value);
+    if (dupMsg) {
+      toastError(dupMsg);
+      return true;
+    }
     if (err.code !== ERR.ORDER.VERSION_CONFLICT) return false;
     const target = editTarget.value;
     if (target == null) return false;
@@ -268,10 +274,13 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
           { presentFailure: presentSubmitFailure },
         );
       }
-      return saleReturnApi.saleReturnCreate({
-        salesOrderId: salesOrderId.value,
-        ...common,
-      });
+      return saleReturnApi.saleReturnCreate(
+        {
+          salesOrderId: salesOrderId.value,
+          ...common,
+        },
+        { presentFailure: presentSubmitFailure },
+      );
     },
     onSuccess: (data, vars) => {
       void queryClient.invalidateQueries({ queryKey: ['sale'] });

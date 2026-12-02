@@ -7,11 +7,11 @@ import { salesApi } from '@/api/sales';
 import { productApi } from '@/api/product';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProCellError } from '@/components/ui/pro-table';
-import { toastSuccess, toastWarning, dialog } from '@/api/toast';
+import { toastError, toastSuccess, toastWarning, dialog } from '@/api/toast';
 import type { RequestError } from '@/api/client';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
-import { isEffectiveLine, saleCellMarks, saleItemsOf, useSaleLines } from './line/use-sale-lines';
+import { formatDuplicateProductError, isEffectiveLine, saleCellMarks, saleItemsOf, useSaleLines } from './line/use-sale-lines';
 import { posLineColumns } from './pos/pos-line-columns';
 import { useSaleSuggests } from './line/sale-suggests';
 import { orderBackfill } from './pos/use-order-source';
@@ -148,7 +148,7 @@ const submitMut = useMutation({
           { ...body, id: sourceId.value!, expectedVersion: expectedVersion.value! },
           { presentFailure: presentSubmitFailure },
         )
-      : salesApi.salesCreate(body);
+      : salesApi.salesCreate(body, { presentFailure: presentSubmitFailure });
   },
   onSuccess: (data, vars) => {
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
@@ -279,6 +279,11 @@ watch(
 );
 
 function presentSubmitFailure(err: RequestError): boolean {
+  const dupMsg = formatDuplicateProductError(err, lines.value, filled.value);
+  if (dupMsg) {
+    toastError(dupMsg);
+    return true;
+  }
   if (err.code !== ERR.ORDER.VERSION_CONFLICT) return false;
   const id = sourceId.value;
   if (id == null || sourceMode.value !== 'edit') return false;

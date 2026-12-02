@@ -24,7 +24,7 @@ import {
   CUSTOM_PRODUCT_UNIT_REQUIRED,
   LINE_PRICE_INCONSISTENT,
   ORDER_VERSION_CONFLICT,
-  assertNoDuplicateProductNames,
+  assertNoDuplicateProducts,
   assertProductsPresent,
   isCompletedSalesOrder,
   productMissingMessage,
@@ -100,12 +100,12 @@ export async function buildSaleLines(
       unit: { select: { name: true } },
     },
   });
-  assertNoDuplicateProductNames(products);
+  const byId = new Map(products.map((p) => [p.id, p]));
+  assertNoDuplicateProducts(items, byId);
   assertProductsPresent(
     standard.map((i) => i.productId as string),
     products.map((p) => p.id),
   );
-  const byId = new Map(products.map((p) => [p.id, p]));
   return items.map((i) => {
     const expectedFinal = discountPrice(i.preDiscountUnitPrice, i.discountRate);
     if (expectedFinal !== exactMoney(i.finalUnitPrice)) {
