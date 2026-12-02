@@ -237,8 +237,8 @@ export class SaleQueryService {
       invoiceSummary: { netAmount: string; taxAmount: string; amountWithTax: string };
     };
     dto.invoiceSummary = invoiceSummaryOf(
-      row.items.map((i) => ({ amount: i.lineAmount, taxAmount: i.taxAmount, taxRate: i.taxRate })),
-      row.discountAmount,
+      raw.items.map((i) => ({ amount: i.lineAmount, taxAmount: i.taxAmount, taxRate: i.taxRate })),
+      raw.discountAmount,
     );
     const needles = detailMatchNeedles(keyword ?? '');
     dto.items = row.items.map((item, idx) => ({
