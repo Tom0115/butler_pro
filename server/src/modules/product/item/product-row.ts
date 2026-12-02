@@ -19,7 +19,7 @@ export interface ProductRow {
   brandName: string | null;
   spec: string | null;
   unitId: bigint;
-  unitName: string | null;
+  unitName: string;
   salePrice: string;
   minStock: string | null;
   maxStock: string | null;
@@ -44,7 +44,7 @@ export function toProductDto(r: ProductRow): ProductDto {
     brandName: r.brandName ?? null,
     spec: r.spec,
     unitId: toWireId(r.unitId),
-    unitName: r.unitName ?? '',
+    unitName: r.unitName,
     salePrice: exactMoney(r.salePrice),
     minStock: r.minStock != null ? exactQuantity(r.minStock) : null,
     maxStock: r.maxStock != null ? exactQuantity(r.maxStock) : null,

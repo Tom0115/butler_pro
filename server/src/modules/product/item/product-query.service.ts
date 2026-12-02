@@ -55,7 +55,7 @@ type PageRow = {
   createdAt: Date;
   categoryName: string | null;
   brandName: string | null;
-  unitName: string | null;
+  unitName: string;
   stockQty: string | null;
   totalCount: bigint | number;
 };
@@ -291,7 +291,7 @@ type SuggestRow = {
   salePrice: string;
   purchasePrice: string | null;
   brandName: string | null;
-  unitName: string | null;
+  unitName: string;
   stockQty: string | null;
 };
 
@@ -320,7 +320,7 @@ export class ProductSuggestService {
       name: row.name,
       spec: row.spec,
       brandName: row.brandName,
-      unitName: row.unitName ?? '',
+      unitName: row.unitName,
       salePrice: exactMoney(row.salePrice),
       purchasePrice: row.purchasePrice == null ? null : exactMoney(row.purchasePrice),
       stockQty: row.stockQty == null ? '0.00' : exactQuantity(row.stockQty),
