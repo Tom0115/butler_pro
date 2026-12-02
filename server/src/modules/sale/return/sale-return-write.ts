@@ -20,7 +20,7 @@ import {
   CUSTOM_PRODUCT_UNIT_REQUIRED,
   LINE_PRICE_INCONSISTENT,
   ORDER_VERSION_CONFLICT,
-  assertNoDuplicateProductIds,
+  assertNoDuplicateProductNames,
   assertProductsPresent,
   productMissingMessage,
 } from '../sale-shared.js';
@@ -68,7 +68,6 @@ export async function buildReturnLines(
     }
   });
   const stdIds = items.map((i) => i.productId).filter((v): v is string => v != null);
-  assertNoDuplicateProductIds(stdIds);
   const products = await db.product.findMany({
     where: { id: { in: stdIds.map((v) => toDbId(v)) } },
     select: {
@@ -81,6 +80,7 @@ export async function buildReturnLines(
       unit: { select: { name: true } },
     },
   });
+  assertNoDuplicateProductNames(products);
   assertProductsPresent(stdIds, products.map((p) => p.id));
   const byId = new Map(products.map((p) => [p.id, p]));
   return items.map((i) => {

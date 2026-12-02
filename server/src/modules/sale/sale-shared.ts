@@ -46,16 +46,21 @@ export const SALE_ITEM_PRODUCT_DUPLICATED = {
   message: '明细中存在重复商品，请合并同商品行',
 };
 
-export function saleItemDupMessage(dupIds: string[]): string {
-  return `明细中存在重复商品（商品 ${dupIds.join('、')}），请合并同商品行`;
+const DUP_NAME_LIMIT = 5;
+
+export function saleItemDupMessage(dupNames: string[]): string {
+  const shown = dupNames.slice(0, DUP_NAME_LIMIT).join('、');
+  return `明细中存在重复商品（${shown}），请合并同商品行`;
 }
 
-export function assertNoDuplicateProductIds(productIds: string[]): void {
-  const seen = new Set<string>();
+export function assertNoDuplicateProductNames(
+  products: ReadonlyArray<{ id: bigint; name: string }>,
+): void {
+  const seen = new Set<bigint>();
   const dups = new Set<string>();
-  for (const id of productIds) {
-    if (seen.has(id)) dups.add(id);
-    seen.add(id);
+  for (const p of products) {
+    if (seen.has(p.id)) dups.add(p.name);
+    seen.add(p.id);
   }
   if (dups.size > 0) {
     throw new BizException(SALE_ITEM_PRODUCT_DUPLICATED.code, saleItemDupMessage([...dups]));

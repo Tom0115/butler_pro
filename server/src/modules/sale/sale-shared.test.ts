@@ -4,7 +4,7 @@ import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import {
-  assertNoDuplicateProductIds,
+  assertNoDuplicateProductNames,
   assertProductsPresent,
   isCompletedSalesOrder,
   missingProductIds,
@@ -122,23 +122,46 @@ describe('assertProductsPresent（统一 PRODUCT_NOT_FOUND）', () => {
   });
 });
 
-describe('assertNoDuplicateProductIds（明细判重）', () => {
-  it('重复时抛 ORDER_ITEM_PRODUCT_DUPLICATED，message 列出全部重复 id', () => {
+describe('assertNoDuplicateProductNames（明细判重）', () => {
+  it('重复时抛 ORDER_ITEM_PRODUCT_DUPLICATED，message 列出全部重复商品名', () => {
     assert.throws(
-      () => assertNoDuplicateProductIds(['7', '3', '7', '3', '9']),
+      () =>
+        assertNoDuplicateProductNames([
+          { id: 7n, name: '可乐' },
+          { id: 3n, name: '雪碧' },
+          { id: 7n, name: '可乐' },
+          { id: 3n, name: '雪碧' },
+          { id: 9n, name: '芬达' },
+        ]),
       (err: unknown) => {
         assert.ok(err instanceof BizException);
         assert.equal(err.bizCode, ERR.ORDER.ITEM_PRODUCT_DUPLICATED);
         assert.notEqual(err.bizCode, ERR.VALIDATION.FAILED);
-        assert.equal(err.bizMessage, '明细中存在重复商品（商品 7、3），请合并同商品行');
+        assert.equal(err.bizMessage, '明细中存在重复商品（可乐、雪碧），请合并同商品行');
         return true;
       },
     );
   });
 
-  it('无重复不抛；自定义行（null）已在上游过滤，不参与判重', () => {
-    assert.doesNotThrow(() => assertNoDuplicateProductIds(['1', '2', '3']));
-    assert.doesNotThrow(() => assertNoDuplicateProductIds([]));
+  it('message 截断前 5 个重复名', () => {
+    assert.throws(
+      () =>
+        assertNoDuplicateProductNames(
+          [1n, 2n, 3n, 4n, 5n, 6n, 7n].flatMap((id) => [
+            { id, name: `商品${id}` },
+            { id, name: `商品${id}` },
+          ])),
+      (err: unknown) => {
+        assert.ok(err instanceof BizException);
+        assert.equal(err.bizMessage, '明细中存在重复商品（商品1、商品2、商品3、商品4、商品5），请合并同商品行');
+        return true;
+      },
+    );
+  });
+
+  it('无重复不抛', () => {
+    assert.doesNotThrow(() => assertNoDuplicateProductNames([{ id: 1n, name: 'a' }, { id: 2n, name: 'b' }]));
+    assert.doesNotThrow(() => assertNoDuplicateProductNames([]));
   });
 });
 

@@ -24,7 +24,7 @@ import {
   CUSTOM_PRODUCT_UNIT_REQUIRED,
   LINE_PRICE_INCONSISTENT,
   ORDER_VERSION_CONFLICT,
-  assertNoDuplicateProductIds,
+  assertNoDuplicateProductNames,
   assertProductsPresent,
   isCompletedSalesOrder,
   productMissingMessage,
@@ -88,7 +88,6 @@ export async function buildSaleLines(
   db: Pick<Prisma.TransactionClient, 'product'>,
 ): Promise<PricedSaleLine[]> {
   const standard = items.filter((i) => i.productId != null);
-  assertNoDuplicateProductIds(standard.map((i) => i.productId as string));
   const products = await db.product.findMany({
     where: { id: { in: standard.map((i) => toDbId(i.productId as string)) } },
     select: {
@@ -101,6 +100,7 @@ export async function buildSaleLines(
       unit: { select: { name: true } },
     },
   });
+  assertNoDuplicateProductNames(products);
   assertProductsPresent(
     standard.map((i) => i.productId as string),
     products.map((p) => p.id),
