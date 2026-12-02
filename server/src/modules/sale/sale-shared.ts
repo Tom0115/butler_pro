@@ -95,15 +95,11 @@ function pad(n: number): string {
 }
 
 export async function nextOrderNo(
-  db: Prisma.TransactionClient | { $queryRaw: Prisma.TransactionClient['$queryRaw'] },
+  db: { $queryRaw: Prisma.TransactionClient['$queryRaw'] },
   table: OrderNoTable,
-
-  _prefix?: string,
 ): Promise<string> {
   const scope = SCOPES[table];
-
   const day = formatDate();
-
   const rows = await db.$queryRaw<Array<{ seq: number }>>`
     INSERT INTO order_no_counters (scope, day, seq)
     VALUES (${scope}, ${day}::date, 1)
@@ -113,7 +109,6 @@ export async function nextOrderNo(
   `;
   const seq = rows[0]?.seq;
   if (seq == null) {
-
     throw new Error(`单号计数器未返回序号（scope=${scope} day=${day}）`);
   }
   return `${scope}${day.replace(/-/g, '')}-${pad(seq)}`;

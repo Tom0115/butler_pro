@@ -37,12 +37,6 @@ describe('nextOrderNo（计数器取号）', () => {
     assert.match(b, /^XS\d{8}-12345$/);
   });
 
-  it('前缀由表名白名单决定，忽略调用方传入的 prefix', async () => {
-
-    const no = await nextOrderNo(fakeDb(1).db as never, 'sales_orders', 'WRONG');
-    assert.match(no, /^XS\d{8}-0001$/, `实际 ${no}`);
-  });
-
   it('两类单据各有固定前缀', async () => {
     const cases: Array<[string, RegExp]> = [
       ['sales_orders', /^XS/],
