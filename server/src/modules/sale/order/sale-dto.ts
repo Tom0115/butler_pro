@@ -93,7 +93,7 @@ export function invoiceSummaryOf(
   items: Array<{
     amount: DecInput;
     taxAmount: DecInput;
-    taxRate: { toString(): string } | string;
+    taxRate: { toString(): string };
   }>,
   discountAmount: DecInput,
 ): { netAmount: string; taxAmount: string; amountWithTax: string } {
@@ -101,7 +101,7 @@ export function invoiceSummaryOf(
     items.map((i) => ({
       netAmount: i.amount,
       taxAmount: i.taxAmount,
-      taxRate: typeof i.taxRate === 'string' ? i.taxRate : i.taxRate.toString(),
+      taxRate: i.taxRate.toString(),
     })),
     discountAmount,
   );
