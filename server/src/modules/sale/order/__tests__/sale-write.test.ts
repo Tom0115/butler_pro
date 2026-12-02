@@ -1,7 +1,16 @@
 
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyOrderDiscount, computeSaleTotals, saleItemCreateData, type PricedSaleLine } from '../sale-write.js';
+import { ERR } from '@butler/api-contracts';
+import { BizException } from '../../../../common/exceptions/biz.exception.js';
+import {
+  applyOrderDiscount,
+  buildSaleLines,
+  computeSaleTotals,
+  saleItemCreateData,
+  type PricedSaleLine,
+  type SaleLineInput,
+} from '../sale-write.js';
 
 function line(over: Partial<PricedSaleLine>): PricedSaleLine {
   return {
@@ -98,5 +107,101 @@ describe('applyOrderDiscount', () => {
     const r = applyOrderDiscount('100.00', '3.456');
     assert.equal(r.discount, '3.46');
     assert.equal(r.net, '96.54');
+  });
+});
+
+function inputLine(over: Partial<SaleLineInput>): SaleLineInput {
+  return {
+    productId: null,
+    name: '运费',
+    unit: '次',
+    spec: null,
+    qty: '2',
+    preDiscountUnitPrice: '10',
+    finalUnitPrice: '10',
+    discountRate: '100',
+    taxRate: '0',
+    remark: null,
+    ...over,
+  };
+}
+
+describe('buildSaleLines', () => {
+  it('纯手打单据不触发商品表查询，且 5 个数值字段全部归一', async () => {
+    let queried = false;
+    const db = {
+      product: {
+        findMany: async () => {
+          queried = true;
+          return [];
+        },
+      },
+    } as unknown as Parameters<typeof buildSaleLines>[1];
+
+    const lines = await buildSaleLines([inputLine({ qty: '2', preDiscountUnitPrice: '10', finalUnitPrice: '10' })], db);
+    assert.equal(queried, false);
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0].kind, 'custom');
+    assert.equal(lines[0].qty, '2.00');
+    assert.equal(lines[0].preDiscountUnitPrice, '10.00');
+    assert.equal(lines[0].finalUnitPrice, '10.00');
+    assert.equal(lines[0].discountRate, '100.00');
+    assert.equal(lines[0].taxRate, '0.00');
+    assert.equal(lines[0].lineAmount, '20.00');
+  });
+
+  it('折后价不一致在查库前 fail-fast', async () => {
+    let queried = false;
+    const db = {
+      product: {
+        findMany: async () => {
+          queried = true;
+          return [];
+        },
+      },
+    } as unknown as Parameters<typeof buildSaleLines>[1];
+
+    await assert.rejects(
+      () =>
+        buildSaleLines(
+          [inputLine({ productId: '1', preDiscountUnitPrice: '10', discountRate: '90', finalUnitPrice: '8' })],
+          db,
+        ),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+    );
+    assert.equal(queried, false);
+  });
+
+  it('标准商品正常组装快照，去重传参给 findMany', async () => {
+    let receivedIds: bigint[] = [];
+    const db = {
+      product: {
+        findMany: async (args: { where: { id: { in: bigint[] } } }) => {
+          receivedIds = args.where.id.in;
+          return [
+            {
+              id: 7n,
+              name: '可乐',
+              spec: '500ml',
+              code: 'P0007',
+              aliases: '',
+              brand: { name: '可口可乐' },
+              unit: { name: '瓶' },
+            },
+          ];
+        },
+      },
+    } as unknown as Parameters<typeof buildSaleLines>[1];
+
+    const lines = await buildSaleLines(
+      [inputLine({ productId: '7', name: null, unit: null, qty: '3', preDiscountUnitPrice: '5', finalUnitPrice: '5' })],
+      db,
+    );
+    assert.deepEqual(receivedIds, [7n]);
+    assert.equal(lines[0].kind, 'standard');
+    assert.equal(lines[0].productId, 7n);
+    assert.equal(lines[0].productName, '可乐');
+    assert.equal(lines[0].unitName, '瓶');
+    assert.equal(lines[0].lineAmount, '15.00');
   });
 });

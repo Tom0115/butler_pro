@@ -83,94 +83,142 @@ export type SaleLineInput = {
   remark: string | null;
 };
 
+type SaleProductSnapshot = {
+  id: bigint;
+  name: string;
+  spec: string | null;
+  code: string;
+  aliases: string | null;
+  brand: { name: string } | null;
+  unit: { name: string } | null;
+};
+
+type PricedAmounts = {
+  preDiscountUnitPrice: string;
+  qty: string;
+  finalUnitPrice: string;
+  discountRate: string;
+  taxRate: string;
+  lineAmount: string;
+  taxAmount: string;
+};
+
+function priceSaleLine(item: SaleLineInput): PricedAmounts {
+  const preDiscountUnitPrice = exactMoney(item.preDiscountUnitPrice);
+  const finalUnitPrice = exactMoney(item.finalUnitPrice);
+  const discountRate = exactRate(item.discountRate);
+  if (discountPrice(preDiscountUnitPrice, discountRate) !== finalUnitPrice) {
+    throw new BizException(LINE_PRICE_INCONSISTENT.code, LINE_PRICE_INCONSISTENT.message);
+  }
+  const qty = exactQuantity(item.qty);
+  const taxRate = exactRate(item.taxRate);
+  const amount = lineAmount(finalUnitPrice, qty);
+  return {
+    preDiscountUnitPrice,
+    qty,
+    finalUnitPrice,
+    discountRate,
+    taxRate,
+    lineAmount: amount,
+    taxAmount: taxOf(amount, taxRate),
+  };
+}
+
+function buildCustomSaleLine(item: SaleLineInput, priced: PricedAmounts): PricedSaleLine {
+  const name = (item.name ?? '').trim();
+  if (name === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写名称');
+  const unitName = (item.unit ?? '').trim();
+  if (unitName === '') {
+    throw new BizException(CUSTOM_PRODUCT_UNIT_REQUIRED.code, CUSTOM_PRODUCT_UNIT_REQUIRED.message);
+  }
+  const spec = (item.spec ?? '').trim() || null;
+  return {
+    kind: 'custom',
+    productId: null,
+    productName: name,
+    unitName,
+    spec,
+    brandName: null,
+    productCode: null,
+    searchText: buildItemSearchText({ name, spec }),
+    ...priced,
+    remark: item.remark,
+  };
+}
+
+function buildStandardSaleLine(
+  item: SaleLineInput,
+  priced: PricedAmounts,
+  byId: ReadonlyMap<bigint, SaleProductSnapshot>,
+): PricedSaleLine {
+  const productId = toDbId(item.productId as string);
+  const p = byId.get(productId);
+  if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, productMissingMessage(item.productId as string));
+  const unitName = p.unit?.name?.trim() ?? '';
+  if (unitName === '') {
+    throw new BizException(ERR.VALIDATION.FAILED, `商品 ${p.name} 缺少单位，不能开单`);
+  }
+  const brandName = p.brand?.name ?? null;
+  return {
+    kind: 'standard',
+    productId,
+    productName: p.name,
+    unitName,
+    spec: p.spec,
+    brandName,
+    productCode: p.code,
+    searchText: buildItemSearchText({
+      name: p.name,
+      code: p.code,
+      spec: p.spec,
+      brandName,
+      aliases: splitAliasText(p.aliases),
+    }),
+    ...priced,
+    remark: item.remark,
+  };
+}
+
 export async function buildSaleLines(
   items: SaleLineInput[],
   db: Pick<Prisma.TransactionClient, 'product'>,
 ): Promise<PricedSaleLine[]> {
-  const standard = items.filter((i) => i.productId != null);
-  const products = await db.product.findMany({
-    where: { id: { in: standard.map((i) => toDbId(i.productId as string)) } },
-    select: {
-      id: true,
-      name: true,
-      spec: true,
-      code: true,
-      aliases: true,
-      brand: { select: { name: true } },
-      unit: { select: { name: true } },
-    },
+  const pricedList = items.map((item) => {
+    const priced = priceSaleLine(item);
+    return item.productId == null ? { item, priced, custom: buildCustomSaleLine(item, priced) } : { item, priced };
   });
-  assertProductsPresent(
-    standard.map((i) => i.productId as string),
-    products.map((p) => p.id),
-  );
+
+  const standardIds = items
+    .map((i) => i.productId)
+    .filter((id): id is string => id != null);
+  const uniqueDbIds = [...new Set(standardIds.map((id) => toDbId(id)))];
+
+  const products: SaleProductSnapshot[] =
+    uniqueDbIds.length === 0
+      ? []
+      : await db.product.findMany({
+          where: { id: { in: uniqueDbIds } },
+          select: {
+            id: true,
+            name: true,
+            spec: true,
+            code: true,
+            aliases: true,
+            brand: { select: { name: true } },
+            unit: { select: { name: true } },
+          },
+        });
+
+  if (standardIds.length > 0) {
+    assertProductsPresent(
+      standardIds,
+      products.map((p) => p.id),
+    );
+  }
   const byId = new Map(products.map((p) => [p.id, p]));
   assertNoDuplicateProducts(items, byId);
-  return items.map((i) => {
-    const expectedFinal = discountPrice(i.preDiscountUnitPrice, i.discountRate);
-    if (expectedFinal !== exactMoney(i.finalUnitPrice)) {
-      throw new BizException(LINE_PRICE_INCONSISTENT.code, LINE_PRICE_INCONSISTENT.message);
-    }
-    const amount = lineAmount(i.finalUnitPrice, i.qty);
-    const taxAmount = taxOf(amount, i.taxRate);
-    if (i.productId == null) {
-      const name = (i.name ?? '').trim();
-      if (name === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写名称');
-      const unitName = (i.unit ?? '').trim();
-      if (unitName === '') throw new BizException(CUSTOM_PRODUCT_UNIT_REQUIRED.code, CUSTOM_PRODUCT_UNIT_REQUIRED.message);
-      const spec = (i.spec ?? '').trim() || null;
-      return {
-        kind: 'custom',
-        productId: null,
-        productName: name,
-        unitName,
-        spec,
-        brandName: null,
-        productCode: null,
-        searchText: buildItemSearchText({ name, spec }),
-        preDiscountUnitPrice: i.preDiscountUnitPrice,
-        qty: i.qty,
-        finalUnitPrice: i.finalUnitPrice,
-        discountRate: exactRate(i.discountRate),
-        taxRate: exactRate(i.taxRate),
-        lineAmount: amount,
-        taxAmount,
-        remark: i.remark,
-      };
-    }
-    const p = byId.get(toDbId(i.productId));
-    if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, productMissingMessage(i.productId));
-    return {
-      kind: 'standard',
-      productId: toDbId(i.productId),
-      productName: p.name,
-      unitName: (() => {
-        const unitName = p.unit?.name ?? null;
-        if (unitName == null || unitName.trim() === '') {
-          throw new BizException(ERR.VALIDATION.FAILED, `商品 ${p.name} 缺少单位，不能开单`);
-        }
-        return unitName;
-      })(),
-      spec: p.spec,
-      brandName: p.brand?.name ?? null,
-      productCode: p.code,
-      searchText: buildItemSearchText({
-        name: p.name,
-        code: p.code,
-        spec: p.spec,
-        brandName: p.brand?.name ?? null,
-        aliases: splitAliasText(p.aliases),
-      }),
-      preDiscountUnitPrice: i.preDiscountUnitPrice,
-      qty: i.qty,
-      finalUnitPrice: i.finalUnitPrice,
-      discountRate: exactRate(i.discountRate),
-      taxRate: exactRate(i.taxRate),
-      lineAmount: amount,
-      taxAmount,
-      remark: i.remark,
-    };
-  });
+
+  return pricedList.map((entry) => entry.custom ?? buildStandardSaleLine(entry.item, entry.priced, byId));
 }
 
 export function saleItemCreateData(l: PricedSaleLine) {
@@ -182,7 +230,7 @@ export function saleItemCreateData(l: PricedSaleLine) {
     brandName: l.brandName ?? null,
     productCode: l.productCode ?? null,
     searchText: l.searchText,
-    preDiscountUnitPrice: l.preDiscountUnitPrice,
+    preDiscountUnitPrice: exactMoney(l.preDiscountUnitPrice),
     qty: exactQuantity(l.qty),
     finalUnitPrice: exactMoney(l.finalUnitPrice),
     discountRate: l.discountRate,
