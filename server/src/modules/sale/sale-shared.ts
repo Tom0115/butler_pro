@@ -114,12 +114,11 @@ export async function nextOrderNo(
   return `${scope}${day.replace(/-/g, '')}-${pad(seq)}`;
 }
 
-export function collectProductIds(...groups: Array<ReadonlyArray<{ productId: string | bigint | null }>>): Set<bigint> {
+export async function lockSaleProducts(
+  tx: Prisma.TransactionClient,
+  ...groups: Array<ReadonlyArray<{ productId: string | bigint | null }>>
+): Promise<void> {
   const ids = new Set<bigint>();
   for (const group of groups) for (const item of group) if (item.productId != null) ids.add(toDbId(item.productId));
-  return ids;
-}
-
-export async function lockSaleProducts(tx: Prisma.TransactionClient, ids: Set<bigint>): Promise<void> {
   await lockProductsForEdit(tx, ids);
 }

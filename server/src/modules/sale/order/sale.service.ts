@@ -14,7 +14,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { collectProductIds, lockSaleProducts, nextOrderNo, ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-shared.js';
+import { lockSaleProducts, nextOrderNo, ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-shared.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type AuthUser } from '../../auth/auth.decorators.js';
@@ -75,7 +75,7 @@ export class SaleService {
       async (tx) => {
       const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
       if (customer) assertCustomerEnabled(customer);
-      await lockSaleProducts(tx, collectProductIds(dto.items));
+      await lockSaleProducts(tx, dto.items);
       const lines = await buildSaleLines(dto.items, tx);
       const totals = calculateSaleOrderTotals(lines, dto.discountAmount);
       const customerId = dto.customerId != null ? toDbId(dto.customerId) : null;
@@ -130,7 +130,7 @@ export class SaleService {
         where: { salesOrderId: toDbId(dto.id) },
         orderBy: { productId: 'asc' },
       });
-      await lockSaleProducts(tx, collectProductIds(items, dto.items));
+      await lockSaleProducts(tx, items, dto.items);
       const lines = await buildSaleLines(dto.items, tx);
       const effectiveDiscount = dto.discountAmount ?? locked.discountAmount ?? '0';
       const totals = calculateSaleOrderTotals(lines, effectiveDiscount);
@@ -204,7 +204,7 @@ export class SaleService {
         where: { salesOrderId: toDbId(dto.id) },
         orderBy: { productId: 'asc' },
       });
-      await lockSaleProducts(tx, collectProductIds(items));
+      await lockSaleProducts(tx, items);
       await reverseSaleStock(tx, this.inventory, toDbId(dto.id), items, operator.id, '销售单作废回滚');
       await tx.salesOrder.update({
         where: { id: toDbId(dto.id), version: locked.version },

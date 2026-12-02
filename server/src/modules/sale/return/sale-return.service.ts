@@ -10,7 +10,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
-import { collectProductIds, lockSaleProducts, nextOrderNo, ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-shared.js';
+import { lockSaleProducts, nextOrderNo, ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-shared.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
@@ -43,7 +43,7 @@ export class SaleReturnService {
       async (tx) => {
       const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
       if (customer) assertCustomerEnabled(customer);
-      await lockSaleProducts(tx, collectProductIds(dto.items));
+      await lockSaleProducts(tx, dto.items);
       const lines = await buildReturnLines(dto.items, tx);
       const requested = mergeQtyByProduct(lines);
       const returnAmount = calculateSaleReturnAmount(lines);
@@ -104,7 +104,7 @@ export class SaleReturnService {
         where: { returnOrderId: toDbId(dto.id) },
         orderBy: { productId: 'asc' },
       });
-      await lockSaleProducts(tx, collectProductIds(oldItems, dto.items));
+      await lockSaleProducts(tx, oldItems, dto.items);
       const lines = await buildReturnLines(dto.items, tx);
       const requested = mergeQtyByProduct(lines);
       const returnAmount = calculateSaleReturnAmount(lines);
@@ -176,7 +176,7 @@ export class SaleReturnService {
         where: { returnOrderId: toDbId(dto.id) },
         orderBy: { productId: 'asc' },
       });
-      await lockSaleProducts(tx, collectProductIds(items));
+      await lockSaleProducts(tx, items);
       await reverseReturnStock(tx, this.inventory, toDbId(dto.id), items, operator.id, '作废退货回滚');
       await tx.saleReturnOrder.update({
         where: { id: toDbId(dto.id), version: order.version },
