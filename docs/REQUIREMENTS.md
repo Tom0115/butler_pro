@@ -61,7 +61,7 @@
 - **价税口径（价外税计入应收）**：成交价即不含税单价；税率列自由输入 0–100 两位小数（默认 0 = 不加收，系统不判合法性），税额列只读 = round2(行金额 × 税率/100)；`应收 = Σ行(金额 + 税额) − 整单优惠`；行级 `tax_rate`/`tax_amount` + 头表 `tax_total` 落库（税额服务端算）；开票参考 detail `invoiceSummary` 三值（金额内核 `invoiceReference` 同源，纯派生不落库）。
 - **开票参考展示**：详情/POS 展示不含税净额与税额（`invoiceSummary`，服务端由 `invoiceReference` 派生、纯展示不落库）；系统不替会计开票、不存 PDF、不记票号。
 - **明细行字段锁定**：选中商品后身份字段（编码/名称/品牌/规格/单位）锁定，可重新搜索换商品；交易字段（数量/单价/折扣率/税率/备注）可改；自定义行全部可编辑；选中商品数量默认 1。
-- **两种行快照**：`list_price` 档案售价快照 + 商品身份快照（名称+规格=完整商品），行创建时点定格、改单重建行刷新，档案后改不影响历史单。
+- **两种行快照**：价格三段快照（`pre_discount_unit_price`/`discount_rate`/`final_unit_price`）+ 商品身份快照（名称+规格=完整商品），行创建时点定格、改单重建行刷新，档案后改不影响历史单。
 - **价格参考下拉**：选品后单价格下拉显示"保持当前 / 最近成交价 / 零售价 / 进货价（仅可见时）"，点击才显式选用，绝不自动带入；`POST /sale/last-price` 批量（≤50 品）。
 - **自定义行 = 非库存商品销售**：手打名称/单位/数量/单价随单销售（`product_id` 空 + 名称快照），不出库不扣库存、无商品维度；退货不支持自定义行。
 - **库存允许为负**：出库不拦截不归零，负数 = 待补录入库运营信号，流水/列表/预警如实呈现负值。
@@ -144,9 +144,9 @@
 ### 5.1 销售相关
 
 - **sales_orders**：`order_no`(XS…) 唯一、`customer_id`(空=散客)、`status` completed/cancelled、`settlement` cash/credit、`total_amount`(=折后净额=Σ行(金额+税额)−优惠)、`tax_total`、`discount_amount`(折前=total+discount)、`sale_date`、`cancel_reason/cancelled_by/cancelled_at`、`remark`、`creator_id`。无 paid_amount/payment_method/payment_status 三字段。无 completed_at（两态化后开单即出库，与 created_at 同刻冗余，2026-11-30 物理删除）。
-- **sales_order_items**：`product_id`(null=自定义行)、身份快照 `product_name/unit_name/spec/brand_name/product_code`（行创建时点定格）、`search_text`(行级聚合快照，trgm GIN)、`qty`、`list_price`(档案售价快照)、`unit_price`、`amount`(不含税)、`tax_rate`、`tax_amount`(=round2(amount×rate/100) 计入应收)、`remark`。
-- **sale_return_orders**：`return_no`(TH…)、`sales_order_id`(可空)、`customer_id`、`return_amount`(=Σ行(金额+税额))、`settlement`、`return_date`、`status` completed/cancelled、作废信息、`operator_id`。
-- **sale_return_items**：`product_id`(**可空**=自定义行只退钱不动库存，FK Restrict)、身份快照（同销售，回退当前档案值展示）、`qty`、`unit_price`(折后退回单价)、`discount_rate`(默认100)、`amount`、`tax_rate`(继承原行)、`tax_amount`。
+- **sales_order_items**：`product_id`(null=自定义行)、身份快照 `product_name/unit_name/spec/brand_name/product_code`（行创建时点定格）、`search_text`(行级聚合快照，trgm GIN)、`qty`、价格三段 `pre_discount_unit_price/ discount_rate(默认100)/ final_unit_price`(服务端校验 `final=round2(pre×rate/100)`，三段精确不互推——Decimal 舍入后任一段都不可由另两段反推，行级率需存档才能无损复现输入法)、`line_amount`(=round2(qty×final))、`tax_rate`、`tax_amount`(=round2(line_amount×rate/100) 计入应收)、`remark`。无 `list_price`（档案售价快照冗余，2026-11-17 物理删除，改价参考走 `POST /sale/last-price`）。
+- **sale_return_orders**：`return_no`(TH…)、`sales_order_id`(可空)、`customer_id`、`return_amount`(=Σ行(金额+税额))、`settlement`、`return_date`、`status` completed/cancelled、作废信息、`operator_id`。无 `tax_total`（退货无整单优惠，`return_amount` 本身即价税合计，无需税拆分快照）。
+- **sale_return_items**：`product_id`(**可空**=自定义行只退钱不动库存，FK Restrict)、身份快照（同销售，回退当前档案值展示）、`search_text`、`qty`、价格三段（同销售明细，`final_unit_price` 即折后退回单价）、`line_amount`、`tax_rate`(继承原行)、`tax_amount`。
 
 ### 5.2 库存相关
 
@@ -190,7 +190,7 @@
 
 1. **库存扣减统一收口**：所有出库/入库动作（销售出库、销售退回、采购入库、调整、冲正）必须走统一库存服务：PostgreSQL 事务内 `SELECT ... FOR UPDATE` 锁 inventories 行 → 更新库存（负库存照记，见 C2）→ 写 inventory_records → 提交，任一步失败整体回滚；**其他代码一律禁止直接写 inventories 表**
 2. **单号生成**：`前缀 + yyyyMMdd + 当日 4 位序号`——销售 XS / 退货 TH；由 `order_no_counters(scope, day, seq)` 计数器**原子取号**（`INSERT ... ON CONFLICT DO UPDATE ... RETURNING`，单条语句，无需重试）。**允许跳号**：取号在业务事务之外执行，业务回滚时已领的号不退回——刻意的性能取舍（取号若放进业务事务，计数器行锁会持有到提交，同一天的开单全被串行化，实测 20 并发慢近 20 倍）；单号只是给人看的标识，不承载连续性语义。商品编码走**另一条口径**（不是 `order_no_counters`）：`product_code_counters(scope, seq)` 单行计数器，格式 `P` + 顺序号（P1001、P10000…，不补零）——同样单条原子语句、同样允许跳号、同样在业务事务外取号，但**水位只增不退**：旧实现用「现有纯数字最大值 + 1」，而商品是硬删，删掉最大号再建档会重发同一个号，而历史单据行的 `product_code` 快照仍指向被删的旧商品（同一编码在两处指两个商品）；`P` 前缀让「这条码是系统给的」自证，`P`+数字成为手填/导入的保留段（2026-10-31）
-3. **乐观锁防并发改单**：单据表带 `version` 并发令牌（销售/退货/收款），编辑提交时回传 `expectedVersion`，服务端以单条条件更新（CAS：`WHERE id = ? AND version = ?` + `version + 1`）落库；不命中即 P2025 → 返回"单据已被他人修改，请刷新后重试"。**令牌不得用 updated_at**——秒级渲染串在同秒内两次编辑互相看不见（真库实测两次都"成功"，后写覆盖前写）
+3. **乐观锁防并发改单**：单据表带 `version` 并发令牌（销售/退货），编辑提交时回传 `expectedVersion`，服务端以单条条件更新（CAS：`WHERE id = ? AND version = ?` + `version + 1`）落库；不命中即 P2025 → 返回"单据已被他人修改，请刷新后重试"。**令牌不得用 updated_at**——秒级渲染串在同秒内两次编辑互相看不见（真库实测两次都"成功"，后写覆盖前写）
 4. **只增不改表**：inventory_records、operation_logs 仅允许 INSERT/SELECT——应用层禁改 + 数据库账号不授予 UPDATE/DELETE 权限（双重保证）
 5. *（空号——原「FIFO 核销」不在当前范围；保留编号以对齐代码注释、AGENTS 铁律 13 与 conventions 的 B6/B7 引用）*
 6. **冲正重入**：修改已生效单据时同一事务内：按原明细反向冲销库存（写 reverse 流水）→ 按新明细重新出库（走 B1），全程原子

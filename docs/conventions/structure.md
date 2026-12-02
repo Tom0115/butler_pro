@@ -54,10 +54,10 @@ pnpm probe:schema       # 直查真库：手写对象（表达式/部分/trgm �
 pnpm probe:search       # 商品搜索三段：精确阶段不退化成分词 + 2b 兜底切分（跨字段连打）+ 编码档位排序（口径见 backend.md）
 pnpm probe:import-v2    # 商品导入 v2：预检 33 断言（逐行状态/缺失清单/文件内重名同码）+ 提交落库/别名拆分/期初 INIT 流水/双价格史/审计/skip·error 策略
 pnpm probe:import-counter-lock # 导入取号隔离：200 行导入预分配期间其它自动编码建品不被计数器行锁阻塞
-pnpm reconcile          # 真库对账十式：有差异即非 0 退出（金额正确性门禁）
+pnpm reconcile          # 真库对账八式：有差异即非 0 退出（金额正确性门禁）
 pnpm reconcile:emit     # 由 money-reconcile.ts 的 CHECKS 重新生成 money-reconcile.sql
 pnpm reconcile:check    # 校验 .sql 与 CHECKS 一致（防"只改一边"的静默漂移）
-pnpm drill:backup       # 备份恢复演练：真 dump→临时库 restore→行数/金额合计比对+对账十式（坑 97）
+pnpm drill:backup       # 备份恢复演练：真 dump→临时库 restore→行数/金额合计比对+对账八式（坑 97）
 pnpm check:deploy       # 部署产物结构自检（13 项：Dockerfile/tsconfig/generate/非root/端口…，坑 96）
 pnpm gate               # 快速门禁：lint → typecheck（提交前/日常必跑）
 pnpm gate:full          # 全量门禁：build 契约包 → prisma generate → lint → typecheck

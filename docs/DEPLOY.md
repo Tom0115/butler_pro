@@ -79,7 +79,7 @@
   - 只验证"产出的文件魔数对"是**不够的**——备份不可恢复等于没有备份，而这种失效
     只会在真正需要它的那天暴露（已太晚）。
   - 该命令做完整闭环：`pg_dump` → 建临时库 → `pg_restore` → **26 张表逐表行数比对**
-    + **8 个金额字段合计逐一比对**（防截断/精度丢失）→ 在恢复后的库上跑**对账十式**
+    + **8 个金额字段合计逐一比对**（防截断/精度丢失）→ 在恢复后的库上跑**对账八式**
     （确认数据不只是"能查"，而是账目仍自洽）→ 删临时库与 dump。
   - 已实测通过；反向验证：把 dump 截一半，`pg_restore` 报错、行数比对也能抓到。
   - **建议每月跑一次**（数据量增长后恢复时间会变长，需提前知道耗时）。
@@ -93,7 +93,7 @@
    docker compose exec -T postgres pg_restore -U butler -d butler --clean --if-exists < backups/butler-YYYYMMDD-HHMMSS.dump
    ```
 3. 重启：`docker compose start server nginx`
-4. 验证：登录系统 → 仪表盘/进销存汇总数字与最近流水核对一致（对账十式必须全 0 差异：
+4. 验证：登录系统 → 仪表盘/进销存汇总数字与最近流水核对一致（对账八式必须全 0 差异：
    手动跑 `scripts/money-reconcile.sh`，或 `docker compose exec -T postgres psql -U butler_app
    -d butler -v ON_ERROR_STOP=1 -f - < server/scripts/money-reconcile.sql`）。
 5. 健康检查：`curl http://<host>/api/health` 应返回 `db:"ok"` 且 HTTP 200；
@@ -129,14 +129,14 @@ docker compose up -d --build     # 重建镜像；server 启动时自动 migrate
 - **非 root 运行（2026-10-22）**：server 以 `node`(1000)、nginx 以 `nginx`(101, nginx-unprivileged) 运行，容器内无 root 进程。nginx 因此监听 **8080**，compose 映射 80→8080
 - **超时护栏（2026-11-21 起请求级预算体系下线）**：连接级 `statement_timeout=30s` 刹住失控 SQL（57014 → `SYSTEM_REQUEST_TIMEOUT` 业务码）；业务事务统一 `withBusinessTx` 默认 31s/2s（> 30s，保证 57014 先于 P2028 触发）
 - **结构化日志**：`logger` 输出 **JSON Lines**（`{ts,level,msg,rid,ctx,err}`），rid 经 AsyncLocalStorage 贯穿全链路。能用 `docker logs` + `jq` 按字段查（`| jq 'select(.level=="error")'`、按 rid 捞一条请求的全部日志），而不是正则抠文本。调用方式不变（第三参数放 ctx）
-- **可观测性栈已下线（方案5）**：Prometheus / Grafana / Loki / Promtail / Alertmanager 与 `/api/metrics` 端点均已移除（原 `deploy/observability/`、`error_aggregates` 表已删除——迁移 20261108000033_drop_error_aggregates）；残余的进程内计数器 `common/metrics`（含各处 inc 调用点）与只为它服务的 `@RawResponse()` 装饰器也已删除（2026-11-21，读不到的计数不是可观测性）。排障改靠三件套：`/api/health`（探活）+ `docker logs`（JSON Lines，含 rid）+ 对账十式（账目自洽）。这是 2 人本地/内网使用的有意简化；不再维护指标基数、告警阈值与通知渠道
+- **可观测性栈已下线（方案5）**：Prometheus / Grafana / Loki / Promtail / Alertmanager 与 `/api/metrics` 端点均已移除（原 `deploy/observability/`、`error_aggregates` 表已删除——迁移 20261108000033_drop_error_aggregates）；残余的进程内计数器 `common/metrics`（含各处 inc 调用点）与只为它服务的 `@RawResponse()` 装饰器也已删除（2026-11-21，读不到的计数不是可观测性）。排障改靠三件套：`/api/health`（探活）+ `docker logs`（JSON Lines，含 rid）+ 对账八式（账目自洽）。这是 2 人本地/内网使用的有意简化；不再维护指标基数、告警阈值与通知渠道
 - **环境变量**（.env，不进仓库）：`DATABASE_URL`（应用运行时，用 `butler_app`）、`MIGRATE_DATABASE_URL`（仅迁移/备份用 `butler_migrate`）、`JWT_SECRET`、`POSTGRES_PASSWORD`、`PORT`、`HTTPS_ENABLED`（站点是否走 TLS，默认 false）、`DB_POOL_MAX`（连接池上限 1~100，默认 10；总连接数 = 本值 × 实例数，须低于 PG `max_connections` 减预留）、`DB_CONNECT_TIMEOUT_MS`（取连接排队超时 50~60000 毫秒，默认 2000）；dev/prod 各一份
 - **只增表的数据级不可篡改（2026-10-21 审计加固，兑现 B4 的"双重保证"）**：`operation_logs` / `inventory_records` 除应用层禁改外，**数据库层也禁止** UPDATE/DELETE/TRUNCATE。三个前提必须理解：① `butler` 是 superuser，**superuser 无条件绕过 ACL**（实测 REVOKE 后 `has_table_privilege` 仍 true）；② **表属主同样绕过 ACL**（实测属主 DELETE 成功、非属主被拒）；③ 所以唯一有效形态 = **应用用非属主的普通角色 `butler_app` 连接**，属主保留给迁移账号。迁移 `20261021080000_append_only_grants` 已把两张表属主转给 `butler_migrate` 并授好权限
   - 部署侧必须做：`ALTER ROLE butler_app PASSWORD '<强口令>'` + `ALTER ROLE butler_migrate PASSWORD '<强口令>'`，并把 `DATABASE_URL` 指向 `butler_app`、迁移命令用 `MIGRATE_DATABASE_URL`
   - 验证方式（上线后必做一次）：用 `butler_app` 执行 `DELETE FROM operation_logs WHERE id=1` 应返回 `permission denied`
   - **未切换账号则本约束不生效**（`butler` 是 superuser 且曾为属主）
 - **备份**：宿主机 cron 每日 02:00 `pg_dump` 到备份目录，保留 30 天；恢复流程写进部署文档。备份与恢复需用 `butler_migrate`（`butler_app` 无 `pg_dump` 所需的全表权限）
-- **每日对账 cron（2026-10-22 补，与备份同形态）**：`scripts/money-reconcile.sh` / `.ps1` 每日 02:30 跑十式恒等式，任一有差异即 `exit 1`（cron 日志可接告警）。**判定不靠 psql 退出码**——查询成功即 0 退出，差异行数是结果不是错误；真正的判定在 `money-reconcile.sql` 末尾的 DO 块（非 0 行就 `RAISE EXCEPTION`）。SQL 由 `server/scripts/money-reconcile.ts` 的 CHECKS 生成（`pnpm reconcile:emit`），`pnpm reconcile:check` 拦住"只改一边"的漂移。用 `butler_app` 纯读即可
+- **每日对账 cron（2026-10-22 补，与备份同形态）**：`scripts/money-reconcile.sh` / `.ps1` 每日 02:30 跑八式恒等式，任一有差异即 `exit 1`（cron 日志可接告警）。**判定不靠 psql 退出码**——查询成功即 0 退出，差异行数是结果不是错误；真正的判定在 `money-reconcile.sql` 末尾的 DO 块（非 0 行就 `RAISE EXCEPTION`）。SQL 由 `server/scripts/money-reconcile.ts` 的 CHECKS 生成（`pnpm reconcile:emit`），`pnpm reconcile:check` 拦住"只改一边"的漂移。用 `butler_app` 纯读即可
 - **首次上线 checklist（按序）**：`compose up`（含 PostgreSQL）→ `prisma migrate deploy` → `pnpm probe:tz` + `pnpm probe:lock`（DATABASE_URL 指向生产库：前者断言会话时区与日界分桶、后者断言 version CAS 互斥——换任何 PG 实例必跑，坑 73/74）→ 系统初始化（admin/角色/单位自动创建）→ Excel 导入商品与期初库存 → 修改 admin 密码 → 手动触发一次备份验证 cron 生效
 - **分类忽略大小写预检上线预扫（2026-10-25）**：分类保存链路加了同父级忽略大小写查重（与品牌/单位防线对齐）。部署后库里若已有大小写共存对（历史数据），这些分类的**编辑**会被预检拦住——上线前跑一条 SQL 预扫，有对先改名归一：`SELECT parent_id, string_agg(name, ' | ') FROM categories GROUP BY parent_id, lower(name) HAVING count(*) > 1;`（dev 库 2026-10-25 已扫：零共存对）
 - **分类归一化唯一索引升级预扫（2026-11-11，坑 178）**：分类唯一约束从 `lower(name)` 升级为 `normalizeForDup`（全角折半/去内部空白/剥零宽）落 `name_norm` 列 + 部分唯一索引（迁移 47/48）。**既有库升级不能一步 `migrate deploy`**（48 的哨兵会因存量行 name_norm 为空而 RAISE 中断）：在宿主机 `cd server` → ①`pnpm exec prisma migrate deploy`（只应用 47 加列）→ ②`pnpm --filter @butler/server db:backfill:name-norm`（回填 brands/units/customers/categories；存量归一重名会打印并 `exit 1`，先改名归一重跑）→ ③`pnpm exec prisma migrate deploy`（应用 48 收尾）。**全新空库直接一步 `migrate deploy` 即可**（无存量行，哨兵空过）。上线后再跑 `pnpm --filter @butler/server probe:name-norm` 应输出「五枚唯一索引就位」
