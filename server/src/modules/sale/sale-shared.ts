@@ -46,8 +46,6 @@ export const SALE_ITEM_PRODUCT_DUPLICATED = {
   message: '明细中存在重复商品，请合并同商品行',
 };
 
-const DUP_NAME_LIMIT = 5;
-
 export type DuplicateProductDetail = {
   productId: string;
   name: string;
@@ -55,31 +53,23 @@ export type DuplicateProductDetail = {
   indices: number[];
 };
 
-function formatProductLabel(name: string, spec?: string | null): string {
-  const s = spec?.trim();
-  return s ? `${name}（${s}）` : name;
-}
-
-export function saleItemDupMessage(dupNames: string[]): string {
-  const shown = dupNames.slice(0, DUP_NAME_LIMIT).join('、');
-  return `明细中存在重复商品（${shown}），请合并同商品行`;
-}
-
 export function assertNoDuplicateProducts(
   items: ReadonlyArray<{ productId?: string | null }>,
   byId: ReadonlyMap<bigint, { name: string; spec?: string | null }>,
 ): void {
-  const groups = new Map<string, number[]>();
+  const groups = new Map<bigint, number[]>();
   items.forEach((item, idx) => {
     if (item.productId == null) return;
-    const list = groups.get(item.productId);
+    const id = toDbId(item.productId);
+    const list = groups.get(id);
     if (list) list.push(idx);
-    else groups.set(item.productId, [idx]);
+    else groups.set(id, [idx]);
   });
   const dups: DuplicateProductDetail[] = [];
-  for (const [productId, indices] of groups) {
+  for (const [id, indices] of groups) {
     if (indices.length < 2) continue;
-    const info = byId.get(toDbId(productId));
+    const productId = toWireId(id);
+    const info = byId.get(id);
     dups.push({
       productId,
       name: info?.name ?? productId,
@@ -88,8 +78,15 @@ export function assertNoDuplicateProducts(
     });
   }
   if (dups.length > 0) {
-    const labels = dups.map((d) => formatProductLabel(d.name, d.spec));
-    throw new BizException(SALE_ITEM_PRODUCT_DUPLICATED.code, saleItemDupMessage(labels), dups);
+    const shown = dups
+      .slice(0, MESSAGE_LIMIT)
+      .map((d) => (d.spec ? `${d.name}（${d.spec}）` : d.name))
+      .join('、');
+    throw new BizException(
+      SALE_ITEM_PRODUCT_DUPLICATED.code,
+      `明细中存在重复商品（${shown}），请合并同商品行`,
+      dups,
+    );
   }
 }
 

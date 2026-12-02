@@ -100,12 +100,12 @@ export async function buildSaleLines(
       unit: { select: { name: true } },
     },
   });
-  const byId = new Map(products.map((p) => [p.id, p]));
-  assertNoDuplicateProducts(items, byId);
   assertProductsPresent(
     standard.map((i) => i.productId as string),
     products.map((p) => p.id),
   );
+  const byId = new Map(products.map((p) => [p.id, p]));
+  assertNoDuplicateProducts(items, byId);
   return items.map((i) => {
     const expectedFinal = discountPrice(i.preDiscountUnitPrice, i.discountRate);
     if (expectedFinal !== exactMoney(i.finalUnitPrice)) {
