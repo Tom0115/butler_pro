@@ -55,7 +55,7 @@ export function saleReturnToDto(row: ReturnRow) {
     items: row.items.map((i) => ({
       id: toWireId(i.id),
       productId: toWireIdOrNull(i.productId),
-      productName: i.productName ?? '',
+      productName: i.productName,
       productCode: i.productCode,
       brand: i.brandName,
       spec: i.spec,

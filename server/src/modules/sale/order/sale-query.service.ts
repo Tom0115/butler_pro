@@ -48,8 +48,8 @@ type SalePageRaw = {
 type SaleDetailItemRaw = {
   id: bigint;
   productId: bigint | null;
-  productName: string | null;
-  unitName: string | null;
+  productName: string;
+  unitName: string;
   spec: string | null;
   brandName: string | null;
   productCode: string | null;
@@ -243,7 +243,7 @@ export class SaleQueryService {
     const needles = detailMatchNeedles(keyword ?? '');
     dto.items = row.items.map((item, idx) => ({
       ...dto.items[idx],
-      searchMatched: needles.some((n) => (item.searchText ?? '').includes(n)),
+      searchMatched: needles.some((n) => item.searchText.includes(n)),
     }));
     return dto;
   }

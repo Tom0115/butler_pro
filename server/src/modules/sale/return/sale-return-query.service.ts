@@ -12,12 +12,12 @@ import { SALE_RETURN_NOT_FOUND } from './sale-return-write.js';
 type ReturnItemRaw = {
   id: bigint;
   productId: bigint | null;
-  productName: string | null;
+  productName: string;
   productCode: string | null;
   brandName: string | null;
   spec: string | null;
-  unitName: string | null;
-  searchText: string | null;
+  unitName: string;
+  searchText: string;
   qty: string;
   preDiscountUnitPrice: string | null;
   finalUnitPrice: string;
@@ -184,7 +184,7 @@ export class SaleReturnQueryService {
     const needles = detailMatchNeedles(keyword ?? '');
     dto.items = raw.items.map((item, idx) => ({
       ...dto.items[idx],
-      searchMatched: needles.some((n) => (item.searchText ?? '').includes(n)),
+      searchMatched: needles.some((n) => item.searchText.includes(n)),
     }));
     return dto;
   }

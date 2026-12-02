@@ -176,8 +176,8 @@ export async function buildSaleLines(
 export function saleItemCreateData(l: PricedSaleLine) {
   return {
     productId: l.productId != null ? toDbId(l.productId) : null,
-    productName: l.productName ?? null,
-    unitName: l.unitName ?? null,
+    productName: l.productName,
+    unitName: l.unitName,
     spec: l.spec ?? null,
     brandName: l.brandName ?? null,
     productCode: l.productCode ?? null,
