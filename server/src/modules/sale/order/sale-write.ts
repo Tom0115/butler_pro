@@ -21,7 +21,6 @@ import {
 } from '@butler/money-kernel';
 import { parseDate } from '../../../common/utils/date.js';
 import {
-  CUSTOM_PRODUCT_UNIT_REQUIRED,
   LINE_PRICE_INCONSISTENT,
   ORDER_VERSION_CONFLICT,
   assertNoDuplicateProducts,
@@ -126,11 +125,7 @@ function priceSaleLine(item: SaleLineInput): PricedAmounts {
 
 function buildCustomSaleLine(item: SaleLineInput, priced: PricedAmounts): PricedSaleLine {
   const name = (item.name ?? '').trim();
-  if (name === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写名称');
   const unitName = (item.unit ?? '').trim();
-  if (unitName === '') {
-    throw new BizException(CUSTOM_PRODUCT_UNIT_REQUIRED.code, CUSTOM_PRODUCT_UNIT_REQUIRED.message);
-  }
   const spec = (item.spec ?? '').trim() || null;
   return {
     kind: 'custom',
