@@ -41,12 +41,24 @@ export function assertProductsPresent(
 export const LINE_PRICE_INCONSISTENT = { code: ERR.VALIDATION.FAILED, message: '折前价、折扣率、折后价不一致' };
 export const CUSTOM_PRODUCT_UNIT_REQUIRED = { code: ERR.VALIDATION.FAILED, message: '自定义商品需填写单位' };
 
-export function assertNoDuplicateProductIds(
-  productIds: string[],
-  message = '明细中存在重复商品，请合并同商品行',
-): void {
-  if (new Set(productIds).size !== productIds.length) {
-    throw new BizException(ERR.VALIDATION.FAILED, message);
+export const SALE_ITEM_PRODUCT_DUPLICATED = {
+  code: ERR.ORDER.ITEM_PRODUCT_DUPLICATED,
+  message: '明细中存在重复商品，请合并同商品行',
+};
+
+export function saleItemDupMessage(dupIds: string[]): string {
+  return `明细中存在重复商品（商品 ${dupIds.join('、')}），请合并同商品行`;
+}
+
+export function assertNoDuplicateProductIds(productIds: string[]): void {
+  const seen = new Set<string>();
+  const dups = new Set<string>();
+  for (const id of productIds) {
+    if (seen.has(id)) dups.add(id);
+    seen.add(id);
+  }
+  if (dups.size > 0) {
+    throw new BizException(SALE_ITEM_PRODUCT_DUPLICATED.code, saleItemDupMessage([...dups]));
   }
 }
 
@@ -70,6 +82,12 @@ export function saleFkGuard(context: string, notFound?: { code: ErrorCode; messa
           code: ERR.ORDER.NOT_FOUND,
           message: '原销售单不存在或已被删除；原单仅为可选带数，可直接不关联原单重新提交',
         };
+      }
+      return undefined;
+    },
+    uniqueByField: (target: string) => {
+      if (target.includes('order_product') || target.includes('return_product')) {
+        return SALE_ITEM_PRODUCT_DUPLICATED;
       }
       return undefined;
     },

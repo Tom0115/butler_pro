@@ -323,6 +323,18 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 | 30-33 | `products_amounts_non_negative` CHECK(sale_price >= 0 且 purchase_price IS NULL 或 >= 0) | check | Prisma schema 无 CHECK 语法 | 负售价/负进货价可落库，进入开单软警示与价格史比较，金额口径从源头失真 |
 | 35-42 | `products_stock_range_valid` CHECK(min_stock/max_stock 各自 NULL 或 >= 0，且任一为 NULL 或 min<=max) | check | 同上 | 负阈值或下限大于上限可落库，库存预警（补货线/压货线）判断静默失效 |
 
+### 20261202000001_sale_add_item_product_unique — 明细级同单同商品唯一兜底
+
+「同单同商品一行」此前只活在应用层 `assertNoDuplicateProductIds`（sale-shared.ts），DB 无兜底——
+未来任何绕过 `buildSaleLines` 的写入路径（导入/批量/新端点）会静默落重复行，冲正重出时金额与库存翻倍。
+部分唯一索引（`WHERE product_id IS NOT NULL`）给自定义行留多行空间，与铁律「防重复提交 = DB 唯一键 + CAS」对齐；
+撞键经 `guardDb` 的 `uniqueByField` 翻成 `ORDER_ITEM_PRODUCT_DUPLICATED`（文案与应用层同句，见 `sale-shared.ts`）。
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 3-5 | `sales_order_items_order_product_key` UNIQUE(sales_order_id, product_id) WHERE product_id IS NOT NULL | partial-index | Prisma 无部分索引语法 | 应用层判重被绕过时静默产生重复明细行，冲正重出后金额与库存翻倍 |
+| 8-10 | `sale_return_items_return_product_key` UNIQUE(return_order_id, product_id) WHERE product_id IS NOT NULL | partial-index | 同上 | 退货明细同上 |
+
 ### 附：不算手写（容易误判，别标记）
 
 以下都是 Prisma schema 能表达、由 `migrate` / diff 生成的普通 DDL：
@@ -352,6 +364,8 @@ index products_code_lower_key
 index users_username_lower_key
 index sale_return_items_search_text_trgm_idx
 index sales_order_items_search_text_trgm_idx
+index sale_return_items_return_product_key
+index sales_order_items_order_product_key
 check inventory_records_biz_type_check
 check products_amounts_non_negative
 check products_stock_range_valid
