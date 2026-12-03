@@ -171,7 +171,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
     await service.applyCreation(txStub(captured, { id: 77n }), input({ initialQty: '3' }), opts(), operator());
-    assert.deepEqual(captured.stocked, { productId: 77n, qty: '3' });
+    assert.deepEqual(captured.stocked, { productId: 77n, qty: '3.00' });
   });
 
   it('期初库存为 0：不碰库存表（0 期初等于没有期初）', async () => {

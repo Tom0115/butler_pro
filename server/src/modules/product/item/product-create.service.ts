@@ -11,7 +11,7 @@ import type {
 } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { dec, exactQuantity } from '@butler/money-kernel';
+import { cmpMoney, exactQuantity } from '@butler/money-kernel';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -93,7 +93,7 @@ export class ProductInsertService {
     assertCodeShape(editable.code, { origin: opts.origin });
 
     const initialQty =
-      source.initialQty == null ? null : dec(assertNonNegativeQuantity(source.initialQty, '期初库存'));
+      source.initialQty == null ? null : assertNonNegativeQuantity(source.initialQty, '期初库存');
 
     if (editable.categoryId != null) await lockCategoryRow(tx, editable.categoryId);
     if (editable.brandId != null) await lockBrandRow(tx, editable.brandId);
@@ -114,10 +114,10 @@ export class ProductInsertService {
       { ...productUniqueGuard(editable.code), ...PRODUCT_FK_GUARD },
     );
 
-    if (initialQty?.gt(0)) {
+    if (initialQty != null && cmpMoney(initialQty, '0') > 0) {
       await this.inventory.applyOpeningStock(tx, {
         productId: created.id,
-        qty: initialQty.toString(),
+        qty: initialQty,
         operatorId: operator.id,
       });
     }
