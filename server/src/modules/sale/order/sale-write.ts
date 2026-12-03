@@ -13,7 +13,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { assertNonNegativeMoney } from '../../../common/money/asserts.js';
 import {
-  cmpMoney,
+  cmpDecimal,
   isNegDecimal,
   roundMoney,
   subMoney,
@@ -38,7 +38,7 @@ export function applyOrderDiscount(grossInput: DecInput, discountInput: DecInput
   const gross = assertNonNegativeMoney(roundMoney(grossInput), '折前金额');
   let discount = roundMoney(discountInput);
   if (isNegDecimal(discount)) discount = roundMoney('0');
-  if (cmpMoney(discount, gross) > 0) discount = gross;
+  if (cmpDecimal(discount, gross) > 0) discount = gross;
   return {
     gross,
     discount,

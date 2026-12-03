@@ -10,7 +10,7 @@ import {
   type StandardSaleItemInput,
 } from '@butler/api-contracts';
 import {
-  cmpMoney,
+  cmpDecimal,
   exactMoney,
   exactQuantity,
   exactRate,
@@ -253,12 +253,12 @@ type PricedAmounts = {
 function priceSaleLine(item: SaleItemInput): PricedAmounts {
   const preDiscountUnitPrice = assertNonNegativeMoney(item.preDiscountUnitPrice, '单价');
   const finalUnitPrice = assertNonNegativeMoney(item.finalUnitPrice, '单价');
-  if (cmpMoney(finalUnitPrice, preDiscountUnitPrice) > 0) {
+  if (cmpDecimal(finalUnitPrice, preDiscountUnitPrice) > 0) {
     throw new BizException(ERR.VALIDATION.FAILED, FINAL_PRICE_ABOVE_PRE_MESSAGE);
   }
   const discountRate = reconcileDiscountRate(preDiscountUnitPrice, finalUnitPrice, item.discountRate);
   const qty = exactQuantity(item.qty);
-  if (cmpMoney(qty, '0') <= 0) {
+  if (cmpDecimal(qty, '0') <= 0) {
     throw new BizException(ERR.VALIDATION.FAILED, '数量须大于 0');
   }
   const taxRate = exactRate(item.taxRate);

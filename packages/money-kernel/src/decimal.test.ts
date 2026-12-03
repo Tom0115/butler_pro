@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Decimal } from 'decimal.js';
-import { dec, describe as describeValue, equalsDecimal, isDecimalText, MoneyDecimal } from './decimal.js';
+import { dec, describe as describeValue, isDecimalText, MoneyDecimal } from './decimal.js';
 import { MoneyError } from './errors.js';
 
 describe('dec', () => {
@@ -58,31 +58,5 @@ describe('dec', () => {
     assert.equal(describeValue(null), 'null');
     assert.equal(describeValue(undefined), 'undefined');
     assert.equal(describeValue(1), '1');
-  });
-});
-
-describe('equalsDecimal', () => {
-  it('compares numeric value, not text: trailing zeros and scale irrelevant', () => {
-    assert.equal(equalsDecimal('3', '3.00'), true);
-    assert.equal(equalsDecimal('20.0', '20.00'), true);
-    assert.equal(equalsDecimal('0', '-0'), true);
-    assert.equal(equalsDecimal('3', '4'), false);
-    assert.equal(equalsDecimal('3.01', '3.001'), false);
-  });
-
-  it('accepts same-value Decimal instances', () => {
-    assert.equal(equalsDecimal(new MoneyDecimal('5'), '5.000'), true);
-  });
-
-  it('rejects number at runtime', () => {
-    assert.throws(
-      () => equalsDecimal(3 as unknown as string, '3'),
-      (e: unknown) => e instanceof MoneyError && e.code === 'INVALID_DECIMAL',
-    );
-  });
-
-  it('rejects invalid text and null', () => {
-    assert.throws(() => equalsDecimal('1e3', '1000'), MoneyError);
-    assert.throws(() => equalsDecimal(null as unknown as string, '3'), MoneyError);
   });
 });

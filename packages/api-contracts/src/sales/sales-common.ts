@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { cmpMoney, isMoneyError } from '@butler/money-kernel';
+import { cmpDecimal, isMoneyError } from '@butler/money-kernel';
 import { PageQuerySchema } from '../core/pagination.js';
 import { dateStringSchema } from '../core/date-field.js';
 import { discountRateDtoSchema, discountRateInputSchema, moneyDtoSchema, moneyInputSchema, positiveQuantityInputSchema, quantityDtoSchema, taxRateDtoSchema, taxRateInputSchema } from '../core/money-field.js';
@@ -116,7 +116,7 @@ function checkFinalNotAbovePre(
   ctx: z.RefinementCtx,
 ): void {
   try {
-    if (cmpMoney(item.finalUnitPrice, item.preDiscountUnitPrice) > 0) {
+    if (cmpDecimal(item.finalUnitPrice, item.preDiscountUnitPrice) > 0) {
       ctx.addIssue({
         code: 'custom',
         path: ['finalUnitPrice'],

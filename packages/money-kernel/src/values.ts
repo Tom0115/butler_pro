@@ -100,18 +100,33 @@ export function sumQuantity(values: readonly DecInput[]): string {
   return sumOf(values, exactQuantity, QUANTITY_SCALE, QUANTITY_MAX_TEXT, '数量');
 }
 
+// 数量取负：冲正反向流水专用，-0 归 +0 后经 exactQuantity 输出 canonical 文本
+export function negateQuantity(value: DecInput): string {
+  return exactQuantity(normZero(dec(value).negated()));
+}
+
 // 金额差值 a − b：half-up 两位文本（差额类派生：抹零反算、余额变动）
 export function subMoney(a: DecInput, b: DecInput): string {
   return roundMoney(dec(a).minus(dec(b)));
 }
 
-// 金额精确比较：返回 -1/0/1，禁止文本直接比较或转 number 后比较
-export function cmpMoney(a: DecInput, b: DecInput): -1 | 0 | 1 {
+// 精确序比较：返回 -1/0/1（数值比较与 scale 无关），金额/数量共用的域中立原语，禁止文本直接比较或转 number 后比较
+export function cmpDecimal(a: DecInput, b: DecInput): -1 | 0 | 1 {
   return dec(a).cmp(dec(b)) as -1 | 0 | 1;
+}
+
+// 精确等值比较：按数值而非文本比较（"3" 与 "3.00" 相等），与 scale 无关，金额/数量两域共用的域中立原语（cmpDecimal 的布尔镜像）
+export function equalsDecimal(a: DecInput, b: DecInput): boolean {
+  return dec(a).equals(dec(b));
 }
 
 // 值是否小于零（值语义：'-0' 为零不判负，调用方无需预归一）
 export function isNegDecimal(value: DecInput): boolean {
   return dec(value).lt(0);
+}
+
+// 值是否为零（值语义：'-0.00' 为零，调用方无需预归一；非法文本抛 MoneyError 与 dec 同口径）
+export function isZeroDecimal(value: DecInput): boolean {
+  return dec(value).isZero();
 }
 

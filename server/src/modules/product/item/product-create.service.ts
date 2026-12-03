@@ -11,7 +11,7 @@ import type {
 } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { cmpMoney, exactQuantity } from '@butler/money-kernel';
+import { cmpDecimal, exactQuantity } from '@butler/money-kernel';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -114,7 +114,7 @@ export class ProductInsertService {
       { ...productUniqueGuard(editable.code), ...PRODUCT_FK_GUARD },
     );
 
-    if (initialQty != null && cmpMoney(initialQty, '0') > 0) {
+    if (initialQty != null && cmpDecimal(initialQty, '0') > 0) {
       await this.inventory.applyOpeningStock(tx, {
         productId: created.id,
         qty: initialQty,

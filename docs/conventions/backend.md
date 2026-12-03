@@ -293,7 +293,7 @@
 ### 五条底线
 
 1. **十进制运算，全程无浮点；wire 恒为字符串**——钱的算术只发生在 `@butler/money-kernel`（隔离的 decimal.js 实例 `MoneyDecimal`，precision 50 + half-up）。API 传输层金额/数量/费率**一律 canonical 十进制文本**（两位小数固定 `"12.30"`）。JS number 只允许出现在前端展示终点（图表可在组件内自行转换）。
-2. **计算收口**——所有金额算术收口在 money-kernel 的值文本函数与公式（string 进 canonical 两位文本出，Decimal 只在函数体内存活），业务代码禁止散写 `qty * price`，server 直引内核（`exactMoney`/`exactQuantity`/`exactRate`/`sumMoney`/公式），无门面。业务侧传入 canonical 文本/Decimal，**禁止** `Number(decimal)` 后再算术。前端算术收口 `client/src/utils/money.ts`（同口径），页面禁止散写 `Math.round(v * 100) / 100`。
+2. **计算收口**——所有十进制算术收口在 money-kernel 的值文本函数与公式（string 进 canonical 两位文本出，Decimal 只在内核函数体内与 wire 边界适配点存活），业务代码禁止散写 `qty * price` 或任何 decimal.js 实例方法（`plus`/`minus`/`negated`/`isZero`/`isNegative`/`lt`/`gt` 全禁），server 直引内核：文本化 `exactMoney`/`exactQuantity`/`exactRate`，算术 `sumMoney`/`sumQuantity`/`subMoney`/`negateQuantity`，比较谓词族 `cmpDecimal`/`equalsDecimal`/`isNegDecimal`/`isZeroDecimal`，公式，无门面。业务侧传入 canonical 文本/Decimal，**禁止** `Number(decimal)` 后再算术。前端算术收口 `client/src/utils/money.ts`（同口径），页面禁止散写 `Math.round(v * 100) / 100`。
 3. **舍入策略显式且唯一**——四舍五入（half-up）；行金额 = 数量 × 单价后**立即 round2**，单据总额 = 各行金额相加；同一链路绝不混用「先舍入再求和」与「先求和再舍入」。
 4. **计算结果不落库**——金额合计/税额由服务层算，前端不传不存计算结果（不落库、不缓存派生值）。
 5. **每笔钱可对账**——恒等式随时可验，不一致即 bug 停手排查（见「对账防线」）。
@@ -317,7 +317,8 @@
 - **值域护栏**：上界 = 登记册 `MONEY_MAX_TEXT`/`QUANTITY_MAX_TEXT`（decimal(12,2) → 9999999999.99）；`exactMoney` 严格校验（拒超 2 位/超量级，不静默舍入）、`roundMoney` half-up 量化，超限抛 `OUT_OF_RANGE`；canonical 文本永不输出指数形式。**率（÷100 后的比率）不设常量不设守卫**——百分数 ≤2 位则比率 ≤4 位是数学必然，死守卫防不了任何真实输入。
 - **number 全域禁入**：`DecInput = string | Decimal`，率入参恒 string；`dec()` 用 `Decimal.isDecimal` 识别 Prisma 实例并按 constructor 归一，收到 number 一律 `INVALID_DECIMAL`。页面行状态的率也是 canonical 文本（`normRate`/`normTax` 于 trade-line 单源钳制）。
 - **落库/外发点优先用严格函数**：`exactMoney` 拒绝超过 2 位小数的入参，不静默量化；确需容错归一（如整单优惠入口接收 wire 文本）才用 `roundMoney`，且只用于计算前归一——避免「内存值已取整、DB 列又静默四舍五入」的双口径。
-- **等值/序比较各归其位**：等值比较用 `equalsDecimal`（decimal.ts，域中立原语——数值相等与 scale 无关，金额/数量共用，比较侧无域差异；域差异只在写入侧 `exactMoney`/`exactQuantity` 的校验口径），序比较用 `cmpMoney`；两者均拒 number 拒 null，**null 预检属业务层薄壳职责**（DB 列可空是 schema 事实非数值语义），变更检测（changed 数组）一律走等值原语而非文本 `===`（字典序会错）。
+- **比较/谓词族四件套全在 values.ts（2026-12-03 聚拢）**：序比较 `cmpDecimal`（原 `cmpMoney`，域中立故去 Money 前缀）、等值 `equalsDecimal`（原在 decimal.ts，与 cmpMoney 同构双胞胎，纯诞生时序分居，迁来聚族）、判负 `isNegDecimal`、判零 `isZeroDecimal`——均 `DecInput` 进布尔/序出、无域校验、数值比较与 scale 无关（`'3'`=`'3.00'`），金额/数量共用无域差异（域差异只在写入侧 `exactMoney`/`exactQuantity` 校验口径）；均拒 number 拒 null，**null 预检属业务层薄壳职责**（DB 列可空是 schema 事实非数值语义），变更检测（changed 数组）一律走等值原语而非文本 `===`（字典序会错）。
+- **内核两层判据**：凡 `DecInput` 进、布尔/序/canonical 文本出的（文本化/算术/谓词）在 `values.ts`；`decimal.ts` 冻结为实例机制层（`MoneyDecimal`/`dec`/`normZero`/`DecInput`/`isDecimalText`/`describe`），只维护不扩编——业务问「怎么比较/怎么归一成域文本」进 values.ts，内核问「入参是不是安全实例」归 decimal.ts。
 
 ### 折扣率与行金额
 

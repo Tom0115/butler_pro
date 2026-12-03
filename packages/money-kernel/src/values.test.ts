@@ -1,17 +1,21 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  cmpMoney,
+  cmpDecimal,
+  equalsDecimal,
   exactMoney,
   exactQuantity,
   isNegDecimal,
+  isZeroDecimal,
   exactRate,
+  negateQuantity,
   roundMoney,
   roundQuantity,
   subMoney,
   sumMoney,
   sumQuantity,
 } from './values.js';
+import { MoneyDecimal } from './decimal.js';
 import { MoneyError } from './errors.js';
 
 function throwsCode(code: string, fn: () => unknown): void {
@@ -81,18 +85,70 @@ describe('sumMoney / sumQuantity', () => {
   });
 });
 
-describe('subMoney / cmpMoney / isNegDecimal', () => {
-  it('subtracts and compares', () => {
+describe('subMoney / negateQuantity', () => {
+  it('subtracts money and negates quantity', () => {
     assert.equal(subMoney('3.30', '0.30'), '3.00');
     assert.equal(subMoney('1.00', '3.00'), '-2.00');
-    assert.equal(cmpMoney('1.00', '2.00'), -1);
-    assert.equal(cmpMoney('2.00', '1.00'), 1);
-    assert.equal(cmpMoney('1.00', '1.00'), 0);
+    assert.equal(negateQuantity('3.5'), '-3.50');
+    assert.equal(negateQuantity('-2'), '2.00');
+  });
+
+  it('negateQuantity normalizes negative zero and rejects extra scale', () => {
+    assert.equal(negateQuantity('0'), '0.00');
+    assert.equal(negateQuantity('0.00'), '0.00');
+    assert.equal(negateQuantity('-0.00'), '0.00');
+    throwsCode('SCALE_EXCEEDED', () => negateQuantity('1.234'));
+  });
+
+  it('negateQuantity accepts Decimal instances and rejects invalid input', () => {
+    assert.equal(negateQuantity(new MoneyDecimal('1.25')), '-1.25');
+    throwsCode('INVALID_DECIMAL', () => negateQuantity(3 as unknown as string));
+  });
+});
+
+describe('cmpDecimal / equalsDecimal / isNegDecimal / isZeroDecimal', () => {
+  it('orders and compares numerically, not by text', () => {
+    assert.equal(cmpDecimal('1.00', '2.00'), -1);
+    assert.equal(cmpDecimal('2.00', '1.00'), 1);
+    assert.equal(cmpDecimal('1.00', '1.00'), 0);
+    assert.equal(cmpDecimal('0.1', '0.10'), 0);
+    assert.equal(equalsDecimal('3', '3.00'), true);
+    assert.equal(equalsDecimal('20.0', '20.00'), true);
+    assert.equal(equalsDecimal('0', '-0'), true);
+    assert.equal(equalsDecimal('3', '4'), false);
+    assert.equal(equalsDecimal('3.01', '3.001'), false);
+  });
+
+  it('equalsDecimal accepts same-value Decimal instances', () => {
+    assert.equal(equalsDecimal(new MoneyDecimal('5'), '5.000'), true);
+  });
+
+  it('comparison primitives reject number and invalid input', () => {
+    assert.throws(
+      () => equalsDecimal(3 as unknown as string, '3'),
+      (e: unknown) => e instanceof MoneyError && e.code === 'INVALID_DECIMAL',
+    );
+    assert.throws(() => equalsDecimal('1e3', '1000'), MoneyError);
+    assert.throws(() => equalsDecimal(null as unknown as string, '3'), MoneyError);
+    assert.throws(() => cmpDecimal(1 as unknown as string, '1'), MoneyError);
+  });
+
+  it('predicate family uses value semantics for negative zero', () => {
     assert.equal(isNegDecimal('-0.01'), true);
     assert.equal(isNegDecimal('0.00'), false);
     assert.equal(isNegDecimal('-0'), false);
     assert.equal(isNegDecimal('-0.00'), false);
     assert.equal(isNegDecimal('5'), false);
+    assert.equal(isZeroDecimal('0'), true);
+    assert.equal(isZeroDecimal('0.00'), true);
+    assert.equal(isZeroDecimal('-0.00'), true);
+    assert.equal(isZeroDecimal('0.01'), false);
+    assert.equal(isZeroDecimal('-3'), false);
+  });
+
+  it('isZeroDecimal rejects invalid input with MoneyError', () => {
+    throwsCode('INVALID_DECIMAL', () => isZeroDecimal('abc'));
+    throwsCode('INVALID_DECIMAL', () => isZeroDecimal(0 as unknown as string));
   });
 });
 
