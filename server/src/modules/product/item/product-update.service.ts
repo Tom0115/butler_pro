@@ -4,9 +4,7 @@ import {
   LOG_ACTIONS,
   LOG_MODULES,
   PRICE_TARGET,
-  STOCK_RANGE_MESSAGE_TEXT,
   isReservedAutoCode,
-  isStockRangeReversed,
 } from '@butler/api-contracts';
 import type {
   ProductDto,
@@ -36,9 +34,11 @@ import {
   PRODUCT_NOT_FOUND,
   productUniqueGuard,
 } from './product-guard.js';
+import { assertCodeShape } from './product-code.js';
 import { assertProductNotInUse } from './product-in-use.js';
 import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
 import {
+  assertNonNegativeMoney,
   decimalEquals,
   recordPriceHistory,
   type PriceChange,
@@ -123,8 +123,11 @@ export class ProductUpdateService {
     }
     assertCasVersion(before, PRODUCT_CAS, dto.version);
 
-    if (dto.code !== undefined && dto.code !== before.code && isReservedAutoCode(dto.code)) {
-      throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
+    if (dto.code !== undefined && dto.code !== before.code) {
+      if (isReservedAutoCode(dto.code)) {
+        throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
+      }
+      assertCodeShape(dto.code, { origin: 'manual' });
     }
 
     const { input, data, changed } = buildProductUpdatePatch(before, dto);
@@ -132,11 +135,6 @@ export class ProductUpdateService {
 
     if (dto.unitId !== undefined) {
       await assertUnitExists(tx, dto.unitId, !unitChanged);
-    }
-    if (isStockRangeReversed(input.minStock, input.maxStock)) {
-      throw new BizException(ERR.VALIDATION.FAILED, STOCK_RANGE_MESSAGE_TEXT, [
-        { field: 'maxStock', message: STOCK_RANGE_MESSAGE_TEXT },
-      ]);
     }
 
     return { before, input, data, changed, unitChanged, beforeUnitName: null, afterUnitName: null };
@@ -279,11 +277,19 @@ export class ProductPriceService {
   ) {}
 
   async updatePrice(dto: ProductUpdatePriceDto, operator: AuthUser): Promise<ProductDto> {
-    if (dto.salePrice !== undefined && dto.expectedSalePrice === undefined) {
-      throw new BizException(ERR.VALIDATION.FAILED, '改价必须携带期望售价');
+    if (dto.salePrice !== undefined) {
+      if (dto.expectedSalePrice === undefined) {
+        throw new BizException(ERR.VALIDATION.FAILED, '改价必须携带期望售价');
+      }
+      assertNonNegativeMoney(dto.salePrice, '零售价');
     }
-    if (dto.purchasePrice !== undefined && dto.expectedPurchasePrice === undefined) {
-      throw new BizException(ERR.VALIDATION.FAILED, '改价必须携带期望进货价');
+    if (dto.purchasePrice !== undefined) {
+      if (dto.expectedPurchasePrice === undefined) {
+        throw new BizException(ERR.VALIDATION.FAILED, '改价必须携带期望进货价');
+      }
+      if (dto.purchasePrice != null) {
+        assertNonNegativeMoney(dto.purchasePrice, '进货价');
+      }
     }
 
     return withWriteTx(
@@ -352,12 +358,15 @@ export class ProductPriceService {
     let saleTo = ctx.saleFrom;
     let purchaseTo = ctx.purchaseFrom;
 
-    if (dto.salePrice !== undefined && !decimalEquals(dto.salePrice, ctx.saleFrom)) {
-      saleTo = exactMoney(dto.salePrice);
-      data.salePrice = saleTo;
+    if (dto.salePrice !== undefined) {
+      const next = assertNonNegativeMoney(dto.salePrice, '零售价');
+      if (!decimalEquals(next, ctx.saleFrom)) {
+        saleTo = next;
+        data.salePrice = saleTo;
+      }
     }
     if (dto.purchasePrice !== undefined) {
-      const next = dto.purchasePrice == null ? null : exactMoney(dto.purchasePrice);
+      const next = dto.purchasePrice == null ? null : assertNonNegativeMoney(dto.purchasePrice, '进货价');
       if (!decimalEquals(next, ctx.purchaseFrom)) {
         purchaseTo = next;
         data.purchasePrice = next;

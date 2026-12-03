@@ -597,6 +597,15 @@ describe('ProductUpdateService.update · 编辑的保留段语义', () => {
     assert.equal(keep.spy.wrote?.code, 'H9001');
     assert.equal(keep.spy.casCalls, 1);
   });
+
+  it('把编码改成非法字符或含空格：拒（PRODUCT_CODE_INVALID），不写库', async () => {
+    const { svc, spy } = buildUpdate({ before: { ...beforeRow(), code: 'P1001' } });
+    await assert.rejects(
+      () => svc.update(updateDto({ code: 'A B' }), operator),
+      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.CODE_INVALID,
+    );
+    assert.equal(spy.casCalls, 0);
+  });
 });
 
 describe('ProductPriceService.updatePrice · 行内改价', () => {
@@ -611,6 +620,19 @@ describe('ProductPriceService.updatePrice · 行内改价', () => {
     assert.deepEqual(spy.priceRows, []);
     assert.deepEqual(spy.logs, []);
     assert.equal(out.salePrice, '19.90');
+  });
+
+  it('行内改价拒绝负售价与负进货价', async () => {
+    const { svc, spy } = buildPrice();
+    await assert.rejects(
+      () => svc.updatePrice(priceDto({ salePrice: '-1', expectedSalePrice: '19.90' }), operator),
+      (e: unknown) => bizCodeOf(e) === ERR.VALIDATION.FAILED,
+    );
+    await assert.rejects(
+      () => svc.updatePrice(priceDto({ purchasePrice: '-0.01', expectedPurchasePrice: '10.00' }), operator),
+      (e: unknown) => bizCodeOf(e) === ERR.VALIDATION.FAILED,
+    );
+    assert.equal(spy.updateQueries, 0);
   });
 
   it('真实改价：写规范化两位、from 取锁内旧值、涨版本、只记真变了的那一项', async () => {

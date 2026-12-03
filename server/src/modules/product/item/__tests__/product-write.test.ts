@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isStockRangeReversed } from '@butler/api-contracts';
+import { ERR, STOCK_RANGE_MESSAGE_TEXT, isStockRangeReversed } from '@butler/api-contracts';
+import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import { toProductData, purchasePriceInput, splitAliasColumn } from '../product-write.js';
 
 const baseInput = {
@@ -58,6 +59,28 @@ describe('toProductData', () => {
     assert.ok(!('initialAvgCost' in data));
     assert.ok(!('creatorId' in data));
   });
+
+  it('拒绝负零售价、负库存上下限与上下限颠倒', () => {
+    assert.throws(
+      () => toProductData({ ...baseInput, salePrice: '-1' }),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+    );
+    assert.throws(
+      () => toProductData({ ...baseInput, minStock: '-0.5' }),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+    );
+    assert.throws(
+      () => toProductData({ ...baseInput, maxStock: '-1' }),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+    );
+    assert.throws(
+      () => toProductData({ ...baseInput, minStock: '10', maxStock: '5' }),
+      (err: unknown) =>
+        err instanceof BizException &&
+        err.bizCode === ERR.VALIDATION.FAILED &&
+        err.bizMessage === STOCK_RANGE_MESSAGE_TEXT,
+    );
+  });
 });
 
 describe('splitAliasColumn（别名列往返解析）', () => {
@@ -78,9 +101,13 @@ describe('purchasePriceInput（进货价三态，2026-11-02 起无权限门）',
     assert.deepEqual(purchasePriceInput(undefined), {});
   });
 
-  it('值 canonical 化，null = 清空', () => {
+  it('值 canonical 化，null = 清空，负值拒绝', () => {
     assert.deepEqual(purchasePriceInput('9.9'), { purchasePrice: '9.90' });
     assert.deepEqual(purchasePriceInput(null), { purchasePrice: null });
+    assert.throws(
+      () => purchasePriceInput('-0.01'),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+    );
   });
 });
 

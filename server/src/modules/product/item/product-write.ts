@@ -1,6 +1,13 @@
-import type { PriceTarget, ProductStatus } from '@butler/api-contracts';
+import {
+  ERR,
+  STOCK_RANGE_MESSAGE_TEXT,
+  isStockRangeReversed,
+  type PriceTarget,
+  type ProductStatus,
+} from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { equalsDecimal, exactMoney, exactQuantity } from '@butler/money-kernel';
+import { equalsDecimal, exactMoney, exactQuantity, isNegMoney } from '@butler/money-kernel';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { toCompactForm } from '../../../common/utils/search-forms.js';
 import { buildProductSearchText } from './product-search-text.js';
@@ -40,8 +47,32 @@ export function canonicalAliases(aliases: readonly string[]): string[] {
   return [...unique].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
+export function assertNonNegativeMoney(value: string, label: string): string {
+  const normalized = exactMoney(value);
+  if (isNegMoney(normalized)) {
+    throw new BizException(ERR.VALIDATION.FAILED, `${label}不能为负`);
+  }
+  return normalized;
+}
+
+function assertNonNegativeQuantity(value: string, label: string): string {
+  const normalized = exactQuantity(value);
+  if (isNegMoney(normalized)) {
+    throw new BizException(ERR.VALIDATION.FAILED, `${label}不能为负`);
+  }
+  return normalized;
+}
+
 export function toProductData(dto: ProductEditableInput) {
   const aliases = canonicalAliases(dto.aliases);
+  const salePrice = assertNonNegativeMoney(dto.salePrice, '零售价');
+  const minStock = dto.minStock != null ? assertNonNegativeQuantity(dto.minStock, '库存下限') : null;
+  const maxStock = dto.maxStock != null ? assertNonNegativeQuantity(dto.maxStock, '库存上限') : null;
+  if (isStockRangeReversed(minStock, maxStock)) {
+    throw new BizException(ERR.VALIDATION.FAILED, STOCK_RANGE_MESSAGE_TEXT, [
+      { field: 'maxStock', message: STOCK_RANGE_MESSAGE_TEXT },
+    ]);
+  }
   return {
     code: dto.code,
     name: dto.name,
@@ -60,9 +91,9 @@ export function toProductData(dto: ProductEditableInput) {
     brandId: dto.brandId != null ? toDbId(dto.brandId) : null,
     spec: dto.spec,
     unitId: toDbId(dto.unitId),
-    salePrice: exactMoney(dto.salePrice),
-    minStock: dto.minStock != null ? exactQuantity(dto.minStock) : null,
-    maxStock: dto.maxStock != null ? exactQuantity(dto.maxStock) : null,
+    salePrice,
+    minStock,
+    maxStock,
     status: dto.status,
     remark: dto.remark,
   };
@@ -90,7 +121,7 @@ export function canonicalSearchText(parts: {
 
 export function purchasePriceInput(value: string | null | undefined): { purchasePrice?: string | null } {
   if (value === undefined) return {};
-  return { purchasePrice: value != null ? exactMoney(value) : null };
+  return { purchasePrice: value != null ? assertNonNegativeMoney(value, '进货价') : null };
 }
 
 export interface PriceChange {
