@@ -33,7 +33,7 @@
 
 | 文件 | 职责 |
 |---|---|
-| `asserts.ts` | `assertNonNegativeMoney` / `assertNonNegativeQuantity`：内核 `exactMoney`/`exactQuantity` 归一 + 拒负 + `BizException(ERR.VALIDATION.FAILED)`（`${label}不能为负`），返回规范文本落库。机制在此、label 策略在调用点（product 价格/阈值、sale 折前金额/单价、inventory 期初库存）；内核与 api-contracts 均不放此件——前者纯函数无 app 依赖，后者 client 也 import。注意数量非负是按字段 opt-in 的断言，流水 `change_qty` 仍允许负 |
+| `values.ts` | `exactNonNegativeMoney` / `exactNonNegativeQuantity`：内核 `exactMoney`/`exactQuantity` 严格两位归一 + 拒负 + `BizException(ERR.VALIDATION.FAILED)`（`${label}不能为负`），返回 canonical 两位文本落库。机制在此、label 策略在调用点（product 价格/阈值、sale 折前金额/单价、inventory 期初库存）；内核与 api-contracts 均不放此件——前者纯函数无 app 依赖，后者 client 也 import。注意数量非负是按字段 opt-in 的值函数，流水 `change_qty` 仍允许负 |
 
 ## 新写命令选入口
 

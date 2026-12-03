@@ -20,7 +20,7 @@ import {
 } from '@butler/money-kernel';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { assertNonNegativeMoney } from '../../common/money/asserts.js';
+import { exactNonNegativeMoney } from '../../common/money/values.js';
 import { toWireId, toDbId } from '../../common/utils/wire-id.js';
 import { formatDate } from '../../common/utils/date.js';
 import { CUSTOMER_NOT_FOUND_ON_WRITE } from '../customer/customer-lock.js';
@@ -251,8 +251,8 @@ type PricedAmounts = {
 };
 
 function priceSaleLine(item: SaleItemInput): PricedAmounts {
-  const preDiscountUnitPrice = assertNonNegativeMoney(item.preDiscountUnitPrice, '单价');
-  const finalUnitPrice = assertNonNegativeMoney(item.finalUnitPrice, '单价');
+  const preDiscountUnitPrice = exactNonNegativeMoney(item.preDiscountUnitPrice, '单价');
+  const finalUnitPrice = exactNonNegativeMoney(item.finalUnitPrice, '单价');
   if (cmpDecimal(finalUnitPrice, preDiscountUnitPrice) > 0) {
     throw new BizException(ERR.VALIDATION.FAILED, FINAL_PRICE_ABOVE_PRE_MESSAGE);
   }

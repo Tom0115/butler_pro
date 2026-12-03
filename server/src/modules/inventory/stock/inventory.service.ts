@@ -6,7 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { cmpDecimal, exactQuantity, isNegDecimal, isZeroDecimal, sumQuantity, type DecInput } from '@butler/money-kernel';
-import { assertNonNegativeQuantity } from '../../../common/money/asserts.js';
+import { exactNonNegativeQuantity } from '../../../common/money/values.js';
 import { toWireId, toWireIdOrNull, toDbId } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../product/dictionaries/category-subtree.js';
 import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPhase, type ProductSearchPlan } from '../../product/item/product-search.js';
@@ -138,7 +138,7 @@ export class InventoryService {
     tx: Tx,
     args: { productId: bigint; qty: DecInput; operatorId?: bigint | null },
   ): Promise<void> {
-    const changeQty = assertNonNegativeQuantity(args.qty, '期初库存');
+    const changeQty = exactNonNegativeQuantity(args.qty, '期初库存');
     if (isZeroDecimal(changeQty)) return;
 
     const rows = await tx.$queryRaw<Array<{ qty: string }>>`

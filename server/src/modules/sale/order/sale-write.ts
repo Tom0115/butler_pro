@@ -11,7 +11,7 @@ import type { AuthUser } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { assertNonNegativeMoney } from '../../../common/money/asserts.js';
+import { exactNonNegativeMoney } from '../../../common/money/values.js';
 import {
   cmpDecimal,
   isNegDecimal,
@@ -35,7 +35,7 @@ export function applyOrderDiscount(grossInput: DecInput, discountInput: DecInput
   discount: string;
   net: string;
 } {
-  const gross = assertNonNegativeMoney(roundMoney(grossInput), '折前金额');
+  const gross = exactNonNegativeMoney(roundMoney(grossInput), '折前金额');
   let discount = roundMoney(discountInput);
   if (isNegDecimal(discount)) discount = roundMoney('0');
   if (cmpDecimal(discount, gross) > 0) discount = gross;

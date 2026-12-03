@@ -8,7 +8,7 @@ import {
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { equalsDecimal, exactMoney } from '@butler/money-kernel';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { assertNonNegativeMoney, assertNonNegativeQuantity } from '../../../common/money/asserts.js';
+import { exactNonNegativeMoney, exactNonNegativeQuantity } from '../../../common/money/values.js';
 import { normalizeForDup } from '@butler/api-contracts';
 import { toCompactForm } from '../../../common/utils/search-forms.js';
 import { buildProductSearchText } from './product-search-text.js';
@@ -50,9 +50,9 @@ export function canonicalAliases(aliases: readonly string[]): string[] {
 
 export function toProductData(dto: ProductEditableInput) {
   const aliases = canonicalAliases(dto.aliases);
-  const salePrice = assertNonNegativeMoney(dto.salePrice, '零售价');
-  const minStock = dto.minStock != null ? assertNonNegativeQuantity(dto.minStock, '库存下限') : null;
-  const maxStock = dto.maxStock != null ? assertNonNegativeQuantity(dto.maxStock, '库存上限') : null;
+  const salePrice = exactNonNegativeMoney(dto.salePrice, '零售价');
+  const minStock = dto.minStock != null ? exactNonNegativeQuantity(dto.minStock, '库存下限') : null;
+  const maxStock = dto.maxStock != null ? exactNonNegativeQuantity(dto.maxStock, '库存上限') : null;
   if (isStockRangeReversed(minStock, maxStock)) {
     throw new BizException(ERR.VALIDATION.FAILED, STOCK_RANGE_MESSAGE_TEXT, [
       { field: 'maxStock', message: STOCK_RANGE_MESSAGE_TEXT },
@@ -106,7 +106,7 @@ export function canonicalSearchText(parts: {
 
 export function purchasePriceInput(value: string | null | undefined): { purchasePrice?: string | null } {
   if (value === undefined) return {};
-  return { purchasePrice: value != null ? assertNonNegativeMoney(value, '进货价') : null };
+  return { purchasePrice: value != null ? exactNonNegativeMoney(value, '进货价') : null };
 }
 
 export interface PriceChange {

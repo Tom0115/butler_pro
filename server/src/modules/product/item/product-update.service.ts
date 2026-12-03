@@ -19,7 +19,7 @@ import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { assertNonNegativeMoney } from '../../../common/money/asserts.js';
+import { exactNonNegativeMoney } from '../../../common/money/values.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { assertCasVersion, requireCasRow } from '../../../common/crud/cas.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
@@ -277,19 +277,20 @@ export class ProductPriceService {
   ) {}
 
   async updatePrice(dto: ProductUpdatePriceDto, operator: AuthUser): Promise<ProductDto> {
+    let nextSalePrice: string | undefined;
     if (dto.salePrice !== undefined) {
       if (dto.expectedSalePrice === undefined) {
         throw new BizException(ERR.VALIDATION.FAILED, '改价必须携带期望售价');
       }
-      assertNonNegativeMoney(dto.salePrice, '零售价');
+      nextSalePrice = exactNonNegativeMoney(dto.salePrice, '零售价');
     }
+    let nextPurchasePrice: string | null | undefined;
     if (dto.purchasePrice !== undefined) {
       if (dto.expectedPurchasePrice === undefined) {
         throw new BizException(ERR.VALIDATION.FAILED, '改价必须携带期望进货价');
       }
-      if (dto.purchasePrice != null) {
-        assertNonNegativeMoney(dto.purchasePrice, '进货价');
-      }
+      nextPurchasePrice =
+        dto.purchasePrice == null ? null : exactNonNegativeMoney(dto.purchasePrice, '进货价');
     }
 
     return withWriteTx(
@@ -301,7 +302,10 @@ export class ProductPriceService {
       async (tx) => {
         const ctx = await this.loadPriceContext(tx, dto);
         this.assertExpectedPrices(dto, ctx);
-        const patch = this.buildPricePatch(dto, ctx);
+        const patch = this.buildPricePatch(
+          { salePrice: nextSalePrice, purchasePrice: nextPurchasePrice },
+          ctx,
+        );
         if (patch.data.salePrice === undefined && patch.data.purchasePrice === undefined) {
           return toProductDto(await loadProductDetailRow(tx, ctx.id));
         }
@@ -353,24 +357,21 @@ export class ProductPriceService {
     }
   }
 
-  private buildPricePatch(dto: ProductUpdatePriceDto, ctx: PriceContext): PricePatch {
+  private buildPricePatch(
+    next: { salePrice?: string; purchasePrice?: string | null },
+    ctx: PriceContext,
+  ): PricePatch {
     const data: PricePatch['data'] = {};
     let saleTo = ctx.saleFrom;
     let purchaseTo = ctx.purchaseFrom;
 
-    if (dto.salePrice !== undefined) {
-      const next = assertNonNegativeMoney(dto.salePrice, '零售价');
-      if (!decimalEquals(next, ctx.saleFrom)) {
-        saleTo = next;
-        data.salePrice = saleTo;
-      }
+    if (next.salePrice !== undefined && !decimalEquals(next.salePrice, ctx.saleFrom)) {
+      saleTo = next.salePrice;
+      data.salePrice = saleTo;
     }
-    if (dto.purchasePrice !== undefined) {
-      const next = dto.purchasePrice == null ? null : assertNonNegativeMoney(dto.purchasePrice, '进货价');
-      if (!decimalEquals(next, ctx.purchaseFrom)) {
-        purchaseTo = next;
-        data.purchasePrice = next;
-      }
+    if (next.purchasePrice !== undefined && !decimalEquals(next.purchasePrice, ctx.purchaseFrom)) {
+      purchaseTo = next.purchasePrice;
+      data.purchasePrice = next.purchasePrice;
     }
     return { data, saleTo, purchaseTo };
   }
