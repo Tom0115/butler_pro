@@ -14,13 +14,12 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { lockSaleProducts, nextOrderNo, ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-shared.js';
+import { buildSaleLines, lockSaleProducts, nextOrderNo, ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-shared.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
 import {
-  buildSaleLines,
   calculateSaleOrderTotals,
   lockEditableSaleOrder,
   logSaleAction,

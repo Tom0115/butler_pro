@@ -1,4 +1,4 @@
-import { DISCOUNT_RATE_DEFAULT_TEXT, ERR, SALE_ITEM_KIND, TAX_RATE_DEFAULT_TEXT, type SaleItemInput } from '@butler/api-contracts';
+import { DISCOUNT_RATE_DEFAULT_TEXT, ERR, TAX_RATE_DEFAULT_TEXT, type SaleItemInput } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
 import { productMissingMarks } from '../line/product-missing-marks';
@@ -8,6 +8,7 @@ import {
   normRate,
   normTax,
   recalcDiscountedPrice,
+  toSaleItemInputs,
 } from '../line/trade-line';
 
 /** 退货行状态（金额/数量为 canonical 文本，backend.md string 模式；税率/折扣率为百分比 number）。
@@ -82,26 +83,7 @@ export function onReturnBaseChange(line: ReturnLine) {
  *  计算结果）；自定义行（productId 空）发手打名称/单位/规格——只退钱不动库存（折扣率
  *  无基准价，恒 100） */
 export function returnItemsOf(lines: ReturnLine[]): SaleItemInput[] {
-  return lines.map((l): SaleItemInput => {
-    const common = {
-      qty: l.qty!,
-      preDiscountUnitPrice: l.listPrice ?? l.unitPrice ?? '0',
-      finalUnitPrice: l.unitPrice!,
-      discountRate: normRate(l.discountRate),
-      taxRate: normTaxRate(l.taxRate),
-      remark: l.remark?.trim() || null,
-    };
-    if (l.productId != null) {
-      return { kind: SALE_ITEM_KIND.STANDARD, productId: l.productId, ...common };
-    }
-    return {
-      kind: SALE_ITEM_KIND.CUSTOM,
-      name: (l.name ?? '').trim(),
-      unit: (l.unit ?? '').trim(),
-      spec: l.spec?.trim() || null,
-      ...common,
-    };
-  });
+  return toSaleItemInputs(lines);
 }
 
 // 校验失败 → 格标记（与 saleCellMarks 同模式）：服务端 items.N.field 回查真实行号

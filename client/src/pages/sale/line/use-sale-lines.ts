@@ -1,10 +1,16 @@
 import type { ProductDto, SaleItemInput } from '@butler/api-contracts';
-import { DISCOUNT_RATE_DEFAULT_TEXT, ERR, SALE_ITEM_KIND, TAX_RATE_DEFAULT_TEXT } from '@butler/api-contracts';
+import { DISCOUNT_RATE_DEFAULT_TEXT, ERR, TAX_RATE_DEFAULT_TEXT } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
 import { productMissingMarks } from './product-missing-marks';
 import { MoneyDecimal, cmpMoney, lineAmountText, sumText, taxText } from '@/utils/money';
-import { deriveRateFromUnitPrice, normRate, normTax, recalcDiscountedPrice } from './trade-line';
+import {
+  deriveRateFromUnitPrice,
+  normRate,
+  normTax,
+  recalcDiscountedPrice,
+  toSaleItemInputs,
+} from './trade-line';
 
 export { normTax };
 
@@ -59,26 +65,7 @@ export function isEffectiveLine(line: PosLine): boolean {
 // 提交明细映射（开单/编辑共用）：filled 行 → SaleItemInput。**必须与 filled 同序遍历**——
 // 服务端校验错误的 items.N 下标对 filled 而言，saleCellMarks 回查行号依赖这一对齐
 export function saleItemsOf(lines: PosLine[]): SaleItemInput[] {
-  return lines.map((l): SaleItemInput => {
-    const common = {
-      qty: l.qty!,
-      preDiscountUnitPrice: l.listPrice ?? l.unitPrice ?? '0',
-      finalUnitPrice: l.unitPrice!,
-      discountRate: normRate(l.discountRate),
-      taxRate: normTax(l.taxRate),
-      remark: l.remark?.trim() || null,
-    };
-    if (l.productId != null) {
-      return { kind: SALE_ITEM_KIND.STANDARD, productId: l.productId, ...common };
-    }
-    return {
-      kind: SALE_ITEM_KIND.CUSTOM,
-      name: (l.name ?? '').trim(),
-      unit: (l.unit ?? '').trim(),
-      spec: l.spec?.trim() || null,
-      ...common,
-    };
-  });
+  return toSaleItemInputs(lines);
 }
 
 // 校验失败 → EntryTable 标记（开单/编辑共用）：全部非法格红描边 + 首个非法格定位。

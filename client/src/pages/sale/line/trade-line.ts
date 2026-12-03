@@ -4,7 +4,9 @@ import {
   DISCOUNT_RATE_MIN_TEXT,
   RATE_MAX_TEXT,
   RATE_MIN_TEXT,
+  SALE_ITEM_KIND,
   TAX_RATE_DEFAULT_TEXT,
+  type SaleItemInput,
 } from '@butler/api-contracts';
 import { MoneyDecimal, cmpMoney, discountPriceText, discountRateOf } from '@/utils/money';
 
@@ -61,4 +63,37 @@ export function deriveRateFromUnitPrice(line: TradePriceFields): void {
     line.unitPrice != null && cmpMoney(listPrice, '0') > 0
       ? discountRateOf(listPrice, line.unitPrice)
       : DISCOUNT_RATE_DEFAULT_TEXT;
+}
+
+export interface SaleItemDraftLine extends TradePriceFields {
+  productId?: string;
+  name?: string;
+  unit?: string | null;
+  spec?: string | null;
+  qty: string | null;
+  taxRate: string;
+  remark?: string | null;
+}
+
+export function toSaleItemInputs(lines: readonly SaleItemDraftLine[]): SaleItemInput[] {
+  return lines.map((l): SaleItemInput => {
+    const common = {
+      qty: l.qty!,
+      preDiscountUnitPrice: l.listPrice ?? l.unitPrice ?? '0',
+      finalUnitPrice: l.unitPrice!,
+      discountRate: normRate(l.discountRate),
+      taxRate: normTax(l.taxRate),
+      remark: l.remark?.trim() || null,
+    };
+    if (l.productId != null) {
+      return { kind: SALE_ITEM_KIND.STANDARD, productId: l.productId, ...common };
+    }
+    return {
+      kind: SALE_ITEM_KIND.CUSTOM,
+      name: (l.name ?? '').trim(),
+      unit: (l.unit ?? '').trim(),
+      spec: l.spec?.trim() || null,
+      ...common,
+    };
+  });
 }

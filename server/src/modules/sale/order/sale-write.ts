@@ -3,13 +3,9 @@ import {
   ERR,
   INVENTORY_BIZ_TYPES,
   LOG_MODULES,
-  SALE_ITEM_KIND,
-  type CustomSaleItemInput,
   type ErrorCode,
   type LogAction,
-  type SaleItemInput,
   type Settlement,
-  type StandardSaleItemInput,
 } from '@butler/api-contracts';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
@@ -17,29 +13,20 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import {
   cmpMoney,
-  discountPrice,
-  exactMoney,
-  exactQuantity,
-  exactRate,
   isNegMoney,
-  lineAmount,
   roundMoney,
   subMoney,
   sumMoney,
   sumQuantity,
-  taxOf,
   type DecInput,
 } from '@butler/money-kernel';
 import { parseDate } from '../../../common/utils/date.js';
 import {
-  LINE_PRICE_INCONSISTENT,
   ORDER_VERSION_CONFLICT,
-  assertNoDuplicateProducts,
-  assertProductsPresent,
   isCompletedSalesOrder,
-  productMissingMessage,
+  saleItemCreateData,
+  type PricedSaleLine,
 } from '../sale-shared.js';
-import { buildItemSearchText, splitAliasText } from '../item-search-text.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 
 export function applyOrderDiscount(grossInput: DecInput, discountInput: DecInput): {
@@ -58,190 +45,6 @@ export function applyOrderDiscount(grossInput: DecInput, discountInput: DecInput
     gross,
     discount,
     net: subMoney(gross, discount),
-  };
-}
-
-type PricedSaleLineBase = {
-  productName: string;
-  unitName: string;
-  spec: string | null;
-  searchText: string;
-  preDiscountUnitPrice: string;
-  qty: string;
-  finalUnitPrice: string;
-  discountRate: string;
-  taxRate: string;
-  lineAmount: string;
-  taxAmount: string;
-  remark: string | null;
-};
-
-export type StandardPricedSaleLine = PricedSaleLineBase & {
-  kind: typeof SALE_ITEM_KIND.STANDARD;
-  productId: bigint;
-  brandName: string | null;
-  productCode: string;
-};
-
-export type CustomPricedSaleLine = PricedSaleLineBase & {
-  kind: typeof SALE_ITEM_KIND.CUSTOM;
-  productId: null;
-  brandName: null;
-  productCode: null;
-};
-
-export type PricedSaleLine = StandardPricedSaleLine | CustomPricedSaleLine;
-
-type SaleProductSnapshot = {
-  id: bigint;
-  name: string;
-  spec: string | null;
-  code: string;
-  aliases: string | null;
-  brand: { name: string } | null;
-  unit: { name: string };
-};
-
-type PricedAmounts = {
-  preDiscountUnitPrice: string;
-  qty: string;
-  finalUnitPrice: string;
-  discountRate: string;
-  taxRate: string;
-  lineAmount: string;
-  taxAmount: string;
-};
-
-function priceSaleLine(item: SaleItemInput): PricedAmounts {
-  const preDiscountUnitPrice = exactMoney(item.preDiscountUnitPrice);
-  const finalUnitPrice = exactMoney(item.finalUnitPrice);
-  const discountRate = exactRate(item.discountRate);
-  if (discountPrice(preDiscountUnitPrice, discountRate) !== finalUnitPrice) {
-    throw new BizException(LINE_PRICE_INCONSISTENT.code, LINE_PRICE_INCONSISTENT.message);
-  }
-  const qty = exactQuantity(item.qty);
-  const taxRate = exactRate(item.taxRate);
-  const amount = lineAmount(finalUnitPrice, qty);
-  return {
-    preDiscountUnitPrice,
-    qty,
-    finalUnitPrice,
-    discountRate,
-    taxRate,
-    lineAmount: amount,
-    taxAmount: taxOf(amount, taxRate),
-  };
-}
-
-function buildCustomSaleLine(item: CustomSaleItemInput, priced: PricedAmounts): CustomPricedSaleLine {
-  return {
-    kind: SALE_ITEM_KIND.CUSTOM,
-    productId: null,
-    productName: item.name,
-    unitName: item.unit,
-    spec: item.spec,
-    brandName: null,
-    productCode: null,
-    searchText: buildItemSearchText({ name: item.name, spec: item.spec }),
-    ...priced,
-    remark: item.remark,
-  };
-}
-
-function buildStandardSaleLine(
-  item: StandardSaleItemInput,
-  priced: PricedAmounts,
-  byId: ReadonlyMap<bigint, SaleProductSnapshot>,
-): StandardPricedSaleLine {
-  const productId = toDbId(item.productId);
-  const p = byId.get(productId);
-  if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, productMissingMessage(item.productId));
-  const brandName = p.brand?.name ?? null;
-  return {
-    kind: SALE_ITEM_KIND.STANDARD,
-    productId,
-    productName: p.name,
-    unitName: p.unit.name,
-    spec: p.spec,
-    brandName,
-    productCode: p.code,
-    searchText: buildItemSearchText({
-      name: p.name,
-      code: p.code,
-      spec: p.spec,
-      brandName,
-      aliases: splitAliasText(p.aliases),
-    }),
-    ...priced,
-    remark: item.remark,
-  };
-}
-
-export async function buildSaleLines(
-  items: readonly SaleItemInput[],
-  db: Pick<Prisma.TransactionClient, 'product'>,
-): Promise<PricedSaleLine[]> {
-  const pricedList = items.map((item) => {
-    const priced = priceSaleLine(item);
-    return item.kind === SALE_ITEM_KIND.CUSTOM
-      ? { kind: SALE_ITEM_KIND.CUSTOM, line: buildCustomSaleLine(item, priced) }
-      : { kind: SALE_ITEM_KIND.STANDARD, item, priced };
-  });
-
-  const standardIds = items
-    .filter((item): item is StandardSaleItemInput => item.kind === SALE_ITEM_KIND.STANDARD)
-    .map((item) => item.productId);
-  const uniqueDbIds = [...new Set(standardIds.map((id) => toDbId(id)))];
-
-  const products: SaleProductSnapshot[] =
-    uniqueDbIds.length === 0
-      ? []
-      : await db.product.findMany({
-          where: { id: { in: uniqueDbIds } },
-          select: {
-            id: true,
-            name: true,
-            spec: true,
-            code: true,
-            aliases: true,
-            brand: { select: { name: true } },
-            unit: { select: { name: true } },
-          },
-        });
-
-  if (standardIds.length > 0) {
-    assertProductsPresent(
-      standardIds,
-      products.map((p) => p.id),
-    );
-  }
-  const byId = new Map(products.map((p) => [p.id, p]));
-  assertNoDuplicateProducts(items, byId);
-
-  return pricedList.map((entry) =>
-    entry.kind === SALE_ITEM_KIND.CUSTOM
-      ? entry.line
-      : buildStandardSaleLine(entry.item, entry.priced, byId),
-  );
-}
-
-export function saleItemCreateData(l: PricedSaleLine) {
-  return {
-    productId: l.productId != null ? toDbId(l.productId) : null,
-    productName: l.productName,
-    unitName: l.unitName,
-    spec: l.spec ?? null,
-    brandName: l.brandName ?? null,
-    productCode: l.productCode ?? null,
-    searchText: l.searchText,
-    preDiscountUnitPrice: exactMoney(l.preDiscountUnitPrice),
-    qty: exactQuantity(l.qty),
-    finalUnitPrice: exactMoney(l.finalUnitPrice),
-    discountRate: l.discountRate,
-    taxRate: l.taxRate,
-    lineAmount: l.lineAmount,
-    taxAmount: l.taxAmount,
-    remark: l.remark,
   };
 }
 

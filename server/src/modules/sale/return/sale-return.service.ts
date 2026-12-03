@@ -10,13 +10,12 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
-import { lockSaleProducts, nextOrderNo, ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-shared.js';
+import { buildSaleLines, lockSaleProducts, nextOrderNo, ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-shared.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import {
   addReturnStock,
-  buildReturnLines,
   calculateSaleReturnAmount,
   lockEditableSaleReturnOrder,
   logSaleReturnAction,
@@ -44,7 +43,7 @@ export class SaleReturnService {
       const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
       if (customer) assertCustomerEnabled(customer);
       await lockSaleProducts(tx, dto.items);
-      const lines = await buildReturnLines(dto.items, tx);
+      const lines = await buildSaleLines(dto.items, tx);
       const requested = mergeQtyByProduct(lines);
       const returnAmount = calculateSaleReturnAmount(lines);
       const customerId = dto.customerId != null ? toDbId(dto.customerId) : null;
@@ -105,7 +104,7 @@ export class SaleReturnService {
         orderBy: { productId: 'asc' },
       });
       await lockSaleProducts(tx, oldItems, dto.items);
-      const lines = await buildReturnLines(dto.items, tx);
+      const lines = await buildSaleLines(dto.items, tx);
       const requested = mergeQtyByProduct(lines);
       const returnAmount = calculateSaleReturnAmount(lines);
       const customerId =

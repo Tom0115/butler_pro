@@ -2,16 +2,27 @@ import {
   ERR,
   SALE_ITEM_KIND,
   SALES_ORDER_STATUS,
+  type CustomSaleItemInput,
   type ErrorCode,
   type ProductNotFoundDetails,
   type SaleItemInput,
+  type StandardSaleItemInput,
 } from '@butler/api-contracts';
+import {
+  discountPrice,
+  exactMoney,
+  exactQuantity,
+  exactRate,
+  lineAmount,
+  taxOf,
+} from '@butler/money-kernel';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { toWireId, toDbId } from '../../common/utils/wire-id.js';
 import { formatDate } from '../../common/utils/date.js';
 import { CUSTOMER_NOT_FOUND_ON_WRITE } from '../customer/customer-lock.js';
 import { lockProductsForEdit } from '../product/item/product-lock.js';
+import { buildItemSearchText, splitAliasText } from './item-search-text.js';
 
 export const PRODUCT_DELETED_ON_WRITE = {
   code: ERR.PRODUCT.NOT_FOUND,
@@ -46,7 +57,6 @@ export function assertProductsPresent(
 }
 
 export const LINE_PRICE_INCONSISTENT = { code: ERR.VALIDATION.FAILED, message: '折前价、折扣率、折后价不一致' };
-export const CUSTOM_PRODUCT_UNIT_REQUIRED = { code: ERR.VALIDATION.FAILED, message: '自定义商品需填写单位' };
 
 export const SALE_ITEM_PRODUCT_DUPLICATED = {
   code: ERR.ORDER.ITEM_PRODUCT_DUPLICATED,
@@ -186,4 +196,188 @@ export async function lockSaleProducts(
     }
   }
   await lockProductsForEdit(tx, ids);
+}
+
+type PricedSaleLineBase = {
+  productName: string;
+  unitName: string;
+  spec: string | null;
+  searchText: string;
+  preDiscountUnitPrice: string;
+  qty: string;
+  finalUnitPrice: string;
+  discountRate: string;
+  taxRate: string;
+  lineAmount: string;
+  taxAmount: string;
+  remark: string | null;
+};
+
+export type StandardPricedSaleLine = PricedSaleLineBase & {
+  kind: typeof SALE_ITEM_KIND.STANDARD;
+  productId: bigint;
+  brandName: string | null;
+  productCode: string;
+};
+
+export type CustomPricedSaleLine = PricedSaleLineBase & {
+  kind: typeof SALE_ITEM_KIND.CUSTOM;
+  productId: null;
+  brandName: null;
+  productCode: null;
+};
+
+export type PricedSaleLine = StandardPricedSaleLine | CustomPricedSaleLine;
+
+type SaleProductSnapshot = {
+  id: bigint;
+  name: string;
+  spec: string | null;
+  code: string;
+  aliases: string | null;
+  brand: { name: string } | null;
+  unit: { name: string };
+};
+
+type PricedAmounts = {
+  preDiscountUnitPrice: string;
+  qty: string;
+  finalUnitPrice: string;
+  discountRate: string;
+  taxRate: string;
+  lineAmount: string;
+  taxAmount: string;
+};
+
+function priceSaleLine(item: SaleItemInput): PricedAmounts {
+  const preDiscountUnitPrice = exactMoney(item.preDiscountUnitPrice);
+  const finalUnitPrice = exactMoney(item.finalUnitPrice);
+  const discountRate = exactRate(item.discountRate);
+  if (discountPrice(preDiscountUnitPrice, discountRate) !== finalUnitPrice) {
+    throw new BizException(LINE_PRICE_INCONSISTENT.code, LINE_PRICE_INCONSISTENT.message);
+  }
+  const qty = exactQuantity(item.qty);
+  const taxRate = exactRate(item.taxRate);
+  const amount = lineAmount(finalUnitPrice, qty);
+  return {
+    preDiscountUnitPrice,
+    qty,
+    finalUnitPrice,
+    discountRate,
+    taxRate,
+    lineAmount: amount,
+    taxAmount: taxOf(amount, taxRate),
+  };
+}
+
+function buildCustomSaleLine(item: CustomSaleItemInput, priced: PricedAmounts): CustomPricedSaleLine {
+  return {
+    kind: SALE_ITEM_KIND.CUSTOM,
+    productId: null,
+    productName: item.name,
+    unitName: item.unit,
+    spec: item.spec,
+    brandName: null,
+    productCode: null,
+    searchText: buildItemSearchText({ name: item.name, spec: item.spec }),
+    ...priced,
+    remark: item.remark,
+  };
+}
+
+function buildStandardSaleLine(
+  item: StandardSaleItemInput,
+  priced: PricedAmounts,
+  byId: ReadonlyMap<bigint, SaleProductSnapshot>,
+): StandardPricedSaleLine {
+  const productId = toDbId(item.productId);
+  const p = byId.get(productId);
+  if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, productMissingMessage(item.productId));
+  const brandName = p.brand?.name ?? null;
+  return {
+    kind: SALE_ITEM_KIND.STANDARD,
+    productId,
+    productName: p.name,
+    unitName: p.unit.name,
+    spec: p.spec,
+    brandName,
+    productCode: p.code,
+    searchText: buildItemSearchText({
+      name: p.name,
+      code: p.code,
+      spec: p.spec,
+      brandName,
+      aliases: splitAliasText(p.aliases),
+    }),
+    ...priced,
+    remark: item.remark,
+  };
+}
+
+export async function buildSaleLines(
+  items: readonly SaleItemInput[],
+  db: Pick<Prisma.TransactionClient, 'product'>,
+): Promise<PricedSaleLine[]> {
+  const pricedList = items.map((item) => {
+    const priced = priceSaleLine(item);
+    return item.kind === SALE_ITEM_KIND.CUSTOM
+      ? { kind: SALE_ITEM_KIND.CUSTOM, line: buildCustomSaleLine(item, priced) }
+      : { kind: SALE_ITEM_KIND.STANDARD, item, priced };
+  });
+
+  const standardIds = items
+    .filter((item): item is StandardSaleItemInput => item.kind === SALE_ITEM_KIND.STANDARD)
+    .map((item) => item.productId);
+  const uniqueDbIds = [...new Set(standardIds.map((id) => toDbId(id)))];
+
+  const products: SaleProductSnapshot[] =
+    uniqueDbIds.length === 0
+      ? []
+      : await db.product.findMany({
+          where: { id: { in: uniqueDbIds } },
+          select: {
+            id: true,
+            name: true,
+            spec: true,
+            code: true,
+            aliases: true,
+            brand: { select: { name: true } },
+            unit: { select: { name: true } },
+          },
+        });
+
+  if (standardIds.length > 0) {
+    assertProductsPresent(
+      standardIds,
+      products.map((p) => p.id),
+    );
+  }
+  const byId = new Map(products.map((p) => [p.id, p]));
+  assertNoDuplicateProducts(items, byId);
+
+  return pricedList.map((entry) =>
+    entry.kind === SALE_ITEM_KIND.CUSTOM
+      ? entry.line
+      : buildStandardSaleLine(entry.item, entry.priced, byId),
+  );
+}
+
+export function saleItemCreateData(l: PricedSaleLine) {
+  return {
+    productId: l.productId != null ? toDbId(l.productId) : null,
+    productName: l.productName,
+    unitName: l.unitName,
+    spec: l.spec ?? null,
+    brandName: l.brandName ?? null,
+    productCode: l.productCode ?? null,
+    searchText: l.searchText,
+    preDiscountUnitPrice: exactMoney(l.preDiscountUnitPrice),
+    qty: exactQuantity(l.qty),
+    finalUnitPrice: exactMoney(l.finalUnitPrice),
+    discountRate: l.discountRate,
+    taxRate: l.taxRate,
+    lineAmount: l.lineAmount,
+    taxAmount: l.taxAmount,
+    remark: l.remark,
+  };
 }
