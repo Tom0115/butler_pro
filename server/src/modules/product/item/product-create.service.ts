@@ -14,7 +14,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { dec, exactQuantity } from '@butler/money-kernel';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { InventoryService } from '../../inventory/stock/inventory.service.js';
+import { InventoryService, OPENING_STOCK_NEGATIVE_MESSAGE } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -95,7 +95,7 @@ export class ProductInsertService {
 
     const initialQty = source.initialQty == null ? null : dec(source.initialQty);
     if (initialQty?.isNegative()) {
-      throw new BizException(ERR.VALIDATION.FAILED, '期初库存不能为负');
+      throw new BizException(ERR.VALIDATION.FAILED, OPENING_STOCK_NEGATIVE_MESSAGE);
     }
 
     if (editable.categoryId != null) await lockCategoryRow(tx, editable.categoryId);

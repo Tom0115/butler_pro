@@ -51,6 +51,8 @@ type StockRecordRawRow = {
   totalCount: bigint | number;
 };
 
+export const OPENING_STOCK_NEGATIVE_MESSAGE = '期初库存不能为负';
+
 export interface StockChangeInput {
   productId: bigint;
 
@@ -66,10 +68,15 @@ export class InventoryService {
   constructor(private readonly prisma: PrismaService) {}
 
   async changeStock(tx: Tx, input: StockChangeInput): Promise<{ beforeQty: string; afterQty: string }> {
+    const delta = dec(input.changeQty);
+    if (delta.isZero()) {
+      throw new BizException(ERR.VALIDATION.FAILED, '库存变动数量不能为 0');
+    }
+    const changeQty = exactQuantity(delta);
     const { id: inventoryId, qty } = await this.lockStockRow(tx, input.productId);
     const currentQty: Decimal = dec(qty);
 
-    const after = dec(currentQty).plus(dec(input.changeQty));
+    const after = dec(currentQty).plus(delta);
 
     await tx.inventory.update({
       where: { id: inventoryId },
@@ -78,7 +85,7 @@ export class InventoryService {
     await tx.inventoryRecord.create({
       data: {
         productId: input.productId,
-        changeQty: exactQuantity(input.changeQty),
+        changeQty,
         afterQty: exactQuantity(after),
         bizType: input.bizType,
         bizId: input.bizId ?? null,
@@ -136,6 +143,9 @@ export class InventoryService {
     args: { productId: bigint; qty: DecInput; operatorId?: bigint | null },
   ): Promise<void> {
     const qty = dec(args.qty);
+    if (qty.isNegative()) {
+      throw new BizException(ERR.VALIDATION.FAILED, OPENING_STOCK_NEGATIVE_MESSAGE);
+    }
     if (qty.isZero()) return;
     const changeQty = exactQuantity(qty);
 
