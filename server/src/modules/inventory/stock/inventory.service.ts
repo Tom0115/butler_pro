@@ -1,12 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { ERR, INVENTORY_BIZ_TYPES, INVENTORY_BIZ_TYPE_NAMES, PRODUCT_STATUS, STOCK_WARNING } from '@butler/api-contracts';
 import type { InventoryBizType, StockListQuery } from '@butler/api-contracts';
-import type Decimal from 'decimal.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { dec, exactQuantity, type DecInput } from '@butler/money-kernel';
+import { cmpDecimal, exactQuantity, isNegDecimal, isZeroDecimal, sumQuantity, type DecInput } from '@butler/money-kernel';
 import { assertNonNegativeQuantity } from '../../../common/money/asserts.js';
 import { toWireId, toWireIdOrNull, toDbId } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../product/dictionaries/category-subtree.js';
@@ -67,32 +66,30 @@ export class InventoryService {
   constructor(private readonly prisma: PrismaService) {}
 
   async changeStock(tx: Tx, input: StockChangeInput): Promise<{ beforeQty: string; afterQty: string }> {
-    const delta = dec(input.changeQty);
-    if (delta.isZero()) {
+    const changeQty = exactQuantity(input.changeQty);
+    if (isZeroDecimal(changeQty)) {
       throw new BizException(ERR.VALIDATION.FAILED, '库存变动数量不能为 0');
     }
-    const changeQty = exactQuantity(delta);
     const { id: inventoryId, qty } = await this.lockStockRow(tx, input.productId);
-    const currentQty: Decimal = dec(qty);
-
-    const after = dec(currentQty).plus(delta);
+    const beforeQty = exactQuantity(qty);
+    const afterQty = sumQuantity([qty, changeQty]);
 
     await tx.inventory.update({
       where: { id: inventoryId },
-      data: { qty: exactQuantity(after) },
+      data: { qty: afterQty },
     });
     await tx.inventoryRecord.create({
       data: {
         productId: input.productId,
         changeQty,
-        afterQty: exactQuantity(after),
+        afterQty,
         bizType: input.bizType,
         bizId: input.bizId ?? null,
         operatorId: input.operatorId ?? null,
         remark: input.remark ?? null,
       },
     });
-    return { beforeQty: exactQuantity(currentQty), afterQty: exactQuantity(after) };
+    return { beforeQty, afterQty };
   }
 
   async lockStockRow(tx: Tx, productId: bigint): Promise<{ id: bigint; qty: string }> {
@@ -142,7 +139,7 @@ export class InventoryService {
     args: { productId: bigint; qty: DecInput; operatorId?: bigint | null },
   ): Promise<void> {
     const changeQty = assertNonNegativeQuantity(args.qty, '期初库存');
-    if (dec(changeQty).isZero()) return;
+    if (isZeroDecimal(changeQty)) return;
 
     const rows = await tx.$queryRaw<Array<{ qty: string }>>`
       INSERT INTO inventories (product_id, qty, updated_at)
@@ -280,14 +277,14 @@ export class InventoryService {
   }
 
   private toStockListRow(row: StockListRawRow & { id: bigint }) {
-    const qty = dec(row.qty ?? '0');
-    const min = row.minStock != null ? dec(row.minStock) : null;
-    const max = row.maxStock != null ? dec(row.maxStock) : null;
-    const warningType = qty.lt(0)
+    const qty = exactQuantity(row.qty ?? '0');
+    const min = row.minStock != null ? exactQuantity(row.minStock) : null;
+    const max = row.maxStock != null ? exactQuantity(row.maxStock) : null;
+    const warningType = isNegDecimal(qty)
       ? STOCK_WARNING.NEGATIVE
-      : min != null && qty.lt(min)
+      : min != null && cmpDecimal(qty, min) < 0
         ? STOCK_WARNING.LOW
-        : max != null && qty.gt(max)
+        : max != null && cmpDecimal(qty, max) > 0
           ? STOCK_WARNING.HIGH
           : null;
     return {
@@ -299,9 +296,9 @@ export class InventoryService {
       categoryName: row.categoryName,
       unitName: row.unitName,
       status: row.status!,
-      qty: exactQuantity(qty),
-      minStock: min != null ? exactQuantity(min) : null,
-      maxStock: max != null ? exactQuantity(max) : null,
+      qty,
+      minStock: min,
+      maxStock: max,
       warningType,
     };
   }
