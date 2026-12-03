@@ -4,7 +4,7 @@ import {
   cmpMoney,
   exactMoney,
   exactQuantity,
-  isNegMoney,
+  isNegDecimal,
   exactRate,
   roundMoney,
   roundQuantity,
@@ -81,15 +81,18 @@ describe('sumMoney / sumQuantity', () => {
   });
 });
 
-describe('subMoney / cmpMoney / isNegMoney', () => {
+describe('subMoney / cmpMoney / isNegDecimal', () => {
   it('subtracts and compares', () => {
     assert.equal(subMoney('3.30', '0.30'), '3.00');
     assert.equal(subMoney('1.00', '3.00'), '-2.00');
     assert.equal(cmpMoney('1.00', '2.00'), -1);
     assert.equal(cmpMoney('2.00', '1.00'), 1);
     assert.equal(cmpMoney('1.00', '1.00'), 0);
-    assert.equal(isNegMoney('-0.01'), true);
-    assert.equal(isNegMoney('0.00'), false);
+    assert.equal(isNegDecimal('-0.01'), true);
+    assert.equal(isNegDecimal('0.00'), false);
+    assert.equal(isNegDecimal('-0'), false);
+    assert.equal(isNegDecimal('-0.00'), false);
+    assert.equal(isNegDecimal('5'), false);
   });
 });
 

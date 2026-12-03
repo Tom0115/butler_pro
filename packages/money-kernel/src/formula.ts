@@ -1,7 +1,7 @@
 import type { Decimal } from 'decimal.js';
 import { dec, MoneyDecimal, normZero, ROUNDING, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
-import { isNegMoney, roundMoney, subMoney, sumMoney } from './values.js';
+import { isNegDecimal, roundMoney, subMoney, sumMoney } from './values.js';
 import {
   DISCOUNT_RATE_MAX_TEXT,
   DISCOUNT_RATE_MIN_TEXT,
@@ -171,14 +171,14 @@ function inclusiveSplit(gross: string, taxRate: string): { net: string; tax: str
   const g = assertNonNegative(gross, '价税合计', 'gross');
   if (g.isZero()) return { net: MONEY_ZERO_TEXT, tax: MONEY_ZERO_TEXT };
   const net = roundMoney(g.div(dec('1').plus(rate.div(ONE_HUNDRED))));
-  if (isNegMoney(net)) {
+  if (isNegDecimal(net)) {
     throw new MoneyError('INVARIANT_VIOLATION', '含税拆分出现负净额（内部不变量被破坏）', {
       gross,
       net,
     });
   }
   const tax = subMoney(gross, net);
-  if (isNegMoney(tax)) {
+  if (isNegDecimal(tax)) {
     throw new MoneyError('INVARIANT_VIOLATION', '含税拆分出现负税额（内部不变量被破坏）', {
       gross,
       net,
@@ -244,7 +244,7 @@ export function invoiceReference(
   let taxSum = new MoneyDecimal(0);
   items.forEach((item, index) => {
     const netGross = subMoney(grosses[index]!, shares[index]!);
-    if (isNegMoney(netGross)) {
+    if (isNegDecimal(netGross)) {
       throw new MoneyError('INVARIANT_VIOLATION', '开票参考分摊出现负净额（内部不变量被破坏）', {
         itemIndex: index,
         netGross,

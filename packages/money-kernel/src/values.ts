@@ -110,8 +110,8 @@ export function cmpMoney(a: DecInput, b: DecInput): -1 | 0 | 1 {
   return dec(a).cmp(dec(b)) as -1 | 0 | 1;
 }
 
-// 是否为负（负库存/负余额等着色分支判断）
-export function isNegMoney(value: DecInput): boolean {
-  return dec(value).isNegative();
+// 值是否小于零（值语义：'-0' 为零不判负，调用方无需预归一）
+export function isNegDecimal(value: DecInput): boolean {
+  return dec(value).lt(0);
 }
 

@@ -138,8 +138,3 @@ export function discountRateOf(listPrice: MoneyInput, discountedPrice: MoneyInpu
 export function cmpMoney(a: MoneyInput, b: MoneyInput): -1 | 0 | 1 {
   return dec(a).cmp(dec(b)) as -1 | 0 | 1;
 }
-
-// 是否为负（负库存/负余额等着色分支）
-export function isNegMoney(v: MoneyInput): boolean {
-  return dec(v).isNegative();
-}
