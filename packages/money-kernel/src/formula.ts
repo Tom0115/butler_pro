@@ -110,18 +110,8 @@ export function splitOrderDiscount(
   gross: DecInput,
   discount: DecInput,
 ): { gross: string; discount: string; net: string } {
-  const g = dec(gross);
-  const d = dec(discount);
-  if (g.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '折前金额不能为负: ' + g.toFixed(), {
-      gross: g.toFixed(),
-    });
-  }
-  if (d.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '优惠金额不能为负: ' + d.toFixed(), {
-      discount: d.toFixed(),
-    });
-  }
+  const g = assertNonNegative(gross, '折前金额', 'gross');
+  const d = assertNonNegative(discount, '优惠金额', 'discount');
   if (d.gt(g)) {
     throw new MoneyError('OUT_OF_RANGE', '优惠金额不能超过上限: ' + d.toFixed() + ' > ' + g.toFixed(), {
       discount: d.toFixed(),
@@ -133,23 +123,11 @@ export function splitOrderDiscount(
 
 // 最大余数法分摊：权重 ×100 升 BigInt 分币、尾差按小数降序补 1 分，保证 Σ分摊 ≡ 总额一分不差
 export function allocate(total: DecInput, weights: readonly DecInput[]): string[] {
-  const t = dec(roundMoney(total));
-  if (t.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '分摊总额不能为负: ' + t.toFixed(), {
-      total: t.toFixed(),
-    });
-  }
+  const t = assertNonNegative(roundMoney(total), '分摊总额', 'total');
   if (weights.length === 0) {
     throw new MoneyError('INVALID_WEIGHT', '分摊权重不能为空', { weightCount: 0 });
   }
-  const ds = weights.map((w) => dec(w));
-  for (const d of ds) {
-    if (d.isNegative()) {
-      throw new MoneyError('NEGATIVE_NOT_ALLOWED', '分摊权重不能为负: ' + d.toFixed(), {
-        weight: d.toFixed(),
-      });
-    }
-  }
+  const ds = weights.map((w) => assertNonNegative(w, '分摊权重', 'weight'));
   const w = ds.map((d) => {
     const cents = d.times(100);
     if (!cents.isInteger()) {
@@ -190,12 +168,7 @@ export function allocate(total: DecInput, weights: readonly DecInput[]): string[
 // 含税倒挤：净额 = round2(价税 ÷ (1+税率))、税额 = 价税 − 净额，恒等 net+tax ≡ gross
 function inclusiveSplit(gross: string, taxRate: string): { net: string; tax: string } {
   const rate = assertTaxRate(taxRate);
-  const g = dec(gross);
-  if (g.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '价税合计不能为负: ' + g.toFixed(), {
-      gross: g.toFixed(),
-    });
-  }
+  const g = assertNonNegative(gross, '价税合计', 'gross');
   if (g.isZero()) return { net: MONEY_ZERO_TEXT, tax: MONEY_ZERO_TEXT };
   const net = roundMoney(g.div(dec('1').plus(rate.div(ONE_HUNDRED))));
   if (isNegMoney(net)) {
