@@ -27,7 +27,7 @@ import {
   saleOrderCommonData,
   sumSaleQty,
 } from './sale-write.js';
-import { dec } from '@butler/money-kernel';
+import { negateQuantity } from '@butler/money-kernel';
 import { toDbId } from '../../../common/utils/wire-id.js';
 
 export interface SaleOutboundLine {
@@ -49,7 +49,7 @@ export async function saleOutbound(
   for (const l of ordered) {
     await inventory.changeStock(tx, {
       productId: l.productId,
-      changeQty: dec(l.qty).negated().toString(),
+      changeQty: negateQuantity(l.qty),
       bizType: INVENTORY_BIZ_TYPES.SALE_OUT,
       bizId: orderId,
       operatorId,

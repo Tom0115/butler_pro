@@ -14,7 +14,7 @@ import type { AuthUser } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { dec, sumMoney, sumQuantity } from '@butler/money-kernel';
+import { negateQuantity, sumMoney, sumQuantity } from '@butler/money-kernel';
 import { parseDate } from '../../../common/utils/date.js';
 import { ORDER_VERSION_CONFLICT, saleItemCreateData, type PricedSaleLine } from '../sale-shared.js';
 
@@ -127,7 +127,7 @@ export async function reverseReturnStock(
     if (item.productId == null) continue;
     await inventory.changeStock(tx, {
       productId: item.productId,
-      changeQty: dec(item.qty).negated().toString(),
+      changeQty: negateQuantity(item.qty),
       bizType: INVENTORY_BIZ_TYPES.REVERSE_RETURN,
       bizId: returnOrderId,
       operatorId,

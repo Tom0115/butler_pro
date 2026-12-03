@@ -1,7 +1,7 @@
 import { ERR, PRODUCT_BATCH_DELETE_SKIP_REASON } from '@butler/api-contracts';
 import type { ProductBatchDeleteSkipReason } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { dec } from '@butler/money-kernel';
+import { exactQuantity, isZeroDecimal } from '@butler/money-kernel';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
 type ProductReferenceDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
@@ -44,7 +44,7 @@ interface ProductInUseFacts {
 
 export function classifyProductInUse(facts: ProductInUseFacts): ProductInUseReason | null {
   if (facts.refCount > 0) return PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED;
-  if (facts.stockQty != null && !dec(facts.stockQty).isZero()) {
+  if (facts.stockQty != null && !isZeroDecimal(facts.stockQty)) {
     return PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_STOCK;
   }
   if (facts.recordCount > 0) return PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS;
@@ -94,7 +94,7 @@ export function toProductInUseFacts(
   recordCount: number,
   refCount: number,
 ): ProductInUseFacts {
-  return { stockQty: qty == null ? null : String(dec(qty)), recordCount, refCount };
+  return { stockQty: qty == null ? null : exactQuantity(qty), recordCount, refCount };
 }
 
 export async function assertProductNotInUse(
