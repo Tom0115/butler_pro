@@ -40,6 +40,12 @@ export function foldFullwidth(s: string): string {
     .replace(/\u3000/g, ' ');
 }
 
+export function prepareDerivedText(value: string): string {
+  return foldFullwidth(
+    stripInvisible(value.replace(SINGLELINE_BREAK_RE, ' ').normalize('NFC')),
+  );
+}
+
 // 是否含词内容字符（\p{L}\p{N}，搜索分词白名单的单源定义）：名称不再用它当门；商品编码仍用它——身份值要能区分，`!!!` 与 `???` 在单据上手抄会混。charset 门先拦，本类比身份字符集宽出的部分（希腊/西里尔/全角数字/①）在编码宇宙内不可达，换源对编码门零行为变化。
 export function hasSearchableChar(s: string): boolean {
   return HAS_WORD_CHAR_RE.test(s);

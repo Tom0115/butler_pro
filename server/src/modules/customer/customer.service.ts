@@ -7,7 +7,7 @@ import {
   LOG_ACTIONS,
   LOG_MODULES,
 } from '@butler/api-contracts';
-import { normalizeForDup } from '../../common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 import { toWireId, toDbId } from '../../common/utils/wire-id.js';
 import type {
   CustomerBatchDeleteResult,

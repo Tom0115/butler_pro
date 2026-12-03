@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
-import { normalizeForDup } from '../src/common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;

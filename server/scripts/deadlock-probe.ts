@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { PrismaClient, Prisma } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { dupKeyOf } from '../src/modules/product/item/product-write.js';
-import { normalizeForDup } from '../src/common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 import { lockProductsForEdit } from '../src/modules/product/item/product-lock.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';

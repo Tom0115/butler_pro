@@ -5,7 +5,7 @@ import { OperationLogService } from '../src/modules/system/operation-log.service
 import { UnitService } from '../src/modules/product/dictionaries/unit.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
-import { normalizeForDup } from '../src/common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 import { toDbId } from '../src/common/utils/wire-id.js';
 
 const check = makeCheck('crud-unit');

@@ -1,23 +1,14 @@
 import { pinyin } from 'pinyin-pro';
 import {
-  foldFullwidth,
   HAS_HAN_RE,
   NON_WORD_RUN_RE,
-  SINGLELINE_BREAK_RE,
-  stripInvisible,
+  prepareDerivedText,
   WHITESPACE_RUN_RE,
 } from '@butler/api-contracts';
 
-// 归一共同前奏：换行制表变空格 → NFC 合成 → 剥不可见 → 折全角——raw/词串/紧排三档共享的第一段
-function wordPrelude(value: string): string {
-  return foldFullwidth(
-    stripInvisible(value.replace(SINGLELINE_BREAK_RE, ' ').normalize('NFC')),
-  );
-}
-
-// raw 档归一（保符号基线）：前奏 → 空白压成单空格 → 去首尾 → 小写；产出各域 blob 的 raw token 与精确阶段 needle
+// raw 档归一（保符号基线）：派生前奏（断行变空格 → NFC → 剥不可见 → 折全角）→ 空白压成单空格 → 去首尾 → 小写；产出各域 blob 的 raw token 与精确阶段 needle
 export function toRawForm(value: string): string {
-  return wordPrelude(value).replace(WHITESPACE_RUN_RE, ' ').trim().toLowerCase();
+  return prepareDerivedText(value).replace(WHITESPACE_RUN_RE, ' ').trim().toLowerCase();
 }
 
 // 关键词归一（词串档）：raw 档基线 + 符号整段成墙（\p{L}\p{N} 单源 text-field）——产出回退分词与 2b needle

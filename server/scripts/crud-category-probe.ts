@@ -4,7 +4,7 @@ import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { CategoryService } from '../src/modules/product/dictionaries/category.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
-import { normalizeForDup } from '../src/common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
 

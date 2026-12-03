@@ -11,7 +11,7 @@ import { ProductInsertService } from '../src/modules/product/item/product-create
 import { ProductQueryService, ProductSuggestService } from '../src/modules/product/item/product-query.service.js';
 import { ProductBatchService } from '../src/modules/product/item/product-batch.service.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
-import { normalizeForDup } from '../src/common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 import { toDbId } from '../src/common/utils/wire-id.js';
 
 const check = makeCheck('crud-product');

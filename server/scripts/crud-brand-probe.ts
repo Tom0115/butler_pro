@@ -6,7 +6,7 @@ import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { BrandService } from '../src/modules/product/dictionaries/brand.service.js';
 import { buildBrandSearchText } from '../src/modules/product/dictionaries/brand-search-text.js';
-import { normalizeForDup } from '../src/common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
 import { toDbId } from '../src/common/utils/wire-id.js';

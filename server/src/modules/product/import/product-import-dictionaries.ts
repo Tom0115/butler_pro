@@ -8,7 +8,7 @@ import {
   type ProductImportRowDto,
 } from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
-import { normalizeForDup } from '../../../common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 import { disabledMessage } from '../../../common/utils/disabled-message.js';
 import { addImportIssue, categoryPathShapeIssue, splitCategoryPath } from './import-rules.js';
 import type { ImportAnalysisRow } from './product-import-analysis.js';

@@ -6,7 +6,7 @@ import { UnitService } from './unit.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { normalizeForDup } from '../../../common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 
 type LogEntry = Record<string, unknown>;
 type Row = { id: bigint; name: string; status: string; version: number; createdAt: Date };

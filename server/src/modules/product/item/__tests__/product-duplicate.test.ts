@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { dupKeyOf } from '../product-write.js';
-import { normalizeForDup } from '../../../../common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 
 describe('normalizeForDup', () => {
   it('全角转半角、去全部空白、统一小写', () => {

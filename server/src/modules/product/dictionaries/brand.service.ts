@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { normalizeForDup } from '../../../common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import { BRAND_STATUS, BRAND_STATUS_NAMES, BRAND_UPDATE_FIELDS, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type {

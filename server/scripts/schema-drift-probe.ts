@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
-import { normalizeForDup } from '../src/common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 
 const KIND = ['index', 'check', 'extension', 'role', 'append_only'] as const;
 type Kind = (typeof KIND)[number];

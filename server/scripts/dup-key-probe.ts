@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
 import { dupKeyOf } from '../src/modules/product/item/product-write.js';
-import { normalizeForDup } from '../src/common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 import { toDbId } from '../src/common/utils/wire-id.js';
 
 function fail(msg: string): never {

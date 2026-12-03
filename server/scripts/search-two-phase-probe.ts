@@ -5,7 +5,7 @@ import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { buildProductSearchText } from '../src/modules/product/item/product-search-text.js';
 import { buildItemSearchText } from '../src/modules/sale/item-search-text.js';
 import { dupKeyOf } from '../src/modules/product/item/product-write.js';
-import { normalizeForDup } from '../src/common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { CustomerService } from '../src/modules/customer/customer.service.js';

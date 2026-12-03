@@ -10,7 +10,7 @@ import { toCompactForm } from '../../../common/utils/search-forms.js';import {
   splitMixedWord,
   type KeywordPhrase,
 } from '../../../common/utils/keyword-query.js';
-import { normalizeForDup } from '../../../common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 
 export type BrandKeywordDb = Pick<Prisma.TransactionClient, 'brand'>;
 

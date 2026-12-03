@@ -9,7 +9,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { equalsDecimal, exactMoney } from '@butler/money-kernel';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { assertNonNegativeMoney, assertNonNegativeQuantity } from '../../../common/money/asserts.js';
-import { normalizeForDup } from '../../../common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 import { toCompactForm } from '../../../common/utils/search-forms.js';
 import { buildProductSearchText } from './product-search-text.js';
 import { toDbId } from '../../../common/utils/wire-id.js';

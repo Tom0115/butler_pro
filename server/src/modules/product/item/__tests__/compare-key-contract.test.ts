@@ -2,7 +2,7 @@
 // 删全部空白 → "正 泰"与"正泰"视为同一。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeForDup } from '../../../../common/utils/name-dup.js';
+import { normalizeForDup } from '@butler/api-contracts';
 
 test('归一判重键：内部空白一律删除——正 泰 与 正泰 视为同一', () => {
   assert.equal(normalizeForDup('正 泰'), '正泰');
