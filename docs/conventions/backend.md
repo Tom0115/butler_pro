@@ -303,7 +303,7 @@
 - **canonical 形态**：金额/数量 = `^-?\d+\.\d{2}$` 固定两位，拒绝 `"12"`/`"-0.00"`/科学计数。金额字段恒非负；可为负的计量值（库存/流水）用 `quantityInputSchema`/`quantityDtoSchema`（允许负数、拒绝 `-0.00`）；**数量量纲但语义非负**（商品库存下限/上限、期初库存）用 `nonNegativeQuantityInputSchema(label)`（数量家族 + 拒负号文本，两条文案由 label 派生），响应侧仍是 `quantityDtoSchema`——`products.min_stock/max_stock` 在商品域与库存域必须同一家族，库存阈值不是金额（坑 212）。
 - **输入输出均 strict string**：输入工厂 `moneyInputSchema`/`quantityInputSchema`/`discountRateInputSchema`/`taxRateInputSchema` 只接受字符串文本（最多两位小数），**number 一律拒绝不归一**；响应 DTO 工厂 `moneyDtoSchema`/`quantityDtoSchema`/`discountRateDtoSchema`/`taxRateDtoSchema` 只接受 canonical 文本**绝不归一**——两侧任何一处漏改在 dev 运行时校验立即暴露。
 - **形态与值域单源**：schema 的 refine 直接调用内核值文本函数（`exactMoney`/`exactQuantity` 拒超位宽与超量级，`exactRate` 拒 0–100 之外），没有第二套字符串谓词；失败文案由契约层给出。
-- **折扣率/税率**：wire 与页面状态均为百分比十进制文本（税率 0–100、折扣率 0.01–100，两位小数），**全链路不转 number**——DB 列 `Decimal(5,2)` 两侧直接文本/Decimal 精确存取；内核公式率入参恒 string（`discountPrice`/`taxOf`），边界常量 = 内核 constants `DISCOUNT_RATE_MIN/MAX_TEXT`/`RATE_MIN/MAX_TEXT`（api-contracts core/money-field 一跳再导出，单源）。默认值 `TAX_RATE_DEFAULT_TEXT='0.00'`/`DISCOUNT_RATE_DEFAULT_TEXT='100.00'` 在 api-contracts `sales/constants.ts`。
+- **折扣率/税率**：wire 与页面状态均为百分比十进制文本（税率 0–100、折扣率 0–100，两位小数），**全链路不转 number**——DB 列 `Decimal(5,2)` 两侧直接文本/Decimal 精确存取；内核公式率入参恒 string（`discountPrice`/`taxOf`/`reconcileDiscountRate`），边界常量 = 内核 constants `DISCOUNT_RATE_MIN/MAX_TEXT`/`RATE_MIN/MAX_TEXT`（api-contracts core/money-field 一跳再导出，单源）。默认值 `TAX_RATE_DEFAULT_TEXT='0.00'`/`DISCOUNT_RATE_DEFAULT_TEXT='100.00'` 在 api-contracts `sales/sales-common.ts`。
 - **序列化唯一出口**：内核值文本函数（`exactMoney`/`exactQuantity`/`exactRate`，canonical 两位、-0 归一）；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（坑 ⑩）。
 
 ### 金额内核（@butler/money-kernel）防御契约
@@ -321,7 +321,7 @@
 
 ### 折扣率与行金额
 
-- **折扣率为百分比语义**：`80 = 8 折`、`100 = 无折扣`，合法范围 0.01–100（免费与负折扣不合法）；内核 `discountPrice(unitPrice, discountRate)` 率收 string，前后端同一函数（预览 = 落库）。
+- **折扣率为百分比语义**：`80 = 8 折`、`100 = 无折扣`、`0 = 全免/赠品`，合法范围 0–100；内核 `discountPrice(unitPrice, discountRate)`、`discountRateOf(unitPrice, discountedPrice)`、`reconcileDiscountRate(pre, final, clientRate)` 前后端共源（预览 = 落库）。行级价格以 `finalUnitPrice` 为唯一结算事实源，约束 `0 ≤ final ≤ pre`，正算等式成立保留客户端折扣率，直改折后价由服务端按共源反算收敛存档。
 - **唯一取整点在折扣价**：`折扣价 = round2(单价 × 折扣率 / 100)`（`discountPrice`）；**行金额 = round2(折扣价 × 数量)**（`lineAmount`，数量支持两位小数如 0.5kg）。
 
 ### 价税计算链（价外税口径，应收 = 价税合计）
