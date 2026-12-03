@@ -55,7 +55,7 @@ describe('GlobalExceptionFilter', () => {
   it('MoneyError INTERNAL → HTTP 500 + 通用文案', () => {
     const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
-    filter.catch(new MoneyError('DIVISION_BY_ZERO', '除数为 0'), host);
+    filter.catch(new MoneyError('INVARIANT_VIOLATION', '分摊守恒校验失败'), host);
     assert.equal(captured.status, 500);
     assert.deepEqual(captured.body, {
       code: ERR.SYSTEM.ERROR,

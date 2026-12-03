@@ -11,12 +11,11 @@ const KNOWN_CODES: MoneyErrorCode[] = [
   'INVALID_WEIGHT',
   'OUT_OF_RANGE',
   'SCALE_EXCEEDED',
-  'DIVISION_BY_ZERO',
   'RATE_OUT_OF_RANGE',
   'NEGATIVE_NOT_ALLOWED',
   'INVARIANT_VIOLATION',
 ];
-const INTERNAL_CODES = new Set<MoneyErrorCode>(['DIVISION_BY_ZERO', 'INVARIANT_VIOLATION']);
+const INTERNAL_CODES = new Set<MoneyErrorCode>(['INVARIANT_VIOLATION']);
 
 describe('money-error-map bridge', () => {
   it('maps OUT_OF_RANGE to MONEY_OUT_OF_RANGE with context and no internal fields', () => {
@@ -35,8 +34,8 @@ describe('money-error-map bridge', () => {
     assert.equal(mapped.message, '非法数值');
   });
 
-  it('maps division by zero to SYSTEM_ERROR with generic message', () => {
-    const mapped = mapMoneyError(new MoneyError('DIVISION_BY_ZERO', '除数为 0'));
+  it('maps invariant violations to SYSTEM_ERROR with generic message', () => {
+    const mapped = mapMoneyError(new MoneyError('INVARIANT_VIOLATION', '分摊守恒校验失败'));
     assert.ok(mapped);
     assert.equal(mapped.code, ERR.SYSTEM.ERROR);
     assert.equal(mapped.message, INTERNAL_MESSAGE);

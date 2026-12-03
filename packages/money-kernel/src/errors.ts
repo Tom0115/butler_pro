@@ -3,7 +3,6 @@ export type MoneyErrorCode =
   | 'INVALID_WEIGHT'
   | 'OUT_OF_RANGE'
   | 'SCALE_EXCEEDED'
-  | 'DIVISION_BY_ZERO'
   | 'RATE_OUT_OF_RANGE'
   | 'NEGATIVE_NOT_ALLOWED'
   | 'INVARIANT_VIOLATION';
