@@ -10,7 +10,7 @@
 > `server/prisma/migrations/README.md`。
 > 本仓是单人开发 + 单一 dev 库（无生产库、不换操作设备），所以迁移史可以 squash
 > （现行基线 = 2026-11-23 二次 squash 的 8 个 `0_init_*` 文件，70 个历史迁移并入）；
-> 但 schema 表达不了的对象（11 个 CHECK、11 个手写索引、pg_trgm、双角色 ACL）必须保全，
+> 但 schema 表达不了的对象（18 个 CHECK、13 个手写索引、pg_trgm、双角色 ACL）必须保全，
 > 逐项清单见本文件 B 节（canonical）。
 
 ### 一、一条铁律：执行序 = 目录名字典序
@@ -227,7 +227,7 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 ```
 
 预期只剩 5 条 trgm `DROP INDEX`（坑 61 已知误报）。外加**根本不在 diff 里**的对象要人工核对：
-11 个 CHECK（diff 全丢）、4 个部分索引的 `WHERE`（diff 丢子句）、2 个 `lower()` 索引、
+18 个 CHECK（diff 全丢）、4 个部分索引的 `WHERE`（diff 丢子句）、2 个 `lower()` 索引、
 `pg_trgm` 扩展、双角色 + ACL。
 
 `<kind>` 取值：`extension` / `role` / `expr-index` / `partial-index` / `trgm` / `check` / `acl` / `backfill` / `rename`。
@@ -347,6 +347,18 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 | 56-58 | `sale_return_orders_scatter_cash_only` CHECK(customer_id IS NOT NULL OR settlement = 'cash') | check | 同上 | 散客退货单可被写入赊账，产生无主冲减账款 |
 | 60-62 | `inventory_records_change_qty_nonzero` CHECK(change_qty <> 0) | check | 同上 | 只增不改的流水表可被写入零变动垃圾行 |
 
+### 20261203000002_product_identity_history_check — 商品身份非空 / 价格史金额兜底
+
+补 20261201000001 清扫商品域时的两处遗漏：价格史 `from_price`/`to_price`（该笔只补了 products 本表，历史表漏网——
+绕过契约的写入可落负价历史并在价格史页原样展示）与 `products.name`/`code` 空串（NOT NULL 挡不住 `''`——
+空编码占住 code 唯一索引坑，空名称不可检索不可辨识）。`aliases`/`spec`/`remark` 空串不设防：写入器归一 null、
+展示无害，防 CHECK 面膨胀。迁移头部含存量 `DO $$` 哨兵。
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 29-31 | `product_price_history_amounts_non_negative` CHECK(from_price/to_price 各自 NULL 或 >= 0) | check | Prisma schema 无 CHECK 语法 | 负价格史可落库并在价格史页原样展示，改价审计口径失真 |
+| 34-36 | `products_identity_non_empty` CHECK(name/code <> '') | check | 同上 | 空编码商品占住 code 唯一索引坑，空名称不可检索、列表/单据显示空白身份 |
+
 ### 附：不算手写（容易误判，别标记）
 
 以下都是 Prisma schema 能表达、由 `migrate` / diff 生成的普通 DDL：
@@ -380,7 +392,9 @@ index sale_return_items_return_product_key
 index sales_order_items_order_product_key
 check inventory_records_biz_type_check
 check inventory_records_change_qty_nonzero
+check product_price_history_amounts_non_negative
 check products_amounts_non_negative
+check products_identity_non_empty
 check products_stock_range_valid
 check sale_return_items_amounts_non_negative
 check sale_return_items_price_bounds
