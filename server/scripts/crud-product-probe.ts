@@ -249,7 +249,7 @@ async function main() {
     );
     check(
       'HAS_STOCK details 带 stockQty / recordCount',
-      stockFail?.bizDetails?.recordCount === 1 && String(stockFail?.bizDetails?.stockQty) === '2',
+      stockFail?.bizDetails?.recordCount === 1 && String(stockFail?.bizDetails?.stockQty) === '2.00',
       JSON.stringify(stockFail?.bizDetails),
     );
 
@@ -357,7 +357,7 @@ async function main() {
 
     const catName = `zqcat${sfx}`;
     const cat = await prisma.category.create({
-      data: { name: catName, nameNorm: normalizeForDup(catName) },
+      data: { name: catName, nameNorm: normalizeForDup(catName), sortOrder: Date.now() % 2000000000 },
       select: { id: true },
     });
     const bcA = await mk(`zqbc${sfx}_a`);
@@ -459,8 +459,8 @@ async function main() {
         bdSnap.unitId === String(unitId) &&
         bdSnap.minStock === null &&
         bdSnap.maxStock === null &&
-        bdSnap.salePrice === '10' &&
-        bdSnap.purchasePrice === '6' &&
+        bdSnap.salePrice === '10.00' &&
+        bdSnap.purchasePrice === '6.00' &&
         bdSnap.status === 'enabled' &&
         bdSnap.remark === null,
       JSON.stringify(bdLine),
