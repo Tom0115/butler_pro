@@ -5,9 +5,9 @@ import { buildProductSearchText } from './product-search-text.js';
 import {
   canonicalAliases,
   canonicalSearchText,
-  decimalEquals,
   DUP_SEPARATOR,
   purchasePriceInput,
+  sameDecimalValue,
   splitAliasColumn,
   toProductData,
   type ProductEditableInput,
@@ -120,10 +120,10 @@ function diffProductWrite(
       canonicalAliases(splitAliasColumn(before.aliases)).join(DUP_SEPARATOR),
   );
   for (const key of ID_KEYS) keep(key, write[key] === before[key]);
-  for (const key of MONEY_KEYS) keep(key, decimalEquals(write[key], before[key]));
-  for (const key of QUANTITY_KEYS) keep(key, decimalEquals(write[key], before[key]));
+  for (const key of MONEY_KEYS) keep(key, sameDecimalValue(write[key], before[key]));
+  for (const key of QUANTITY_KEYS) keep(key, sameDecimalValue(write[key], before[key]));
   if (write.purchasePrice !== undefined) {
-    keep('purchasePrice', decimalEquals(write.purchasePrice, before.purchasePrice));
+    keep('purchasePrice', sameDecimalValue(write.purchasePrice, before.purchasePrice));
   }
   for (const key of DERIVED_KEYS) {
     if (key === 'searchText') {

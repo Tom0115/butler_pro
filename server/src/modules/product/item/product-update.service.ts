@@ -39,8 +39,8 @@ import { assertCodeShape } from './product-code.js';
 import { assertProductNotInUse } from './product-in-use.js';
 import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
 import {
-  decimalEquals,
   recordPriceHistory,
+  sameDecimalValue,
   type PriceChange,
   type ProductEditableInput,
 } from './product-write.js';
@@ -339,7 +339,7 @@ export class ProductPriceService {
   private assertExpectedPrices(dto: ProductUpdatePriceDto, ctx: PriceContext): void {
     if (
       dto.expectedSalePrice !== undefined &&
-      !decimalEquals(dto.expectedSalePrice, ctx.saleFrom)
+      !sameDecimalValue(dto.expectedSalePrice, ctx.saleFrom)
     ) {
       throw new BizException(ERR.PRODUCT.PRICE_CHANGED, PRICE_CHANGED_MESSAGE, {
         salePrice: ctx.saleFrom,
@@ -348,7 +348,7 @@ export class ProductPriceService {
     }
     if (
       dto.expectedPurchasePrice !== undefined &&
-      !decimalEquals(dto.expectedPurchasePrice, ctx.purchaseFrom)
+      !sameDecimalValue(dto.expectedPurchasePrice, ctx.purchaseFrom)
     ) {
       throw new BizException(ERR.PRODUCT.PRICE_CHANGED, PRICE_CHANGED_MESSAGE, {
         salePrice: ctx.saleFrom,
@@ -365,11 +365,11 @@ export class ProductPriceService {
     let saleTo = ctx.saleFrom;
     let purchaseTo = ctx.purchaseFrom;
 
-    if (next.salePrice !== undefined && !decimalEquals(next.salePrice, ctx.saleFrom)) {
+    if (next.salePrice !== undefined && !sameDecimalValue(next.salePrice, ctx.saleFrom)) {
       saleTo = next.salePrice;
       data.salePrice = saleTo;
     }
-    if (next.purchasePrice !== undefined && !decimalEquals(next.purchasePrice, ctx.purchaseFrom)) {
+    if (next.purchasePrice !== undefined && !sameDecimalValue(next.purchasePrice, ctx.purchaseFrom)) {
       purchaseTo = next.purchasePrice;
       data.purchasePrice = next.purchasePrice;
     }

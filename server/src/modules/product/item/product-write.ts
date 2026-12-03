@@ -88,7 +88,7 @@ export function splitAliasColumn(raw: string | null | undefined): string[] {
   return raw ? raw.split(',').filter(Boolean) : [];
 }
 
-export function decimalEquals(a: unknown, b: unknown): boolean {
+export function sameDecimalValue(a: unknown, b: unknown): boolean {
   const an = a == null ? null : String(a);
   const bn = b == null ? null : String(b);
   if (an === null || bn === null) return an === null && bn === null;
