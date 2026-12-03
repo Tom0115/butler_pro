@@ -1,5 +1,4 @@
 import {
-  ERR,
   LOG_ACTIONS,
   LOG_MODULES,
   PRICE_TARGET,
@@ -14,10 +13,10 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { dec, exactQuantity } from '@butler/money-kernel';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { InventoryService, OPENING_STOCK_NEGATIVE_MESSAGE } from '../../inventory/stock/inventory.service.js';
+import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { assertNonNegativeQuantity } from '../../../common/money/asserts.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import {
@@ -93,10 +92,8 @@ export class ProductInsertService {
 
     assertCodeShape(editable.code, { origin: opts.origin });
 
-    const initialQty = source.initialQty == null ? null : dec(source.initialQty);
-    if (initialQty?.isNegative()) {
-      throw new BizException(ERR.VALIDATION.FAILED, OPENING_STOCK_NEGATIVE_MESSAGE);
-    }
+    const initialQty =
+      source.initialQty == null ? null : dec(assertNonNegativeQuantity(source.initialQty, '期初库存'));
 
     if (editable.categoryId != null) await lockCategoryRow(tx, editable.categoryId);
     if (editable.brandId != null) await lockBrandRow(tx, editable.brandId);

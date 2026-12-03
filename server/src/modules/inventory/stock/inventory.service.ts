@@ -7,6 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { dec, exactQuantity, type DecInput } from '@butler/money-kernel';
+import { assertNonNegativeQuantity } from '../../../common/money/asserts.js';
 import { toWireId, toWireIdOrNull, toDbId } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../product/dictionaries/category-subtree.js';
 import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPhase, type ProductSearchPlan } from '../../product/item/product-search.js';
@@ -50,8 +51,6 @@ type StockRecordRawRow = {
   returnCustomerName: string | null;
   totalCount: bigint | number;
 };
-
-export const OPENING_STOCK_NEGATIVE_MESSAGE = '期初库存不能为负';
 
 export interface StockChangeInput {
   productId: bigint;
@@ -142,12 +141,8 @@ export class InventoryService {
     tx: Tx,
     args: { productId: bigint; qty: DecInput; operatorId?: bigint | null },
   ): Promise<void> {
-    const qty = dec(args.qty);
-    if (qty.isNegative()) {
-      throw new BizException(ERR.VALIDATION.FAILED, OPENING_STOCK_NEGATIVE_MESSAGE);
-    }
-    if (qty.isZero()) return;
-    const changeQty = exactQuantity(qty);
+    const changeQty = assertNonNegativeQuantity(args.qty, '期初库存');
+    if (dec(changeQty).isZero()) return;
 
     const rows = await tx.$queryRaw<Array<{ qty: string }>>`
       INSERT INTO inventories (product_id, qty, updated_at)

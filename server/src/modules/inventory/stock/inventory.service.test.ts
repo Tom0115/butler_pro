@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ERR, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { InventoryService, OPENING_STOCK_NEGATIVE_MESSAGE } from './inventory.service.js';
+import { InventoryService } from './inventory.service.js';
 
 function makeService() {
   return new InventoryService({} as never);
@@ -57,7 +57,7 @@ describe('InventoryService 核心不变量守护', () => {
       (err: unknown) =>
         err instanceof BizException &&
         err.bizCode === ERR.VALIDATION.FAILED &&
-        err.bizMessage === OPENING_STOCK_NEGATIVE_MESSAGE,
+        err.bizMessage === '期初库存不能为负',
     );
     await svc.applyOpeningStock(tx, { productId: 1n, qty: '0.00' });
     assert.equal(touched, false);

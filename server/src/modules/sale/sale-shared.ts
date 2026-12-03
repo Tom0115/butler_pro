@@ -14,13 +14,13 @@ import {
   exactMoney,
   exactQuantity,
   exactRate,
-  isNegMoney,
   lineAmount,
   reconcileDiscountRate,
   taxOf,
 } from '@butler/money-kernel';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { assertNonNegativeMoney } from '../../common/money/asserts.js';
 import { toWireId, toDbId } from '../../common/utils/wire-id.js';
 import { formatDate } from '../../common/utils/date.js';
 import { CUSTOMER_NOT_FOUND_ON_WRITE } from '../customer/customer-lock.js';
@@ -251,11 +251,8 @@ type PricedAmounts = {
 };
 
 function priceSaleLine(item: SaleItemInput): PricedAmounts {
-  const preDiscountUnitPrice = exactMoney(item.preDiscountUnitPrice);
-  const finalUnitPrice = exactMoney(item.finalUnitPrice);
-  if (isNegMoney(preDiscountUnitPrice) || isNegMoney(finalUnitPrice)) {
-    throw new BizException(ERR.VALIDATION.FAILED, '单价不能为负');
-  }
+  const preDiscountUnitPrice = assertNonNegativeMoney(item.preDiscountUnitPrice, '单价');
+  const finalUnitPrice = assertNonNegativeMoney(item.finalUnitPrice, '单价');
   if (cmpMoney(finalUnitPrice, preDiscountUnitPrice) > 0) {
     throw new BizException(ERR.VALIDATION.FAILED, FINAL_PRICE_ABOVE_PRE_MESSAGE);
   }

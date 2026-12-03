@@ -6,8 +6,9 @@ import {
   type ProductStatus,
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { equalsDecimal, exactMoney, exactQuantity, isNegMoney } from '@butler/money-kernel';
+import { equalsDecimal, exactMoney } from '@butler/money-kernel';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { assertNonNegativeMoney, assertNonNegativeQuantity } from '../../../common/money/asserts.js';
 import { normalizeForDup } from '../../../common/utils/name-dup.js';
 import { toCompactForm } from '../../../common/utils/search-forms.js';
 import { buildProductSearchText } from './product-search-text.js';
@@ -45,22 +46,6 @@ export function canonicalAliases(aliases: readonly string[]): string[] {
     if (trimmed) unique.add(trimmed);
   });
   return [...unique].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-}
-
-export function assertNonNegativeMoney(value: string, label: string): string {
-  const normalized = exactMoney(value);
-  if (isNegMoney(normalized)) {
-    throw new BizException(ERR.VALIDATION.FAILED, `${label}不能为负`);
-  }
-  return normalized;
-}
-
-function assertNonNegativeQuantity(value: string, label: string): string {
-  const normalized = exactQuantity(value);
-  if (isNegMoney(normalized)) {
-    throw new BizException(ERR.VALIDATION.FAILED, `${label}不能为负`);
-  }
-  return normalized;
 }
 
 export function toProductData(dto: ProductEditableInput) {

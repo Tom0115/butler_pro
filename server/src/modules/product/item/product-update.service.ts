@@ -19,6 +19,7 @@ import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { assertNonNegativeMoney } from '../../../common/money/asserts.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { assertCasVersion, requireCasRow } from '../../../common/crud/cas.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
@@ -38,7 +39,6 @@ import { assertCodeShape } from './product-code.js';
 import { assertProductNotInUse } from './product-in-use.js';
 import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
 import {
-  assertNonNegativeMoney,
   decimalEquals,
   recordPriceHistory,
   type PriceChange,
