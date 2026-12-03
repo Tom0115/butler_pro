@@ -325,6 +325,9 @@ export async function buildSaleLines(
   items: readonly SaleItemInput[],
   db: Pick<Prisma.TransactionClient, 'product'>,
 ): Promise<PricedSaleLine[]> {
+  if (items.length === 0) {
+    throw new BizException(ERR.VALIDATION.FAILED, '明细不能为空');
+  }
   const standardWireIds: string[] = [];
   const uniqueDbIdSet = new Set<bigint>();
   const pricedList = items.map((item) => {

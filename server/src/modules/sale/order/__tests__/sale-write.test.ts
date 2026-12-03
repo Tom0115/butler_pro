@@ -178,6 +178,15 @@ describe('buildSaleLines', () => {
     return { db, wasQueried: () => queried };
   };
 
+  it('空明细数组在查库前 fail-fast', async () => {
+    const { db, wasQueried } = noopDb();
+    await assert.rejects(
+      () => buildSaleLines([], db),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+    );
+    assert.equal(wasQueried(), false);
+  });
+
   it('纯手打单据不触发商品表查询，且 5 个数值字段全部归一', async () => {
     const { db, wasQueried } = noopDb();
     const lines = await buildSaleLines([customInput({ qty: '2', preDiscountUnitPrice: '10', finalUnitPrice: '10' })], db);
