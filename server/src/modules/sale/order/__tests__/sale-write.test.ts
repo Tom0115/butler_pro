@@ -1,7 +1,8 @@
 
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERR, SALE_ITEM_KIND, type CustomSaleItemInput, type StandardSaleItemInput } from '@butler/api-contracts';
+import { ERR, FINAL_PRICE_ABOVE_PRE_MESSAGE, SALE_ITEM_KIND, type CustomSaleItemInput, type StandardSaleItemInput } from '@butler/api-contracts';
+import { MoneyError } from '@butler/money-kernel';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import {
   buildSaleLines,
@@ -164,19 +165,23 @@ function standardInput(over: Partial<StandardSaleItemInput> = {}): StandardSaleI
 }
 
 describe('buildSaleLines', () => {
-  it('纯手打单据不触发商品表查询，且 5 个数值字段全部归一', async () => {
+  const noopDb = (onQuery?: (ids: bigint[]) => unknown[]) => {
     let queried = false;
     const db = {
       product: {
-        findMany: async () => {
+        findMany: async (args: { where: { id: { in: bigint[] } } }) => {
           queried = true;
-          return [];
+          return onQuery ? onQuery(args.where.id.in) : [];
         },
       },
     } as unknown as Parameters<typeof buildSaleLines>[1];
+    return { db, wasQueried: () => queried };
+  };
 
+  it('纯手打单据不触发商品表查询，且 5 个数值字段全部归一', async () => {
+    const { db, wasQueried } = noopDb();
     const lines = await buildSaleLines([customInput({ qty: '2', preDiscountUnitPrice: '10', finalUnitPrice: '10' })], db);
-    assert.equal(queried, false);
+    assert.equal(wasQueried(), false);
     assert.equal(lines.length, 1);
     assert.equal(lines[0].kind, SALE_ITEM_KIND.CUSTOM);
     assert.equal(lines[0].qty, '2.00');
@@ -187,58 +192,146 @@ describe('buildSaleLines', () => {
     assert.equal(lines[0].lineAmount, '20.00');
   });
 
-  it('折后价不一致在查库前 fail-fast', async () => {
-    let queried = false;
-    const db = {
-      product: {
-        findMany: async () => {
-          queried = true;
-          return [];
-        },
-      },
-    } as unknown as Parameters<typeof buildSaleLines>[1];
+  it('支持直改折后价（抹零 / 赠品 / 伪造率纠偏）并保留正算成立的手输折扣率', async () => {
+    const { db, wasQueried } = noopDb();
+    const lines = await buildSaleLines(
+      [
+        customInput({ preDiscountUnitPrice: '300', discountRate: '33.33', finalUnitPrice: '100', qty: '1' }),
+        customInput({ preDiscountUnitPrice: '1000', discountRate: '33.33', finalUnitPrice: '333.33', qty: '2' }),
+        customInput({ preDiscountUnitPrice: '100', discountRate: '0', finalUnitPrice: '0', qty: '1' }),
+        customInput({ preDiscountUnitPrice: '1', discountRate: '85.5', finalUnitPrice: '0.86', qty: '1' }),
+        customInput({ preDiscountUnitPrice: '100', discountRate: '1', finalUnitPrice: '100', qty: '1' }),
+        customInput({ preDiscountUnitPrice: '0', discountRate: '80', finalUnitPrice: '0', qty: '1' }),
+      ],
+      db,
+    );
+    assert.equal(wasQueried(), false);
+    assert.equal(lines[0].finalUnitPrice, '100.00');
+    assert.equal(lines[0].discountRate, '33.33');
+    assert.equal(lines[0].lineAmount, '100.00');
+    assert.equal(lines[1].finalUnitPrice, '333.33');
+    assert.equal(lines[1].discountRate, '33.33');
+    assert.equal(lines[1].lineAmount, '666.66');
+    assert.equal(lines[2].finalUnitPrice, '0.00');
+    assert.equal(lines[2].discountRate, '0.00');
+    assert.equal(lines[3].finalUnitPrice, '0.86');
+    assert.equal(lines[3].discountRate, '85.50');
+    assert.equal(lines[4].finalUnitPrice, '100.00');
+    assert.equal(lines[4].discountRate, '100.00');
+    assert.equal(lines[5].finalUnitPrice, '0.00');
+    assert.equal(lines[5].discountRate, '100.00');
+  });
 
+  it('折后单价高于折前单价在查库前 fail-fast', async () => {
+    const { db, wasQueried } = noopDb();
     await assert.rejects(
       () =>
         buildSaleLines(
-          [standardInput({ productId: '1', preDiscountUnitPrice: '10', discountRate: '90', finalUnitPrice: '8' })],
+          [standardInput({ productId: '1', preDiscountUnitPrice: '100', discountRate: '100', finalUnitPrice: '120' })],
           db,
         ),
-      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+      (err: unknown) =>
+        err instanceof BizException &&
+        err.bizCode === ERR.VALIDATION.FAILED &&
+        err.bizMessage === FINAL_PRICE_ABOVE_PRE_MESSAGE,
     );
-    assert.equal(queried, false);
+    assert.equal(wasQueried(), false);
   });
 
-  it('标准商品正常组装快照，去重传参给 findMany', async () => {
+  it('负单价、非正数量、非法 productId 与乘积溢出均在查库前 fail-fast', async () => {
+    const { db, wasQueried } = noopDb();
+    await assert.rejects(
+      () => buildSaleLines([customInput({ preDiscountUnitPrice: '-10', finalUnitPrice: '-10' })], db),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+    );
+    await assert.rejects(
+      () => buildSaleLines([customInput({ qty: '0' })], db),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+    );
+    await assert.rejects(
+      () => buildSaleLines([customInput({ qty: '-2' })], db),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+    );
+    await assert.rejects(
+      () => buildSaleLines([standardInput({ productId: '0' })], db),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+    );
+    await assert.rejects(
+      () =>
+        buildSaleLines(
+          [standardInput({ productId: '1', preDiscountUnitPrice: '9999999999.99', finalUnitPrice: '9999999999.99', qty: '2' })],
+          db,
+        ),
+      (err: unknown) => err instanceof MoneyError && err.code === 'OUT_OF_RANGE',
+    );
+    assert.equal(wasQueried(), false);
+  });
+
+  it('混合标准行与自定义行保持原序，去重传参给 findMany', async () => {
     let receivedIds: bigint[] = [];
-    const db = {
-      product: {
-        findMany: async (args: { where: { id: { in: bigint[] } } }) => {
-          receivedIds = args.where.id.in;
-          return [
-            {
-              id: 7n,
-              name: '可乐',
-              spec: '500ml',
-              code: 'P0007',
-              aliases: '',
-              brand: { name: '可口可乐' },
-              unit: { name: '瓶' },
-            },
-          ];
+    const { db } = noopDb((ids) => {
+      receivedIds = ids;
+      return [
+        {
+          id: 7n,
+          name: '可乐',
+          spec: '500ml',
+          code: 'P0007',
+          aliases: '肥宅水',
+          brand: { name: '可口可乐' },
+          unit: { name: '瓶' },
         },
-      },
-    } as unknown as Parameters<typeof buildSaleLines>[1];
+      ];
+    });
 
     const lines = await buildSaleLines(
-      [standardInput({ productId: '7', qty: '3', preDiscountUnitPrice: '5', finalUnitPrice: '5' })],
+      [
+        customInput({ name: '运费', unit: '次', qty: '1', preDiscountUnitPrice: '12', finalUnitPrice: '12' }),
+        standardInput({ productId: '7', qty: '3', preDiscountUnitPrice: '5', finalUnitPrice: '5' }),
+      ],
       db,
     );
     assert.deepEqual(receivedIds, [7n]);
-    assert.equal(lines[0].kind, SALE_ITEM_KIND.STANDARD);
-    assert.equal(lines[0].productId, 7n);
-    assert.equal(lines[0].productName, '可乐');
-    assert.equal(lines[0].unitName, '瓶');
-    assert.equal(lines[0].lineAmount, '15.00');
+    assert.equal(lines.length, 2);
+    assert.equal(lines[0].kind, SALE_ITEM_KIND.CUSTOM);
+    assert.equal(lines[0].productName, '运费');
+    assert.equal(lines[1].kind, SALE_ITEM_KIND.STANDARD);
+    assert.equal(lines[1].productId, 7n);
+    assert.equal(lines[1].productName, '可乐');
+    assert.equal(lines[1].unitName, '瓶');
+    assert.equal(lines[1].lineAmount, '15.00');
+  });
+
+  it('标准商品缺失抛 PRODUCT_NOT_FOUND，重复标准商品去重查库后抛 ITEM_PRODUCT_DUPLICATED', async () => {
+    const missing = noopDb(() => []);
+    await assert.rejects(
+      () => buildSaleLines([standardInput({ productId: '99' })], missing.db),
+      (err: unknown) =>
+        err instanceof BizException &&
+        err.bizCode === ERR.PRODUCT.NOT_FOUND &&
+        Array.isArray((err.bizDetails as { missingProductIds?: string[] })?.missingProductIds) &&
+        (err.bizDetails as { missingProductIds: string[] }).missingProductIds[0] === '99',
+    );
+
+    let queriedIds: bigint[] = [];
+    const dup = noopDb((ids) => {
+      queriedIds = ids;
+      return [
+        {
+          id: 7n,
+          name: '可乐',
+          spec: '500ml',
+          code: 'P0007',
+          aliases: null,
+          brand: null,
+          unit: { name: '瓶' },
+        },
+      ];
+    });
+    await assert.rejects(
+      () => buildSaleLines([standardInput({ productId: '7' }), standardInput({ productId: '7' })], dup.db),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.ORDER.ITEM_PRODUCT_DUPLICATED,
+    );
+    assert.deepEqual(queriedIds, [7n]);
   });
 });

@@ -1,5 +1,6 @@
 import {
   ERR,
+  FINAL_PRICE_ABOVE_PRE_MESSAGE,
   SALE_ITEM_KIND,
   SALES_ORDER_STATUS,
   type CustomSaleItemInput,
@@ -9,11 +10,13 @@ import {
   type StandardSaleItemInput,
 } from '@butler/api-contracts';
 import {
-  discountPrice,
+  cmpMoney,
   exactMoney,
   exactQuantity,
   exactRate,
+  isNegMoney,
   lineAmount,
+  reconcileDiscountRate,
   taxOf,
 } from '@butler/money-kernel';
 import { Prisma } from '../../generated/prisma-client/client.js';
@@ -55,8 +58,6 @@ export function assertProductsPresent(
     missingProductIds: missing,
   } satisfies ProductNotFoundDetails);
 }
-
-export const LINE_PRICE_INCONSISTENT = { code: ERR.VALIDATION.FAILED, message: '折前价、折扣率、折后价不一致' };
 
 export const SALE_ITEM_PRODUCT_DUPLICATED = {
   code: ERR.ORDER.ITEM_PRODUCT_DUPLICATED,
@@ -252,11 +253,17 @@ type PricedAmounts = {
 function priceSaleLine(item: SaleItemInput): PricedAmounts {
   const preDiscountUnitPrice = exactMoney(item.preDiscountUnitPrice);
   const finalUnitPrice = exactMoney(item.finalUnitPrice);
-  const discountRate = exactRate(item.discountRate);
-  if (discountPrice(preDiscountUnitPrice, discountRate) !== finalUnitPrice) {
-    throw new BizException(LINE_PRICE_INCONSISTENT.code, LINE_PRICE_INCONSISTENT.message);
+  if (isNegMoney(preDiscountUnitPrice) || isNegMoney(finalUnitPrice)) {
+    throw new BizException(ERR.VALIDATION.FAILED, '单价不能为负');
   }
+  if (cmpMoney(finalUnitPrice, preDiscountUnitPrice) > 0) {
+    throw new BizException(ERR.VALIDATION.FAILED, FINAL_PRICE_ABOVE_PRE_MESSAGE);
+  }
+  const discountRate = reconcileDiscountRate(preDiscountUnitPrice, finalUnitPrice, item.discountRate);
   const qty = exactQuantity(item.qty);
+  if (cmpMoney(qty, '0') <= 0) {
+    throw new BizException(ERR.VALIDATION.FAILED, '数量须大于 0');
+  }
   const taxRate = exactRate(item.taxRate);
   const amount = lineAmount(finalUnitPrice, qty);
   return {
@@ -287,10 +294,10 @@ function buildCustomSaleLine(item: CustomSaleItemInput, priced: PricedAmounts): 
 
 function buildStandardSaleLine(
   item: StandardSaleItemInput,
+  productId: bigint,
   priced: PricedAmounts,
   byId: ReadonlyMap<bigint, SaleProductSnapshot>,
 ): StandardPricedSaleLine {
-  const productId = toDbId(item.productId);
   const p = byId.get(productId);
   if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, productMissingMessage(item.productId));
   const brandName = p.brand?.name ?? null;
@@ -318,18 +325,20 @@ export async function buildSaleLines(
   items: readonly SaleItemInput[],
   db: Pick<Prisma.TransactionClient, 'product'>,
 ): Promise<PricedSaleLine[]> {
+  const standardWireIds: string[] = [];
+  const uniqueDbIdSet = new Set<bigint>();
   const pricedList = items.map((item) => {
     const priced = priceSaleLine(item);
-    return item.kind === SALE_ITEM_KIND.CUSTOM
-      ? { kind: SALE_ITEM_KIND.CUSTOM, line: buildCustomSaleLine(item, priced) }
-      : { kind: SALE_ITEM_KIND.STANDARD, item, priced };
+    if (item.kind === SALE_ITEM_KIND.CUSTOM) {
+      return { kind: SALE_ITEM_KIND.CUSTOM, line: buildCustomSaleLine(item, priced) };
+    }
+    const productId = toDbId(item.productId);
+    standardWireIds.push(item.productId);
+    uniqueDbIdSet.add(productId);
+    return { kind: SALE_ITEM_KIND.STANDARD, item, productId, priced };
   });
 
-  const standardIds = items
-    .filter((item): item is StandardSaleItemInput => item.kind === SALE_ITEM_KIND.STANDARD)
-    .map((item) => item.productId);
-  const uniqueDbIds = [...new Set(standardIds.map((id) => toDbId(id)))];
-
+  const uniqueDbIds = [...uniqueDbIdSet];
   const products: SaleProductSnapshot[] =
     uniqueDbIds.length === 0
       ? []
@@ -346,9 +355,9 @@ export async function buildSaleLines(
           },
         });
 
-  if (standardIds.length > 0) {
+  if (standardWireIds.length > 0) {
     assertProductsPresent(
-      standardIds,
+      standardWireIds,
       products.map((p) => p.id),
     );
   }
@@ -358,13 +367,13 @@ export async function buildSaleLines(
   return pricedList.map((entry) =>
     entry.kind === SALE_ITEM_KIND.CUSTOM
       ? entry.line
-      : buildStandardSaleLine(entry.item, entry.priced, byId),
+      : buildStandardSaleLine(entry.item, entry.productId, entry.priced, byId),
   );
 }
 
 export function saleItemCreateData(l: PricedSaleLine) {
   return {
-    productId: l.productId != null ? toDbId(l.productId) : null,
+    productId: l.productId,
     productName: l.productName,
     unitName: l.unitName,
     spec: l.spec ?? null,
