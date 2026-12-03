@@ -62,7 +62,9 @@
 
 - lineAmount(折后单价, 数量) = round2(单价 × 数量)（底层，入参须已折后）
 - lineAmountFromPrice(不含税单价, 折扣率, 数量) = lineAmount(applyDiscountRate(单价, 折扣率), 数量)（组合，推荐对外用）
-- applyDiscountRate(单价, 折扣率) = round2(单价 × 折扣率/100)，折扣率 0.01–100
+- applyDiscountRate(单价, 折扣率) = round2(单价 × 折扣率/100)，折扣率 0–100（0 = 全免/赠品）
+- discountRateOf(折前单价, 折后单价) = round2(折后 / 折前 × 100)，钳入 0–100，原价 0 归 100.00
+- reconcileDiscountRate(折前单价, 折后单价, 客户端折扣率) => 折后 ≤ 折前，正算成立保留入参率，否则反算覆盖
 - applyOrderDiscount(折前价税合计, 优惠) => 校验 0 ≤ 优惠 ≤ gross，越界报错（不钳制）；返回 discount 与 net
 - taxOf(行金额, 税率) = round2(金额 × 税率/100)，价外税
 - grossOf(net, tax) = net + tax

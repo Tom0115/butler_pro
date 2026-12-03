@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { z } from 'zod';
 import * as contracts from '../index.js';
-import { SALE_ITEM_KIND, SaleItemInputSchema } from '../sales/sales-common.js';
+import { FINAL_PRICE_ABOVE_PRE_MESSAGE, SALE_ITEM_KIND, SaleItemInputSchema } from '../sales/sales-common.js';
 import { SalesCreateSchema } from '../sales/sales.js';
 import { ImportOptionsInputSchema } from '../product/import/options.js';
 import { validationSummary } from '../core/validation.js';
@@ -127,4 +127,43 @@ test('单据明细行分支互斥：标准品禁传快照字段，自定义品�
   assert.ok(!customWithProductId.success);
   const customDetails = validationSummary(customWithProductId.error).details;
   assert.ok(customDetails.some((d) => d.field === 'items.0.productId'), JSON.stringify(customDetails));
+});
+
+test('单据明细行价格关系：折后单价高于折前单价拒收并定位字段，垃圾金额文本不抛异常', () => {
+  const stdAbove = SalesCreateSchema.safeParse({
+    saleDate: '2026-12-01',
+    items: [
+      { kind: SALE_ITEM_KIND.STANDARD, productId: '1', qty: '1', preDiscountUnitPrice: '100', finalUnitPrice: '120' },
+    ],
+  });
+  assert.ok(!stdAbove.success);
+  const stdDetails = validationSummary(stdAbove.error).details;
+  assert.ok(
+    stdDetails.some((d) => d.field === 'items.0.finalUnitPrice' && d.message === FINAL_PRICE_ABOVE_PRE_MESSAGE),
+    JSON.stringify(stdDetails),
+  );
+
+  const customAbove = SalesCreateSchema.safeParse({
+    saleDate: '2026-12-01',
+    items: [
+      { kind: SALE_ITEM_KIND.CUSTOM, name: '运费', unit: '次', qty: '1', preDiscountUnitPrice: '10', finalUnitPrice: '10.01' },
+    ],
+  });
+  assert.ok(!customAbove.success);
+
+  const zeroGift = SalesCreateSchema.safeParse({
+    saleDate: '2026-12-01',
+    items: [
+      { kind: SALE_ITEM_KIND.STANDARD, productId: '1', qty: '1', preDiscountUnitPrice: '100', discountRate: '0', finalUnitPrice: '0' },
+    ],
+  });
+  assert.equal(zeroGift.success, true);
+
+  const garbage = SalesCreateSchema.safeParse({
+    saleDate: '2026-12-01',
+    items: [
+      { kind: SALE_ITEM_KIND.STANDARD, productId: '1', qty: '1', preDiscountUnitPrice: 'abc', finalUnitPrice: 'xyz' },
+    ],
+  });
+  assert.equal(garbage.success, false);
 });

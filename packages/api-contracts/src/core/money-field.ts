@@ -33,7 +33,6 @@ function isQuantityText(value: unknown): boolean {
   return kernelOk(value, exactQuantity);
 }
 
-// 折扣率输入谓词：负号文本拒收 + 公式层同源域校验（位数 + 0.01–100）
 function isDiscountRateText(value: unknown): boolean {
   if (typeof value !== 'string' || value.startsWith('-')) return false;
   return kernelOk(value, assertDiscountRate);
@@ -70,7 +69,7 @@ export function positiveQuantityInputSchema(label = '数量') {
   );
 }
 
-export function discountRateInputSchema(msg = '折扣率须为 0.01–100 的百分比文本（最多两位小数）') {
+export function discountRateInputSchema(msg = '折扣率须为 0–100 的百分比文本（最多两位小数）') {
   return z.string({ error: '折扣率必须为字符串文本（禁止 number）' }).refine(isDiscountRateText, msg);
 }
 
@@ -102,7 +101,6 @@ export function quantityDtoSchema(msg = '数量文本必须是规范的两位小
   return z.string({ error: '数量必须为字符串文本（禁止 number）' }).refine(isCanonicalQuantity, msg);
 }
 
-// 折扣率 canonical 谓词：合法折扣率（0.01–100，公式层同源）且已是 canonical 两位文本（绝不归一）
 function isCanonicalDiscountRate(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   return kernelOk(value, (text) => {
@@ -111,7 +109,7 @@ function isCanonicalDiscountRate(value: unknown): boolean {
   });
 }
 
-export function discountRateDtoSchema(msg = '折扣率文本必须是规范的两位小数（0.01–100）') {
+export function discountRateDtoSchema(msg = '折扣率文本必须是规范的两位小数（0–100）') {
   return z.string({ error: '折扣率必须为字符串文本（禁止 number）' }).refine(isCanonicalDiscountRate, msg);
 }
 

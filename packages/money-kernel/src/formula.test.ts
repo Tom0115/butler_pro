@@ -5,8 +5,10 @@ import { MoneyError } from './errors.js';
 import {
   allocate,
   discountPrice,
+  discountRateOf,
   invoiceReference,
   lineAmount,
+  reconcileDiscountRate,
   splitOrderDiscount,
   taxOf,
 } from './formula.js';
@@ -28,15 +30,57 @@ describe('discountPrice', () => {
   it('rounds price times discount percent at the discount boundary', () => {
     assert.equal(discountPrice('100.00', '88'), '88.00');
     assert.equal(discountPrice('100.00', '100'), '100.00');
+    assert.equal(discountPrice('100.00', '0'), '0.00');
     assert.equal(discountPrice('10000.00', '0.01'), '1.00');
     assert.equal(discountPrice('100.00', '27.7'), '27.70');
   });
 
   it('rejects out-of-range and over-scale rates', () => {
-    throwsCode('RATE_OUT_OF_RANGE', () => discountPrice('100.00', '0'));
+    throwsCode('RATE_OUT_OF_RANGE', () => discountPrice('100.00', '-0.01'));
     throwsCode('RATE_OUT_OF_RANGE', () => discountPrice('100.00', '100.01'));
     throwsCode('RATE_OUT_OF_RANGE', () => discountPrice('100.00', '-1'));
     throwsCode('SCALE_EXCEEDED', () => discountPrice('100.00', '88.888'));
+  });
+});
+
+describe('discountRateOf', () => {
+  it('derives two-decimal half-up discount rate within 0–100', () => {
+    assert.equal(discountRateOf('100.00', '50.00'), '50.00');
+    assert.equal(discountRateOf('300.00', '100.00'), '33.33');
+    assert.equal(discountRateOf('1000.00', '333.33'), '33.33');
+    assert.equal(discountRateOf('100.00', '0.00'), '0.00');
+    assert.equal(discountRateOf('0.00', '0.00'), '100.00');
+    assert.equal(discountRateOf('0.00', '50.00'), '100.00');
+    assert.equal(discountRateOf('100.00', '120.00'), '100.00');
+  });
+
+  it('rejects negative prices', () => {
+    throwsCode('NEGATIVE_NOT_ALLOWED', () => discountRateOf('-1.00', '0.00'));
+    throwsCode('NEGATIVE_NOT_ALLOWED', () => discountRateOf('10.00', '-1.00'));
+  });
+});
+
+describe('reconcileDiscountRate', () => {
+  it('preserves client rate when forward equation matches', () => {
+    assert.equal(reconcileDiscountRate('1.00', '0.86', '85.5'), '85.50');
+    assert.equal(reconcileDiscountRate('100.00', '88.00', '88'), '88.00');
+    assert.equal(reconcileDiscountRate('100.00', '0.00', '0'), '0.00');
+  });
+
+  it('derives rate when final price was edited directly or client rate is forged', () => {
+    assert.equal(reconcileDiscountRate('300.00', '100.00', '33.33'), '33.33');
+    assert.equal(reconcileDiscountRate('1000.00', '333.33', '33.33'), '33.33');
+    assert.equal(reconcileDiscountRate('100.00', '100.00', '1.00'), '100.00');
+    assert.equal(reconcileDiscountRate('100.00', '0.00', '50.00'), '0.00');
+    assert.equal(reconcileDiscountRate('0.00', '0.00', '80.00'), '100.00');
+  });
+
+  it('rejects final price above pre-discount price, negative prices, and invalid rates', () => {
+    throwsCode('OUT_OF_RANGE', () => reconcileDiscountRate('100.00', '120.00', '100.00'));
+    throwsCode('NEGATIVE_NOT_ALLOWED', () => reconcileDiscountRate('-1.00', '0.00', '100.00'));
+    throwsCode('NEGATIVE_NOT_ALLOWED', () => reconcileDiscountRate('10.00', '-1.00', '100.00'));
+    throwsCode('RATE_OUT_OF_RANGE', () => reconcileDiscountRate('100.00', '80.00', '101.00'));
+    throwsCode('SCALE_EXCEEDED', () => reconcileDiscountRate('100.00', '80.00', '80.001'));
   });
 });
 

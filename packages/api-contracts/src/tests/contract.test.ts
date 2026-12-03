@@ -26,7 +26,8 @@ describe('input schemas', () => {
     assert.equal(discount.safeParse('88').success, true);
     assert.equal(discount.safeParse('27.7').success, true);
     assert.equal(discount.safeParse('0.01').success, true);
-    assert.equal(discount.safeParse('0').success, false);
+    assert.equal(discount.safeParse('0').success, true);
+    assert.equal(discount.safeParse('0.00').success, true);
     assert.equal(discount.safeParse('100.01').success, false);
     assert.equal(discount.safeParse('13.456').success, false);
     assert.equal(discount.safeParse(88).success, false);

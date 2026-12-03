@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cmpMoney, isMoneyError } from '@butler/money-kernel';
 import { PageQuerySchema } from '../core/pagination.js';
 import { dateStringSchema } from '../core/date-field.js';
 import { discountRateDtoSchema, discountRateInputSchema, moneyDtoSchema, moneyInputSchema, positiveQuantityInputSchema, quantityDtoSchema, taxRateDtoSchema, taxRateInputSchema } from '../core/money-field.js';
@@ -108,25 +109,48 @@ const saleItemCommonFields = {
   remark: nullableTextField('备注', TEXT_LIMITS.remark).default(null),
 };
 
-export const StandardSaleItemInputSchema = z.strictObject({
-  kind: z.literal(SALE_ITEM_KIND.STANDARD),
-  productId: idField(),
-  ...saleItemCommonFields,
-});
+export const FINAL_PRICE_ABOVE_PRE_MESSAGE = '折后单价不能高于折前单价';
+
+function checkFinalNotAbovePre(
+  item: { preDiscountUnitPrice: string; finalUnitPrice: string },
+  ctx: z.RefinementCtx,
+): void {
+  try {
+    if (cmpMoney(item.finalUnitPrice, item.preDiscountUnitPrice) > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['finalUnitPrice'],
+        message: FINAL_PRICE_ABOVE_PRE_MESSAGE,
+      });
+    }
+  } catch (error) {
+    if (!isMoneyError(error)) throw error;
+  }
+}
+
+export const StandardSaleItemInputSchema = z
+  .strictObject({
+    kind: z.literal(SALE_ITEM_KIND.STANDARD),
+    productId: idField(),
+    ...saleItemCommonFields,
+  })
+  .superRefine(checkFinalNotAbovePre);
 
 export type StandardSaleItemInput = z.infer<typeof StandardSaleItemInputSchema>;
 
-export const CustomSaleItemInputSchema = z.strictObject({
-  kind: z.literal(SALE_ITEM_KIND.CUSTOM),
-  name: requiredTextField('名称', TEXT_LIMITS.productName, {
-    minMessage: '自定义商品需填写名称',
-  }),
-  unit: requiredTextField('单位', TEXT_LIMITS.unitName, {
-    minMessage: '自定义商品需填写单位',
-  }),
-  spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
-  ...saleItemCommonFields,
-});
+export const CustomSaleItemInputSchema = z
+  .strictObject({
+    kind: z.literal(SALE_ITEM_KIND.CUSTOM),
+    name: requiredTextField('名称', TEXT_LIMITS.productName, {
+      minMessage: '自定义商品需填写名称',
+    }),
+    unit: requiredTextField('单位', TEXT_LIMITS.unitName, {
+      minMessage: '自定义商品需填写单位',
+    }),
+    spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
+    ...saleItemCommonFields,
+  })
+  .superRefine(checkFinalNotAbovePre);
 
 export type CustomSaleItemInput = z.infer<typeof CustomSaleItemInputSchema>;
 

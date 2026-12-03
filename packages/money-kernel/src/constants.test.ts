@@ -26,7 +26,7 @@ describe('money constants', () => {
     assert.equal(MONEY_ZERO_TEXT, '0.00');
     assert.equal(RATE_MIN_TEXT, '0.00');
     assert.equal(RATE_MAX_TEXT, '100.00');
-    assert.equal(DISCOUNT_RATE_MIN_TEXT, '0.01');
+    assert.equal(DISCOUNT_RATE_MIN_TEXT, '0.00');
     assert.equal(DISCOUNT_RATE_MAX_TEXT, '100.00');
   });
 });

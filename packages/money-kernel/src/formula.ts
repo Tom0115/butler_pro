@@ -1,5 +1,5 @@
 import type { Decimal } from 'decimal.js';
-import { dec, MoneyDecimal, type DecInput } from './decimal.js';
+import { dec, MoneyDecimal, normZero, ROUNDING, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
 import { isNegMoney, roundMoney, subMoney, sumMoney } from './values.js';
 import {
@@ -24,11 +24,11 @@ function assertRateScale(value: string): Decimal {
   return d;
 }
 
-// 折扣率域检：0.01–100 之外抛 RATE_OUT_OF_RANGE（免费与负折扣不合法）
+// 折扣率域检：0–100 之外抛 RATE_OUT_OF_RANGE（0 = 全免/赠品，负折扣不合法）
 export function assertDiscountRate(value: string): Decimal {
   const rate = assertRateScale(value);
   if (rate.lt(DISCOUNT_RATE_MIN_TEXT) || rate.gt(DISCOUNT_RATE_MAX_TEXT)) {
-    throw new MoneyError('RATE_OUT_OF_RANGE', '折扣率须在 0.01–100 之间: ' + rate.toFixed(), {
+    throw new MoneyError('RATE_OUT_OF_RANGE', '折扣率须在 0–100 之间: ' + rate.toFixed(), {
       rate: rate.toFixed(),
     });
   }
@@ -50,6 +50,58 @@ export function assertTaxRate(value: string): Decimal {
 export function discountPrice(unitPrice: DecInput, discountRate: string): string {
   const rate = assertDiscountRate(discountRate);
   return roundMoney(dec(unitPrice).times(rate).div(ONE_HUNDRED));
+}
+
+// 由折后单价反算折扣率：两位 half-up 并钳入 0–100，原价为 0 返回 100.00，负单价抛错
+export function discountRateOf(unitPrice: DecInput, discountedPrice: DecInput): string {
+  const pre = normZero(dec(unitPrice));
+  const fin = normZero(dec(discountedPrice));
+  if (pre.isNegative()) {
+    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '折前单价不能为负: ' + pre.toFixed(), {
+      unitPrice: pre.toFixed(),
+    });
+  }
+  if (fin.isNegative()) {
+    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '折后单价不能为负: ' + fin.toFixed(), {
+      discountedPrice: fin.toFixed(),
+    });
+  }
+  if (pre.isZero() || fin.gte(pre)) return DISCOUNT_RATE_MAX_TEXT;
+  if (fin.isZero()) return DISCOUNT_RATE_MIN_TEXT;
+  const rate = normZero(fin.div(pre).times(ONE_HUNDRED).toDecimalPlaces(RATE_SCALE, ROUNDING));
+  if (rate.lt(DISCOUNT_RATE_MIN_TEXT)) return DISCOUNT_RATE_MIN_TEXT;
+  if (rate.gt(DISCOUNT_RATE_MAX_TEXT)) return DISCOUNT_RATE_MAX_TEXT;
+  return rate.toFixed(RATE_SCALE);
+}
+
+// 收敛行折扣率：折后不得高于折前，原价为 0 归 100.00，正算等式成立保留入参率，否则反算覆盖
+export function reconcileDiscountRate(
+  preDiscountUnitPrice: DecInput,
+  finalUnitPrice: DecInput,
+  clientDiscountRate: string,
+): string {
+  const pre = normZero(dec(preDiscountUnitPrice));
+  const fin = normZero(dec(finalUnitPrice));
+  if (pre.isNegative()) {
+    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '折前单价不能为负: ' + pre.toFixed(), {
+      preDiscountUnitPrice: pre.toFixed(),
+    });
+  }
+  if (fin.isNegative()) {
+    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '折后单价不能为负: ' + fin.toFixed(), {
+      finalUnitPrice: fin.toFixed(),
+    });
+  }
+  if (fin.gt(pre)) {
+    throw new MoneyError('OUT_OF_RANGE', '折后单价不能高于折前单价: ' + fin.toFixed() + ' > ' + pre.toFixed(), {
+      preDiscountUnitPrice: pre.toFixed(),
+      finalUnitPrice: fin.toFixed(),
+    });
+  }
+  const rate = normZero(assertDiscountRate(clientDiscountRate)).toFixed(RATE_SCALE);
+  if (pre.isZero()) return DISCOUNT_RATE_MAX_TEXT;
+  if (discountPrice(pre, rate) === roundMoney(fin)) return rate;
+  return discountRateOf(pre, fin);
 }
 
 // 行金额 = round2(折后单价 × 数量)，数量支持两位小数（如 0.5kg）

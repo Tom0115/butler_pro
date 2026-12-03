@@ -9,5 +9,5 @@ export const RATE_SCALE = 2;
 export const RATE_MIN_TEXT = '0.00';
 export const RATE_MAX_TEXT = '100.00';
 
-export const DISCOUNT_RATE_MIN_TEXT = '0.01';
+export const DISCOUNT_RATE_MIN_TEXT = '0.00';
 export const DISCOUNT_RATE_MAX_TEXT = '100.00';
