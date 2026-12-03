@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dec } from '@butler/money-kernel';
+import { cmpDecimal } from '@butler/money-kernel';
 import { defineEndpoint } from '../core/endpoint.js';
 import { PageQuerySchema, PageResultSchema } from '../core/pagination.js';
 import { moneyDtoSchema, moneyInputSchema, nonNegativeQuantityInputSchema, quantityDtoSchema } from '../core/money-field.js';
@@ -312,7 +312,7 @@ export function isStockRangeReversed(
   max: string | null | undefined,
 ): boolean {
   if (min == null || max == null) return false;
-  return dec(min).gt(dec(max));
+  return cmpDecimal(min, max) > 0;
 }
 
 const stockRangeRefine = (v: { minStock?: string | null; maxStock?: string | null }) => {
