@@ -32,9 +32,9 @@ export interface BatchStatusSpec<S extends string = string> {
 export async function runBatchStatus<S extends string = string>(
   spec: BatchStatusSpec<S>,
 ): Promise<BatchStatusResult> {
-  const ids = spec.ids
-    .map((n) => toDbId(n))
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const ids = [...new Set(spec.ids.map((n) => toDbId(n)))].sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
   return withWriteTx(spec.prisma, { context: spec.context }, async (tx) => {
     const changedRows = await spec.markChanged(tx, ids, spec.status);
     const changedIds = changedRows.map((r) => toWireId(r.id));

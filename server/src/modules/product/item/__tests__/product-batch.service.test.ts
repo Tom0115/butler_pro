@@ -86,11 +86,12 @@ describe('batchCategory 只写变化行', () => {
     assert.equal(calls.length, 0);
   });
 
-  it('skipped 全体按 id 升序：入参乱序时 restIds 先升序再分类', async () => {
+  it('skipped 全体按 id 升序：入参乱序且含重复时先去重升序再分类', async () => {
     const logs: LogEntry[] = [];
-    const { service } = makeService({ changed: [], allIds: [], logs });
-    const r = await service.batchCategory({ ids: ['5', '1'], categoryId: null }, operator);
+    const { service, calls } = makeService({ changed: [], allIds: [], logs });
+    const r = await service.batchCategory({ ids: ['5', '1', '5', '1'], categoryId: null }, operator);
     assert.equal(r.updated, 0);
+    assert.deepEqual(calls[0]!.where, { id: { in: [1n, 5n] }, NOT: { categoryId: null } });
     assert.deepEqual(r.skipped, [
       { id: '1', reason: 'missing' },
       { id: '5', reason: 'missing' },
@@ -99,6 +100,15 @@ describe('batchCategory 只写变化行', () => {
 });
 
 describe('batchStatus 只写变化行', () => {
+  it('入参含重复 id 时去重，不产出重复 skipped', async () => {
+    const logs: LogEntry[] = [];
+    const { service, calls } = makeService({ changed: [{ id: 3n }], logs });
+    const r = await service.batchStatus({ ids: ['4', '3', '4', '3'], status: 'disabled' }, operator);
+    assert.equal(r.updated, 1);
+    assert.deepEqual(calls[0]!.where, { id: { in: [3n, 4n] }, status: { not: 'disabled' } });
+    assert.deepEqual(r.skipped, [{ id: '4', reason: 'missing' }]);
+  });
+
   it('where 带 status != 目标值，返回与审计只记实际变更的行', async () => {
     const logs: LogEntry[] = [];
     const { service, calls } = makeService({ changed: [{ id: 3n }], logs });
