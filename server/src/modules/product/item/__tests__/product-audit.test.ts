@@ -24,7 +24,7 @@ const row = (over: Partial<ProductAuditRow> = {}): ProductAuditRow => ({
 });
 
 describe('productAuditSnapshot', () => {
-  it('bigint 转 number、Decimal 转十进制文本（末尾零按 decimal.js 省略）、逗号串别名原样', () => {
+  it('bigint 转 number、Decimal 转 canonical 两位文本（数量/金额各走各的域函数）、逗号串别名原样', () => {
     assert.deepEqual(productAuditSnapshot(row()), {
       code: 'T1009',
       name: '农夫山泉 550ml',
@@ -33,10 +33,10 @@ describe('productAuditSnapshot', () => {
       categoryId: '3',
       brandId: null,
       unitId: '1',
-      minStock: '1',
+      minStock: '1.00',
       maxStock: null,
-      salePrice: '2',
-      purchasePrice: '12',
+      salePrice: '2.00',
+      purchasePrice: '12.00',
       status: 'enabled',
       remark: '整箱 24 瓶',
     });
@@ -53,7 +53,7 @@ describe('productAuditSnapshot', () => {
   });
 
   it('进货价纳入快照（更新与前后的成本差异可追溯）', () => {
-    assert.equal(productAuditSnapshot(row()).purchasePrice, '12');
+    assert.equal(productAuditSnapshot(row()).purchasePrice, '12.00');
   });
 });
 
@@ -68,7 +68,7 @@ describe('productAuditSnapshot · 删除行', () => {
 
   it('删除行沿用审计快照字段（id 不进入快照，由日志 targetId 承担）', () => {
     const snap = productAuditSnapshot(del());
-    assert.deepEqual(snap, { ...productAuditSnapshot(row()), purchasePrice: '8.8' });
+    assert.deepEqual(snap, { ...productAuditSnapshot(row()), purchasePrice: '8.80' });
   });
 
   it('没有成本价时输出 null（不是 undefined、也不是 "0"）', () => {

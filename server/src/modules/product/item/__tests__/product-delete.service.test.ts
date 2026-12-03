@@ -302,9 +302,9 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
     assert.equal(detail.snapshot.spec, '500 张/包');
     assert.equal(detail.snapshot.unitId, '1');
 
-    assert.equal(detail.snapshot.salePrice, '12.5');
+    assert.equal(detail.snapshot.salePrice, '12.50');
 
-    assert.equal(detail.snapshot.purchasePrice, '8.8');
+    assert.equal(detail.snapshot.purchasePrice, '8.80');
   });
 
   it('审计与删除同一事务：日志必须带 tx 分支', async () => {

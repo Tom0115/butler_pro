@@ -43,13 +43,13 @@ test('adjust：成功后库存流水输入与审计均带 before/after', async (
   assert.deepEqual(result, { afterQty: '12.00' });
   assert.equal(stockInputs.length, 1);
   assert.equal(stockInputs[0]?.productId, 42n);
-  assert.equal(stockInputs[0]?.changeQty, '2');
+  assert.equal(stockInputs[0]?.changeQty, '2.00');
   assert.equal(logs.length, 1);
   assert.equal(logs[0]?.targetId, 42n);
   assert.deepEqual(logs[0]?.detail, {
     before: { qty: '10.00' },
     after: { qty: '12.00' },
-    changeQty: '2',
+    changeQty: '2.00',
     reason: '破损',
     remark: '测试调整',
   });

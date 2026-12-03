@@ -289,7 +289,7 @@ describe('saleOutbound（出库扣库）', () => {
     const { inventory, calls } = makeOutboundInventory();
     await saleOutbound({} as never, inventory as never, 42n, [outboundLine(101n, '2.50')], 9n);
     assert.equal(calls.length, 1);
-    assert.equal(calls[0]!.changeQty, '-2.5');
+    assert.equal(calls[0]!.changeQty, '-2.50');
     assert.equal(calls[0]!.bizType, 'sale_out');
     assert.equal(calls[0]!.bizId, 42n);
   });

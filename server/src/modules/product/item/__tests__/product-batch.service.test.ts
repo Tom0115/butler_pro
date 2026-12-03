@@ -337,8 +337,8 @@ describe('batchDelete 并发双删的一致性', () => {
           unitId: '1',
           minStock: null,
           maxStock: null,
-          salePrice: '12.5',
-          purchasePrice: '8.8',
+          salePrice: '12.50',
+          purchasePrice: '8.80',
           status: 'enabled',
           remark: null,
         },
@@ -355,8 +355,8 @@ describe('batchDelete 并发双删的一致性', () => {
           unitId: '1',
           minStock: null,
           maxStock: null,
-          salePrice: '12.5',
-          purchasePrice: '8.8',
+          salePrice: '12.50',
+          purchasePrice: '8.80',
           status: 'enabled',
           remark: null,
         },
@@ -397,7 +397,7 @@ describe('batchDelete 并发双删的一致性', () => {
     const r = await service.batchDelete({ ids: ['1'] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(r.skipped, [
-      { id: '1', name: '铅笔', reason: '仍有库存（3）且有出入库流水', reasonCode: 'has_stock' },
+      { id: '1', name: '铅笔', reason: '仍有库存（3.00）且有出入库流水', reasonCode: 'has_stock' },
     ]);
     assert.deepEqual(state.purged, [], '有库存的行不能清库存');
   });
@@ -454,7 +454,7 @@ describe('batchDelete 并发双删的一致性', () => {
     const r = await service.batchDelete({ ids: ['1', '3'] }, operator);
     assert.equal(r.deleted, 0);
     assert.deepEqual(r.skipped, [
-      { id: '1', name: '铅笔', reason: '仍有库存（3）且有出入库流水', reasonCode: 'has_stock' },
+      { id: '1', name: '铅笔', reason: '仍有库存（3.00）且有出入库流水', reasonCode: 'has_stock' },
       { id: '3', name: '#3', reason: '商品不存在或已被删除', reasonCode: 'missing' },
     ]);
   });
