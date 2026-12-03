@@ -52,26 +52,26 @@ export function discountPrice(unitPrice: DecInput, discountRate: string): string
   return roundMoney(dec(unitPrice).times(rate).div(ONE_HUNDRED));
 }
 
-// 由折后单价反算折扣率：两位 half-up 并钳入 0–100，原价为 0 返回 100.00，负单价抛错
-export function discountRateOf(unitPrice: DecInput, discountedPrice: DecInput): string {
-  const pre = normZero(dec(unitPrice));
-  const fin = normZero(dec(discountedPrice));
-  if (pre.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '折前单价不能为负: ' + pre.toFixed(), {
-      unitPrice: pre.toFixed(),
+// 非负值公卫：归一 -0 并在负值时抛 NEGATIVE_NOT_ALLOWED
+function assertNonNegative(value: DecInput, label: string, field: string): Decimal {
+  const d = normZero(dec(value));
+  if (d.isNegative()) {
+    throw new MoneyError('NEGATIVE_NOT_ALLOWED', `${label}不能为负: ${d.toFixed()}`, {
+      [field]: d.toFixed(),
     });
   }
-  if (fin.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '折后单价不能为负: ' + fin.toFixed(), {
-      discountedPrice: fin.toFixed(),
-    });
-  }
+  return d;
+}
+
+// 由折后单价反算折扣率：两位 half-up，原价为 0 或折后不低于原价返回 100.00，负单价抛错
+export function discountRateOf(preDiscountUnitPrice: DecInput, finalUnitPrice: DecInput): string {
+  const pre = assertNonNegative(preDiscountUnitPrice, '折前单价', 'preDiscountUnitPrice');
+  const fin = assertNonNegative(finalUnitPrice, '折后单价', 'finalUnitPrice');
   if (pre.isZero() || fin.gte(pre)) return DISCOUNT_RATE_MAX_TEXT;
   if (fin.isZero()) return DISCOUNT_RATE_MIN_TEXT;
-  const rate = normZero(fin.div(pre).times(ONE_HUNDRED).toDecimalPlaces(RATE_SCALE, ROUNDING));
-  if (rate.lt(DISCOUNT_RATE_MIN_TEXT)) return DISCOUNT_RATE_MIN_TEXT;
-  if (rate.gt(DISCOUNT_RATE_MAX_TEXT)) return DISCOUNT_RATE_MAX_TEXT;
-  return rate.toFixed(RATE_SCALE);
+  return normZero(fin.div(pre).times(ONE_HUNDRED).toDecimalPlaces(RATE_SCALE, ROUNDING)).toFixed(
+    RATE_SCALE,
+  );
 }
 
 // 收敛行折扣率：折后不得高于折前，原价为 0 归 100.00，正算等式成立保留入参率，否则反算覆盖
@@ -80,18 +80,8 @@ export function reconcileDiscountRate(
   finalUnitPrice: DecInput,
   clientDiscountRate: string,
 ): string {
-  const pre = normZero(dec(preDiscountUnitPrice));
-  const fin = normZero(dec(finalUnitPrice));
-  if (pre.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '折前单价不能为负: ' + pre.toFixed(), {
-      preDiscountUnitPrice: pre.toFixed(),
-    });
-  }
-  if (fin.isNegative()) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', '折后单价不能为负: ' + fin.toFixed(), {
-      finalUnitPrice: fin.toFixed(),
-    });
-  }
+  const pre = assertNonNegative(preDiscountUnitPrice, '折前单价', 'preDiscountUnitPrice');
+  const fin = assertNonNegative(finalUnitPrice, '折后单价', 'finalUnitPrice');
   if (fin.gt(pre)) {
     throw new MoneyError('OUT_OF_RANGE', '折后单价不能高于折前单价: ' + fin.toFixed() + ' > ' + pre.toFixed(), {
       preDiscountUnitPrice: pre.toFixed(),
