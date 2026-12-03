@@ -101,8 +101,6 @@ export function posLineColumns(fns: {
       minimalDecimal: true,
       emptyDefault: DISCOUNT_RATE_DEFAULT_TEXT,
       baselineBlankWhen: (row) => !isEffectiveLine(row as PosLine),
-      // 语义值域落格钳制（与 normRate/契约 discountRateSchema 同口径 0.01–100）：显示=生效，
-      // 消除"输 150% 显示 150、生效 100"的分裂
       min: DISCOUNT_RATE_MIN_TEXT,
       max: DISCOUNT_RATE_MAX_TEXT,
       onChange: (row) => fns.onBaseChange(row as PosLine),

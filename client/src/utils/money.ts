@@ -1,9 +1,10 @@
 import Decimal from 'decimal.js';
-import { DISCOUNT_RATE_DEFAULT_TEXT, DISCOUNT_RATE_MAX_TEXT, DISCOUNT_RATE_MIN_TEXT } from '@butler/api-contracts';
+import { DISCOUNT_RATE_DEFAULT_TEXT, DISCOUNT_RATE_MIN_TEXT } from '@butler/api-contracts';
 import {
   MoneyDecimal,
   dec as kernelDec,
   discountPrice,
+  discountRateOf as kernelDiscountRateOf,
   invoiceReference as kernelInvoiceReference,
   lineAmount,
   taxOf,
@@ -125,18 +126,12 @@ export function taxText(amount: MoneyInput, rate: string): string {
   }
 }
 
-/** 由折后价反算折扣率（canonical 两位文本；单价非正返回 100.00，结果钳制
- *  0.01–100，两位 half-up；钳制边界 = 内核 DISCOUNT_RATE_MIN/MAX_TEXT，与服务端同源） */
 export function discountRateOf(listPrice: MoneyInput, discountedPrice: MoneyInput): string {
   const lp = dec(listPrice);
+  const dp = dec(discountedPrice);
   if (lp.lte(0)) return DISCOUNT_RATE_DEFAULT_TEXT;
-  const rate = dec(discountedPrice)
-    .div(lp)
-    .times(100)
-    .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-  if (rate.lt(DISCOUNT_RATE_MIN_TEXT)) return DISCOUNT_RATE_MIN_TEXT;
-  if (rate.gt(DISCOUNT_RATE_MAX_TEXT)) return DISCOUNT_RATE_MAX_TEXT;
-  return rate.toFixed(2);
+  if (dp.lt(0)) return DISCOUNT_RATE_MIN_TEXT;
+  return kernelDiscountRateOf(lp, dp);
 }
 
 // 精确比较（−1/0/1）：金额/数量大小判断唯一入口，禁止文本直接比较或 Number() 后比较

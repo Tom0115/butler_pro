@@ -111,7 +111,7 @@ const columns = returnLineColumns({
 function applyBatchDiscount(raw: string): string | null {
   const applied = batchSetDiscountRate(raw);
   if (applied == null) {
-    toastWarning('请输入折扣率（0.01–100，如 75 = 七五折）');
+    toastWarning('请输入折扣率（0–100，如 75 = 七五折）');
     return null;
   }
   toastSuccess(`折扣率已设为 ${applied}%（${effectiveCount.value} 行）`);

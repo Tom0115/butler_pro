@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MoneyDecimal, lineAmount, roundMoney, taxOf } from '@butler/money-kernel';
+import { MoneyDecimal, discountRateOf as kernelDiscountRateOf, lineAmount, roundMoney, taxOf } from '@butler/money-kernel';
 import {
   cmpMoney,
   discountPriceText,
@@ -78,12 +78,20 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
     const rand = makeRand(20261024);
     for (let i = 0; i < 500; i++) {
       const price = randMoney(rand);
-      // 折扣率 0.01–100，两位小数
-      const rate = (Math.max(0.01, Math.round(rand() * 10000) / 100)).toFixed(2);
+      const rate = (Math.round(rand() * 10000) / 100).toFixed(2);
       const expected = roundMoney(
         new MoneyDecimal(price).times(rate).div(100),
       );
       assert.equal(discountPriceText(price, rate), expected, `price=${price} rate=${rate}`);
+    }
+  });
+
+  it('折扣率反算：discountRateOf ≡ kernel.discountRateOf（500 组）', () => {
+    const rand = makeRand(20261027);
+    for (let i = 0; i < 500; i++) {
+      const pre = randMoney(rand);
+      const fin = randMoney(rand);
+      assert.equal(discountRateOf(pre, fin), kernelDiscountRateOf(pre, fin), `pre=${pre} fin=${fin}`);
     }
   });
 
@@ -163,10 +171,11 @@ describe('客户端宽松语义（有意与内核不同，锁住边界）', () =
     assert.equal(ratioPriceText('10', '1', '0'), '10.00'); // 分母 ≤0 → 原价
   });
 
-  it('折扣率反算钳制在 0.01–100（canonical 文本出口）', () => {
+  it('折扣率反算钳制在 0–100（canonical 文本出口）', () => {
     assert.equal(discountRateOf('100', '50'), '50.00');
-    assert.equal(discountRateOf('0', '50'), '100.00'); // 原价非正 → 100.00
-    assert.equal(discountRateOf('100', '200'), '100.00'); // 超 100 钳到 100.00
-    assert.equal(discountRateOf('100', '0'), '0.01'); // 0 钳到下界
+    assert.equal(discountRateOf('0', '50'), '100.00');
+    assert.equal(discountRateOf('100', '200'), '100.00');
+    assert.equal(discountRateOf('100', '0'), '0.00');
+    assert.equal(discountRateOf('100', '-10'), '0.00');
   });
 });

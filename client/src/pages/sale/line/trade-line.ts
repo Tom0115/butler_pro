@@ -56,12 +56,21 @@ export function recalcDiscountedPrice(line: TradePriceFields): void {
       : '0.00';
 }
 
-/** 折后单价直改 → 反推折扣率（单价 0/空按无折扣 100.00） */
 export function deriveRateFromUnitPrice(line: TradePriceFields): void {
+  const unitPrice = line.unitPrice;
+  if (unitPrice == null) {
+    line.discountRate = DISCOUNT_RATE_DEFAULT_TEXT;
+    return;
+  }
   const listPrice = line.listPrice || '0';
+  if (cmpMoney(unitPrice, listPrice) > 0) {
+    line.listPrice = unitPrice;
+    line.discountRate = DISCOUNT_RATE_DEFAULT_TEXT;
+    return;
+  }
   line.discountRate =
-    line.unitPrice != null && cmpMoney(listPrice, '0') > 0
-      ? discountRateOf(listPrice, line.unitPrice)
+    cmpMoney(listPrice, '0') > 0
+      ? discountRateOf(listPrice, unitPrice)
       : DISCOUNT_RATE_DEFAULT_TEXT;
 }
 
