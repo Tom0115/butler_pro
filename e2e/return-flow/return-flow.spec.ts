@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { dictionariesContracts, productContracts, saleReturnContracts, salesContracts } from '@butler/api-contracts';
+import { SALE_ITEM_KIND, dictionariesContracts, productContracts, saleReturnContracts, salesContracts } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 
 // 退货流程业务契约护栏（2026-10-10）：锁灵活退货模型的端到端不变量（退货单独立于原销售单）。锚点商品/单据
@@ -70,7 +70,7 @@ test.describe.serial('退货流程业务契约', () => {
       saleDate: new Date().toISOString().slice(0, 10),
       remark: 'e2e 退货流程锚点单（自动清理）',
       discountAmount: '0',
-      items: [{ productId, name: null, qty: '30', preDiscountUnitPrice: UNIT_PRICE, finalUnitPrice: UNIT_PRICE, discountRate: '100.00', taxRate: '0.00', remark: null }],
+      items: [{ kind: SALE_ITEM_KIND.STANDARD, productId, qty: '30', preDiscountUnitPrice: UNIT_PRICE, finalUnitPrice: UNIT_PRICE, discountRate: '100.00', taxRate: '0.00', remark: null }],
     });
     expect(s.code).toBe('OK');
     saleOrderId = s.data.id;
@@ -86,7 +86,7 @@ test.describe.serial('退货流程业务契约', () => {
       returnDate: new Date().toISOString().slice(0, 10),
       remark: 'e2e 无关联退货锚点',
       confirmOverReturn: false,
-      items: [{ productId, name: null, unit: null, spec: null, qty: '5', preDiscountUnitPrice: UNIT_PRICE, finalUnitPrice: UNIT_PRICE, discountRate: '100.00', taxRate: '0.00', remark: '行备注锚点（磨损）' }],
+      items: [{ kind: SALE_ITEM_KIND.STANDARD, productId, qty: '5', preDiscountUnitPrice: UNIT_PRICE, finalUnitPrice: UNIT_PRICE, discountRate: '100.00', taxRate: '0.00', remark: '行备注锚点（磨损）' }],
     });
     expect(r.code).toBe('OK');
     returnIds.push(r.data.id);
@@ -105,7 +105,7 @@ test.describe.serial('退货流程业务契约', () => {
       returnDate: new Date().toISOString().slice(0, 10),
       remark: 'e2e 超退直接放行',
       confirmOverReturn: false,
-      items: [{ productId, name: null, unit: null, spec: null, qty: '40', preDiscountUnitPrice: UNIT_PRICE, finalUnitPrice: UNIT_PRICE, taxRate: '0.00' }],
+      items: [{ kind: SALE_ITEM_KIND.STANDARD, productId, qty: '40', preDiscountUnitPrice: UNIT_PRICE, finalUnitPrice: UNIT_PRICE, taxRate: '0.00' }],
     });
     expect(created.code).toBe('OK');
     returnIds.push(created.data.id);
@@ -128,7 +128,7 @@ test.describe.serial('退货流程业务契约', () => {
       confirmOverReturn: false, // 兼容字段：服务端不校验余量、不参与判定
       expectedVersion: d.data.version,
       // 计算器结构：unitPrice 提交折后价（10）、折扣率 80 仅存档（服务端金额 = qty × 折后）
-      items: [{ productId, name: null, unit: null, spec: null, qty: '10', preDiscountUnitPrice: '12.50', finalUnitPrice: '10', discountRate: '80.00', taxRate: '0.00' }],
+      items: [{ kind: SALE_ITEM_KIND.STANDARD, productId, qty: '10', preDiscountUnitPrice: '12.50', finalUnitPrice: '10', discountRate: '80.00', taxRate: '0.00' }],
     };
     const u = await api(page, saleReturnContracts.saleReturnUpdate, updateBody);
     expect(u.code).toBe('OK');
@@ -152,7 +152,7 @@ test.describe.serial('退货流程业务契约', () => {
       returnDate: new Date().toISOString().slice(0, 10),
       remark: 'e2e 自定义行退货锚点',
       confirmOverReturn: false,
-      items: [{ productId: null, name: `${token}自定义退品`, unit: '个', spec: null, qty: '2', preDiscountUnitPrice: '3.5', finalUnitPrice: '3.5', taxRate: '0.00' }],
+      items: [{ kind: SALE_ITEM_KIND.CUSTOM, name: `${token}自定义退品`, unit: '个', spec: null, qty: '2', preDiscountUnitPrice: '3.5', finalUnitPrice: '3.5', taxRate: '0.00' }],
     });
     expect(r.code).toBe('OK');
     returnIds.push(r.data.id);

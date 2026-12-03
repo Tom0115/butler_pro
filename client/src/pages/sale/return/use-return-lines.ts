@@ -1,5 +1,4 @@
-import { DISCOUNT_RATE_DEFAULT_TEXT, TAX_RATE_DEFAULT_TEXT } from '@butler/api-contracts';
-import { ERR } from '@butler/api-contracts';
+import { DISCOUNT_RATE_DEFAULT_TEXT, ERR, SALE_ITEM_KIND, TAX_RATE_DEFAULT_TEXT, type SaleItemInput } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
 import { productMissingMarks } from '../line/product-missing-marks';
@@ -82,20 +81,27 @@ export function onReturnBaseChange(line: ReturnLine) {
  *  items.N 下标回查行号依赖这一对齐）。标准行发商品引用 + 折扣率存档（unitPrice = 折后
  *  计算结果）；自定义行（productId 空）发手打名称/单位/规格——只退钱不动库存（折扣率
  *  无基准价，恒 100） */
-export function returnItemsOf(lines: ReturnLine[]) {
-  const isStd = (l: ReturnLine) => l.productId != null;
-  return lines.map((l) => ({
-    productId: l.productId ?? null,
-    name: isStd(l) ? null : (l.name ?? '').trim() || null,
-    unit: isStd(l) ? null : l.unit?.trim() || null,
-    spec: isStd(l) ? null : l.spec?.trim() || null,
-    qty: l.qty!,
-    preDiscountUnitPrice: l.listPrice ?? l.unitPrice ?? '0',
-    finalUnitPrice: l.unitPrice!,
-    discountRate: normRate(l.discountRate),
-    taxRate: normTaxRate(l.taxRate),
-    remark: l.remark?.trim() || null,
-  }));
+export function returnItemsOf(lines: ReturnLine[]): SaleItemInput[] {
+  return lines.map((l): SaleItemInput => {
+    const common = {
+      qty: l.qty!,
+      preDiscountUnitPrice: l.listPrice ?? l.unitPrice ?? '0',
+      finalUnitPrice: l.unitPrice!,
+      discountRate: normRate(l.discountRate),
+      taxRate: normTaxRate(l.taxRate),
+      remark: l.remark?.trim() || null,
+    };
+    if (l.productId != null) {
+      return { kind: SALE_ITEM_KIND.STANDARD, productId: l.productId, ...common };
+    }
+    return {
+      kind: SALE_ITEM_KIND.CUSTOM,
+      name: (l.name ?? '').trim(),
+      unit: (l.unit ?? '').trim(),
+      spec: l.spec?.trim() || null,
+      ...common,
+    };
+  });
 }
 
 // 校验失败 → 格标记（与 saleCellMarks 同模式）：服务端 items.N.field 回查真实行号

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { dictionariesContracts, productContracts, productImportCommitContract, salesContracts } from '@butler/api-contracts';
+import { SALE_ITEM_KIND, dictionariesContracts, productContracts, productImportCommitContract, salesContracts } from '@butler/api-contracts';
 import type { ProductUpdateDto } from '@butler/api-contracts';
 import { api, deleteProductById } from '../helpers/api';
 
@@ -172,7 +172,7 @@ test.describe.serial('品牌域业务契约', () => {
       saleDate: today(),
       remark: 'e2e 品牌快照锚点单（自动清理）',
       discountAmount: '0',
-      items: [{ productId, name: null, qty: '1', preDiscountUnitPrice: '10', finalUnitPrice: '10', discountRate: '100.00', taxRate: '0.00', remark: null }],
+      items: [{ kind: SALE_ITEM_KIND.STANDARD, productId, qty: '1', preDiscountUnitPrice: '10', finalUnitPrice: '10', discountRate: '100.00', taxRate: '0.00', remark: null }],
     });
     expect(sale.code).toBe('OK');
     await expect(stockOf(page)).resolves.toBe('-1.00'); // 允许为负台账（C2）

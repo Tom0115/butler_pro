@@ -1,3 +1,4 @@
+import { SALE_ITEM_KIND } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
@@ -29,7 +30,7 @@ async function main() {
     customerId: null,
     saleDate: today,
     remark: null,
-    items: [{ productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
+    items: [{ kind: SALE_ITEM_KIND.STANDARD, productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
     discountAmount: '0',
     settlement: 'cash',
   }) as never;
@@ -66,7 +67,7 @@ async function main() {
     const updateBody = {
       id: Number(saleIds[0]), expectedVersion: firstDetail.version, customerId: null,
       settlement: 'cash', saleDate: today, remark: null, discountAmount: '0',
-      items: [{ productId: String(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
+      items: [{ kind: SALE_ITEM_KIND.STANDARD, productId: String(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
     } as never;
     const updates = await Promise.allSettled([saleSvc.update(updateBody, operator), saleSvc.update(updateBody, operator)]);
     check('并发编辑同单仅一个成功', updates.filter((r) => r.status === 'fulfilled').length === 1, updates.map((r) => r.status).join(','));

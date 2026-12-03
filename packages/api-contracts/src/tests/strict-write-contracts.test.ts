@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { z } from 'zod';
 import * as contracts from '../index.js';
-import { SaleItemInputSchema } from '../sales/sales-common.js';
+import { SALE_ITEM_KIND, SaleItemInputSchema } from '../sales/sales-common.js';
 import { SalesCreateSchema } from '../sales/sales.js';
 import { ImportOptionsInputSchema } from '../product/import/options.js';
 import { validationSummary } from '../core/validation.js';
@@ -31,7 +31,17 @@ function collectWriteBodies(root: unknown, out: Map<string, z.ZodType>, key = ''
   for (const [k, v] of Object.entries(root)) collectWriteBodies(v, out, k, depth + 1);
 }
 
+interface DiscriminatedUnionDefLike {
+  type?: string;
+  discriminator?: string;
+  options?: z.ZodType[];
+}
+
 function isStrict(schema: z.ZodType): boolean {
+  const def = (schema as unknown as { _zod?: { def?: DiscriminatedUnionDefLike } })._zod?.def;
+  if (def?.type === 'union' && typeof def.discriminator === 'string' && Array.isArray(def.options) && def.options.length > 0) {
+    return def.options.every((option) => isStrict(option));
+  }
   const result = schema.safeParse({ __strictProbeUnknownField: 1 });
   return !result.success && result.error.issues.some((issue) => issue.code === 'unrecognized_keys');
 }
@@ -84,7 +94,7 @@ test('单据明细行未知键：报错字段保留数组下标（items.0.bogus�
   const result = SalesCreateSchema.safeParse({
     saleDate: '2026-12-01',
     items: [
-      { productId: '1', qty: '1', preDiscountUnitPrice: '10', finalUnitPrice: '10', bogus: 1 },
+      { kind: SALE_ITEM_KIND.STANDARD, productId: '1', qty: '1', preDiscountUnitPrice: '10', finalUnitPrice: '10', bogus: 1 },
     ],
   });
   assert.ok(!result.success);
@@ -93,4 +103,28 @@ test('单据明细行未知键：报错字段保留数组下标（items.0.bogus�
     summary.details.some((d) => d.field === 'items.0.bogus' && d.message === '出现未知字段：bogus'),
     JSON.stringify(summary.details),
   );
+});
+
+test('单据明细行分支互斥：标准品禁传快照字段，自定义品禁传 productId', () => {
+  const stdWithSnapshot = SalesCreateSchema.safeParse({
+    saleDate: '2026-12-01',
+    items: [
+      { kind: SALE_ITEM_KIND.STANDARD, productId: '1', name: '篡改名', unit: '箱', spec: '大号', qty: '1', preDiscountUnitPrice: '10', finalUnitPrice: '10' },
+    ],
+  });
+  assert.ok(!stdWithSnapshot.success);
+  const stdDetails = validationSummary(stdWithSnapshot.error).details;
+  assert.ok(stdDetails.some((d) => d.field === 'items.0.name'), JSON.stringify(stdDetails));
+  assert.ok(stdDetails.some((d) => d.field === 'items.0.unit'), JSON.stringify(stdDetails));
+  assert.ok(stdDetails.some((d) => d.field === 'items.0.spec'), JSON.stringify(stdDetails));
+
+  const customWithProductId = SalesCreateSchema.safeParse({
+    saleDate: '2026-12-01',
+    items: [
+      { kind: SALE_ITEM_KIND.CUSTOM, productId: '1', name: '手工品', unit: '个', qty: '1', preDiscountUnitPrice: '10', finalUnitPrice: '10' },
+    ],
+  });
+  assert.ok(!customWithProductId.success);
+  const customDetails = validationSummary(customWithProductId.error).details;
+  assert.ok(customDetails.some((d) => d.field === 'items.0.productId'), JSON.stringify(customDetails));
 });

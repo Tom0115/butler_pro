@@ -1,3 +1,4 @@
+import { SALE_ITEM_KIND } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
@@ -29,7 +30,7 @@ async function main() {
   let unitId: bigint | null = null;
   const saleDto = (date: string) => ({
     customerId: String(customerId), saleDate: date, remark: null,
-    items: [{ productId: String(productId), qty: '1', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
+    items: [{ kind: SALE_ITEM_KIND.STANDARD, productId: String(productId), qty: '1', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
     discountAmount: '0', settlement: 'cash',
   }) as never;
   try {

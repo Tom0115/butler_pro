@@ -12,7 +12,7 @@ import {
   CategorySaveSchema,
   CategoryUpdateSchema,
 } from '../dictionaries/category.js';
-import { ORDER_ITEMS_MAX, SaleItemDtoSchema } from '../sales/sales-common.js';
+import { ORDER_ITEMS_MAX, SALE_ITEM_KIND, SaleItemDtoSchema } from '../sales/sales-common.js';
 import { PAGE_MAX, PageQuerySchema } from '../core/pagination.js';
 import {
   SaleLastPriceQuerySchema,
@@ -140,6 +140,7 @@ test('单据明细行数上限：销售/退货/进货六处同口径', () => {
 
 test('销售明细 qty：数量域收口（正数、两位小数文本）', () => {
   const item = (qty: string) => ({
+    kind: SALE_ITEM_KIND.STANDARD,
     productId: '1',
     qty,
     preDiscountUnitPrice: '1.00',
@@ -155,6 +156,33 @@ test('销售明细 qty：数量域收口（正数、两位小数文本）', () =
     '数量须大于 0',
   );
   assert.equal(SalesCreateSchema.safeParse({ ...base, items: [item('1.5')] }).success, true);
+
+  assert.equal(
+    messageAt(
+      SalesCreateSchema.safeParse({
+        ...base,
+        items: [{ kind: SALE_ITEM_KIND.CUSTOM, name: '   ', unit: '个', qty: '1', preDiscountUnitPrice: '1', finalUnitPrice: '1' }],
+      }),
+      ['items', 0, 'name'],
+    ),
+    '自定义商品需填写名称',
+  );
+  assert.equal(
+    messageAt(
+      SalesCreateSchema.safeParse({
+        ...base,
+        items: [{ kind: SALE_ITEM_KIND.CUSTOM, name: '临时件', unit: '  ', qty: '1', preDiscountUnitPrice: '1', finalUnitPrice: '1' }],
+      }),
+      ['items', 0, 'unit'],
+    ),
+    '自定义商品需填写单位',
+  );
+  const badKind = SalesCreateSchema.safeParse({
+    ...base,
+    items: [{ kind: 'other', qty: '1', preDiscountUnitPrice: '1', finalUnitPrice: '1' }],
+  });
+  assert.equal(badKind.success, false);
+  for (const issue of badKind.error.issues) assertChinese(issue.message);
 
   const dtoRow = {
     id: '1',

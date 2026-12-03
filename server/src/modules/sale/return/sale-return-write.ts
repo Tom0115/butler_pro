@@ -1,5 +1,17 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { ERR, INVENTORY_BIZ_TYPES, LOG_MODULES, SALE_RETURN_STATUS, type ErrorCode, type LogAction, type SaleReturnStatus, type Settlement } from '@butler/api-contracts';
+import {
+  ERR,
+  INVENTORY_BIZ_TYPES,
+  LOG_MODULES,
+  SALE_ITEM_KIND,
+  SALE_RETURN_STATUS,
+  type ErrorCode,
+  type LogAction,
+  type SaleItemInput,
+  type SaleReturnStatus,
+  type Settlement,
+  type StandardSaleItemInput,
+} from '@butler/api-contracts';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -17,7 +29,6 @@ import {
 } from '@butler/money-kernel';
 import { parseDate } from '../../../common/utils/date.js';
 import {
-  CUSTOM_PRODUCT_UNIT_REQUIRED,
   LINE_PRICE_INCONSISTENT,
   ORDER_VERSION_CONFLICT,
   assertNoDuplicateProducts,
@@ -46,68 +57,53 @@ export interface ReturnLine {
 }
 
 export async function buildReturnLines(
-  items: Array<{
-    productId: string | null;
-    name: string | null;
-    unit: string | null;
-    spec: string | null;
-    qty: string;
-    preDiscountUnitPrice: string;
-    finalUnitPrice: string;
-    discountRate: string;
-    taxRate: string;
-    remark: string | null;
-  }>,
+  items: readonly SaleItemInput[],
   db: Pick<Prisma.TransactionClient, 'product'>,
 ): Promise<ReturnLine[]> {
-  items.forEach((i, idx) => {
-    if (i.productId == null && (i.name ?? '').trim() === '') {
-      throw new BizException(ERR.VALIDATION.FAILED, `第 ${idx + 1} 行自定义商品名称必填`, [
-        { field: `items.${idx}.name`, message: '请输入名称' },
-      ]);
-    }
-  });
-  const stdIds = items.map((i) => i.productId).filter((v): v is string => v != null);
-  const products = await db.product.findMany({
-    where: { id: { in: stdIds.map((v) => toDbId(v)) } },
-    select: {
-      id: true,
-      name: true,
-      code: true,
-      spec: true,
-      aliases: true,
-      brand: { select: { name: true } },
-      unit: { select: { name: true } },
-    },
-  });
-  assertProductsPresent(stdIds, products.map((p) => p.id));
+  const stdIds = items
+    .filter((i): i is StandardSaleItemInput => i.kind === SALE_ITEM_KIND.STANDARD)
+    .map((i) => i.productId);
+  const uniqueDbIds = [...new Set(stdIds.map((v) => toDbId(v)))];
+  const products =
+    uniqueDbIds.length === 0
+      ? []
+      : await db.product.findMany({
+          where: { id: { in: uniqueDbIds } },
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            spec: true,
+            aliases: true,
+            brand: { select: { name: true } },
+            unit: { select: { name: true } },
+          },
+        });
+  if (stdIds.length > 0) {
+    assertProductsPresent(stdIds, products.map((p) => p.id));
+  }
   const byId = new Map(products.map((p) => [p.id, p]));
   assertNoDuplicateProducts(items, byId);
   return items.map((i) => {
-    const expectedFinal = discountPrice(i.preDiscountUnitPrice, i.discountRate);
-    if (expectedFinal !== exactMoney(i.finalUnitPrice)) {
-      throw new BizException(LINE_PRICE_INCONSISTENT.code, LINE_PRICE_INCONSISTENT.message);
-    }
-    const amount = lineAmount(i.finalUnitPrice, i.qty);
-    const taxAmount = taxOf(amount, i.taxRate);
-    const qty = exactQuantity(i.qty);
     const preDiscountUnitPrice = exactMoney(i.preDiscountUnitPrice);
     const finalUnitPrice = exactMoney(i.finalUnitPrice);
-    const taxRate = exactRate(i.taxRate);
     const discountRate = exactRate(i.discountRate);
-    if (i.productId == null) {
-      const name = (i.name ?? '').trim();
-      const unitName = i.unit?.trim() || '';
-      if (unitName === '') throw new BizException(CUSTOM_PRODUCT_UNIT_REQUIRED.code, CUSTOM_PRODUCT_UNIT_REQUIRED.message);
-      const spec = i.spec?.trim() || null;
+    if (discountPrice(preDiscountUnitPrice, discountRate) !== finalUnitPrice) {
+      throw new BizException(LINE_PRICE_INCONSISTENT.code, LINE_PRICE_INCONSISTENT.message);
+    }
+    const qty = exactQuantity(i.qty);
+    const taxRate = exactRate(i.taxRate);
+    const amount = lineAmount(finalUnitPrice, qty);
+    const taxAmount = taxOf(amount, taxRate);
+    if (i.kind === SALE_ITEM_KIND.CUSTOM) {
       return {
         productId: null,
-        productName: name,
+        productName: i.name,
         productCode: null,
         brandName: null,
-        spec,
-        unitName,
-        searchText: buildItemSearchText({ name, spec }),
+        spec: i.spec,
+        unitName: i.unit,
+        searchText: buildItemSearchText({ name: i.name, spec: i.spec }),
         qty,
         preDiscountUnitPrice,
         finalUnitPrice,
@@ -115,7 +111,7 @@ export async function buildReturnLines(
         taxRate,
         lineAmount: amount,
         taxAmount,
-        remark: i.remark?.trim() || null,
+        remark: i.remark,
       };
     }
     const p = byId.get(toDbId(i.productId));
@@ -141,7 +137,7 @@ export async function buildReturnLines(
       taxRate,
       lineAmount: amount,
       taxAmount,
-      remark: i.remark?.trim() || null,
+      remark: i.remark,
     };
   });
 }

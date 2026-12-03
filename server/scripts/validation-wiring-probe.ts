@@ -71,19 +71,30 @@ interface ZodDefLike {
   shape?: Record<string, unknown>;
   innerType?: unknown;
   in?: unknown;
+  element?: unknown;
+  discriminator?: string;
+  options?: unknown[];
+  values?: unknown[];
 }
 
-function objectShape(schema: unknown): Record<string, unknown> | null {
+function unwrapSchema(schema: unknown): ZodDefLike | null {
   let cur = schema as { _zod?: { def?: ZodDefLike } } | undefined;
   for (let i = 0; i < 12; i++) {
     const def = cur?._zod?.def;
     if (!def) return null;
-    if (def.type === 'object' && def.shape) return def.shape;
+    if (def.type !== 'pipe' && def.type !== 'default' && def.type !== 'optional' && def.type !== 'nullable') {
+      return def;
+    }
     const next = def.type === 'pipe' ? def.in : def.innerType;
     if (!next) return null;
     cur = next as typeof cur;
   }
   return null;
+}
+
+function objectShape(schema: unknown): Record<string, unknown> | null {
+  const def = unwrapSchema(schema);
+  return def?.type === 'object' && def.shape ? def.shape : null;
 }
 
 function collectEndpoints(): Array<{ key: string; endpoint: EndpointLike }> {
@@ -118,17 +129,36 @@ function findPoisonBody(schema: z.ZodType): { body: Record<string, unknown>; fie
   return null;
 }
 
-function arrayElementShape(schema: unknown): Record<string, unknown> | null {
-  let cur = schema as { _zod?: { def?: ZodDefLike & { element?: unknown } } } | undefined;
-  for (let i = 0; i < 12; i++) {
-    const def = cur?._zod?.def;
-    if (!def) return null;
-    if (def.type === 'array' && def.element) return objectShape(def.element);
-    const next = def.type === 'pipe' ? def.in : def.innerType;
-    if (!next) return null;
-    cur = next as typeof cur;
+function literalValue(schema: unknown): unknown {
+  const def = unwrapSchema(schema);
+  if (def?.type === 'literal' && Array.isArray(def.values) && def.values.length > 0) {
+    return def.values[0];
   }
-  return null;
+  return undefined;
+}
+
+function arrayElementTemplates(
+  schema: unknown,
+): Array<{ base: Record<string, unknown>; shape: Record<string, unknown> }> {
+  const def = unwrapSchema(schema);
+  if (!def || def.type !== 'array' || !def.element) return [];
+  const elDef = unwrapSchema(def.element);
+  if (!elDef) return [];
+  if (elDef.type === 'object' && elDef.shape) {
+    return [{ base: {}, shape: elDef.shape }];
+  }
+  if (elDef.type === 'union' && typeof elDef.discriminator === 'string' && Array.isArray(elDef.options)) {
+    const disc = elDef.discriminator;
+    const out: Array<{ base: Record<string, unknown>; shape: Record<string, unknown> }> = [];
+    for (const opt of elDef.options) {
+      const shape = objectShape(opt);
+      if (!shape) continue;
+      const val = literalValue(shape[disc]);
+      if (val !== undefined) out.push({ base: { [disc]: val }, shape });
+    }
+    return out;
+  }
+  return [];
 }
 
 function findNestedPoison(
@@ -137,16 +167,18 @@ function findNestedPoison(
   const shape = objectShape(schema);
   if (!shape) return null;
   for (const arrayField of Object.keys(shape)) {
-    const elementShape = arrayElementShape(shape[arrayField]);
-    if (!elementShape) continue;
-    for (const sub of Object.keys(elementShape)) {
-      for (const poison of POISONS) {
-        const body = { [arrayField]: [{ [sub]: poison }] };
-        const parsed = schema.safeParse(body);
-        if (!parsed.success) {
-          const prefix = `${arrayField}.0.${sub}`;
-          if (parsed.error.issues.some((issue) => issue.path.join('.') === prefix)) {
-            return { body, arrayField, pathPrefix: prefix };
+    const templates = arrayElementTemplates(shape[arrayField]);
+    for (const { base, shape: elementShape } of templates) {
+      for (const sub of Object.keys(elementShape)) {
+        if (sub in base) continue;
+        for (const poison of POISONS) {
+          const body = { [arrayField]: [{ ...base, [sub]: poison }] };
+          const parsed = schema.safeParse(body);
+          if (!parsed.success) {
+            const prefix = `${arrayField}.0.${sub}`;
+            if (parsed.error.issues.some((issue) => issue.path.join('.') === prefix)) {
+              return { body, arrayField, pathPrefix: prefix };
+            }
           }
         }
       }

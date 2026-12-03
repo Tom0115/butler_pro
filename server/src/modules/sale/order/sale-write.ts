@@ -1,5 +1,16 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { ERR, INVENTORY_BIZ_TYPES, LOG_MODULES, type ErrorCode, type LogAction, type Settlement } from '@butler/api-contracts';
+import {
+  ERR,
+  INVENTORY_BIZ_TYPES,
+  LOG_MODULES,
+  SALE_ITEM_KIND,
+  type CustomSaleItemInput,
+  type ErrorCode,
+  type LogAction,
+  type SaleItemInput,
+  type Settlement,
+  type StandardSaleItemInput,
+} from '@butler/api-contracts';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -50,14 +61,10 @@ export function applyOrderDiscount(grossInput: DecInput, discountInput: DecInput
   };
 }
 
-export type PricedSaleLine = {
-  kind: 'standard' | 'custom';
-  productId: bigint | null;
+type PricedSaleLineBase = {
   productName: string;
   unitName: string;
   spec: string | null;
-  brandName: string | null;
-  productCode: string | null;
   searchText: string;
   preDiscountUnitPrice: string;
   qty: string;
@@ -69,18 +76,21 @@ export type PricedSaleLine = {
   remark: string | null;
 };
 
-export type SaleLineInput = {
-  productId: string | null;
-  name: string | null;
-  unit: string | null;
-  spec: string | null;
-  qty: string;
-  preDiscountUnitPrice: string;
-  finalUnitPrice: string;
-  discountRate: string;
-  taxRate: string;
-  remark: string | null;
+export type StandardPricedSaleLine = PricedSaleLineBase & {
+  kind: typeof SALE_ITEM_KIND.STANDARD;
+  productId: bigint;
+  brandName: string | null;
+  productCode: string;
 };
+
+export type CustomPricedSaleLine = PricedSaleLineBase & {
+  kind: typeof SALE_ITEM_KIND.CUSTOM;
+  productId: null;
+  brandName: null;
+  productCode: null;
+};
+
+export type PricedSaleLine = StandardPricedSaleLine | CustomPricedSaleLine;
 
 type SaleProductSnapshot = {
   id: bigint;
@@ -102,7 +112,7 @@ type PricedAmounts = {
   taxAmount: string;
 };
 
-function priceSaleLine(item: SaleLineInput): PricedAmounts {
+function priceSaleLine(item: SaleItemInput): PricedAmounts {
   const preDiscountUnitPrice = exactMoney(item.preDiscountUnitPrice);
   const finalUnitPrice = exactMoney(item.finalUnitPrice);
   const discountRate = exactRate(item.discountRate);
@@ -123,33 +133,32 @@ function priceSaleLine(item: SaleLineInput): PricedAmounts {
   };
 }
 
-function buildCustomSaleLine(item: SaleLineInput, priced: PricedAmounts): PricedSaleLine {
-  const name = item.name ?? '';
+function buildCustomSaleLine(item: CustomSaleItemInput, priced: PricedAmounts): CustomPricedSaleLine {
   return {
-    kind: 'custom',
+    kind: SALE_ITEM_KIND.CUSTOM,
     productId: null,
-    productName: name,
-    unitName: item.unit ?? '',
+    productName: item.name,
+    unitName: item.unit,
     spec: item.spec,
     brandName: null,
     productCode: null,
-    searchText: buildItemSearchText({ name, spec: item.spec }),
+    searchText: buildItemSearchText({ name: item.name, spec: item.spec }),
     ...priced,
     remark: item.remark,
   };
 }
 
 function buildStandardSaleLine(
-  item: SaleLineInput,
+  item: StandardSaleItemInput,
   priced: PricedAmounts,
   byId: ReadonlyMap<bigint, SaleProductSnapshot>,
-): PricedSaleLine {
-  const productId = toDbId(item.productId as string);
+): StandardPricedSaleLine {
+  const productId = toDbId(item.productId);
   const p = byId.get(productId);
-  if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, productMissingMessage(item.productId as string));
+  if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, productMissingMessage(item.productId));
   const brandName = p.brand?.name ?? null;
   return {
-    kind: 'standard',
+    kind: SALE_ITEM_KIND.STANDARD,
     productId,
     productName: p.name,
     unitName: p.unit.name,
@@ -169,17 +178,19 @@ function buildStandardSaleLine(
 }
 
 export async function buildSaleLines(
-  items: SaleLineInput[],
+  items: readonly SaleItemInput[],
   db: Pick<Prisma.TransactionClient, 'product'>,
 ): Promise<PricedSaleLine[]> {
   const pricedList = items.map((item) => {
     const priced = priceSaleLine(item);
-    return item.productId == null ? { item, priced, custom: buildCustomSaleLine(item, priced) } : { item, priced };
+    return item.kind === SALE_ITEM_KIND.CUSTOM
+      ? { kind: SALE_ITEM_KIND.CUSTOM, line: buildCustomSaleLine(item, priced) }
+      : { kind: SALE_ITEM_KIND.STANDARD, item, priced };
   });
 
   const standardIds = items
-    .map((i) => i.productId)
-    .filter((id): id is string => id != null);
+    .filter((item): item is StandardSaleItemInput => item.kind === SALE_ITEM_KIND.STANDARD)
+    .map((item) => item.productId);
   const uniqueDbIds = [...new Set(standardIds.map((id) => toDbId(id)))];
 
   const products: SaleProductSnapshot[] =
@@ -207,7 +218,11 @@ export async function buildSaleLines(
   const byId = new Map(products.map((p) => [p.id, p]));
   assertNoDuplicateProducts(items, byId);
 
-  return pricedList.map((entry) => entry.custom ?? buildStandardSaleLine(entry.item, entry.priced, byId));
+  return pricedList.map((entry) =>
+    entry.kind === SALE_ITEM_KIND.CUSTOM
+      ? entry.line
+      : buildStandardSaleLine(entry.item, entry.priced, byId),
+  );
 }
 
 export function saleItemCreateData(l: PricedSaleLine) {

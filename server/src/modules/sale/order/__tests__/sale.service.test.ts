@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERR } from '@butler/api-contracts';
+import { ERR, SALE_ITEM_KIND, type SaleItemInput } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import type { AuthUser } from '../../../auth/auth.decorators.js';
@@ -8,8 +8,8 @@ import { SaleService, saleOutbound, type SaleOutboundLine } from '../sale.servic
 
 const operator = { id: 1n, username: 't', name: 't', tokenVersion: 0 } as AuthUser;
 
-const items = [
-  { productId: '1', name: null, unit: null, spec: null, qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100', taxRate: '0', remark: null },
+const items: SaleItemInput[] = [
+  { kind: SALE_ITEM_KIND.STANDARD, productId: '1', qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100', taxRate: '0', remark: null },
 ];
 
 function makeHarness(options: { existing?: unknown; customerStatus?: string } = {}) {

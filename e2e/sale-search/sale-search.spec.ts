@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { salesContracts } from '@butler/api-contracts';
+import { SALE_ITEM_KIND, salesContracts } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 
 // 销售列表全文检索语义锁定（2026-10-08 定稿契约）：主搜索框空格分词多词 AND，
@@ -20,7 +20,7 @@ async function createAnchor(page: Page, token: string): Promise<{ id: string; or
     remark: 'e2e 检索语义锚点单（自动清理）',
     discountAmount: '0',
     items: [
-      { productId: null, name: `${token}锚点`, qty: '1', preDiscountUnitPrice: '1', finalUnitPrice: '1', unit: '个', spec: null, discountRate: '100.00', taxRate: '0.00', remark: null },
+      { kind: SALE_ITEM_KIND.CUSTOM, name: `${token}锚点`, qty: '1', preDiscountUnitPrice: '1', finalUnitPrice: '1', unit: '个', spec: null, discountRate: '100.00', taxRate: '0.00', remark: null },
     ],
   });
   expect(r.code).toBe('OK');

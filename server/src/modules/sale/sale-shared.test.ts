@@ -1,6 +1,6 @@
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERR } from '@butler/api-contracts';
+import { ERR, SALE_ITEM_KIND } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import {
@@ -133,12 +133,12 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
       () =>
         assertNoDuplicateProducts(
           [
-            { productId: '7' },
-            { productId: null },
-            { productId: '3' },
-            { productId: '7' },
-            { productId: '3' },
-            { productId: '9' },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: '7' },
+            { kind: SALE_ITEM_KIND.CUSTOM },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: '3' },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: '7' },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: '3' },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: '9' },
           ],
           byId,
         ),
@@ -162,7 +162,10 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
     assert.throws(
       () =>
         assertNoDuplicateProducts(
-          ids.flatMap((id) => [{ productId: String(id) }, { productId: String(id) }]),
+          ids.flatMap((id) => [
+            { kind: SALE_ITEM_KIND.STANDARD, productId: String(id) },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: String(id) },
+          ]),
           byId,
         ),
       (err: unknown) => {
@@ -179,7 +182,15 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
       [2n, { name: 'b', spec: null }],
     ]);
     assert.doesNotThrow(() =>
-      assertNoDuplicateProducts([{ productId: '1' }, { productId: null }, { productId: null }, { productId: '2' }], byId),
+      assertNoDuplicateProducts(
+        [
+          { kind: SALE_ITEM_KIND.STANDARD, productId: '1' },
+          { kind: SALE_ITEM_KIND.CUSTOM },
+          { kind: SALE_ITEM_KIND.CUSTOM },
+          { kind: SALE_ITEM_KIND.STANDARD, productId: '2' },
+        ],
+        byId,
+      ),
     );
     assert.doesNotThrow(() => assertNoDuplicateProducts([], byId));
   });

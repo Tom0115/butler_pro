@@ -1,3 +1,4 @@
+import { SALE_ITEM_KIND } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
@@ -41,7 +42,7 @@ async function main() {
     productId = toDbId(product.id);
     const sale = await saleSvc.create({
       customerId: null, saleDate: today, remark: null,
-      items: [{ productId: String(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
+      items: [{ kind: SALE_ITEM_KIND.STANDARD, productId: String(productId), qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
       discountAmount: '0', settlement: 'cash',
     } as never, operator);
     saleId = toDbId(sale.id);
@@ -63,7 +64,7 @@ async function main() {
     const ret = await returnSvc.create({
       salesOrderId: Number(saleId), customerId: null,
       settlement: 'cash', returnDate: today, remark: null,
-      items: [{ productId: String(productId), qty: '1', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
+      items: [{ kind: SALE_ITEM_KIND.STANDARD, productId: String(productId), qty: '1', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
     } as never, operator);
     returnId = toDbId(ret.id);
     const returnList = await returnQuery.list({ page: 1, pageSize: 20 } as never);

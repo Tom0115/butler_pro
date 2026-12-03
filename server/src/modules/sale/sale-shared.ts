@@ -1,4 +1,11 @@
-import { ERR, SALES_ORDER_STATUS, type ErrorCode, type ProductNotFoundDetails } from '@butler/api-contracts';
+import {
+  ERR,
+  SALE_ITEM_KIND,
+  SALES_ORDER_STATUS,
+  type ErrorCode,
+  type ProductNotFoundDetails,
+  type SaleItemInput,
+} from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { toWireId, toDbId } from '../../common/utils/wire-id.js';
@@ -53,13 +60,17 @@ export type DuplicateProductDetail = {
   indices: number[];
 };
 
+export type SaleItemKindRef =
+  | { kind: typeof SALE_ITEM_KIND.STANDARD; productId: string }
+  | { kind: typeof SALE_ITEM_KIND.CUSTOM };
+
 export function assertNoDuplicateProducts(
-  items: ReadonlyArray<{ productId?: string | null }>,
+  items: ReadonlyArray<SaleItemKindRef>,
   byId: ReadonlyMap<bigint, { name: string; spec?: string | null }>,
 ): void {
   const groups = new Map<bigint, number[]>();
   items.forEach((item, idx) => {
-    if (item.productId == null) return;
+    if (item.kind !== SALE_ITEM_KIND.STANDARD) return;
     const id = toDbId(item.productId);
     const list = groups.get(id);
     if (list) list.push(idx);
@@ -162,9 +173,17 @@ export async function nextOrderNo(
 
 export async function lockSaleProducts(
   tx: Prisma.TransactionClient,
-  ...groups: Array<ReadonlyArray<{ productId: string | bigint | null }>>
+  ...groups: Array<ReadonlyArray<SaleItemInput | { productId: bigint | null }>>
 ): Promise<void> {
   const ids = new Set<bigint>();
-  for (const group of groups) for (const item of group) if (item.productId != null) ids.add(toDbId(item.productId));
+  for (const group of groups) {
+    for (const item of group) {
+      if ('kind' in item) {
+        if (item.kind === SALE_ITEM_KIND.STANDARD) ids.add(toDbId(item.productId));
+      } else if (item.productId != null) {
+        ids.add(item.productId);
+      }
+    }
+  }
   await lockProductsForEdit(tx, ids);
 }

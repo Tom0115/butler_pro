@@ -1,6 +1,5 @@
-import type { ProductDto } from '@butler/api-contracts';
-import { ERR } from '@butler/api-contracts';
-import { DISCOUNT_RATE_DEFAULT_TEXT, TAX_RATE_DEFAULT_TEXT } from '@butler/api-contracts';
+import type { ProductDto, SaleItemInput } from '@butler/api-contracts';
+import { DISCOUNT_RATE_DEFAULT_TEXT, ERR, SALE_ITEM_KIND, TAX_RATE_DEFAULT_TEXT } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
 import { productMissingMarks } from './product-missing-marks';
@@ -59,21 +58,27 @@ export function isEffectiveLine(line: PosLine): boolean {
 
 // 提交明细映射（开单/编辑共用）：filled 行 → SaleItemInput。**必须与 filled 同序遍历**——
 // 服务端校验错误的 items.N 下标对 filled 而言，saleCellMarks 回查行号依赖这一对齐
-export function saleItemsOf(lines: PosLine[]) {
-  return lines.map((l) => ({
-    productId: l.productId ?? null,
-    // 自定义行（productId 空）：名称必填（服务端校验）、单位/规格可选（2026-10-06 规格随行
-    // 快照落库）；标准行不传，由服务端从档案定格快照
-    name: l.productId == null ? (l.name ?? '').trim() || null : null,
-    unit: l.productId == null ? l.unit?.trim() || null : null,
-    spec: l.productId == null ? l.spec?.trim() || null : null,
-    qty: l.qty!,
-    preDiscountUnitPrice: l.listPrice ?? l.unitPrice ?? '0',
-    finalUnitPrice: l.unitPrice!,
-    discountRate: normRate(l.discountRate),
-    taxRate: normTax(l.taxRate),
-    remark: l.remark?.trim() || null,
-  }));
+export function saleItemsOf(lines: PosLine[]): SaleItemInput[] {
+  return lines.map((l): SaleItemInput => {
+    const common = {
+      qty: l.qty!,
+      preDiscountUnitPrice: l.listPrice ?? l.unitPrice ?? '0',
+      finalUnitPrice: l.unitPrice!,
+      discountRate: normRate(l.discountRate),
+      taxRate: normTax(l.taxRate),
+      remark: l.remark?.trim() || null,
+    };
+    if (l.productId != null) {
+      return { kind: SALE_ITEM_KIND.STANDARD, productId: l.productId, ...common };
+    }
+    return {
+      kind: SALE_ITEM_KIND.CUSTOM,
+      name: (l.name ?? '').trim(),
+      unit: (l.unit ?? '').trim(),
+      spec: l.spec?.trim() || null,
+      ...common,
+    };
+  });
 }
 
 // 校验失败 → EntryTable 标记（开单/编辑共用）：全部非法格红描边 + 首个非法格定位。
@@ -93,7 +98,7 @@ export function saleCellMarks(
   for (const d of e.details as Array<{ field?: string; message?: string }>) {
     const m =
       typeof d.field === 'string'
-        ? /^items\.(\d+)\.(qty|preDiscountUnitPrice|finalUnitPrice|discountRate|taxRate|productId|name|unit)$/.exec(d.field)
+        ? /^items\.(\d+)\.(qty|preDiscountUnitPrice|finalUnitPrice|discountRate|taxRate|productId|name|unit|spec|remark)$/.exec(d.field)
         : null;
     if (!m) continue;
     const rowIdx = lines.indexOf(filled[Number(m[1])]);

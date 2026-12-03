@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { PageQuerySchema } from '../core/pagination.js';
 import { dateStringSchema } from '../core/date-field.js';
 import { discountRateDtoSchema, discountRateInputSchema, moneyDtoSchema, moneyInputSchema, positiveQuantityInputSchema, quantityDtoSchema, taxRateDtoSchema, taxRateInputSchema } from '../core/money-field.js';
-import { idField, nullableIdField, optionalIdField } from '../core/number-field.js';
-import { nullableTextField, searchKeyword } from '../core/text-field.js';
+import { idField, optionalIdField } from '../core/number-field.js';
+import { nullableTextField, requiredTextField, searchKeyword } from '../core/text-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
 
 // 销售域公共件单文件（原 constants / settlement / sales-common / sales-query-base / sale-item 五件合一）：枚举与常量 → 共享单据件 → 明细行三区，依赖单向排列；仅 sales.ts 与 sale-return.ts 消费，禁止反向导入两域文件（防循环导入）。
@@ -92,29 +92,49 @@ export const SaleItemDtoSchema = z.object({
 
 export type SaleItemDto = z.infer<typeof SaleItemDtoSchema>;
 
-export const SaleItemInputSchema = z
-  .strictObject({
-    productId: nullableIdField(),
-    name: nullableTextField('名称', 100).default(null),
-    qty: positiveQuantityInputSchema(),
-    preDiscountUnitPrice: moneyInputSchema('折前单价必须是数字'),
-    finalUnitPrice: moneyInputSchema('折后单价必须是数字'),
-    unit: nullableTextField('单位', TEXT_LIMITS.unitName).default(null),
-    spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
-    discountRate: discountRateInputSchema().default(DISCOUNT_RATE_DEFAULT_TEXT),
-    taxRate: taxRateInputSchema().default(TAX_RATE_DEFAULT_TEXT),
-    remark: nullableTextField('备注', TEXT_LIMITS.remark).default(null),
-  })
-  .superRefine((value, ctx) => {
-    if (value.productId == null) {
-      if (value.name == null || value.name.trim() === '') {
-        ctx.addIssue({ code: 'custom', path: ['name'], message: '自定义商品需填写名称' });
-      }
-      if (value.unit == null || value.unit.trim() === '') {
-        ctx.addIssue({ code: 'custom', path: ['unit'], message: '自定义商品需填写单位' });
-      }
-    }
-  });
+export const SALE_ITEM_KIND = {
+  STANDARD: 'standard',
+  CUSTOM: 'custom',
+} as const;
+
+export type SaleItemKind = (typeof SALE_ITEM_KIND)[keyof typeof SALE_ITEM_KIND];
+
+const saleItemCommonFields = {
+  qty: positiveQuantityInputSchema(),
+  preDiscountUnitPrice: moneyInputSchema('折前单价必须是数字'),
+  finalUnitPrice: moneyInputSchema('折后单价必须是数字'),
+  discountRate: discountRateInputSchema().default(DISCOUNT_RATE_DEFAULT_TEXT),
+  taxRate: taxRateInputSchema().default(TAX_RATE_DEFAULT_TEXT),
+  remark: nullableTextField('备注', TEXT_LIMITS.remark).default(null),
+};
+
+export const StandardSaleItemInputSchema = z.strictObject({
+  kind: z.literal(SALE_ITEM_KIND.STANDARD),
+  productId: idField(),
+  ...saleItemCommonFields,
+});
+
+export type StandardSaleItemInput = z.infer<typeof StandardSaleItemInputSchema>;
+
+export const CustomSaleItemInputSchema = z.strictObject({
+  kind: z.literal(SALE_ITEM_KIND.CUSTOM),
+  name: requiredTextField('名称', TEXT_LIMITS.productName, {
+    minMessage: '自定义商品需填写名称',
+  }),
+  unit: requiredTextField('单位', TEXT_LIMITS.unitName, {
+    minMessage: '自定义商品需填写单位',
+  }),
+  spec: nullableTextField('规格', TEXT_LIMITS.spec).default(null),
+  ...saleItemCommonFields,
+});
+
+export type CustomSaleItemInput = z.infer<typeof CustomSaleItemInputSchema>;
+
+export const SaleItemInputSchema = z.discriminatedUnion(
+  'kind',
+  [StandardSaleItemInputSchema, CustomSaleItemInputSchema],
+  { error: '商品行类型须为标准品或自定义商品' },
+);
 
 export type SaleItemInput = z.infer<typeof SaleItemInputSchema>;
 

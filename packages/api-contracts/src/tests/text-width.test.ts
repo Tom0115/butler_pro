@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SaleItemInputSchema } from '../sales/sales-common.js';
+import { SALE_ITEM_KIND, SaleItemInputSchema } from '../sales/sales-common.js';
 import { ProductImportRowDtoSchema } from '../product/import/row.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
 import { CATEGORY_PATH_MAX } from '../dictionaries/category.js';
@@ -9,8 +9,8 @@ const unitAtLimit = 'u'.repeat(TEXT_LIMITS.unitName);
 const unitOverLimit = 'u'.repeat(TEXT_LIMITS.unitName + 1);
 
 test('销售/退货自定义行单位名上限 = TEXT_LIMITS.unitName（两域共用同一行输入 schema）', () => {
-  assert.equal(SaleItemInputSchema.safeParse({ productId: null, qty: '1', name: '商品', preDiscountUnitPrice: '1', finalUnitPrice: '1', unit: unitAtLimit }).success, true);
-  assert.equal(SaleItemInputSchema.safeParse({ productId: null, qty: '1', name: '商品', preDiscountUnitPrice: '1', finalUnitPrice: '1', unit: unitOverLimit }).success, false);
+  assert.equal(SaleItemInputSchema.safeParse({ kind: SALE_ITEM_KIND.CUSTOM, qty: '1', name: '商品', preDiscountUnitPrice: '1', finalUnitPrice: '1', unit: unitAtLimit }).success, true);
+  assert.equal(SaleItemInputSchema.safeParse({ kind: SALE_ITEM_KIND.CUSTOM, qty: '1', name: '商品', preDiscountUnitPrice: '1', finalUnitPrice: '1', unit: unitOverLimit }).success, false);
 });
 
 test('导入行单位名上限 = TEXT_LIMITS.unitName', () => {

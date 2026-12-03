@@ -1,4 +1,5 @@
 
+import { SALE_ITEM_KIND } from '@butler/api-contracts';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
@@ -88,7 +89,7 @@ async function main() {
       customerId: null,
       saleDate: new Date().toISOString().slice(0, 10),
       remark: null,
-      items: [{ productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
+      items: [{ kind: SALE_ITEM_KIND.STANDARD, productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
       discountAmount: '0',
       settlement: 'cash',
     }) as never;

@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { SALE_ITEM_KIND } from '@butler/api-contracts';
 
 // 视觉基线固件（B1-pre，2026-10-19）：把视觉族从「依赖库里恰好有数据」改造成「自给自足」。
 // 与行为族（return-flow / sale-search）的差别：行为族锚点自建自清，视觉基线需要一份**持久**数据集
@@ -180,8 +181,8 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
         remark: FIXTURE.remark,
         discountAmount: '0',
         items: [
-          { productId: productIds['VF-0001'], name: null, qty: '10', preDiscountUnitPrice: '12.50', finalUnitPrice: '12.50', discountRate: '100.00', taxRate: '0.00', remark: null },
-          { productId: productIds['VF-0003'], name: null, qty: '4', preDiscountUnitPrice: '5.00', finalUnitPrice: '5.00', discountRate: '100.00', taxRate: '0.00', remark: null },
+          { kind: SALE_ITEM_KIND.STANDARD, productId: productIds['VF-0001'], qty: '10', preDiscountUnitPrice: '12.50', finalUnitPrice: '12.50', discountRate: '100.00', taxRate: '0.00', remark: null },
+          { kind: SALE_ITEM_KIND.STANDARD, productId: productIds['VF-0003'], qty: '4', preDiscountUnitPrice: '5.00', finalUnitPrice: '5.00', discountRate: '100.00', taxRate: '0.00', remark: null },
         ],
       }),
     );
@@ -192,7 +193,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
         saleDate: FIXED.sale2,
         remark: FIXTURE.remark,
         discountAmount: '1.00',
-        items: [{ productId: productIds['VF-0002'], name: null, qty: '3', preDiscountUnitPrice: '38.00', finalUnitPrice: '38.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
+        items: [{ kind: SALE_ITEM_KIND.STANDARD, productId: productIds['VF-0002'], qty: '3', preDiscountUnitPrice: '38.00', finalUnitPrice: '38.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
       }),
     );
     saleIds.push(s2.id);
@@ -203,8 +204,8 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
         remark: FIXTURE.remark,
         discountAmount: '0',
         items: [
-          { productId: productIds['VF-0001'], name: null, qty: '5', preDiscountUnitPrice: '12.50', finalUnitPrice: '12.50', discountRate: '100.00', taxRate: '0.00', remark: null },
-          { productId: productIds['VF-0002'], name: null, qty: '2', preDiscountUnitPrice: '38.00', finalUnitPrice: '38.00', discountRate: '100.00', taxRate: '0.00', remark: null },
+          { kind: SALE_ITEM_KIND.STANDARD, productId: productIds['VF-0001'], qty: '5', preDiscountUnitPrice: '12.50', finalUnitPrice: '12.50', discountRate: '100.00', taxRate: '0.00', remark: null },
+          { kind: SALE_ITEM_KIND.STANDARD, productId: productIds['VF-0002'], qty: '2', preDiscountUnitPrice: '38.00', finalUnitPrice: '38.00', discountRate: '100.00', taxRate: '0.00', remark: null },
         ],
       }),
     );
@@ -224,7 +225,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
         confirmOverReturn: false,
         settlement: 'cash',
         items: [
-          { productId: productIds['VF-0001'], name: null, qty: '2', preDiscountUnitPrice: '12.50', finalUnitPrice: '12.50', discountRate: '100.00', unit: null, spec: null, taxRate: '0.00', remark: null },
+          { kind: SALE_ITEM_KIND.STANDARD, productId: productIds['VF-0001'], qty: '2', preDiscountUnitPrice: '12.50', finalUnitPrice: '12.50', discountRate: '100.00', taxRate: '0.00', remark: null },
         ],
       }),
     );

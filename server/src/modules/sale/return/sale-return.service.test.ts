@@ -1,13 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERR } from '@butler/api-contracts';
+import { ERR, SALE_ITEM_KIND, type SaleItemInput } from '@butler/api-contracts';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { SaleReturnService } from './sale-return.service.js';
 
 const operator = { id: 1n, username: 't', name: 't', tokenVersion: 0 } as AuthUser;
 
-const items = [{ productId: '1', qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', taxRate: '0', discountRate: '100' }];
+const items: SaleItemInput[] = [
+  { kind: SALE_ITEM_KIND.STANDARD, productId: '1', qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', taxRate: '0', discountRate: '100', remark: null },
+];
 
 function makeHarness(
   options: { products?: unknown[]; customerStatus?: string; orderCustomerId?: bigint | null } = {},

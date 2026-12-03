@@ -1,20 +1,21 @@
 
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERR } from '@butler/api-contracts';
+import { ERR, SALE_ITEM_KIND, type CustomSaleItemInput, type StandardSaleItemInput } from '@butler/api-contracts';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import {
   applyOrderDiscount,
   buildSaleLines,
   computeSaleTotals,
   saleItemCreateData,
+  type CustomPricedSaleLine,
   type PricedSaleLine,
-  type SaleLineInput,
+  type StandardPricedSaleLine,
 } from '../sale-write.js';
 
-function line(over: Partial<PricedSaleLine>): PricedSaleLine {
+function standardLine(over: Partial<StandardPricedSaleLine> = {}): StandardPricedSaleLine {
   return {
-    kind: 'standard',
+    kind: SALE_ITEM_KIND.STANDARD,
     productId: 1n,
     productName: '锚点品',
     unitName: '个',
@@ -34,12 +35,35 @@ function line(over: Partial<PricedSaleLine>): PricedSaleLine {
   };
 }
 
+function customLine(over: Partial<CustomPricedSaleLine> = {}): CustomPricedSaleLine {
+  return {
+    kind: SALE_ITEM_KIND.CUSTOM,
+    productId: null,
+    productName: '手输品',
+    unitName: '个',
+    spec: null,
+    brandName: null,
+    productCode: null,
+    searchText: '手输品',
+    preDiscountUnitPrice: '10.00',
+    qty: '3.00',
+    finalUnitPrice: '10.00',
+    discountRate: '100.00',
+    taxRate: '0.00',
+    lineAmount: '30.00',
+    taxAmount: '0.00',
+    remark: null,
+    ...over,
+  };
+}
+
 test('computeSaleTotals：折前价税合计 = Σ(金额+税额)、taxTotal = Σ税额（两位精确）', () => {
-  const t = computeSaleTotals([
-    line({ lineAmount: '30.00', taxAmount: '0.00' }),
-    line({ lineAmount: '100.00', taxAmount: '13.00' }),
-    line({ productId: null, lineAmount: '0.01', taxAmount: '0.00' }),
-  ]);
+  const lines: PricedSaleLine[] = [
+    standardLine({ lineAmount: '30.00', taxAmount: '0.00' }),
+    standardLine({ lineAmount: '100.00', taxAmount: '13.00' }),
+    customLine({ lineAmount: '0.01', taxAmount: '0.00' }),
+  ];
+  const t = computeSaleTotals(lines);
   assert.deepEqual(t, { gross: '143.01', taxTotal: '13.00' });
 });
 
@@ -49,7 +73,7 @@ test('computeSaleTotals：空行集合计为 0.00（add 空参返回 0 的口径
 
 test('saleItemCreateData：行 → 落库映射（id 转 bigint、canonical 两位落 qty、比率两位文本）', () => {
   const d = saleItemCreateData(
-    line({ productId: 42n, qty: '3', finalUnitPrice: '10', discountRate: '95.00', taxRate: '13.00' }),
+    standardLine({ productId: 42n, qty: '3', finalUnitPrice: '10', discountRate: '95.00', taxRate: '13.00' }),
   );
   assert.equal(d.productId, 42n);
   assert.equal(d.qty, '3.00');
@@ -60,7 +84,7 @@ test('saleItemCreateData：行 → 落库映射（id 转 bigint、canonical 两�
 });
 
 test('saleItemCreateData：自定义行（productId 空）bigint 位落 null', () => {
-  const d = saleItemCreateData(line({ productId: null, productCode: null, searchText: '手输品' }));
+  const d = saleItemCreateData(customLine({ searchText: '手输品' }));
   assert.equal(d.productId, null);
   assert.equal(d.productCode, null);
   assert.equal(d.searchText, '手输品');
@@ -110,12 +134,26 @@ describe('applyOrderDiscount', () => {
   });
 });
 
-function inputLine(over: Partial<SaleLineInput>): SaleLineInput {
+function customInput(over: Partial<CustomSaleItemInput> = {}): CustomSaleItemInput {
   return {
-    productId: null,
+    kind: SALE_ITEM_KIND.CUSTOM,
     name: '运费',
     unit: '次',
     spec: null,
+    qty: '2',
+    preDiscountUnitPrice: '10',
+    finalUnitPrice: '10',
+    discountRate: '100',
+    taxRate: '0',
+    remark: null,
+    ...over,
+  };
+}
+
+function standardInput(over: Partial<StandardSaleItemInput> = {}): StandardSaleItemInput {
+  return {
+    kind: SALE_ITEM_KIND.STANDARD,
+    productId: '1',
     qty: '2',
     preDiscountUnitPrice: '10',
     finalUnitPrice: '10',
@@ -138,10 +176,10 @@ describe('buildSaleLines', () => {
       },
     } as unknown as Parameters<typeof buildSaleLines>[1];
 
-    const lines = await buildSaleLines([inputLine({ qty: '2', preDiscountUnitPrice: '10', finalUnitPrice: '10' })], db);
+    const lines = await buildSaleLines([customInput({ qty: '2', preDiscountUnitPrice: '10', finalUnitPrice: '10' })], db);
     assert.equal(queried, false);
     assert.equal(lines.length, 1);
-    assert.equal(lines[0].kind, 'custom');
+    assert.equal(lines[0].kind, SALE_ITEM_KIND.CUSTOM);
     assert.equal(lines[0].qty, '2.00');
     assert.equal(lines[0].preDiscountUnitPrice, '10.00');
     assert.equal(lines[0].finalUnitPrice, '10.00');
@@ -164,7 +202,7 @@ describe('buildSaleLines', () => {
     await assert.rejects(
       () =>
         buildSaleLines(
-          [inputLine({ productId: '1', preDiscountUnitPrice: '10', discountRate: '90', finalUnitPrice: '8' })],
+          [standardInput({ productId: '1', preDiscountUnitPrice: '10', discountRate: '90', finalUnitPrice: '8' })],
           db,
         ),
       (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
@@ -194,11 +232,11 @@ describe('buildSaleLines', () => {
     } as unknown as Parameters<typeof buildSaleLines>[1];
 
     const lines = await buildSaleLines(
-      [inputLine({ productId: '7', name: null, unit: null, qty: '3', preDiscountUnitPrice: '5', finalUnitPrice: '5' })],
+      [standardInput({ productId: '7', qty: '3', preDiscountUnitPrice: '5', finalUnitPrice: '5' })],
       db,
     );
     assert.deepEqual(receivedIds, [7n]);
-    assert.equal(lines[0].kind, 'standard');
+    assert.equal(lines[0].kind, SALE_ITEM_KIND.STANDARD);
     assert.equal(lines[0].productId, 7n);
     assert.equal(lines[0].productName, '可乐');
     assert.equal(lines[0].unitName, '瓶');
