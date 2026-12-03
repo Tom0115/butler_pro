@@ -282,7 +282,7 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 
 | 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
 |---|---|---|---|---|
-| 29-31 | `inventory_records_biz_type_check` CHECK(biz_type IN init/purchase_in/sale_out/sale_return/stocktake/adjust/reverse_sale/reverse_purchase/reverse_return) | check | Prisma schema 无 CHECK 语法 | 库存流水 biz_type 可写入任意脏值，报表按类型分组漏算、单号跳转分派失败 |
+| 29-31 | `inventory_records_biz_type_check` CHECK(biz_type IN init/purchase_in/sale_out/sale_return/adjust/reverse_sale/reverse_purchase/reverse_return；20261203000001 移除已退役 stocktake) | check | Prisma schema 无 CHECK 语法 | 库存流水 biz_type 可写入任意脏值，报表按类型分组漏算、单号跳转分派失败 |
 
 ### 0_init_8_grants — 属主与权限（整段手写，沿前次基线原文适配）
 
@@ -335,6 +335,18 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 | 3-5 | `sales_order_items_order_product_key` UNIQUE(sales_order_id, product_id) WHERE product_id IS NOT NULL | partial-index | Prisma 无部分索引语法 | 应用层判重被绕过时静默产生重复明细行，冲正重出后金额与库存翻倍 |
 | 8-10 | `sale_return_items_return_product_key` UNIQUE(return_order_id, product_id) WHERE product_id IS NOT NULL | partial-index | 同上 | 退货明细同上 |
 
+### 20261203000001_sale_inventory_invariants_check — 销售价格区间 / 散客现结 / 流水非零兜底
+
+补齐销售/退货与库存域剩余 5 处单行物理不变量，并同步清理 `inventory_records_biz_type_check` 已退役的 `stocktake` 枚举值（与 `inventoryBizTypeSchema` 8 值单源对齐）；迁移头部含存量 `DO $$` 哨兵。
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 44-46 | `sales_order_items_price_bounds` CHECK(pre_discount_unit_price >= 0 且 final_unit_price <= pre_discount_unit_price) | check | Prisma schema 无 CHECK 语法 | 绕过契约/服务的写入可落负折前价或折后高于折前价，破坏价格三段口径 |
+| 48-50 | `sale_return_items_price_bounds` CHECK(pre_discount_unit_price >= 0 且 final_unit_price <= pre_discount_unit_price) | check | 同上 | 退货明细同上 |
+| 52-54 | `sales_orders_scatter_cash_only` CHECK(customer_id IS NOT NULL OR settlement = 'cash') | check | 同上 | 散客单据可被写入赊账，产生无主应收账款 |
+| 56-58 | `sale_return_orders_scatter_cash_only` CHECK(customer_id IS NOT NULL OR settlement = 'cash') | check | 同上 | 散客退货单可被写入赊账，产生无主冲减账款 |
+| 60-62 | `inventory_records_change_qty_nonzero` CHECK(change_qty <> 0) | check | 同上 | 只增不改的流水表可被写入零变动垃圾行 |
+
 ### 附：不算手写（容易误判，别标记）
 
 以下都是 Prisma schema 能表达、由 `migrate` / diff 生成的普通 DDL：
@@ -367,16 +379,21 @@ index sales_order_items_search_text_trgm_idx
 index sale_return_items_return_product_key
 index sales_order_items_order_product_key
 check inventory_records_biz_type_check
+check inventory_records_change_qty_nonzero
 check products_amounts_non_negative
 check products_stock_range_valid
 check sale_return_items_amounts_non_negative
+check sale_return_items_price_bounds
 check sale_return_items_qty_positive
 check sale_return_items_rates_in_range
 check sale_return_orders_amount_non_negative
+check sale_return_orders_scatter_cash_only
 check sales_order_items_amounts_non_negative
+check sales_order_items_price_bounds
 check sales_order_items_qty_positive
 check sales_order_items_rates_in_range
 check sales_orders_amounts_non_negative
+check sales_orders_scatter_cash_only
 extension pg_trgm
 role butler_migrate
 role butler_app
