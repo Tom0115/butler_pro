@@ -30,9 +30,9 @@ import { lockBrandRow, lockCategoryRow, lockUnitRow } from '../dictionaries/refe
 import { PRODUCT_FK_GUARD, productUniqueGuard } from './product-guard.js';
 import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
 import {
+  buildProductWriteRow,
   purchasePriceInput,
   recordPriceHistory,
-  toProductData,
   type ProductEditableInput,
 } from './product-write.js';
 
@@ -100,7 +100,7 @@ export class ProductInsertService {
     await lockUnitRow(tx, editable.unitId);
 
     const data = {
-      ...toProductData(editable),
+      ...buildProductWriteRow(editable),
       ...purchasePriceInput(source.purchasePrice),
       creatorId: source.creatorId,
     };

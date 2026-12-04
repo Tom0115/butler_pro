@@ -51,7 +51,7 @@ async function main(): Promise<void> {
         .slice(0, 3)
         .map((r) => `#${r.id} ${r.name}`)
         .join('、');
-      fail(`${drifted.length} 行 dup_key 与重算值不一致（如 ${sample}）——有写路径没走 toProductData，或归一化函数被改`);
+      fail(`${drifted.length} 行 dup_key 与重算值不一致（如 ${sample}）——有写路径没走 buildProductWriteRow，或归一化函数被改`);
     }
 
     const one = await client.query<{

@@ -155,7 +155,7 @@
 
 ### 5.3 商品
 
-- **products**：`code` 唯一（新建留空=服务端分配 `P`+顺序号 P1001…；`P`+纯数字为保留段，手填/导入拒；归一化：全角转半角、不许含空白、字符集限半角可打印 ASCII + 汉字、至少一字母/数字/汉字；编辑必填）、`name`、`aliases`(逗号分隔)、`dup_key` 唯一（`名称|规格|品牌id` 规范化拼接，停用占名，唯一写入点 `toProductData`）、`search_text`(四形态 raw/compact/全拼紧排/首字母紧排 + 全局子串裁剪，统一小写)、`category_id`、`brand_id`、`spec`、`unit_id`、`sale_price`、`purchase_price`(人工参考价)、`min_stock`(补货线)、`max_stock`(压货线)、`status`、`version`(乐观锁)、`remark`。
+- **products**：`code` 唯一（新建留空=服务端分配 `P`+顺序号 P1001…；`P`+纯数字为保留段，手填/导入拒；归一化：全角转半角、不许含空白、字符集限半角可打印 ASCII + 汉字、至少一字母/数字/汉字；编辑必填）、`name`、`aliases`(逗号分隔)、`dup_key` 唯一（`名称|规格|品牌id` 规范化拼接，停用占名，唯一写入点 `buildProductWriteRow`）、`search_text`(四形态 raw/compact/全拼紧排/首字母紧排 + 全局子串裁剪，统一小写)、`category_id`、`brand_id`、`spec`、`unit_id`、`sale_price`、`purchase_price`(人工参考价)、`min_stock`(补货线)、`max_stock`(压货线)、`status`、`version`(乐观锁)、`remark`。
   - **检索机制**：保存时把 code/name/别名/spec 逐字段生成四形态（raw 保符号 / compact 去符号连写 / 全拼紧排 / 首字母紧排，展开串 <2 字符丢弃），经全局子串裁剪（被任一 token 包含即删，别名是名称子串时整组消失）拼成一字段；带空界展开串与分词词袋已退役——查询词按空格切段永不含空格，结构性不可达。查询三段：先精确整段匹配 raw/compact，零命中回退分词逐词 LIKE AND，仍零命中且有混排词时 2b 兜底切分（汉字/字母/数字边界切开、单字母段与相邻数字粘住保编码精度、切剩 <2 部件维持零命中；商品列表/suggest/库存三入口）。品牌名**不进** products.search_text，检索在 `brands.search_text`（读侧两段式，品牌改名不必重算全表）；相关性排序 = 命中形态分档（编码全等 > 编码前缀 > raw > compact > 其余）+ 词级信号（`product-search.ts` relevanceOrderSql）。判据 `pnpm --filter @butler/server probe:search`。
   - **规模上限重审触发器**：① 商品总数破 3 万；② 搜索 P95 > 200ms；③ EXPLAIN 出现 `Seq Scan on products`。（耗时 ∝ 命中行数，翻页不省钱；两字中文词用不上 trgm 索引。）
   - **并发编辑保护**：`version` 乐观锁，编辑表单装载取 version、保存原样回传，`updateManyAndReturn where {id, version}` CAS 自增，陈旧 → `PRODUCT_VERSION_CONFLICT`；行内改价只自增不校验整行令牌，但所有改价都必须带期望价 CAS（`expectedSalePrice`/`expectedPurchasePrice` → `PRODUCT_PRICE_CHANGED`），不再后写者胜。

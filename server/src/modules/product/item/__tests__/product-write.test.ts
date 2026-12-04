@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, STOCK_RANGE_MESSAGE_TEXT, isStockRangeReversed } from '@butler/api-contracts';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
-import { toProductData, purchasePriceInput, splitAliasColumn } from '../product-write.js';
+import { buildProductWriteRow, purchasePriceInput, splitAliasColumn } from '../product-write.js';
 
 const baseInput = {
   code: '2001',
@@ -19,8 +19,8 @@ const baseInput = {
   remark: '备注',
 };
 
-describe('toProductData', () => {
-  const data = toProductData(baseInput);
+describe('buildProductWriteRow', () => {
+  const data = buildProductWriteRow(baseInput);
 
   it('字段一一对应：别名拼接、BigInt 直传、金额 canonical 化', () => {
     assert.equal(data.code, '2001');
@@ -47,11 +47,11 @@ describe('toProductData', () => {
   });
 
   it('空别名落 null、无分类/品牌落 null', () => {
-    const d = toProductData({ ...baseInput, aliases: [], categoryId: null, brandId: null });
+    const d = buildProductWriteRow({ ...baseInput, aliases: [], categoryId: null, brandId: null });
     assert.equal(d.aliases, null);
     assert.equal(d.categoryId, null);
     assert.equal(d.brandId, null);
-    assert.equal(toProductData({ ...baseInput, spec: null }).specNorm, null);
+    assert.equal(buildProductWriteRow({ ...baseInput, spec: null }).specNorm, null);
   });
 
   it('不含建档-only 字段（期初归档/creatorId/成本四件套）', () => {
@@ -62,19 +62,19 @@ describe('toProductData', () => {
 
   it('拒绝负零售价、负库存上下限与上下限颠倒', () => {
     assert.throws(
-      () => toProductData({ ...baseInput, salePrice: '-1' }),
+      () => buildProductWriteRow({ ...baseInput, salePrice: '-1' }),
       (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
     );
     assert.throws(
-      () => toProductData({ ...baseInput, minStock: '-0.5' }),
+      () => buildProductWriteRow({ ...baseInput, minStock: '-0.5' }),
       (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
     );
     assert.throws(
-      () => toProductData({ ...baseInput, maxStock: '-1' }),
+      () => buildProductWriteRow({ ...baseInput, maxStock: '-1' }),
       (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
     );
     assert.throws(
-      () => toProductData({ ...baseInput, minStock: '10', maxStock: '5' }),
+      () => buildProductWriteRow({ ...baseInput, minStock: '10', maxStock: '5' }),
       (err: unknown) =>
         err instanceof BizException &&
         err.bizCode === ERR.VALIDATION.FAILED &&
@@ -86,7 +86,7 @@ describe('toProductData', () => {
 describe('splitAliasColumn（别名列往返解析）', () => {
   it('join 后拆回原数组；null 落 []；空段过滤', () => {
     assert.deepEqual(splitAliasColumn('快乐水,肥宅水'), ['快乐水', '肥宅水']);
-    assert.deepEqual(splitAliasColumn(toProductData(baseInput).aliases), baseInput.aliases);
+    assert.deepEqual(splitAliasColumn(buildProductWriteRow(baseInput).aliases), baseInput.aliases);
     assert.deepEqual(splitAliasColumn(null), []);
     assert.deepEqual(splitAliasColumn('a,,b'), ['a', 'b']);
   });

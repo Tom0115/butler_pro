@@ -48,7 +48,7 @@ export function canonicalAliases(aliases: readonly string[]): string[] {
   return [...unique].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-export function toProductData(dto: ProductEditableInput) {
+export function buildProductWriteRow(dto: ProductEditableInput) {
   const aliases = canonicalAliases(dto.aliases);
   const salePrice = exactNonNegativeMoney(dto.salePrice, '零售价');
   const minStock = dto.minStock != null ? exactNonNegativeQuantity(dto.minStock, '库存下限') : null;

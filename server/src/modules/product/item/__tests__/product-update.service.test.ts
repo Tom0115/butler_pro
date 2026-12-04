@@ -15,7 +15,7 @@ import type { InventoryService } from '../../../inventory/stock/inventory.servic
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import { ProductPriceService, ProductUpdateService } from '../product-update.service.js';
-import { toProductData } from '../product-write.js';
+import { buildProductWriteRow } from '../product-write.js';
 
 const operator: AuthUser = { id: 1n, username: '测试员', name: '测试员', tokenVersion: 0 };
 
@@ -369,7 +369,7 @@ describe('ProductUpdateService.update · 真差量 & 假价格历史回归（202
   });
 
   it('未提交 salePrice 且别的字段也没变（真 no-op）：不写库、不涨版本、不记审计', async () => {
-    const base = toProductData({
+    const base = buildProductWriteRow({
       code: 'T2001',
       name: '得力 A4 复印纸',
       aliases: [],
@@ -395,7 +395,7 @@ describe('ProductUpdateService.update · 真差量 & 假价格历史回归（202
   });
 
   it('只有派生列差异：走正常更新补齐，版本递增，审计不展示派生列', async () => {
-    const base = toProductData({
+    const base = buildProductWriteRow({
       code: 'T2001',
       name: '得力 A4 复印纸',
       aliases: [],
@@ -451,7 +451,7 @@ describe('ProductUpdateService.update · 真差量 & 假价格历史回归（202
   });
 
   it('真 no-op 但令牌陈旧 → 仍报 VERSION_CONFLICT（P2-1：空改动不绕过乐观锁）', async () => {
-    const base = toProductData({
+    const base = buildProductWriteRow({
       code: 'T2001',
       name: '得力 A4 复印纸',
       aliases: [],

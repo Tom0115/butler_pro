@@ -3,13 +3,13 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 import { buildProductSearchText } from './product-search-text.js';
 import {
+  buildProductWriteRow,
   canonicalAliases,
   canonicalSearchText,
   DUP_SEPARATOR,
   purchasePriceInput,
   sameDecimalValue,
   splitAliasColumn,
-  toProductData,
   type ProductEditableInput,
 } from './product-write.js';
 
@@ -33,7 +33,7 @@ export interface ProductUpdateBefore {
   specNorm: string | null;
 }
 
-export type ProductWriteData = ReturnType<typeof toProductData> & { purchasePrice?: string | null };
+export type ProductWriteRow = ReturnType<typeof buildProductWriteRow> & { purchasePrice?: string | null };
 
 interface ProductUpdatePatch {
   input: ProductEditableInput;
@@ -81,11 +81,11 @@ function mergeProductInput(
   };
 }
 
-type ComparableKey = keyof ProductWriteData & keyof ProductUpdateBefore;
+type ComparableKey = keyof ProductWriteRow & keyof ProductUpdateBefore;
 
 export type { ComparableKey };
 
-export type ProductUpdateData = Partial<Pick<ProductWriteData, ComparableKey>>;
+export type ProductUpdateData = Partial<Pick<ProductWriteRow, ComparableKey>>;
 
 const TEXT_KEYS = ['code', 'name', 'spec', 'status', 'remark'] as const satisfies readonly ComparableKey[];
 const ID_KEYS = ['categoryId', 'brandId', 'unitId'] as const satisfies readonly ComparableKey[];
@@ -96,7 +96,7 @@ const DERIVED_KEYS = ['searchText', 'dupKey', 'nameNorm', 'specNorm'] as const s
 export const PRODUCT_DERIVED_COLUMNS: ReadonlySet<ComparableKey> = new Set(DERIVED_KEYS);
 
 function diffProductWrite(
-  write: ProductWriteData,
+  write: ProductWriteRow,
   before: ProductUpdateBefore,
 ): { data: ProductUpdateData; changed: ComparableKey[] } {
   const data: ProductUpdateData = {};
@@ -150,8 +150,8 @@ export function buildProductUpdatePatch(
   dto: ProductUpdateDto,
 ): ProductUpdatePatch {
   const input = mergeProductInput(before, dto);
-  const write: ProductWriteData = {
-    ...toProductData(input),
+  const write: ProductWriteRow = {
+    ...buildProductWriteRow(input),
     ...purchasePriceInput(dto.purchasePrice),
   };
   const { data, changed } = diffProductWrite(write, before);

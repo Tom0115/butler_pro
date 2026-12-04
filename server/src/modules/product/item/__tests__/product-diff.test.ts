@@ -5,7 +5,7 @@ import type { ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { buildProductSearchText } from '../product-search-text.js';
 import { buildProductUpdatePatch, type ProductUpdateBefore } from '../product-diff.js';
-import { canonicalSearchText, toProductData, type ProductEditableInput } from '../product-write.js';
+import { buildProductWriteRow, canonicalSearchText, type ProductEditableInput } from '../product-write.js';
 
 const baseInput = (over: Partial<ProductEditableInput> = {}): ProductEditableInput => ({
   code: 'T2001',
@@ -25,7 +25,7 @@ const baseInput = (over: Partial<ProductEditableInput> = {}): ProductEditableInp
 
 const beforeRow = (over: Partial<ProductUpdateBefore> = {}): ProductUpdateBefore => {
   const aliases = over.aliases ? over.aliases.split(',') : [];
-  const w = toProductData(baseInput({ aliases }));
+  const w = buildProductWriteRow(baseInput({ aliases }));
   return {
     code: w.code,
     name: w.name,
@@ -83,7 +83,7 @@ describe('buildProductUpdatePatch · 三态合并', () => {
   });
 
   it('spec 显式 null 清空 before 的值（undefined 才是不改）', () => {
-    const withSpec = toProductData(baseInput({ spec: 'A4' }));
+    const withSpec = buildProductWriteRow(baseInput({ spec: 'A4' }));
     const beforeSpec: Partial<ProductUpdateBefore> = {
       spec: 'A4',
       searchText: withSpec.searchText,
@@ -101,7 +101,7 @@ describe('buildProductUpdatePatch · 三态合并', () => {
   });
 
   it('spec 清空且其 token 被名称子串吃掉时 blob 不变：searchText 不进 changed（2026-11-29 子串裁剪）', () => {
-    const withUniqueSpec = toProductData(baseInput({ spec: '80g' }));
+    const withUniqueSpec = buildProductWriteRow(baseInput({ spec: '80g' }));
     const beforeUnique: Partial<ProductUpdateBefore> = {
       spec: '80g',
       searchText: withUniqueSpec.searchText,
@@ -222,7 +222,7 @@ describe('buildProductUpdatePatch · 差量判定', () => {
 
   it('changed 顺序契约：文本 → id → 金额 → purchasePrice（派生列已对齐时不出现）', () => {
     const target = baseInput({ name: '得力 A4 复印纸 80g' });
-    const w = toProductData(target);
+    const w = buildProductWriteRow(target);
     const before = beforeRow({
       searchText: w.searchText,
       dupKey: w.dupKey,
