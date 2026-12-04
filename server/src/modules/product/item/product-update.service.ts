@@ -42,11 +42,9 @@ import {
   recordPriceHistory,
   sameDecimalValue,
   type PriceChange,
-  type ProductEditableInput,
 } from './product-write.js';
 import {
   buildProductUpdatePatch,
-  idEquals,
   PRODUCT_DERIVED_COLUMNS,
   type ComparableKey,
   type ProductUpdateBefore,
@@ -54,11 +52,11 @@ import {
 } from './product-diff.js';
 
 type UpdateContext = {
+  id: bigint;
+  version: number;
   before: ProductUpdateBefore;
-  input: ProductEditableInput;
   data: ProductUpdateData;
   changed: ComparableKey[];
-  unitChanged: boolean;
   beforeUnitName: string | null;
   afterUnitName: string | null;
 };
@@ -82,11 +80,11 @@ export class ProductUpdateService {
       async (tx) => {
         const ctx = await this.buildUpdateContext(tx, dto);
         if (ctx.changed.length === 0) {
-          return toProductDto(await loadProductDetailRow(tx, toDbId(dto.id)));
+          return toProductDto(await loadProductDetailRow(tx, ctx.id));
         }
-        await this.lockChangedDictionaryRows(tx, dto, ctx);
-        await this.assertUnitChangeEligible(tx, dto, ctx);
-        return this.applyUpdate(tx, dto, ctx, operator);
+        await this.lockChangedDictionaryRows(tx, ctx);
+        await this.assertUnitChangeEligible(tx, ctx);
+        return this.applyUpdate(tx, ctx, operator);
       },
     );
   }
@@ -95,8 +93,9 @@ export class ProductUpdateService {
     tx: Prisma.TransactionClient,
     dto: ProductUpdateDto,
   ): Promise<UpdateContext> {
+    const id = toDbId(dto.id);
     const before = await tx.product.findUnique({
-      where: { id: toDbId(dto.id) },
+      where: { id },
       select: {
         code: true,
         name: true,
@@ -130,63 +129,61 @@ export class ProductUpdateService {
       assertCodeShape(dto.code, { origin: 'manual' });
     }
 
-    const { input, data, changed } = buildProductUpdatePatch(before, dto);
-    const unitChanged = dto.unitId !== undefined && !idEquals(dto.unitId, before.unitId);
+    const { data, changed } = buildProductUpdatePatch(before, dto);
 
     if (dto.unitId !== undefined) {
-      await assertUnitExists(tx, dto.unitId, !unitChanged);
+      await assertUnitExists(tx, dto.unitId, data.unitId === undefined);
     }
 
-    return { before, input, data, changed, unitChanged, beforeUnitName: null, afterUnitName: null };
+    return {
+      id,
+      version: dto.version,
+      before,
+      data,
+      changed,
+      beforeUnitName: null,
+      afterUnitName: null,
+    };
   }
 
   private async lockChangedDictionaryRows(
     tx: Prisma.TransactionClient,
-    dto: ProductUpdateDto,
     ctx: UpdateContext,
   ): Promise<void> {
-    const categoryChanged =
-      dto.categoryId !== undefined && !idEquals(dto.categoryId, ctx.before.categoryId);
-    if (categoryChanged && dto.categoryId != null) {
-      await lockCategoryRow(tx, dto.categoryId);
+    if (ctx.data.categoryId != null) {
+      await lockCategoryRow(tx, ctx.data.categoryId);
     }
-
-    const brandChanged = dto.brandId !== undefined && !idEquals(dto.brandId, ctx.before.brandId);
-    if (brandChanged && ctx.input.brandId != null) {
-      await lockBrandRow(tx, ctx.input.brandId, false);
+    if (ctx.data.brandId != null) {
+      await lockBrandRow(tx, ctx.data.brandId, false);
     }
-    if (ctx.unitChanged) {
+    if (ctx.data.unitId !== undefined) {
       ctx.beforeUnitName = await lockUnitRow(tx, ctx.before.unitId, true);
-      ctx.afterUnitName = await lockUnitRow(tx, ctx.input.unitId);
+      ctx.afterUnitName = await lockUnitRow(tx, ctx.data.unitId);
     }
   }
 
   private async assertUnitChangeEligible(
     tx: Prisma.TransactionClient,
-    dto: ProductUpdateDto,
     ctx: UpdateContext,
   ): Promise<void> {
-    if (!ctx.unitChanged) return;
-    const productId = toDbId(dto.id);
+    if (ctx.data.unitId === undefined) return;
     const lockedRow = await tx.$queryRaw<Array<{ id: bigint }>>`
-      SELECT id FROM products WHERE id = ${productId} FOR UPDATE
+      SELECT id FROM products WHERE id = ${ctx.id} FOR UPDATE
     `;
     if (lockedRow.length === 0) {
       throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
     }
-    const qty = await this.inventory.findLockedStockQty(tx, productId);
-    await assertProductNotInUse(tx, productId, qty, 'unit');
+    const qty = await this.inventory.findLockedStockQty(tx, ctx.id);
+    await assertProductNotInUse(tx, ctx.id, qty, 'unit');
   }
 
   private async applyUpdate(
     tx: Prisma.TransactionClient,
-    dto: ProductUpdateDto,
     ctx: UpdateContext,
     operator: AuthUser,
   ): Promise<ProductDto> {
-    const productId = toDbId(dto.id);
     const rows = await tx.product.updateManyAndReturn({
-      where: { id: productId, version: dto.version },
+      where: { id: ctx.id, version: ctx.version },
       data: { ...ctx.data, version: { increment: 1 } },
     });
 
@@ -194,28 +191,26 @@ export class ProductUpdateService {
       rows[0] ?? null,
       () =>
         tx.product.findUnique({
-          where: { id: productId },
+          where: { id: ctx.id },
           select: { version: true },
         }),
       PRODUCT_CAS,
-      dto.version,
+      ctx.version,
     );
 
     const priceChanges: PriceChange[] = [];
-    if (dto.salePrice !== undefined && 'salePrice' in ctx.data) {
+    if (ctx.data.salePrice !== undefined) {
       priceChanges.push({
         target: PRICE_TARGET.SALE,
-        from: ctx.before.salePrice.toString(),
-        to: dto.salePrice,
+        from: exactMoney(ctx.before.salePrice),
+        to: ctx.data.salePrice,
       });
     }
-    if ('purchasePrice' in ctx.data) {
-      let purchaseFromBefore: string | null = null;
-      if (ctx.before.purchasePrice != null) purchaseFromBefore = ctx.before.purchasePrice.toString();
+    if (ctx.data.purchasePrice !== undefined) {
       priceChanges.push({
         target: PRICE_TARGET.PURCHASE,
-        from: purchaseFromBefore,
-        to: dto.purchasePrice ?? null,
+        from: ctx.before.purchasePrice != null ? exactMoney(ctx.before.purchasePrice) : null,
+        to: ctx.data.purchasePrice,
       });
     }
     if (priceChanges.length > 0) {
@@ -237,7 +232,7 @@ export class ProductUpdateService {
           before: productAuditSnapshot(ctx.before),
           after: productAuditSnapshot(updated),
           changed: businessChanged,
-          ...(ctx.unitChanged
+          ...(ctx.data.unitId !== undefined
             ? {
                 unitChange: {
                   from: ctx.beforeUnitName,
@@ -309,7 +304,7 @@ export class ProductPriceService {
         if (patch.data.salePrice === undefined && patch.data.purchasePrice === undefined) {
           return toProductDto(await loadProductDetailRow(tx, ctx.id));
         }
-        return this.persistPriceUpdate(tx, dto, ctx, patch, operator);
+        return this.persistPriceUpdate(tx, ctx, patch, operator);
       },
     );
   }
@@ -378,7 +373,6 @@ export class ProductPriceService {
 
   private async persistPriceUpdate(
     tx: Prisma.TransactionClient,
-    dto: ProductUpdatePriceDto,
     ctx: PriceContext,
     patch: PricePatch,
     operator: AuthUser,

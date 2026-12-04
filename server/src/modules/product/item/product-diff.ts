@@ -41,12 +41,6 @@ interface ProductUpdatePatch {
   changed: ComparableKey[];
 }
 
-export function idEquals(a: unknown, b: unknown): boolean {
-  if (a == null || b == null) return a == null && b == null;
-  if (typeof a === 'number' || typeof b === 'number') return a === b;
-  return toDbId(a as string | bigint) === toDbId(b as string | bigint);
-}
-
 function mergeProductInput(
   before: ProductUpdateBefore,
   dto: ProductUpdateDto,
