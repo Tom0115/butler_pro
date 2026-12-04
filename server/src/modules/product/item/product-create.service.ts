@@ -11,7 +11,6 @@ import {
   resyncAutoCodeCounter,
   type ProductCodeOrigin,
 } from './product-code.js';
-import { PRODUCT_FK_GUARD } from './product-guard.js';
 import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
 import { ProductInsertService, toCreationInput } from './product-insert.service.js';
 
@@ -45,10 +44,7 @@ export class ProductCreateService {
     const input = toCreationInput(dto, { code, creatorId: operator.id });
     return withWriteTx(
       this.prisma,
-      {
-        ...PRODUCT_FK_GUARD,
-        context: 'productCreate',
-      },
+      { context: 'productCreate' },
       async (tx) => {
         const created = await this.inserter.applyCreation(tx, input, { origin }, operator);
         const detail = await loadProductDetailRow(tx, created.id);
