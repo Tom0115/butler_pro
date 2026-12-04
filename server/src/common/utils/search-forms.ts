@@ -2,13 +2,13 @@ import { pinyin } from 'pinyin-pro';
 import {
   HAS_HAN_RE,
   NON_WORD_RUN_RE,
-  prepareDerivedText,
+  textPrelude,
   WHITESPACE_RUN_RE,
 } from '@butler/api-contracts';
 
-// raw 档归一（保符号基线）：派生前奏（断行变空格 → NFC → 剥不可见 → 折全角）→ 空白压成单空格 → 去首尾 → 小写；产出各域 blob 的 raw token 与精确阶段 needle
+// raw 档归一（保符号基线）：textPrelude 前奏（断行变空格 → NFC → 剥不可见 → 折全角）→ 空白压成单空格 → 去首尾 → 小写；产出各域 blob 的 raw token 与精确阶段 needle
 export function toRawForm(value: string): string {
-  return prepareDerivedText(value).replace(WHITESPACE_RUN_RE, ' ').trim().toLowerCase();
+  return textPrelude(value).replace(WHITESPACE_RUN_RE, ' ').trim().toLowerCase();
 }
 
 // 关键词归一（词串档）：raw 档基线 + 符号整段成墙（\p{L}\p{N} 单源 text-field）——产出回退分词与 2b needle

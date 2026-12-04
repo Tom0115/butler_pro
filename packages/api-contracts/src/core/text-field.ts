@@ -40,7 +40,7 @@ export function foldFullwidth(s: string): string {
     .replace(/\u3000/g, ' ');
 }
 
-export function prepareDerivedText(value: string): string {
+export function textPrelude(value: string): string {
   return foldFullwidth(
     stripInvisible(value.replace(SINGLELINE_BREAK_RE, ' ').normalize('NFC')),
   );

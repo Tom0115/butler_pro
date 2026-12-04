@@ -205,6 +205,8 @@ test('编码严格归一化（2026-11-01）：全角段转半角 → 禁空白 �
   }
   // 首尾空白仍按 trim 静默吃掉（没人故意带首尾空格），不算内部空白
   assert.equal(msgOf('  A-1  '), 'OK:A-1');
+  assert.equal(msgOf('A\u00A0B'), spaceMessage, 'nbsp 穿过归一，由空白门拒');
+  assert.equal(msgOf('A\uFEFFB'), 'OK:AB', 'BOM 在归一中被剥除');
 
   // ③ 白名单外的字符：希腊字母、带重音字母、兼容字符、其他语种（全角标点已转掉，不再是拒因）
   for (const code of ['Ω1', 'é1', '①', '㎏', 'Ж1']) {

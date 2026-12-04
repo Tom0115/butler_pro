@@ -4,14 +4,13 @@ import { defineEndpoint } from '../core/endpoint.js';
 import { PageQuerySchema, PageResultSchema } from '../core/pagination.js';
 import { moneyDtoSchema, moneyInputSchema, nonNegativeQuantityInputSchema, quantityDtoSchema } from '../core/money-field.js';
 import {
-  foldFullwidth,
   hasSearchableChar,
   isIdentifierCharset,
   nullableTextAreaField,
   nullableTextField,
   requiredTextField,
   searchKeyword,
-  stripInvisible,
+  textPrelude,
 } from '../core/text-field.js';
 import { countField, idField, idListField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
@@ -233,10 +232,8 @@ export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSc
 
 // ---------------- 保存 ----------------
 
-const CODE_WHITESPACE_RE = /[\t\n\r\v\f\u3000]/g;
-
 export function normalizeCodeInput(raw: string): string {
-  return foldFullwidth(stripInvisible(raw.normalize('NFC').replace(CODE_WHITESPACE_RE, ' '))).trim();
+  return textPrelude(raw).trim();
 }
 
 export const CODE_SPACE_MESSAGE = '不能包含空格';
