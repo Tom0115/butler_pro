@@ -29,7 +29,6 @@ import {
   PRODUCT_NOT_FOUND,
   productUniqueGuard,
 } from './product-guard.js';
-import { assertCodeShape } from './product-code.js';
 import { assertProductNotInUse } from './product-in-use.js';
 import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
 import {
@@ -115,11 +114,8 @@ export class ProductUpdateService {
     }
     assertCasVersion(before, PRODUCT_CAS, dto.version);
 
-    if (dto.code !== undefined && dto.code !== before.code) {
-      if (isReservedAutoCode(dto.code)) {
-        throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
-      }
-      assertCodeShape(dto.code, { origin: 'manual' });
+    if (dto.code !== undefined && dto.code !== before.code && isReservedAutoCode(dto.code)) {
+      throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
     }
 
     const { data, changed } = buildProductUpdatePatch(before, dto);

@@ -162,6 +162,7 @@ test('自动编码保留段（2026-10-31；编辑语义 2026-11-01 收紧）：�
   // 否则自动码商品完全无法编辑；「改成新的保留段值」由服务层比对 before.code 后拒
   //（product.service.ts update() 里 isReservedAutoCode && code !== before.code）。
   assert.equal(ProductUpdateSchema.parse({ ...updBase, code: 'P1001' }).code, 'P1001');
+  assert.equal(ProductUpdateSchema.safeParse({ ...updBase, code: 'A B' }).success, false);
   // 只拦"P + 纯数字"：带分隔符/字母的、纯数字的（存量手填码）都放行
   for (const code of ['P-1001', 'PK1001', '1001', 'P1A', 'AP1001']) {
     assert.equal(

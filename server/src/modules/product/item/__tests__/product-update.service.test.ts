@@ -601,15 +601,6 @@ describe('ProductUpdateService.update · 编辑的保留段语义', () => {
     assert.equal(keep.spy.wrote?.code, 'H9001');
     assert.equal(keep.spy.casCalls, 1);
   });
-
-  it('把编码改成非法字符或含空格：拒（PRODUCT_CODE_INVALID），不写库', async () => {
-    const { svc, spy } = buildUpdate({ before: { ...beforeRow(), code: 'P1001' } });
-    await assert.rejects(
-      () => svc.update(updateDto({ code: 'A B' }), operator),
-      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.CODE_INVALID,
-    );
-    assert.equal(spy.casCalls, 0);
-  });
 });
 
 describe('ProductPriceService.updatePrice · 行内改价', () => {
