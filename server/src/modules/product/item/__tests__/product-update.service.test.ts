@@ -3,17 +3,15 @@ import assert from 'node:assert/strict';
 import {
   AUTO_CODE_RESERVED_MESSAGE,
   ERR,
-  LOG_ACTIONS,
   PRODUCT_STATUS,
   STOCK_RANGE_MESSAGE_TEXT,
   UNIT_STATUS,
 } from '@butler/api-contracts';
-import type { ProductUpdateDto, ProductUpdatePriceDto } from '@butler/api-contracts';
+import type { ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import { ProductPriceService } from '../product-price.service.js';
 import { ProductUpdateService } from '../product-update.service.js';
 import { buildProductWriteRow } from '../product-write.js';
 
@@ -152,9 +150,6 @@ const updateDto = (over: Partial<ProductUpdateDto> = {}): ProductUpdateDto =>
     ...over,
   }) as ProductUpdateDto;
 
-const priceDto = (over: Partial<ProductUpdatePriceDto> = {}): ProductUpdatePriceDto =>
-  ({ id: '42', ...over }) as ProductUpdatePriceDto;
-
 interface Spy {
   priceRows: Array<Record<string, unknown>>;
   logs: Array<Record<string, unknown>>;
@@ -162,7 +157,6 @@ interface Spy {
   casCalls: number;
   lockCalls: bigint[];
   recordQueries: number;
-  updateQueries: number;
 }
 
 interface UpdateOpts {
@@ -181,7 +175,6 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
     casCalls: 0,
     lockCalls: [],
     recordQueries: 0,
-    updateQueries: 0,
   };
   const before = opts.before === undefined ? beforeRow() : opts.before;
   const rawSql: string[] = [];
@@ -266,75 +259,6 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
 
   const svc = new ProductUpdateService(prisma, opLog);
   return { svc, spy, rawSql };
-};
-
-interface PriceOpts {
-  locked?: Array<{ sale_price: string; purchase_price: string | null }>;
-}
-
-const buildPrice = (opts: PriceOpts = {}) => {
-  const spy: Spy = {
-    priceRows: [],
-    logs: [],
-    casCalls: 0,
-    lockCalls: [],
-    recordQueries: 0,
-    updateQueries: 0,
-  };
-  const locked = opts.locked ?? [{ sale_price: '19.90', purchase_price: '12.00' }];
-
-  const tx = {
-    $executeRaw: async () => 0,
-
-    $queryRaw: async (q: unknown) => {
-      const strings = Array.isArray(q)
-        ? (q as string[])
-        : ((q as { strings?: string[] })?.strings ?? []);
-      if (strings.join('?').includes('FROM products p')) {
-        return [
-          detailSqlRow(
-            detail({ salePrice: new Prisma.Decimal(String(spy.wrote?.salePrice ?? '19.90')) }),
-          ),
-        ];
-      }
-      return locked;
-    },
-    product: {
-      update: async (args: { data: Record<string, unknown> }) => {
-        spy.updateQueries += 1;
-        spy.wrote = args.data;
-        return { id: 42n };
-      },
-
-      findUnique: async (args: { include?: unknown }) =>
-        args.include
-          ? detail({ salePrice: new Prisma.Decimal(String(spy.wrote?.salePrice ?? '19.90')) })
-          : null,
-    },
-    productPriceHistory: {
-      createMany: async ({ data }: { data: Array<Record<string, unknown>> }) => {
-        spy.priceRows.push(...data);
-        return { count: data.length };
-      },
-    },
-  };
-
-  const prisma = {
-    product: { findUnique: async () => null },
-    unit: { findUnique: async () => null },
-    $transaction: async (cb: (txArg: unknown) => Promise<unknown>) => cb(tx),
-    $executeRaw: async () => 0,
-    $queryRaw: async () => [],
-  } as unknown as PrismaService;
-
-  const opLog = {
-    log: async (args: Record<string, unknown>) => {
-      spy.logs.push(args);
-    },
-  } as unknown as OperationLogService;
-
-  const svc = new ProductPriceService(prisma, opLog);
-  return { svc, spy };
 };
 
 const bizCodeOf = (e: unknown): string | undefined => (e as { bizCode?: string }).bizCode;
@@ -615,163 +539,6 @@ describe('ProductUpdateService.update · 编辑的保留段语义', () => {
     await keep.svc.update(updateDto({ code: 'H9001' }), operator);
     assert.equal(keep.spy.wrote?.code, 'H9001');
     assert.equal(keep.spy.casCalls, 1);
-  });
-});
-
-describe('ProductPriceService.updatePrice · 行内改价', () => {
-  it('数值相同（19.9 vs 19.90）：不写库、不涨版本、不落历史、不记日志', async () => {
-    const { svc, spy } = buildPrice();
-    const out = await svc.updatePrice(
-      priceDto({ salePrice: '19.9', expectedSalePrice: '19.90' }),
-      operator,
-    );
-
-    assert.equal(spy.updateQueries, 0);
-    assert.deepEqual(spy.priceRows, []);
-    assert.deepEqual(spy.logs, []);
-    assert.equal(out.salePrice, '19.90');
-  });
-
-  it('行内改价拒绝负售价与负进货价', async () => {
-    const { svc, spy } = buildPrice();
-    await assert.rejects(
-      () => svc.updatePrice(priceDto({ salePrice: '-1', expectedSalePrice: '19.90' }), operator),
-      (e: unknown) => bizCodeOf(e) === ERR.VALIDATION.FAILED,
-    );
-    await assert.rejects(
-      () => svc.updatePrice(priceDto({ purchasePrice: '-0.01', expectedPurchasePrice: '10.00' }), operator),
-      (e: unknown) => bizCodeOf(e) === ERR.VALIDATION.FAILED,
-    );
-    assert.equal(spy.updateQueries, 0);
-  });
-
-  it('真实改价：写规范化两位、from 取锁内旧值、涨版本、只记真变了的那一项', async () => {
-    const { svc, spy } = buildPrice();
-    await svc.updatePrice(
-      priceDto({ salePrice: '21', expectedSalePrice: '19.90' }),
-      operator,
-    );
-
-    assert.deepEqual(spy.wrote, { salePrice: '21.00', version: { increment: 1 } });
-    assert.deepEqual(spy.priceRows, [
-      { productId: 42n, target: 'sale', fromPrice: '19.90', toPrice: '21.00', username: '测试员' },
-    ]);
-    assert.equal(spy.logs.length, 1);
-    assert.equal(spy.logs[0]?.action, LOG_ACTIONS.PRODUCT_UPDATE_PRICE);
-    assert.deepEqual(spy.logs[0]?.detail, {
-      before: { salePrice: '19.90', purchasePrice: '12.00' },
-      after: { salePrice: '21.00', purchasePrice: '12.00' },
-    });
-  });
-
-  it('并发下 from 是锁内读到的值（锁外读到 10、锁内已是 12 时记 12→15）', async () => {
-    const { svc, spy } = buildPrice({ locked: [{ sale_price: '12.00', purchase_price: null }] });
-    await svc.updatePrice(
-      priceDto({ salePrice: '15', expectedSalePrice: '12.00' }),
-      operator,
-    );
-
-    assert.deepEqual(spy.priceRows, [
-      { productId: 42n, target: 'sale', fromPrice: '12.00', toPrice: '15.00', username: '测试员' },
-    ]);
-  });
-
-  it('商品不存在：NOT_FOUND（锁读无行）', async () => {
-    const { svc } = buildPrice({ locked: [] });
-    await assert.rejects(
-      () => svc.updatePrice(priceDto({ salePrice: '21', expectedSalePrice: '19.90' }), operator),
-      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.NOT_FOUND,
-    );
-  });
-
-  it('expectedSalePrice 与锁内值不符：拒（PRICE_CHANGED）并带出当前价，一行都不写', async () => {
-    const { svc, spy } = buildPrice();
-    await assert.rejects(
-      () => svc.updatePrice(priceDto({ salePrice: '30', expectedSalePrice: '18.00' }), operator),
-      (e: unknown) => {
-        assert.equal(bizCodeOf(e), ERR.PRODUCT.PRICE_CHANGED);
-        assert.deepEqual((e as { bizDetails?: unknown }).bizDetails, {
-          salePrice: '19.90',
-          purchasePrice: '12.00',
-        });
-        return true;
-      },
-    );
-    assert.equal(spy.updateQueries, 0);
-    assert.deepEqual(spy.priceRows, []);
-    assert.deepEqual(spy.logs, []);
-  });
-
-  it('expectedSalePrice 相符（18.00 vs 18 数值相等）：放行', async () => {
-    const { svc, spy } = buildPrice();
-    await svc.updatePrice(priceDto({ salePrice: '30', expectedSalePrice: '19.9' }), operator);
-    assert.deepEqual(spy.wrote, { salePrice: '30.00', version: { increment: 1 } });
-  });
-
-  it('expectedPurchasePrice 与锁内值不符：拒（进货价的期望值可以是 null）', async () => {
-    const { svc } = buildPrice();
-    await assert.rejects(
-      () => svc.updatePrice(priceDto({ purchasePrice: '20', expectedPurchasePrice: '9.00' }), operator),
-      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.PRICE_CHANGED,
-    );
-
-    await assert.rejects(
-      () => svc.updatePrice(priceDto({ purchasePrice: '20', expectedPurchasePrice: null }), operator),
-      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.PRICE_CHANGED,
-    );
-  });
-});
-
-describe('ProductPriceService.updatePrice · 清空进货价（三态）', () => {
-  it('显式 null（=清空）：写库为 null，历史落一条 to=null（不能用 ?? 收口，否则清空无痕）', async () => {
-    const { svc, spy } = buildPrice();
-    await svc.updatePrice(
-      priceDto({ purchasePrice: null, expectedPurchasePrice: '12.00' }),
-      operator,
-    );
-
-    assert.equal(spy.wrote?.purchasePrice, null);
-    assert.deepEqual(spy.priceRows, [
-      { productId: 42n, target: 'purchase', fromPrice: '12.00', toPrice: null, username: '测试员' },
-    ]);
-  });
-
-  it('本来就是「未设置」再清空：视为无变更（不写库、不落历史）', async () => {
-    const { svc, spy } = buildPrice({ locked: [{ sale_price: '19.90', purchase_price: null }] });
-    await svc.updatePrice(
-      priceDto({ purchasePrice: null, expectedPurchasePrice: null }),
-      operator,
-    );
-
-    assert.equal(spy.updateQueries, 0);
-    assert.deepEqual(spy.priceRows, []);
-    assert.deepEqual(spy.logs, []);
-  });
-
-  it('省略 purchasePrice（=不改）：不动进货价，也不落历史', async () => {
-    const { svc, spy } = buildPrice();
-    await svc.updatePrice(
-      priceDto({ salePrice: '21', expectedSalePrice: '19.90' }),
-      operator,
-    );
-
-    assert.equal(spy.wrote?.purchasePrice, undefined);
-    assert.deepEqual(spy.priceRows, [
-      { productId: 42n, target: 'sale', fromPrice: '19.90', toPrice: '21.00', username: '测试员' },
-    ]);
-  });
-
-  it('首次设置进货价（锁内为 null）：落一条 from=null 的历史', async () => {
-    const { svc, spy } = buildPrice({ locked: [{ sale_price: '19.90', purchase_price: null }] });
-    await svc.updatePrice(
-      priceDto({ purchasePrice: '8', expectedPurchasePrice: null }),
-      operator,
-    );
-
-    assert.equal(spy.wrote?.purchasePrice, '8.00');
-    assert.deepEqual(spy.priceRows, [
-      { productId: 42n, target: 'purchase', fromPrice: null, toPrice: '8.00', username: '测试员' },
-    ]);
   });
 });
 

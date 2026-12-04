@@ -212,9 +212,12 @@ const REGISTRY = [
   {
     file: 'server/src/modules/product/item/product-price.service.ts',
     methods: {
-      updatePrice: [WRITE_TX, [/this\.assertExpectedPrices\(/, 'updatePrice 必须先校验期望价']],
-      loadPriceContext: [[/FOR NO KEY UPDATE/, '改价必须先锁商品行（FOR NO KEY UPDATE，锁内读-比-写）']],
-      persistPriceUpdate: [AUDIT_TX],
+      updatePrice: [
+        WRITE_TX,
+        [/resolvePriceUpdate\(/, 'updatePrice 决策必须收口纯函数 resolvePriceUpdate（期望价 CAS→变更推导→三结果）'],
+        AUDIT_TX,
+      ],
+      lockPriceRow: [[/FOR NO KEY UPDATE/, '改价必须先锁商品行（FOR NO KEY UPDATE，锁内读-比-写）']],
     },
   },
   {
