@@ -69,7 +69,7 @@ enum ProductStatus {
 
 model Product {
   id               BigInt      @id @default(autoincrement())
-  code             String      @unique @db.VarChar(32)
+  code             String      @db.VarChar(32)
   name             String      @db.VarChar(100)
   aliases          String?     @db.VarChar(500)
   searchText       String      @map("search_text")

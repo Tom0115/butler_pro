@@ -365,7 +365,7 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 
 - 所有 `CREATE TABLE` / 列 / 默认值 / `CREATE SEQUENCE`
 - 所有枚举 `CREATE TYPE`（枚举在 schema 里，属生成；只是集中建在 `0_init_2_enums` 以保排序）
-- 普通 btree 索引与普通唯一索引：`brands_name_key`（`@unique` 生成，与 `brands_name_norm_key` 并存是 name_norm 语义所需）、`products_code_key`、`users_username_key`、各 `*_id_idx` 等
+- 普通 btree 索引与普通唯一索引：`brands_name_key`（`@unique` 生成，与 `brands_name_norm_key` 并存是 name_norm 语义所需）、`users_username_key`、各 `*_id_idx` 等（`products_code_key` 已于 2026-12-04 退役——lower 唯一索引覆盖精确唯一语义，双索引纯冗余）
 - 全部外键 `ADD CONSTRAINT ... FOREIGN KEY`
 
 ---
