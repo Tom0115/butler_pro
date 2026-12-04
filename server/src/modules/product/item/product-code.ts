@@ -1,5 +1,6 @@
 import {
   AUTO_CODE_PREFIX,
+  AUTO_CODE_RESERVED_MESSAGE,
   AUTO_CODE_WATERMARK_PATTERN,
   ERR,
   codeIssue,
@@ -21,10 +22,7 @@ export function assertCodeShape(code: string, opts: { origin?: ProductCodeOrigin
   const issue = codeIssue(code);
   if (issue) throw new BizException(ERR.PRODUCT.CODE_INVALID, `编码"${code}"${issue}`);
   if (opts.origin !== 'auto' && isReservedAutoCode(code)) {
-    throw new BizException(
-      ERR.PRODUCT.CODE_INVALID,
-      `编码"${code}"是系统自动编码保留段（P+数字），请换一个`,
-    );
+    throw new BizException(ERR.PRODUCT.CODE_INVALID, `编码"${code}"${AUTO_CODE_RESERVED_MESSAGE}`);
   }
 }
 
