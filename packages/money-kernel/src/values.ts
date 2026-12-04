@@ -66,6 +66,11 @@ export function exactMoney(value: DecInput): string {
   return exactOf(value, MONEY_SCALE, MONEY_MAX_TEXT, '金额');
 }
 
+// 可空金额严格文本化：null 直通 null，非空与 exactMoney 同口径（可空列出口专用，不收 undefined）
+export function exactMoneyNullable(value: DecInput | null): string | null {
+  return value === null ? null : exactMoney(value);
+}
+
 // 金额舍入文本化：half-up 量化到两位再校验量级（公式结果专用）
 export function roundMoney(value: DecInput): string {
   return roundOf(value, MONEY_SCALE, MONEY_MAX_TEXT, '金额');
@@ -74,6 +79,11 @@ export function roundMoney(value: DecInput): string {
 // 数量严格文本化：允许负值（库存/流水），校验 ≤2 位与量级后输出 canonical 两位文本
 export function exactQuantity(value: DecInput): string {
   return exactOf(value, QUANTITY_SCALE, QUANTITY_MAX_TEXT, '数量');
+}
+
+// 可空数量严格文本化：null 直通 null，非空与 exactQuantity 同口径（可空列出口专用，不收 undefined）
+export function exactQuantityNullable(value: DecInput | null): string | null {
+  return value === null ? null : exactQuantity(value);
 }
 
 // 率严格文本化：校验 ≤2 位小数与 0–100 值域后输出 canonical 两位百分数文本（落库/外发用）

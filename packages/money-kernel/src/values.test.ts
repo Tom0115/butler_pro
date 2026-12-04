@@ -4,7 +4,9 @@ import {
   cmpDecimal,
   equalsDecimal,
   exactMoney,
+  exactMoneyNullable,
   exactQuantity,
+  exactQuantityNullable,
   isNegDecimal,
   isZeroDecimal,
   exactRate,
@@ -59,6 +61,31 @@ describe('roundMoney', () => {
 
   it('rejects values exceeding magnitude after rounding', () => {
     throwsCode('OUT_OF_RANGE', () => roundMoney('9999999999.995'));
+  });
+});
+
+describe('exactMoneyNullable / exactQuantityNullable', () => {
+  it('passes null through as null', () => {
+    assert.equal(exactMoneyNullable(null), null);
+    assert.equal(exactQuantityNullable(null), null);
+  });
+
+  it('canonicalizes non-null values with the same rules as the base functions', () => {
+    assert.equal(exactMoneyNullable('12.3'), '12.30');
+    assert.equal(exactMoneyNullable('-0'), '0.00');
+    assert.equal(exactMoneyNullable(new MoneyDecimal('12.3')), '12.30');
+    assert.equal(exactQuantityNullable('0.5'), '0.50');
+    assert.equal(exactQuantityNullable('-3'), '-3.00');
+    assert.equal(exactQuantityNullable(new MoneyDecimal('-0.00')), '0.00');
+  });
+
+  it('rejects invalid input with the same error codes as the base functions', () => {
+    throwsCode('SCALE_EXCEEDED', () => exactMoneyNullable('12.345'));
+    throwsCode('OUT_OF_RANGE', () => exactMoneyNullable('999999999999.99'));
+    throwsCode('INVALID_DECIMAL', () => exactMoneyNullable(12.3 as never));
+    throwsCode('SCALE_EXCEEDED', () => exactQuantityNullable('1.234'));
+    throwsCode('OUT_OF_RANGE', () => exactQuantityNullable('999999999999.99'));
+    throwsCode('INVALID_DECIMAL', () => exactQuantityNullable(undefined as never));
   });
 });
 
