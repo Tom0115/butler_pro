@@ -83,7 +83,6 @@ export class ProductController {
   create(
     @Body(new ZodValidationPipe(ProductCreateSchema)) dto: ProductCreateDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<ProductDto> {
     return this.createSvc.create(dto, operator);
   }
@@ -92,7 +91,6 @@ export class ProductController {
   update(
     @Body(new ZodValidationPipe(ProductUpdateSchema)) dto: ProductUpdateDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<ProductDto> {
     return this.updateSvc.update(dto, operator);
   }
@@ -101,7 +99,6 @@ export class ProductController {
   delete(
     @Body(new ZodValidationPipe(ProductDeleteSchema)) dto: ProductDeleteDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<{ success: true }> {
     return this.deleteSvc.delete(dto, operator);
   }
@@ -110,7 +107,6 @@ export class ProductController {
   batchCategory(
     @Body(new ZodValidationPipe(ProductBatchCategorySchema)) dto: ProductBatchCategoryDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<ProductBatchCategoryResult> {
     return this.batch.batchCategory(dto, operator);
   }
@@ -119,7 +115,6 @@ export class ProductController {
   batchStatus(
     @Body(new ZodValidationPipe(ProductBatchStatusSchema)) dto: ProductBatchStatusDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<ProductBatchStatusResult> {
     return this.batch.batchStatus(dto, operator);
   }
@@ -128,7 +123,6 @@ export class ProductController {
   batchDelete(
     @Body(new ZodValidationPipe(ProductBatchIdsSchema)) dto: ProductBatchIdsDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<ProductBatchDeleteResult> {
     return this.batch.batchDelete(dto, operator);
   }
@@ -137,7 +131,6 @@ export class ProductController {
   updatePrice(
     @Body(new ZodValidationPipe(ProductUpdatePriceSchema)) dto: ProductUpdatePriceDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<ProductDto> {
     return this.priceSvc.updatePrice(dto, operator);
   }
