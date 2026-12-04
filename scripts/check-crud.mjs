@@ -312,7 +312,7 @@ const violations = [];
 let checked = 0;
 
 const CHANGE_STOCK_CALLERS = {
-  'server/src/modules/product/item/product-create.service.ts':
+  'server/src/modules/product/item/product-insert.service.ts':
     '建档期初：同一事务里刚建的商品，库存行必不存在（applyOpeningStock 专用快路径）',
   'server/src/modules/inventory/stock/inventory-adjust.service.ts':
     '函数内先 lockProductForEdit(tx, productId) 再 changeStock',

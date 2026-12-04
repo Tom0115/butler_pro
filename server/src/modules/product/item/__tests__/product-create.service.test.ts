@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import type { ProductCreateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
+import { exactNonNegativeQuantity } from '../../../../common/money/values.js';
 import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import { ProductCreateService, type ProductInsertService } from '../product-create.service.js';
+import { ProductCreateService } from '../product-create.service.js';
+import type { ProductInsertService } from '../product-insert.service.js';
 import { productAuditSnapshot } from '../product-row.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 
@@ -184,20 +186,25 @@ const build = (
   const inserter = {
     applyCreation: async (
       _tx: unknown,
-      _source: unknown,
-      opts: { code: string; origin?: 'auto' | 'manual' },
+      input: { editable: { code: string }; openingQty: string | null },
+      opts: { origin?: 'auto' | 'manual' },
     ) => {
       attempts += 1;
-      captured.events.push('applyCreation:' + opts.code);
-      captured.inserts.push({ code: opts.code, generated: opts.origin === 'auto' });
+      const code = input.editable.code;
+      captured.events.push('applyCreation:' + code);
+      captured.inserts.push({ code, generated: opts.origin === 'auto' });
       if (options.failWith !== undefined) throw options.failWith;
       if (options.failCodeOnce && attempts === 1) {
-        throw new BizException(ERR.PRODUCT.CODE_EXISTS, '商品编码"' + opts.code + '"已存在', {
+        throw new BizException(ERR.PRODUCT.CODE_EXISTS, '商品编码"' + code + '"已存在', {
           uniqueField: 'code',
         });
       }
-      written = { ...row, code: opts.code };
-      return written;
+      written = { ...row, code };
+      return {
+        ...written,
+        openingQty:
+          input.openingQty == null ? null : exactNonNegativeQuantity(input.openingQty, '期初库存'),
+      };
     },
   } as unknown as ProductInsertService;
 

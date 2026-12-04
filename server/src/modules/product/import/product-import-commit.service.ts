@@ -7,28 +7,23 @@ import {
   IMPORT_ROW_STATUS,
   LOG_ACTIONS,
   LOG_MODULES,
-  PRODUCT_STATUS,
   ProductImportRowDtoSchema,
   normalizeCodeInput,
   type ImportCommitRequest,
   type ImportCommitResult,
   type ImportRowCommitResult,
-  type ProductImportRowDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { reserveAutoCodes } from '../item/product-code.js';
-import {
-  ProductInsertService,
-  type InsertProductSource,
-} from '../item/product-create.service.js';
+import { ProductInsertService, toCreationInput } from '../item/product-insert.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { runInSavepoint, withBusinessTx } from '../../../common/db/transaction.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { logger } from '../../../common/logger/logger.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { splitImportAliases } from './import-rules.js';
-import { analyzeImportRows, type ImportAnalysisRow } from './product-import-analysis.js';
+import { analyzeImportRows } from './product-import-analysis.js';
 
 const COLUMN_BY_CODE: Record<string, string> = {
   [ERR.PRODUCT.CODE_EXISTS]: '编码',
@@ -111,8 +106,24 @@ export class ProductImportCommitService {
           const written = await runInSavepoint(tx, String(i), () =>
             this.inserter.applyCreation(
               tx,
-              this.buildImportSource(state, data, operator.id),
-              { code, origin },
+              toCreationInput(
+                {
+                  name: data.name,
+                  aliases: splitImportAliases(data.aliases),
+                  spec: data.spec.trim() || null,
+                  categoryId: state.categoryId,
+                  brandId: state.brandId,
+                  unitId: state.unitId as bigint,
+                  salePrice: data.salePrice,
+                  purchasePrice: data.purchasePrice,
+                  minStock: data.minStock,
+                  maxStock: data.maxStock,
+                  remark: data.remark || null,
+                  initialQty: data.initialQty,
+                },
+                { code, creatorId: operator.id },
+              ),
+              { origin },
               operator,
             ),
           );
@@ -200,29 +211,6 @@ export class ProductImportCommitService {
         summary: { total: results.length, imported, failed, skipped },
       };
     });
-  }
-
-  private buildImportSource(
-    state: ImportAnalysisRow,
-    data: ProductImportRowDto,
-    creatorId: bigint,
-  ): InsertProductSource {
-    return {
-      name: data.name,
-      aliases: splitImportAliases(data.aliases),
-      spec: data.spec.trim() || null,
-      categoryId: state.categoryId,
-      brandId: state.brandId,
-      unitId: state.unitId as bigint,
-      salePrice: data.salePrice,
-      purchasePrice: data.purchasePrice ?? null,
-      minStock: data.minStock ?? null,
-      maxStock: data.maxStock ?? null,
-      status: PRODUCT_STATUS.ENABLED,
-      remark: data.remark || null,
-      initialQty: data.initialQty ?? null,
-      creatorId,
-    };
   }
 
   private async reserveImportCodes(dto: ImportCommitRequest): Promise<string[]> {

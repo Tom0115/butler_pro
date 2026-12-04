@@ -1,134 +1,19 @@
-import {
-  LOG_ACTIONS,
-  LOG_MODULES,
-  PRICE_TARGET,
-  PRODUCT_STATUS,
-} from '@butler/api-contracts';
-import type {
-  ProductCreateDto,
-  ProductDto,
-  ProductStatus,
-} from '@butler/api-contracts';
+import { LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
+import type { ProductCreateDto, ProductDto } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '../../../generated/prisma-client/client.js';
-import { cmpDecimal, exactQuantity } from '@butler/money-kernel';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { exactNonNegativeQuantity } from '../../../common/money/values.js';
-import { guardDb } from '../../../common/prisma/guard-db.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import {
-  assertCodeShape,
   isAutoCodeConflict,
   nextAutoCode,
   resyncAutoCodeCounter,
   type ProductCodeOrigin,
 } from './product-code.js';
-import { lockBrandRow, lockCategoryRow, lockUnitRow } from '../dictionaries/reference-lock.js';
-import { PRODUCT_FK_GUARD, productUniqueGuard } from './product-guard.js';
+import { PRODUCT_FK_GUARD } from './product-guard.js';
 import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
-import {
-  buildProductWriteRow,
-  recordPriceHistory,
-  type ProductEditableInput,
-} from './product-write.js';
-
-export interface InsertProductSource {
-  name: string;
-  aliases?: string[];
-  spec?: string | null;
-  categoryId?: string | bigint | null;
-  brandId?: string | bigint | null;
-  unitId: string | bigint;
-  salePrice: string;
-  purchasePrice?: string | null;
-  minStock?: string | null;
-  maxStock?: string | null;
-  status?: ProductStatus;
-  remark?: string | null;
-  initialQty?: string | null;
-  creatorId: bigint;
-}
-
-interface InsertProductOptions {
-  code: string;
-  origin: ProductCodeOrigin;
-}
-
-interface InsertProductResult {
-  id: bigint;
-  code: string;
-}
-
-export function buildInsertInput(source: InsertProductSource, code: string): ProductEditableInput {
-  return {
-    ...source,
-    code,
-    aliases: source.aliases ?? [],
-    spec: source.spec ?? null,
-    categoryId: source.categoryId ?? null,
-    brandId: source.brandId ?? null,
-    purchasePrice: source.purchasePrice ?? null,
-    minStock: source.minStock ?? null,
-    maxStock: source.maxStock ?? null,
-    status: source.status ?? PRODUCT_STATUS.ENABLED,
-    remark: source.remark ?? null,
-  };
-}
-
-@Injectable()
-export class ProductInsertService {
-  constructor(private readonly inventory: InventoryService) {}
-
-  async applyCreation(
-    tx: Prisma.TransactionClient,
-    source: InsertProductSource,
-    opts: InsertProductOptions,
-    operator: AuthUser,
-  ): Promise<InsertProductResult> {
-    const editable = buildInsertInput(source, opts.code);
-
-    assertCodeShape(editable.code, { origin: opts.origin });
-
-    const initialQty =
-      source.initialQty == null ? null : exactNonNegativeQuantity(source.initialQty, '期初库存');
-
-    if (editable.categoryId != null) await lockCategoryRow(tx, editable.categoryId);
-    if (editable.brandId != null) await lockBrandRow(tx, editable.brandId);
-    await lockUnitRow(tx, editable.unitId);
-
-    const data = {
-      ...buildProductWriteRow(editable),
-      creatorId: source.creatorId,
-    };
-
-    const created = await guardDb(
-      () =>
-        tx.product.create({
-          data,
-          select: { id: true, code: true },
-        }),
-      { ...productUniqueGuard(editable.code), ...PRODUCT_FK_GUARD },
-    );
-
-    if (initialQty != null && cmpDecimal(initialQty, '0') > 0) {
-      await this.inventory.applyOpeningStock(tx, {
-        productId: created.id,
-        qty: initialQty,
-        operatorId: operator.id,
-      });
-    }
-
-    await recordPriceHistory(tx, created.id, operator.username, [
-      { target: PRICE_TARGET.SALE, from: null, to: editable.salePrice },
-      { target: PRICE_TARGET.PURCHASE, from: null, to: data.purchasePrice },
-    ]);
-
-    return created;
-  }
-}
+import { ProductInsertService, toCreationInput } from './product-insert.service.js';
 
 @Injectable()
 export class ProductCreateService {
@@ -157,6 +42,7 @@ export class ProductCreateService {
     origin: ProductCodeOrigin,
     operator: AuthUser,
   ): Promise<ProductDto> {
+    const input = toCreationInput(dto, { code, creatorId: operator.id });
     return withWriteTx(
       this.prisma,
       {
@@ -164,12 +50,7 @@ export class ProductCreateService {
         context: 'productCreate',
       },
       async (tx) => {
-        const created = await this.inserter.applyCreation(
-          tx,
-          { ...dto, creatorId: operator.id },
-          { code, origin },
-          operator,
-        );
+        const created = await this.inserter.applyCreation(tx, input, { origin }, operator);
         const detail = await loadProductDetailRow(tx, created.id);
         await this.opLog.log(
           {
@@ -180,7 +61,7 @@ export class ProductCreateService {
             targetId: detail.id,
             targetDesc: `商品 ${detail.name}（${detail.code}）`,
             detail: {
-              ...(dto.initialQty != null ? { initialQty: exactQuantity(dto.initialQty) } : {}),
+              ...(created.openingQty != null ? { initialQty: created.openingQty } : {}),
               ...(origin === 'auto' ? { codeAutoAssigned: true } : {}),
               snapshot: productAuditSnapshot(detail),
             },

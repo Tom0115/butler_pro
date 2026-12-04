@@ -3,7 +3,7 @@ import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
-import { ProductInsertService } from '../src/modules/product/item/product-create.service.js';
+import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { SaleService } from '../src/modules/sale/order/sale.service.js';
 import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.js';
 import { makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';

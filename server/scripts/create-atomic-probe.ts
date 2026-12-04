@@ -7,7 +7,7 @@ import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import { ProductInsertService } from '../src/modules/product/item/product-create.service.js';
+import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
 
 function resolveConnectionString(): string {

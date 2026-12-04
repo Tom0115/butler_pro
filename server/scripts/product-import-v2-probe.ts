@@ -4,7 +4,7 @@ import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { ProductImportValidateService } from '../src/modules/product/import/product-import-validate.service.js';
 import { ProductImportCommitService } from '../src/modules/product/import/product-import-commit.service.js';
-import { ProductInsertService } from '../src/modules/product/item/product-create.service.js';
+import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';

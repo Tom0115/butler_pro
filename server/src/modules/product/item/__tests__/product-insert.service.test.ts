@@ -1,14 +1,18 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
+import { ERR, UNIT_STATUS } from '@butler/api-contracts';
+import { isZeroDecimal } from '@butler/money-kernel';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { Prisma as PrismaNs } from '../../../../generated/prisma-client/client.js';
+import { exactNonNegativeQuantity } from '../../../../common/money/values.js';
 import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import {
   ProductInsertService,
-  type InsertProductSource,
-} from '../product-create.service.js';
+  toCreationInput,
+  type ProductCreationFields,
+  type ProductCreationInput,
+} from '../product-insert.service.js';
 
 interface Captured {
   created?: Record<string, unknown>;
@@ -98,7 +102,9 @@ const txStub = (
 const inventoryStub = (captured: Captured): InventoryService =>
   ({
     applyOpeningStock: async (_tx: unknown, args: { productId: bigint; qty: string }) => {
-      captured.stocked = { productId: args.productId, qty: args.qty };
+      const qty = exactNonNegativeQuantity(args.qty, '期初库存');
+      if (isZeroDecimal(qty)) return;
+      captured.stocked = { productId: args.productId, qty };
     },
   }) as unknown as InventoryService;
 
@@ -109,26 +115,30 @@ const operator = (): AuthUser => ({
   tokenVersion: 0,
 });
 
-const input = (over: Partial<InsertProductSource> = {}): InsertProductSource => ({
-  name: '农夫山泉 550ml',
-  aliases: ['农夫'],
-  spec: '550ml',
-  categoryId: null,
-  brandId: null,
-  unitId: 1n,
-  salePrice: '2.00',
-  purchasePrice: undefined,
-  minStock: null,
-  maxStock: null,
-  status: PRODUCT_STATUS.ENABLED,
-  remark: null,
-  initialQty: null,
-  creatorId: 1n,
-  ...over,
-});
+const input = (
+  over: Partial<ProductCreationFields> = {},
+  code = 'T1009',
+): ProductCreationInput =>
+  toCreationInput(
+    {
+      name: '农夫山泉 550ml',
+      aliases: ['农夫'],
+      spec: '550ml',
+      categoryId: null,
+      brandId: null,
+      unitId: 1n,
+      salePrice: '2.00',
+      purchasePrice: undefined,
+      minStock: null,
+      maxStock: null,
+      remark: null,
+      initialQty: null,
+      ...over,
+    },
+    { code, creatorId: 1n },
+  );
 
-const opts = (over: { code?: string; origin?: 'auto' | 'manual' } = {}): { code: string; origin: 'auto' | 'manual' } => ({
-  code: 'T1009',
+const opts = (over: { origin?: 'auto' | 'manual' } = {}): { origin: 'auto' | 'manual' } => ({
   origin: 'manual',
   ...over,
 });
@@ -255,7 +265,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
   it('编码形态闸门：手填 P+数字保留段直接拒（连品牌锁都不进）', async () => {
     const service = new ProductInsertService(inventoryStub({}));
     await assert.rejects(
-      () => service.applyCreation(txStub({}), input(), opts({ code: 'P1001' }), operator()),
+      () => service.applyCreation(txStub({}), input({}, 'P1001'), opts(), operator()),
       (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.CODE_INVALID,
     );
   });
@@ -263,7 +273,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
   it('origin=auto：系统分配的就是 P+数字，跳过保留段判定', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.applyCreation(txStub(captured), input(), opts({ code: 'P1001', origin: 'auto' }), operator());
+    await service.applyCreation(txStub(captured), input({}, 'P1001'), opts({ origin: 'auto' }), operator());
     assert.equal(captured.created?.code, 'P1001');
   });
 

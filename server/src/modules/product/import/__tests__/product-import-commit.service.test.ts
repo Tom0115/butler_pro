@@ -4,7 +4,7 @@ import { ERR } from '@butler/api-contracts';
 import { ProductImportCommitService } from '../product-import-commit.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import type { ProductInsertService } from '../../item/product-create.service.js';
+import type { ProductInsertService } from '../../item/product-insert.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 
 const operator = { id: 1n, username: '测试员', name: '测试员', tokenVersion: 0 };
@@ -63,14 +63,19 @@ function build(failFirstInsert = false): Harness {
   } as unknown as PrismaService;
 
   const inserter = {
-    applyCreation: async (_tx: unknown, _source: unknown, opts: { code: string }) => {
+    applyCreation: async (
+      _tx: unknown,
+      input: { editable: { code: string } },
+      _opts: { origin: string },
+    ) => {
       insertCount += 1;
+      const code = input.editable.code;
       if (failFirstInsert && insertCount === 1) {
         throw new BizException(ERR.SYSTEM.ERROR, '模拟首行插入失败');
       }
-      codes.push(opts.code);
-      events.push('applyCreation:' + opts.code);
-      return { id: BigInt(codes.length), code: opts.code };
+      codes.push(code);
+      events.push('applyCreation:' + code);
+      return { id: BigInt(codes.length), code, openingQty: null };
     },
   } as unknown as ProductInsertService;
 
