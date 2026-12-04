@@ -1,14 +1,8 @@
-import {
-  AUTO_CODE_PREFIX,
-  AUTO_CODE_RESERVED_MESSAGE,
-  AUTO_CODE_WATERMARK_PATTERN,
-  ERR,
-  codeIssue,
-  isReservedAutoCode,
-} from '@butler/api-contracts';
+import { AUTO_CODE_PREFIX, AUTO_CODE_WATERMARK_PATTERN, ERR, isReservedAutoCode } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { logger } from '../../../common/logger/logger.js';
+import { resolveProductCode } from './product-code-plan.js';
 
 const COUNTER_SCOPE = 'product';
 const AUTO_CODE_SEQ_START = 1000;
@@ -25,10 +19,8 @@ export function assertCreationCode(code: string, origin: ProductCodeOrigin): voi
     }
     return;
   }
-  const issue = codeIssue(code);
-  if (issue) throw new BizException(ERR.PRODUCT.CODE_INVALID, `编码"${code}"${issue}`);
-  if (isReservedAutoCode(code)) {
-    throw new BizException(ERR.PRODUCT.CODE_INVALID, `编码"${code}"${AUTO_CODE_RESERVED_MESSAGE}`);
+  if (resolveProductCode({ raw: code, action: 'import' }).kind !== 'manual') {
+    throw new Error(`建档编码必须是非空手填码，收到"${code}"（调用方绕过了 resolve）`);
   }
 }
 
