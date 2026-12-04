@@ -1,7 +1,7 @@
 import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import type { ProductDto, ProductStatus } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { exactMoney, exactQuantity } from '@butler/money-kernel';
+import { exactMoney, exactMoneyNullable, exactQuantity, exactQuantityNullable } from '@butler/money-kernel';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
@@ -46,12 +46,12 @@ export function toProductDto(r: ProductRow): ProductDto {
     unitId: toWireId(r.unitId),
     unitName: r.unitName,
     salePrice: exactMoney(r.salePrice),
-    minStock: r.minStock != null ? exactQuantity(r.minStock) : null,
-    maxStock: r.maxStock != null ? exactQuantity(r.maxStock) : null,
+    minStock: exactQuantityNullable(r.minStock),
+    maxStock: exactQuantityNullable(r.maxStock),
     status: r.status as ProductStatus,
     version: r.version,
     remark: r.remark,
-    purchasePrice: r.purchasePrice != null ? exactMoney(r.purchasePrice) : null,
+    purchasePrice: exactMoneyNullable(r.purchasePrice),
     stockQty: r.stockQty == null ? '0.00' : exactQuantity(r.stockQty),
     initialQty:
       r.initialQty === undefined ? undefined : r.initialQty == null ? '0.00' : exactQuantity(r.initialQty),
@@ -77,14 +77,6 @@ export interface ProductAuditRow {
 
 export type ProductLockedRow = ProductAuditRow & { id: bigint; version: number };
 
-function quantityText(v: Prisma.Decimal | string | null): string | null {
-  return v == null ? null : exactQuantity(v);
-}
-
-function moneyText(v: Prisma.Decimal | string | null): string | null {
-  return v == null ? null : exactMoney(v);
-}
-
 export function productAuditSnapshot(r: ProductAuditRow) {
   return {
     code: r.code,
@@ -94,10 +86,10 @@ export function productAuditSnapshot(r: ProductAuditRow) {
     categoryId: toWireIdOrNull(r.categoryId),
     brandId: toWireIdOrNull(r.brandId),
     unitId: toWireId(r.unitId),
-    minStock: quantityText(r.minStock),
-    maxStock: quantityText(r.maxStock),
-    salePrice: moneyText(r.salePrice),
-    purchasePrice: moneyText(r.purchasePrice),
+    minStock: exactQuantityNullable(r.minStock),
+    maxStock: exactQuantityNullable(r.maxStock),
+    salePrice: exactMoney(r.salePrice),
+    purchasePrice: exactMoneyNullable(r.purchasePrice),
     status: r.status,
     remark: r.remark,
   };

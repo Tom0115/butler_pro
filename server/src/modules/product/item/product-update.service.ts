@@ -13,7 +13,7 @@ import type {
 } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { exactMoney } from '@butler/money-kernel';
+import { exactMoney, exactMoneyNullable } from '@butler/money-kernel';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -327,7 +327,7 @@ export class ProductPriceService {
     return {
       id,
       saleFrom: exactMoney(current.sale_price),
-      purchaseFrom: current.purchase_price != null ? exactMoney(current.purchase_price) : null,
+      purchaseFrom: exactMoneyNullable(current.purchase_price),
     };
   }
 

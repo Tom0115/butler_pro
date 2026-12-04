@@ -1,7 +1,7 @@
 import { ERR, PRODUCT_BATCH_DELETE_SKIP_REASON } from '@butler/api-contracts';
 import type { ProductBatchDeleteSkipReason } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { exactQuantity, isZeroDecimal } from '@butler/money-kernel';
+import { exactQuantityNullable, isZeroDecimal } from '@butler/money-kernel';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
 type ProductReferenceDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
@@ -94,7 +94,7 @@ export function toProductInUseFacts(
   recordCount: number,
   refCount: number,
 ): ProductInUseFacts {
-  return { stockQty: qty == null ? null : exactQuantity(qty), recordCount, refCount };
+  return { stockQty: exactQuantityNullable(qty), recordCount, refCount };
 }
 
 export async function assertProductNotInUse(

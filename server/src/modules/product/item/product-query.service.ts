@@ -15,7 +15,7 @@ import type {
 } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { exactMoney, exactQuantity } from '@butler/money-kernel';
+import { exactMoney, exactMoneyNullable, exactQuantity } from '@butler/money-kernel';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
@@ -84,7 +84,7 @@ export class ProductQueryService {
       list: rows.map((row) => ({
         productId: toWireId(row.id),
         salePrice: exactMoney(row.salePrice),
-        purchasePrice: row.purchasePrice == null ? null : exactMoney(row.purchasePrice),
+        purchasePrice: exactMoneyNullable(row.purchasePrice),
       })),
     };
   }
@@ -269,8 +269,8 @@ export class ProductQueryService {
       list: items.slice(0, limit).map((r) => ({
         id: toWireId(r.id),
         target: r.target,
-        fromPrice: r.fromPrice != null ? exactMoney(r.fromPrice) : null,
-        toPrice: r.toPrice != null ? exactMoney(r.toPrice) : null,
+        fromPrice: exactMoneyNullable(r.fromPrice),
+        toPrice: exactMoneyNullable(r.toPrice),
         username: r.username,
         createdAt: formatDateTime(r.createdAt),
       })),
@@ -322,7 +322,7 @@ export class ProductSuggestService {
       brandName: row.brandName,
       unitName: row.unitName,
       salePrice: exactMoney(row.salePrice),
-      purchasePrice: row.purchasePrice == null ? null : exactMoney(row.purchasePrice),
+      purchasePrice: exactMoneyNullable(row.purchasePrice),
       stockQty: row.stockQty == null ? '0.00' : exactQuantity(row.stockQty),
       status: row.status as ProductSuggestItemDto['status'],
     }));

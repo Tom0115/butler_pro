@@ -5,7 +5,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { cmpDecimal, exactQuantity, isNegDecimal, isZeroDecimal, sumQuantity, type DecInput } from '@butler/money-kernel';
+import { cmpDecimal, exactQuantity, exactQuantityNullable, isNegDecimal, isZeroDecimal, sumQuantity, type DecInput } from '@butler/money-kernel';
 import { exactNonNegativeQuantity } from '../../../common/money/values.js';
 import { toWireId, toWireIdOrNull, toDbId } from '../../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../../product/dictionaries/category-subtree.js';
@@ -278,8 +278,8 @@ export class InventoryService {
 
   private toStockListRow(row: StockListRawRow & { id: bigint }) {
     const qty = exactQuantity(row.qty ?? '0');
-    const min = row.minStock != null ? exactQuantity(row.minStock) : null;
-    const max = row.maxStock != null ? exactQuantity(row.maxStock) : null;
+    const min = exactQuantityNullable(row.minStock);
+    const max = exactQuantityNullable(row.maxStock);
     const warningType = isNegDecimal(qty)
       ? STOCK_WARNING.NEGATIVE
       : min != null && cmpDecimal(qty, min) < 0

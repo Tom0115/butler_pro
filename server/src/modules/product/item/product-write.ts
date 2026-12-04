@@ -6,7 +6,7 @@ import {
   type ProductStatus,
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { equalsDecimal, exactMoney } from '@butler/money-kernel';
+import { equalsDecimal, exactMoneyNullable } from '@butler/money-kernel';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactNonNegativeMoney, exactNonNegativeQuantity } from '../../../common/money/values.js';
 import { normalizeForDup } from '@butler/api-contracts';
@@ -124,8 +124,8 @@ export async function recordPriceHistory(
   const rows = changes
     .map((c) => ({
       target: c.target,
-      from: c.from != null ? exactMoney(c.from) : null,
-      to: c.to != null ? exactMoney(c.to) : null,
+      from: exactMoneyNullable(c.from),
+      to: exactMoneyNullable(c.to),
     }))
     .filter((c) => c.from !== c.to);
   if (!rows.length) return;
