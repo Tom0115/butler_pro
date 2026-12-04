@@ -207,6 +207,11 @@ const REGISTRY = [
         [/requireCasRow\(/, '空数组必须走 requireCasRow（区分不存在/版本冲突并带 currentVersion）'],
         AUDIT_TX,
       ],
+    },
+  },
+  {
+    file: 'server/src/modules/product/item/product-price.service.ts',
+    methods: {
       updatePrice: [WRITE_TX, [/this\.assertExpectedPrices\(/, 'updatePrice 必须先校验期望价']],
       loadPriceContext: [[/FOR NO KEY UPDATE/, '改价必须先锁商品行（FOR NO KEY UPDATE，锁内读-比-写）']],
       persistPriceUpdate: [AUDIT_TX],

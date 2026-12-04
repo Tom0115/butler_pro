@@ -5,7 +5,7 @@ import { InventoryService } from '../src/modules/inventory/stock/inventory.servi
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
 import { ProductUpdateService } from '../src/modules/product/item/product-update.service.js';
-import { ProductPriceService } from '../src/modules/product/item/product-update.service.js';
+import { ProductPriceService } from '../src/modules/product/item/product-price.service.js';
 import { ProductDeleteService } from '../src/modules/product/item/product-delete.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-create.service.js';
 import { ProductQueryService, ProductSuggestService } from '../src/modules/product/item/product-query.service.js';

@@ -14,7 +14,8 @@ import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import { ProductPriceService, ProductUpdateService } from '../product-update.service.js';
+import { ProductPriceService } from '../product-price.service.js';
+import { ProductUpdateService } from '../product-update.service.js';
 import { buildProductWriteRow } from '../product-write.js';
 
 const operator: AuthUser = { id: 1n, username: '测试员', name: '测试员', tokenVersion: 0 };
