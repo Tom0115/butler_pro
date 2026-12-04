@@ -63,11 +63,7 @@ function build(failFirstInsert = false): Harness {
   } as unknown as PrismaService;
 
   const inserter = {
-    applyCreation: async (
-      _tx: unknown,
-      input: { editable: { code: string } },
-      _opts: { origin: string },
-    ) => {
+    applyCreation: async (_tx: unknown, input: { editable: { code: string } }) => {
       insertCount += 1;
       const code = input.editable.code;
       if (failFirstInsert && insertCount === 1) {

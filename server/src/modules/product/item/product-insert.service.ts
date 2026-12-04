@@ -5,7 +5,7 @@ import { exactNonNegativeQuantity } from '../../../common/money/values.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { assertCodeShape, type ProductCodeOrigin } from './product-code.js';
+import { assertCreationCode, type ProductCodeOrigin } from './product-code.js';
 import { lockBrandRow, lockCategoryRow, lockUnitRow } from '../dictionaries/reference-lock.js';
 import { PRODUCT_FK_GUARD, productUniqueGuard } from './product-guard.js';
 import {
@@ -33,10 +33,7 @@ export interface ProductCreationInput {
   editable: ProductEditableInput;
   openingQty: string | null;
   creatorId: bigint;
-}
-
-interface InsertProductOptions {
-  origin: ProductCodeOrigin;
+  codeOrigin: ProductCodeOrigin;
 }
 
 interface InsertProductResult {
@@ -47,7 +44,7 @@ interface InsertProductResult {
 
 export function toCreationInput(
   fields: ProductCreationFields,
-  opts: { code: string; creatorId: bigint },
+  opts: { code: string; codeOrigin: ProductCodeOrigin; creatorId: bigint },
 ): ProductCreationInput {
   return {
     editable: {
@@ -67,6 +64,7 @@ export function toCreationInput(
     },
     openingQty: fields.initialQty ?? null,
     creatorId: opts.creatorId,
+    codeOrigin: opts.codeOrigin,
   };
 }
 
@@ -77,14 +75,13 @@ export class ProductInsertService {
   async applyCreation(
     tx: Prisma.TransactionClient,
     input: ProductCreationInput,
-    opts: InsertProductOptions,
     operator: AuthUser,
   ): Promise<InsertProductResult> {
     const editable = input.editable;
     const openingQty =
       input.openingQty == null ? null : exactNonNegativeQuantity(input.openingQty, '期初库存');
 
-    assertCodeShape(editable.code, { origin: opts.origin });
+    assertCreationCode(editable.code, input.codeOrigin);
 
     if (editable.categoryId != null) await lockCategoryRow(tx, editable.categoryId);
     if (editable.brandId != null) await lockBrandRow(tx, editable.brandId);

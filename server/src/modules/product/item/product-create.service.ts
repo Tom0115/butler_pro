@@ -12,6 +12,7 @@ import {
   type ProductCodeOrigin,
 } from './product-code.js';
 import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
+import { resolveProductCode } from './product-code-plan.js';
 import { ProductInsertService, toCreationInput } from './product-insert.service.js';
 
 @Injectable()
@@ -23,7 +24,10 @@ export class ProductCreateService {
   ) {}
 
   async create(dto: ProductCreateDto, operator: AuthUser): Promise<ProductDto> {
-    if (dto.code != null) return this.createWithCode(dto, dto.code, 'manual', operator);
+    const plan = resolveProductCode({ raw: dto.code, action: 'create' });
+    if (plan.kind === 'manual') {
+      return this.createWithCode(dto, plan.code, 'manual', operator);
+    }
 
     const firstCode = await nextAutoCode(this.prisma);
     try {
@@ -41,12 +45,12 @@ export class ProductCreateService {
     origin: ProductCodeOrigin,
     operator: AuthUser,
   ): Promise<ProductDto> {
-    const input = toCreationInput(dto, { code, creatorId: operator.id });
+    const input = toCreationInput(dto, { code, codeOrigin: origin, creatorId: operator.id });
     return withWriteTx(
       this.prisma,
       { context: 'productCreate' },
       async (tx) => {
-        const created = await this.inserter.applyCreation(tx, input, { origin }, operator);
+        const created = await this.inserter.applyCreation(tx, input, operator);
         const detail = await loadProductDetailRow(tx, created.id);
         await this.opLog.log(
           {

@@ -121,9 +121,8 @@ export class ProductImportCommitService {
                   remark: data.remark || null,
                   initialQty: data.initialQty,
                 },
-                { code, creatorId: operator.id },
+                { code, codeOrigin: origin, creatorId: operator.id },
               ),
-              { origin },
               operator,
             ),
           );

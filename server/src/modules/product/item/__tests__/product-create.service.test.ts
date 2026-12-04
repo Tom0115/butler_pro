@@ -186,13 +186,12 @@ const build = (
   const inserter = {
     applyCreation: async (
       _tx: unknown,
-      input: { editable: { code: string }; openingQty: string | null },
-      opts: { origin?: 'auto' | 'manual' },
+      input: { editable: { code: string }; openingQty: string | null; codeOrigin?: 'auto' | 'manual' },
     ) => {
       attempts += 1;
       const code = input.editable.code;
       captured.events.push('applyCreation:' + code);
-      captured.inserts.push({ code, generated: opts.origin === 'auto' });
+      captured.inserts.push({ code, generated: input.codeOrigin === 'auto' });
       if (options.failWith !== undefined) throw options.failWith;
       if (options.failCodeOnce && attempts === 1) {
         throw new BizException(ERR.PRODUCT.CODE_EXISTS, '商品编码"' + code + '"已存在', {

@@ -26,6 +26,20 @@ export function assertCodeShape(code: string, opts: { origin?: ProductCodeOrigin
   }
 }
 
+export function assertCreationCode(code: string, origin: ProductCodeOrigin): void {
+  if (origin === 'auto') {
+    if (!isReservedAutoCode(code)) {
+      throw new Error(`自动编码必须是 P+数字，收到"${code}"（发号机产出被绕过）`);
+    }
+    return;
+  }
+  const issue = codeIssue(code);
+  if (issue) throw new BizException(ERR.PRODUCT.CODE_INVALID, `编码"${code}"${issue}`);
+  if (isReservedAutoCode(code)) {
+    throw new BizException(ERR.PRODUCT.CODE_INVALID, `编码"${code}"${AUTO_CODE_RESERVED_MESSAGE}`);
+  }
+}
+
 export async function nextAutoCode(db: CodeQueryDb): Promise<string> {
   const rows = await db.$queryRaw<Array<{ seq: bigint }>>`
     INSERT INTO "product_code_counters" ("scope", "seq") VALUES (${COUNTER_SCOPE}, ${AUTO_CODE_SEQ_START + 1})

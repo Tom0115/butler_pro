@@ -101,9 +101,8 @@ async function main(): Promise<void> {
             remark: null,
             initialQty: null,
           },
-          { code, creatorId: 1n },
+          { code, codeOrigin: 'auto', creatorId: 1n },
         ),
-        { origin: 'auto' },
         OPERATOR,
       ),
     );

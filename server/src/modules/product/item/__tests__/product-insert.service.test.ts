@@ -118,6 +118,7 @@ const operator = (): AuthUser => ({
 const input = (
   over: Partial<ProductCreationFields> = {},
   code = 'T1009',
+  codeOrigin: 'auto' | 'manual' = 'manual',
 ): ProductCreationInput =>
   toCreationInput(
     {
@@ -135,19 +136,14 @@ const input = (
       initialQty: null,
       ...over,
     },
-    { code, creatorId: 1n },
+    { code, codeOrigin, creatorId: 1n },
   );
-
-const opts = (over: { origin?: 'auto' | 'manual' } = {}): { origin: 'auto' | 'manual' } => ({
-  origin: 'manual',
-  ...over,
-});
 
 describe('ProductInsertService.applyCreation（建档命令）', () => {
   it('写库数据带唯一性键（名称+规格+品牌规范化拼接）与搜索字段', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.applyCreation(txStub(captured), input(), opts(), operator());
+    await service.applyCreation(txStub(captured), input(), operator());
 
     assert.equal(captured.created?.dupKey, '农夫山泉550ml\u0001550ml\u0001');
     assert.equal(typeof captured.created?.searchText, 'string');
@@ -157,7 +153,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
   it('未传进货价（undefined）：写库落 null，价格历史只有售价一行', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.applyCreation(txStub(captured), input({ purchasePrice: undefined }), opts(), operator());
+    await service.applyCreation(txStub(captured), input({ purchasePrice: undefined }), operator());
     assert.equal(captured.created?.purchasePrice ?? null, null);
     assert.deepEqual(
       captured.prices?.map((p) => p.target),
@@ -168,7 +164,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
   it('进货价：写库与价格历史吃同一份值（canonical 化后一致）', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.applyCreation(txStub(captured), input({ purchasePrice: '8' }), opts(), operator());
+    await service.applyCreation(txStub(captured), input({ purchasePrice: '8' }), operator());
     assert.equal(captured.created?.purchasePrice, '8.00');
     assert.deepEqual(
       captured.prices?.map((p) => p.target),
@@ -180,14 +176,14 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
   it('期初库存 > 0：走库存服务的 applyOpeningStock（建档专用快路径）', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.applyCreation(txStub(captured, { id: 77n }), input({ initialQty: '3' }), opts(), operator());
+    await service.applyCreation(txStub(captured, { id: 77n }), input({ initialQty: '3' }), operator());
     assert.deepEqual(captured.stocked, { productId: 77n, qty: '3.00' });
   });
 
   it('期初库存为 0：不碰库存表（0 期初等于没有期初）', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.applyCreation(txStub(captured), input({ initialQty: '0.00' }), opts(), operator());
+    await service.applyCreation(txStub(captured), input({ initialQty: '0.00' }), operator());
     assert.equal(captured.stocked, undefined);
   });
 
@@ -195,7 +191,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
     await assert.rejects(
-      () => service.applyCreation(txStub(captured), input({ initialQty: '-1' }), opts(), operator()),
+      () => service.applyCreation(txStub(captured), input({ initialQty: '-1' }), operator()),
       (e: unknown) => {
         assert.equal((e as { bizCode?: string }).bizCode, ERR.VALIDATION.FAILED);
         return true;
@@ -209,7 +205,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
     await assert.rejects(
-      () => service.applyCreation(txStub(captured, { throwOnCreate: uniqueError('products_dup_key_key') }), input(), opts(), operator()),
+      () => service.applyCreation(txStub(captured, { throwOnCreate: uniqueError('products_dup_key_key') }), input(), operator()),
       (e: unknown) => {
         const err = e as {
           bizCode?: string;
@@ -231,7 +227,6 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
         service.applyCreation(
           txStub(captured, { throwOnCreate: adapterUniqueError('products_dup_key_key') }),
           input(),
-          opts(),
           operator(),
         ),
       (e: unknown) => {
@@ -250,7 +245,6 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
         service.applyCreation(
           txStub({}, { throwOnCreate: uniqueError('products_code_key') }),
           input(),
-          opts(),
           operator(),
         ),
       (e: unknown) => {
@@ -265,7 +259,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
   it('编码形态闸门：手填 P+数字保留段直接拒（连品牌锁都不进）', async () => {
     const service = new ProductInsertService(inventoryStub({}));
     await assert.rejects(
-      () => service.applyCreation(txStub({}), input({}, 'P1001'), opts(), operator()),
+      () => service.applyCreation(txStub({}), input({}, 'P1001'), operator()),
       (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.CODE_INVALID,
     );
   });
@@ -273,14 +267,22 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
   it('origin=auto：系统分配的就是 P+数字，跳过保留段判定', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.applyCreation(txStub(captured), input({}, 'P1001'), opts({ origin: 'auto' }), operator());
+    await service.applyCreation(txStub(captured), input({}, 'P1001', 'auto'), operator());
     assert.equal(captured.created?.code, 'P1001');
+  });
+
+  it('origin=auto 但编码不是 P+数字：内部不变量炸（发号机产出被绕过）', async () => {
+    const service = new ProductInsertService(inventoryStub({}));
+    await assert.rejects(
+      () => service.applyCreation(txStub({}), input({}, 'T1009', 'auto'), operator()),
+      /自动编码必须是 P\+数字/,
+    );
   });
 
   it('事务内 FOR SHARE 锁读单位：并发停用在事务提交前进不来（预检之外的窗口关在事务里）', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.applyCreation(txStub(captured), input(), opts(), operator());
+    await service.applyCreation(txStub(captured), input(), operator());
     const unitLock = captured.locks?.find((sql) => sql.includes('FROM units')) ?? '';
     assert.match(unitLock, /FOR SHARE/);
 
@@ -295,7 +297,6 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
         service.applyCreation(
           txStub(captured, { unit: { name: '箱', status: UNIT_STATUS.DISABLED } }),
           input(),
-          opts(),
           operator(),
         ),
       (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.UNIT_DISABLED,
@@ -306,7 +307,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
   it('单位不存在：UNIT_NOT_FOUND（FK 只能兜底，文案要能定位到字段）', async () => {
     const service = new ProductInsertService(inventoryStub({}));
     await assert.rejects(
-      () => service.applyCreation(txStub({}, { unit: null }), input(), opts(), operator()),
+      () => service.applyCreation(txStub({}, { unit: null }), input(), operator()),
       (e: unknown) => {
         const err = e as { bizCode?: string; bizMessage?: string };
         assert.equal(err.bizCode, ERR.PRODUCT.UNIT_NOT_FOUND);
@@ -319,7 +320,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
   it('带品牌时锁序固定「品牌 → 单位」：同一路径同一锁序，不给死锁留口子', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
-    await service.applyCreation(txStub(captured), input({ brandId: 5n }), opts(), operator());
+    await service.applyCreation(txStub(captured), input({ brandId: 5n }), operator());
     const order = (captured.locks ?? []).map((sql) =>
       sql.includes('FROM brands') ? 'brand' : sql.includes('FROM units') ? 'unit' : 'other',
     );
