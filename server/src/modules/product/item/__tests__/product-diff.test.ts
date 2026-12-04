@@ -16,6 +16,7 @@ const baseInput = (over: Partial<ProductEditableInput> = {}): ProductEditableInp
   brandId: null,
   unitId: 1n,
   salePrice: '19.90',
+  purchasePrice: null,
   minStock: null,
   maxStock: null,
   status: PRODUCT_STATUS.ENABLED,
@@ -57,7 +58,7 @@ const patch = (b: Partial<ProductUpdateBefore> = {}, d: Partial<ProductUpdateDto
 describe('buildProductUpdatePatch · 三态合并', () => {
   it('全部缺省：逐字段保留 before（aliases 由逗号串拆回数组），且无变更', () => {
     const out = patch();
-    assert.deepEqual(out.input, { ...baseInput(), salePrice: '19.9' });
+    assert.deepEqual(out.input, { ...baseInput(), salePrice: '19.9', purchasePrice: '12' });
     assert.deepEqual(out.data, {});
     assert.deepEqual(out.changed, []);
   });
@@ -220,7 +221,7 @@ describe('buildProductUpdatePatch · 差量判定', () => {
     assert.deepEqual(Object.keys(data), ['searchText', 'dupKey', 'nameNorm', 'specNorm']);
   });
 
-  it('changed 顺序契约：文本 → id → 金额 → purchasePrice（派生列已对齐时不出现）', () => {
+  it('changed 顺序契约：文本 → id → 金额（含进货价）（派生列已对齐时不出现）', () => {
     const target = baseInput({ name: '得力 A4 复印纸 80g' });
     const w = buildProductWriteRow(target);
     const before = beforeRow({
@@ -234,7 +235,7 @@ describe('buildProductUpdatePatch · 差量判定', () => {
     assert.deepEqual(out.changed, ['name', 'categoryId', 'salePrice', 'purchasePrice']);
   });
 
-  it('全字段变更：changed 覆盖全部可比键且按 文本→aliases→id→金额→数量→purchasePrice→派生 顺序', () => {
+  it('全字段变更：changed 覆盖全部可比键且按 文本→aliases→id→金额→数量→派生 顺序', () => {
     const out = patch(
       { categoryId: 5n },
       {
@@ -255,8 +256,8 @@ describe('buildProductUpdatePatch · 差量判定', () => {
       'aliases',
       'categoryId',
       'salePrice',
-      'minStock',
       'purchasePrice',
+      'minStock',
       'searchText',
       'dupKey',
       'nameNorm',

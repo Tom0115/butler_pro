@@ -33,6 +33,7 @@ export interface ProductEditableInput {
   brandId: string | bigint | null;
   unitId: string | bigint;
   salePrice: string;
+  purchasePrice: string | null;
   minStock: string | null;
   maxStock: string | null;
   status: ProductStatus;
@@ -51,6 +52,8 @@ export function canonicalAliases(aliases: readonly string[]): string[] {
 export function buildProductWriteRow(dto: ProductEditableInput) {
   const aliases = canonicalAliases(dto.aliases);
   const salePrice = exactNonNegativeMoney(dto.salePrice, '零售价');
+  const purchasePrice =
+    dto.purchasePrice != null ? exactNonNegativeMoney(dto.purchasePrice, '进货价') : null;
   const minStock = dto.minStock != null ? exactNonNegativeQuantity(dto.minStock, '库存下限') : null;
   const maxStock = dto.maxStock != null ? exactNonNegativeQuantity(dto.maxStock, '库存上限') : null;
   if (isStockRangeReversed(minStock, maxStock)) {
@@ -77,6 +80,7 @@ export function buildProductWriteRow(dto: ProductEditableInput) {
     spec: dto.spec,
     unitId: toDbId(dto.unitId),
     salePrice,
+    purchasePrice,
     minStock,
     maxStock,
     status: dto.status,
@@ -102,11 +106,6 @@ export function canonicalSearchText(parts: {
   aliases: readonly string[];
 }): string {
   return buildProductSearchText({ ...parts, aliases: canonicalAliases(parts.aliases) });
-}
-
-export function purchasePriceInput(value: string | null | undefined): { purchasePrice?: string | null } {
-  if (value === undefined) return {};
-  return { purchasePrice: value != null ? exactNonNegativeMoney(value, '进货价') : null };
 }
 
 export interface PriceChange {

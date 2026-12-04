@@ -144,11 +144,11 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
     assert.equal(captured.created?.code, 'T1009');
   });
 
-  it('未传进货价（undefined）：写库不带该键，价格历史只有售价一行', async () => {
+  it('未传进货价（undefined）：写库落 null，价格历史只有售价一行', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
     await service.applyCreation(txStub(captured), input({ purchasePrice: undefined }), opts(), operator());
-    assert.equal('purchasePrice' in (captured.created ?? {}), false);
+    assert.equal(captured.created?.purchasePrice ?? null, null);
     assert.deepEqual(
       captured.prices?.map((p) => p.target),
       ['sale'],

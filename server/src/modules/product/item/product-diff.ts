@@ -7,7 +7,6 @@ import {
   canonicalAliases,
   canonicalSearchText,
   DUP_SEPARATOR,
-  purchasePriceInput,
   sameDecimalValue,
   splitAliasColumn,
   type ProductEditableInput,
@@ -33,7 +32,7 @@ export interface ProductUpdateBefore {
   specNorm: string | null;
 }
 
-export type ProductWriteRow = ReturnType<typeof buildProductWriteRow> & { purchasePrice?: string | null };
+export type ProductWriteRow = ReturnType<typeof buildProductWriteRow>;
 
 interface ProductUpdatePatch {
   input: ProductEditableInput;
@@ -64,6 +63,12 @@ function mergeProductInput(
         : before.brandId,
     unitId: dto.unitId !== undefined ? toDbId(dto.unitId) : before.unitId,
     salePrice: dto.salePrice !== undefined ? dto.salePrice : before.salePrice.toString(),
+    purchasePrice:
+      dto.purchasePrice !== undefined
+        ? dto.purchasePrice
+        : before.purchasePrice != null
+          ? before.purchasePrice.toString()
+          : null,
     minStock:
       dto.minStock !== undefined
         ? dto.minStock
@@ -89,7 +94,7 @@ export type ProductUpdateData = Partial<Pick<ProductWriteRow, ComparableKey>>;
 
 const TEXT_KEYS = ['code', 'name', 'spec', 'status', 'remark'] as const satisfies readonly ComparableKey[];
 const ID_KEYS = ['categoryId', 'brandId', 'unitId'] as const satisfies readonly ComparableKey[];
-const MONEY_KEYS = ['salePrice'] as const satisfies readonly ComparableKey[];
+const MONEY_KEYS = ['salePrice', 'purchasePrice'] as const satisfies readonly ComparableKey[];
 const QUANTITY_KEYS = ['minStock', 'maxStock'] as const satisfies readonly ComparableKey[];
 const DERIVED_KEYS = ['searchText', 'dupKey', 'nameNorm', 'specNorm'] as const satisfies readonly ComparableKey[];
 
@@ -116,9 +121,6 @@ function diffProductWrite(
   for (const key of ID_KEYS) keep(key, write[key] === before[key]);
   for (const key of MONEY_KEYS) keep(key, sameDecimalValue(write[key], before[key]));
   for (const key of QUANTITY_KEYS) keep(key, sameDecimalValue(write[key], before[key]));
-  if (write.purchasePrice !== undefined) {
-    keep('purchasePrice', sameDecimalValue(write.purchasePrice, before.purchasePrice));
-  }
   for (const key of DERIVED_KEYS) {
     if (key === 'searchText') {
       const beforeAliases = splitAliasColumn(before.aliases);
@@ -150,10 +152,7 @@ export function buildProductUpdatePatch(
   dto: ProductUpdateDto,
 ): ProductUpdatePatch {
   const input = mergeProductInput(before, dto);
-  const write: ProductWriteRow = {
-    ...buildProductWriteRow(input),
-    ...purchasePriceInput(dto.purchasePrice),
-  };
+  const write = buildProductWriteRow(input);
   const { data, changed } = diffProductWrite(write, before);
   return { input, data, changed };
 }

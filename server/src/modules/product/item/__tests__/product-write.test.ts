@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, STOCK_RANGE_MESSAGE_TEXT, isStockRangeReversed } from '@butler/api-contracts';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
-import { buildProductWriteRow, purchasePriceInput, splitAliasColumn } from '../product-write.js';
+import { buildProductWriteRow, splitAliasColumn } from '../product-write.js';
 
 const baseInput = {
   code: '2001',
@@ -13,6 +13,7 @@ const baseInput = {
   brandId: '5',
   unitId: '7',
   salePrice: '12.5',
+  purchasePrice: '9.9',
   minStock: '1',
   maxStock: null,
   status: 'enabled' as const,
@@ -31,6 +32,7 @@ describe('buildProductWriteRow', () => {
     assert.equal(data.spec, '500ml');
     assert.equal(data.unitId, 7n);
     assert.equal(data.salePrice, '12.50');
+    assert.equal(data.purchasePrice, '9.90');
     assert.equal(data.minStock, '1.00');
     assert.equal(data.maxStock, null);
     assert.equal(data.status, 'enabled');
@@ -46,12 +48,13 @@ describe('buildProductWriteRow', () => {
     assert.doesNotMatch(data.searchText, /kekoukele/, '品牌名不进 searchText');
   });
 
-  it('空别名落 null、无分类/品牌落 null', () => {
+  it('空别名落 null、无分类/品牌落 null、进货价 null 落 null', () => {
     const d = buildProductWriteRow({ ...baseInput, aliases: [], categoryId: null, brandId: null });
     assert.equal(d.aliases, null);
     assert.equal(d.categoryId, null);
     assert.equal(d.brandId, null);
     assert.equal(buildProductWriteRow({ ...baseInput, spec: null }).specNorm, null);
+    assert.equal(buildProductWriteRow({ ...baseInput, purchasePrice: null }).purchasePrice, null);
   });
 
   it('不含建档-only 字段（期初归档/creatorId/成本四件套）', () => {
@@ -63,6 +66,10 @@ describe('buildProductWriteRow', () => {
   it('拒绝负零售价、负库存上下限与上下限颠倒', () => {
     assert.throws(
       () => buildProductWriteRow({ ...baseInput, salePrice: '-1' }),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+    );
+    assert.throws(
+      () => buildProductWriteRow({ ...baseInput, purchasePrice: '-0.01' }),
       (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
     );
     assert.throws(
@@ -93,21 +100,6 @@ describe('splitAliasColumn（别名列往返解析）', () => {
 
   it('全角逗号是合法别名成分不拆（与 common splitAliasText 的搜索宽松口径分界）', () => {
     assert.deepEqual(splitAliasColumn('电缆，线'), ['电缆，线']);
-  });
-});
-
-describe('purchasePriceInput（进货价三态，2026-11-02 起无权限门）', () => {
-  it('undefined（未传）= 不改动（空对象 = Prisma 不触碰该列）', () => {
-    assert.deepEqual(purchasePriceInput(undefined), {});
-  });
-
-  it('值 canonical 化，null = 清空，负值拒绝', () => {
-    assert.deepEqual(purchasePriceInput('9.9'), { purchasePrice: '9.90' });
-    assert.deepEqual(purchasePriceInput(null), { purchasePrice: null });
-    assert.throws(
-      () => purchasePriceInput('-0.01'),
-      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
-    );
   });
 });
 

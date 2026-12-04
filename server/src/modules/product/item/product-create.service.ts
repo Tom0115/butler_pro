@@ -31,7 +31,6 @@ import { PRODUCT_FK_GUARD, productUniqueGuard } from './product-guard.js';
 import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
 import {
   buildProductWriteRow,
-  purchasePriceInput,
   recordPriceHistory,
   type ProductEditableInput,
 } from './product-write.js';
@@ -71,6 +70,7 @@ export function buildInsertInput(source: InsertProductSource, code: string): Pro
     spec: source.spec ?? null,
     categoryId: source.categoryId ?? null,
     brandId: source.brandId ?? null,
+    purchasePrice: source.purchasePrice ?? null,
     minStock: source.minStock ?? null,
     maxStock: source.maxStock ?? null,
     status: source.status ?? PRODUCT_STATUS.ENABLED,
@@ -101,7 +101,6 @@ export class ProductInsertService {
 
     const data = {
       ...buildProductWriteRow(editable),
-      ...purchasePriceInput(source.purchasePrice),
       creatorId: source.creatorId,
     };
 
@@ -124,7 +123,7 @@ export class ProductInsertService {
 
     await recordPriceHistory(tx, created.id, operator.username, [
       { target: PRICE_TARGET.SALE, from: null, to: editable.salePrice },
-      { target: PRICE_TARGET.PURCHASE, from: null, to: data.purchasePrice ?? null },
+      { target: PRICE_TARGET.PURCHASE, from: null, to: data.purchasePrice },
     ]);
 
     return created;
