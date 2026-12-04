@@ -41,21 +41,14 @@ export class ProductPriceService {
   ) {}
 
   async updatePrice(dto: ProductUpdatePriceDto, operator: AuthUser): Promise<ProductDto> {
-    let nextSalePrice: string | undefined;
-    if (dto.salePrice !== undefined) {
-      if (dto.expectedSalePrice === undefined) {
-        throw new BizException(ERR.VALIDATION.FAILED, '改价必须携带期望售价');
-      }
-      nextSalePrice = exactNonNegativeMoney(dto.salePrice, '零售价');
-    }
-    let nextPurchasePrice: string | null | undefined;
-    if (dto.purchasePrice !== undefined) {
-      if (dto.expectedPurchasePrice === undefined) {
-        throw new BizException(ERR.VALIDATION.FAILED, '改价必须携带期望进货价');
-      }
-      nextPurchasePrice =
-        dto.purchasePrice == null ? null : exactNonNegativeMoney(dto.purchasePrice, '进货价');
-    }
+    const nextSalePrice =
+      dto.salePrice !== undefined ? exactNonNegativeMoney(dto.salePrice, '零售价') : undefined;
+    const nextPurchasePrice =
+      dto.purchasePrice === undefined
+        ? undefined
+        : dto.purchasePrice == null
+          ? null
+          : exactNonNegativeMoney(dto.purchasePrice, '进货价');
 
     return withWriteTx(
       this.prisma,
@@ -156,9 +149,7 @@ export class ProductPriceService {
       { target: PRICE_TARGET.PURCHASE, from: ctx.purchaseFrom, to: patch.purchaseTo },
     ]);
     const row = await loadProductDetailRow(tx, updated.id);
-
-    let afterPurchasePrice: string | null = null;
-    if (row.purchasePrice != null) afterPurchasePrice = exactMoney(row.purchasePrice);
+    const afterPurchasePrice = exactMoneyNullable(row.purchasePrice);
 
     await this.opLog.log(
       {

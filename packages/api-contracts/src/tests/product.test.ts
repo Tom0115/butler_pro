@@ -381,6 +381,9 @@ test('写契约 strict：未知字段拒收并给出字段级中文定位（2026
     ProductUpdatePriceSchema.safeParse({ id: '1', salePrice: '21', expectedSalePrice: '19.9' }).success,
     true,
   );
+  assert.equal(ProductUpdatePriceSchema.safeParse({ id: '1', salePrice: '21' }).success, false);
+  assert.equal(ProductUpdatePriceSchema.safeParse({ id: '1', purchasePrice: '21' }).success, false);
+  assert.equal(ProductUpdatePriceSchema.safeParse({ id: '1', purchasePrice: null }).success, false);
 });
 
 test('商品批量/删除契约 strict：未知字段拒收（Wave 1）', () => {

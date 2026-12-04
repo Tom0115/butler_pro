@@ -711,22 +711,6 @@ describe('ProductPriceService.updatePrice · 行内改价', () => {
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.PRICE_CHANGED,
     );
   });
-
-  it('缺 expectedSalePrice → VALIDATION_FAILED', async () => {
-    const { svc } = buildPrice();
-    await assert.rejects(
-      () => svc.updatePrice(priceDto({ salePrice: '21' }), operator),
-      (e: unknown) => bizCodeOf(e) === ERR.VALIDATION.FAILED,
-    );
-  });
-
-  it('缺 expectedPurchasePrice → VALIDATION_FAILED', async () => {
-    const { svc } = buildPrice();
-    await assert.rejects(
-      () => svc.updatePrice(priceDto({ purchasePrice: '21' }), operator),
-      (e: unknown) => bizCodeOf(e) === ERR.VALIDATION.FAILED,
-    );
-  });
 });
 
 describe('ProductPriceService.updatePrice · 清空进货价（三态）', () => {
