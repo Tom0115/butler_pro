@@ -265,13 +265,9 @@ const codeText = z
       }),
   );
 
-const requiredCodeField = codeText
-  .pipe(z.string().min(1, '请输入商品编码'))
-  .refine((s) => !isReservedAutoCode(s), AUTO_CODE_RESERVED_MESSAGE);
+const editCodeField = codeText.pipe(z.string().min(1, '请输入商品编码'));
 
-const requiredCodeFieldEdit = codeText.pipe(z.string().min(1, '请输入商品编码'));
-
-const optionalCodeField = codeText
+const createCodeField = codeText
   .refine((s) => !isReservedAutoCode(s), AUTO_CODE_RESERVED_MESSAGE)
   .transform((s) => (s === '' ? undefined : s))
   .optional();
@@ -287,7 +283,7 @@ const aliasesSchema = z
   .refine((arr) => Array.from(arr.join(',')).length <= 500, '别名总长度最长 500 个字符');
 
 const ProductSaveBaseSchema = z.strictObject({
-  code: requiredCodeField,
+  code: codeText,
   name: requiredTextField('商品名称', TEXT_LIMITS.productName),
   aliases: aliasesSchema.optional(),
   categoryId: nullableIdField().optional(),
@@ -334,7 +330,7 @@ export const ProductUpdateSchema = ProductSaveBaseSchema
   .omit({ initialQty: true })
   .extend({
     id: idField(),
-    code: requiredCodeFieldEdit.optional(),
+    code: editCodeField.optional(),
     version: versionField(),
     name: requiredTextField('商品名称', TEXT_LIMITS.productName).optional(),
     unitId: idField({ message: '请选择单位' }).optional(),
@@ -347,7 +343,7 @@ export type ProductUpdateDto = z.infer<typeof ProductUpdateSchema>;
 
 export const ProductCreateSchema = ProductSaveBaseSchema
   .omit({ status: true })
-  .extend({ code: optionalCodeField })
+  .extend({ code: createCodeField })
   .refine(stockRangeRefine, STOCK_RANGE_MESSAGE);
 
 export type ProductCreateDto = z.infer<typeof ProductCreateSchema>;
