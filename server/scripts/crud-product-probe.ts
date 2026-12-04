@@ -21,7 +21,7 @@ async function main() {
   const inventory = new InventoryService(prisma);
   const opLog = new OperationLogService(prisma);
   const createService = new ProductCreateService(prisma, opLog, new ProductInsertService(inventory));
-  const updateService = new ProductUpdateService(prisma, inventory, opLog);
+  const updateService = new ProductUpdateService(prisma, opLog);
   const priceService = new ProductPriceService(prisma, opLog);
   const deleteService = new ProductDeleteService(prisma, inventory, opLog);
   const query = new ProductQueryService(prisma);

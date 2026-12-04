@@ -11,7 +11,6 @@ import {
 import type { ProductUpdateDto, ProductUpdatePriceDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { AuthUser } from '../../../auth/auth.decorators.js';
-import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import { ProductPriceService } from '../product-price.service.js';
@@ -124,6 +123,24 @@ const beforeRow = () => ({
   brand: null as { name: string } | null,
 });
 
+const lockedAuditRow = () => ({
+  id: 42n,
+  version: 3,
+  code: 'T2001',
+  name: '得力 A4 复印纸',
+  spec: null,
+  aliases: null,
+  categoryId: null,
+  brandId: null,
+  unitId: 1n,
+  minStock: null,
+  maxStock: null,
+  salePrice: '19.90',
+  purchasePrice: '12.00',
+  status: PRODUCT_STATUS.ENABLED,
+  remark: null,
+});
+
 const updateDto = (over: Partial<ProductUpdateDto> = {}): ProductUpdateDto =>
   ({
     id: '42',
@@ -182,6 +199,13 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
       if (sql.includes('sales_order_items')) {
         return opts.refs ? [{ productId: 42n, count: opts.refs }] : [];
       }
+      if (sql.includes('FROM inventories')) {
+        spy.lockCalls.push(42n);
+        return opts.qty == null ? [] : [{ product_id: 42n, qty: opts.qty }];
+      }
+      if (sql.includes('FROM products')) {
+        return [lockedAuditRow()];
+      }
       if (sql.includes('FROM units')) {
         const values = Array.isArray(q) ? (q as unknown[]) : ((q as { values?: unknown[] })?.values ?? []);
         const unitId = values.find((v) => typeof v === 'bigint');
@@ -191,9 +215,9 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
     },
     unit: { findUnique: async () => ({ name: '箱', status: UNIT_STATUS.ENABLED }) },
     inventoryRecord: {
-      count: async () => {
+      groupBy: async () => {
         spy.recordQueries += 1;
-        return opts.records ?? 0;
+        return opts.records ? [{ productId: 42n, _count: { _all: opts.records } }] : [];
       },
     },
     salesOrderItem: {
@@ -234,22 +258,13 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
     $queryRaw: async () => [],
   } as unknown as PrismaService;
 
-  const inventory = {
-    findLockedStockQty: async (txArg: unknown, productId: bigint) => {
-
-      assert.equal(txArg, tx);
-      spy.lockCalls.push(productId);
-      return opts.qty ?? null;
-    },
-  } as unknown as InventoryService;
-
   const opLog = {
     log: async (args: Record<string, unknown>) => {
       spy.logs.push(args);
     },
   } as unknown as OperationLogService;
 
-  const svc = new ProductUpdateService(prisma, inventory, opLog);
+  const svc = new ProductUpdateService(prisma, opLog);
   return { svc, spy, rawSql };
 };
 

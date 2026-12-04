@@ -15,7 +15,6 @@ import type {
   ProductBatchStatusResult,
 } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
@@ -24,14 +23,13 @@ import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { toDbId, toWireId } from '../../../common/utils/wire-id.js';
 import { lockCategoryRow } from '../dictionaries/reference-lock.js';
-import { PRODUCT_NOT_FOUND } from './product-guard.js';
+import { PRODUCT_DELETE_GUARD, PRODUCT_NOT_FOUND } from './product-guard.js';
 import {
   classifyProductInUse,
-  findReferencedProductIds,
+  loadProductUsageFacts,
   productInUseFactText,
-  toProductInUseFacts,
 } from './product-in-use.js';
-import { productAuditColumns, productAuditSnapshot, type ProductAuditRow } from './product-row.js';
+import { productAuditSnapshot } from './product-row.js';
 
 @Injectable()
 export class ProductBatchService {
@@ -139,49 +137,6 @@ export class ProductBatchService {
     });
   }
 
-  private async loadBatchDeleteFacts(
-    tx: Prisma.TransactionClient,
-    targets: bigint[],
-  ): Promise<{
-    lockedById: Map<bigint, ProductAuditRow & { id: bigint }>;
-    recordCount: Map<string, number>;
-    stockQty: Map<string, string>;
-    refCounts: Map<bigint, number>;
-  }> {
-    const recordCount = new Map<string, number>();
-    const stockQty = new Map<string, string>();
-    const refCounts = new Map<bigint, number>();
-    const lockedById = new Map<bigint, ProductAuditRow & { id: bigint }>();
-
-    if (targets.length === 0) {
-      return { lockedById, recordCount, stockQty, refCounts };
-    }
-
-    const idList = Prisma.join(targets.map((id) => Prisma.sql`${id}::bigint`));
-    const locked = await tx.$queryRaw<Array<ProductAuditRow & { id: bigint }>>`
-      SELECT id, ${productAuditColumns()}
-      FROM products WHERE id IN (${idList}) ORDER BY id FOR UPDATE
-    `;
-    for (const row of locked) lockedById.set(row.id, row);
-    const lockedQty = await this.inventory.lockExistingStockRows(tx, targets);
-    for (const [id, qty] of lockedQty) stockQty.set(id, qty);
-
-    const aliveIds = locked.map((r) => r.id);
-    if (aliveIds.length > 0) {
-      const recorded = await tx.inventoryRecord.groupBy({
-        by: ['productId'],
-        where: { productId: { in: aliveIds } },
-        _count: { _all: true },
-      });
-      for (const r of recorded) recordCount.set(r.productId.toString(), r._count._all);
-
-      const refed = await findReferencedProductIds(tx, aliveIds);
-      for (const [id, count] of refed) refCounts.set(id, count);
-    }
-
-    return { lockedById, recordCount, stockQty, refCounts };
-  }
-
   async batchDelete(
     dto: ProductBatchIdsDto,
     operator: AuthUser,
@@ -192,26 +147,18 @@ export class ProductBatchService {
 
     return withWriteTx(
       this.prisma,
-      {
-        fk: {
-          code: ERR.PRODUCT.IN_USE,
-          message:
-            '部分商品在删除瞬间被新的库存或单据挂上，本次未删除任何商品，请刷新后重试；长期不用可改为停用',
-        },
-        context: 'productBatchDelete',
-      },
+      { ...PRODUCT_DELETE_GUARD, context: 'productBatchDelete' },
       async (tx) => {
         const attempted = dto.ids.length;
-        const { lockedById, recordCount, stockQty, refCounts } =
-          await this.loadBatchDeleteFacts(tx, targets);
+        const factsById = await loadProductUsageFacts(tx, targets);
 
         const skipped: ProductBatchDeleteResult['skipped'] = [];
         const deletable: bigint[] = [];
         const candidates: Array<{ id: string; snapshot: ReturnType<typeof productAuditSnapshot> }> =
           [];
         for (const id of targets) {
-          const locked = lockedById.get(id);
-          if (!locked) {
+          const facts = factsById.get(id);
+          if (!facts) {
             skipped.push({
               id: toWireId(id),
               name: `#${id}`,
@@ -220,23 +167,17 @@ export class ProductBatchService {
             });
             continue;
           }
-          const key = String(id);
-          const facts = toProductInUseFacts(
-            stockQty.get(key) ?? null,
-            recordCount.get(key) ?? 0,
-            refCounts.get(id) ?? 0,
-          );
           const reason = classifyProductInUse(facts);
           if (reason) {
             skipped.push({
               id: toWireId(id),
-              name: locked.name,
+              name: facts.row.name,
               reason: productInUseFactText(reason, facts),
               reasonCode: reason,
             });
           } else {
             deletable.push(id);
-            candidates.push({ id: toWireId(id), snapshot: productAuditSnapshot(locked) });
+            candidates.push({ id: toWireId(id), snapshot: productAuditSnapshot(facts.row) });
           }
         }
 

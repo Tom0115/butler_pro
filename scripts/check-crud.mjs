@@ -192,7 +192,7 @@ const REGISTRY = [
     methods: {
       delete: [
         WRITE_TX,
-        [/assertCasVersion\(/, '删除必须先比对 version（assertCasVersion，在事务内、引用预检之前）'],
+        [/assertCasVersion\(/, '删除必须比对 version（assertCasVersion 落在锁读行上：锁读 0 行→NOT_FOUND，陈旧→VERSION_CONFLICT）'],
         AUDIT_TX,
         ARCHIVE_SNAPSHOT,
       ],

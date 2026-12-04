@@ -9,7 +9,6 @@ import type { ProductDto, ProductUpdateDto } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -23,7 +22,10 @@ import {
   PRODUCT_NOT_FOUND,
   productUniqueGuard,
 } from './product-guard.js';
-import { assertProductNotInUse } from './product-in-use.js';
+import {
+  assertProductNotInUse,
+  loadProductUsageFacts,
+} from './product-in-use.js';
 import {
   loadProductDetailRow,
   productAuditSnapshot,
@@ -107,26 +109,21 @@ async function lockUpdateReferences(
 
 async function assertUnitChangeAllowed(
   tx: Prisma.TransactionClient,
-  inventory: InventoryService,
   id: bigint,
   unitChange?: ProductUnitChange,
 ): Promise<void> {
   if (!unitChange) return;
-  const lockedRow = await tx.$queryRaw<Array<{ id: bigint }>>`
-    SELECT id FROM products WHERE id = ${id} FOR UPDATE
-  `;
-  if (lockedRow.length === 0) {
+  const facts = (await loadProductUsageFacts(tx, [id])).get(id);
+  if (!facts) {
     throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
   }
-  const qty = await inventory.findLockedStockQty(tx, id);
-  await assertProductNotInUse(tx, id, qty, 'unit');
+  assertProductNotInUse(facts, 'unit');
 }
 
 @Injectable()
 export class ProductUpdateService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
   ) {}
 
@@ -148,7 +145,7 @@ export class ProductUpdateService {
           return toProductDto(await loadProductDetailRow(tx, id));
         }
         const unitNames = await lockUpdateReferences(tx, plan);
-        await assertUnitChangeAllowed(tx, this.inventory, id, plan.unitChange);
+        await assertUnitChangeAllowed(tx, id, plan.unitChange);
         const rows = await tx.product.updateManyAndReturn({
           where: { id: plan.id, version: plan.version },
           data: { ...plan.data, version: { increment: 1 } },

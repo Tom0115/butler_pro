@@ -16,8 +16,6 @@ const operator: AuthUser = {
   tokenVersion: 0,
 };
 
-type RefGroup = Array<{ productId: bigint | null; _count: { _all: number } }>;
-
 interface LockedRow {
   id: bigint;
   code: string;
@@ -55,45 +53,37 @@ const lockedRow: LockedRow = {
 };
 
 interface Stub {
-
-  exists?: boolean;
-
   locked?: LockedRow[];
   recordCount: number;
   qty: Prisma.Decimal | null;
   refs?: { sales?: RefGroup; returns?: RefGroup };
-
   deleteError?: unknown;
-
   logError?: unknown;
 }
+
+type RefGroup = Array<{ productId: bigint | null; _count: { _all: number } }>;
 
 const build = (stub: Stub) => {
   const state = {
     deleted: 0,
     purged: 0,
     logs: [] as Array<Record<string, unknown>>,
-
     logInTx: [] as boolean[],
     txOpts: [] as Array<Record<string, unknown> | undefined>,
-    refGroupByCalls: 0,
-    lockCalls: 0,
+    sqlOrder: [] as string[],
   };
   const refs = {
     sales: stub.refs?.sales ?? [],
     returns: stub.refs?.returns ?? [],
-  };
-  const groupBy = (rows: RefGroup) => async () => {
-    state.refGroupByCalls += 1;
-    return rows;
   };
   const tx = {
     $queryRaw: async (q: unknown) => {
       const strings = Array.isArray(q)
         ? (q as string[])
         : ((q as { strings?: string[] })?.strings ?? []);
-      if (strings.join('?').includes('sales_order_items')) {
-        state.refGroupByCalls += 1;
+      const sql = strings.join('?');
+      if (sql.includes('sales_order_items')) {
+        state.sqlOrder.push('refs');
         const totals = new Map<bigint, number>();
         for (const group of [refs.sales, refs.returns]) {
           for (const row of group) {
@@ -103,23 +93,27 @@ const build = (stub: Stub) => {
         }
         return [...totals].map(([productId, count]) => ({ productId, count }));
       }
-      return stub.locked ?? [lockedRow];
+      if (sql.includes('FROM inventories')) {
+        state.sqlOrder.push('stock-lock');
+        return stub.qty === null ? [] : [{ product_id: 42n, qty: String(stub.qty) }];
+      }
+      if (sql.includes('FROM products')) {
+        state.sqlOrder.push('products-lock');
+        return stub.locked ?? [lockedRow];
+      }
+      return [];
+    },
+    inventoryRecord: {
+      groupBy: async () =>
+        stub.recordCount > 0 ? [{ productId: 42n, _count: { _all: stub.recordCount } }] : [],
     },
     product: {
-
-      findUnique: async () => (stub.exists === false ? null : { id: 42n, version: 1 }),
-      deleteMany: async (args: { where: { id: bigint | { in: bigint[] } } }) => {
+      deleteMany: async () => {
         if (stub.deleteError) throw stub.deleteError;
-        const n = typeof args.where.id === 'object' ? args.where.id.in.length : 1;
-        state.deleted += n;
-        return { count: n };
+        state.deleted += 1;
+        return { count: 1 };
       },
     },
-    inventoryRecord: { count: async () => stub.recordCount },
-    inventory: { findUnique: async () => (stub.qty === null ? null : { qty: stub.qty }) },
-
-    salesOrderItem: { groupBy: groupBy(refs.sales) },
-    saleReturnItem: { groupBy: groupBy(refs.returns) },
     operationLog: {
       create: async (args: { data: Record<string, unknown> }) => {
         state.logs.push(args.data);
@@ -127,12 +121,6 @@ const build = (stub: Stub) => {
     },
   };
   const prisma = {
-    product: { findUnique: async () => (stub.exists === false ? null : { id: 42n }) },
-    inventoryRecord: { count: async () => stub.recordCount },
-    inventory: { findUnique: async () => (stub.qty === null ? null : { qty: stub.qty }) },
-
-    salesOrderItem: { groupBy: groupBy(refs.sales) },
-    saleReturnItem: { groupBy: groupBy(refs.returns) },
     $transaction: async (
       cb: (t: unknown) => Promise<unknown>,
       opts?: Record<string, unknown>,
@@ -142,20 +130,12 @@ const build = (stub: Stub) => {
     },
   } as unknown as PrismaService;
   const inventory = {
-
-    lockExistingStockRows: async () => {
-      state.lockCalls += 1;
-      const qty = new Map<string, string>();
-      if (stub.qty !== null) qty.set('42', String(stub.qty));
-      return qty;
-    },
-    purgeZeroStockRows: async (_tx: unknown, ids: bigint[]) => {
-      state.purged += ids.length;
-      return ids.length;
+    purgeZeroStockRows: async () => {
+      state.purged += 1;
+      return 1;
     },
   } as unknown as InventoryService;
   const opLog = {
-
     log: async (entry: Record<string, unknown>, opts?: { tx?: unknown }) => {
       state.logInTx.push(opts?.tx != null);
       if (opts?.tx) {
@@ -199,7 +179,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
     assert.equal(state.deleted, 0);
     assert.equal(state.purged, 0);
     assert.equal(state.logs.length, 0);
-    assert.equal(state.lockCalls, 1, '锁后再复核，拒绝时也不删不写审计');
+    assert.deepEqual(state.sqlOrder, ['products-lock', 'stock-lock', 'refs']);
   });
 
   it('被退货明细引用同样拒绝（两表口径一致）', async () => {
@@ -240,7 +220,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
       ERR.PRODUCT.HAS_RECORDS,
       '7 条出入库流水',
     );
-    assert.ok(state.refGroupByCalls > 0, '判定需先查单据引用（引用优先级最高）');
+    assert.ok(state.sqlOrder.includes('refs'), '判定需先查单据引用（引用优先级最高）');
   });
 
   it('有库存且有历史流水 → 拒 HAS_STOCK（库存优先于流水）', async () => {
@@ -273,7 +253,11 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
     });
     const out = await service.delete({ id: '42', version: 1 }, operator);
     assert.deepEqual(out, { success: true });
-    assert.equal(state.lockCalls, 1, '内核第一步必须锁库存行（锁序 inventories → products）');
+    assert.deepEqual(
+      state.sqlOrder,
+      ['products-lock', 'stock-lock', 'refs'],
+      '锁序 products → inventories，引用计数收尾',
+    );
     assert.equal(state.purged, 1);
     assert.equal(state.deleted, 1);
     assert.equal(state.logs.length, 1);
@@ -281,7 +265,6 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
   });
 
   it('删除事务带超时 options（第二参），不是 Prisma 默认 5s/2s', async () => {
-
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
     await service.delete({ id: '42', version: 1 }, operator);
     assert.equal(state.txOpts.length, 1);
@@ -292,7 +275,6 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
   });
 
   it('删除成功时日志 detail.snapshot 是完整快照（删后规格/单位/价格只能靠它追溯）', async () => {
-
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
     await service.delete({ id: '42', version: 1 }, operator);
     const detail = state.logs[0]?.detail as { snapshot?: Record<string, unknown> } | undefined;
@@ -301,14 +283,11 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
     assert.equal(detail.snapshot.code, 'T2001');
     assert.equal(detail.snapshot.spec, '500 张/包');
     assert.equal(detail.snapshot.unitId, '1');
-
     assert.equal(detail.snapshot.salePrice, '12.50');
-
     assert.equal(detail.snapshot.purchasePrice, '8.80');
   });
 
   it('审计与删除同一事务：日志必须带 tx 分支', async () => {
-
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
     await service.delete({ id: '42', version: 1 }, operator);
     assert.deepEqual(state.logInTx, [true]);
@@ -328,19 +307,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
     );
   });
 
-  it('商品不存在 → NOT_FOUND，不写日志', async () => {
-    const { service, state } = build({ exists: false, locked: [], recordCount: 0, qty: null });
-    await expectBiz(
-      () => service.delete({ id: '42', version: 1 }, operator),
-      ERR.PRODUCT.NOT_FOUND,
-      '不存在',
-    );
-    assert.equal(state.deleted, 0);
-    assert.equal(state.lockCalls, 0);
-  });
-
-  it('锁读时已被另一路删掉（锁读 0 行）→ NOT_FOUND，且不写日志', async () => {
-
+  it('锁读 0 行（已被另一路删掉）→ NOT_FOUND，不锁库存、不删不写日志', async () => {
     const { service, state } = build({
       recordCount: 0,
       qty: new Prisma.Decimal('0.00'),
@@ -352,10 +319,28 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
       '不存在',
     );
     assert.equal(state.deleted, 0);
+    assert.equal(state.purged, 0);
     assert.equal(state.logs.length, 0);
+    assert.deepEqual(state.sqlOrder, ['products-lock'], '无活行时不该再锁库存');
   });
 
-  it('预检与删除之间并发插入单据/库存（FK 拦截）→ 翻成 IN_USE 而不是 500', async () => {
+  it('锁读行版本 ≠ 令牌（并发编辑已提交）→ VERSION_CONFLICT，不删不写日志', async () => {
+    const { service, state } = build({
+      recordCount: 0,
+      qty: new Prisma.Decimal('0.00'),
+      locked: [{ ...lockedRow, version: 5 }],
+    });
+    await expectBiz(
+      () => service.delete({ id: '42', version: 1 }, operator),
+      ERR.PRODUCT.VERSION_CONFLICT,
+      '已被他人修改',
+    );
+    assert.equal(state.deleted, 0, '版本冲突时一行都不能删');
+    assert.equal(state.purged, 0, '版本冲突时不能清库存');
+    assert.equal(state.logs.length, 0, '版本冲突时不能写审计');
+  });
+
+  it('预检通过但 deleteMany 瞬间并发挂单（FK 拦截）→ 翻成 IN_USE 而不是 500', async () => {
     const { service, state } = build({
       recordCount: 0,
       qty: new Prisma.Decimal('0.00'),
@@ -371,22 +356,5 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
       '库存或单据',
     );
     assert.equal(state.logs.length, 0);
-  });
-
-  it('预检通过但锁读版本已变（并发编辑在预检与锁读之间提交）→ VERSION_CONFLICT，不删不写日志', async () => {
-
-    const { service, state } = build({
-      recordCount: 0,
-      qty: new Prisma.Decimal('0.00'),
-      locked: [{ ...lockedRow, version: 5 }],
-    });
-    await expectBiz(
-      () => service.delete({ id: '42', version: 1 }, operator),
-      ERR.PRODUCT.VERSION_CONFLICT,
-      '已被他人修改',
-    );
-    assert.equal(state.deleted, 0, '版本冲突时一行都不能删');
-    assert.equal(state.purged, 0, '版本冲突时不能清库存');
-    assert.equal(state.logs.length, 0, '版本冲突时不能写审计');
   });
 });

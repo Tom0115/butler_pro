@@ -39,7 +39,7 @@ async function deleteProductSide(
   id: bigint,
 ): Promise<void> {
   await tx.$queryRaw`SELECT id FROM products WHERE id = ${id} FOR UPDATE`;
-  await inventory.lockExistingStockRows(tx, [id]);
+  await tx.$queryRaw`SELECT product_id FROM inventories WHERE product_id = ${id} FOR UPDATE`;
   await inventory.purgeZeroStockRows(tx, [id]);
   await tx.product.deleteMany({ where: { id } });
 }

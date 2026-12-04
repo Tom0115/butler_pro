@@ -111,29 +111,6 @@ export class InventoryService {
     return row;
   }
 
-  async findLockedStockQty(tx: Tx, productId: bigint): Promise<string | null> {
-    const rows = await tx.$queryRaw<Array<{ qty: string }>>`
-      SELECT qty::text AS qty FROM inventories WHERE product_id = ${productId} FOR UPDATE
-    `;
-    return rows[0]?.qty ?? null;
-  }
-
-
-  async lockExistingStockRows(tx: Tx, productIds: ReadonlyArray<bigint>): Promise<Map<string, string>> {
-    const result = new Map<string, string>();
-    if (productIds.length === 0) return result;
-    const ids = [...new Set(productIds)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    const idList = Prisma.join(ids.map((id) => Prisma.sql`${id}::bigint`));
-    const rows = await tx.$queryRaw<Array<{ product_id: bigint; qty: string }>>`
-      SELECT product_id, qty::text AS qty FROM inventories
-      WHERE product_id IN (${idList})
-      ORDER BY product_id
-      FOR UPDATE
-    `;
-    for (const row of rows) result.set(String(row.product_id), row.qty);
-    return result;
-  }
-
   async applyOpeningStock(
     tx: Tx,
     args: { productId: bigint; qty: DecInput; operatorId?: bigint | null },

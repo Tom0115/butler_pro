@@ -41,6 +41,13 @@ export function productUniqueGuard(code?: string): Pick<DbGuardMap, 'uniqueByFie
   };
 }
 
+export const PRODUCT_DELETE_GUARD = {
+  fk: {
+    code: ERR.PRODUCT.IN_USE,
+    message: '删除瞬间有新的库存或单据挂上了商品，本次未删除，请刷新后重试；长期不用可改为停用',
+  },
+} satisfies Pick<DbGuardMap, 'fk'>;
+
 export const PRODUCT_FK_GUARD = {
   fkByField: (field: string) => {
     if (field.includes('category')) {

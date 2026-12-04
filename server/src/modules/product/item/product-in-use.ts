@@ -3,6 +3,7 @@ import type { ProductBatchDeleteSkipReason } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { exactQuantityNullable, isZeroDecimal } from '@butler/money-kernel';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { productAuditColumns, type ProductLockedRow } from './product-row.js';
 
 type ProductReferenceDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
 
@@ -31,16 +32,75 @@ export async function findReferencedProductIds(
   return counts;
 }
 
-type ProductInUseReason = Exclude<
-  ProductBatchDeleteSkipReason,
-  typeof PRODUCT_BATCH_DELETE_SKIP_REASON.MISSING
->;
-
-interface ProductInUseFacts {
+export interface ProductInUseFacts {
   stockQty: string | null;
   recordCount: number;
   refCount: number;
 }
+
+export interface ProductUsageFacts extends ProductInUseFacts {
+  row: ProductLockedRow;
+}
+
+export async function loadProductUsageFacts(
+  tx: Prisma.TransactionClient,
+  ids: readonly bigint[],
+): Promise<Map<bigint, ProductUsageFacts>> {
+  const factsById = new Map<bigint, ProductUsageFacts>();
+  const unique = [...new Set(ids)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  if (unique.length === 0) return factsById;
+
+  const idList = Prisma.join(unique.map((id) => Prisma.sql`${id}::bigint`));
+  const locked = await tx.$queryRaw<ProductLockedRow[]>`
+    SELECT id, version, ${productAuditColumns()}
+    FROM products
+    WHERE id IN (${idList})
+    ORDER BY id
+    FOR UPDATE
+  `;
+  const aliveIds = locked.map((row) => row.id);
+
+  const stockQty = new Map<string, string>();
+  const recordCount = new Map<string, number>();
+  const refCounts = new Map<bigint, number>();
+  if (aliveIds.length > 0) {
+    const stockIdList = Prisma.join(aliveIds.map((id) => Prisma.sql`${id}::bigint`));
+    const stockRows = await tx.$queryRaw<Array<{ product_id: bigint; qty: string }>>`
+      SELECT product_id, qty::text AS qty FROM inventories
+      WHERE product_id IN (${stockIdList})
+      ORDER BY product_id
+      FOR UPDATE
+    `;
+    for (const row of stockRows) stockQty.set(String(row.product_id), row.qty);
+
+    const recorded = await tx.inventoryRecord.groupBy({
+      by: ['productId'],
+      where: { productId: { in: aliveIds } },
+      _count: { _all: true },
+    });
+    for (const row of recorded) recordCount.set(row.productId.toString(), row._count._all);
+
+    for (const [id, count] of await findReferencedProductIds(tx, aliveIds)) {
+      refCounts.set(id, count);
+    }
+  }
+
+  for (const row of locked) {
+    const key = String(row.id);
+    factsById.set(row.id, {
+      row,
+      stockQty: exactQuantityNullable(stockQty.get(key) ?? null),
+      recordCount: recordCount.get(key) ?? 0,
+      refCount: refCounts.get(row.id) ?? 0,
+    });
+  }
+  return factsById;
+}
+
+type ProductInUseReason = Exclude<
+  ProductBatchDeleteSkipReason,
+  typeof PRODUCT_BATCH_DELETE_SKIP_REASON.MISSING
+>;
 
 export function classifyProductInUse(facts: ProductInUseFacts): ProductInUseReason | null {
   if (facts.refCount > 0) return PRODUCT_BATCH_DELETE_SKIP_REASON.REFERENCED;
@@ -85,27 +145,18 @@ export function throwProductInUse(
   throw new BizException(
     PRODUCT_IN_USE_CODE[reason],
     `商品${productInUseFactText(reason, facts)}${PRODUCT_IN_USE_TAIL[action]}`,
-    { ...facts },
+    {
+      stockQty: facts.stockQty,
+      recordCount: facts.recordCount,
+      refCount: facts.refCount,
+    },
   );
 }
 
-export function toProductInUseFacts(
-  qty: string | null,
-  recordCount: number,
-  refCount: number,
-): ProductInUseFacts {
-  return { stockQty: exactQuantityNullable(qty), recordCount, refCount };
-}
-
-export async function assertProductNotInUse(
-  tx: Prisma.TransactionClient,
-  productId: bigint,
-  qty: string | null,
+export function assertProductNotInUse(
+  facts: ProductUsageFacts,
   action: ProductMutationAction,
-): Promise<void> {
-  const refCount = (await findReferencedProductIds(tx, [productId])).get(productId) ?? 0;
-  const recordCount = await tx.inventoryRecord.count({ where: { productId } });
-  const facts = toProductInUseFacts(qty, recordCount, refCount);
+): void {
   const reason = classifyProductInUse(facts);
   if (reason) throwProductInUse(reason, facts, action);
 }
