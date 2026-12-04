@@ -521,13 +521,13 @@ describe('ProductUpdateService.update · 编辑的保留段语义', () => {
     assert.equal(spy.casCalls, 1);
   });
 
-  it('把编码改成另一个系统自动号（P1002）：拒（VALIDATION_FAILED），一行都不写', async () => {
+  it('把编码改成另一个系统自动号（P1002）：拒（CODE_INVALID，与导入路径同码同形），一行都不写', async () => {
     const { svc, spy } = buildUpdate({ before: { ...beforeRow(), code: 'P1001' } });
     await assert.rejects(
       () => svc.update(updateDto({ code: 'P1002' }), operator),
       (e: unknown) =>
-        bizCodeOf(e) === ERR.VALIDATION.FAILED &&
-        (e as { bizMessage?: string }).bizMessage === AUTO_CODE_RESERVED_MESSAGE,
+        bizCodeOf(e) === ERR.PRODUCT.CODE_INVALID &&
+        (e as { bizMessage?: string }).bizMessage === `编码"P1002"${AUTO_CODE_RESERVED_MESSAGE}`,
     );
 
     assert.equal(spy.casCalls, 0);

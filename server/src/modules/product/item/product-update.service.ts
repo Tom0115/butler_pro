@@ -1,10 +1,4 @@
-import {
-  AUTO_CODE_RESERVED_MESSAGE,
-  ERR,
-  LOG_ACTIONS,
-  LOG_MODULES,
-  isReservedAutoCode,
-} from '@butler/api-contracts';
+import { LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type { ProductDto, ProductUpdateDto } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
@@ -15,6 +9,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { assertCasVersion, requireCasRow } from '../../../common/crud/cas.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
+import { resolveProductCode } from './product-code-plan.js';
 import { lockBrandRow, lockCategoryRow, lockUnitRow } from '../dictionaries/reference-lock.js';
 import {
   PRODUCT_CAS,
@@ -82,12 +77,6 @@ async function loadUpdateBefore(
   return before;
 }
 
-function assertManualCodeNotReserved(dto: ProductUpdateDto, before: ProductUpdateBefore): void {
-  if (dto.code !== undefined && dto.code !== before.code && isReservedAutoCode(dto.code)) {
-    throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
-  }
-}
-
 async function lockUpdateReferences(
   tx: Prisma.TransactionClient,
   plan: UpdatePlan,
@@ -139,8 +128,19 @@ export class ProductUpdateService {
         const id = toDbId(dto.id);
         const before = await loadUpdateBefore(tx, id);
         assertCasVersion(before, PRODUCT_CAS, dto.version);
-        assertManualCodeNotReserved(dto, before);
-        const plan: UpdatePlan = { id, version: dto.version, ...buildProductUpdatePatch(before, dto) };
+        const codePlan = resolveProductCode({
+          raw: dto.code,
+          action: 'update',
+          beforeCode: before.code,
+        });
+        const plan: UpdatePlan = {
+          id,
+          version: dto.version,
+          ...buildProductUpdatePatch(before, {
+            ...dto,
+            code: codePlan.kind === 'manual' ? codePlan.code : undefined,
+          }),
+        };
         if (plan.changed.length === 0) {
           return toProductDto(await loadProductDetailRow(tx, id));
         }
