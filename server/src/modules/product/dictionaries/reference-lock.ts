@@ -3,7 +3,6 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { disabledMessage } from '../../../common/utils/disabled-message.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
-import type { PrismaService } from '../../prisma/prisma.service.js';
 
 type ReferenceLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
 
@@ -104,16 +103,4 @@ export async function lockCategoryRow(
   if (rows.length === 0) {
     throw new BizException(CATEGORY_NOT_FOUND_ON_WRITE.code, CATEGORY_NOT_FOUND_ON_WRITE.message);
   }
-}
-
-export async function assertUnitExists(
-  db: Prisma.TransactionClient | PrismaService,
-  unitId: string | bigint,
-  retained = false,
-): Promise<void> {
-  const unit = await db.unit.findUnique({
-    where: { id: toDbId(unitId) },
-    select: { name: true, status: true },
-  });
-  assertUnitUsable(unit, { retained });
 }

@@ -1,4 +1,4 @@
-import type { ProductStatus, ProductUpdateDto } from '@butler/api-contracts';
+import { PRICE_TARGET, type ProductStatus, type ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 import { buildProductSearchText } from './product-search-text.js';
@@ -9,6 +9,7 @@ import {
   DUP_SEPARATOR,
   sameDecimalValue,
   splitAliasColumn,
+  type PriceChange,
   type ProductEditableInput,
 } from './product-write.js';
 
@@ -34,10 +35,17 @@ export interface ProductUpdateBefore {
 
 export type ProductWriteRow = ReturnType<typeof buildProductWriteRow>;
 
-interface ProductUpdatePatch {
+export interface ProductUnitChange {
+  fromId: bigint;
+  toId: bigint;
+}
+
+export interface ProductUpdatePatch {
   input: ProductEditableInput;
   data: ProductUpdateData;
   changed: ComparableKey[];
+  priceChanges: PriceChange[];
+  unitChange?: ProductUnitChange;
 }
 
 function mergeProductInput(
@@ -100,6 +108,18 @@ const DERIVED_KEYS = ['searchText', 'dupKey', 'nameNorm', 'specNorm'] as const s
 
 export const PRODUCT_DERIVED_COLUMNS: ReadonlySet<ComparableKey> = new Set(DERIVED_KEYS);
 
+function searchTextDiffBaseline(before: ProductUpdateBefore): string {
+  const parts = {
+    name: before.name,
+    code: before.code,
+    spec: before.spec,
+    aliases: splitAliasColumn(before.aliases),
+  };
+  return before.searchText === buildProductSearchText(parts)
+    ? canonicalSearchText(parts)
+    : before.searchText;
+}
+
 function diffProductWrite(
   write: ProductWriteRow,
   before: ProductUpdateBefore,
@@ -123,28 +143,31 @@ function diffProductWrite(
   for (const key of QUANTITY_KEYS) keep(key, sameDecimalValue(write[key], before[key]));
   for (const key of DERIVED_KEYS) {
     if (key === 'searchText') {
-      const beforeAliases = splitAliasColumn(before.aliases);
-      const beforeAsStored = buildProductSearchText({
-        name: before.name,
-        code: before.code,
-        spec: before.spec,
-        aliases: beforeAliases,
-      });
-      const expected =
-        before.searchText === beforeAsStored
-          ? canonicalSearchText({
-              name: before.name,
-              code: before.code,
-              spec: before.spec,
-              aliases: beforeAliases,
-            })
-          : before.searchText;
-      keep('searchText', write.searchText === expected);
+      keep('searchText', write.searchText === searchTextDiffBaseline(before));
       continue;
     }
     keep(key, write[key] === before[key]);
   }
   return { data, changed };
+}
+
+function collectPriceChanges(data: ProductUpdateData, before: ProductUpdateBefore): PriceChange[] {
+  const changes: PriceChange[] = [];
+  if (data.salePrice !== undefined) {
+    changes.push({
+      target: PRICE_TARGET.SALE,
+      from: before.salePrice.toString(),
+      to: data.salePrice,
+    });
+  }
+  if (data.purchasePrice !== undefined) {
+    changes.push({
+      target: PRICE_TARGET.PURCHASE,
+      from: before.purchasePrice != null ? before.purchasePrice.toString() : null,
+      to: data.purchasePrice,
+    });
+  }
+  return changes;
 }
 
 export function buildProductUpdatePatch(
@@ -154,5 +177,13 @@ export function buildProductUpdatePatch(
   const input = mergeProductInput(before, dto);
   const write = buildProductWriteRow(input);
   const { data, changed } = diffProductWrite(write, before);
-  return { input, data, changed };
+  return {
+    input,
+    data,
+    changed,
+    priceChanges: collectPriceChanges(data, before),
+    ...(data.unitId !== undefined
+      ? { unitChange: { fromId: before.unitId, toId: data.unitId } }
+      : {}),
+  };
 }

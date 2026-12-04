@@ -15,7 +15,7 @@ export const PRODUCT_CAS: CasDomain = {
   conflict: PRODUCT_VERSION_CONFLICT,
 };
 
-export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByField'> {
+export function productUniqueGuard(code?: string): Pick<DbGuardMap, 'uniqueByField'> {
   return {
     uniqueByField: (target) => {
       if (target.includes('dup_key')) {
@@ -28,7 +28,7 @@ export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByFiel
       if (target.includes('code')) {
         return {
           code: ERR.PRODUCT.CODE_EXISTS,
-          message: `商品编码"${code}"已存在`,
+          message: code !== undefined ? `商品编码"${code}"已存在` : '商品编码已存在',
           details: { uniqueField: 'code' },
         };
       }

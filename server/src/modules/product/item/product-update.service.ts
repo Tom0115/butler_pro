@@ -3,7 +3,6 @@ import {
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
-  PRICE_TARGET,
   isReservedAutoCode,
 } from '@butler/api-contracts';
 import type { ProductDto, ProductUpdateDto } from '@butler/api-contracts';
@@ -17,12 +16,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { assertCasVersion, requireCasRow } from '../../../common/crud/cas.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
-import {
-  assertUnitExists,
-  lockBrandRow,
-  lockCategoryRow,
-  lockUnitRow,
-} from '../dictionaries/reference-lock.js';
+import { lockBrandRow, lockCategoryRow, lockUnitRow } from '../dictionaries/reference-lock.js';
 import {
   PRODUCT_CAS,
   PRODUCT_FK_GUARD,
@@ -30,28 +24,103 @@ import {
   productUniqueGuard,
 } from './product-guard.js';
 import { assertProductNotInUse } from './product-in-use.js';
-import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
 import {
-  recordPriceHistory,
-  type PriceChange,
-} from './product-write.js';
+  loadProductDetailRow,
+  productAuditSnapshot,
+  toProductDto,
+  type ProductAuditRow,
+} from './product-row.js';
+import { recordPriceHistory } from './product-write.js';
 import {
   buildProductUpdatePatch,
   PRODUCT_DERIVED_COLUMNS,
-  type ComparableKey,
   type ProductUpdateBefore,
-  type ProductUpdateData,
+  type ProductUpdatePatch,
+  type ProductUnitChange,
 } from './product-diff.js';
 
-type UpdateContext = {
-  id: bigint;
-  version: number;
-  before: ProductUpdateBefore;
-  data: ProductUpdateData;
-  changed: ComparableKey[];
-  beforeUnitName: string | null;
-  afterUnitName: string | null;
-};
+type UpdatePlan = ProductUpdatePatch & { id: bigint; version: number };
+
+type ProductCasRow = ProductAuditRow & { id: bigint; version: number };
+
+type UnitNames = { from: string | null; to: string | null };
+
+type UpdateBeforeRow = ProductUpdateBefore & { version: number };
+
+async function loadUpdateBefore(
+  tx: Prisma.TransactionClient,
+  id: bigint,
+): Promise<UpdateBeforeRow> {
+  const before = await tx.product.findUnique({
+    where: { id },
+    select: {
+      code: true,
+      name: true,
+      salePrice: true,
+      purchasePrice: true,
+      status: true,
+      unitId: true,
+      brandId: true,
+      spec: true,
+      aliases: true,
+      categoryId: true,
+      minStock: true,
+      maxStock: true,
+      remark: true,
+      searchText: true,
+      dupKey: true,
+      nameNorm: true,
+      specNorm: true,
+      version: true,
+    },
+  });
+  if (!before) {
+    throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
+  }
+  return before;
+}
+
+function assertManualCodeNotReserved(dto: ProductUpdateDto, before: ProductUpdateBefore): void {
+  if (dto.code !== undefined && dto.code !== before.code && isReservedAutoCode(dto.code)) {
+    throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
+  }
+}
+
+async function lockUpdateReferences(
+  tx: Prisma.TransactionClient,
+  plan: UpdatePlan,
+): Promise<UnitNames | undefined> {
+  if (plan.data.categoryId != null) {
+    await lockCategoryRow(tx, plan.data.categoryId);
+  }
+  if (plan.data.brandId != null) {
+    await lockBrandRow(tx, plan.data.brandId);
+  }
+  if (!plan.unitChange) {
+    return undefined;
+  }
+  return {
+    from: await lockUnitRow(tx, plan.unitChange.fromId, true),
+    to: await lockUnitRow(tx, plan.unitChange.toId),
+  };
+}
+
+async function assertUnitChangeAllowed(
+  tx: Prisma.TransactionClient,
+  inventory: InventoryService,
+  id: bigint,
+  unitChange?: ProductUnitChange,
+): Promise<void> {
+  if (!unitChange) return;
+  const lockedRow = await tx.$queryRaw<Array<{ id: bigint }>>`
+    SELECT id FROM products WHERE id = ${id} FOR UPDATE
+  `;
+  if (lockedRow.length === 0) {
+    throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
+  }
+  const qty = await inventory.findLockedStockQty(tx, id);
+  await assertProductNotInUse(tx, id, qty, 'unit');
+}
 
 @Injectable()
 export class ProductUpdateService {
@@ -65,167 +134,71 @@ export class ProductUpdateService {
     return withWriteTx(
       this.prisma,
       {
-        ...productUniqueGuard(dto.code ?? ''),
+        ...productUniqueGuard(dto.code),
         ...PRODUCT_FK_GUARD,
         context: 'productUpdate',
       },
       async (tx) => {
-        const ctx = await this.buildUpdateContext(tx, dto);
-        if (ctx.changed.length === 0) {
-          return toProductDto(await loadProductDetailRow(tx, ctx.id));
+        const id = toDbId(dto.id);
+        const before = await loadUpdateBefore(tx, id);
+        assertCasVersion(before, PRODUCT_CAS, dto.version);
+        assertManualCodeNotReserved(dto, before);
+        const plan: UpdatePlan = { id, version: dto.version, ...buildProductUpdatePatch(before, dto) };
+        if (plan.changed.length === 0) {
+          return toProductDto(await loadProductDetailRow(tx, id));
         }
-        await this.lockChangedDictionaryRows(tx, ctx);
-        await this.assertUnitChangeEligible(tx, ctx);
-        return this.applyUpdate(tx, ctx, operator);
+        const unitNames = await lockUpdateReferences(tx, plan);
+        await assertUnitChangeAllowed(tx, this.inventory, id, plan.unitChange);
+        const rows = await tx.product.updateManyAndReturn({
+          where: { id: plan.id, version: plan.version },
+          data: { ...plan.data, version: { increment: 1 } },
+        });
+        const updated = await requireCasRow(
+          rows[0] ?? null,
+          () =>
+            tx.product.findUnique({
+              where: { id: plan.id },
+              select: { version: true },
+            }),
+          PRODUCT_CAS,
+          plan.version,
+        );
+        await recordPriceHistory(tx, updated.id, operator.username, plan.priceChanges);
+        return this.finishUpdate(tx, { before, updated, plan, unitNames, operator });
       },
     );
   }
 
-  private async buildUpdateContext(
+  private async finishUpdate(
     tx: Prisma.TransactionClient,
-    dto: ProductUpdateDto,
-  ): Promise<UpdateContext> {
-    const id = toDbId(dto.id);
-    const before = await tx.product.findUnique({
-      where: { id },
-      select: {
-        code: true,
-        name: true,
-        salePrice: true,
-        purchasePrice: true,
-        status: true,
-        unitId: true,
-        brandId: true,
-        spec: true,
-        aliases: true,
-        categoryId: true,
-        minStock: true,
-        maxStock: true,
-        remark: true,
-        searchText: true,
-        dupKey: true,
-        nameNorm: true,
-        specNorm: true,
-        version: true,
-      },
-    });
-    if (!before) {
-      throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
-    }
-    assertCasVersion(before, PRODUCT_CAS, dto.version);
-
-    if (dto.code !== undefined && dto.code !== before.code && isReservedAutoCode(dto.code)) {
-      throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
-    }
-
-    const { data, changed } = buildProductUpdatePatch(before, dto);
-
-    if (dto.unitId !== undefined) {
-      await assertUnitExists(tx, dto.unitId, data.unitId === undefined);
-    }
-
-    return {
-      id,
-      version: dto.version,
-      before,
-      data,
-      changed,
-      beforeUnitName: null,
-      afterUnitName: null,
-    };
-  }
-
-  private async lockChangedDictionaryRows(
-    tx: Prisma.TransactionClient,
-    ctx: UpdateContext,
-  ): Promise<void> {
-    if (ctx.data.categoryId != null) {
-      await lockCategoryRow(tx, ctx.data.categoryId);
-    }
-    if (ctx.data.brandId != null) {
-      await lockBrandRow(tx, ctx.data.brandId, false);
-    }
-    if (ctx.data.unitId !== undefined) {
-      ctx.beforeUnitName = await lockUnitRow(tx, ctx.before.unitId, true);
-      ctx.afterUnitName = await lockUnitRow(tx, ctx.data.unitId);
-    }
-  }
-
-  private async assertUnitChangeEligible(
-    tx: Prisma.TransactionClient,
-    ctx: UpdateContext,
-  ): Promise<void> {
-    if (ctx.data.unitId === undefined) return;
-    const lockedRow = await tx.$queryRaw<Array<{ id: bigint }>>`
-      SELECT id FROM products WHERE id = ${ctx.id} FOR UPDATE
-    `;
-    if (lockedRow.length === 0) {
-      throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
-    }
-    const qty = await this.inventory.findLockedStockQty(tx, ctx.id);
-    await assertProductNotInUse(tx, ctx.id, qty, 'unit');
-  }
-
-  private async applyUpdate(
-    tx: Prisma.TransactionClient,
-    ctx: UpdateContext,
-    operator: AuthUser,
+    deps: {
+      before: UpdateBeforeRow;
+      updated: ProductCasRow;
+      plan: UpdatePlan;
+      unitNames?: UnitNames;
+      operator: AuthUser;
+    },
   ): Promise<ProductDto> {
-    const rows = await tx.product.updateManyAndReturn({
-      where: { id: ctx.id, version: ctx.version },
-      data: { ...ctx.data, version: { increment: 1 } },
-    });
-
-    const updated = await requireCasRow(
-      rows[0] ?? null,
-      () =>
-        tx.product.findUnique({
-          where: { id: ctx.id },
-          select: { version: true },
-        }),
-      PRODUCT_CAS,
-      ctx.version,
-    );
-
-    const priceChanges: PriceChange[] = [];
-    if (ctx.data.salePrice !== undefined) {
-      priceChanges.push({
-        target: PRICE_TARGET.SALE,
-        from: ctx.before.salePrice.toString(),
-        to: ctx.data.salePrice,
-      });
-    }
-    if (ctx.data.purchasePrice !== undefined) {
-      priceChanges.push({
-        target: PRICE_TARGET.PURCHASE,
-        from: ctx.before.purchasePrice != null ? ctx.before.purchasePrice.toString() : null,
-        to: ctx.data.purchasePrice,
-      });
-    }
-    if (priceChanges.length > 0) {
-      await recordPriceHistory(tx, updated.id, operator.username, priceChanges);
-    }
-
-    const detailRow = await loadProductDetailRow(tx, updated.id);
-    const businessChanged = ctx.changed.filter((key) => !PRODUCT_DERIVED_COLUMNS.has(key));
-    const derivedOnly = businessChanged.length === 0 && ctx.changed.length > 0;
+    const detailRow = await loadProductDetailRow(tx, deps.plan.id);
+    const businessChanged = deps.plan.changed.filter((key) => !PRODUCT_DERIVED_COLUMNS.has(key));
+    const derivedOnly = businessChanged.length === 0 && deps.plan.changed.length > 0;
     await this.opLog.log(
       {
-        userId: operator.id,
-        username: operator.username,
+        userId: deps.operator.id,
+        username: deps.operator.username,
         module: LOG_MODULES.PRODUCT,
         action: LOG_ACTIONS.PRODUCT_UPDATE,
-        targetId: updated.id,
-        targetDesc: `商品 ${updated.name}（${updated.code}）`,
+        targetId: deps.updated.id,
+        targetDesc: `商品 ${deps.updated.name}（${deps.updated.code}）`,
         detail: {
-          before: productAuditSnapshot(ctx.before),
-          after: productAuditSnapshot(updated),
+          before: productAuditSnapshot(deps.before),
+          after: productAuditSnapshot(deps.updated),
           changed: businessChanged,
-          ...(ctx.data.unitId !== undefined
+          ...(deps.plan.unitChange && deps.unitNames
             ? {
                 unitChange: {
-                  from: ctx.beforeUnitName,
-                  to: ctx.afterUnitName,
+                  from: deps.unitNames.from,
+                  to: deps.unitNames.to,
                   pricesRetained: true,
                 },
               }

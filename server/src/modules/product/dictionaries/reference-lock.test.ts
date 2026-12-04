@@ -2,9 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
-import type { PrismaService } from '../../prisma/prisma.service.js';
 import {
-  assertUnitExists,
   lockBrandRow,
   lockCategoryRow,
   lockUnitRow,
@@ -152,33 +150,5 @@ describe('lockCategoryRow', () => {
     const { code, message } = await catchBiz(() => lockCategoryRow(db, '9'));
     assert.equal(code, ERR.PRODUCT.CATEGORY_NOT_FOUND);
     assert.equal(message, '所选分类不存在或已被删除，请重新选择');
-  });
-});
-
-describe('assertUnitExists（ORM 路径，不持锁）', () => {
-  function rowDb(row: { name: string; status: string } | null) {
-    const seen: Array<{ where?: unknown; select?: unknown }> = [];
-    const db = {
-      unit: {
-        findUnique: async (args: { where?: unknown; select?: unknown }) => {
-          seen.push(args);
-          return row;
-        },
-      },
-    } as unknown as PrismaService;
-    return { db, seen };
-  }
-
-  it('只读 name/status，停用 + retained 放行', async () => {
-    const { db, seen } = rowDb({ name: '箱', status: UNIT_STATUS.DISABLED });
-    await assertUnitExists(db, '5', true);
-    assert.deepEqual(seen[0]?.select, { name: true, status: true });
-  });
-
-  it('不存在 → UNIT_NOT_FOUND，与锁路径同一句文案', async () => {
-    const { db } = rowDb(null);
-    const { code, message } = await catchBiz(() => assertUnitExists(db, '5'));
-    assert.equal(code, ERR.PRODUCT.UNIT_NOT_FOUND);
-    assert.equal(message, '所选单位不存在或已被删除，请重新选择');
   });
 });
