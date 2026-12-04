@@ -202,14 +202,14 @@ export class ProductUpdateService {
     if (ctx.data.salePrice !== undefined) {
       priceChanges.push({
         target: PRICE_TARGET.SALE,
-        from: exactMoney(ctx.before.salePrice),
+        from: ctx.before.salePrice.toString(),
         to: ctx.data.salePrice,
       });
     }
     if (ctx.data.purchasePrice !== undefined) {
       priceChanges.push({
         target: PRICE_TARGET.PURCHASE,
-        from: ctx.before.purchasePrice != null ? exactMoney(ctx.before.purchasePrice) : null,
+        from: ctx.before.purchasePrice != null ? ctx.before.purchasePrice.toString() : null,
         to: ctx.data.purchasePrice,
       });
     }
