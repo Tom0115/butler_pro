@@ -132,6 +132,19 @@
 
 ### 6. 契约与校验
 
+#### 校验三层防线（写/挪任何校验前先按表归位，禁止跨层复读）
+
+| 层 | 唯一职责 | 违反判据 | 本仓落点 |
+| --- | --- | --- | --- |
+| L1 契约层 | 形态与清洗：strict 禁未知键、禁 number、长度、集合上限、文本清洗、字段级中文定位 | 只代表格式/边界不合法（超长、带空格、多未知键），不碰库即可判 | api-contracts schema + `ZodValidationPipe`；服务层信任之，禁复读 |
+| L2 共享领域原语 | 领域不变量守护 | 产生坏业务事实（出库变加库存、min>max 落库、状态机损坏） | 收口在最底层共享写入函数（`changeStock`/`buildProductWriteRow`/`applyCreation`），不能只写在某个外层调用方 |
+| L3 数据库层 | 物理完整性终极底线 | 永久污染数据 / 对账冲正翻倍 | CHECK / 唯一索引 / FK / 只增 ACL；撞键由 guardDb 翻译（坑 149），登记册见 database.md，兜底义务见 §12 |
+
+- 归位判据就一问：**违反这条规则产生的是什么**——格式不合法归 L1；坏业务事实归 L2 且必须收口在共享原语内；物理污染归 L3。
+- 形状与状态分离：同一条规则的形状面归 L1、依赖 before 的状态面归 L2。商品编码形状（空格/字符集）唯一在契约层 `codeIssue`（update 服务曾复读，2026-12-04 退役）；「改成保留段」依赖 before，是 L2 状态规则，契约层拦会废自动码商品编辑回传（P+数字必须放行）。
+- 多门自守、单门不囤：多入口的 L2 原语（`applyCreation` 供 HTTP+导入两扇门）必须在原语内重持跨门不变量；单门端点服务不复制 L1——新入口的防线是「新增写端点必须登记契约 + check-crud REGISTRY」，不是服务层囤防御性复读。
+- 双层并存是合法形态：库存区间 min>max 在 L1（`stockRangeRefine` 定位 maxStock 字段报错）与 L2（`buildProductWriteRow` 自守）各一份、职责不同；两份都不可缺时登记（坑 212 四点对称），防止日后被当冗余误删。
+
 - 单行文本用 `requiredTextField`/`nullableTextField`（换行**换成空格**）；textarea 必须 `nullableTextAreaField`（坑 145）；编码走 `normalizeCodeInput` + `isIdentifierCharset`。
 - 每个 `z.array` 必须有 `.max()`，值取业务实录量乘两个数量级；Excel 导入类端点 body 只守信封，行内字段服务层逐行 `safeParse`（坑 146）。
 - 对象级 `.refine` 只许落在终端 schema；共用 DTO 加字段要核对全部引用端点。
