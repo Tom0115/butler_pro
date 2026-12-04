@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { AUTO_CODE_PREFIX, AUTO_CODE_RESERVED_PATTERN, ERR } from '@butler/api-contracts';
 import {
-  assertCodeShape,
   isAutoCodeConflict,
   nextAutoCode,
   reserveAutoCodes,
@@ -57,33 +56,6 @@ describe('nextAutoCode', () => {
       $queryRaw: () => Promise.resolve([{}]),
     } as unknown as Db;
     await assert.rejects(() => nextAutoCode(db), /商品编码计数器未返回序号/);
-  });
-});
-
-describe('assertCodeShape', () => {
-  const codeOf = (fn: () => void): string => {
-    try {
-      fn();
-    } catch (e) {
-      return (e as { bizCode?: string }).bizCode ?? '';
-    }
-    return '';
-  };
-
-  it('手填占用 P+数字保留段被拒（错误码 PRODUCT_CODE_INVALID）', () => {
-    assert.equal(codeOf(() => assertCodeShape('P1001')), ERR.PRODUCT.CODE_INVALID);
-  });
-
-  it('系统自动分配的号跳过保留段判定（否则自动分配全废）', () => {
-    assert.doesNotThrow(() => assertCodeShape('P1001', { origin: 'auto' }));
-  });
-
-  it('禁空白/字符集两条按同一份 codeIssue 口径报错', () => {
-    assert.equal(codeOf(() => assertCodeShape('A B')), ERR.PRODUCT.CODE_INVALID);
-
-    assert.equal(codeOf(() => assertCodeShape('A😀')), ERR.PRODUCT.CODE_INVALID);
-    assert.equal(codeOf(() => assertCodeShape('А-1')), ERR.PRODUCT.CODE_INVALID);
-    assert.doesNotThrow(() => assertCodeShape('A-1'));
   });
 });
 

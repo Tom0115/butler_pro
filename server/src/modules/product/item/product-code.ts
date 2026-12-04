@@ -18,14 +18,6 @@ type CodeQueryDb = Pick<CodeDb, '$queryRaw'>;
 
 export type ProductCodeOrigin = 'auto' | 'manual';
 
-export function assertCodeShape(code: string, opts: { origin?: ProductCodeOrigin } = {}): void {
-  const issue = codeIssue(code);
-  if (issue) throw new BizException(ERR.PRODUCT.CODE_INVALID, `编码"${code}"${issue}`);
-  if (opts.origin !== 'auto' && isReservedAutoCode(code)) {
-    throw new BizException(ERR.PRODUCT.CODE_INVALID, `编码"${code}"${AUTO_CODE_RESERVED_MESSAGE}`);
-  }
-}
-
 export function assertCreationCode(code: string, origin: ProductCodeOrigin): void {
   if (origin === 'auto') {
     if (!isReservedAutoCode(code)) {
