@@ -46,7 +46,7 @@ export type StockListQuery = z.infer<typeof StockListQuerySchema>;
 // 实时库存行（一个商品一行）：warningType negative = 负库存（红，待补录入库——负库存放开后是实物已出、账未入的台账信号）/ low = 低于下限（红，该进货）/ high = 高于上限（黄，积压）/ null = 正常或未设阈值
 export const StockItemDtoSchema = z.object({
   productId: idField(),
-  productCode: z.string(),
+  code: z.string(),
   productName: z.string(),
   spec: z.string().nullable(),
   brandName: z.string().nullable(),

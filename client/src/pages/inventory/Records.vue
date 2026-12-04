@@ -49,7 +49,7 @@ const columns: ProColumn[] = [
   // 单据/客户（2026-10-12，智慧记商品流水对标）：来源单据号与客户随流水带出；期初/调整无单据显 —
   // 单号链接按类型分派跳对应单据详情（共享 record-link 分派）
   { key: 'orderNo', title: '单据', width: 140, slot: 'orderNo' },
-  { key: 'productCode', title: '商品编码', width: 90 },
+  { key: 'code', title: '商品编码', width: 90 },
   { key: 'productName', title: '商品名称', minWidth: 140 },
   // 规格型号独立列（名称/规格平权，对齐实时库存/商品列表；服务端 DTO 2026-10-11 补 spec）
   { key: 'spec', title: '规格型号', width: 200, minWidth: 110, format: (row) => String((row as InventoryRecordDto).spec ?? '') },

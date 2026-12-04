@@ -82,7 +82,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
       makeReturnLine({
         productId: it.productId ?? undefined,
         name: it.productName,
-        code: it.productCode ?? '',
+        code: it.code ?? '',
         brand: it.brand ?? '',
         spec: it.spec ?? '',
         unit: it.unitName ?? '',
@@ -172,7 +172,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
       makeReturnLine({
         productId: it.productId ?? undefined,
         name: it.productName,
-        code: it.productCode ?? '',
+        code: it.code ?? '',
         brand: it.brand ?? '',
         spec: it.spec ?? '',
         unit: it.unitName ?? '',

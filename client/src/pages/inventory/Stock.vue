@@ -163,7 +163,7 @@ const { data: listData, isFetching } = useQuery({
 // 空态提示（文案唯一来源 utils/empty-hint，与商品列表共用）
 
 const columns = computed<ProColumn[]>(() => [
-  { key: 'productCode', title: '编码', width: 100 },
+  { key: 'code', title: '编码', width: 100 },
   // 名称/规格独立列（一等公民，对齐商品列表 product-columns 2026-10-03 定稿：规格 200/110
   // 定宽待遇）；超长省略 + 悬停 title 走表格展示通道；栏头两字以内（2026-10-11 定稿）
   { key: 'productName', title: '名称', width: 160 },
@@ -203,7 +203,7 @@ function openRecordDrawer(row: StockItemDto) {
   recordTarget.value = {
     id: row.productId,
     name: row.productName,
-    code: row.productCode,
+    code: row.code,
     spec: row.spec,
   };
 }

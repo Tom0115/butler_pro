@@ -12,7 +12,7 @@ type ReturnItem = SaleReturnDto['items'][number];
 export function returnItemColumns(): ProColumn[] {
   return [
     { key: 'productName', title: '商品名称', minWidth: 180 },
-    { key: 'productCode', title: '编码', width: 100, format: (r) => dash((r as ReturnItem).productCode) },
+    { key: 'code', title: '编码', width: 100, format: (r) => dash((r as ReturnItem).code) },
     { key: 'spec', title: '规格型号', width: 130, format: (r) => dash((r as ReturnItem).spec) },
     { key: 'unitName', title: '单位', width: 60, align: 'center', format: (r) => dash((r as ReturnItem).unitName) },
     { key: 'qty', title: '数量', width: 90, align: 'right' },

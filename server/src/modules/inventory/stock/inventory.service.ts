@@ -34,7 +34,7 @@ type StockListRawRow = {
 
 type StockRecordRawRow = {
   id: bigint | null;
-  productCode: string | null;
+  code: string | null;
   productName: string | null;
   spec: string | null;
   changeQty: string | null;
@@ -266,7 +266,7 @@ export class InventoryService {
           : null;
     return {
       productId: toWireId(row.id),
-      productCode: row.code!,
+      code: row.code!,
       productName: row.name!,
       spec: row.spec,
       brandName: row.brandName,
@@ -322,7 +322,7 @@ export class InventoryService {
     const offset = (query.page - 1) * query.pageSize;
     const rows = await this.prisma.$queryRaw<StockRecordRawRow[]>`
       WITH matched AS (
-        SELECT r.id, p.code AS "productCode", p.name AS "productName", p.spec,
+        SELECT r.id, p.code AS "code", p.name AS "productName", p.spec,
                r.change_qty::text AS "changeQty", r.after_qty::text AS "afterQty",
                r.biz_type::text AS "bizType", r.biz_id AS "bizId", r.remark,
                u.name AS "operatorName", r.created_at AS "createdAt",
@@ -362,7 +362,7 @@ export class InventoryService {
   private toStockRecordRow(row: StockRecordRawRow & { id: bigint }) {
     return {
       id: toWireId(row.id),
-      productCode: row.productCode!,
+      code: row.code!,
       productName: row.productName!,
       spec: row.spec,
       changeQty: exactQuantity(row.changeQty ?? '0'),

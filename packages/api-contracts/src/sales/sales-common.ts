@@ -76,7 +76,7 @@ export const SaleItemDtoSchema = z.object({
   id: idField(),
   productId: idField().nullable(),
   productName: z.string(),
-  productCode: z.string().nullable(),
+  code: z.string().nullable(),
   brand: z.string().nullable(),
   spec: z.string().nullable(),
   unitName: z.string(),

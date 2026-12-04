@@ -56,7 +56,7 @@ export function saleReturnToDto(row: ReturnRow) {
       id: toWireId(i.id),
       productId: toWireIdOrNull(i.productId),
       productName: i.productName,
-      productCode: i.productCode,
+      code: i.productCode,
       brand: i.brandName,
       spec: i.spec,
       unitName: i.unitName,

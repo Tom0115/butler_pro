@@ -188,7 +188,7 @@ test('销售明细 qty：数量域收口（正数、两位小数文本）', () =
     id: '1',
     productId: '1',
     productName: '商品',
-    productCode: null,
+    code: null,
     brand: null,
     spec: null,
     unitName: '个',

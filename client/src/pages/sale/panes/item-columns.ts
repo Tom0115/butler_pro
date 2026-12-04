@@ -19,7 +19,7 @@ export function saleItemColumns(): ProColumn[] {
       minWidth: 200,
       format: (row) => String(row.productName ?? ''),
     },
-    { key: 'productCode', title: '编码', width: 100, format: (row) => String(row.productCode ?? '') },
+    { key: 'code', title: '编码', width: 100, format: (row) => String(row.code ?? '') },
     { key: 'spec', title: '规格型号', width: 130, format: (row) => String(row.spec ?? '') },
     {
       key: 'unitName',

@@ -10,7 +10,7 @@ import { inventoryBizTypeSchema } from './biz-types.js';
 
 export const InventoryRecordDtoSchema = z.object({
   id: idField(),
-  productCode: z.string(),
+  code: z.string(),
   productName: z.string(),
   spec: z.string().nullable(), // 规格型号（商品档案现读；名称/规格平权，独立列）
   changeQty: quantityDtoSchema(), // 负 = 出库/退货方向

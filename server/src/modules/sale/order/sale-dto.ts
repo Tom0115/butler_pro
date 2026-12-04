@@ -73,7 +73,7 @@ export function saleToDto(row: SaleDetailRow) {
       productId: toWireIdOrNull(i.productId),
 
       productName: i.productName,
-      productCode: i.productCode,
+      code: i.productCode,
       brand: i.brandName,
       spec: i.spec,
       unitName: i.unitName,

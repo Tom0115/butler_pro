@@ -19,7 +19,7 @@ export function dtoToLine(it: SaleItemDto): PosLine {
     key: seq++,
     productId: it.productId ?? undefined,
     name: it.productName,
-    code: it.productCode ?? undefined,
+    code: it.code ?? undefined,
     spec: it.spec,
     brand: it.brand,
     unit: it.unitName,
