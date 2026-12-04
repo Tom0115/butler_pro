@@ -23,7 +23,7 @@ import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { logger } from '../../../common/logger/logger.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { splitImportAliases } from './import-rules.js';
-import { analyzeImportRows } from './product-import-analysis.js';
+import { analyzeImportRows, manualCodeOf } from './product-import-analysis.js';
 
 const COLUMN_BY_CODE: Record<string, string> = {
   [ERR.PRODUCT.CODE_EXISTS]: '编码',
@@ -92,7 +92,7 @@ export class ProductImportCommitService {
             results.push({
               row: state.row,
               status: IMPORT_ROW_COMMIT_STATUS.SKIPPED,
-              code: state.codeNorm || null,
+              code: manualCodeOf(state),
               productId: null,
               issues: state.issues,
             });
@@ -100,8 +100,9 @@ export class ProductImportCommitService {
           }
         }
 
-        const origin = state.codeNorm === '' ? ('auto' as const) : ('manual' as const);
-        const code = origin === 'auto' ? reservedCodes[autoCursor++] : state.codeNorm;
+        const manual = manualCodeOf(state);
+        const origin = manual != null ? ('manual' as const) : ('auto' as const);
+        const code = manual != null ? manual : reservedCodes[autoCursor++];
         try {
           const written = await runInSavepoint(tx, String(i), () =>
             this.inserter.applyCreation(
@@ -127,7 +128,7 @@ export class ProductImportCommitService {
             ),
           );
           if (state.dupKey != null) importedNameKeys.add(state.dupKey);
-          if (state.codeNorm) importedCodes.add(state.codeNorm.toLowerCase());
+          if (manual != null) importedCodes.add(manual.toLowerCase());
           results.push({
             row: state.row,
             status: IMPORT_ROW_COMMIT_STATUS.IMPORTED,
@@ -145,7 +146,7 @@ export class ProductImportCommitService {
             results.push({
               row: state.row,
               status: duplicateSkipped ? IMPORT_ROW_COMMIT_STATUS.SKIPPED : IMPORT_ROW_COMMIT_STATUS.FAILED,
-              code: duplicateSkipped ? state.codeNorm || null : null,
+              code: duplicateSkipped ? manualCodeOf(state) : null,
               productId: null,
               issues: [
                 ...state.issues,

@@ -15,7 +15,7 @@ import {
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { assertCodeShape } from '../item/product-code.js';
+import { resolveProductCode, type ProductCodePlan } from '../item/product-code-plan.js';
 import { dupKeyOf } from '../item/product-write.js';
 import { addImportIssue, excelRowOf, importRowHasError, importRowHasWarning, mapZodIssues } from './import-rules.js';
 import { applyExistingDuplicates, applyFileDuplicates } from './product-import-duplicates.js';
@@ -33,8 +33,7 @@ export interface ImportAnalysisRow {
   duplicate: boolean;
   duplicateKind?: 'name' | 'code';
   duplicateKey?: string;
-  codeNorm: string;
-  codeInvalid: boolean;
+  codePlan: ProductCodePlan | null;
   brandOk: boolean;
   brandId: bigint | null;
   categoryId: bigint | null;
@@ -43,6 +42,9 @@ export interface ImportAnalysisRow {
   preview?: ImportRowPreviewDto;
   status: ImportRowStatus;
 }
+
+export const manualCodeOf = (row: ImportAnalysisRow): string | null =>
+  row.codePlan?.kind === 'manual' ? row.codePlan.code : null;
 
 interface ImportAnalysisResult {
   rows: ImportAnalysisRow[];
@@ -74,8 +76,7 @@ export async function analyzeImportRows(
         data: null,
         issues: mapZodIssues(parsed.error),
         duplicate: false,
-        codeNorm: '',
-        codeInvalid: false,
+        codePlan: null,
         brandOk: true,
         brandId: null,
         categoryId: null,
@@ -91,8 +92,7 @@ export async function analyzeImportRows(
       data,
       issues: [],
       duplicate: false,
-      codeNorm: normalizeCodeInput(data.code),
-      codeInvalid: false,
+      codePlan: null,
       brandOk: true,
       brandId: null,
       categoryId: null,
@@ -135,19 +135,17 @@ export async function analyzeImportRows(
 
     applyDictionaryValidation(work, dictionaries, missing, seen);
 
-    if (work.codeNorm && !work.codeInvalid) {
-      try {
-        assertCodeShape(work.codeNorm);
-      } catch (e) {
-        work.codeInvalid = true;
-        addImportIssue(
-          work.issues,
-          IMPORT_ISSUE_SEVERITY.ERROR,
-          '编码',
-          ERR.PRODUCT.CODE_INVALID,
-          e instanceof BizException ? e.bizMessage : '编码不合法',
-        );
-      }
+    try {
+      work.codePlan = resolveProductCode({ raw: data.code, action: 'import' });
+    } catch (e) {
+      work.codePlan = null;
+      addImportIssue(
+        work.issues,
+        IMPORT_ISSUE_SEVERITY.ERROR,
+        '编码',
+        ERR.PRODUCT.CODE_INVALID,
+        e instanceof BizException ? e.bizMessage : '编码不合法',
+      );
     }
 
     work.dupKey = work.brandOk

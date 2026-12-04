@@ -1,6 +1,6 @@
 import { ERR, IMPORT_DUPLICATE_POLICY, IMPORT_ISSUE_SEVERITY, type ImportDuplicatePolicy, type ProductImportRowDto } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import type { ImportAnalysisRow } from './product-import-analysis.js';
+import { manualCodeOf, type ImportAnalysisRow } from './product-import-analysis.js';
 import {
   addImportIssue,
   detectFileDuplicates,
@@ -20,8 +20,9 @@ export async function applyExistingDuplicates(
   const codeValues = Array.from(
     new Set(
       works
-        .filter((work) => work.codeNorm && !work.codeInvalid)
-        .map((work) => work.codeNorm.toLowerCase()),
+        .map(manualCodeOf)
+        .filter((code): code is string => code != null)
+        .map((code) => code.toLowerCase()),
     ),
   );
   const dupKeyValues = Array.from(
@@ -51,8 +52,9 @@ export async function applyExistingDuplicates(
   }
 
   for (const work of works) {
-    if (work.codeNorm && !work.codeInvalid && usedCodes.has(work.codeNorm.toLowerCase())) {
-      addImportIssue(work.issues, IMPORT_ISSUE_SEVERITY.ERROR, '编码', ERR.PRODUCT.CODE_EXISTS, `编码"${work.codeNorm}"已存在`);
+    const manual = manualCodeOf(work);
+    if (manual != null && usedCodes.has(manual.toLowerCase())) {
+      addImportIssue(work.issues, IMPORT_ISSUE_SEVERITY.ERROR, '编码', ERR.PRODUCT.CODE_EXISTS, `编码"${manual}"已存在`);
     }
 
     if (work.dupKey != null && existingDupKeys.has(work.dupKey)) {
@@ -80,7 +82,7 @@ export function applyFileDuplicates(
     works.map((work) => ({
       row: work.row,
       nameKey: fileDupKeyOf(work.data.name, work.data.spec, work.data.brandName),
-      codeKey: work.codeNorm && !work.codeInvalid ? work.codeNorm.toLowerCase() : null,
+      codeKey: manualCodeOf(work)?.toLowerCase() ?? null,
       eligible: !importRowHasError(work.issues) && !importRowHasWarning(work.issues),
     })),
   );
@@ -112,7 +114,7 @@ export function applyFileDuplicates(
     const work = works[index];
     work.duplicate = true;
     work.duplicateKind = 'code';
-    work.duplicateKey = work.codeNorm.toLowerCase();
+    work.duplicateKey = manualCodeOf(work)?.toLowerCase();
     addImportIssue(
       work.issues,
       policy === IMPORT_DUPLICATE_POLICY.SKIP ? IMPORT_ISSUE_SEVERITY.WARNING : IMPORT_ISSUE_SEVERITY.ERROR,
