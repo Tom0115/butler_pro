@@ -36,6 +36,7 @@
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 ## 前端（Vue / naive / ProTable）
+- 219 GUI 自检判 naive 弹窗可见性别信 DOM 启发式：n-modal 关闭后节点常驻 DOM、display/offsetParent 判定双双失真，querySelector 命中的是隐藏旧弹窗——对着它确认删除把请求发给早已删除的目标（NOT_FOUND 假象），真弹窗堆叠难辨 → 弹窗态以截图为准，重走流程前先把残留弹窗逐个取消（2026-12-04）
 - 207 列表排序方向翻转（2026-11-11 5ab1a79f 品牌/单位/客户列表统一 id DESC）后，依赖旧方向的客户端跳页逻辑没跟进：品牌/单位新建成功仍按 ASC 时代口径跳「末页」（`pageCount(total+1)`），DESC 下新行明明在第 1 页顶——保存成功却被甩到最老数据页找不着新行；且该行为单测只测 pageCount/clampTo 数学、e2e 族不测翻页，零护栏裸奔两周 → 改列表排序方向时 grep 客户端对方向的假设（跳页/定位/滚动），新建成功改回第 1 页（DESC 顶行即新行）；判据 gate 全绿 + e2e:brand-rules 10/10 + GUI 实测（播种 21 条造 2 页、第 2 页新建落第 1 页顶行、临时牌全清还原基线）
 - 201 类型迁移只 grep `: number` 会漏 FormItemRule 里的 `type: 'number'`（85fdaa90 wire id 改字符串漏掉 unitRule，字符串 id 被 async-validator 按 number 校验恒判「未填」，新建商品被「请选择单位」挡死且保存零请求，e2e 只有 UI 建档路径能抓）→ 迁移 id/数值类型时表单校验规则一并过一遍（grep `type: '` + 跑走 UI 建档的 e2e 族）
 - 200 下拉「置顶项 + 随手建注入」混进搜索结果会压掉命中项与「新建客户」入口 → walkin/allOption 置顶与注入一律按「无关键词/本地无命中」门控，搜索态只显示命中项（2026-11-26 CustomerSelect 改全量本地 filter 后该门控仍是现行行为；原 remote+memoValOptMap 回显机制随 selectedIds 一起退役，全量列表回显天然成立）；另自动化开面要点——onClick 绑在内层 .n-base-selection，合成事件发外层 .n-select 根节点永远不触发（冒泡方向反了）
