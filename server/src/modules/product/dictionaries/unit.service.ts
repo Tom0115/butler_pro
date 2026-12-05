@@ -2,10 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
-  UnitBatchDeleteResult,
+  BatchDeleteResult,
+  BatchStatusResult,
   UnitBatchIdsDto,
   UnitBatchStatusDto,
-  UnitBatchStatusResult,
   UnitDeleteDto,
   UnitDto,
   UnitIdDto,
@@ -162,7 +162,7 @@ export class UnitService {
   async batchStatus(
     dto: UnitBatchStatusDto,
     operator: AuthUser,
-  ): Promise<UnitBatchStatusResult> {
+  ): Promise<BatchStatusResult> {
     return runBatchStatus({
       prisma: this.prisma,
       opLog: this.opLog,
@@ -188,7 +188,7 @@ export class UnitService {
   async batchDelete(
     dto: UnitBatchIdsDto,
     operator: AuthUser,
-  ): Promise<UnitBatchDeleteResult> {
+  ): Promise<BatchDeleteResult> {
     return runBatchDelete({
       prisma: this.prisma,
       opLog: this.opLog,

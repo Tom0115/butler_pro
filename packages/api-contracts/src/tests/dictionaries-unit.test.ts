@@ -4,13 +4,12 @@
 // 3. 删除的 version 必填（2026-11-04 起与品牌同口径，可选就是静默关掉防护，坑 138）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BatchDeleteResultSchema, BatchStatusResultSchema } from '../core/batch-result.js';
 import { ERR } from '../core/errors.js';
 import { PAGE_SIZE_MAX } from '../core/pagination.js';
 import {
-  UnitBatchDeleteResultSchema,
   UnitBatchIdsSchema,
   UnitBatchStatusSchema,
-  UnitBatchStatusResultSchema,
   UnitDeleteSchema,
   UnitDtoSchema,
   UnitIdSchema,
@@ -129,8 +128,8 @@ test('UnitBatchStatusSchema：批量启停必须带目标状态', () => {
   assert.equal(UnitBatchStatusSchema.safeParse({ ids: ['1', '2'], status: 'disabled' }).success, true);
 });
 
-test('UnitBatchDeleteResultSchema：skipped 带 name/reason，reasonCode 只认 missing·in_use', () => {
-  const r = UnitBatchDeleteResultSchema.safeParse({
+test('BatchDeleteResultSchema（单位批量删除响应）：skipped 带 name/reason，reasonCode 只认 missing·in_use', () => {
+  const r = BatchDeleteResultSchema.safeParse({
     deleted: 1,
     skipped: [
       { id: '8', name: '箱', reason: '已被商品引用', reasonCode: 'in_use' },
@@ -138,9 +137,9 @@ test('UnitBatchDeleteResultSchema：skipped 带 name/reason，reasonCode 只认 
     ],
   });
   assert.equal(r.success, true);
-  assert.equal(UnitBatchDeleteResultSchema.safeParse({ deleted: 0, skipped: [{ id: '8' }] }).success, false);
+  assert.equal(BatchDeleteResultSchema.safeParse({ deleted: 0, skipped: [{ id: '8' }] }).success, false);
   assert.equal(
-    UnitBatchDeleteResultSchema.safeParse({
+    BatchDeleteResultSchema.safeParse({
       deleted: 0,
       skipped: [{ id: '8', name: '箱', reason: 'x', reasonCode: 'has_stock' }],
     }).success,
@@ -161,17 +160,17 @@ test('UnitUpdateSchema：只带 status 也合法（只改启停不该被逼着�
   assert.equal('name' in (r.data as object), false);
 });
 
-test('UnitBatchStatusResultSchema：updated + skipped（already/missing），未知 reason 拒', () => {
+test('BatchStatusResultSchema（单位批量启停响应）：updated + skipped（already/missing），未知 reason 拒', () => {
   assert.equal(
-    UnitBatchStatusResultSchema.safeParse({ updated: 1, skipped: [{ id: '2', reason: 'already' }] }).success,
+    BatchStatusResultSchema.safeParse({ updated: 1, skipped: [{ id: '2', reason: 'already' }] }).success,
     true,
   );
   assert.equal(
-    UnitBatchStatusResultSchema.safeParse({ updated: 0, skipped: [{ id: '2', reason: 'missing' }] }).success,
+    BatchStatusResultSchema.safeParse({ updated: 0, skipped: [{ id: '2', reason: 'missing' }] }).success,
     true,
   );
   assert.equal(
-    UnitBatchStatusResultSchema.safeParse({ updated: 0, skipped: [{ id: '2', reason: 'deleted' }] }).success,
+    BatchStatusResultSchema.safeParse({ updated: 0, skipped: [{ id: '2', reason: 'deleted' }] }).success,
     false,
   );
 });

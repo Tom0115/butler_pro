@@ -8,6 +8,8 @@ import {
   BrandListQuerySchema,
   BrandSaveSchema,
   BrandUpdateSchema,
+  type BatchDeleteResult,
+  type BatchStatusResult,
   type BrandBatchIdsDto,
   type BrandBatchStatusDto,
   type BrandDeleteDto,
@@ -30,10 +32,8 @@ import {
   type CategoryNodeDto,
   type CategorySaveDto,
   type CategoryUpdateDto,
-  type UnitBatchDeleteResult,
   type UnitBatchIdsDto,
   type UnitBatchStatusDto,
-  type UnitBatchStatusResult,
   type UnitDeleteDto,
   type UnitDto,
   type UnitIdDto,
@@ -156,7 +156,7 @@ export class DictionariesController {
   unitBatchStatus(
     @Body(new ZodValidationPipe(UnitBatchStatusSchema)) dto: UnitBatchStatusDto,
     @CurrentUser() operator: AuthUser,
-  ): Promise<UnitBatchStatusResult> {
+  ): Promise<BatchStatusResult> {
     return this.unit.batchStatus(dto, operator);
   }
 
@@ -164,7 +164,7 @@ export class DictionariesController {
   unitBatchDelete(
     @Body(new ZodValidationPipe(UnitBatchIdsSchema)) dto: UnitBatchIdsDto,
     @CurrentUser() operator: AuthUser,
-  ): Promise<UnitBatchDeleteResult> {
+  ): Promise<BatchDeleteResult> {
     return this.unit.batchDelete(dto, operator);
   }
 
