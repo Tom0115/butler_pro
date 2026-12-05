@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+// ---------------- 常量 ----------------
+
 export const PRODUCT_STATUS = {
   ENABLED: 'enabled',
   DISABLED: 'disabled',
@@ -13,6 +15,11 @@ export const PRODUCT_STATUS_NAMES: Record<ProductStatus, string> = {
 };
 
 export const PRODUCT_BATCH_IDS_MAX = 200;
+
+export const PRODUCT_ALIASES_MAX = 20;
+
+export const PRODUCT_SUGGEST_LIMIT_MAX = 50;
+export const PRODUCT_SUGGEST_LIMIT_DEFAULT = 20;
 
 export const productStatusSchema = z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]);
 

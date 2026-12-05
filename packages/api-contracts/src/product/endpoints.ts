@@ -1,10 +1,8 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { PageResultSchema } from '../core/pagination.js';
+import { BatchStatusResultSchema } from '../core/batch-result.js';
 import {
-  ProductBatchCategoryResultSchema,
-  ProductBatchDeleteResultSchema,
-  ProductBatchStatusResultSchema,
   ProductDtoSchema,
   ProductPriceHistoryResultSchema,
   ProductPriceRefsResultSchema,
@@ -17,6 +15,7 @@ import {
 } from './query.js';
 import {
   ProductBatchCategorySchema,
+  ProductBatchDeleteResultSchema,
   ProductBatchIdsSchema,
   ProductBatchStatusSchema,
   ProductCreateSchema,
@@ -25,6 +24,8 @@ import {
   ProductUpdatePriceSchema,
   ProductUpdateSchema,
 } from './save.js';
+
+// ---------------- 端点 ----------------
 
 export const productContracts = {
   productList: defineEndpoint('POST', '/product/list', {
@@ -57,11 +58,11 @@ export const productContracts = {
   }),
   productBatchCategory: defineEndpoint('POST', '/product/batch-category', {
     body: ProductBatchCategorySchema,
-    response: ProductBatchCategoryResultSchema,
+    response: BatchStatusResultSchema,
   }),
   productBatchStatus: defineEndpoint('POST', '/product/batch-status', {
     body: ProductBatchStatusSchema,
-    response: ProductBatchStatusResultSchema,
+    response: BatchStatusResultSchema,
   }),
   productBatchDelete: defineEndpoint('POST', '/product/batch-delete', {
     body: ProductBatchIdsSchema,

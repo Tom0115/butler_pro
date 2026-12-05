@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { hasSearchableChar, isIdentifierCharset, textPrelude } from '../core/text-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
 
+// ---------------- 编码 ----------------
+
 export const AUTO_CODE_PREFIX = 'P';
 export const AUTO_CODE_MAX_DIGITS = 18;
 export const AUTO_CODE_SEQ_START = 1000;
@@ -34,7 +36,7 @@ export const codeText = z
   .pipe(
     z
       .string()
-      .max(TEXT_LIMITS.productCode, '商品编码最长 32 位')
+      .max(TEXT_LIMITS.productCode, `商品编码最长 ${TEXT_LIMITS.productCode} 位`)
       .superRefine((s, ctx) => {
         if (s === '') return;
         const issue = codeIssue(s);

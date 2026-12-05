@@ -1,11 +1,18 @@
 import { z } from 'zod';
 import { cmpDecimal } from '@butler/money-kernel';
 import { moneyInputSchema, nonNegativeQuantityInputSchema } from '../core/money-field.js';
-import { idField, idListField, nullableIdField, versionField } from '../core/number-field.js';
+import { countField, idField, idListField, nullableIdField, versionField } from '../core/number-field.js';
 import { nullableTextAreaField, nullableTextField, requiredTextField } from '../core/text-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
-import { PRODUCT_BATCH_IDS_MAX, productStatusSchema } from './constants.js';
+import {
+  PRODUCT_ALIASES_MAX,
+  PRODUCT_BATCH_DELETE_SKIP_REASONS,
+  PRODUCT_BATCH_IDS_MAX,
+  productStatusSchema,
+} from './constants.js';
 import { codeText, createCodeField, editCodeField } from './code.js';
+
+// ---------------- 批量 ----------------
 
 export const ProductBatchIdsSchema = z.strictObject({
   ids: idListField({
@@ -29,19 +36,40 @@ export const ProductBatchStatusSchema = ProductBatchIdsSchema.extend({
 
 export type ProductBatchStatusDto = z.infer<typeof ProductBatchStatusSchema>;
 
+export const ProductBatchDeleteResultSchema = z.object({
+  deleted: countField('删除行数'),
+  skipped: z.array(
+    z.object({
+      id: idField(),
+      name: z.string(),
+      reason: z.string(),
+      reasonCode: z.enum(PRODUCT_BATCH_DELETE_SKIP_REASONS).optional(),
+    }),
+  ),
+});
+
+export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSchema>;
+
+// ---------------- 保存 ----------------
+
+const productNameSchema = requiredTextField('商品名称', TEXT_LIMITS.productName);
+
 const aliasesSchema = z
   .array(
-    requiredTextField('别名', 50, { minMessage: '别名不能为空' }).refine(
+    requiredTextField('别名', TEXT_LIMITS.productAlias, { minMessage: '别名不能为空' }).refine(
       (s) => !s.includes(','),
       '别名不能包含逗号',
     ),
   )
-  .max(20, '别名最多 20 个')
-  .refine((arr) => Array.from(arr.join(',')).length <= 500, '别名总长度最长 500 个字符');
+  .max(PRODUCT_ALIASES_MAX, `别名最多 ${PRODUCT_ALIASES_MAX} 个`)
+  .refine(
+    (arr) => Array.from(arr.join(',')).length <= TEXT_LIMITS.productAliasesTotal,
+    `别名总长度最长 ${TEXT_LIMITS.productAliasesTotal} 个字符`,
+  );
 
 const ProductSaveBaseSchema = z.strictObject({
   code: codeText,
-  name: requiredTextField('商品名称', TEXT_LIMITS.productName),
+  name: productNameSchema,
   aliases: aliasesSchema.optional(),
   categoryId: nullableIdField().optional(),
   brandId: nullableIdField().optional(),
@@ -56,7 +84,6 @@ const ProductSaveBaseSchema = z.strictObject({
   initialQty: nonNegativeQuantityInputSchema('期初库存').optional(),
 });
 
-// 库存下限 > 上限（任一缺失不算越界）。
 export function isStockRangeReversed(
   min: string | null | undefined,
   max: string | null | undefined,
@@ -89,7 +116,7 @@ export const ProductUpdateSchema = ProductSaveBaseSchema
     id: idField(),
     code: editCodeField.optional(),
     version: versionField(),
-    name: requiredTextField('商品名称', TEXT_LIMITS.productName).optional(),
+    name: productNameSchema.optional(),
     unitId: idField({ message: '请选择单位' }).optional(),
     salePrice: moneyInputSchema('请输入销售价').optional(),
   })
@@ -127,6 +154,8 @@ export const ProductUpdatePriceSchema = z
   });
 
 export type ProductUpdatePriceDto = z.infer<typeof ProductUpdatePriceSchema>;
+
+// ---------------- 命令体（详情/删除） ----------------
 
 export const ProductIdSchema = z.object({ id: idField() });
 

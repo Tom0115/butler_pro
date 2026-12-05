@@ -2,7 +2,15 @@ import { z } from 'zod';
 import { PageQuerySchema } from '../core/pagination.js';
 import { searchKeyword } from '../core/text-field.js';
 import { idListField, optionalIdField } from '../core/number-field.js';
-import { PRODUCT_BATCH_IDS_MAX, PRODUCT_STOCK_FILTER, productStatusSchema } from './constants.js';
+import {
+  PRODUCT_BATCH_IDS_MAX,
+  PRODUCT_STOCK_FILTER,
+  PRODUCT_SUGGEST_LIMIT_DEFAULT,
+  PRODUCT_SUGGEST_LIMIT_MAX,
+  productStatusSchema,
+} from './constants.js';
+
+// ---------------- 查询 ----------------
 
 export const ProductListQuerySchema = PageQuerySchema.extend({
   keywords: searchKeyword(),
@@ -26,8 +34,8 @@ export const ProductSuggestQuerySchema = z.object({
     .number({ message: '候选条数须为数字' })
     .int('候选条数须为整数')
     .min(1, '候选条数至少 1 条')
-    .max(50, '候选条数最多 50 条')
-    .default(20),
+    .max(PRODUCT_SUGGEST_LIMIT_MAX, `候选条数最多 ${PRODUCT_SUGGEST_LIMIT_MAX} 条`)
+    .default(PRODUCT_SUGGEST_LIMIT_DEFAULT),
 });
 
 export type ProductSuggestQuery = z.infer<typeof ProductSuggestQuerySchema>;

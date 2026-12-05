@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { FormInst, FormItemRule } from 'naive-ui';
 import type { ProductDto, ProductSaveDto, ProductStatus, ProductUpdateDto } from '@butler/api-contracts';
-import { BRAND_STATUS, ERR, PRODUCT_STATUS, STOCK_RANGE_MESSAGE_TEXT, UNIT_STATUS, isStockRangeReversed } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, PRODUCT_ALIASES_MAX, PRODUCT_STATUS, STOCK_RANGE_MESSAGE_TEXT, UNIT_STATUS, isStockRangeReversed } from '@butler/api-contracts';
 import { invalidateProductGraph, productApi } from '@/api/product';
 import { RequestError } from '@/api/client';
 import { dictionariesApi } from '@/api/dictionaries';
@@ -411,8 +411,8 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       toastWarning('商品版本信息缺失，请刷新页面后重试');
       return;
     }
-    if (formModel.aliases.length > 20) {
-      toastWarning('别名最多 20 个');
+    if (formModel.aliases.length > PRODUCT_ALIASES_MAX) {
+      toastWarning(`别名最多 ${PRODUCT_ALIASES_MAX} 个`);
       return;
     }
     try {

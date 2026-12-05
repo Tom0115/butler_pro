@@ -11,12 +11,11 @@ import {
   ProductBatchCategorySchema,
   ProductBatchIdsSchema,
   ProductBatchStatusSchema,
+  type BatchStatusResult,
   type ProductBatchCategoryDto,
-  type ProductBatchCategoryResult,
   type ProductBatchDeleteResult,
   type ProductBatchIdsDto,
   type ProductBatchStatusDto,
-  type ProductBatchStatusResult,
   type ProductCreateDto,
   type ProductDeleteDto,
   type ProductDto,
@@ -107,7 +106,7 @@ export class ProductController {
   batchCategory(
     @Body(new ZodValidationPipe(ProductBatchCategorySchema)) dto: ProductBatchCategoryDto,
     @CurrentUser() operator: AuthUser,
-  ): Promise<ProductBatchCategoryResult> {
+  ): Promise<BatchStatusResult> {
     return this.batch.batchCategory(dto, operator);
   }
 
@@ -115,7 +114,7 @@ export class ProductController {
   batchStatus(
     @Body(new ZodValidationPipe(ProductBatchStatusSchema)) dto: ProductBatchStatusDto,
     @CurrentUser() operator: AuthUser,
-  ): Promise<ProductBatchStatusResult> {
+  ): Promise<BatchStatusResult> {
     return this.batch.batchStatus(dto, operator);
   }
 

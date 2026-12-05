@@ -7,12 +7,11 @@ import {
   PRODUCT_STATUS_NAMES,
 } from '@butler/api-contracts';
 import type {
+  BatchStatusResult,
   ProductBatchCategoryDto,
-  ProductBatchCategoryResult,
   ProductBatchDeleteResult,
   ProductBatchIdsDto,
   ProductBatchStatusDto,
-  ProductBatchStatusResult,
 } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -42,7 +41,7 @@ export class ProductBatchService {
   async batchCategory(
     dto: ProductBatchCategoryDto,
     operator: AuthUser,
-  ): Promise<ProductBatchCategoryResult> {
+  ): Promise<BatchStatusResult> {
     const ids = [...new Set(dto.ids.map((n) => toDbId(n)))].sort((a, b) =>
       a < b ? -1 : a > b ? 1 : 0,
     );
@@ -114,7 +113,7 @@ export class ProductBatchService {
   async batchStatus(
     dto: ProductBatchStatusDto,
     operator: AuthUser,
-  ): Promise<ProductBatchStatusResult> {
+  ): Promise<BatchStatusResult> {
     return runBatchStatus({
       prisma: this.prisma,
       opLog: this.opLog,
