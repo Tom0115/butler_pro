@@ -148,10 +148,18 @@ const REGISTRY = [
     },
   },
   {
+    file: 'server/src/modules/product/dictionaries/unit-plan.ts',
+    fileRules: [
+      ARCHIVE_SNAPSHOT,
+      [/casAuditDetail\(/, 'update 审计差量必须走 casAuditDetail 单源'],
+    ],
+    methods: {},
+  },
+  {
     file: 'server/src/modules/product/dictionaries/unit.service.ts',
     // 单位没有 ensure（商品表单里是纯下拉），也没有 remark/searchToken：模板同构但字段面更小
     methods: {
-      create: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
+      create: [WRITE_TX, AUDIT_TX, ARCHIVE_CREATE_LOG],
       update: [
         WRITE_TX,
         [/casUpdate\(/, '写命令必须走 casUpdate（内核统一钉住 CAS where、version 递增、空数组回查）'],

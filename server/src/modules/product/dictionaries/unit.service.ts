@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { normalizeForDup } from '@butler/api-contracts';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS, UNIT_STATUS_NAMES } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
   UnitBatchDeleteResult,
   UnitBatchIdsDto,
@@ -17,7 +16,6 @@ import type {
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { formatDateTime } from '../../../common/utils/date.js';
 import { containsPattern } from '../../../common/utils/like-escape.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { runRowDelete } from '../../../common/crud/row-delete.js';
@@ -25,36 +23,25 @@ import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { runBatchDelete } from '../../../common/crud/batch-delete.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
-import { type CasDomain, casUpdate } from '../../../common/crud/cas.js';
-import { casAuditDetail } from '../../../common/crud/audit-detail.js';
-import { planUnitUpdate } from './unit-update-plan.js';
-
-const UNIT_CAS: CasDomain = {
-  domain: 'unit',
-  notFound: { code: ERR.DICTIONARY.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
-  conflict: { code: ERR.DICTIONARY.UNIT_VERSION_CONFLICT, message: '该单位已被他人修改，请刷新后重试' },
-};
-
-const UNIT_DUP_CREATE_MESSAGE =
-  '单位名称已存在；若属已停用的单位，请在单位管理中取消「隐藏停用单位」后启用';
-const UNIT_DUP_UPDATE_MESSAGE =
-  '单位名称已存在（停用档同样占用名称）；请换一个名称，或到单位管理核对同名档案';
-
-const UNIT_SELECT = {
-  id: true,
-  name: true,
-  status: true,
-  createdAt: true,
-  version: true,
-} satisfies Prisma.UnitSelect;
-
-type UnitSelectedRow = Prisma.UnitGetPayload<{ select: typeof UNIT_SELECT }>;
-
-type UnitAuditRow = { name: string; status: string };
-
-function unitAuditSnapshot(row: UnitAuditRow): Record<string, unknown> {
-  return { name: row.name, status: row.status };
-}
+import { casUpdate } from '../../../common/crud/cas.js';
+import {
+  UNIT_BATCH_DELETE_RACE_MESSAGE,
+  UNIT_CAS,
+  UNIT_DELETE_RACE_MESSAGE,
+  UNIT_DUP_CREATE,
+  UNIT_DUP_UPDATE,
+  UNIT_IN_USE_MESSAGE,
+  UNIT_IN_USE_REASON,
+  UNIT_NOT_FOUND,
+  UNIT_ROW_SELECT,
+  planUnitUpdate,
+  toUnitCreateData,
+  toUnitDto,
+  unitAuditSnapshot,
+  unitCreateLogEntry,
+  unitUpdateLogEntry,
+  type UnitRow,
+} from './unit-plan.js';
 
 type UnitPageRow = {
   id: bigint | null;
@@ -97,7 +84,7 @@ export class UnitService {
     return {
       list: rows
         .filter((r): r is UnitPageRow & { id: bigint } => r.id != null)
-        .map((r) => this.toDto(r)),
+        .map((r) => toUnitDto(r)),
       total,
     };
   }
@@ -105,81 +92,52 @@ export class UnitService {
   async detail(query: UnitIdDto): Promise<UnitDto> {
     const row = await this.prisma.unit.findUnique({
       where: { id: toDbId(query.id) },
-      select: UNIT_SELECT,
+      select: UNIT_ROW_SELECT,
     });
-    if (!row) throw new BizException(ERR.DICTIONARY.UNIT_NOT_FOUND, '单位不存在或已被删除');
-    return this.toDto(row);
+    if (!row) throw new BizException(UNIT_NOT_FOUND.code, UNIT_NOT_FOUND.message);
+    return toUnitDto(row);
   }
 
   async create(dto: UnitSaveDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.DICTIONARY.UNIT_EXISTS, message: UNIT_DUP_CREATE_MESSAGE }, context: 'unitCreate' },
+      { unique: UNIT_DUP_CREATE, context: 'unitCreate' },
       async (tx) => {
-          const row = await tx.unit.create({
-            data: this.toData(dto),
-          });
-          await this.opLog.log(
-            {
-              userId: operator.id,
-              username: operator.username,
-              module: LOG_MODULES.PRODUCT,
-              action: LOG_ACTIONS.UNIT_CREATE,
-              targetId: row.id,
-              targetDesc: `单位 ${row.name}`,
-              detail: { snapshot: unitAuditSnapshot(row) },
-            },
-            { tx },
-          );
-          return this.toDto(row);
+        const row = await tx.unit.create({
+          data: toUnitCreateData(dto),
+        });
+        await this.opLog.log(unitCreateLogEntry(operator, row), { tx });
+        return toUnitDto(row);
       },
     );
-  }
-
-  private toData(dto: UnitSaveDto) {
-    return {
-      name: dto.name,
-      nameNorm: normalizeForDup(dto.name),
-      status: UNIT_STATUS.ENABLED,
-    };
   }
 
   async update(dto: UnitUpdateDto, operator: AuthUser) {
     const id = toDbId(dto.id);
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.DICTIONARY.UNIT_EXISTS, message: UNIT_DUP_UPDATE_MESSAGE }, context: 'unitUpdate' },
+      { unique: UNIT_DUP_UPDATE, context: 'unitUpdate' },
       async (tx) => {
         const outcome = await casUpdate({
           domain: UNIT_CAS,
           id,
           expectedVersion: dto.version,
-          load: () => tx.unit.findUnique({ where: { id }, select: UNIT_SELECT }),
+          load: () => tx.unit.findUnique({ where: { id }, select: UNIT_ROW_SELECT }),
           plan: (before) => planUnitUpdate(dto, before),
           write: (where, data) =>
-            tx.unit.updateManyAndReturn({ where, data, select: UNIT_SELECT }),
+            tx.unit.updateManyAndReturn({ where, data, select: UNIT_ROW_SELECT }),
         });
-        if (!outcome.changed) return this.toDto(outcome.before);
+        if (!outcome.changed) return toUnitDto(outcome.before);
         const { before, row } = outcome;
-        await this.opLog.log(
-          {
-            userId: operator.id,
-            username: operator.username,
-            module: LOG_MODULES.PRODUCT,
-            action: LOG_ACTIONS.UNIT_UPDATE,
-            targetId: row.id,
-            targetDesc: `单位 ${row.name}`,
-            detail: casAuditDetail(before, row, outcome.changedFields),
-          },
-          { tx },
-        );
-        return this.toDto(row);
+        await this.opLog.log(unitUpdateLogEntry(operator, before, row, outcome.changedFields), { tx });
+        return toUnitDto(row);
       },
     );
   }
+
   async delete(dto: UnitDeleteDto, operator: AuthUser) {
     const id = toDbId(dto.id);
-    return runRowDelete<UnitSelectedRow>({
+    return runRowDelete<UnitRow>({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -191,15 +149,16 @@ export class UnitService {
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.UNIT_DELETE,
       inUseCode: ERR.PRODUCT.IN_USE,
-      inUseRaceMessage: '删除瞬间有商品挂上了该单位，本次未删除，请刷新后重试',
-      inUseMessage: () => '该单位已被商品引用，无法删除',
-      loadBefore: (tx) => tx.unit.findUnique({ where: { id }, select: UNIT_SELECT }),
+      inUseRaceMessage: UNIT_DELETE_RACE_MESSAGE,
+      inUseMessage: () => UNIT_IN_USE_MESSAGE,
+      loadBefore: (tx) => tx.unit.findUnique({ where: { id }, select: UNIT_ROW_SELECT }),
       snapshot: unitAuditSnapshot,
       inUseReason: async (tx, id) =>
         (await this.findInUseReasons([id], tx)).get(toWireId(id)) ?? null,
       deleteRow: async (tx, where) => (await tx.unit.deleteMany({ where })).count,
     });
   }
+
   async batchStatus(
     dto: UnitBatchStatusDto,
     operator: AuthUser,
@@ -225,6 +184,7 @@ export class UnitService {
         tx.unit.findMany({ where: { id: { in: rest } }, select: { id: true } }),
     });
   }
+
   async batchDelete(
     dto: UnitBatchIdsDto,
     operator: AuthUser,
@@ -240,7 +200,7 @@ export class UnitService {
       action: LOG_ACTIONS.UNIT_BATCH_DELETE,
       table: 'units',
       inUseCode: ERR.PRODUCT.IN_USE,
-      inUseRaceMessage: '删除瞬间有商品挂上了引用，本次未删除任何单位，请刷新后重试',
+      inUseRaceMessage: UNIT_BATCH_DELETE_RACE_MESSAGE,
       listNames: (ids) =>
         this.prisma.unit.findMany({
           where: { id: { in: ids } },
@@ -265,9 +225,10 @@ export class UnitService {
     return new Map(
       rows
         .filter((r): r is typeof r & { unitId: bigint } => r.unitId !== null)
-        .map((r) => [toWireId(r.unitId), '已被商品引用']),
+        .map((r) => [toWireId(r.unitId), UNIT_IN_USE_REASON]),
     );
   }
+
   async options() {
     const rows = await this.prisma.unit.findMany({
       orderBy: { id: 'asc' },
@@ -279,22 +240,6 @@ export class UnitService {
         name: r.name,
         status: r.status as UnitDto['status'],
       })),
-    };
-  }
-
-  private toDto(r: {
-    id: bigint;
-    name: string;
-    status: string;
-    version: number;
-    createdAt: Date;
-  }): UnitDto {
-    return {
-      id: toWireId(r.id),
-      name: r.name,
-      status: r.status as UnitDto['status'],
-      version: r.version,
-      createdAt: formatDateTime(r.createdAt),
     };
   }
 }
