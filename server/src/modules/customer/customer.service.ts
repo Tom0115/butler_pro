@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import {
   CUSTOMER_STATUS,
-  CUSTOMER_UPDATE_FIELDS,
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
@@ -27,7 +26,7 @@ import { CUSTOMER_STATUS_NAMES } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
-import { buildCustomerSearchText } from './customer-search-text.js';
+import { customerDerivedColumns, planCustomerUpdate } from './customer-update-plan.js';
 import {
   buildProductSearchPlan,
   buildProductSearchWhere,
@@ -36,8 +35,7 @@ import {
   type ProductSearchPlan,
 } from '../product/item/product-search.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
-import { type CasDomain, type CasPatch, casAuditDetail, updateWithCas } from '../../common/crud/cas.js';
-import { changedFields } from '../../common/crud/changed-fields.js';
+import { type CasDomain, casAuditDetail, updateWithCas } from '../../common/crud/cas.js';
 import { disabledMessage } from '../../common/utils/disabled-message.js';
 import { runRowDelete } from '../../common/crud/row-delete.js';
 import { runBatchStatus } from '../../common/crud/batch-status.js';
@@ -74,8 +72,6 @@ const CUSTOMER_CAS: CasDomain = {
     message: '该客户已被修改，请重新加载后再试',
   },
 };
-
-type CustomerCasPatch = CasPatch<Prisma.CustomerUpdateManyMutationInput>;
 
 const CUSTOMER_DUP_CREATE_MESSAGE =
   '客户名称已存在（含已停用客户）。请换一个名称，或到客户管理启用同名客户';
@@ -128,17 +124,6 @@ function customerAuditSnapshot(row: CustomerAuditRow): Record<string, unknown> {
     bankName: row.bankName,
     bankAccount: row.bankAccount,
     remark: row.remark,
-  };
-}
-
-function customerDerivedColumns(parts: {
-  name: string;
-  contact: string | null;
-  phone: string | null;
-}): { nameNorm: string; searchText: string } {
-  return {
-    nameNorm: normalizeForDup(parts.name),
-    searchText: buildCustomerSearchText(parts),
   };
 }
 
@@ -279,26 +264,7 @@ export class CustomerService {
           id,
           expectedVersion: dto.version,
           loadBefore: () => tx.customer.findUnique({ where: { id }, select: CUSTOMER_SELECT }),
-          buildPatch: (b) => {
-            const changed = changedFields(CUSTOMER_UPDATE_FIELDS, dto, b);
-            if (changed.size === 0) return { patch: {}, changed: [] };
-            const next: CustomerCasPatch = {};
-            for (const key of changed) {
-              Object.assign(next, { [key]: dto[key] });
-            }
-            if (changed.has('name') || changed.has('contact') || changed.has('phone')) {
-              const name = dto.name !== undefined ? dto.name : b.name;
-              const contact = dto.contact !== undefined ? dto.contact : b.contact;
-              const phone = dto.phone !== undefined ? dto.phone : b.phone;
-              const derived = customerDerivedColumns({ name, contact, phone });
-              if (changed.has('name')) next.nameNorm = derived.nameNorm;
-              next.searchText = derived.searchText;
-            }
-            return {
-              patch: next,
-              changed: CUSTOMER_UPDATE_FIELDS.filter((f) => changed.has(f)),
-            };
-          },
+          buildPatch: (before) => planCustomerUpdate(dto, before),
           update: (where, data) =>
             tx.customer.updateManyAndReturn({
               where,
