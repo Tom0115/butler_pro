@@ -168,7 +168,6 @@ export class CategoryService {
           ),
           { tx },
         );
-        return { success: true as const };
       },
     );
     return { success: true as const };

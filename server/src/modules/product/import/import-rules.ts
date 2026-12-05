@@ -1,8 +1,14 @@
-import { ERR, CATEGORY_MAX_LEVEL, CATEGORY_NAME_MAX, IMPORT_ISSUE_SEVERITY, PRODUCT_FIELD_LABELS, type ImportIssueDto, type ImportIssueSeverity } from '@butler/api-contracts';
+import {
+  CATEGORY_MAX_LEVEL,
+  CATEGORY_NAME_MAX,
+  ERR,
+  IMPORT_ISSUE_SEVERITY,
+  normalizeForDup,
+  PRODUCT_FIELD_LABELS,
+  type ImportIssueDto,
+  type ImportIssueSeverity,
+} from '@butler/api-contracts';
 import type { z } from 'zod';
-import { normalizeForDup } from '@butler/api-contracts';
-
-// 商品导入 v2 纯规则：无 IO、可独立单测；validate 与 commit 共用同一套口径。
 
 export function importRowHasError(issues: readonly ImportIssueDto[]): boolean {
   return issues.some((issue) => issue.severity === IMPORT_ISSUE_SEVERITY.ERROR);
@@ -27,7 +33,6 @@ function importColumnLabel(field: string | undefined): string {
   return PRODUCT_FIELD_LABELS[field as keyof typeof PRODUCT_FIELD_LABELS] ?? field;
 }
 
-// Excel 真实行号：前端回传 row 优先，缺省按「表头第 1 行」回落为下标 + 2。
 export function excelRowOf(raw: unknown, index: number): number {
   if (raw != null && typeof raw === 'object' && 'row' in raw) {
     const r = (raw as { row?: unknown }).row;
@@ -36,7 +41,6 @@ export function excelRowOf(raw: unknown, index: number): number {
   return index + 2;
 }
 
-// zod 行内校验失败 → 行级 issue（一条失败一行，绝不整批 400）。
 export function mapZodIssues(error: z.ZodError): ImportIssueDto[] {
   return error.issues.map((it) => ({
     severity: IMPORT_ISSUE_SEVERITY.ERROR,
@@ -46,7 +50,6 @@ export function mapZodIssues(error: z.ZodError): ImportIssueDto[] {
   }));
 }
 
-// 别名串按半角逗号/中文逗号/顿号拆（导入口径比新增表单宽松）。
 export function splitImportAliases(raw: string): string[] {
   return raw
     ? raw
@@ -56,7 +59,6 @@ export function splitImportAliases(raw: string): string[] {
     : [];
 }
 
-// 分类路径按 / 逐级拆。
 export function splitCategoryPath(raw: string): string[] {
   return raw
     ? raw
@@ -66,7 +68,6 @@ export function splitCategoryPath(raw: string): string[] {
     : [];
 }
 
-// 文件内查重键：名称|规格|品牌名（不落库，仅同文件内比对）。
 export function fileDupKeyOf(name: string, spec: string, brandName: string): string {
   return `${normalizeForDup(name)}\u0001${normalizeForDup(spec)}\u0001${normalizeForDup(brandName)}`;
 }

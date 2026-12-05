@@ -3,6 +3,7 @@ import {
   PRODUCT_FIELD_LABELS,
   STOCK_RANGE_MESSAGE_TEXT,
   isStockRangeReversed,
+  normalizeForDup,
   type PriceTarget,
   type ProductStatus,
 } from '@butler/api-contracts';
@@ -10,7 +11,6 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { equalsDecimal, exactMoneyNullable } from '@butler/money-kernel';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactNonNegativeMoney, exactNonNegativeQuantity } from '../../../common/money/values.js';
-import { normalizeForDup } from '@butler/api-contracts';
 import { toCompactForm } from '../../../common/utils/search-forms.js';
 import { buildProductSearchText } from './product-search-text.js';
 import { toDbId } from '../../../common/utils/wire-id.js';

@@ -1,23 +1,12 @@
-
 import { Body, Controller, Post } from '@nestjs/common';
 import {
-  BrandIdSchema,
-  BrandDeleteSchema,
   BrandBatchIdsSchema,
   BrandBatchStatusSchema,
+  BrandDeleteSchema,
+  BrandIdSchema,
   BrandListQuerySchema,
   BrandSaveSchema,
   BrandUpdateSchema,
-  type BatchDeleteResult,
-  type BatchStatusResult,
-  type BrandBatchIdsDto,
-  type BrandBatchStatusDto,
-  type BrandDeleteDto,
-  type BrandDto,
-  type BrandIdDto,
-  type BrandListQuery,
-  type BrandSaveDto,
-  type BrandUpdateDto,
   CategoryDeleteSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
@@ -28,6 +17,16 @@ import {
   UnitListQuerySchema,
   UnitSaveSchema,
   UnitUpdateSchema,
+  type BatchDeleteResult,
+  type BatchStatusResult,
+  type BrandBatchIdsDto,
+  type BrandBatchStatusDto,
+  type BrandDeleteDto,
+  type BrandDto,
+  type BrandIdDto,
+  type BrandListQuery,
+  type BrandSaveDto,
+  type BrandUpdateDto,
   type CategoryDeleteDto,
   type CategoryNodeDto,
   type CategorySaveDto,
@@ -45,8 +44,8 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.decorators.js';
 import { BrandService } from './dictionaries/brand.service.js';
-import { UnitService } from './dictionaries/unit.service.js';
 import { CategoryService } from './dictionaries/category.service.js';
+import { UnitService } from './dictionaries/unit.service.js';
 
 @Controller('product')
 export class DictionariesController {

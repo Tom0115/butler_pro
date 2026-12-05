@@ -65,7 +65,6 @@ export class ProductBatchService {
           await lockCategoryRow(tx, dto.categoryId);
         }
         const result = await tx.product.updateManyAndReturn({
-
           where: {
             id: { in: ids },
             ...(targetCategoryId == null
@@ -74,7 +73,6 @@ export class ProductBatchService {
           },
           data: {
             categoryId: targetCategoryId,
-
             version: { increment: 1 },
           },
           select: { id: true },

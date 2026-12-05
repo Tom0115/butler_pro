@@ -4,7 +4,8 @@ import {
   escapeLikePattern,
   prefixPattern,
 } from '../../../common/utils/like-escape.js';
-import { toCompactForm } from '../../../common/utils/search-forms.js';import {
+import { toCompactForm } from '../../../common/utils/search-forms.js';
+import {
   parseKeywordQuery,
   splitKeywords,
   splitMixedWord,

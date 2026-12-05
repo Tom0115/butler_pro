@@ -1,16 +1,16 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import {
-  ProductListQuerySchema,
-  ProductSuggestQuerySchema,
-  ProductPriceRefsQuerySchema,
-  ProductIdSchema,
-  ProductCreateSchema,
-  ProductUpdateSchema,
-  ProductUpdatePriceSchema,
-  ProductDeleteSchema,
   ProductBatchCategorySchema,
   ProductBatchIdsSchema,
   ProductBatchStatusSchema,
+  ProductCreateSchema,
+  ProductDeleteSchema,
+  ProductIdSchema,
+  ProductListQuerySchema,
+  ProductPriceRefsQuerySchema,
+  ProductSuggestQuerySchema,
+  ProductUpdatePriceSchema,
+  ProductUpdateSchema,
   type BatchStatusResult,
   type ProductBatchCategoryDto,
   type ProductBatchDeleteResult,
@@ -22,23 +22,23 @@ import {
   type ProductIdDto,
   type ProductListQuery,
   type ProductPriceHistoryResult,
-  type ProductSuggestQuery,
-  type ProductSuggestResult,
   type ProductPriceRefsQuery,
   type ProductPriceRefsResult,
+  type ProductSuggestQuery,
+  type ProductSuggestResult,
   type ProductUpdateDto,
   type ProductUpdatePriceDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.decorators.js';
+import { ProductBatchService } from './item/product-batch.service.js';
 import { ProductCreateService } from './item/product-create.service.js';
 import { ProductDeleteService } from './item/product-delete.service.js';
 import { ProductPriceService } from './item/product-price.service.js';
-import { ProductUpdateService } from './item/product-update.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
 import { ProductSuggestService } from './item/product-suggest.service.js';
-import { ProductBatchService } from './item/product-batch.service.js';
+import { ProductUpdateService } from './item/product-update.service.js';
 import { toDbId } from '../../common/utils/wire-id.js';
 
 @Controller('product')
@@ -54,33 +54,33 @@ export class ProductController {
   ) {}
 
   @Post('list')
-  list(
+  productList(
     @Body(new ZodValidationPipe(ProductListQuerySchema)) query: ProductListQuery,
   ): Promise<{ list: ProductDto[]; total: number }> {
     return this.query.list(query);
   }
 
   @Post('suggest')
-  suggest(
+  productSuggest(
     @Body(new ZodValidationPipe(ProductSuggestQuerySchema)) query: ProductSuggestQuery,
   ): Promise<ProductSuggestResult> {
     return this.suggestSvc.suggest(query);
   }
 
   @Post('price-refs')
-  priceRefs(
+  productPriceRefs(
     @Body(new ZodValidationPipe(ProductPriceRefsQuerySchema)) query: ProductPriceRefsQuery,
   ): Promise<ProductPriceRefsResult> {
     return this.query.priceRefs(query);
   }
 
   @Post('detail')
-  detail(@Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto): Promise<ProductDto> {
+  productDetail(@Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto): Promise<ProductDto> {
     return this.query.detail(toDbId(dto.id));
   }
 
   @Post('create')
-  create(
+  productCreate(
     @Body(new ZodValidationPipe(ProductCreateSchema)) dto: ProductCreateDto,
     @CurrentUser() operator: AuthUser,
   ): Promise<ProductDto> {
@@ -88,7 +88,7 @@ export class ProductController {
   }
 
   @Post('update')
-  update(
+  productUpdate(
     @Body(new ZodValidationPipe(ProductUpdateSchema)) dto: ProductUpdateDto,
     @CurrentUser() operator: AuthUser,
   ): Promise<ProductDto> {
@@ -96,7 +96,7 @@ export class ProductController {
   }
 
   @Post('delete')
-  delete(
+  productDelete(
     @Body(new ZodValidationPipe(ProductDeleteSchema)) dto: ProductDeleteDto,
     @CurrentUser() operator: AuthUser,
   ): Promise<{ success: true }> {
@@ -104,7 +104,7 @@ export class ProductController {
   }
 
   @Post('batch-category')
-  batchCategory(
+  productBatchCategory(
     @Body(new ZodValidationPipe(ProductBatchCategorySchema)) dto: ProductBatchCategoryDto,
     @CurrentUser() operator: AuthUser,
   ): Promise<BatchStatusResult> {
@@ -112,7 +112,7 @@ export class ProductController {
   }
 
   @Post('batch-status')
-  batchStatus(
+  productBatchStatus(
     @Body(new ZodValidationPipe(ProductBatchStatusSchema)) dto: ProductBatchStatusDto,
     @CurrentUser() operator: AuthUser,
   ): Promise<BatchStatusResult> {
@@ -120,7 +120,7 @@ export class ProductController {
   }
 
   @Post('batch-delete')
-  batchDelete(
+  productBatchDelete(
     @Body(new ZodValidationPipe(ProductBatchIdsSchema)) dto: ProductBatchIdsDto,
     @CurrentUser() operator: AuthUser,
   ): Promise<ProductBatchDeleteResult> {
@@ -128,7 +128,7 @@ export class ProductController {
   }
 
   @Post('update-price')
-  updatePrice(
+  productUpdatePrice(
     @Body(new ZodValidationPipe(ProductUpdatePriceSchema)) dto: ProductUpdatePriceDto,
     @CurrentUser() operator: AuthUser,
   ): Promise<ProductDto> {
@@ -136,7 +136,7 @@ export class ProductController {
   }
 
   @Post('price-history')
-  priceHistory(
+  productPriceHistory(
     @Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto,
   ): Promise<ProductPriceHistoryResult> {
     return this.query.priceHistory(dto.id);

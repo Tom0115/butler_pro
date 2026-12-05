@@ -10,8 +10,8 @@ import {
 import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../../auth/auth.decorators.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { ProductImportValidateService } from './product-import-validate.service.js';
 import { ProductImportCommitService } from './product-import-commit.service.js';
+import { ProductImportValidateService } from './product-import-validate.service.js';
 
 @Controller('product/import')
 export class ProductImportController {
@@ -31,7 +31,6 @@ export class ProductImportController {
   commit(
     @Body(new ZodValidationPipe(ImportCommitRequestSchema)) dto: ImportCommitRequest,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<ImportCommitResult> {
     return this.commitService.commit(dto, operator);
   }

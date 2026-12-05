@@ -142,7 +142,7 @@ export class ProductImportCommitService {
               policy === IMPORT_DUPLICATE_POLICY.SKIP &&
               state.duplicate &&
               (e.bizCode === ERR.PRODUCT.NAME_DUPLICATED || e.bizCode === ERR.PRODUCT.CODE_EXISTS);
-            const column = COLUMN_BY_CODE[e.bizCode] ?? '商品名称';
+            const column = COLUMN_BY_CODE[e.bizCode] ?? PRODUCT_FIELD_LABELS.name;
             results.push({
               row: state.row,
               status: duplicateSkipped ? IMPORT_ROW_COMMIT_STATUS.SKIPPED : IMPORT_ROW_COMMIT_STATUS.FAILED,

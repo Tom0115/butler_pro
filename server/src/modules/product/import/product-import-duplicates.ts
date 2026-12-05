@@ -101,7 +101,7 @@ export function applyFileDuplicates(
       addImportIssue(
         work.issues,
         policy === IMPORT_DUPLICATE_POLICY.SKIP ? IMPORT_ISSUE_SEVERITY.WARNING : IMPORT_ISSUE_SEVERITY.ERROR,
-        '商品名称',
+        PRODUCT_FIELD_LABELS.name,
         ERR.PRODUCT.IMPORT_DUP_IN_FILE,
         `与文件内第 ${others.join('、')} 行重名（同名同规格同品牌）${
           policy === IMPORT_DUPLICATE_POLICY.SKIP ? '，将跳过' : '，请合并或修正'
