@@ -10,7 +10,7 @@ import { toWireId, toDbId } from '../../common/utils/wire-id.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { withWriteTx } from '../../common/crud/write-tx.js';
+import { withWriteTx } from '../../common/db/write-tx.js';
 import { passwordCrypto } from '../auth/crypto.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from './operation-log.service.js';

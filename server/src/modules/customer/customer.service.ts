@@ -34,7 +34,7 @@ import {
   type ProductSearchPhase,
   type ProductSearchPlan,
 } from '../product/item/product-search.js';
-import { withWriteTx } from '../../common/crud/write-tx.js';
+import { withWriteTx } from '../../common/db/write-tx.js';
 import { type CasDomain, casUpdate } from '../../common/crud/cas.js';
 import { casAuditDetail } from '../../common/crud/audit-detail.js';
 import { disabledMessage } from '../../common/utils/disabled-message.js';

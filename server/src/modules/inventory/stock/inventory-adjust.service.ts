@@ -13,7 +13,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { exactQuantity, isNegDecimal, isZeroDecimal } from '@butler/money-kernel';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { lockProductForEdit } from '../../product/item/product-lock.js';
-import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { withWriteTx } from '../../../common/db/write-tx.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 
 @Injectable()

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { guardDb } from '../src/common/prisma/guard-db.js';
+import { guardDb } from '../src/common/prisma/translate-db-error.js';
 import { isConcurrencyConflict, isLockTimeout, isWaitTimeout } from '../src/common/prisma/prisma-codes.js';
 import { ERR } from '@butler/api-contracts';
 

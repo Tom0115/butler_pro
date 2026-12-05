@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { withWriteTx } from '../../../common/db/write-tx.js';
 import {
   isAutoCodeConflict,
   nextAutoCode,

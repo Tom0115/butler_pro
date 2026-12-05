@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type { Prisma } from '../../generated/prisma-client/client.js';
-import type { TransactionRunner } from '../db/transaction.js';
+import type { TransactionRunner } from '../db/write-tx.js';
 import type { OperationLogWriter } from '../logger/operation-log.js';
 import { BizException } from '../exceptions/biz.exception.js';
 import { runRowDelete, rowDeleteLogEntry, type RowDeleteSpec } from './row-delete.js';

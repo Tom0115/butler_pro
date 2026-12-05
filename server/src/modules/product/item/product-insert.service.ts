@@ -2,7 +2,7 @@ import { PRICE_TARGET, PRODUCT_STATUS } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { Injectable } from '@nestjs/common';
 import { exactNonNegativeQuantity } from '../../../common/money/values.js';
-import { guardDb } from '../../../common/prisma/guard-db.js';
+import { guardDb } from '../../../common/prisma/translate-db-error.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { assertCreationCode, type ProductCodeOrigin } from './product-code-dispenser.js';

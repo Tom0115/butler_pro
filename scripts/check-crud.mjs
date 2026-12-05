@@ -1,5 +1,5 @@
 // CRUD 骨架守护（挂 pnpm lint）：把「写命令九段」里最容易被手滑删掉、而单测/探针都发现不了的那几行钉住。
-// 判据是一条：删掉 CAS 的 version、把 opLog 挪出事务、绕开 withBusinessTx/withWriteTx 内核、新增库存写入口不登记 CHANGE_STOCK_CALLERS——本检查必红。
+// 判据是一条：删掉 CAS 的 version、把 opLog 挪出事务、绕开 withWriteTx 内核、新增库存写入口不登记 CHANGE_STOCK_CALLERS——本检查必红。
 // 它只检查方法体里还有没有这些结构，不判断写法优劣；
 // 有意重构（比如换掉事务封装）时改 REGISTRY 是一步显式动作，而不是让门禁静默放行。
 //
@@ -11,16 +11,13 @@ import { join, relative } from 'node:path';
 const ROOT = join(import.meta.dirname, '..');
 
 const TX = [/\$transaction\(async \(tx\)/, '写操作必须包在 $transaction 里'];
-// 业务事务内核 transaction.ts 统一 maxWait 2s / timeout 31s（> 连接级 statement_timeout=30s）+ 并发重试；
-// 写方法统一走 common/crud 的 withWriteTx（withBusinessTx + guardDb）。方法体里看不到这些是对的（封装在核心里），
+// 业务事务内核 common/db/write-tx.ts 统一 maxWait 2s / timeout 31s（> 连接级 statement_timeout=30s）
+// + 并发重试（P2034/并发 P2010 重跑整段事务，耗尽后经 translateDbError 翻译）。
+// 写方法统一走 withWriteTx。方法体里看不到这些是对的（封装在核心里），
 // 所以这里改判「有没有走内核」，而内核本身由下面的条目单独钉住——否则把封装删了没人发现。
 const WRITE_TX = [
   /withWriteTx\(/,
   '写操作必须包在 withWriteTx 里（事务 + guardDb）',
-];
-const WRITE_BUSINESS_TX = [
-  /withBusinessTx\(/,
-  '事务必须走 withBusinessTx（统一事务超时与并发重试）',
 ];
 const AUDIT_TX = [/\{ tx \}/, '审计必须与写同事务（opLog.log(entry, { tx })）'];
 const SALE_AUDIT_TX = [/logSaleAction\(\s*this\.opLog,\s*operator,\s*tx,/, '审计必须与写同事务（logSaleAction 以 tx 调用）'];
@@ -34,19 +31,21 @@ const STRUCT = [/withStructureLock\(/, '结构写必须走 withStructureLock（�
 
 const REGISTRY = [
   {
-    file: 'server/src/common/db/transaction.ts',
+    file: 'server/src/common/db/write-tx.ts',
     fileRules: [
       [/\$transaction\(/, '业务事务必须仍由本内核发起（裸写 $transaction 会把 5s 硬编码带回各处）'],
-      [/runWithConcurrencyRetry\(/, '事务必须包并发重试（P2010/P2034 序列化失败重试）'],
       [/timeout: 31_000/, '事务默认超时必须 > 连接级 statement_timeout=30s（保证 57014 先于 P2028 触发）'],
+      [/isConcurrencyConflict\(/, '事务必须带并发重试（P2034/并发 P2010 重跑整段事务后才翻译）'],
+      [/translateDbError\(/, '重试耗尽后必须经 translateDbError 单一出口翻译'],
     ],
     methods: {},
   },
   {
-    file: 'server/src/common/crud/write-tx.ts',
+    file: 'server/src/common/prisma/translate-db-error.ts',
     fileRules: [
-      WRITE_BUSINESS_TX,
-      [/guardDb\(/, 'withWriteTx 必须用 guardDb 包整段（错误翻译的单一出口）'],
+      [/isConcurrencyConflict\(/, '系统级并发冲突兜底必须保留（翻译为可重试的 DATA_CONFLICT）'],
+      [/isWaitTimeout\(/, '等锁/事务/池超时三分文案必须保留'],
+      [/return e;/, '未映射错误必须原样直通（不吞不译，漏给全局过滤器）'],
     ],
     methods: {},
   },

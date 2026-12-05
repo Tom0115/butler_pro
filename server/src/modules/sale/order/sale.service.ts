@@ -13,7 +13,7 @@ import {
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
-import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { withWriteTx } from '../../../common/db/write-tx.js';
 import { buildSaleLines, lockSaleProducts, nextOrderNo, ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-shared.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleQueryService } from './sale-query.service.js';

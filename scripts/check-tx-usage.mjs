@@ -27,7 +27,7 @@ function walk(dir) {
 walk(MODULES);
 if (violations.length > 0) {
   for (const violation of violations) {
-    console.error(`[check-tx-usage] ${violation.path}:${violation.line} — 业务模块禁止直接 prisma.$transaction，请使用 withWriteTx / withIdempotency / withBusinessTx`);
+    console.error(`[check-tx-usage] ${violation.path}:${violation.line} — 业务模块禁止直接 prisma.$transaction，请使用 withWriteTx（common/db/write-tx.ts）`);
   }
   process.exit(1);
 }

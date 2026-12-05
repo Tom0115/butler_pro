@@ -5,7 +5,7 @@ import type { UserInfoDto } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { toWireId } from '../../common/utils/wire-id.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { withWriteTx } from '../../common/crud/write-tx.js';
+import { withWriteTx } from '../../common/db/write-tx.js';
 import { passwordCrypto } from './crypto.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtClaims } from './auth.decorators.js';

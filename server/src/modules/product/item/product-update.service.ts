@@ -6,7 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { withWriteTx } from '../../../common/db/write-tx.js';
 import { casExpect, casWrite } from '../../../common/crud/cas.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 import { resolveProductCode } from './product-code-plan.js';

@@ -1,9 +1,9 @@
 import type { BatchStatusResult, LogAction, LogModule } from '@butler/api-contracts';
 import type { Prisma } from '../../generated/prisma-client/client.js';
-import type { TransactionRunner } from '../db/transaction.js';
+import type { TransactionRunner } from '../db/write-tx.js';
 import type { OperationLogActor, OperationLogWriter } from '../logger/operation-log.js';
-import { withWriteTx } from './write-tx.js';
 import { toDbIds } from '../utils/wire-id.js';
+import { withWriteTx } from '../db/write-tx.js';
 import { batchStatusLogEntry, classifyBatchStatusRows, unchangedIds } from './batch-status-plan.js';
 
 export interface BatchStatusSpec {

@@ -24,7 +24,7 @@ import { runRowDelete } from '../../../common/crud/row-delete.js';
 import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { runBatchDelete } from '../../../common/crud/batch-delete.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { withWriteTx } from '../../../common/db/write-tx.js';
 import { type CasDomain, casUpdate } from '../../../common/crud/cas.js';
 import { casAuditDetail } from '../../../common/crud/audit-detail.js';
 import { planUnitUpdate } from './unit-update-plan.js';

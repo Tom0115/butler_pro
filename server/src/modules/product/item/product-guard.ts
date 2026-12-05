@@ -1,6 +1,6 @@
 import { ERR } from '@butler/api-contracts';
 import type { CasDomain } from '../../../common/crud/cas.js';
-import type { DbGuardMap } from '../../../common/prisma/guard-db.js';
+import type { TxErrorMap } from '../../../common/prisma/translate-db-error.js';
 import { CATEGORY_NOT_FOUND_ON_WRITE } from '../dictionaries/reference-lock.js';
 
 export const PRODUCT_NOT_FOUND = { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' };
@@ -15,7 +15,7 @@ export const PRODUCT_CAS: CasDomain = {
   conflict: PRODUCT_VERSION_CONFLICT,
 };
 
-export function productUniqueGuard(code?: string): Pick<DbGuardMap, 'uniqueByField'> {
+export function productUniqueGuard(code?: string): Pick<TxErrorMap, 'uniqueByField'> {
   return {
     uniqueByField: (target) => {
       if (target.includes('dup_key')) {
@@ -46,7 +46,7 @@ export const PRODUCT_DELETE_GUARD = {
     code: ERR.PRODUCT.IN_USE,
     message: '删除瞬间有新的库存或单据挂上了商品，本次未删除，请刷新后重试；长期不用可改为停用',
   },
-} satisfies Pick<DbGuardMap, 'fk'>;
+} satisfies Pick<TxErrorMap, 'fk'>;
 
 export const PRODUCT_FK_GUARD = {
   fkByField: (field: string) => {
@@ -65,4 +65,4 @@ export const PRODUCT_FK_GUARD = {
     code: ERR.DICTIONARY.UNIT_NOT_FOUND,
     message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试',
   },
-} satisfies Pick<DbGuardMap, 'fk' | 'fkByField'>;
+} satisfies Pick<TxErrorMap, 'fk' | 'fkByField'>;

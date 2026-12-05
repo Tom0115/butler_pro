@@ -19,8 +19,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { reserveAutoCodes } from '../item/product-code-dispenser.js';
 import { ProductInsertService, toCreationInput } from '../item/product-insert.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import { runInSavepoint, withBusinessTx } from '../../../common/db/transaction.js';
-import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { runInSavepoint, withWriteTx } from '../../../common/db/write-tx.js';
 import { logger } from '../../../common/logger/logger.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { splitImportAliases } from './import-rules.js';
@@ -220,7 +219,9 @@ export class ProductImportCommitService {
       return parsed.success && normalizeCodeInput(parsed.data.code) === '' ? count + 1 : count;
     }, 0);
     if (autoCount === 0) return [];
-    return withBusinessTx(this.prisma, (tx) => reserveAutoCodes(tx, autoCount));
+    return withWriteTx(this.prisma, { context: 'reserveAutoCodes' }, (tx) =>
+      reserveAutoCodes(tx, autoCount),
+    );
   }
 
 }

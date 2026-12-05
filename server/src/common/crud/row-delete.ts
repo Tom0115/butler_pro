@@ -1,6 +1,6 @@
 import type { ErrorCode, LogAction, LogModule } from '@butler/api-contracts';
 import type { Prisma } from '../../generated/prisma-client/client.js';
-import type { TransactionRunner } from '../db/transaction.js';
+import type { TransactionRunner } from '../db/write-tx.js';
 import type {
   OperationLogActor,
   OperationLogEntry,
@@ -9,7 +9,7 @@ import type {
 import { BizException } from '../exceptions/biz.exception.js';
 import { toDbId } from '../utils/wire-id.js';
 import { casDelete, casExpect, type CasDomain } from './cas.js';
-import { withWriteTx } from './write-tx.js';
+import { withWriteTx } from '../db/write-tx.js';
 
 type VersionedRow = { name: string; version: number };
 

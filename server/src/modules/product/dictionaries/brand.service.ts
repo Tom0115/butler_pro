@@ -16,7 +16,7 @@ import type {
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { withWriteTx } from '../../../common/db/write-tx.js';
 import { type CasDomain, casUpdate } from '../../../common/crud/cas.js';
 import { casAuditDetail } from '../../../common/crud/audit-detail.js';
 import { formatDateTime } from '../../../common/utils/date.js';

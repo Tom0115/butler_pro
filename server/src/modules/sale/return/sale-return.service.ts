@@ -13,7 +13,7 @@ import { SaleReturnQueryService } from './sale-return-query.service.js';
 import { buildSaleLines, lockSaleProducts, nextOrderNo, ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-shared.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
-import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { withWriteTx } from '../../../common/db/write-tx.js';
 import {
   addReturnStock,
   calculateSaleReturnAmount,

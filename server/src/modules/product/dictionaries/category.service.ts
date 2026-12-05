@@ -25,7 +25,7 @@ import {
   categorySubtreeDepthOf,
   maxSiblingSortOrder,
 } from './category-descendants.js';
-import { withWriteTx, type WriteTxOptions } from '../../../common/crud/write-tx.js';
+import { withWriteTx, type WriteTxOptions } from '../../../common/db/write-tx.js';
 import { casDelete, casExpect, casWrite, type CasDomain } from '../../../common/crud/cas.js';
 
 const CATEGORY_STRUCTURE_LOCK = 83001n;

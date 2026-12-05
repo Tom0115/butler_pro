@@ -6,7 +6,7 @@ import {
   LOG_ACTIONS,
   LOG_MODULES,
 } from '@butler/api-contracts';
-import type { TransactionRunner } from '../db/transaction.js';
+import type { TransactionRunner } from '../db/write-tx.js';
 import type { OperationLogWriter } from '../logger/operation-log.js';
 import { BizException } from '../exceptions/biz.exception.js';
 import { runBatchDelete, type BatchDeleteSpec } from './batch-delete.js';
