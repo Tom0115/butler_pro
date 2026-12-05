@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { BRAND_STATUS, BRAND_STATUS_NAMES, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
+import { BRAND_STATUS_NAMES, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type {
   BrandBatchDeleteResult,
   BrandBatchIdsDto,
@@ -17,10 +17,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
-import { type CasDomain, casUpdate } from '../../../common/crud/cas.js';
-import { casAuditDetail } from '../../../common/crud/audit-detail.js';
-import { formatDateTime } from '../../../common/utils/date.js';
-import { brandDerivedColumns, planBrandUpdate } from './brand-update-plan.js';
+import { casUpdate } from '../../../common/crud/cas.js';
 import {
   buildProductSearchPlan,
   buildProductSearchWhere,
@@ -33,34 +30,26 @@ import type { AuthUser } from '../../auth/auth.decorators.js';
 import { runRowDelete } from '../../../common/crud/row-delete.js';
 import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { runBatchDelete } from '../../../common/crud/batch-delete.js';
-
-const BRAND_CAS: CasDomain = {
-  domain: 'brand',
-  notFound: { code: ERR.DICTIONARY.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
-  conflict: { code: ERR.DICTIONARY.BRAND_VERSION_CONFLICT, message: '该品牌已被他人修改，请刷新后重试' },
-};
-
-const BRAND_DUP_CREATE_MESSAGE =
-  '品牌名称已存在；若属已停用的品牌，请在品牌管理中取消「隐藏停用品牌」后启用';
-const BRAND_DUP_UPDATE_MESSAGE =
-  '品牌名称已存在（停用档同样占用名称）；请换一个名称，或到品牌管理核对同名档案';
-
-const BRAND_SELECT = {
-  id: true,
-  name: true,
-  status: true,
-  remark: true,
-  createdAt: true,
-  version: true,
-} satisfies Prisma.BrandSelect;
-
-type BrandSelectedRow = Prisma.BrandGetPayload<{ select: typeof BRAND_SELECT }>;
-
-type BrandAuditRow = { name: string; status: string; remark: string | null };
-
-function brandAuditSnapshot(row: BrandAuditRow): Record<string, unknown> {
-  return { name: row.name, status: row.status, remark: row.remark };
-}
+import {
+  BRAND_BATCH_DELETE_RACE_MESSAGE,
+  BRAND_CAS,
+  BRAND_DELETE_RACE_MESSAGE,
+  BRAND_DUP_CREATE,
+  BRAND_DUP_UPDATE,
+  BRAND_IN_USE_MESSAGE,
+  BRAND_IN_USE_REASON,
+  BRAND_NOT_FOUND,
+  BRAND_ROW_SELECT,
+  brandAuditSnapshot,
+  brandCreateLogEntry,
+  brandUpdateLogEntry,
+  nextBrandSearchPhase,
+  planBrandUpdate,
+  toBrandCreateData,
+  toBrandDto,
+  type BrandRow,
+  type BrandSearchPhaseOutcome,
+} from './brand-plan.js';
 
 type BrandPageRow = {
   id: bigint | null;
@@ -72,6 +61,8 @@ type BrandPageRow = {
   total_count: bigint | number;
 };
 
+type BrandListPage = { list: BrandDto[]; total: number };
+
 @Injectable()
 export class BrandService {
   constructor(
@@ -79,28 +70,29 @@ export class BrandService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  async list(query: BrandListQuery) {
+  async list(query: BrandListQuery): Promise<BrandListPage> {
     const base: Prisma.Sql[] = [];
     if (query.status) base.push(Prisma.sql`status = ${query.status}::"BrandStatus"`);
     const keyword = query.keyword ?? '';
     if (!keyword.trim()) return this.fetchPage(query, base, null);
 
     const plan = buildProductSearchPlan(keyword);
-    if (plan.phrases.length > 0) {
-      const precise = await this.fetchPage(query, base, { plan, phase: 'precise' });
-      if (precise.total > 0) return precise;
-      if (plan.words.length === 0) return precise;
+    const executed: BrandSearchPhaseOutcome[] = [];
+    let page: BrandListPage | null = null;
+    for (;;) {
+      const phase = nextBrandSearchPhase(plan, executed);
+      if (phase == null) return page!;
+      const result = await this.fetchPage(query, base, { plan, phase });
+      executed.push({ phase, total: result.total });
+      page = result;
     }
-    const fallback = await this.fetchPage(query, base, { plan, phase: 'fallback' });
-    if (fallback.total > 0 || plan.looseWords == null) return fallback;
-    return this.fetchPage(query, base, { plan, phase: 'fallback-split' });
   }
 
   private async fetchPage(
     query: BrandListQuery,
     base: Prisma.Sql[],
     search: { plan: ProductSearchPlan; phase: ProductSearchPhase } | null,
-  ) {
+  ): Promise<BrandListPage> {
     const kw = search
       ? await buildProductSearchWhere(this.prisma, search.plan, search.phase, base, 'brands', {
           brandSurface: false,
@@ -135,7 +127,7 @@ export class BrandService {
     return {
       list: rows
         .filter((r): r is BrandPageRow & { id: bigint } => r.id != null)
-        .map((r) => this.toDto(r)),
+        .map((r) => toBrandDto(r)),
       total,
     };
   }
@@ -143,84 +135,52 @@ export class BrandService {
   async detail(query: BrandIdDto): Promise<BrandDto> {
     const row = await this.prisma.brand.findUnique({
       where: { id: toDbId(query.id) },
-      select: BRAND_SELECT,
+      select: BRAND_ROW_SELECT,
     });
-    if (!row) throw new BizException(ERR.DICTIONARY.BRAND_NOT_FOUND, '品牌不存在或已被删除');
-    return this.toDto(row);
+    if (!row) throw new BizException(BRAND_NOT_FOUND.code, BRAND_NOT_FOUND.message);
+    return toBrandDto(row);
   }
 
-  async create(dto: BrandSaveDto, operator: AuthUser) {
+  async create(dto: BrandSaveDto, operator: AuthUser): Promise<BrandDto> {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.DICTIONARY.BRAND_EXISTS, message: BRAND_DUP_CREATE_MESSAGE }, context: 'brandCreate' },
+      { unique: BRAND_DUP_CREATE, context: 'brandCreate' },
       async (tx) => {
-          const row = await tx.brand.create({
-            data: { ...this.toData(dto), creatorId: operator.id },
-          });
-          await this.opLog.log(
-            {
-              userId: operator.id,
-              username: operator.username,
-              module: LOG_MODULES.PRODUCT,
-              action: LOG_ACTIONS.BRAND_CREATE,
-              targetId: row.id,
-              targetDesc: `品牌 ${row.name}`,
-              detail: { snapshot: brandAuditSnapshot(row) },
-            },
-            { tx },
-          );
-          const created = this.toDto(row);
-          return created;
+        const row = await tx.brand.create({
+          data: { ...toBrandCreateData(dto), creatorId: operator.id },
+        });
+        await this.opLog.log(brandCreateLogEntry(operator, row), { tx });
+        return toBrandDto(row);
       },
     );
   }
 
-  private toData(dto: BrandSaveDto) {
-    return {
-      name: dto.name,
-      ...brandDerivedColumns(dto.name),
-      status: BRAND_STATUS.ENABLED,
-      remark: dto.remark ?? null,
-    };
-  }
-
-  async update(dto: BrandUpdateDto, operator: AuthUser) {
+  async update(dto: BrandUpdateDto, operator: AuthUser): Promise<BrandDto> {
     const id = toDbId(dto.id);
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.DICTIONARY.BRAND_EXISTS, message: BRAND_DUP_UPDATE_MESSAGE }, context: 'brandUpdate' },
+      { unique: BRAND_DUP_UPDATE, context: 'brandUpdate' },
       async (tx) => {
         const outcome = await casUpdate({
           domain: BRAND_CAS,
           id,
           expectedVersion: dto.version,
-          load: () => tx.brand.findUnique({ where: { id }, select: BRAND_SELECT }),
+          load: () => tx.brand.findUnique({ where: { id }, select: BRAND_ROW_SELECT }),
           plan: (before) => planBrandUpdate(dto, before),
           write: (where, data) =>
-            tx.brand.updateManyAndReturn({ where, data, select: BRAND_SELECT }),
+            tx.brand.updateManyAndReturn({ where, data, select: BRAND_ROW_SELECT }),
         });
-        if (!outcome.changed) return this.toDto(outcome.before);
+        if (!outcome.changed) return toBrandDto(outcome.before);
         const { before, row } = outcome;
-        await this.opLog.log(
-          {
-            userId: operator.id,
-            username: operator.username,
-            module: LOG_MODULES.PRODUCT,
-            action: LOG_ACTIONS.BRAND_UPDATE,
-            targetId: row.id,
-            targetDesc: `品牌 ${row.name}`,
-            detail: casAuditDetail(before, row, outcome.changedFields),
-          },
-          { tx },
-        );
-        return this.toDto(row);
+        await this.opLog.log(brandUpdateLogEntry(operator, before, row, outcome.changedFields), { tx });
+        return toBrandDto(row);
       },
     );
   }
 
   async delete(dto: BrandDeleteDto, operator: AuthUser) {
     const id = toDbId(dto.id);
-    return runRowDelete<BrandSelectedRow>({
+    return runRowDelete<BrandRow>({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -232,15 +192,16 @@ export class BrandService {
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.BRAND_DELETE,
       inUseCode: ERR.PRODUCT.IN_USE,
-      inUseRaceMessage: '删除瞬间有商品挂上了该品牌，本次未删除，请刷新后重试',
-      inUseMessage: () => '该品牌已被商品引用，无法删除',
-      loadBefore: (tx) => tx.brand.findUnique({ where: { id }, select: BRAND_SELECT }),
+      inUseRaceMessage: BRAND_DELETE_RACE_MESSAGE,
+      inUseMessage: () => BRAND_IN_USE_MESSAGE,
+      loadBefore: (tx) => tx.brand.findUnique({ where: { id }, select: BRAND_ROW_SELECT }),
       snapshot: brandAuditSnapshot,
       inUseReason: async (tx, id) =>
         (await this.findInUseReasons([id], tx)).get(toWireId(id)) ?? null,
       deleteRow: async (tx, where) => (await tx.brand.deleteMany({ where })).count,
     });
   }
+
   async batchStatus(
     dto: BrandBatchStatusDto,
     operator: AuthUser,
@@ -266,6 +227,7 @@ export class BrandService {
         tx.brand.findMany({ where: { id: { in: rest } }, select: { id: true } }),
     });
   }
+
   async batchDelete(
     dto: BrandBatchIdsDto,
     operator: AuthUser,
@@ -281,7 +243,7 @@ export class BrandService {
       action: LOG_ACTIONS.BRAND_BATCH_DELETE,
       table: 'brands',
       inUseCode: ERR.PRODUCT.IN_USE,
-      inUseRaceMessage: '删除瞬间有商品挂上了引用，本次未删除任何品牌，请刷新后重试',
+      inUseRaceMessage: BRAND_BATCH_DELETE_RACE_MESSAGE,
       listNames: (ids) =>
         this.prisma.brand.findMany({
           where: { id: { in: ids } },
@@ -306,9 +268,10 @@ export class BrandService {
     return new Map(
       rows
         .filter((r): r is typeof r & { brandId: bigint } => r.brandId !== null)
-        .map((r) => [toWireId(r.brandId), '已被商品引用']),
+        .map((r) => [toWireId(r.brandId), BRAND_IN_USE_REASON]),
     );
   }
+
   async options() {
     const rows = await this.prisma.brand.findMany({
       orderBy: { id: 'desc' },
@@ -321,24 +284,6 @@ export class BrandService {
         status: r.status as BrandDto['status'],
         searchText: r.searchText,
       })),
-    };
-  }
-
-  private toDto(r: {
-    id: bigint;
-    name: string;
-    status: string;
-    remark: string | null;
-    createdAt: Date;
-    version: number;
-  }): BrandDto {
-    return {
-      id: toWireId(r.id),
-      name: r.name,
-      status: r.status as BrandDto['status'],
-      remark: r.remark,
-      createdAt: formatDateTime(r.createdAt),
-      version: r.version,
     };
   }
 }
