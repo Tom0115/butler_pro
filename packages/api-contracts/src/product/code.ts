@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { hasSearchableChar, isIdentifierCharset, textPrelude } from '../core/text-field.js';
+import { TEXT_LIMITS } from '../core/text-limits.js';
 
 export const AUTO_CODE_PREFIX = 'P';
 export const AUTO_CODE_MAX_DIGITS = 18;
+export const AUTO_CODE_SEQ_START = 1000;
 export const AUTO_CODE_RESERVED_PATTERN = new RegExp(`^${AUTO_CODE_PREFIX}[0-9]+$`, 'i');
 export const AUTO_CODE_WATERMARK_PATTERN = `^${AUTO_CODE_PREFIX}[0-9]{1,${AUTO_CODE_MAX_DIGITS}}$`;
 export const AUTO_CODE_RESERVED_MESSAGE = `以 ${AUTO_CODE_PREFIX} 开头的纯数字是系统自动编码，请换一个`;
@@ -32,7 +34,7 @@ export const codeText = z
   .pipe(
     z
       .string()
-      .max(32, '商品编码最长 32 位')
+      .max(TEXT_LIMITS.productCode, '商品编码最长 32 位')
       .superRefine((s, ctx) => {
         if (s === '') return;
         const issue = codeIssue(s);
