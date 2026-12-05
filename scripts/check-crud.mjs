@@ -26,6 +26,10 @@ const ARCHIVE_SNAPSHOT = [
   /snapshot:\s*\w*AuditSnapshot\(/,
   '档案类 create/单删审计必须带基线快照（detail: { snapshot: xAuditSnapshot(row) }，三类两形规范）',
 ];
+const ARCHIVE_CREATE_LOG = [
+  /\w+CreateLogEntry\(/,
+  'create 审计必须走 plan 层 xCreateLogEntry 单源（基线快照钉在对应 *-plan.ts）',
+];
 // 分类/结构树域的事务入口是 withStructureLock（咨询锁 + 事务参数都在里面），方法体里看不到 $transaction
 const STRUCT = [/withStructureLock\(/, '结构写必须走 withStructureLock（咨询锁串行化 + 统一事务参数）'];
 
@@ -95,9 +99,17 @@ const REGISTRY = [
     methods: {},
   },
   {
+    file: 'server/src/modules/product/dictionaries/brand-plan.ts',
+    fileRules: [
+      ARCHIVE_SNAPSHOT,
+      [/casAuditDetail\(/, 'update 审计差量必须走 casAuditDetail 单源'],
+    ],
+    methods: {},
+  },
+  {
     file: 'server/src/modules/product/dictionaries/brand.service.ts',
     methods: {
-      create: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
+      create: [WRITE_TX, AUDIT_TX, ARCHIVE_CREATE_LOG],
       update: [
         WRITE_TX,
         [/casUpdate\(/, '写命令必须走 casUpdate（内核统一钉住 CAS where、version 递增、空数组回查）'],
