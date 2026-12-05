@@ -1,4 +1,4 @@
-import { ERR, IMPORT_DUPLICATE_POLICY, IMPORT_ISSUE_SEVERITY, type ImportDuplicatePolicy, type ProductImportRowDto } from '@butler/api-contracts';
+import { ERR, IMPORT_DUPLICATE_POLICY, IMPORT_ISSUE_SEVERITY, PRODUCT_FIELD_LABELS, type ImportDuplicatePolicy, type ProductImportRowDto } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { manualCodeOf, type ImportAnalysisRow } from './product-import-analysis.js';
 import {
@@ -54,14 +54,14 @@ export async function applyExistingDuplicates(
   for (const work of works) {
     const manual = manualCodeOf(work);
     if (manual != null && usedCodes.has(manual.toLowerCase())) {
-      addImportIssue(work.issues, IMPORT_ISSUE_SEVERITY.ERROR, '编码', ERR.PRODUCT.CODE_EXISTS, `编码"${manual}"已存在`);
+      addImportIssue(work.issues, IMPORT_ISSUE_SEVERITY.ERROR, PRODUCT_FIELD_LABELS.code, ERR.PRODUCT.CODE_EXISTS, `编码"${manual}"已存在`);
     }
 
     if (work.dupKey != null && existingDupKeys.has(work.dupKey)) {
       addImportIssue(
         work.issues,
         policy === IMPORT_DUPLICATE_POLICY.SKIP ? IMPORT_ISSUE_SEVERITY.WARNING : IMPORT_ISSUE_SEVERITY.ERROR,
-        '商品名称',
+        PRODUCT_FIELD_LABELS.name,
         ERR.PRODUCT.NAME_DUPLICATED,
         policy === IMPORT_DUPLICATE_POLICY.SKIP
           ? '已存在同名同规格商品，将跳过该行'
@@ -118,7 +118,7 @@ export function applyFileDuplicates(
     addImportIssue(
       work.issues,
       policy === IMPORT_DUPLICATE_POLICY.SKIP ? IMPORT_ISSUE_SEVERITY.WARNING : IMPORT_ISSUE_SEVERITY.ERROR,
-      '编码',
+      PRODUCT_FIELD_LABELS.code,
       ERR.PRODUCT.CODE_EXISTS,
       `与文件内第 ${prevRow} 行编码重复${policy === IMPORT_DUPLICATE_POLICY.SKIP ? '，将跳过' : ''}`,
     );

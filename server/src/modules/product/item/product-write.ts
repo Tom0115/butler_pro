@@ -1,5 +1,6 @@
 import {
   ERR,
+  PRODUCT_FIELD_LABELS,
   STOCK_RANGE_MESSAGE_TEXT,
   isStockRangeReversed,
   type PriceTarget,
@@ -54,8 +55,8 @@ export function buildProductWriteRow(dto: ProductEditableInput) {
   const salePrice = exactNonNegativeMoney(dto.salePrice, '零售价');
   const purchasePrice =
     dto.purchasePrice != null ? exactNonNegativeMoney(dto.purchasePrice, '进货价') : null;
-  const minStock = dto.minStock != null ? exactNonNegativeQuantity(dto.minStock, '库存下限') : null;
-  const maxStock = dto.maxStock != null ? exactNonNegativeQuantity(dto.maxStock, '库存上限') : null;
+  const minStock = dto.minStock != null ? exactNonNegativeQuantity(dto.minStock, PRODUCT_FIELD_LABELS.minStock) : null;
+  const maxStock = dto.maxStock != null ? exactNonNegativeQuantity(dto.maxStock, PRODUCT_FIELD_LABELS.maxStock) : null;
   if (isStockRangeReversed(minStock, maxStock)) {
     throw new BizException(ERR.VALIDATION.FAILED, STOCK_RANGE_MESSAGE_TEXT, [
       { field: 'maxStock', message: STOCK_RANGE_MESSAGE_TEXT },

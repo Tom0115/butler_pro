@@ -47,3 +47,20 @@ export const PRODUCT_BATCH_DELETE_SKIP_REASONS = [
   PRODUCT_BATCH_DELETE_SKIP_REASON.HAS_RECORDS,
 ] as const;
 export type ProductBatchDeleteSkipReason = (typeof PRODUCT_BATCH_DELETE_SKIP_REASONS)[number];
+
+export const PRODUCT_FIELD_LABELS = {
+  row: '行号',
+  code: '编码',
+  name: '商品名称',
+  aliases: '别名',
+  categoryPath: '分类',
+  brandName: '品牌',
+  spec: '规格',
+  unitName: '单位名称',
+  salePrice: '销售价',
+  purchasePrice: '进货价',
+  initialQty: '期初库存',
+  minStock: '库存下限',
+  maxStock: '库存上限',
+  remark: '备注',
+} as const;

@@ -7,6 +7,7 @@ import {
   IMPORT_ROW_STATUS,
   LOG_ACTIONS,
   LOG_MODULES,
+  PRODUCT_FIELD_LABELS,
   ProductImportRowDtoSchema,
   normalizeCodeInput,
   type ImportCommitRequest,
@@ -26,14 +27,14 @@ import { splitImportAliases } from './import-rules.js';
 import { analyzeImportRows, manualCodeOf } from './product-import-analysis.js';
 
 const COLUMN_BY_CODE: Record<string, string> = {
-  [ERR.PRODUCT.CODE_EXISTS]: '编码',
-  [ERR.PRODUCT.CODE_INVALID]: '编码',
-  [ERR.PRODUCT.NAME_DUPLICATED]: '商品名称',
-  [ERR.PRODUCT.UNIT_NOT_FOUND]: '单位名称',
-  [ERR.PRODUCT.UNIT_DISABLED]: '单位名称',
-  [ERR.PRODUCT.BRAND_NOT_FOUND]: '品牌',
-  [ERR.PRODUCT.BRAND_DISABLED]: '品牌',
-  [ERR.PRODUCT.CATEGORY_NOT_FOUND]: '分类',
+  [ERR.PRODUCT.CODE_EXISTS]: PRODUCT_FIELD_LABELS.code,
+  [ERR.PRODUCT.CODE_INVALID]: PRODUCT_FIELD_LABELS.code,
+  [ERR.PRODUCT.NAME_DUPLICATED]: PRODUCT_FIELD_LABELS.name,
+  [ERR.PRODUCT.UNIT_NOT_FOUND]: PRODUCT_FIELD_LABELS.unitName,
+  [ERR.PRODUCT.UNIT_DISABLED]: PRODUCT_FIELD_LABELS.unitName,
+  [ERR.PRODUCT.BRAND_NOT_FOUND]: PRODUCT_FIELD_LABELS.brandName,
+  [ERR.PRODUCT.BRAND_DISABLED]: PRODUCT_FIELD_LABELS.brandName,
+  [ERR.PRODUCT.CATEGORY_NOT_FOUND]: PRODUCT_FIELD_LABELS.categoryPath,
 };
 
 @Injectable()

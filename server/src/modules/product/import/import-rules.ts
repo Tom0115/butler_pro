@@ -1,25 +1,8 @@
-import { ERR, CATEGORY_MAX_LEVEL, CATEGORY_NAME_MAX, IMPORT_ISSUE_SEVERITY, type ImportIssueDto, type ImportIssueSeverity } from '@butler/api-contracts';
+import { ERR, CATEGORY_MAX_LEVEL, CATEGORY_NAME_MAX, IMPORT_ISSUE_SEVERITY, PRODUCT_FIELD_LABELS, type ImportIssueDto, type ImportIssueSeverity } from '@butler/api-contracts';
 import type { z } from 'zod';
 import { normalizeForDup } from '@butler/api-contracts';
 
 // 商品导入 v2 纯规则：无 IO、可独立单测；validate 与 commit 共用同一套口径。
-
-const IMPORT_COLUMN_LABELS: Record<string, string> = {
-  row: '行号',
-  name: '商品名称',
-  code: '编码',
-  aliases: '别名',
-  categoryPath: '分类',
-  brandName: '品牌',
-  spec: '规格',
-  unitName: '单位名称',
-  salePrice: '销售价',
-  purchasePrice: '进货价',
-  initialQty: '期初库存',
-  minStock: '库存下限',
-  maxStock: '库存上限',
-  remark: '备注',
-};
 
 export function importRowHasError(issues: readonly ImportIssueDto[]): boolean {
   return issues.some((issue) => issue.severity === IMPORT_ISSUE_SEVERITY.ERROR);
@@ -41,7 +24,7 @@ export function addImportIssue(
 
 function importColumnLabel(field: string | undefined): string {
   if (!field) return '_row';
-  return IMPORT_COLUMN_LABELS[field] ?? field;
+  return PRODUCT_FIELD_LABELS[field as keyof typeof PRODUCT_FIELD_LABELS] ?? field;
 }
 
 // Excel 真实行号：前端回传 row 优先，缺省按「表头第 1 行」回落为下标 + 2。

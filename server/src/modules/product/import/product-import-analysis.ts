@@ -2,6 +2,7 @@ import {
   ERR,
   IMPORT_ISSUE_SEVERITY,
   IMPORT_ROW_STATUS,
+  PRODUCT_FIELD_LABELS,
   ProductImportRowDtoSchema,
   STOCK_RANGE_MESSAGE_TEXT,
   isStockRangeReversed,
@@ -127,7 +128,7 @@ export async function analyzeImportRows(
       addImportIssue(
         work.issues,
         IMPORT_ISSUE_SEVERITY.ERROR,
-        '库存下限',
+        PRODUCT_FIELD_LABELS.minStock,
         ERR.PRODUCT.IMPORT_MIN_GT_MAX,
         STOCK_RANGE_MESSAGE_TEXT,
       );
@@ -142,7 +143,7 @@ export async function analyzeImportRows(
       addImportIssue(
         work.issues,
         IMPORT_ISSUE_SEVERITY.ERROR,
-        '编码',
+        PRODUCT_FIELD_LABELS.code,
         ERR.PRODUCT.CODE_INVALID,
         e instanceof BizException ? e.bizMessage : '编码不合法',
       );
