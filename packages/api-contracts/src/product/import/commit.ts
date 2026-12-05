@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { defineEndpoint } from '../../core/endpoint.js';
 import { countField } from '../../core/number-field.js';
 import { PRODUCT_IMPORT_COMMIT_CHUNK } from './constants.js';
 import { ImportIssueDtoSchema } from './error.js';
 import { ImportOptionsInputSchema } from './options.js';
+
+// ---------------- 请求 ----------------
 
 export const ImportCommitRequestSchema = z.strictObject({
   rows: z
@@ -17,29 +18,33 @@ export const ImportCommitRequestSchema = z.strictObject({
 });
 export type ImportCommitRequest = z.infer<typeof ImportCommitRequestSchema>;
 
+// ---------------- 常量 ----------------
+
 export const IMPORT_ROW_COMMIT_STATUS = {
   IMPORTED: 'imported',
   FAILED: 'failed',
   SKIPPED: 'skipped',
 } as const;
 
-export const ImportRowCommitStatusSchema = z.enum([
+const importRowCommitStatusSchema = z.enum([
   IMPORT_ROW_COMMIT_STATUS.IMPORTED,
   IMPORT_ROW_COMMIT_STATUS.FAILED,
   IMPORT_ROW_COMMIT_STATUS.SKIPPED,
 ]);
-export type ImportRowCommitStatus = z.infer<typeof ImportRowCommitStatusSchema>;
+export type ImportRowCommitStatus = z.infer<typeof importRowCommitStatusSchema>;
 
-export const ImportRowCommitResultSchema = z.object({
+// ---------------- DTO（读） ----------------
+
+const importRowCommitResultSchema = z.object({
   row: countField('行号'),
-  status: ImportRowCommitStatusSchema,
+  status: importRowCommitStatusSchema,
   code: z.string().nullable(),
   productId: z.string().nullable(),
   issues: z.array(ImportIssueDtoSchema),
 });
-export type ImportRowCommitResult = z.infer<typeof ImportRowCommitResultSchema>;
+export type ImportRowCommitResult = z.infer<typeof importRowCommitResultSchema>;
 
-export const ImportCommitSummaryDtoSchema = z.object({
+const importCommitSummaryDtoSchema = z.object({
   total: countField('总数'),
   imported: countField('导入数'),
   failed: countField('失败数'),
@@ -47,12 +52,7 @@ export const ImportCommitSummaryDtoSchema = z.object({
 });
 
 export const ImportCommitResultSchema = z.object({
-  results: z.array(ImportRowCommitResultSchema),
-  summary: ImportCommitSummaryDtoSchema,
+  results: z.array(importRowCommitResultSchema),
+  summary: importCommitSummaryDtoSchema,
 });
 export type ImportCommitResult = z.infer<typeof ImportCommitResultSchema>;
-
-export const productImportCommitContract = defineEndpoint('POST', '/product/import/commit', {
-  body: ImportCommitRequestSchema,
-  response: ImportCommitResultSchema,
-});

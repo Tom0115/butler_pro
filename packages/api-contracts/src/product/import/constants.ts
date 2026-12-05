@@ -1,3 +1,5 @@
+// ---------------- 常量 ----------------
+
 export const PRODUCT_IMPORT_ROWS_MAX = 2000;
 
 export const PRODUCT_IMPORT_COMMIT_CHUNK = 200;

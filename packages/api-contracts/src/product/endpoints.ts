@@ -24,6 +24,8 @@ import {
   ProductUpdatePriceSchema,
   ProductUpdateSchema,
 } from './save.js';
+import { ImportValidateRequestSchema, ImportValidateResultSchema } from './import/validate.js';
+import { ImportCommitRequestSchema, ImportCommitResultSchema } from './import/commit.js';
 
 // ---------------- 端点 ----------------
 
@@ -75,5 +77,13 @@ export const productContracts = {
   productPriceHistory: defineEndpoint('POST', '/product/price-history', {
     body: ProductIdSchema,
     response: ProductPriceHistoryResultSchema,
+  }),
+  productImportValidate: defineEndpoint('POST', '/product/import/validate', {
+    body: ImportValidateRequestSchema,
+    response: ImportValidateResultSchema,
+  }),
+  productImportCommit: defineEndpoint('POST', '/product/import/commit', {
+    body: ImportCommitRequestSchema,
+    response: ImportCommitResultSchema,
   }),
 };

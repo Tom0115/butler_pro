@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { SALE_ITEM_KIND, dictionariesContracts, productContracts, productImportCommitContract, salesContracts } from '@butler/api-contracts';
+import { SALE_ITEM_KIND, dictionariesContracts, productContracts, salesContracts } from '@butler/api-contracts';
 import type { ProductUpdateDto } from '@butler/api-contracts';
 import { api, deleteProductById } from '../helpers/api';
 
@@ -343,7 +343,7 @@ test.describe.serial('品牌域业务契约', () => {
     }
 
     // 1) 缺失品牌名导入 → 行级拒（commit 端点不 auto-create 字典，a13fa2ae 起 missing 即 DICTIONARY_BRAND_NOT_FOUND）
-    const missing1 = await api(page, productImportCommitContract, {
+    const missing1 = await api(page, productContracts.productImportCommit, {
       rows: [{ name: IMP_PRODUCT, brandName: IMP_BRAND, unitName, salePrice: '10' }],
       options: {},
     });
@@ -354,7 +354,7 @@ test.describe.serial('品牌域业务契约', () => {
 
     // 2) 显式建档后按名导入 → 命中该品牌并挂上（两段式检索能按品牌名命中）
     const impBrandId = await ensureBrand(page, IMP_BRAND);
-    const imp1 = await api(page, productImportCommitContract, {
+    const imp1 = await api(page, productContracts.productImportCommit, {
       rows: [{ name: IMP_PRODUCT, brandName: IMP_BRAND, unitName, salePrice: '10' }],
       options: {},
     });
@@ -370,7 +370,7 @@ test.describe.serial('品牌域业务契约', () => {
     // 3) 品牌改名后，按新名导入 → 命中已有品牌（不重复新建），商品挂新名
     const renamed = await updateBrand(page, { id: impBrandId, name: IMP_BRAND2 });
     expect(renamed.code).toBe('OK');
-    const imp2 = await api(page, productImportCommitContract, {
+    const imp2 = await api(page, productContracts.productImportCommit, {
       rows: [{ name: IMP_PRODUCT2, brandName: IMP_BRAND2, unitName, salePrice: '10' }],
       options: {},
     });
@@ -386,7 +386,7 @@ test.describe.serial('品牌域业务契约', () => {
     // 4) 停用品牌 → 导入行级拒（message 含停用），不新建商品
     const dis = await updateBrand(page, { id: impBrandId, name: IMP_BRAND2, status: 'disabled' });
     expect(dis.code).toBe('OK');
-    const imp3 = await api(page, productImportCommitContract, {
+    const imp3 = await api(page, productContracts.productImportCommit, {
       rows: [{ name: 'e2e 导入解析品丙', brandName: IMP_BRAND2, unitName, salePrice: '10' }],
       options: {},
     });

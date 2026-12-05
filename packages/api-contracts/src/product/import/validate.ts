@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { defineEndpoint } from '../../core/endpoint.js';
 import { countField } from '../../core/number-field.js';
 import { PRODUCT_IMPORT_ROWS_MAX } from './constants.js';
 import { ImportIssueDtoSchema } from './error.js';
 import { ImportOptionsInputSchema } from './options.js';
+
+// ---------------- 请求 ----------------
 
 export const ImportValidateRequestSchema = z.strictObject({
   rows: z
@@ -14,20 +15,24 @@ export const ImportValidateRequestSchema = z.strictObject({
 });
 export type ImportValidateRequest = z.infer<typeof ImportValidateRequestSchema>;
 
+// ---------------- 常量 ----------------
+
 export const IMPORT_ROW_STATUS = {
   VALID: 'valid',
   WARNING: 'warning',
   ERROR: 'error',
 } as const;
 
-export const ImportRowStatusSchema = z.enum([
+const importRowStatusSchema = z.enum([
   IMPORT_ROW_STATUS.VALID,
   IMPORT_ROW_STATUS.WARNING,
   IMPORT_ROW_STATUS.ERROR,
 ]);
-export type ImportRowStatus = z.infer<typeof ImportRowStatusSchema>;
+export type ImportRowStatus = z.infer<typeof importRowStatusSchema>;
 
-export const ImportRowPreviewDtoSchema = z.object({
+// ---------------- DTO（读） ----------------
+
+const importRowPreviewDtoSchema = z.object({
   name: z.string(),
   code: z.string(),
   categoryPath: z.string(),
@@ -35,31 +40,31 @@ export const ImportRowPreviewDtoSchema = z.object({
   unitName: z.string(),
   salePrice: z.string(),
 });
-export type ImportRowPreviewDto = z.infer<typeof ImportRowPreviewDtoSchema>;
+export type ImportRowPreviewDto = z.infer<typeof importRowPreviewDtoSchema>;
 
-export const ImportRowValidationDtoSchema = z.object({
+const importRowValidationDtoSchema = z.object({
   row: countField('行号'),
-  status: ImportRowStatusSchema,
-  preview: ImportRowPreviewDtoSchema.optional(),
+  status: importRowStatusSchema,
+  preview: importRowPreviewDtoSchema.optional(),
   issues: z.array(ImportIssueDtoSchema),
 });
-export type ImportRowValidationDto = z.infer<typeof ImportRowValidationDtoSchema>;
+export type ImportRowValidationDto = z.infer<typeof importRowValidationDtoSchema>;
 
-export const ImportMissingCategoryDtoSchema = z.object({
+const importMissingCategoryDtoSchema = z.object({
   path: z.string(),
   missingAt: countField('缺失层级'),
   missingName: z.string(),
 });
-export type ImportMissingCategoryDto = z.infer<typeof ImportMissingCategoryDtoSchema>;
+export type ImportMissingCategoryDto = z.infer<typeof importMissingCategoryDtoSchema>;
 
-export const ImportMissingDictionaryDtoSchema = z.object({
+const importMissingDictionaryDtoSchema = z.object({
   brands: z.array(z.string()),
   units: z.array(z.string()),
-  categories: z.array(ImportMissingCategoryDtoSchema),
+  categories: z.array(importMissingCategoryDtoSchema),
 });
-export type ImportMissingDictionaryDto = z.infer<typeof ImportMissingDictionaryDtoSchema>;
+export type ImportMissingDictionaryDto = z.infer<typeof importMissingDictionaryDtoSchema>;
 
-export const ImportValidateSummaryDtoSchema = z.object({
+const importValidateSummaryDtoSchema = z.object({
   total: countField('总数'),
   valid: countField('有效数'),
   warning: countField('警告数'),
@@ -70,14 +75,9 @@ export const ImportValidateSummaryDtoSchema = z.object({
 });
 
 export const ImportValidateResultSchema = z.object({
-  rows: z.array(ImportRowValidationDtoSchema),
-  missing: ImportMissingDictionaryDtoSchema,
-  summary: ImportValidateSummaryDtoSchema,
+  rows: z.array(importRowValidationDtoSchema),
+  missing: importMissingDictionaryDtoSchema,
+  summary: importValidateSummaryDtoSchema,
   validatedAt: z.string().optional(),
 });
 export type ImportValidateResult = z.infer<typeof ImportValidateResultSchema>;
-
-export const productImportValidateContract = defineEndpoint('POST', '/product/import/validate', {
-  body: ImportValidateRequestSchema,
-  response: ImportValidateResultSchema,
-});

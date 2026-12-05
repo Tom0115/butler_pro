@@ -2,7 +2,6 @@ import { test, expect, type Page } from '@playwright/test';
 import {
   dictionariesContracts,
   productContracts,
-  productImportCommitContract,
 } from '@butler/api-contracts';
 import { api, deleteProductById } from '../helpers/api';
 
@@ -269,7 +268,7 @@ test.describe.serial('单位域业务契约', () => {
     const off = await patchUnit(page, N_IMP_U, { status: 'disabled' });
     expect(off.code).toBe('OK');
 
-    const missing = await api(page, productImportCommitContract, {
+    const missing = await api(page, productContracts.productImportCommit, {
       rows: [{ name: IMP_P1, unitName: `${N_IMP_U}不存在`, salePrice: '10' }],
       options: {},
     });
@@ -278,7 +277,7 @@ test.describe.serial('单位域业务契约', () => {
     expect(missing.data.summary.failed).toBe(1);
     expect(missing.data.results[0].issues.map((i: any) => i.message).join(' ')).toContain('不存在');
 
-    const disabled = await api(page, productImportCommitContract, {
+    const disabled = await api(page, productContracts.productImportCommit, {
       rows: [{ name: IMP_P2, unitName: N_IMP_U, salePrice: '10' }],
       options: {},
     });

@@ -98,7 +98,7 @@ test('全仓 schema × 恶意输入：safeParse 一律不抛异常', () => {
     }
   }
 
-  assert.ok(parsed > 5000, `只跑了 ${parsed} 次 safeParse，输入池或收集逻辑可能失效`);
+  assert.ok(parsed > 4500, `只跑了 ${parsed} 次 safeParse，输入池或收集逻辑可能失效`);
   assert.deepEqual(
     offenders,
     [],

@@ -3,8 +3,6 @@ import {
   categoryContracts,
   productContracts,
   unitContracts,
-  productImportValidateContract,
-  productImportCommitContract,
   type CategoryNodeDto,
 } from '@butler/api-contracts';
 import { api } from '../helpers/api';
@@ -240,8 +238,8 @@ export async function productTotal(
 }
 
 export async function importRows(page: Page, rows: Array<Record<string, unknown>>) {
-  const validate = await apiRetry<unknown>(page, productImportValidateContract, { rows });
-  const commit = await apiRetry<unknown>(page, productImportCommitContract, {
+  const validate = await apiRetry<unknown>(page, productContracts.productImportValidate, { rows });
+  const commit = await apiRetry<unknown>(page, productContracts.productImportCommit, {
     rows,
     options: {},
 
