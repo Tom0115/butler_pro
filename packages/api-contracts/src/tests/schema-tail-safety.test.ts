@@ -28,7 +28,7 @@ import {
   ProductBatchStatusSchema,
   ProductCreateSchema,
   ProductUpdateSchema,
-} from '../product/product.js';
+} from '../product/save.js';
 
 // 可拆基座：被其他 schema `.extend`/`.merge`/拼装，且没有跨字段校验
 const SPLITTABLE = {

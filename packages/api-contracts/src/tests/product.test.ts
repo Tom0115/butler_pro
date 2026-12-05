@@ -12,18 +12,20 @@ import {
   CODE_NEEDS_CHAR_MESSAGE,
   CODE_SPACE_MESSAGE,
   IDENTIFIER_CHARSET_MESSAGE,
-  PRODUCT_BATCH_IDS_MAX,
+  normalizeCodeInput,
+} from '../product/code.js';
+import { PRODUCT_BATCH_IDS_MAX } from '../product/constants.js';
+import {
   STOCK_RANGE_MESSAGE_TEXT,
   ProductBatchCategorySchema,
   ProductBatchIdsSchema,
   ProductBatchStatusSchema,
-  normalizeCodeInput,
   ProductCreateSchema,
   ProductDeleteSchema,
   ProductUpdatePriceSchema,
   ProductUpdateSchema,
-} from '../product/product.js';
-import { ProductImportRowDtoSchema } from '../product/import.js';
+} from '../product/save.js';
+import { ProductImportRowDtoSchema } from '../product/import/row.js';
 import { validationSummary } from '../core/validation.js';
 import type { z } from 'zod';
 

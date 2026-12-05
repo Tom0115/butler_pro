@@ -21,7 +21,7 @@ import {
 } from '../sales/sales.js';
 import { SaleReturnCreateSchema, SaleReturnUpdateSchema } from '../sales/sale-return.js';
 import { UserCreateSchema } from '../system.js';
-import { ProductCreateSchema } from '../product/product.js';
+import { ProductCreateSchema } from '../product/save.js';
 
 /** 取指定路径上第一条 issue 的 message；路径不存在直接失败，避免"改坏了但测试没红" */
 function messageAt(result: z.ZodSafeParseResult<unknown>, path: (string | number)[]): string {
