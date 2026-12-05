@@ -1,4 +1,3 @@
-import { LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type { ProductDto, ProductUpdateDto } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
@@ -21,12 +20,8 @@ import {
   assertProductNotInUse,
   loadProductUsageFacts,
 } from './product-in-use.js';
-import {
-  loadProductDetailRow,
-  productAuditSnapshot,
-  toProductDto,
-  type ProductAuditRow,
-} from './product-row.js';
+import { loadProductDetailRow, toProductDto } from './product-row.js';
+import { productUpdateLogEntry, type ProductAuditRow } from './product-plan.js';
 import { recordPriceHistory } from './product-write.js';
 import {
   buildProductUpdatePatch,
@@ -180,29 +175,13 @@ export class ProductUpdateService {
     const businessChanged = deps.plan.changed.filter((key) => !PRODUCT_DERIVED_COLUMNS.has(key));
     const derivedOnly = businessChanged.length === 0 && deps.plan.changed.length > 0;
     await this.opLog.log(
-      {
-        userId: deps.operator.id,
-        username: deps.operator.username,
-        module: LOG_MODULES.PRODUCT,
-        action: LOG_ACTIONS.PRODUCT_UPDATE,
-        targetId: deps.updated.id,
-        targetDesc: `商品 ${deps.updated.name}（${deps.updated.code}）`,
-        detail: {
-          before: productAuditSnapshot(deps.before),
-          after: productAuditSnapshot(deps.updated),
-          changed: businessChanged,
-          ...(deps.plan.unitChange && deps.unitNames
-            ? {
-                unitChange: {
-                  from: deps.unitNames.from,
-                  to: deps.unitNames.to,
-                  pricesRetained: true,
-                },
-              }
-            : {}),
-          ...(derivedOnly ? { derivedRebuild: true } : {}),
-        },
-      },
+      productUpdateLogEntry(deps.operator, {
+        updated: deps.updated,
+        before: deps.before,
+        changed: businessChanged,
+        unitNames: deps.plan.unitChange && deps.unitNames ? deps.unitNames : undefined,
+        derivedOnly,
+      }),
       { tx },
     );
     return toProductDto(detailRow);

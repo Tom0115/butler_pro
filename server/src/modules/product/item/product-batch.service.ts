@@ -28,7 +28,11 @@ import {
   loadProductUsageFacts,
   productInUseFactText,
 } from './product-in-use.js';
-import { productAuditSnapshot } from './product-row.js';
+import {
+  productAuditSnapshot,
+  productBatchCategoryLogEntry,
+  productBatchDeleteLogEntry,
+} from './product-plan.js';
 
 @Injectable()
 export class ProductBatchService {
@@ -90,19 +94,12 @@ export class ProductBatchService {
           reason: existingSet.has(id) ? BATCH_SKIP_REASON.ALREADY : BATCH_SKIP_REASON.MISSING,
         }));
         await this.opLog.log(
-          {
-            userId: operator.id,
-            username: operator.username,
-            module: LOG_MODULES.PRODUCT,
-            action: LOG_ACTIONS.PRODUCT_BATCH_CATEGORY,
-            targetDesc: `商品批量改分类（${changedIds.length} 个）`,
-            detail: {
-              count: changedIds.length,
-              categoryId: dto.categoryId,
-              ids: changedIds,
-              skipped: skipped.length,
-            },
-          },
+          productBatchCategoryLogEntry(operator, {
+            count: changedIds.length,
+            categoryId: dto.categoryId,
+            ids: changedIds,
+            skipped: skipped.length,
+          }),
           { tx },
         );
         return { updated: changedIds.length, skipped };
@@ -188,14 +185,7 @@ export class ProductBatchService {
         }
 
         await this.opLog.log(
-          {
-            userId: operator.id,
-            username: operator.username,
-            module: LOG_MODULES.PRODUCT,
-            action: LOG_ACTIONS.PRODUCT_BATCH_DELETE,
-            targetDesc: `商品批量删除（${deleted} 个，跳过 ${skipped.length} 个）`,
-            detail: { attempted, deleted, candidates, skipped },
-          },
+          productBatchDeleteLogEntry(operator, { attempted, deleted, candidates, skipped }),
           { tx },
         );
         return { deleted, skipped };

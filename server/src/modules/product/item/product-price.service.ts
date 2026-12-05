@@ -1,4 +1,4 @@
-import { ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
+import { ERR } from '@butler/api-contracts';
 import type { ProductDto, ProductUpdatePriceDto } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
@@ -10,13 +10,12 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 import { PRODUCT_NOT_FOUND } from './product-guard.js';
+import { loadProductDetailRow, toProductDto } from './product-row.js';
 import {
-  loadProductDetailRow,
   productAuditColumns,
-  productAuditSnapshot,
-  toProductDto,
+  productUpdatePriceLogEntry,
   type ProductAuditRow,
-} from './product-row.js';
+} from './product-plan.js';
 import { recordPriceHistory } from './product-write.js';
 import {
   normalizeNextPrices,
@@ -69,19 +68,11 @@ export class ProductPriceService {
         await recordPriceHistory(tx, id, operator.username, plan.changes);
         const row = await loadProductDetailRow(tx, id);
         await this.opLog.log(
-          {
-            userId: operator.id,
-            username: operator.username,
-            module: LOG_MODULES.PRODUCT,
-            action: LOG_ACTIONS.PRODUCT_UPDATE_PRICE,
-            targetId: id,
-            targetDesc: `商品改价 ${row.name}（${row.code}）`,
-            detail: {
-              before: productAuditSnapshot(lockedRow),
-              after: productAuditSnapshot(updated),
-              changed: plan.changedFields,
-            },
-          },
+          productUpdatePriceLogEntry(operator, row, {
+            before: lockedRow,
+            after: updated,
+            changedFields: plan.changedFields,
+          }),
           { tx },
         );
         return toProductDto(row);

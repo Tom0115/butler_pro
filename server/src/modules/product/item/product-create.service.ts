@@ -1,4 +1,3 @@
-import { LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type { ProductCreateDto, ProductDto } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -11,7 +10,8 @@ import {
   resyncAutoCodeCounter,
   type ProductCodeOrigin,
 } from './product-code-dispenser.js';
-import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
+import { loadProductDetailRow, toProductDto } from './product-row.js';
+import { productCreateLogEntry } from './product-plan.js';
 import { resolveProductCode } from './product-code-plan.js';
 import { ProductInsertService, toCreationInput } from './product-insert.service.js';
 
@@ -53,19 +53,10 @@ export class ProductCreateService {
         const created = await this.inserter.applyCreation(tx, input, operator);
         const detail = await loadProductDetailRow(tx, created.id);
         await this.opLog.log(
-          {
-            userId: operator.id,
-            username: operator.username,
-            module: LOG_MODULES.PRODUCT,
-            action: LOG_ACTIONS.PRODUCT_CREATE,
-            targetId: detail.id,
-            targetDesc: `商品 ${detail.name}（${detail.code}）`,
-            detail: {
-              ...(created.openingQty != null ? { initialQty: created.openingQty } : {}),
-              ...(origin === 'auto' ? { codeAutoAssigned: true } : {}),
-              snapshot: productAuditSnapshot(detail),
-            },
-          },
+          productCreateLogEntry(operator, detail, {
+            openingQty: created.openingQty,
+            codeAutoAssigned: origin === 'auto',
+          }),
           { tx },
         );
         return toProductDto(detail);

@@ -8,7 +8,8 @@ import { ProductUpdateService } from '../src/modules/product/item/product-update
 import { ProductPriceService } from '../src/modules/product/item/product-price.service.js';
 import { ProductDeleteService } from '../src/modules/product/item/product-delete.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
-import { ProductQueryService, ProductSuggestService } from '../src/modules/product/item/product-query.service.js';
+import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
+import { ProductSuggestService } from '../src/modules/product/item/product-suggest.service.js';
 import { ProductBatchService } from '../src/modules/product/item/product-batch.service.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
 import { normalizeForDup } from '@butler/api-contracts';

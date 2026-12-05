@@ -1,4 +1,3 @@
-import { LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type { ProductDeleteDto } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -14,7 +13,7 @@ import {
   assertProductNotInUse,
   loadProductUsageFacts,
 } from './product-in-use.js';
-import { productAuditSnapshot } from './product-row.js';
+import { productDeleteLogEntry } from './product-plan.js';
 
 @Injectable()
 export class ProductDeleteService {
@@ -41,18 +40,7 @@ export class ProductDeleteService {
         await this.inventory.purgeZeroStockRows(tx, [productId]);
         await tx.product.deleteMany({ where: { id: productId } });
 
-        await this.opLog.log(
-          {
-            userId: operator.id,
-            username: operator.username,
-            module: LOG_MODULES.PRODUCT,
-            action: LOG_ACTIONS.PRODUCT_DELETE,
-            targetId: productId,
-            targetDesc: `商品 ${facts.row.name}（${facts.row.code}）`,
-            detail: { snapshot: productAuditSnapshot(facts.row) },
-          },
-          { tx },
-        );
+        await this.opLog.log(productDeleteLogEntry(operator, facts.row), { tx });
         return { success: true as const };
       },
     );

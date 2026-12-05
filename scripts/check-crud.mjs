@@ -111,6 +111,15 @@ const REGISTRY = [
     methods: {},
   },
   {
+    file: 'server/src/modules/product/item/product-plan.ts',
+    fileRules: [
+      ARCHIVE_SNAPSHOT,
+      [/productAuditColumns\(/, '审计列 SQL 必须由 productAuditColumns 单源拼装'],
+      [/nextProductSearchPhase\(/, '列表检索相位阶梯必须走 nextProductSearchPhase 单源'],
+    ],
+    methods: {},
+  },
+  {
     file: 'server/src/modules/product/dictionaries/brand.service.ts',
     methods: {
       create: [WRITE_TX, AUDIT_TX, ARCHIVE_CREATE_LOG],
@@ -218,7 +227,7 @@ const REGISTRY = [
     file: 'server/src/modules/product/item/product-create.service.ts',
     methods: {
       create: [[/this\.createWithCode\(/, 'create 必须走 createWithCode（事务体）']],
-      createWithCode: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
+      createWithCode: [WRITE_TX, AUDIT_TX, ARCHIVE_CREATE_LOG],
     },
   },
   {
@@ -228,7 +237,7 @@ const REGISTRY = [
         WRITE_TX,
         [/casExpect\(/, '删除必须比对 version（casExpect 落在锁读行上：锁读 0 行→NOT_FOUND，陈旧→VERSION_CONFLICT）'],
         AUDIT_TX,
-        ARCHIVE_SNAPSHOT,
+        [/productDeleteLogEntry\(/, '单删审计必须走 plan 层 productDeleteLogEntry 单源（基线快照钉在 product-plan.ts）'],
       ],
     },
   },

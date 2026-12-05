@@ -6,6 +6,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import { PRODUCT_NOT_FOUND } from './product-guard.js';
+import { productAuditColumns } from './product-plan.js';
 import { splitAliasColumn } from './product-write.js';
 
 export interface ProductRow {
@@ -57,63 +58,6 @@ export function toProductDto(r: ProductRow): ProductDto {
       r.initialQty === undefined ? undefined : r.initialQty == null ? '0.00' : exactQuantity(r.initialQty),
     createdAt: formatDateTime(r.createdAt),
   };
-}
-
-export interface ProductAuditRow {
-  code: string;
-  name: string;
-  spec: string | null;
-  aliases: string | null;
-  categoryId: bigint | null;
-  brandId: bigint | null;
-  unitId: bigint;
-  minStock: Prisma.Decimal | string | null;
-  maxStock: Prisma.Decimal | string | null;
-  salePrice: Prisma.Decimal | string;
-  purchasePrice: Prisma.Decimal | string | null;
-  status: string;
-  remark: string | null;
-}
-
-export type ProductLockedRow = ProductAuditRow & { id: bigint; version: number };
-
-export function productAuditSnapshot(r: ProductAuditRow) {
-  return {
-    code: r.code,
-    name: r.name,
-    spec: r.spec,
-    aliases: r.aliases,
-    categoryId: toWireIdOrNull(r.categoryId),
-    brandId: toWireIdOrNull(r.brandId),
-    unitId: toWireId(r.unitId),
-    minStock: exactQuantityNullable(r.minStock),
-    maxStock: exactQuantityNullable(r.maxStock),
-    salePrice: exactMoney(r.salePrice),
-    purchasePrice: exactMoneyNullable(r.purchasePrice),
-    status: r.status,
-    remark: r.remark,
-  };
-}
-
-const AUDIT_COLUMN_SQL = [
-  'code',
-  'name',
-  'spec',
-  'aliases',
-  'category_id AS "categoryId"',
-  'brand_id AS "brandId"',
-  'unit_id AS "unitId"',
-  'min_stock::text AS "minStock"',
-  'max_stock::text AS "maxStock"',
-  'sale_price::text AS "salePrice"',
-  'purchase_price::text AS "purchasePrice"',
-  'status::text AS "status"',
-  'remark',
-] as const;
-
-export function productAuditColumns(alias?: string): Prisma.Sql {
-  const prefix = alias ? `${alias}.` : '';
-  return Prisma.raw(AUDIT_COLUMN_SQL.map((c) => prefix + c).join(', '));
 }
 
 type ProductDetailDb = Pick<Prisma.TransactionClient, '$queryRaw'>;

@@ -4,7 +4,7 @@ import { Prisma } from '../../../../generated/prisma-client/client.js';
 import {
   productAuditSnapshot,
   type ProductAuditRow,
-} from '../product-row.js';
+} from '../product-plan.js';
 
 const row = (over: Partial<ProductAuditRow> = {}): ProductAuditRow => ({
   code: 'T1009',
