@@ -3,16 +3,15 @@ import { Prisma } from '../../generated/prisma-client/client.js';
 import { CUSTOMER_STATUS, ERR, LOG_ACTIONS, LOG_MODULES, CUSTOMER_STATUS_NAMES, normalizeForDup } from '@butler/api-contracts';
 import { toWireId, toDbId } from '../../common/utils/wire-id.js';
 import type {
-  CustomerBatchDeleteResult,
+  BatchDeleteResult,
+  BatchStatusResult,
   CustomerBatchIdsDto,
   CustomerBatchStatusDto,
-  CustomerBatchStatusResult,
   CustomerDeleteDto,
   CustomerDto,
   CustomerEnsureDto,
   CustomerEnsureResult,
   CustomerListQuery,
-  CustomerOption,
   CustomerSaveDto,
   CustomerUpdateDto,
 } from '@butler/api-contracts';
@@ -153,7 +152,7 @@ export class CustomerService {
     };
   }
 
-  async options(): Promise<{ list: CustomerOption[] }> {
+  async options() {
     const rows = await this.prisma.customer.findMany({
       orderBy: { id: 'desc' },
       select: { id: true, name: true, status: true, searchText: true },
@@ -162,7 +161,7 @@ export class CustomerService {
       list: rows.map((r) => ({
         id: toWireId(r.id),
         name: r.name,
-        status: r.status as CustomerOption['status'],
+        status: r.status as CustomerDto['status'],
         searchText: r.searchText,
       })),
     };
@@ -247,7 +246,7 @@ export class CustomerService {
   async batchStatus(
     dto: CustomerBatchStatusDto,
     operator: AuthUser,
-  ): Promise<CustomerBatchStatusResult> {
+  ): Promise<BatchStatusResult> {
     return runBatchStatus({
       prisma: this.prisma,
       opLog: this.opLog,
@@ -273,7 +272,7 @@ export class CustomerService {
   async batchDelete(
     dto: CustomerBatchIdsDto,
     operator: AuthUser,
-  ): Promise<CustomerBatchDeleteResult> {
+  ): Promise<BatchDeleteResult> {
     return runBatchDelete({
       prisma: this.prisma,
       opLog: this.opLog,

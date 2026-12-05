@@ -1,23 +1,23 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import {
+  CustomerBatchIdsSchema,
+  CustomerBatchStatusSchema,
+  CustomerDeleteSchema,
+  CustomerEnsureSchema,
+  CustomerIdSchema,
   CustomerListQuerySchema,
   CustomerSaveSchema,
   CustomerUpdateSchema,
-  CustomerIdSchema,
-  CustomerDeleteSchema,
-  CustomerBatchIdsSchema,
-  CustomerBatchStatusSchema,
-  CustomerEnsureSchema,
-  type CustomerBatchDeleteResult,
+  type BatchDeleteResult,
+  type BatchStatusResult,
   type CustomerBatchIdsDto,
   type CustomerBatchStatusDto,
-  type CustomerBatchStatusResult,
   type CustomerDeleteDto,
   type CustomerDto,
   type CustomerEnsureDto,
   type CustomerEnsureResult,
+  type CustomerIdDto,
   type CustomerListQuery,
-  type CustomerOption,
   type CustomerSaveDto,
   type CustomerUpdateDto,
 } from '@butler/api-contracts';
@@ -39,7 +39,7 @@ export class CustomerController {
   }
 
   @Post('options')
-  customerOptions(): Promise<{ list: CustomerOption[] }> {
+  customerOptions() {
     return this.customer.options();
   }
 
@@ -47,7 +47,6 @@ export class CustomerController {
   customerCreate(
     @Body(new ZodValidationPipe(CustomerSaveSchema)) dto: CustomerSaveDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<CustomerDto> {
     return this.customer.create(dto, operator);
   }
@@ -56,7 +55,6 @@ export class CustomerController {
   customerUpdate(
     @Body(new ZodValidationPipe(CustomerUpdateSchema)) dto: CustomerUpdateDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<CustomerDto> {
     return this.customer.update(dto, operator);
   }
@@ -65,14 +63,13 @@ export class CustomerController {
   customerDelete(
     @Body(new ZodValidationPipe(CustomerDeleteSchema)) dto: CustomerDeleteDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<{ success: true }> {
     return this.customer.delete(dto, operator);
   }
 
   @Post('detail')
   customerDetail(
-    @Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: string },
+    @Body(new ZodValidationPipe(CustomerIdSchema)) dto: CustomerIdDto,
   ): Promise<CustomerDto> {
     return this.customer.detail(toDbId(dto.id));
   }
@@ -81,7 +78,6 @@ export class CustomerController {
   customerEnsure(
     @Body(new ZodValidationPipe(CustomerEnsureSchema)) dto: CustomerEnsureDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<CustomerEnsureResult> {
     return this.customer.ensure(dto, operator);
   }
@@ -90,8 +86,7 @@ export class CustomerController {
   customerBatchDelete(
     @Body(new ZodValidationPipe(CustomerBatchIdsSchema)) dto: CustomerBatchIdsDto,
     @CurrentUser() operator: AuthUser,
-
-  ): Promise<CustomerBatchDeleteResult> {
+  ): Promise<BatchDeleteResult> {
     return this.customer.batchDelete(dto, operator);
   }
 
@@ -99,8 +94,7 @@ export class CustomerController {
   customerBatchStatus(
     @Body(new ZodValidationPipe(CustomerBatchStatusSchema)) dto: CustomerBatchStatusDto,
     @CurrentUser() operator: AuthUser,
-
-  ): Promise<CustomerBatchStatusResult> {
+  ): Promise<BatchStatusResult> {
     return this.customer.batchStatus(dto, operator);
   }
 }
