@@ -25,10 +25,10 @@ describe('guardDb', () => {
     await assert.rejects(
       guardDb(async () => {
         throw prismaError(PRISMA_CODES.UNIQUE);
-      }, { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' } }),
+      }, { unique: { code: ERR.DICTIONARY.BRAND_EXISTS, message: '品牌名称已存在' } }),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
+        assert.equal(e.bizCode, ERR.DICTIONARY.BRAND_EXISTS);
         assert.equal(e.bizMessage, '品牌名称已存在');
         return true;
       },

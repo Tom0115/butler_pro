@@ -103,7 +103,7 @@ export type UnitSaveDto = z.infer<typeof UnitSaveSchema>;
 
 export const UNIT_SAVE_FIELDS = fieldList(UnitSaveSchema);
 
-// 编辑入参：差量提交——name/status 都可缺省（缺省 = 不改动），两者至少给一个；version 必填（乐观锁）：调用方须回传列表拿到的当前版本，服务端 CAS 比对，版本不一致即拒（PRODUCT_UNIT_VERSION_CONFLICT）。
+// 编辑入参：差量提交——name/status 都可缺省（缺省 = 不改动），两者至少给一个；version 必填（乐观锁）：调用方须回传列表拿到的当前版本，服务端 CAS 比对，版本不一致即拒（DICTIONARY_UNIT_VERSION_CONFLICT）。
 // 差量是必须的：只换令牌重发整份表单会静默覆盖别人刚改的字段（backend.md §12.1）；对象级 refine 让本 schema 只能作为终端使用（schema-tail-safety.test.ts 的 SEALED）
 const UnitUpdateBodySchema = UnitSaveSchema.partial().extend({
   id: idField(),
@@ -132,7 +132,7 @@ export const UnitIdSchema = z.object({
 
 export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 
-// 乐观锁：必填——「看到即删」，版本不符拒 PRODUCT_UNIT_VERSION_CONFLICT（与 BrandDeleteSchema 同口径，
+// 乐观锁：必填——「看到即删」，版本不符拒 DICTIONARY_UNIT_VERSION_CONFLICT（与 BrandDeleteSchema 同口径，
 // 2026-11-04 起不再允许缺省：可选就是静默关掉防护，坑 138）；删除仍非幂等——不存在报 UNIT_NOT_FOUND
 export const UnitDeleteSchema = z.strictObject({
   id: idField(),

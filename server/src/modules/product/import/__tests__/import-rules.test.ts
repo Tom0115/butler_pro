@@ -67,10 +67,10 @@ test('categoryPathShapeIssue 校验级数与单级名称长度上限', () => {
   assert.equal(categoryPathShapeIssue(['A', 'B', 'C', 'D', 'E']), null);
   assert.equal(
     categoryPathShapeIssue(['A', 'B', 'C', 'D', 'E', 'F'])?.code,
-    'PRODUCT_CATEGORY_LEVEL_EXCEEDED',
+    'DICTIONARY_CATEGORY_LEVEL_EXCEEDED',
   );
   assert.equal(categoryPathShapeIssue(['x'.repeat(50)]), null);
   const tooLong = categoryPathShapeIssue(['A', 'x'.repeat(51)]);
-  assert.equal(tooLong?.code, 'PRODUCT_CATEGORY_NAME_TOO_LONG');
+  assert.equal(tooLong?.code, 'DICTIONARY_CATEGORY_NAME_TOO_LONG');
   assert.ok(tooLong?.message.includes('第 2 级'));
 });

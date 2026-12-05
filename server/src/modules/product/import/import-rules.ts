@@ -113,14 +113,14 @@ export function categoryPathShapeIssue(
 ): { code: string; message: string } | null {
   if (segs.length > CATEGORY_MAX_LEVEL) {
     return {
-      code: ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
+      code: ERR.DICTIONARY.CATEGORY_LEVEL_EXCEEDED,
       message: `分类路径最多 ${CATEGORY_MAX_LEVEL} 级`,
     };
   }
   for (let s = 0; s < segs.length; s += 1) {
     if (segs[s].length > CATEGORY_NAME_MAX) {
       return {
-        code: ERR.PRODUCT.CATEGORY_NAME_TOO_LONG,
+        code: ERR.DICTIONARY.CATEGORY_NAME_TOO_LONG,
         message: `第 ${s + 1} 级「${segs[s]}」名称过长（最多 ${CATEGORY_NAME_MAX} 个字符）`,
       };
     }

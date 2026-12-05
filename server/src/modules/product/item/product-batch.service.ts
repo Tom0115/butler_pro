@@ -52,7 +52,7 @@ export class ProductBatchService {
       this.prisma,
       {
         fk: {
-          code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
+          code: ERR.DICTIONARY.CATEGORY_NOT_FOUND,
           message: '目标分类不存在或已被删除，请刷新后重试',
         },
         context: 'productBatchCategory',

@@ -117,7 +117,7 @@ export function applyDictionaryValidation(
         work.issues,
         IMPORT_ISSUE_SEVERITY.ERROR,
         '分类',
-        ERR.PRODUCT.CATEGORY_NOT_FOUND,
+        ERR.DICTIONARY.CATEGORY_NOT_FOUND,
         `分类路径"${data.categoryPath}"不存在（第 ${missingAt} 级「${missingName}」缺失）`,
       );
       pushUniqueCategory(missing.categories, seen.categories, {
@@ -136,7 +136,7 @@ export function applyDictionaryValidation(
       work.issues,
       IMPORT_ISSUE_SEVERITY.ERROR,
       '单位名称',
-      ERR.PRODUCT.UNIT_NOT_FOUND,
+      ERR.DICTIONARY.UNIT_NOT_FOUND,
       `单位"${data.unitName}"不存在，请先在单位管理中添加`,
     );
     pushUniqueStrings(missing.units, seen.units, data.unitName);
@@ -145,7 +145,7 @@ export function applyDictionaryValidation(
       work.issues,
       IMPORT_ISSUE_SEVERITY.ERROR,
       '单位名称',
-      ERR.PRODUCT.UNIT_DISABLED,
+      ERR.DICTIONARY.UNIT_DISABLED,
       disabledMessage('单位', data.unitName),
     );
   } else {
@@ -161,7 +161,7 @@ export function applyDictionaryValidation(
       work.issues,
       IMPORT_ISSUE_SEVERITY.ERROR,
       '品牌',
-      ERR.PRODUCT.BRAND_NOT_FOUND,
+      ERR.DICTIONARY.BRAND_NOT_FOUND,
       `品牌"${brandName}"不存在，请先在品牌管理中添加`,
     );
     pushUniqueStrings(missing.brands, seen.brands, brandName);
@@ -171,7 +171,7 @@ export function applyDictionaryValidation(
       work.issues,
       IMPORT_ISSUE_SEVERITY.ERROR,
       '品牌',
-      ERR.PRODUCT.BRAND_DISABLED,
+      ERR.DICTIONARY.BRAND_DISABLED,
       disabledMessage('品牌', brandName),
     );
   } else {

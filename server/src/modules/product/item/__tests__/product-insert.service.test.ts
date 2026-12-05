@@ -299,7 +299,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
           input(),
           operator(),
         ),
-      (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.UNIT_DISABLED,
+      (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.DICTIONARY.UNIT_DISABLED,
     );
     assert.equal(captured.created, undefined);
   });
@@ -310,7 +310,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
       () => service.applyCreation(txStub({}, { unit: null }), input(), operator()),
       (e: unknown) => {
         const err = e as { bizCode?: string; bizMessage?: string };
-        assert.equal(err.bizCode, ERR.PRODUCT.UNIT_NOT_FOUND);
+        assert.equal(err.bizCode, ERR.DICTIONARY.UNIT_NOT_FOUND);
         assert.match(err.bizMessage ?? '', /单位/);
         return true;
       },

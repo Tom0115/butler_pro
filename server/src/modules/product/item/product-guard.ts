@@ -54,15 +54,15 @@ export const PRODUCT_FK_GUARD = {
       return CATEGORY_NOT_FOUND_ON_WRITE;
     }
     if (field.includes('brand')) {
-      return { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '所选品牌不存在或已被删除，请重新选择' };
+      return { code: ERR.DICTIONARY.BRAND_NOT_FOUND, message: '所选品牌不存在或已被删除，请重新选择' };
     }
     if (field.includes('unit')) {
-      return { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '所选单位不存在或已被删除，请重新选择' };
+      return { code: ERR.DICTIONARY.UNIT_NOT_FOUND, message: '所选单位不存在或已被删除，请重新选择' };
     }
     return undefined;
   },
   fk: {
-    code: ERR.PRODUCT.UNIT_NOT_FOUND,
+    code: ERR.DICTIONARY.UNIT_NOT_FOUND,
     message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试',
   },
 } satisfies Pick<DbGuardMap, 'fk' | 'fkByField'>;

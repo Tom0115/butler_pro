@@ -37,8 +37,8 @@ import { runBatchDelete } from '../../../common/crud/batch-delete.js';
 
 const BRAND_CAS: CasDomain = {
   domain: 'brand',
-  notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
-  conflict: { code: ERR.PRODUCT.BRAND_VERSION_CONFLICT, message: '该品牌已被他人修改，请刷新后重试' },
+  notFound: { code: ERR.DICTIONARY.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
+  conflict: { code: ERR.DICTIONARY.BRAND_VERSION_CONFLICT, message: '该品牌已被他人修改，请刷新后重试' },
 };
 
 type BrandCasPatch = CasPatch<Prisma.BrandUpdateManyMutationInput>;
@@ -155,14 +155,14 @@ export class BrandService {
       where: { id: toDbId(query.id) },
       select: BRAND_SELECT,
     });
-    if (!row) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
+    if (!row) throw new BizException(ERR.DICTIONARY.BRAND_NOT_FOUND, '品牌不存在或已被删除');
     return this.toDto(row);
   }
 
   async create(dto: BrandSaveDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: BRAND_DUP_CREATE_MESSAGE }, context: 'brandCreate' },
+      { unique: { code: ERR.DICTIONARY.BRAND_EXISTS, message: BRAND_DUP_CREATE_MESSAGE }, context: 'brandCreate' },
       async (tx) => {
           const row = await tx.brand.create({
             data: { ...this.toData(dto), creatorId: operator.id },
@@ -198,7 +198,7 @@ export class BrandService {
     const id = toDbId(dto.id);
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: BRAND_DUP_UPDATE_MESSAGE }, context: 'brandUpdate' },
+      { unique: { code: ERR.DICTIONARY.BRAND_EXISTS, message: BRAND_DUP_UPDATE_MESSAGE }, context: 'brandUpdate' },
       async (tx) => {
         const outcome = await updateWithCas({
           domain: BRAND_CAS,

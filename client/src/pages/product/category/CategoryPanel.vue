@@ -134,7 +134,7 @@ function handleConfirm(values: CategorySavePayload) {
 }
 
 function presentSaveFailure(err: RequestError, ctx: { payload: CategorySavePayload }): boolean {
-  if (err.code !== ERR.PRODUCT.CATEGORY_VERSION_CONFLICT) return false;
+  if (err.code !== ERR.DICTIONARY.CATEGORY_VERSION_CONFLICT) return false;
   // 新建路径不该出这个码；真出了交回兜底 toast——绝不静默
   if (!ctx.payload.id) return false;
   showVersionConflict(ctx.payload, err);

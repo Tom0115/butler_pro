@@ -62,7 +62,7 @@ describe('lockBrandRow', () => {
   it('停用 → BRAND_DISABLED，文案带品牌名（用户知道改哪一个）', async () => {
     const { db } = stubLock([{ name: 'Chint', status: BRAND_STATUS.DISABLED }]);
     const { code, message } = await catchBiz(() => lockBrandRow(db, '5'));
-    assert.equal(code, ERR.PRODUCT.BRAND_DISABLED);
+    assert.equal(code, ERR.DICTIONARY.BRAND_DISABLED);
     assert.ok(message?.includes('Chint'));
   });
 
@@ -74,7 +74,7 @@ describe('lockBrandRow', () => {
   it('不存在 → BRAND_NOT_FOUND', async () => {
     const { db } = stubLock([]);
     const { code } = await catchBiz(() => lockBrandRow(db, '5'));
-    assert.equal(code, ERR.PRODUCT.BRAND_NOT_FOUND);
+    assert.equal(code, ERR.DICTIONARY.BRAND_NOT_FOUND);
   });
 });
 
@@ -102,14 +102,14 @@ describe('lockUnitRow', () => {
   it('不存在 → UNIT_NOT_FOUND，文案是可定位到字段的同一句', async () => {
     const { db } = stubLock([]);
     const { code, message } = await catchBiz(() => lockUnitRow(db, '5'));
-    assert.equal(code, ERR.PRODUCT.UNIT_NOT_FOUND);
+    assert.equal(code, ERR.DICTIONARY.UNIT_NOT_FOUND);
     assert.equal(message, '所选单位不存在或已被删除，请重新选择');
   });
 
   it('停用 → UNIT_DISABLED，文案带单位名', async () => {
     const { db } = stubLock([{ name: '箱', status: UNIT_STATUS.DISABLED }]);
     const { code, message } = await catchBiz(() => lockUnitRow(db, '5'));
-    assert.equal(code, ERR.PRODUCT.UNIT_DISABLED);
+    assert.equal(code, ERR.DICTIONARY.UNIT_DISABLED);
     assert.ok(message?.includes('箱'));
   });
 
@@ -148,7 +148,7 @@ describe('lockCategoryRow', () => {
   it('不存在 → CATEGORY_NOT_FOUND，文案可定位到分类字段', async () => {
     const { db } = stubLock([]);
     const { code, message } = await catchBiz(() => lockCategoryRow(db, '9'));
-    assert.equal(code, ERR.PRODUCT.CATEGORY_NOT_FOUND);
+    assert.equal(code, ERR.DICTIONARY.CATEGORY_NOT_FOUND);
     assert.equal(message, '所选分类不存在或已被删除，请重新选择');
   });
 });

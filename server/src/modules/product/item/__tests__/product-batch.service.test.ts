@@ -81,7 +81,7 @@ describe('batchCategory 只写变化行', () => {
       () => service.batchCategory({ ids: ['1'], categoryId: '9' }, operator),
       (e: unknown) =>
         e instanceof Error &&
-        (e as { bizCode?: string }).bizCode === ERR.PRODUCT.CATEGORY_NOT_FOUND,
+        (e as { bizCode?: string }).bizCode === ERR.DICTIONARY.CATEGORY_NOT_FOUND,
     );
     assert.equal(calls.length, 0);
   });

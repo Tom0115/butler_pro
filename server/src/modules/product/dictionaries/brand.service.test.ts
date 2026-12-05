@@ -70,7 +70,7 @@ describe('delete', () => {
     });
     await assert.rejects(
       () => service.delete({ id: '1', version: 0 }, operator),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.DICTIONARY.BRAND_NOT_FOUND,
     );
     assert.equal(deleted, false);
     assert.equal(logs.length, 0);
@@ -112,7 +112,7 @@ describe('delete', () => {
     } catch (e) {
       caught = e as BizException;
     }
-    assert.equal(caught?.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
+    assert.equal(caught?.bizCode, ERR.DICTIONARY.BRAND_VERSION_CONFLICT);
 
     assert.deepEqual(caught?.bizDetails, { currentVersion: 1, expectedVersion: 0 });
     assert.equal(deleted, false);
@@ -146,7 +146,7 @@ describe('delete', () => {
     } catch (e) {
       caught = e as BizException;
     }
-    assert.equal(caught?.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
+    assert.equal(caught?.bizCode, ERR.DICTIONARY.BRAND_VERSION_CONFLICT);
     assert.deepEqual(caught?.bizDetails, { currentVersion: 9, expectedVersion: 5 });
   });
 
@@ -158,7 +158,7 @@ describe('delete', () => {
     });
     await assert.rejects(
       () => service.delete({ id: '1', version: 5 }, operator),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.DICTIONARY.BRAND_NOT_FOUND,
     );
   });
 
@@ -317,7 +317,7 @@ describe('update', () => {
       () => service.update({ id: '1', name: '正泰电工', version: 3 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
+        assert.equal(e.bizCode, ERR.DICTIONARY.BRAND_VERSION_CONFLICT);
 
         assert.deepEqual(e.bizDetails, { currentVersion: 7, expectedVersion: 3 });
         return true;
@@ -352,7 +352,7 @@ describe('update', () => {
       () => service.update({ id: '1', name: '正泰', remark: null, version: 1 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
+        assert.equal(e.bizCode, ERR.DICTIONARY.BRAND_VERSION_CONFLICT);
         assert.deepEqual(e.bizDetails, { currentVersion: 3, expectedVersion: 1 });
         return true;
       },
@@ -393,7 +393,7 @@ describe('update', () => {
     });
     await assert.rejects(
       () => service.update({ id: '1', name: '正泰电工', version: 3 } as never, operator),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.DICTIONARY.BRAND_NOT_FOUND,
     );
   });
 
@@ -407,7 +407,7 @@ describe('update', () => {
       () => service.update({ id: '1', name: '正泰电工', version: 3 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
+        assert.equal(e.bizCode, ERR.DICTIONARY.BRAND_EXISTS);
         assert.equal(e.bizMessage, '品牌名称已存在（停用档同样占用名称）；请换一个名称，或到品牌管理核对同名档案');
         return true;
       },

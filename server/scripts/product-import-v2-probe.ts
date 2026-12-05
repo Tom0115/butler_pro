@@ -73,12 +73,12 @@ async function main(): Promise<void> {
     );
     expect(vr(1).status === 'valid', '好行（自动编码）预检为 valid');
     expect(vr(2).status === 'valid', '好行（手填码）预检为 valid');
-    expect(vr(3).status === 'error' && vr(3).issues.some((i) => i.code === ERR.PRODUCT.UNIT_NOT_FOUND), '坏单位行 error+UNIT_NOT_FOUND');
+    expect(vr(3).status === 'error' && vr(3).issues.some((i) => i.code === ERR.DICTIONARY.UNIT_NOT_FOUND), '坏单位行 error+UNIT_NOT_FOUND');
     expect(valid.missing.units.includes('__nope_unit_v2__'), '缺失清单含坏单位');
-    expect(vr(4).status === 'error' && vr(4).issues.some((i) => i.code === ERR.PRODUCT.BRAND_NOT_FOUND), '坏品牌行 error+BRAND_NOT_FOUND');
+    expect(vr(4).status === 'error' && vr(4).issues.some((i) => i.code === ERR.DICTIONARY.BRAND_NOT_FOUND), '坏品牌行 error+BRAND_NOT_FOUND');
     expect(valid.missing.brands.includes('__probe_no_such_brand_v2__'), '缺失清单含坏品牌');
     expect(
-      vr(5).status === 'error' && vr(5).issues.some((i) => i.code === ERR.PRODUCT.CATEGORY_NOT_FOUND),
+      vr(5).status === 'error' && vr(5).issues.some((i) => i.code === ERR.DICTIONARY.CATEGORY_NOT_FOUND),
       '坏分类行 error+CATEGORY_NOT_FOUND',
     );
     expect(valid.missing.categories.some((c) => c.missingName === '__probe_no_such_cat_v2__' && c.missingAt === 1), '缺失清单含坏分类（第1级缺失）');

@@ -228,7 +228,7 @@ describe('create', () => {
     assert.deepEqual(logs[0]?.detail, { snapshot: { name: '件', status: 'enabled' } });
   });
 
-  it('撞唯一键 → PRODUCT_UNIT_EXISTS（不落 500），且失败不写审计', async () => {    const { service, logs } = stubService({
+  it('撞唯一键 → DICTIONARY_UNIT_EXISTS（不落 500），且失败不写审计', async () => {    const { service, logs } = stubService({
       createThrows: p2002(),
       dupHits: [{ id: 9n, name: '件', status: 'enabled' }],
     });
@@ -236,7 +236,7 @@ describe('create', () => {
       service.create({ name: '件' } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
+        assert.equal(e.bizCode, ERR.DICTIONARY.UNIT_EXISTS);
         assert.match(e.message, /已存在/);
         return true;
       },
@@ -295,7 +295,7 @@ describe('update', () => {
       () => service.update({ id: '7', name: '件', version: 3 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.UNIT_VERSION_CONFLICT);
+        assert.equal(e.bizCode, ERR.DICTIONARY.UNIT_VERSION_CONFLICT);
         assert.deepEqual(e.bizDetails, { currentVersion: 9, expectedVersion: 3 });
         return true;
       },
@@ -312,7 +312,7 @@ describe('update', () => {
       service.update({ id: '7', name: '箱', version: 1 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.UNIT_VERSION_CONFLICT);
+        assert.equal(e.bizCode, ERR.DICTIONARY.UNIT_VERSION_CONFLICT);
         return true;
       },
     );
@@ -327,7 +327,7 @@ describe('update', () => {
       service.update({ id: '7', name: '箱', version: 1 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.UNIT_NOT_FOUND);
+        assert.equal(e.bizCode, ERR.DICTIONARY.UNIT_NOT_FOUND);
         return true;
       },
     );
@@ -343,12 +343,12 @@ describe('update', () => {
     });
     await assert.rejects(
       service.update({ id: '7', name: '箱', version: 0 } as never, operator),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.DICTIONARY.UNIT_NOT_FOUND,
     );
     assert.equal(cas, false);
   });
 
-  it('改名撞唯一键 → PRODUCT_UNIT_EXISTS（不落 500），失败不写审计', async () => {
+  it('改名撞唯一键 → DICTIONARY_UNIT_EXISTS（不落 500），失败不写审计', async () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service, logs } = stubService({
       captured,
@@ -360,7 +360,7 @@ describe('update', () => {
       service.update({ id: '7', name: '箱', version: 3 } as never, operator),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
+        assert.equal(e.bizCode, ERR.DICTIONARY.UNIT_EXISTS);
         assert.equal(e.bizMessage, '单位名称已存在（停用档同样占用名称）；请换一个名称，或到单位管理核对同名档案');
         return true;
       },
@@ -409,7 +409,7 @@ describe('delete', () => {
     });
     await assert.rejects(
       service.delete({ id: '7', version: 4 }, operator),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_VERSION_CONFLICT,
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.DICTIONARY.UNIT_VERSION_CONFLICT,
     );
     assert.equal(captured.refProbe, undefined);
     assert.equal(deleted, false);
@@ -444,7 +444,7 @@ describe('delete', () => {
     });
     await assert.rejects(
       service.delete({ id: '7', version: 1 }, operator),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_VERSION_CONFLICT,
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.DICTIONARY.UNIT_VERSION_CONFLICT,
     );
   });
 
@@ -455,7 +455,7 @@ describe('delete', () => {
     });
     await assert.rejects(
       service.delete({ id: '7', version: 1 }, operator),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.DICTIONARY.UNIT_NOT_FOUND,
     );
     assert.equal(logs.length, 0);
   });
@@ -471,7 +471,7 @@ describe('delete', () => {
     });
     await assert.rejects(
       service.delete({ id: '7', version: 0 }, operator),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.DICTIONARY.UNIT_NOT_FOUND,
     );
     assert.equal(deleted, false);
   });

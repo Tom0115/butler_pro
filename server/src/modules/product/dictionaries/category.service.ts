@@ -38,12 +38,12 @@ const CATEGORY_NAME_DUPLICATED = {
 } as const;
 
 const CATEGORY_NOT_FOUND = {
-  code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
+  code: ERR.DICTIONARY.CATEGORY_NOT_FOUND,
   message: '分类不存在或已被删除',
 } as const;
 
 const CATEGORY_PARENT_NOT_FOUND = {
-  code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
+  code: ERR.DICTIONARY.CATEGORY_NOT_FOUND,
   message: '上级分类不存在',
 } as const;
 
@@ -68,7 +68,7 @@ const CATEGORY_ROWS_MAX = 5_000;
 const CATEGORY_CAS: CasDomain = {
   domain: 'category',
   notFound: CATEGORY_NOT_FOUND,
-  conflict: { code: ERR.PRODUCT.CATEGORY_VERSION_CONFLICT, message: '该分类已被他人修改，请刷新后重试' },
+  conflict: { code: ERR.DICTIONARY.CATEGORY_VERSION_CONFLICT, message: '该分类已被他人修改，请刷新后重试' },
 };
 
 @Injectable()
@@ -105,7 +105,7 @@ export class CategoryService {
           const parentDepth = categoryDepthOf(rows, parent.id);
           if (parentDepth + 1 > CATEGORY_MAX_LEVEL) {
             throw new BizException(
-              ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
+              ERR.DICTIONARY.CATEGORY_LEVEL_EXCEEDED,
               `分类最多 ${CATEGORY_MAX_LEVEL} 级，该上级已在第 ${parentDepth} 级，不能再建子级`,
             );
           }
@@ -179,7 +179,7 @@ export class CategoryService {
 
           if (categoryInSubtreeOf(rows, targetParentId, id)) {
             throw new BizException(
-              ERR.PRODUCT.CATEGORY_CYCLE,
+              ERR.DICTIONARY.CATEGORY_CYCLE,
               '不能移动到自己或自己的子分类下',
             );
           }
@@ -188,7 +188,7 @@ export class CategoryService {
             categoryDepthOf(rows, targetParentId) + 1 + categorySubtreeDepthOf(rows, id);
           if (movedDepth > CATEGORY_MAX_LEVEL) {
             throw new BizException(
-              ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
+              ERR.DICTIONARY.CATEGORY_LEVEL_EXCEEDED,
               `分类最多 ${CATEGORY_MAX_LEVEL} 级，移动后该分支将到第 ${movedDepth} 级`,
             );
           }
@@ -272,7 +272,7 @@ export class CategoryService {
         const childCount = await tx.category.count({ where: { parentId: categoryId } });
         if (childCount > 0) {
           throw new BizException(
-            ERR.PRODUCT.CATEGORY_HAS_CHILDREN,
+            ERR.DICTIONARY.CATEGORY_HAS_CHILDREN,
             `该分类下存在 ${childCount} 个子分类，请先删除子分类`,
           );
         }
@@ -337,7 +337,7 @@ export class CategoryService {
     const rows = await tx.category.findMany({ select: CATEGORY_ROW_SELECT });
     if (rows.length > CATEGORY_ROWS_MAX) {
       throw new BizException(
-        ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED,
+        ERR.DICTIONARY.CATEGORY_CAPACITY_EXCEEDED,
         `分类总数超过 ${CATEGORY_ROWS_MAX}，暂不支持新增/移动分类；请先删除无用分类后再试`,
       );
     }
@@ -348,7 +348,7 @@ export class CategoryService {
     const next = (maxSiblingSortOrder(rows, parentId) ?? 0) + 1;
     if (next > CATEGORY_SORT_ORDER_MAX) {
       throw new BizException(
-        ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED,
+        ERR.DICTIONARY.CATEGORY_CAPACITY_EXCEEDED,
         `同级分类排序号已达上限 ${CATEGORY_SORT_ORDER_MAX}，请先删除无用分类后再试`,
       );
     }

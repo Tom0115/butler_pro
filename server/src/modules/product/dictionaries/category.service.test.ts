@@ -203,7 +203,7 @@ describe('category create', () => {
     const { service } = stubService({ rows: CHAIN });
     await assert.rejects(
       () => service.create({ name: '插座', parentId: '5' }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED, /该上级已在第 5 级，不能再建子级/),
+      isBizError(ERR.DICTIONARY.CATEGORY_LEVEL_EXCEEDED, /该上级已在第 5 级，不能再建子级/),
     );
   });
 
@@ -220,7 +220,7 @@ describe('category create', () => {
     const { service } = stubService({ rows: CHAIN });
     await assert.rejects(
       () => service.create({ name: '插座', parentId: '404' }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND),
+      isBizError(ERR.DICTIONARY.CATEGORY_NOT_FOUND),
     );
   });
 
@@ -248,7 +248,7 @@ describe('category create', () => {
     const { service } = stubService({ rows: CHAIN, createThrows: prismaError('P2003') });
     await assert.rejects(
       () => service.create({ name: '插座', parentId: '4' }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /上级分类不存在/),
+      isBizError(ERR.DICTIONARY.CATEGORY_NOT_FOUND, /上级分类不存在/),
     );
   });
 
@@ -275,7 +275,7 @@ describe('category update 防环与深度', () => {
     const { service } = stubService({ rows: CHAIN });
     await assert.rejects(
       () => service.update({ id: '3', name: 'C3', parentId: '3', version: 0 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_CYCLE),
+      isBizError(ERR.DICTIONARY.CATEGORY_CYCLE),
     );
   });
 
@@ -283,7 +283,7 @@ describe('category update 防环与深度', () => {
     const { service } = stubService({ rows: CHAIN });
     await assert.rejects(
       () => service.update({ id: '2', name: 'C2', parentId: '4', version: 0 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_CYCLE),
+      isBizError(ERR.DICTIONARY.CATEGORY_CYCLE),
     );
   });
 
@@ -294,7 +294,7 @@ describe('category update 防环与深度', () => {
     await assert.rejects(
       () => service.update({ id: '6', name: 'C6', parentId: '5', version: 0 }, operator),
 
-      isBizError(ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED, /移动后该分支将到第 7 级/),
+      isBizError(ERR.DICTIONARY.CATEGORY_LEVEL_EXCEEDED, /移动后该分支将到第 7 级/),
     );
   });
 
@@ -356,7 +356,7 @@ describe('category update 防环与深度', () => {
     const { service } = stubService({ rows, captured, logs });
     await assert.rejects(
       () => service.update({ id: '2', name: 'A', version: 99 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_VERSION_CONFLICT),
+      isBizError(ERR.DICTIONARY.CATEGORY_VERSION_CONFLICT),
     );
     assert.equal(captured.update, undefined);
     assert.deepEqual(logs, []);
@@ -481,7 +481,7 @@ describe('category delete', () => {
     const { service } = stubService({ rows: [], logs });
     await assert.rejects(
       () => service.delete({ id: '404', version: 0 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /不存在或已被删除/),
+      isBizError(ERR.DICTIONARY.CATEGORY_NOT_FOUND, /不存在或已被删除/),
     );
     assert.equal(logs.length, 0);
   });
@@ -490,7 +490,7 @@ describe('category delete', () => {
     const { service } = stubService({ rows: [row(1, null), row(2, 1), row(3, 1)] });
     await assert.rejects(
       () => service.delete({ id: '1', version: 0 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_HAS_CHILDREN, /存在 2 个子分类/),
+      isBizError(ERR.DICTIONARY.CATEGORY_HAS_CHILDREN, /存在 2 个子分类/),
     );
   });
 
@@ -535,7 +535,7 @@ describe('category delete 版本令牌（P2-1）', () => {
     const { service, state } = stubService({ rows: [row(1, null, '家电', 1, 0)], logs });
     await assert.rejects(
       () => service.delete({ id: '1', version: 5 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_VERSION_CONFLICT, /已被他人修改，请刷新后重试/),
+      isBizError(ERR.DICTIONARY.CATEGORY_VERSION_CONFLICT, /已被他人修改，请刷新后重试/),
     );
     assert.equal(state.ops.some((o) => o.op === 'category.deleteMany'), false);
     assert.equal(logs.length, 0);
@@ -552,7 +552,7 @@ describe('category delete 版本令牌（P2-1）', () => {
     const { service } = stubService({ rows: [row(1, null, '家电', 1, 2), row(2, 1)] });
     await assert.rejects(
       () => service.delete({ id: '1', version: 0 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_VERSION_CONFLICT),
+      isBizError(ERR.DICTIONARY.CATEGORY_VERSION_CONFLICT),
     );
   });
 
@@ -560,7 +560,7 @@ describe('category delete 版本令牌（P2-1）', () => {
     const { service, state } = stubService({ rows: [] });
     await assert.rejects(
       () => service.delete({ id: '1', version: 999 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND),
+      isBizError(ERR.DICTIONARY.CATEGORY_NOT_FOUND),
     );
     assert.equal(state.ops.some((o) => o.op === 'category.deleteMany'), false);
   });
@@ -601,7 +601,7 @@ describe('category delete 结构锁（P1-1）', () => {
     const { service, state } = stubService({ rows: [] });
     await assert.rejects(
       () => service.delete({ id: '404', version: 0 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND),
+      isBizError(ERR.DICTIONARY.CATEGORY_NOT_FOUND),
     );
     assert.equal(state.lockCalls, 1);
     assert.deepEqual(
@@ -616,7 +616,7 @@ describe('category delete 结构锁（P1-1）', () => {
     });
     await assert.rejects(
       () => service.delete({ id: '1', version: 0 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_HAS_CHILDREN),
+      isBizError(ERR.DICTIONARY.CATEGORY_HAS_CHILDREN),
     );
 
     assert.equal(state.ops.some((o) => o.op === 'product.findFirst'), false);
@@ -665,7 +665,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     const { service } = stubService({ rows, logs, captured });
     await assert.rejects(
       () => service.update({ id: '1', name: '插座', parentId: null, version: 0 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_VERSION_CONFLICT, /已被他人修改，请刷新后重试/),
+      isBizError(ERR.DICTIONARY.CATEGORY_VERSION_CONFLICT, /已被他人修改，请刷新后重试/),
     );
     assert.equal(captured.update, undefined, '旧快照不得覆盖库里的新名字');
     assert.equal(logs.length, 0);
@@ -724,7 +724,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     const { service } = stubService({ rows });
     await assert.rejects(
       () => service.update({ id: '2', name: 'A', parentId: '404', version: 0 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /上级分类不存在/),
+      isBizError(ERR.DICTIONARY.CATEGORY_NOT_FOUND, /上级分类不存在/),
     );
   });
 
@@ -732,7 +732,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     const { service } = stubService({ rows: [] });
     await assert.rejects(
       () => service.update({ id: '404', name: 'X', parentId: null, version: 0 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /分类不存在或已被删除/),
+      isBizError(ERR.DICTIONARY.CATEGORY_NOT_FOUND, /分类不存在或已被删除/),
     );
   });
 
@@ -748,7 +748,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     const { service } = stubService({ rows: CHAIN, updateThrows: prismaError('P2003') });
     await assert.rejects(
       () => service.update({ id: '4', name: 'C4x', parentId: '3', version: 0 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /上级分类不存在/),
+      isBizError(ERR.DICTIONARY.CATEGORY_NOT_FOUND, /上级分类不存在/),
     );
   });
 
@@ -756,7 +756,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     const { service } = stubService({ rows: CHAIN, updateThrows: prismaError('P2025') });
     await assert.rejects(
       () => service.update({ id: '4', name: 'C4x', parentId: '3', version: 0 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /分类不存在或已被删除/),
+      isBizError(ERR.DICTIONARY.CATEGORY_NOT_FOUND, /分类不存在或已被删除/),
     );
   });
 });
@@ -813,7 +813,7 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
     const { service } = stubService({ rows: huge });
     await assert.rejects(
       () => service.create({ name: '溢出', parentId: null }, operator),
-      (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED,
+      (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.DICTIONARY.CATEGORY_CAPACITY_EXCEEDED,
     );
   });
 
@@ -823,7 +823,7 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
     });
     await assert.rejects(
       () => service.create({ name: 'C', parentId: '1' }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED),
+      isBizError(ERR.DICTIONARY.CATEGORY_CAPACITY_EXCEEDED),
     );
   });
 
@@ -867,7 +867,7 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
     });
     await assert.rejects(
       () => service.update({ id: '5', parentId: '2', version: 0 }, operator),
-      isBizError(ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED),
+      isBizError(ERR.DICTIONARY.CATEGORY_CAPACITY_EXCEEDED),
     );
   });
 });

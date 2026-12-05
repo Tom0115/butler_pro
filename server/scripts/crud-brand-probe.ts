@@ -75,7 +75,7 @@ async function main() {
       `其余 ${CONCURRENCY - 1} 个全部 BRAND_VERSION_CONFLICT（没有静默覆盖）`,
       rejected.length === CONCURRENCY - 1 &&
         rejected.every(
-          (r) => r.reason instanceof BizException && r.reason.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+          (r) => r.reason instanceof BizException && r.reason.bizCode === ERR.DICTIONARY.BRAND_VERSION_CONFLICT,
         ),
       rejected.map((r) => (r.reason instanceof BizException ? r.reason.bizCode : String(r.reason))).join(','),
     );
@@ -148,7 +148,7 @@ async function main() {
       delFail?.reason instanceof BizException ? delFail.reason.bizCode : String(delFail?.reason);
     check(
       '另一个是 BRAND_NOT_FOUND / BRAND_VERSION_CONFLICT（不是 500）',
-      delCode === ERR.PRODUCT.BRAND_NOT_FOUND || delCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+      delCode === ERR.DICTIONARY.BRAND_NOT_FOUND || delCode === ERR.DICTIONARY.BRAND_VERSION_CONFLICT,
       delCode,
     );
     const gone = await prisma.brand.findUnique({ where: { id: brandId }, select: { id: true } });
@@ -173,7 +173,7 @@ async function main() {
       | undefined;
     check(
       '删除撞陈旧 version：details 带 currentVersion/expectedVersion',
-      staleErr?.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT &&
+      staleErr?.bizCode === ERR.DICTIONARY.BRAND_VERSION_CONFLICT &&
         staleDetails?.currentVersion === 0 &&
         staleDetails?.expectedVersion === 99,
       `${staleErr?.bizCode} ${JSON.stringify(staleDetails)}`,
@@ -200,7 +200,7 @@ async function main() {
       '其余全部 BRAND_EXISTS（唯一索引兜底，不是 500）',
       createBad.length === CONCURRENCY - 1 &&
         createBad.every(
-          (r) => r.reason instanceof BizException && r.reason.bizCode === ERR.PRODUCT.BRAND_EXISTS,
+          (r) => r.reason instanceof BizException && r.reason.bizCode === ERR.DICTIONARY.BRAND_EXISTS,
         ),
       createBad
         .slice(0, 3)

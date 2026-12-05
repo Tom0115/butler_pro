@@ -45,7 +45,7 @@ async function main() {
       `其余 ${CONCURRENCY - 1} 个全部 UNIT_VERSION_CONFLICT（没有静默覆盖）`,
       rejected.length === CONCURRENCY - 1 &&
         rejected.every(
-          (r) => r.reason instanceof BizException && r.reason.bizCode === ERR.PRODUCT.UNIT_VERSION_CONFLICT,
+          (r) => r.reason instanceof BizException && r.reason.bizCode === ERR.DICTIONARY.UNIT_VERSION_CONFLICT,
         ),
       rejected.map((r) => (r.reason instanceof BizException ? r.reason.bizCode : String(r.reason))).join(','),
     );
@@ -115,7 +115,7 @@ async function main() {
     check(
       '其余全部 UNIT_EXISTS（唯一索引兜底，不是 500）',
       createBad.length === CONCURRENCY - 1 &&
-        createBad.every((r) => r.reason instanceof BizException && r.reason.bizCode === ERR.PRODUCT.UNIT_EXISTS),
+        createBad.every((r) => r.reason instanceof BizException && r.reason.bizCode === ERR.DICTIONARY.UNIT_EXISTS),
       createBad.slice(0, 3).map((r) => (r.reason instanceof BizException ? r.reason.bizCode : String(r.reason))).join(','),
     );
     const dupRows = await prisma.unit.findMany({ where: { name: dupName }, select: { id: true } });
@@ -139,7 +139,7 @@ async function main() {
     const delCode = delFail?.reason instanceof BizException ? delFail.reason.bizCode : String(delFail?.reason);
     check(
       '另一个是 UNIT_NOT_FOUND / UNIT_VERSION_CONFLICT（不是 500）',
-      delCode === ERR.PRODUCT.UNIT_NOT_FOUND || delCode === ERR.PRODUCT.UNIT_VERSION_CONFLICT,
+      delCode === ERR.DICTIONARY.UNIT_NOT_FOUND || delCode === ERR.DICTIONARY.UNIT_VERSION_CONFLICT,
       delCode,
     );
     const gone = await prisma.unit.findUnique({ where: { id: unitId }, select: { id: true } });
@@ -161,7 +161,7 @@ async function main() {
       | undefined;
     check(
       '删除撞陈旧 version：details 带 currentVersion/expectedVersion',
-      staleErr?.bizCode === ERR.PRODUCT.UNIT_VERSION_CONFLICT &&
+      staleErr?.bizCode === ERR.DICTIONARY.UNIT_VERSION_CONFLICT &&
         staleDetails?.currentVersion === 0 &&
         staleDetails?.expectedVersion === 99,
       `${staleErr?.bizCode} ${JSON.stringify(staleDetails)}`,

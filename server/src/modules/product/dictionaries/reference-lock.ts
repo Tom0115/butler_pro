@@ -46,9 +46,9 @@ function assertUnitUsable(
   opts: { retained?: boolean } = {},
 ): ReferenceRow {
   return assertReferenceUsable(unit, {
-    notFoundCode: ERR.PRODUCT.UNIT_NOT_FOUND,
+    notFoundCode: ERR.DICTIONARY.UNIT_NOT_FOUND,
     notFoundMessage: '所选单位不存在或已被删除，请重新选择',
-    disabledCode: ERR.PRODUCT.UNIT_DISABLED,
+    disabledCode: ERR.DICTIONARY.UNIT_DISABLED,
     disabledStatus: UNIT_STATUS.DISABLED,
     label: '单位',
     retained: opts.retained,
@@ -60,9 +60,9 @@ function assertBrandUsable(
   opts: { retained?: boolean } = {},
 ): ReferenceRow {
   return assertReferenceUsable(brand, {
-    notFoundCode: ERR.PRODUCT.BRAND_NOT_FOUND,
+    notFoundCode: ERR.DICTIONARY.BRAND_NOT_FOUND,
     notFoundMessage: '所选品牌不存在',
-    disabledCode: ERR.PRODUCT.BRAND_DISABLED,
+    disabledCode: ERR.DICTIONARY.BRAND_DISABLED,
     disabledStatus: BRAND_STATUS.DISABLED,
     label: '品牌',
     retained: opts.retained,
@@ -89,7 +89,7 @@ export async function lockUnitRow(
 }
 
 export const CATEGORY_NOT_FOUND_ON_WRITE = {
-  code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
+  code: ERR.DICTIONARY.CATEGORY_NOT_FOUND,
   message: '所选分类不存在或已被删除，请重新选择',
 };
 

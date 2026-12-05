@@ -186,7 +186,7 @@ export async function deleteCategory(page: Page, id: string, version: number) {
 
 /** 自底向上删掉这批分类（含这批里的父子链）：一次取树算深度、深的先删、失败即抛。
  * 两处 afterAll 曾各自手写排序，其中一处只按「根 / 非根」二分——链内的父子相对
- * 顺序被稳定性保留（浅的先删），父级被 PRODUCT_CATEGORY_HAS_CHILDREN 拒，而调用方
+ * 顺序被稳定性保留（浅的先删），父级被 DICTIONARY_CATEGORY_HAS_CHILDREN 拒，而调用方
  * 不看返回 code，于是每跑一轮就往库里堆一棵分类树（2026-11-01 清出 8 行残渣）。
  * 顺序与断言都收到这里，新增用例不必再想这件事。 */
 export async function deleteCategoriesDeepestFirst(page: Page, ids: string[]): Promise<void> {

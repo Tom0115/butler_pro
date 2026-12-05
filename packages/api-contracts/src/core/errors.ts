@@ -64,34 +64,36 @@ export const ERR = {
     // 与 VERSION_CONFLICT 分开：改价是行内单字段操作、拿列表行里的 version 当锁会把别人的改名变成「你的改价保存不了」，
     // 所以改价不认 version，只认「我看到的那个价」；细节在 details 里回当前价，前端据此刷新而不是盲目重试
     PRICE_CHANGED: 'PRODUCT_PRICE_CHANGED',
-    BRAND_NOT_FOUND: 'PRODUCT_BRAND_NOT_FOUND',
-    BRAND_DISABLED: 'PRODUCT_BRAND_DISABLED',
-    BRAND_EXISTS: 'PRODUCT_BRAND_EXISTS',
-    // 品牌乐观锁冲突（2026-10-28）：改名/改状态带 version CAS，版本陈旧即拒，提示刷新重试
-    BRAND_VERSION_CONFLICT: 'PRODUCT_BRAND_VERSION_CONFLICT',
-    UNIT_NOT_FOUND: 'PRODUCT_UNIT_NOT_FOUND',
-    UNIT_DISABLED: 'PRODUCT_UNIT_DISABLED',
-    // 单位重名：与 BRAND_EXISTS 同构分域专码——此前品牌/单位共用 CODE_EXISTS（字面意为「商品编码已存在」），文案与码对不上，前端无法分域处置
-    UNIT_EXISTS: 'PRODUCT_UNIT_EXISTS',
-    // 单位乐观锁冲突（2026-10-29）：改名/改状态带 version CAS，版本陈旧即拒，提示刷新重试
-    UNIT_VERSION_CONFLICT: 'PRODUCT_UNIT_VERSION_CONFLICT',
-    CATEGORY_NOT_FOUND: 'PRODUCT_CATEGORY_NOT_FOUND',
-    CATEGORY_HAS_CHILDREN: 'PRODUCT_CATEGORY_HAS_CHILDREN',
-    CATEGORY_LEVEL_EXCEEDED: 'PRODUCT_CATEGORY_LEVEL_EXCEEDED',
-    // 分类成环：把分类移到自身或自己的子孙下——此前复用 CATEGORY_LEVEL_EXCEEDED，用户读到的是「超过 5 级」，处置方向完全错（该换位置而不是分层）
-    CATEGORY_CYCLE: 'PRODUCT_CATEGORY_CYCLE',
-    // 分类乐观锁冲突（与 BRAND/UNIT_VERSION_CONFLICT 同构）：改名/移动带 version，陈旧即拒——不拒则后保存者会把前者的改名静默覆盖（编辑弹窗拿的是旧快照）
-    CATEGORY_VERSION_CONFLICT: 'PRODUCT_CATEGORY_VERSION_CONFLICT',
-    // 分类排序时「结构已变化」（少发同级 / 混入异父 id / 行被并发删除）：此前一律复用 CATEGORY_NOT_FOUND，日志与监控会把「前端视图过期」计成「分类不存在」；分开后仍是可重试语义（200 + 中文提示），排障能一眼看出是哪一类。
-    CATEGORY_STRUCTURE_CHANGED: 'PRODUCT_CATEGORY_STRUCTURE_CHANGED',
-    // 分类容量硬上限（2026-11-11）：结构写（新增/移动）在结构锁内读全表做层级/防环/重名校验，行数超过上限就拒，避免持锁时间与内存随行数无限增长；删除不受限（要能减容）。
-    CATEGORY_CAPACITY_EXCEEDED: 'PRODUCT_CATEGORY_CAPACITY_EXCEEDED',
-    CATEGORY_NAME_TOO_LONG: 'PRODUCT_CATEGORY_NAME_TOO_LONG',
     // 商品 Excel 导入 v2 行级错误（validate/commit 逐行反馈）
     IMPORT_DUP_IN_FILE: 'PRODUCT_IMPORT_DUP_IN_FILE',
     IMPORT_MIN_GT_MAX: 'PRODUCT_IMPORT_MIN_GT_MAX',
     IMPORT_FIELD_INVALID: 'PRODUCT_IMPORT_FIELD_INVALID',
     IMPORT_SYSTEM_ERROR: 'PRODUCT_IMPORT_SYSTEM_ERROR',
+  },
+  DICTIONARY: {
+    BRAND_NOT_FOUND: 'DICTIONARY_BRAND_NOT_FOUND',
+    BRAND_DISABLED: 'DICTIONARY_BRAND_DISABLED',
+    BRAND_EXISTS: 'DICTIONARY_BRAND_EXISTS',
+    // 品牌乐观锁冲突（2026-10-28）：改名/改状态带 version CAS，版本陈旧即拒，提示刷新重试
+    BRAND_VERSION_CONFLICT: 'DICTIONARY_BRAND_VERSION_CONFLICT',
+    UNIT_NOT_FOUND: 'DICTIONARY_UNIT_NOT_FOUND',
+    UNIT_DISABLED: 'DICTIONARY_UNIT_DISABLED',
+    // 单位重名：与 BRAND_EXISTS 同构分域专码——此前品牌/单位共用 CODE_EXISTS（字面意为「商品编码已存在」），文案与码对不上，前端无法分域处置
+    UNIT_EXISTS: 'DICTIONARY_UNIT_EXISTS',
+    // 单位乐观锁冲突（2026-10-29）：改名/改状态带 version CAS，版本陈旧即拒，提示刷新重试
+    UNIT_VERSION_CONFLICT: 'DICTIONARY_UNIT_VERSION_CONFLICT',
+    CATEGORY_NOT_FOUND: 'DICTIONARY_CATEGORY_NOT_FOUND',
+    CATEGORY_HAS_CHILDREN: 'DICTIONARY_CATEGORY_HAS_CHILDREN',
+    CATEGORY_LEVEL_EXCEEDED: 'DICTIONARY_CATEGORY_LEVEL_EXCEEDED',
+    // 分类成环：把分类移到自身或自己的子孙下——此前复用 CATEGORY_LEVEL_EXCEEDED，用户读到的是「超过 5 级」，处置方向完全错（该换位置而不是分层）
+    CATEGORY_CYCLE: 'DICTIONARY_CATEGORY_CYCLE',
+    // 分类乐观锁冲突（与 BRAND/UNIT_VERSION_CONFLICT 同构）：改名/移动带 version，陈旧即拒——不拒则后保存者会把前者的改名静默覆盖（编辑弹窗拿的是旧快照）
+    CATEGORY_VERSION_CONFLICT: 'DICTIONARY_CATEGORY_VERSION_CONFLICT',
+    // 分类排序时「结构已变化」（少发同级 / 混入异父 id / 行被并发删除）：此前一律复用 CATEGORY_NOT_FOUND，日志与监控会把「前端视图过期」计成「分类不存在」；分开后仍是可重试语义（200 + 中文提示），排障能一眼看出是哪一类。
+    CATEGORY_STRUCTURE_CHANGED: 'DICTIONARY_CATEGORY_STRUCTURE_CHANGED',
+    // 分类容量硬上限（2026-11-11）：结构写（新增/移动）在结构锁内读全表做层级/防环/重名校验，行数超过上限就拒，避免持锁时间与内存随行数无限增长；删除不受限（要能减容）。
+    CATEGORY_CAPACITY_EXCEEDED: 'DICTIONARY_CATEGORY_CAPACITY_EXCEEDED',
+    CATEGORY_NAME_TOO_LONG: 'DICTIONARY_CATEGORY_NAME_TOO_LONG',
   },
   CUSTOMER: {
     NOT_FOUND: 'CUSTOMER_NOT_FOUND',

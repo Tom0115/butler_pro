@@ -51,7 +51,7 @@ async function main() {
       `其余 ${CONCURRENCY - 1} 个全部 CATEGORY_VERSION_CONFLICT（没有静默覆盖）`,
       bad.length === CONCURRENCY - 1 &&
         bad.every(
-          (r) => r.reason instanceof BizException && r.reason.bizCode === ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
+          (r) => r.reason instanceof BizException && r.reason.bizCode === ERR.DICTIONARY.CATEGORY_VERSION_CONFLICT,
         ),
       bad.map((r) => (r.reason instanceof BizException ? r.reason.bizCode : String(r.reason))).join(','),
     );
@@ -120,7 +120,7 @@ async function main() {
       where: { id: cycleParent },
       select: { parentId: true, version: true },
     });
-    check('反向移动被拒：CATEGORY_CYCLE', cycleErr?.bizCode === ERR.PRODUCT.CATEGORY_CYCLE, String(cycleErr?.bizCode));
+    check('反向移动被拒：CATEGORY_CYCLE', cycleErr?.bizCode === ERR.DICTIONARY.CATEGORY_CYCLE, String(cycleErr?.bizCode));
     check(
       '被拒后父级位置与版本原封不动（没有留下半截写入）',
       cpAfter.parentId === cpBefore.parentId && cpAfter.version === cpBefore.version,
@@ -179,7 +179,7 @@ async function main() {
       | undefined;
     check(
       '删除撞陈旧 version：details 带 currentVersion/expectedVersion',
-      staleErr?.bizCode === ERR.PRODUCT.CATEGORY_VERSION_CONFLICT &&
+      staleErr?.bizCode === ERR.DICTIONARY.CATEGORY_VERSION_CONFLICT &&
         staleDetails?.currentVersion === 0 &&
         staleDetails?.expectedVersion === 99,
       `${staleErr?.bizCode} ${JSON.stringify(staleDetails)}`,
@@ -208,7 +208,7 @@ async function main() {
     const afterOverflow = await prisma.category.count({ where: { parentId: overflowParent } });
     check(
       '同级序号顶到上界：建档拒绝且不落新行',
-      createOverflowErr?.bizCode === ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED &&
+      createOverflowErr?.bizCode === ERR.DICTIONARY.CATEGORY_CAPACITY_EXCEEDED &&
         afterOverflow === beforeOverflow,
       `${createOverflowErr?.bizCode} count ${beforeOverflow}->${afterOverflow}`,
     );
@@ -229,7 +229,7 @@ async function main() {
     });
     check(
       '换父到上界同级：拒绝移动且原地不动',
-      moveOverflowErr?.bizCode === ERR.PRODUCT.CATEGORY_CAPACITY_EXCEEDED &&
+      moveOverflowErr?.bizCode === ERR.DICTIONARY.CATEGORY_CAPACITY_EXCEEDED &&
         movedRow?.parentId == null,
       `${moveOverflowErr?.bizCode} parentId=${movedRow?.parentId}`,
     );

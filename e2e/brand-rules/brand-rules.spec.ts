@@ -214,11 +214,11 @@ test.describe.serial('品牌域业务契约', () => {
       unitId,
       salePrice: '10',
     });
-    expect(create.code).toBe('PRODUCT_BRAND_DISABLED');
+    expect(create.code).toBe('DICTIONARY_BRAND_DISABLED');
 
     // 停用档仍占名：再建同名品牌 → BRAND_EXISTS（杜绝重复档案）
     const dupDisabled = await api(page, dictionariesContracts.brandCreate, { name: BRAND_A });
-    expect(dupDisabled.code).toBe('PRODUCT_BRAND_EXISTS');
+    expect(dupDisabled.code).toBe('DICTIONARY_BRAND_EXISTS');
 
     // 编辑沿用放行（retained：dto.brandId === 原 brandId → 停用不拦）
     const d = await api(page, productContracts.productDetail, { id: productId });
@@ -342,7 +342,7 @@ test.describe.serial('品牌域业务契约', () => {
       }
     }
 
-    // 1) 缺失品牌名导入 → 行级拒（commit 端点不 auto-create 字典，a13fa2ae 起 missing 即 PRODUCT_BRAND_NOT_FOUND）
+    // 1) 缺失品牌名导入 → 行级拒（commit 端点不 auto-create 字典，a13fa2ae 起 missing 即 DICTIONARY_BRAND_NOT_FOUND）
     const missing1 = await api(page, productImportCommitContract, {
       rows: [{ name: IMP_PRODUCT, brandName: IMP_BRAND, unitName, salePrice: '10' }],
       options: {},

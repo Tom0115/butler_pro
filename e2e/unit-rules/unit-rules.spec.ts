@@ -206,7 +206,7 @@ test.describe.serial('单位域业务契约', () => {
       unitId,
       salePrice: '10',
     });
-    expect(deny.code).toBe('PRODUCT_UNIT_DISABLED');
+    expect(deny.code).toBe('DICTIONARY_UNIT_DISABLED');
 
     // 编辑沿用放行（retained：unitId 同值沿用 → 停用不拦）
     const d = await api(page, productContracts.productDetail, { id: created.data.id });

@@ -30,8 +30,8 @@ import { changedFields } from '../../../common/crud/changed-fields.js';
 
 const UNIT_CAS: CasDomain = {
   domain: 'unit',
-  notFound: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
-  conflict: { code: ERR.PRODUCT.UNIT_VERSION_CONFLICT, message: '该单位已被他人修改，请刷新后重试' },
+  notFound: { code: ERR.DICTIONARY.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
+  conflict: { code: ERR.DICTIONARY.UNIT_VERSION_CONFLICT, message: '该单位已被他人修改，请刷新后重试' },
 };
 
 type UnitCasPatch = CasPatch<Prisma.UnitUpdateManyMutationInput>;
@@ -108,14 +108,14 @@ export class UnitService {
       where: { id: toDbId(query.id) },
       select: UNIT_SELECT,
     });
-    if (!row) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
+    if (!row) throw new BizException(ERR.DICTIONARY.UNIT_NOT_FOUND, '单位不存在或已被删除');
     return this.toDto(row);
   }
 
   async create(dto: UnitSaveDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: UNIT_DUP_CREATE_MESSAGE }, context: 'unitCreate' },
+      { unique: { code: ERR.DICTIONARY.UNIT_EXISTS, message: UNIT_DUP_CREATE_MESSAGE }, context: 'unitCreate' },
       async (tx) => {
           const row = await tx.unit.create({
             data: this.toData(dto),
@@ -149,7 +149,7 @@ export class UnitService {
     const id = toDbId(dto.id);
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: UNIT_DUP_UPDATE_MESSAGE }, context: 'unitUpdate' },
+      { unique: { code: ERR.DICTIONARY.UNIT_EXISTS, message: UNIT_DUP_UPDATE_MESSAGE }, context: 'unitUpdate' },
       async (tx) => {
         const outcome = await updateWithCas({
           domain: UNIT_CAS,

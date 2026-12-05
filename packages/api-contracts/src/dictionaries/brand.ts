@@ -117,7 +117,7 @@ export type BrandSaveDto = z.infer<typeof BrandSaveSchema>;
 
 export const BRAND_SAVE_FIELDS = fieldList(BrandSaveSchema);
 
-// 编辑入参：在新建基础上加 id 与 status（status 缺省 = 不改动）；version 必填（乐观锁）：调用方须回传列表/详情拿到的当前版本，服务端 CAS 比对，版本不一致即拒（PRODUCT_BRAND_VERSION_CONFLICT），避免并发丢失更新
+// 编辑入参：在新建基础上加 id 与 status（status 缺省 = 不改动）；version 必填（乐观锁）：调用方须回传列表/详情拿到的当前版本，服务端 CAS 比对，版本不一致即拒（DICTIONARY_BRAND_VERSION_CONFLICT），避免并发丢失更新
 // name 也允许缺省（2026-11-05 差量提交）：只改状态/备注的请求不带 name 时，服务端不会拿它参与改名与重名判定——
 // 否则前端「拿到新令牌后整份表单重发」会把别人刚改的名字写回旧值（backend.md §12.1）。三个字段全缺省 = 无意义提交，契约层直接拒。
 const BrandUpdateBodySchema = BrandSaveSchema.partial().extend({

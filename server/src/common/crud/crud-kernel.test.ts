@@ -48,10 +48,10 @@ describe('withWriteTx', () => {
     await assert.rejects(
       withWriteTx(
         db as never,
-        { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 't' },
+        { unique: { code: ERR.DICTIONARY.BRAND_EXISTS, message: '品牌名称已存在' }, context: 't' },
         async () => 1,
       ),
-      (e: { bizCode?: string }) => e.bizCode === ERR.PRODUCT.BRAND_EXISTS,
+      (e: { bizCode?: string }) => e.bizCode === ERR.DICTIONARY.BRAND_EXISTS,
     );
   });
 
@@ -92,10 +92,10 @@ describe('withWriteTx', () => {
     await assert.rejects(
       withWriteTx(
         db as never,
-        { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 't' },
+        { unique: { code: ERR.DICTIONARY.BRAND_EXISTS, message: '品牌名称已存在' }, context: 't' },
         async () => 1,
       ),
-      (e: { bizCode?: string }) => e.bizCode === ERR.PRODUCT.BRAND_EXISTS,
+      (e: { bizCode?: string }) => e.bizCode === ERR.DICTIONARY.BRAND_EXISTS,
     );
     assert.equal(attempts, 1);
   });
@@ -103,8 +103,8 @@ describe('withWriteTx', () => {
 
 const BRAND_CAS = {
   domain: 'brand',
-  notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '不存在' },
-  conflict: { code: ERR.PRODUCT.BRAND_VERSION_CONFLICT, message: '冲突' },
+  notFound: { code: ERR.DICTIONARY.BRAND_NOT_FOUND, message: '不存在' },
+  conflict: { code: ERR.DICTIONARY.BRAND_VERSION_CONFLICT, message: '冲突' },
 };
 
 describe('requireCasRow', () => {
@@ -116,7 +116,7 @@ describe('requireCasRow', () => {
   it('空行 + 行已没了 → NOT_FOUND', async () => {
     await assert.rejects(
       requireCasRow(null, async () => null, BRAND_CAS, 3),
-      (e: { bizCode?: string }) => e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
+      (e: { bizCode?: string }) => e.bizCode === ERR.DICTIONARY.BRAND_NOT_FOUND,
     );
   });
 
@@ -124,7 +124,7 @@ describe('requireCasRow', () => {
     await assert.rejects(
       requireCasRow(null, async () => ({ version: 9 }), BRAND_CAS, 3),
       (e: { bizCode?: string; bizDetails?: unknown }) =>
-        e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT &&
+        e.bizCode === ERR.DICTIONARY.BRAND_VERSION_CONFLICT &&
         JSON.stringify(e.bizDetails) === JSON.stringify({ currentVersion: 9, expectedVersion: 3 }),
     );
   });
@@ -138,7 +138,7 @@ describe('assertCasVersion', () => {
   it('无行 → NOT_FOUND', () => {
     assert.throws(
       () => assertCasVersion(null, BRAND_CAS, 3),
-      (e: { bizCode?: string }) => e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
+      (e: { bizCode?: string }) => e.bizCode === ERR.DICTIONARY.BRAND_NOT_FOUND,
     );
   });
 
@@ -146,7 +146,7 @@ describe('assertCasVersion', () => {
     assert.throws(
       () => assertCasVersion({ version: 9 }, BRAND_CAS, 3),
       (e: { bizCode?: string; bizDetails?: unknown }) =>
-        e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT &&
+        e.bizCode === ERR.DICTIONARY.BRAND_VERSION_CONFLICT &&
         JSON.stringify(e.bizDetails) === JSON.stringify({ currentVersion: 9, expectedVersion: 3 }),
     );
   });
@@ -158,7 +158,7 @@ describe('throwVersionConflict', () => {
       () =>
         throwVersionConflict({
           domain: 'unit',
-          code: ERR.PRODUCT.UNIT_VERSION_CONFLICT,
+          code: ERR.DICTIONARY.UNIT_VERSION_CONFLICT,
           message: '冲突',
           currentVersion: 5,
           expectedVersion: 4,

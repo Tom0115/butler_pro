@@ -243,7 +243,7 @@ test('B3 第 5 级没有「加子分类」入口，接口也拒绝第 6 级', as
   await expect(nodeByName(page, l5.name).locator('button[title="编辑"]')).toBeVisible();
 
   const r = await api(page, categoryContracts.categoryCreate, { name: name('L6'), parentId: l5.id } as never);
-  expect(r.code).toBe('PRODUCT_CATEGORY_LEVEL_EXCEEDED');
+  expect(r.code).toBe('DICTIONARY_CATEGORY_LEVEL_EXCEEDED');
   expect(r.message).toContain('该上级已在第 5 级，不能再建子级');
 });
 
@@ -340,10 +340,10 @@ test('C2 换父后落到新同级末位且 parentId 更新', async () => {
 test('C3 移到自己或自己的子孙下 → CATEGORY_CYCLE', async () => {
   await openList(page);
   const self = await updateCategory(page, { id: R1.id, name: R1.name, parentId: R1.id, version: R1.version });
-  expect(self.code).toBe('PRODUCT_CATEGORY_CYCLE');
+  expect(self.code).toBe('DICTIONARY_CATEGORY_CYCLE');
 
   const intoChild = await updateCategory(page, { id: R1.id, name: R1.name, parentId: C1.id, version: R1.version });
-  expect(intoChild.code).toBe('PRODUCT_CATEGORY_CYCLE');
+  expect(intoChild.code).toBe('DICTIONARY_CATEGORY_CYCLE');
 });
 
 test('C4 移动导致超深 → LEVEL_EXCEEDED 带实际层级', async () => {
@@ -351,7 +351,7 @@ test('C4 移动导致超深 → LEVEL_EXCEEDED 带实际层级', async () => {
   // 把 5 级链整体挂到 R1 下（R1 已有 C1/C2，挂链顶 = 链顶变第 2 级、尾变第 6 级）
   const l1 = chain[0];
   const r = await updateCategory(page, { id: l1.id, name: l1.name, parentId: R1.id, version: l1.version });
-  expect(r.code).toBe('PRODUCT_CATEGORY_LEVEL_EXCEEDED');
+  expect(r.code).toBe('DICTIONARY_CATEGORY_LEVEL_EXCEEDED');
   expect(r.message).toMatch(/移动后该分支将到第 [5-9] 级/);
 });
 
@@ -511,7 +511,7 @@ test('D4 陈旧 version 删除被拒、当前 version 可删', async () => {
   const cat = await createCategory(page, name('DelV'), R2.id);
 
   const stale = await deleteCategory(page, cat.id, cat.version + 5);
-  expect(stale.code).toBe('PRODUCT_CATEGORY_VERSION_CONFLICT');
+  expect(stale.code).toBe('DICTIONARY_CATEGORY_VERSION_CONFLICT');
 
   await page.reload();
   await page.waitForLoadState('networkidle');

@@ -72,7 +72,7 @@ test('UnitDtoSchema：version 是必读字段（列表/详情都要回传）', (
 });
 
 test('单位版本冲突错误码：叶子值扁平、PRODUCT 域前缀', () => {
-  assert.equal(ERR.PRODUCT.UNIT_VERSION_CONFLICT, 'PRODUCT_UNIT_VERSION_CONFLICT');
+  assert.equal(ERR.DICTIONARY.UNIT_VERSION_CONFLICT, 'DICTIONARY_UNIT_VERSION_CONFLICT');
 });
 
 // ---------------- 2026-10-29 列表分页 / 引用可见性 / 批量 ----------------
