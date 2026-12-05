@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { normalizeForDup } from '@butler/api-contracts';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { BRAND_STATUS, BRAND_STATUS_NAMES, BRAND_UPDATE_FIELDS, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
+import { BRAND_STATUS, BRAND_STATUS_NAMES, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type {
   BrandBatchDeleteResult,
   BrandBatchIdsDto,
@@ -18,10 +17,9 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { type CasDomain, type CasPatch, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
-import { changedFields } from '../../../common/crud/changed-fields.js';
+import { type CasDomain, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { buildBrandSearchText } from './brand-search-text.js';
+import { brandDerivedColumns, planBrandUpdate, type BrandUpdateField } from './brand-update-plan.js';
 import {
   buildProductSearchPlan,
   buildProductSearchWhere,
@@ -40,8 +38,6 @@ const BRAND_CAS: CasDomain = {
   notFound: { code: ERR.DICTIONARY.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
   conflict: { code: ERR.DICTIONARY.BRAND_VERSION_CONFLICT, message: '该品牌已被他人修改，请刷新后重试' },
 };
-
-type BrandCasPatch = CasPatch<Prisma.BrandUpdateManyMutationInput>;
 
 const BRAND_DUP_CREATE_MESSAGE =
   '品牌名称已存在；若属已停用的品牌，请在品牌管理中取消「隐藏停用品牌」后启用';
@@ -63,13 +59,6 @@ type BrandAuditRow = { name: string; status: string; remark: string | null };
 
 function brandAuditSnapshot(row: BrandAuditRow): Record<string, unknown> {
   return { name: row.name, status: row.status, remark: row.remark };
-}
-
-function brandDerivedColumns(name: string): { nameNorm: string; searchText: string } {
-  return {
-    nameNorm: normalizeForDup(name),
-    searchText: buildBrandSearchText(name),
-  };
 }
 
 type BrandPageRow = {
@@ -200,24 +189,16 @@ export class BrandService {
       this.prisma,
       { unique: { code: ERR.DICTIONARY.BRAND_EXISTS, message: BRAND_DUP_UPDATE_MESSAGE }, context: 'brandUpdate' },
       async (tx) => {
+        let changed: BrandUpdateField[] = [];
         const outcome = await updateWithCas({
           domain: BRAND_CAS,
           id,
           expectedVersion: dto.version,
           loadBefore: () => tx.brand.findUnique({ where: { id }, select: BRAND_SELECT }),
-          buildPatch: (b): BrandCasPatch => {
-            const changed = changedFields(BRAND_UPDATE_FIELDS, dto, b);
-            const next: BrandCasPatch = {};
-            const name = dto.name;
-            if (name !== undefined && changed.has('name')) {
-              next.name = name;
-              const derived = brandDerivedColumns(name);
-              next.nameNorm = derived.nameNorm;
-              next.searchText = derived.searchText;
-            }
-            if (changed.has('status')) next.status = dto.status;
-            if (changed.has('remark')) next.remark = dto.remark;
-            return next;
+          buildPatch: (before) => {
+            const plan = planBrandUpdate(dto, before);
+            changed = plan.changed;
+            return plan.patch;
           },
           update: (where, data) =>
             tx.brand.updateManyAndReturn({ where, data, select: BRAND_SELECT }),
@@ -225,8 +206,7 @@ export class BrandService {
             tx.brand.findUnique({ where: { id }, select: { version: true } }),
         });
         if (!outcome.changed) return this.toDto(outcome.before);
-        const { before, row, patch } = outcome;
-        const changed = BRAND_UPDATE_FIELDS.filter((k) => k in patch);
+        const { before, row } = outcome;
         await this.opLog.log(
           {
             userId: operator.id,
@@ -243,6 +223,7 @@ export class BrandService {
       },
     );
   }
+
   async delete(dto: BrandDeleteDto, operator: AuthUser) {
     const id = toDbId(dto.id);
     return runRowDelete<BrandSelectedRow>({
