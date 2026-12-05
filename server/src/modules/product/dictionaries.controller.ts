@@ -18,7 +18,7 @@ import {
   type BrandListQuery,
   type BrandSaveDto,
   type BrandUpdateDto,
-  CategoryIdSchema,
+  CategoryDeleteSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
   UnitBatchIdsSchema,
@@ -28,7 +28,7 @@ import {
   UnitListQuerySchema,
   UnitSaveSchema,
   UnitUpdateSchema,
-  type CategoryIdDto,
+  type CategoryDeleteDto,
   type CategoryNodeDto,
   type CategorySaveDto,
   type CategoryUpdateDto,
@@ -191,7 +191,7 @@ export class DictionariesController {
 
   @Post('category/delete')
   categoryDelete(
-    @Body(new ZodValidationPipe(CategoryIdSchema)) dto: CategoryIdDto,
+    @Body(new ZodValidationPipe(CategoryDeleteSchema)) dto: CategoryDeleteDto,
     @CurrentUser() operator: AuthUser,
   ): Promise<{ success: true }> {
     return this.category.delete(dto, operator);

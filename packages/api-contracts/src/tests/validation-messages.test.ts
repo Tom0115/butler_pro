@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { z } from 'zod';
 import {
-  CategoryIdSchema,
+  CategoryDeleteSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
 } from '../dictionaries/category.js';
@@ -80,8 +80,8 @@ test('最近成交价批量：空选择与上限都给明确中文', () => {
 
 test('删除入参的 version 必填：不带版本 = 关掉乐观锁，必须被拦（2026-11-01）', () => {
   // 此前 optional："不带版本"静默退化为无条件删除，而唯一的调用方（UI 删除按钮）本来就带
-  assert.equal(CategoryIdSchema.safeParse({ id: '1' }).success, false);
-  assert.equal(CategoryIdSchema.safeParse({ id: '1', version: 0 }).success, true);
+  assert.equal(CategoryDeleteSchema.safeParse({ id: '1' }).success, false);
+  assert.equal(CategoryDeleteSchema.safeParse({ id: '1', version: 0 }).success, true);
 });
 
 test('编辑/新建入参都不收 sortOrder：带该键被拒收（strict；位置由服务端 append 维护）', () => {

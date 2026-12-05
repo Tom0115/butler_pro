@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CATEGORY_SORT_ORDER_MAX,
-  CategoryIdSchema,
+  CategoryDeleteSchema,
   CategoryNodeDtoSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
@@ -50,9 +50,9 @@ test('CategoryUpdateSchema：version 必填（缺了等于关掉乐观锁），�
   assert.equal(CategoryUpdateSchema.safeParse({ id: '1', version: -1, name: '电动工具' }).success, false);
 });
 
-test('CategoryIdSchema：删除的 version 必填（不可逆动作不留缺省口子）', () => {
-  assert.equal(CategoryIdSchema.safeParse({ id: '1' }).success, false);
-  assert.equal(CategoryIdSchema.safeParse({ id: '1', version: 0 }).success, true);
+test('CategoryDeleteSchema：删除的 version 必填（不可逆动作不留缺省口子）', () => {
+  assert.equal(CategoryDeleteSchema.safeParse({ id: '1' }).success, false);
+  assert.equal(CategoryDeleteSchema.safeParse({ id: '1', version: 0 }).success, true);
 });
 
 test('CategoryNodeDtoSchema：读侧必须带 version；sortOrder 受列上界约束', () => {

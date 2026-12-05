@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   normalizeForDup,
-  type CategoryIdDto,
+  type CategoryDeleteDto,
   type CategoryNodeDto,
   type CategorySaveDto,
   type CategoryUpdateDto,
@@ -120,7 +120,7 @@ export class CategoryService {
     );
   }
 
-  async delete(dto: CategoryIdDto, operator: AuthUser): Promise<{ success: true }> {
+  async delete(dto: CategoryDeleteDto, operator: AuthUser): Promise<{ success: true }> {
     const categoryId = toDbId(dto.id);
     await this.withStructureLock(
       {
