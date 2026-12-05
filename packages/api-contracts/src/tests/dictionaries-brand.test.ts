@@ -2,7 +2,8 @@
 // 删掉 refine 或把 name 改回必填，这里必红——避免「三字段全空」被当成一次成功的保存。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BRAND_STATUS, BrandBatchStatusResultSchema, BrandSaveSchema, BrandUpdateSchema } from '../dictionaries/brand.js';
+import { BatchStatusResultSchema } from '../core/batch-result.js';
+import { BRAND_STATUS, BrandSaveSchema, BrandUpdateSchema } from '../dictionaries/brand.js';
 
 test('BrandUpdateSchema：三字段全缺省（只有 id+version）必须拒绝', () => {
   const r = BrandUpdateSchema.safeParse({ id: '1', version: 0 });
@@ -32,8 +33,8 @@ test('BrandSaveSchema（新建）仍要求 name；新建带 status 会被拒收�
   assert.ok(r.error.issues.some((i) => i.code === 'unrecognized_keys' && i.keys.includes('status')));
 });
 
-test('BrandBatchStatusResultSchema：skipped 只说 already/missing 两种原因，别的值不放行', () => {
-  const ok = BrandBatchStatusResultSchema.safeParse({
+test('BatchStatusResultSchema（品牌批量启停响应）：skipped 只说 already/missing 两种原因，别的值不放行', () => {
+  const ok = BatchStatusResultSchema.safeParse({
     updated: 2,
     skipped: [
       { id: '3', reason: 'already' },
@@ -42,7 +43,7 @@ test('BrandBatchStatusResultSchema：skipped 只说 already/missing 两种原因
   });
   assert.equal(ok.success, true);
   // 原因写错（比如手滑成 'deleted'）时不能被静默收下：前端要据此决定是否提示刷新
-  const bad = BrandBatchStatusResultSchema.safeParse({
+  const bad = BatchStatusResultSchema.safeParse({
     updated: 0,
     skipped: [{ id: '3', reason: 'deleted' }],
   });
