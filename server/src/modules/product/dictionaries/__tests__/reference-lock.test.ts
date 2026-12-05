@@ -1,12 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
-import type { Prisma } from '../../../generated/prisma-client/client.js';
+import type { Prisma } from '../../../../generated/prisma-client/client.js';
 import {
   lockBrandRow,
   lockCategoryRow,
   lockUnitRow,
-} from './reference-lock.js';
+} from '../reference-lock.js';
 
 type LockDb = Parameters<typeof lockBrandRow>[0];
 

@@ -6,7 +6,7 @@ import {
   categorySubtreeDepthOf,
   collectSubtreeIds,
   maxSiblingSortOrder,
-} from './category-descendants.js';
+} from '../category-descendants.js';
 
 type Edge = { id: bigint; parentId: bigint | null };
 

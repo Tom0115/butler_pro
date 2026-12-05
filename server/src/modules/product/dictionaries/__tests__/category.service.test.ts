@@ -6,11 +6,11 @@ import {
   ERR,
   type CategoryUpdateDto,
 } from '@butler/api-contracts';
-import { CategoryService } from './category.service.js';
-import type { PrismaService } from '../../prisma/prisma.service.js';
-import type { OperationLogService } from '../../system/operation-log.service.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { Prisma } from '../../../generated/prisma-client/client.js';
+import { CategoryService } from '../category.service.js';
+import type { PrismaService } from '../../../prisma/prisma.service.js';
+import type { OperationLogService } from '../../../system/operation-log.service.js';
+import { BizException } from '../../../../common/exceptions/biz.exception.js';
+import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { normalizeForDup } from '@butler/api-contracts';
 
 function prismaError(code: string): Prisma.PrismaClientKnownRequestError {

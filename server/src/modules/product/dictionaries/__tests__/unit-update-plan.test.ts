@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { UNIT_STATUS, normalizeForDup } from '@butler/api-contracts';
 import type { UnitUpdateDto } from '@butler/api-contracts';
-import { planUnitUpdate, type UnitUpdateBefore } from './unit-update-plan.js';
+import { planUnitUpdate, type UnitUpdateBefore } from '../unit-update-plan.js';
 
 const BEFORE: UnitUpdateBefore = { name: '台', status: UNIT_STATUS.ENABLED };
 

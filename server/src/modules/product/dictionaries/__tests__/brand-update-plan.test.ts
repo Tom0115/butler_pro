@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { BRAND_STATUS } from '@butler/api-contracts';
 import type { BrandUpdateDto } from '@butler/api-contracts';
-import { brandDerivedColumns, planBrandUpdate, type BrandUpdateBefore } from './brand-update-plan.js';
+import { brandDerivedColumns, planBrandUpdate, type BrandUpdateBefore } from '../brand-update-plan.js';
 
 const BEFORE: BrandUpdateBefore = { name: '公牛', status: BRAND_STATUS.ENABLED, remark: '原备注' };
 

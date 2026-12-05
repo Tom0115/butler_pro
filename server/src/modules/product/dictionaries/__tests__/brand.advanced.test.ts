@@ -1,11 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { BRAND_STATUS, ERR } from '@butler/api-contracts';
-import { Prisma } from '../../../generated/prisma-client/client.js';
-import { BrandService } from './brand.service.js';
-import type { PrismaService } from '../../prisma/prisma.service.js';
-import type { OperationLogService } from '../../system/operation-log.service.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { Prisma } from '../../../../generated/prisma-client/client.js';
+import { BrandService } from '../brand.service.js';
+import type { PrismaService } from '../../../prisma/prisma.service.js';
+import type { OperationLogService } from '../../../system/operation-log.service.js';
+import { BizException } from '../../../../common/exceptions/biz.exception.js';
 
 type LogEntry = Record<string, unknown>;
 const operator = { id: 1n, username: 'tester' } as never;
