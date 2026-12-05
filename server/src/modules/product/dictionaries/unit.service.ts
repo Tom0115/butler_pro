@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeForDup } from '@butler/api-contracts';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS, UNIT_STATUS_NAMES, UNIT_UPDATE_FIELDS } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS, UNIT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
   UnitBatchDeleteResult,
   UnitBatchIdsDto,
@@ -25,16 +25,14 @@ import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { runBatchDelete } from '../../../common/crud/batch-delete.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { type CasDomain, type CasPatch, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
-import { changedFields } from '../../../common/crud/changed-fields.js';
+import { type CasDomain, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
+import { planUnitUpdate } from './unit-update-plan.js';
 
 const UNIT_CAS: CasDomain = {
   domain: 'unit',
   notFound: { code: ERR.DICTIONARY.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
   conflict: { code: ERR.DICTIONARY.UNIT_VERSION_CONFLICT, message: '该单位已被他人修改，请刷新后重试' },
 };
-
-type UnitCasPatch = CasPatch<Prisma.UnitUpdateManyMutationInput>;
 
 const UNIT_DUP_CREATE_MESSAGE =
   '单位名称已存在；若属已停用的单位，请在单位管理中取消「隐藏停用单位」后启用';
@@ -156,16 +154,7 @@ export class UnitService {
           id,
           expectedVersion: dto.version,
           loadBefore: () => tx.unit.findUnique({ where: { id }, select: UNIT_SELECT }),
-          buildPatch: (b) => {
-            const changed = changedFields(UNIT_UPDATE_FIELDS, dto, b);
-            const next: UnitCasPatch = {};
-            if (changed.has('name')) {
-              next.name = dto.name;
-              next.nameNorm = normalizeForDup(dto.name);
-            }
-            if (changed.has('status')) next.status = dto.status;
-            return { patch: next, changed: UNIT_UPDATE_FIELDS.filter((f) => changed.has(f)) };
-          },
+          buildPatch: (before) => planUnitUpdate(dto, before),
           update: (where, data) =>
             tx.unit.updateManyAndReturn({ where, data, select: UNIT_SELECT }),
           reload: () => tx.unit.findUnique({ where: { id }, select: { version: true } }),
