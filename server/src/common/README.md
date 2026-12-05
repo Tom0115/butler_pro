@@ -24,7 +24,7 @@
 | `write-tx.ts` | `withWriteTx` = `withBusinessTx` + `guardDb` 错误翻译的**组合点**——普通 CRUD 写命令默认入口 |
 | `cas.ts` | 乐观锁机制：唯一真相表 `casMiss`（落空三分类：已删→NOT_FOUND / 版本漂移→冲突带 currentVersion / 版本未动→不变量破坏 DATA_CONFLICT）+ 动词原语 `casExpect`（闸门）/ `casWrite`（条件写命中即返行）/ `casDelete`（条件删）+ 编辑编排器 `casUpdate`（brand/unit/customer 骨架，回查复用 load）；类型单源 `CasDomain` / `CasPatch` / `CasPatchPlan` |
 | `audit-detail.ts` | `casAuditDetail`：update 审计 `{changed, before, after}` 快照组装单源 |
-| `row-delete.ts` | 单行删除骨架：事务 + `casExpect` + 引用预检 + 审计快照（+ `casDelete` 事务外收尾）；域差异（错误码/文案/标签）全由 spec 注入，调用方=dictionaries 品牌/单位、客户 |
+| `row-delete.ts` | 单行删除骨架：编排器主线（`toDbId` 唯一入口转换 → `withWriteTx`）+ 锁段 `deleteUnderLock` 一个函数一个出口（锁内读行→`casExpect`→引用预检→删除→`casDelete` 落空分类→审计）；CAS where 由内核组装（id+version 同带），落空回查由 `loadBefore` 派生走外连接（无 reloadVersion 字段）；审计组装单源 `rowDeleteLogEntry`，snapshot 必选；域差异（错误码/文案/标签）全由 spec 注入，调用方=dictionaries 品牌/单位、客户 |
 | `batch-delete.ts` | 批删骨架：锁内复核引用（`ORDER BY id FOR UPDATE`）→ 只删无引用行 → `{ attempted, deleted, candidates, skipped }`；调用方同上 |
 | `batch-status.ts` | 批量启停骨架：按目标状态幂等，`skipped` 分 `already` / `missing`；调用方=dictionaries 品牌/单位、客户、商品批量启停 |
 

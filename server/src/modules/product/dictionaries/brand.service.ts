@@ -238,10 +238,7 @@ export class BrandService {
       snapshot: brandAuditSnapshot,
       inUseReason: async (tx, id) =>
         (await this.findInUseReasons([id], tx)).get(toWireId(id)) ?? null,
-      deleteRow: async (tx, id, version) =>
-        (await tx.brand.deleteMany({ where: { id, version } })).count,
-      reloadVersion: () =>
-        this.prisma.brand.findUnique({ where: { id }, select: { version: true } }),
+      deleteRow: async (tx, where) => (await tx.brand.deleteMany({ where })).count,
     });
   }
   async batchStatus(

@@ -66,6 +66,8 @@ const REGISTRY = [
     fileRules: [
       WRITE_TX,
       [/casExpect\(/, '单条删除必须先比 version（不存在/冲突分别报码）'],
+      [/\{ id, version: spec\.version \}/, '删除 CAS 的 where 必须由内核组装（id 与 version 同带）'],
+      [/rowDeleteLogEntry\(/, '审计组装必须走单源 rowDeleteLogEntry（targetDesc/detail.snapshot 不许散写）'],
       [/module: spec\.module/, '审计模块必须由调用方传入（品牌/单位/客户不同）'],
       [/code: spec\.inUseCode/, '删除冲突错误码必须由调用方传入'],
       AUDIT_TX,

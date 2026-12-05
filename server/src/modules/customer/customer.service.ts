@@ -312,10 +312,7 @@ export class CustomerService {
       snapshot: customerAuditSnapshot,
       inUseReason: async (tx, id) =>
         (await this.findInUseReasons([id], tx)).get(toWireId(id)) ?? null,
-      deleteRow: async (tx, id, version) =>
-        (await tx.customer.deleteMany({ where: { id, version } })).count,
-      reloadVersion: () =>
-        this.prisma.customer.findUnique({ where: { id }, select: { version: true } }),
+      deleteRow: async (tx, where) => (await tx.customer.deleteMany({ where })).count,
     });
   }
   async batchStatus(

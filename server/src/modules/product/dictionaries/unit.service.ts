@@ -197,10 +197,7 @@ export class UnitService {
       snapshot: unitAuditSnapshot,
       inUseReason: async (tx, id) =>
         (await this.findInUseReasons([id], tx)).get(toWireId(id)) ?? null,
-      deleteRow: async (tx, id, version) =>
-        (await tx.unit.deleteMany({ where: { id, version } })).count,
-      reloadVersion: () =>
-        this.prisma.unit.findUnique({ where: { id: toDbId(dto.id) }, select: { version: true } }),
+      deleteRow: async (tx, where) => (await tx.unit.deleteMany({ where })).count,
     });
   }
   async batchStatus(
