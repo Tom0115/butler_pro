@@ -25,7 +25,8 @@ import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { runBatchDelete } from '../../../common/crud/batch-delete.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { type CasDomain, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
+import { type CasDomain, updateWithCas } from '../../../common/crud/cas.js';
+import { casAuditDetail } from '../../../common/crud/audit-detail.js';
 import { planUnitUpdate } from './unit-update-plan.js';
 
 const UNIT_CAS: CasDomain = {

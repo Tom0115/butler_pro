@@ -17,7 +17,8 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { type CasDomain, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
+import { type CasDomain, updateWithCas } from '../../../common/crud/cas.js';
+import { casAuditDetail } from '../../../common/crud/audit-detail.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { brandDerivedColumns, planBrandUpdate } from './brand-update-plan.js';
 import {

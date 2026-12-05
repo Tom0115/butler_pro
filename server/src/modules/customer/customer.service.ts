@@ -35,7 +35,8 @@ import {
   type ProductSearchPlan,
 } from '../product/item/product-search.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
-import { type CasDomain, casAuditDetail, updateWithCas } from '../../common/crud/cas.js';
+import { type CasDomain, updateWithCas } from '../../common/crud/cas.js';
+import { casAuditDetail } from '../../common/crud/audit-detail.js';
 import { disabledMessage } from '../../common/utils/disabled-message.js';
 import { runRowDelete } from '../../common/crud/row-delete.js';
 import { runBatchStatus } from '../../common/crud/batch-status.js';
