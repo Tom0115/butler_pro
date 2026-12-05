@@ -1,12 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
-import {
-  CUSTOMER_STATUS,
-  ERR,
-  LOG_ACTIONS,
-  LOG_MODULES,
-} from '@butler/api-contracts';
-import { normalizeForDup } from '@butler/api-contracts';
+import { CUSTOMER_STATUS, ERR, LOG_ACTIONS, LOG_MODULES, CUSTOMER_STATUS_NAMES, normalizeForDup } from '@butler/api-contracts';
 import { toWireId, toDbId } from '../../common/utils/wire-id.js';
 import type {
   CustomerBatchDeleteResult,
@@ -22,11 +16,8 @@ import type {
   CustomerSaveDto,
   CustomerUpdateDto,
 } from '@butler/api-contracts';
-import { CUSTOMER_STATUS_NAMES } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { formatDateTime } from '../../common/utils/date.js';
-import { customerDerivedColumns, planCustomerUpdate } from './customer-update-plan.js';
 import {
   buildProductSearchPlan,
   buildProductSearchWhere,
@@ -35,8 +26,7 @@ import {
   type ProductSearchPlan,
 } from '../product/item/product-search.js';
 import { withWriteTx } from '../../common/db/write-tx.js';
-import { type CasDomain, casUpdate } from '../../common/crud/cas.js';
-import { casAuditDetail } from '../../common/crud/audit-detail.js';
+import { casUpdate } from '../../common/crud/cas.js';
 import { disabledMessage } from '../../common/utils/disabled-message.js';
 import { runRowDelete } from '../../common/crud/row-delete.js';
 import { runBatchStatus } from '../../common/crud/batch-status.js';
@@ -44,6 +34,26 @@ import { runBatchDelete } from '../../common/crud/batch-delete.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { AuthUser } from '../auth/auth.decorators.js';
+import {
+  CUSTOMER_BATCH_DELETE_RACE_MESSAGE,
+  CUSTOMER_CAS,
+  CUSTOMER_DELETE_RACE_MESSAGE,
+  CUSTOMER_DUP_CREATE,
+  CUSTOMER_DUP_UPDATE,
+  CUSTOMER_IN_USE_MESSAGE,
+  CUSTOMER_NOT_FOUND,
+  CUSTOMER_ROW_SELECT,
+  nextCustomerSearchPhase,
+  planCustomerUpdate,
+  toCustomerCreateData,
+  toCustomerDto,
+  type CustomerRow,
+  type CustomerSearchPhaseOutcome,
+  customerAuditSnapshot,
+  customerCreateLogEntry,
+  customerEnsureLogEntry,
+  customerUpdateLogEntry,
+} from './customer-plan.js';
 
 type CustomerNameRow = { id: bigint; name: string; status: string };
 
@@ -65,68 +75,7 @@ type CustomerPageRow = {
   total_count: bigint;
 };
 
-const CUSTOMER_CAS: CasDomain = {
-  domain: 'customer',
-  notFound: { code: ERR.CUSTOMER.NOT_FOUND, message: '客户不存在或已被删除' },
-  conflict: {
-    code: ERR.CUSTOMER.VERSION_CONFLICT,
-    message: '该客户已被修改，请重新加载后再试',
-  },
-};
-
-const CUSTOMER_DUP_CREATE_MESSAGE =
-  '客户名称已存在（含已停用客户）。请换一个名称，或到客户管理启用同名客户';
-const CUSTOMER_DUP_UPDATE_MESSAGE =
-  '客户名称已存在（含已停用客户）。请换一个名称，或到客户管理核对同名客户';
-
-const CUSTOMER_SELECT = {
-  id: true,
-  name: true,
-  status: true,
-  contact: true,
-  phone: true,
-  address: true,
-  email: true,
-  wechat: true,
-  taxNo: true,
-  bankName: true,
-  bankAccount: true,
-  remark: true,
-  createdAt: true,
-  version: true,
-} satisfies Prisma.CustomerSelect;
-
-type CustomerSelectedRow = Prisma.CustomerGetPayload<{ select: typeof CUSTOMER_SELECT }>;
-
-type CustomerAuditRow = {
-  name: string;
-  status: string;
-  contact: string | null;
-  phone: string | null;
-  address: string | null;
-  email: string | null;
-  wechat: string | null;
-  taxNo: string | null;
-  bankName: string | null;
-  bankAccount: string | null;
-  remark: string | null;
-};
-
-function customerAuditSnapshot(row: CustomerAuditRow): Record<string, unknown> {
-  return {
-    name: row.name,
-    status: row.status,
-    contact: row.contact,
-    phone: row.phone,
-    address: row.address,
-    email: row.email,
-    wechat: row.wechat,
-    taxNo: row.taxNo,
-    bankName: row.bankName,
-    bankAccount: row.bankAccount,
-    remark: row.remark,
-  };
-}
+type CustomerListPage = { list: CustomerDto[]; total: number };
 
 @Injectable()
 export class CustomerService {
@@ -135,7 +84,7 @@ export class CustomerService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  async list(query: CustomerListQuery) {
+  async list(query: CustomerListQuery): Promise<CustomerListPage> {
     const base: Prisma.Sql[] = [];
     if (query.status) {
       base.push(Prisma.sql`status::text = ${query.status}`);
@@ -144,21 +93,22 @@ export class CustomerService {
     if (!keyword.trim()) return this.fetchPage(query, base, null);
 
     const plan = buildProductSearchPlan(keyword);
-    if (plan.phrases.length > 0) {
-      const precise = await this.fetchPage(query, base, { plan, phase: 'precise' });
-      if (precise.total > 0) return precise;
-      if (plan.words.length === 0) return precise;
+    const executed: CustomerSearchPhaseOutcome[] = [];
+    let page: CustomerListPage | null = null;
+    for (;;) {
+      const phase = nextCustomerSearchPhase(plan, executed);
+      if (phase == null) return page!;
+      const result = await this.fetchPage(query, base, { plan, phase });
+      executed.push({ phase, total: result.total });
+      page = result;
     }
-    const fallback = await this.fetchPage(query, base, { plan, phase: 'fallback' });
-    if (fallback.total > 0 || plan.looseWords == null) return fallback;
-    return this.fetchPage(query, base, { plan, phase: 'fallback-split' });
   }
 
   private async fetchPage(
     query: CustomerListQuery,
     base: Prisma.Sql[],
     search: { plan: ProductSearchPlan; phase: ProductSearchPhase } | null,
-  ) {
+  ): Promise<CustomerListPage> {
     const kw = search
       ? await buildProductSearchWhere(this.prisma, search.plan, search.phase, base, 'customers', {
           brandSurface: false,
@@ -198,7 +148,7 @@ export class CustomerService {
     return {
       list: rows
         .filter((r): r is CustomerPageRow & { id: bigint } => r.id != null)
-        .map((r) => this.toDto(r)),
+        .map((r) => toCustomerDto(r)),
       total,
     };
   }
@@ -221,35 +171,24 @@ export class CustomerService {
   async detail(id: bigint): Promise<CustomerDto> {
     const row = await this.prisma.customer.findUnique({
       where: { id },
-      select: CUSTOMER_SELECT,
+      select: CUSTOMER_ROW_SELECT,
     });
     if (!row) {
-      throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
+      throw new BizException(CUSTOMER_NOT_FOUND.code, CUSTOMER_NOT_FOUND.message);
     }
-    return this.toDto(row);
+    return toCustomerDto(row);
   }
 
   async create(dto: CustomerSaveDto, operator: AuthUser): Promise<CustomerDto> {
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.CUSTOMER.EXISTS, message: CUSTOMER_DUP_CREATE_MESSAGE }, context: 'customerCreate' },
+      { unique: CUSTOMER_DUP_CREATE, context: 'customerCreate' },
       async (tx) => {
         const row = await tx.customer.create({
-          data: { ...this.toData(dto), creatorId: operator.id },
+          data: { ...toCustomerCreateData(dto), creatorId: operator.id },
         });
-        await this.opLog.log(
-          {
-            userId: operator.id,
-            username: operator.username,
-            module: LOG_MODULES.CUSTOMER,
-            action: LOG_ACTIONS.CUSTOMER_CREATE,
-            targetId: row.id,
-            targetDesc: `客户 ${row.name}`,
-            detail: { snapshot: customerAuditSnapshot(row) },
-          },
-          { tx },
-        );
-        return this.toDto(row);
+        await this.opLog.log(customerCreateLogEntry(operator, row), { tx });
+        return toCustomerDto(row);
       },
     );
   }
@@ -258,43 +197,32 @@ export class CustomerService {
     const id = toDbId(dto.id);
     return withWriteTx(
       this.prisma,
-      { unique: { code: ERR.CUSTOMER.EXISTS, message: CUSTOMER_DUP_UPDATE_MESSAGE }, context: 'customerUpdate' },
+      { unique: CUSTOMER_DUP_UPDATE, context: 'customerUpdate' },
       async (tx) => {
         const outcome = await casUpdate({
           domain: CUSTOMER_CAS,
           id,
           expectedVersion: dto.version,
-          load: () => tx.customer.findUnique({ where: { id }, select: CUSTOMER_SELECT }),
+          load: () => tx.customer.findUnique({ where: { id }, select: CUSTOMER_ROW_SELECT }),
           plan: (before) => planCustomerUpdate(dto, before),
           write: (where, data) =>
             tx.customer.updateManyAndReturn({
               where,
               data,
-              select: CUSTOMER_SELECT,
+              select: CUSTOMER_ROW_SELECT,
             }),
         });
-        if (!outcome.changed) return this.toDto(outcome.before);
+        if (!outcome.changed) return toCustomerDto(outcome.before);
         const { before, row } = outcome;
-
-        await this.opLog.log(
-          {
-            userId: operator.id,
-            username: operator.username,
-            module: LOG_MODULES.CUSTOMER,
-            action: LOG_ACTIONS.CUSTOMER_UPDATE,
-            targetId: row.id,
-            targetDesc: `客户 ${row.name}`,
-            detail: casAuditDetail(before, row, outcome.changedFields),
-          },
-          { tx },
-        );
-        return this.toDto(row);
+        await this.opLog.log(customerUpdateLogEntry(operator, before, row, outcome.changedFields), { tx });
+        return toCustomerDto(row);
       },
     );
   }
+
   async delete(dto: CustomerDeleteDto, operator: AuthUser) {
     const id = toDbId(dto.id);
-    return runRowDelete<CustomerSelectedRow>({
+    return runRowDelete<CustomerRow>({
       prisma: this.prisma,
       opLog: this.opLog,
       operator,
@@ -306,15 +234,16 @@ export class CustomerService {
       module: LOG_MODULES.CUSTOMER,
       action: LOG_ACTIONS.CUSTOMER_DELETE,
       inUseCode: ERR.CUSTOMER.IN_USE,
-      inUseRaceMessage: '该客户刚产生关联单据，本次未删除，请刷新后重试',
-      inUseMessage: (reason) => `该客户${reason}，无法删除；可改为停用（历史单据会保留）`,
-      loadBefore: (tx) => tx.customer.findUnique({ where: { id }, select: CUSTOMER_SELECT }),
+      inUseRaceMessage: CUSTOMER_DELETE_RACE_MESSAGE,
+      inUseMessage: CUSTOMER_IN_USE_MESSAGE,
+      loadBefore: (tx) => tx.customer.findUnique({ where: { id }, select: CUSTOMER_ROW_SELECT }),
       snapshot: customerAuditSnapshot,
       inUseReason: async (tx, id) =>
         (await this.findInUseReasons([id], tx)).get(toWireId(id)) ?? null,
       deleteRow: async (tx, where) => (await tx.customer.deleteMany({ where })).count,
     });
   }
+
   async batchStatus(
     dto: CustomerBatchStatusDto,
     operator: AuthUser,
@@ -340,6 +269,7 @@ export class CustomerService {
         tx.customer.findMany({ where: { id: { in: rest } }, select: { id: true } }),
     });
   }
+
   async batchDelete(
     dto: CustomerBatchIdsDto,
     operator: AuthUser,
@@ -355,7 +285,7 @@ export class CustomerService {
       action: LOG_ACTIONS.CUSTOMER_BATCH_DELETE,
       table: 'customers',
       inUseCode: ERR.CUSTOMER.IN_USE,
-      inUseRaceMessage: '删除时该客户刚产生关联单据，本次删除未生效，请刷新后重试',
+      inUseRaceMessage: CUSTOMER_BATCH_DELETE_RACE_MESSAGE,
       listNames: (ids) =>
         this.prisma.customer.findMany({
           where: { id: { in: ids } },
@@ -366,6 +296,7 @@ export class CustomerService {
         (await tx.customer.deleteMany({ where: { id: { in: ids } } })).count,
     });
   }
+
   async ensure(
     dto: CustomerEnsureDto,
     operator: AuthUser,
@@ -378,20 +309,9 @@ export class CustomerService {
     try {
       const row = await withWriteTx(this.prisma, { context: 'customerEnsure' }, async (tx) => {
         const created = await tx.customer.create({
-          data: { ...this.toData({ name: dto.name }), creatorId: operator.id },
+          data: { ...toCustomerCreateData({ name: dto.name }), creatorId: operator.id },
         });
-        await this.opLog.log(
-          {
-            userId: operator.id,
-            username: operator.username,
-            module: LOG_MODULES.CUSTOMER,
-            action: LOG_ACTIONS.CUSTOMER_ENSURE,
-            targetId: created.id,
-            targetDesc: `客户 ${created.name}（随手建）`,
-            detail: { snapshot: customerAuditSnapshot(created) },
-          },
-          { tx },
-        );
+        await this.opLog.log(customerEnsureLogEntry(operator, created), { tx });
         return created;
       });
       return { id: toWireId(row.id), name: row.name, created: true };
@@ -443,56 +363,5 @@ export class CustomerService {
       reason: 'archive_disabled_conflict',
       existing: { id: toWireId(row.id), name: row.name, status: row.status },
     });
-  }
-
-  private toData(dto: CustomerSaveDto) {
-    const data = {
-      name: dto.name,
-      status: CUSTOMER_STATUS.ENABLED,
-      contact: dto.contact ?? null,
-      phone: dto.phone ?? null,
-      address: dto.address ?? null,
-      email: dto.email ?? null,
-      wechat: dto.wechat ?? null,
-      taxNo: dto.taxNo ?? null,
-      bankName: dto.bankName ?? null,
-      bankAccount: dto.bankAccount ?? null,
-      remark: dto.remark ?? null,
-    };
-    return { ...data, ...customerDerivedColumns(data) };
-  }
-
-  private toDto(r: {
-    id: bigint;
-    name: string;
-    status: string;
-    contact: string | null;
-    phone: string | null;
-    address: string | null;
-    email: string | null;
-    wechat: string | null;
-    taxNo: string | null;
-    bankName: string | null;
-    bankAccount: string | null;
-    remark: string | null;
-    createdAt: Date;
-    version: number;
-  }): CustomerDto {
-    return {
-      id: toWireId(r.id),
-      name: r.name,
-      status: r.status as CustomerDto['status'],
-      contact: r.contact,
-      phone: r.phone,
-      address: r.address,
-      email: r.email,
-      wechat: r.wechat,
-      taxNo: r.taxNo,
-      bankName: r.bankName,
-      bankAccount: r.bankAccount,
-      remark: r.remark,
-      createdAt: formatDateTime(r.createdAt),
-      version: r.version,
-    };
   }
 }

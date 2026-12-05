@@ -30,6 +30,10 @@ const ARCHIVE_CREATE_LOG = [
   /\w+CreateLogEntry\(/,
   'create 审计必须走 plan 层 xCreateLogEntry 单源（基线快照钉在对应 *-plan.ts）',
 ];
+const ARCHIVE_ENSURE_LOG = [
+  /\w+EnsureLogEntry\(/,
+  'ensure 审计必须走 plan 层 xEnsureLogEntry 单源（基线快照钉在对应 *-plan.ts）',
+];
 // 分类/结构树域的事务入口是 withStructureLock（咨询锁 + 事务参数都在里面），方法体里看不到 $transaction
 const STRUCT = [/withStructureLock\(/, '结构写必须走 withStructureLock（咨询锁串行化 + 统一事务参数）'];
 
@@ -127,9 +131,17 @@ const REGISTRY = [
     },
   },
   {
+    file: 'server/src/modules/customer/customer-plan.ts',
+    fileRules: [
+      ARCHIVE_SNAPSHOT,
+      [/casAuditDetail\(/, 'update 审计差量必须走 casAuditDetail 单源'],
+    ],
+    methods: {},
+  },
+  {
     file: 'server/src/modules/customer/customer.service.ts',
     methods: {
-      create: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
+      create: [WRITE_TX, AUDIT_TX, ARCHIVE_CREATE_LOG],
       update: [
         WRITE_TX,
         [/casUpdate\(/, '写命令必须走 casUpdate（内核统一钉住 CAS where、version 递增、空数组回查）'],
@@ -140,7 +152,7 @@ const REGISTRY = [
         [/runRowDelete[(<]/, '删除必须走通用行级删除内核（事务/审计/CAS 在内核钉住）'],
       ],
       batchStatus: [[/runBatchStatus\(/, '批量启停必须走通用批量启停内核']],
-      ensure: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
+      ensure: [WRITE_TX, AUDIT_TX, ARCHIVE_ENSURE_LOG],
       batchDelete: [
         [/table: 'customers'/, '批量删除必须声明 customers 表'],
         [/runBatchDelete\(/, '批量删除必须走通用批量删除内核'],
