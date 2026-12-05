@@ -7,6 +7,7 @@ import {
   type CategoryUpdateDto,
 } from '@butler/api-contracts';
 import { CategoryService } from '../category.service.js';
+import type { CategoryRow } from '../category-plan.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
@@ -20,13 +21,6 @@ function prismaError(code: string): Prisma.PrismaClientKnownRequestError {
   });
 }
 
-type CategoryRow = {
-  id: bigint;
-  parentId: bigint | null;
-  name: string;
-  sortOrder: number;
-  version: number;
-};
 type LogEntry = Record<string, unknown>;
 
 function row(
@@ -56,7 +50,6 @@ const CHAIN: CategoryRow[] = [
 function stubService(opts: {
   rows?: CategoryRow[];
   referenced?: boolean;
-  refCount?: number;
   deleteCount?: number;
   deleteThrows?: unknown;
   updateThrows?: unknown;
@@ -172,10 +165,6 @@ function stubService(opts: {
       findFirst: async () => {
         mark('product.findFirst');
         return opts.referenced ? { id: 7n } : null;
-      },
-      count: async () => {
-        mark('product.count');
-        return opts.refCount ?? 0;
       },
     },
   };
