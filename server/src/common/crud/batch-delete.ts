@@ -3,13 +3,13 @@ import { Prisma } from '../../generated/prisma-client/client.js';
 import type { TransactionRunner } from '../db/transaction.js';
 import type { OperationLogActor, OperationLogWriter } from '../logger/operation-log.js';
 import { withWriteTx } from './write-tx.js';
+import { toDbIds } from '../utils/wire-id.js';
 import {
   batchDeleteLogEntry,
   classifyBatchDeleteRows,
   mergeBatchDeleteSkips,
   rowsFromNames,
   rowsVanishedAfterLock,
-  toDbIds,
   type BatchDeleteSkipEntry,
 } from './batch-delete-plan.js';
 

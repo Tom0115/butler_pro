@@ -1,65 +1,51 @@
-import {
-  BATCH_SKIP_REASON,
-  type BatchStatusResult,
-  type LogAction,
-  type LogModule,
-} from '@butler/api-contracts';
+import type { BatchStatusResult, LogAction, LogModule } from '@butler/api-contracts';
 import type { Prisma } from '../../generated/prisma-client/client.js';
 import type { TransactionRunner } from '../db/transaction.js';
 import type { OperationLogActor, OperationLogWriter } from '../logger/operation-log.js';
 import { withWriteTx } from './write-tx.js';
-import { toDbId, toWireId } from '../utils/wire-id.js';
+import { toDbIds } from '../utils/wire-id.js';
+import { batchStatusLogEntry, classifyBatchStatusRows, unchangedIds } from './batch-status-plan.js';
 
-export interface BatchStatusSpec<S extends string = string> {
+export interface BatchStatusSpec {
   prisma: TransactionRunner;
   opLog: OperationLogWriter;
   operator: OperationLogActor;
   ids: string[];
-  status: S;
+  status: string;
   statusLabel: string;
   context: string;
   label: string;
   module: LogModule;
   action: LogAction;
-  markChanged: (
-    tx: Prisma.TransactionClient,
-    ids: bigint[],
-    status: S,
-  ) => Promise<Array<{ id: bigint }>>;
+  markChanged: (tx: Prisma.TransactionClient, ids: bigint[]) => Promise<Array<{ id: bigint }>>;
   findExisting: (tx: Prisma.TransactionClient, ids: bigint[]) => Promise<Array<{ id: bigint }>>;
 }
 
-export async function runBatchStatus<S extends string = string>(
-  spec: BatchStatusSpec<S>,
-): Promise<BatchStatusResult> {
-  const ids = [...new Set(spec.ids.map((n) => toDbId(n)))].sort((a, b) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  );
+export async function runBatchStatus(spec: BatchStatusSpec): Promise<BatchStatusResult> {
+  const ids = toDbIds(spec.ids);
   return withWriteTx(spec.prisma, { context: spec.context }, async (tx) => {
-    const changedRows = await spec.markChanged(tx, ids, spec.status);
-    const changedIds = changedRows.map((r) => toWireId(r.id));
-    const changedSet = new Set(changedRows.map((r) => r.id));
-    const restIds = ids.filter((id) => !changedSet.has(id));
-    const existingSet = new Set(
-      restIds.length > 0
-        ? (await spec.findExisting(tx, restIds)).map((r) => r.id)
-        : [],
+    const changedRows = await spec.markChanged(tx, ids);
+    const changedIds = changedRows.map((r) => r.id);
+    const restIds = unchangedIds(ids, changedIds);
+    const existingRows = restIds.length === 0 ? [] : await spec.findExisting(tx, restIds);
+    const { changed, skipped } = classifyBatchStatusRows(
+      ids,
+      changedIds,
+      existingRows.map((r) => r.id),
     );
-    const skipped = restIds.map((id) => ({
-      id: toWireId(id),
-      reason: existingSet.has(id) ? BATCH_SKIP_REASON.ALREADY : BATCH_SKIP_REASON.MISSING,
-    }));
     await spec.opLog.log(
-      {
-        userId: spec.operator.id,
-        username: spec.operator.username,
+      batchStatusLogEntry({
+        operator: spec.operator,
         module: spec.module,
         action: spec.action,
-        targetDesc: `${spec.label}批量${spec.statusLabel}（${changedIds.length} 个，跳过 ${skipped.length} 个）`,
-        detail: { count: changedIds.length, status: spec.status, ids: changedIds, skipped },
-      },
+        label: spec.label,
+        statusLabel: spec.statusLabel,
+        status: spec.status,
+        changed,
+        skipped,
+      }),
       { tx },
     );
-    return { updated: changedIds.length, skipped };
+    return { updated: changed.length, skipped };
   });
 }

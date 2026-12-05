@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { toDbId, toWireId, toWireIdOrNull } from './wire-id.js';
+import { toDbId, toDbIds, toWireId, toWireIdOrNull } from './wire-id.js';
 import { BizException } from '../exceptions/biz.exception.js';
 
 describe('toDbId', () => {
@@ -26,6 +26,16 @@ describe('toWireId', () => {
     assert.equal(toWireId(1n), '1');
     assert.equal(toWireId(BigInt(Number.MAX_SAFE_INTEGER)), '9007199254740991');
     assert.equal(toWireId(9223372036854775807n), '9223372036854775807');
+  });
+});
+
+describe('toDbIds', () => {
+  it('入口收口：字符串去重、转 bigint 升序', () => {
+    assert.deepEqual(toDbIds(['10', '2', '5', '2']), [2n, 5n, 10n]);
+  });
+
+  it('非法 id 抛 BizException', () => {
+    assert.throws(() => toDbIds(['1', 'abc']), BizException);
   });
 });
 

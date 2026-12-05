@@ -25,8 +25,8 @@
 | `cas.ts` | 乐观锁机制：唯一真相表 `casMiss`（落空三分类：已删→NOT_FOUND / 版本漂移→冲突带 currentVersion / 版本未动→不变量破坏 DATA_CONFLICT）+ 动词原语 `casExpect`（闸门）/ `casWrite`（条件写命中即返行）/ `casDelete`（条件删）+ 编辑编排器 `casUpdate`（brand/unit/customer 骨架，回查复用 load）；类型单源 `CasDomain` / `CasPatch` / `CasPatchPlan` |
 | `audit-detail.ts` | `casAuditDetail`：update 审计 `{changed, before, after}` 快照组装单源 |
 | `row-delete.ts` | 单行删除骨架：编排器主线（`toDbId` 唯一入口转换 → `withWriteTx`）+ 锁段 `deleteUnderLock` 一个函数一个出口（锁内读行→`casExpect`→引用预检→删除→`casDelete` 落空分类→审计）；CAS where 由内核组装（id+version 同带），落空回查由 `loadBefore` 派生走外连接（无 reloadVersion 字段）；审计组装单源 `rowDeleteLogEntry`，snapshot 必选；域差异（错误码/文案/标签）全由 spec 注入，调用方=dictionaries 品牌/单位、客户 |
-| `batch-delete.ts` | 批删骨架：锁内复核引用（`ORDER BY id FOR UPDATE`）→ 只删无引用行 → `{ attempted, deleted, candidates, skipped }`；调用方同上 |
-| `batch-status.ts` | 批量启停骨架：按目标状态幂等，`skipped` 分 `already` / `missing`；调用方=dictionaries 品牌/单位、客户、商品批量启停 |
+| `batch-delete.ts` + `batch-delete-plan.ts` | 批删骨架（编排器 + 决策层纯函数）：锁内复核引用（`ORDER BY id FOR UPDATE`）→ 只删无引用行 → `{ attempted, deleted, candidates, skipped }`；调用方同上 |
+| `batch-status.ts` + `batch-status-plan.ts` | 批量启停骨架（编排器 + 决策层纯函数）：按目标状态幂等，`unchangedIds` 差集单源 → `classifyBatchStatusRows` 一张真相表（`skipped` 分 `already` / `missing`）→ `batchStatusLogEntry` 审计单源；调用方=dictionaries 品牌/单位、客户、商品批量启停 |
 
 档案套件的**写骨架**（`row-delete` / `batch-delete` / `batch-status`）服务 3 个模块，已下沉到本层；`modules/product/dictionaries/` 只剩品牌/单位/分类三域 service + 引用锁 `reference-lock.ts` + 分类树件。`utils/` 只收跨域通用原子件（date / like-escape / search-forms / keyword-query / wire-id）与跨域文案单源（`disabled-message.ts`：档案停用提示，品牌/单位/客户 + 商品导入共用）；域件已归域：销售取号/行项目在 `modules/sale/`，品牌检索（`brand-keyword.ts`，商品检索计划的上游，product/item 与 sale/order 共用）在 `modules/product/item/`，分类树在 `modules/product/dictionaries/`，密码原语在 `modules/auth/`。
 

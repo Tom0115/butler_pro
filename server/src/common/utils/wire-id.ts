@@ -20,6 +20,14 @@ export function toWireId(id: bigint): string {
   return id.toString();
 }
 
+export function toDbIds(ids: string[]): bigint[] {
+  return [...new Set(ids)].map((id) => toDbId(id)).sort(compareDbId);
+}
+
+export function compareDbId(a: bigint, b: bigint): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 export function toWireIdOrNull(id: bigint | null | undefined): string | null {
   return id == null ? null : id.toString();
 }

@@ -5,7 +5,7 @@ import {
   type LogModule,
 } from '@butler/api-contracts';
 import type { OperationLogActor, OperationLogEntry } from '../logger/operation-log.js';
-import { toDbId, toWireId } from '../utils/wire-id.js';
+import { compareDbId, toDbId, toWireId } from '../utils/wire-id.js';
 
 export type BatchDeleteSkipEntry = BatchDeleteResult['skipped'][number];
 
@@ -30,10 +30,6 @@ export interface BatchDeleteAuditInput {
   deleted: number;
   candidates: Array<{ id: bigint; name: string }>;
   skipped: BatchDeleteSkipEntry[];
-}
-
-export function toDbIds(ids: string[]): bigint[] {
-  return [...new Set(ids)].map((id) => toDbId(id)).sort(compareDbId);
 }
 
 export function rowsFromNames(
@@ -109,8 +105,4 @@ export function batchDeleteLogEntry(input: BatchDeleteAuditInput): OperationLogE
       skipped: input.skipped,
     },
   };
-}
-
-function compareDbId(a: bigint, b: bigint): number {
-  return a < b ? -1 : a > b ? 1 : 0;
 }

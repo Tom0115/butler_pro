@@ -215,10 +215,10 @@ export class UnitService {
       label: '单位',
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.UNIT_BATCH_STATUS,
-      markChanged: (tx, ids, status) =>
+      markChanged: (tx, ids) =>
         tx.unit.updateManyAndReturn({
-          where: { id: { in: ids }, status: { not: status } },
-          data: { status, version: { increment: 1 } },
+          where: { id: { in: ids }, status: { not: dto.status } },
+          data: { status: dto.status, version: { increment: 1 } },
           select: { id: true },
         }),
       findExisting: (tx, rest) =>

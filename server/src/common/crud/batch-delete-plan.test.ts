@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BATCH_DELETE_SKIP_REASON, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
-import { BizException } from '../exceptions/biz.exception.js';
+import { BATCH_DELETE_SKIP_REASON, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import {
   BATCH_DELETE_MISSING_REASON,
   batchDeleteLogEntry,
@@ -9,19 +8,7 @@ import {
   mergeBatchDeleteSkips,
   rowsFromNames,
   rowsVanishedAfterLock,
-  toDbIds,
 } from './batch-delete-plan.js';
-
-test('toDbIds 入口收口：字符串去重、转 bigint 升序', () => {
-  assert.deepEqual(toDbIds(['10', '2', '5', '2']), [2n, 5n, 10n]);
-});
-
-test('toDbIds 非法 id 抛 BizException', () => {
-  assert.throws(
-    () => toDbIds(['1', 'abc']),
-    (e: unknown) => e instanceof BizException && e.bizCode === ERR.VALIDATION.FAILED,
-  );
-});
 
 test('rowsFromNames 预读名单缺行补 name=null', () => {
   assert.deepEqual(rowsFromNames([1n, 2n], [{ id: 2n, name: 'B' }]), [
