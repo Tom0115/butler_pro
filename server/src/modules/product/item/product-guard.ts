@@ -1,7 +1,11 @@
 import { ERR } from '@butler/api-contracts';
 import type { CasDomain } from '../../../common/crud/cas.js';
 import type { TxErrorMap } from '../../../common/prisma/translate-db-error.js';
-import { CATEGORY_NOT_FOUND_ON_WRITE } from '../dictionaries/reference-lock.js';
+import {
+  BRAND_NOT_FOUND_ON_WRITE,
+  CATEGORY_NOT_FOUND_ON_WRITE,
+  UNIT_NOT_FOUND_ON_WRITE,
+} from '../dictionaries/reference-lock.js';
 
 export const PRODUCT_NOT_FOUND = { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' };
 export const PRODUCT_VERSION_CONFLICT = {
@@ -54,10 +58,10 @@ export const PRODUCT_FK_GUARD = {
       return CATEGORY_NOT_FOUND_ON_WRITE;
     }
     if (field.includes('brand')) {
-      return { code: ERR.DICTIONARY.BRAND_NOT_FOUND, message: '所选品牌不存在或已被删除，请重新选择' };
+      return BRAND_NOT_FOUND_ON_WRITE;
     }
     if (field.includes('unit')) {
-      return { code: ERR.DICTIONARY.UNIT_NOT_FOUND, message: '所选单位不存在或已被删除，请重新选择' };
+      return UNIT_NOT_FOUND_ON_WRITE;
     }
     return undefined;
   },

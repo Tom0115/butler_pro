@@ -45,7 +45,7 @@ describe('lockBrandRow', () => {
     const { text } = sql();
     assert.ok(text.includes('FOR SHARE'), '必须是行级共享锁，普通 SELECT 不构成互斥');
     assert.ok(!text.includes('FOR UPDATE'), '商品写侧不取排他锁（会与并发建档互相串行）');
-    assert.ok(text.includes('FROM brands'), '目标表（model→表名映射）');
+    assert.ok(text.includes('FROM brands'), '目标表（真相表 table → 表名）');
     assert.ok(text.includes('WHERE id ='), '按主键定位单行');
     assert.ok(text.includes('SELECT name, status::text AS status'), '只取用到的两列且枚举 cast 成 text');
     assert.ok(!text.includes('*'), '禁止 select *（随 schema 漂移）');
@@ -71,10 +71,11 @@ describe('lockBrandRow', () => {
     await lockBrandRow(db, '5', true);
   });
 
-  it('不存在 → BRAND_NOT_FOUND', async () => {
+  it('不存在 → BRAND_NOT_FOUND，文案与 product-guard 的 FK 兜底同一句单源', async () => {
     const { db } = stubLock([]);
-    const { code } = await catchBiz(() => lockBrandRow(db, '5'));
+    const { code, message } = await catchBiz(() => lockBrandRow(db, '5'));
     assert.equal(code, ERR.DICTIONARY.BRAND_NOT_FOUND);
+    assert.equal(message, '所选品牌不存在或已被删除，请重新选择');
   });
 });
 
@@ -86,7 +87,7 @@ describe('lockUnitRow', () => {
     assert.ok(text.includes('FOR SHARE'), '必须是行级共享锁，普通 SELECT 不构成互斥');
     assert.ok(!text.includes('FOR KEY SHARE'), 'FK 取的正是 KEY SHARE，不阻塞 status 更新');
     assert.ok(!text.includes('FOR UPDATE'), '商品写侧不取排他锁（会与并发建档互相串行）');
-    assert.ok(text.includes('FROM units'), '目标表（model→表名映射）');
+    assert.ok(text.includes('FROM units'), '目标表（真相表 table → 表名）');
     assert.ok(text.includes('SELECT name, status::text AS status'), '只取用到的两列且枚举 cast 成 text');
     assert.ok(!text.includes('*'), '禁止 select *（随 schema 漂移）');
   });
@@ -122,17 +123,22 @@ describe('lockUnitRow', () => {
     const { db } = stubLock([{ name: '个', status: 'enabled' }]);
     assert.equal(await lockUnitRow(db, '5'), '个');
   });
+
+  it('停用 + retained 放行路径同样返回单位名（from 侧快照需要停用档的名字）', async () => {
+    const { db } = stubLock([{ name: '箱', status: UNIT_STATUS.DISABLED }]);
+    assert.equal(await lockUnitRow(db, '5', true), '箱');
+  });
 });
 
 describe('lockCategoryRow', () => {
   it('FOR SHARE 锁 categories 单行（商品改分类前锁住目标分类，锁序 categories → products）', async () => {
-    const { db, sql } = stubLock([{ name: '电器', status: 'enabled' }]);
+    const { db, sql } = stubLock([{ name: '电器', status: '' }]);
     await lockCategoryRow(db, '9');
     const { text } = sql();
     assert.ok(text.includes('FOR SHARE'), '必须是行级共享锁，普通 SELECT 不构成互斥');
     assert.ok(!text.includes('FOR UPDATE'), '改分类路径不取排他锁');
-    assert.ok(text.includes('FROM categories'), '目标表（model→表名映射）');
-    assert.ok(text.includes('SELECT id FROM'), '只取主键：categories 无 status 列，不能套品牌/单位的列清单');
+    assert.ok(text.includes('FROM categories'), '目标表（真相表 table → 表名）');
+    assert.ok(text.includes('SELECT name FROM'), '只取名字：categories 无 status 列，真相表 disabled=null 决定列清单');
     assert.ok(!text.includes('status'), '抄 brand/unit 的 SELECT name, status 会撞 42703 column does not exist');
     assert.ok(text.includes('WHERE id ='), '按主键定位单行');
   });
@@ -150,5 +156,10 @@ describe('lockCategoryRow', () => {
     const { code, message } = await catchBiz(() => lockCategoryRow(db, '9'));
     assert.equal(code, ERR.DICTIONARY.CATEGORY_NOT_FOUND);
     assert.equal(message, '所选分类不存在或已被删除，请重新选择');
+  });
+
+  it('分类无停用态：行存在即放行（不查 status 列，disabled=null）', async () => {
+    const { db } = stubLock([{ name: '电器', status: '' }]);
+    await lockCategoryRow(db, '9');
   });
 });

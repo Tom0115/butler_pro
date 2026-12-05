@@ -40,7 +40,7 @@ type UpdatePlan = ProductUpdatePatch & { id: bigint; version: number };
 
 type ProductCasRow = ProductAuditRow & { id: bigint; version: number };
 
-type UnitNames = { from: string | null; to: string | null };
+type UnitNames = { from: string; to: string };
 
 type UpdateBeforeRow = ProductUpdateBefore & { version: number };
 

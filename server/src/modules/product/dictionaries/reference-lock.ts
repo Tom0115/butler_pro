@@ -4,103 +4,101 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { disabledMessage } from '../../../common/utils/disabled-message.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 
-type ReferenceLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
+type LockDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
 
-type ReferenceRow = { name: string; status: string };
+type ReferenceRow = { name: string; status: string | null };
 
-const REFERENCE_TABLE = { brand: 'brands', unit: 'units' } as const;
+type ReferenceKind = 'brand' | 'unit' | 'category';
 
-type ReferenceModel = keyof typeof REFERENCE_TABLE;
+type ReferenceNotFound = { code: ErrorCode; message: string };
 
-async function lockReference(
-  db: ReferenceLockDb,
-  model: ReferenceModel,
+type ReferenceDisabled = { code: ErrorCode; status: string; label: string };
+
+type ReferenceSpec = {
+  table: string;
+  select: string;
+  notFound: ReferenceNotFound;
+  disabled: ReferenceDisabled | null;
+};
+
+export const BRAND_NOT_FOUND_ON_WRITE: ReferenceNotFound = {
+  code: ERR.DICTIONARY.BRAND_NOT_FOUND,
+  message: '所选品牌不存在或已被删除，请重新选择',
+};
+
+export const UNIT_NOT_FOUND_ON_WRITE: ReferenceNotFound = {
+  code: ERR.DICTIONARY.UNIT_NOT_FOUND,
+  message: '所选单位不存在或已被删除，请重新选择',
+};
+
+export const CATEGORY_NOT_FOUND_ON_WRITE: ReferenceNotFound = {
+  code: ERR.DICTIONARY.CATEGORY_NOT_FOUND,
+  message: '所选分类不存在或已被删除，请重新选择',
+};
+
+const REFERENCE_SPECS: Record<ReferenceKind, ReferenceSpec> = {
+  brand: {
+    table: 'brands',
+    select: 'name, status::text AS status',
+    notFound: BRAND_NOT_FOUND_ON_WRITE,
+    disabled: { code: ERR.DICTIONARY.BRAND_DISABLED, status: BRAND_STATUS.DISABLED, label: '品牌' },
+  },
+  unit: {
+    table: 'units',
+    select: 'name, status::text AS status',
+    notFound: UNIT_NOT_FOUND_ON_WRITE,
+    disabled: { code: ERR.DICTIONARY.UNIT_DISABLED, status: UNIT_STATUS.DISABLED, label: '单位' },
+  },
+  category: {
+    table: 'categories',
+    select: 'name',
+    notFound: CATEGORY_NOT_FOUND_ON_WRITE,
+    disabled: null,
+  },
+};
+
+async function lockReferenceRow(
+  db: LockDb,
+  kind: ReferenceKind,
   id: bigint,
 ): Promise<ReferenceRow | null> {
+  const spec = REFERENCE_SPECS[kind];
   const rows = await db.$queryRaw<ReferenceRow[]>(Prisma.sql`
-    SELECT name, status::text AS status FROM ${Prisma.raw(REFERENCE_TABLE[model])} WHERE id = ${id} FOR SHARE
+    SELECT ${Prisma.raw(spec.select)} FROM ${Prisma.raw(spec.table)} WHERE id = ${id} FOR SHARE
   `);
   return rows[0] ?? null;
 }
 
 function assertReferenceUsable(
+  kind: ReferenceKind,
   row: ReferenceRow | null,
-  opts: {
-    notFoundCode: ErrorCode;
-    notFoundMessage: string;
-    disabledCode: ErrorCode;
-    disabledStatus: string;
-    label: string;
-    retained?: boolean;
-  },
+  retained = false,
 ): ReferenceRow {
-  if (!row) throw new BizException(opts.notFoundCode, opts.notFoundMessage);
-  if (row.status === opts.disabledStatus && opts.retained !== true) {
-    throw new BizException(opts.disabledCode, disabledMessage(opts.label, row.name));
+  const spec = REFERENCE_SPECS[kind];
+  if (!row) throw new BizException(spec.notFound.code, spec.notFound.message);
+  if (spec.disabled && row.status === spec.disabled.status && !retained) {
+    throw new BizException(spec.disabled.code, disabledMessage(spec.disabled.label, row.name));
   }
   return row;
 }
 
-function assertUnitUsable(
-  unit: ReferenceRow | null,
-  opts: { retained?: boolean } = {},
-): ReferenceRow {
-  return assertReferenceUsable(unit, {
-    notFoundCode: ERR.DICTIONARY.UNIT_NOT_FOUND,
-    notFoundMessage: '所选单位不存在或已被删除，请重新选择',
-    disabledCode: ERR.DICTIONARY.UNIT_DISABLED,
-    disabledStatus: UNIT_STATUS.DISABLED,
-    label: '单位',
-    retained: opts.retained,
-  });
-}
-
-function assertBrandUsable(
-  brand: ReferenceRow | null,
-  opts: { retained?: boolean } = {},
-): ReferenceRow {
-  return assertReferenceUsable(brand, {
-    notFoundCode: ERR.DICTIONARY.BRAND_NOT_FOUND,
-    notFoundMessage: '所选品牌不存在',
-    disabledCode: ERR.DICTIONARY.BRAND_DISABLED,
-    disabledStatus: BRAND_STATUS.DISABLED,
-    label: '品牌',
-    retained: opts.retained,
-  });
-}
-
 export async function lockBrandRow(
-  db: ReferenceLockDb,
+  db: LockDb,
   brandId: string | bigint,
   retained = false,
 ): Promise<void> {
-  const brand = await lockReference(db, 'brand', toDbId(brandId));
-  assertBrandUsable(brand, { retained });
+  assertReferenceUsable('brand', await lockReferenceRow(db, 'brand', toDbId(brandId)), retained);
 }
 
 export async function lockUnitRow(
-  db: ReferenceLockDb,
+  db: LockDb,
   unitId: string | bigint,
   retained = false,
-): Promise<string | null> {
-  const unit = await lockReference(db, 'unit', toDbId(unitId));
-  assertUnitUsable(unit, { retained });
-  return unit?.name ?? null;
+): Promise<string> {
+  return assertReferenceUsable('unit', await lockReferenceRow(db, 'unit', toDbId(unitId)), retained)
+    .name;
 }
 
-export const CATEGORY_NOT_FOUND_ON_WRITE = {
-  code: ERR.DICTIONARY.CATEGORY_NOT_FOUND,
-  message: '所选分类不存在或已被删除，请重新选择',
-};
-
-export async function lockCategoryRow(
-  db: ReferenceLockDb,
-  categoryId: string | bigint,
-): Promise<void> {
-  const rows = await db.$queryRaw<Array<{ id: bigint }>>(Prisma.sql`
-    SELECT id FROM categories WHERE id = ${toDbId(categoryId)} FOR SHARE
-  `);
-  if (rows.length === 0) {
-    throw new BizException(CATEGORY_NOT_FOUND_ON_WRITE.code, CATEGORY_NOT_FOUND_ON_WRITE.message);
-  }
+export async function lockCategoryRow(db: LockDb, categoryId: string | bigint): Promise<void> {
+  assertReferenceUsable('category', await lockReferenceRow(db, 'category', toDbId(categoryId)));
 }
