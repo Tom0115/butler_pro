@@ -163,8 +163,8 @@
 
 ### 5.4 品牌与单位
 
-- **brands**：`name` 唯一（trim + 空白折叠 + 忽略大小写查重，`LOWER(name)` 表达式唯一索引）、`status`（停用退出新建候选，历史引用不受影响）、`remark`、`creator_id`、`search_text`（名称+全拼+首字母）。重名错误码 `PRODUCT_BRAND_EXISTS`。被商品引用不可删（D2 Restrict）。
-- **units**：`name` 唯一（口径同品牌，kg/KG 同名）、`status`、时间戳。重名 `PRODUCT_UNIT_EXISTS`。预置常用单位。不做合并/备注/创建人/检索词。
+- **brands**：`name` 唯一（trim + 空白折叠 + 忽略大小写查重，`LOWER(name)` 表达式唯一索引）、`status`（停用退出新建候选，历史引用不受影响）、`remark`、`creator_id`、`search_text`（名称+全拼+首字母）。重名错误码 `DICTIONARY_BRAND_EXISTS`。被商品引用不可删（D2 Restrict）。
+- **units**：`name` 唯一（口径同品牌，kg/KG 同名）、`status`、时间戳。重名 `DICTIONARY_UNIT_EXISTS`。预置常用单位。不做合并/备注/创建人/检索词。
 - 品牌/单位批量操作 ids ≤200；单条删除非幂等 NOT_FOUND。
 
 ### 5.5 分类
