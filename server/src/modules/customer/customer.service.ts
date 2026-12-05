@@ -35,7 +35,7 @@ import {
   type ProductSearchPlan,
 } from '../product/item/product-search.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
-import { type CasDomain, updateWithCas } from '../../common/crud/cas.js';
+import { type CasDomain, casUpdate } from '../../common/crud/cas.js';
 import { casAuditDetail } from '../../common/crud/audit-detail.js';
 import { disabledMessage } from '../../common/utils/disabled-message.js';
 import { runRowDelete } from '../../common/crud/row-delete.js';
@@ -260,19 +260,18 @@ export class CustomerService {
       this.prisma,
       { unique: { code: ERR.CUSTOMER.EXISTS, message: CUSTOMER_DUP_UPDATE_MESSAGE }, context: 'customerUpdate' },
       async (tx) => {
-        const outcome = await updateWithCas({
+        const outcome = await casUpdate({
           domain: CUSTOMER_CAS,
           id,
           expectedVersion: dto.version,
-          loadBefore: () => tx.customer.findUnique({ where: { id }, select: CUSTOMER_SELECT }),
-          buildPatch: (before) => planCustomerUpdate(dto, before),
-          update: (where, data) =>
+          load: () => tx.customer.findUnique({ where: { id }, select: CUSTOMER_SELECT }),
+          plan: (before) => planCustomerUpdate(dto, before),
+          write: (where, data) =>
             tx.customer.updateManyAndReturn({
               where,
               data,
               select: CUSTOMER_SELECT,
             }),
-          reload: () => tx.customer.findUnique({ where: { id }, select: { version: true } }),
         });
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row } = outcome;

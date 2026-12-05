@@ -4,7 +4,7 @@ import type { TransactionRunner } from '../db/transaction.js';
 import type { OperationLogActor, OperationLogWriter } from '../logger/operation-log.js';
 import { BizException } from '../exceptions/biz.exception.js';
 import { withWriteTx } from './write-tx.js';
-import { assertCasVersion, casDelete, type CasDomain } from './cas.js';
+import { casDelete, casExpect, type CasDomain } from './cas.js';
 import { toDbId } from '../utils/wire-id.js';
 
 type VersionedRow = { name: string; status: string; version: number };
@@ -39,7 +39,7 @@ export async function runRowDelete<T extends VersionedRow = VersionedRow>(
     { fk: { code: spec.inUseCode, message: spec.inUseRaceMessage }, context: spec.context },
     async (tx) => {
       const before = await spec.loadBefore(tx);
-      assertCasVersion(before, spec.cas, spec.version);
+      casExpect(before, spec.cas, spec.version);
       const reason = await spec.inUseReason(tx, id);
       if (reason !== null) {
         throw new BizException(spec.inUseCode, spec.inUseMessage(reason));
@@ -67,7 +67,7 @@ export async function runRowDelete<T extends VersionedRow = VersionedRow>(
     count: result.count,
     domain: spec.cas,
     expectedVersion: spec.version,
-    reload: spec.reloadVersion,
+    reloadVersion: spec.reloadVersion,
   });
   return { success: true as const };
 }

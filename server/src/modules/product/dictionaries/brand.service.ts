@@ -17,7 +17,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { type CasDomain, updateWithCas } from '../../../common/crud/cas.js';
+import { type CasDomain, casUpdate } from '../../../common/crud/cas.js';
 import { casAuditDetail } from '../../../common/crud/audit-detail.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { brandDerivedColumns, planBrandUpdate } from './brand-update-plan.js';
@@ -190,16 +190,14 @@ export class BrandService {
       this.prisma,
       { unique: { code: ERR.DICTIONARY.BRAND_EXISTS, message: BRAND_DUP_UPDATE_MESSAGE }, context: 'brandUpdate' },
       async (tx) => {
-        const outcome = await updateWithCas({
+        const outcome = await casUpdate({
           domain: BRAND_CAS,
           id,
           expectedVersion: dto.version,
-          loadBefore: () => tx.brand.findUnique({ where: { id }, select: BRAND_SELECT }),
-          buildPatch: (before) => planBrandUpdate(dto, before),
-          update: (where, data) =>
+          load: () => tx.brand.findUnique({ where: { id }, select: BRAND_SELECT }),
+          plan: (before) => planBrandUpdate(dto, before),
+          write: (where, data) =>
             tx.brand.updateManyAndReturn({ where, data, select: BRAND_SELECT }),
-          reload: () =>
-            tx.brand.findUnique({ where: { id }, select: { version: true } }),
         });
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row } = outcome;

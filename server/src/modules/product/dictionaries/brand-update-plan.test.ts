@@ -11,9 +11,9 @@ function update(partial: Partial<BrandUpdateDto>): BrandUpdateDto {
 }
 
 describe('planBrandUpdate（品牌编辑决策层）', () => {
-  it('改名：changed 只含 name，patch 携带派生列', () => {
+  it('改名：changedFields 只含 name，patch 携带派生列', () => {
     const plan = planBrandUpdate(update({ name: '公牛新' }), BEFORE);
-    assert.deepEqual(plan.changed, ['name']);
+    assert.deepEqual(plan.changedFields, ['name']);
     assert.equal(plan.patch.name, '公牛新');
     assert.deepEqual(
       { nameNorm: plan.patch.nameNorm, searchText: plan.patch.searchText },
@@ -23,47 +23,47 @@ describe('planBrandUpdate（品牌编辑决策层）', () => {
 
   it('同名提交不判变：patch 为空', () => {
     const plan = planBrandUpdate(update({ name: BEFORE.name }), BEFORE);
-    assert.deepEqual(plan.changed, []);
+    assert.deepEqual(plan.changedFields, []);
     assert.deepEqual(plan.patch, {});
   });
 
   it('改状态：只写 status 一个键', () => {
     const plan = planBrandUpdate(update({ status: BRAND_STATUS.DISABLED }), BEFORE);
-    assert.deepEqual(plan.changed, ['status']);
+    assert.deepEqual(plan.changedFields, ['status']);
     assert.deepEqual(Object.keys(plan.patch), ['status']);
     assert.equal(plan.patch.status, BRAND_STATUS.DISABLED);
   });
 
   it('状态同值不判变', () => {
     const plan = planBrandUpdate(update({ status: BRAND_STATUS.ENABLED }), BEFORE);
-    assert.deepEqual(plan.changed, []);
+    assert.deepEqual(plan.changedFields, []);
     assert.deepEqual(plan.patch, {});
   });
 
   it('remark 缺省 = 不改动', () => {
     const plan = planBrandUpdate(update({ status: BRAND_STATUS.ENABLED, remark: undefined }), BEFORE);
-    assert.deepEqual(plan.changed, []);
+    assert.deepEqual(plan.changedFields, []);
     assert.deepEqual(plan.patch, {});
   });
 
   it('remark null = 清空', () => {
     const plan = planBrandUpdate(update({ remark: null }), BEFORE);
-    assert.deepEqual(plan.changed, ['remark']);
+    assert.deepEqual(plan.changedFields, ['remark']);
     assert.deepEqual(plan.patch, { remark: null });
   });
 
   it('remark 新值覆盖', () => {
     const plan = planBrandUpdate(update({ remark: '新备注' }), BEFORE);
-    assert.deepEqual(plan.changed, ['remark']);
+    assert.deepEqual(plan.changedFields, ['remark']);
     assert.deepEqual(plan.patch, { remark: '新备注' });
   });
 
-  it('组合变更：changed 顺序 = 契约字段序，派生列只随 name', () => {
+  it('组合变更：changedFields 顺序 = 契约字段序，派生列只随 name', () => {
     const plan = planBrandUpdate(
       update({ remark: '新备注', status: BRAND_STATUS.DISABLED, name: '德力西' }),
       BEFORE,
     );
-    assert.deepEqual(plan.changed, ['name', 'remark', 'status']);
+    assert.deepEqual(plan.changedFields, ['name', 'remark', 'status']);
     assert.equal(Object.keys(plan.patch).length, 5);
     assert.deepEqual(
       {
@@ -88,9 +88,9 @@ describe('planBrandUpdate（品牌编辑决策层）', () => {
     assert.equal('searchText' in plan.patch, false);
   });
 
-  it('全不变：空 patch 空 changed（updateWithCas 走不写库分支的前提）', () => {
+  it('全不变：空 patch 空 changedFields（casUpdate 走不写库分支的前提）', () => {
     const plan = planBrandUpdate(update({}), BEFORE);
-    assert.deepEqual(plan.changed, []);
+    assert.deepEqual(plan.changedFields, []);
     assert.deepEqual(plan.patch, {});
   });
 });

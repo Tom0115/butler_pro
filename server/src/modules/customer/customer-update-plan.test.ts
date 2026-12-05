@@ -26,7 +26,7 @@ function update(partial: Partial<CustomerUpdateDto>): CustomerUpdateDto {
 describe('planCustomerUpdate（客户编辑决策层）', () => {
   it('改名：patch 带 name + nameNorm + searchText（终态保留原联系人/电话）', () => {
     const plan = planCustomerUpdate(update({ name: '华南机电' }), BEFORE);
-    assert.deepEqual(plan.changed, ['name']);
+    assert.deepEqual(plan.changedFields, ['name']);
     assert.equal(plan.patch.name, '华南机电');
     assert.equal(plan.patch.nameNorm, normalizeForDup('华南机电'));
     assert.equal(
@@ -37,7 +37,7 @@ describe('planCustomerUpdate（客户编辑决策层）', () => {
 
   it('只改 contact：不写 nameNorm，searchText 按终态重算', () => {
     const plan = planCustomerUpdate(update({ contact: '李工' }), BEFORE);
-    assert.deepEqual(plan.changed, ['contact']);
+    assert.deepEqual(plan.changedFields, ['contact']);
     assert.equal('nameNorm' in plan.patch, false);
     assert.equal(
       plan.patch.searchText,
@@ -47,7 +47,7 @@ describe('planCustomerUpdate（客户编辑决策层）', () => {
 
   it('只改 phone：不写 nameNorm，searchText 按终态重算', () => {
     const plan = planCustomerUpdate(update({ phone: '13900000000' }), BEFORE);
-    assert.deepEqual(plan.changed, ['phone']);
+    assert.deepEqual(plan.changedFields, ['phone']);
     assert.equal('nameNorm' in plan.patch, false);
     assert.equal(
       plan.patch.searchText,
@@ -57,7 +57,7 @@ describe('planCustomerUpdate（客户编辑决策层）', () => {
 
   it('contact 清空（null）：写 null 且 searchText 去旧联系人', () => {
     const plan = planCustomerUpdate(update({ contact: null }), BEFORE);
-    assert.deepEqual(plan.changed, ['contact']);
+    assert.deepEqual(plan.changedFields, ['contact']);
     assert.equal(plan.patch.contact, null);
     assert.equal(
       plan.patch.searchText,
@@ -65,9 +65,9 @@ describe('planCustomerUpdate（客户编辑决策层）', () => {
     );
   });
 
-  it('改名+换电话组合：changed 顺序 = 契约字段序', () => {
+  it('改名+换电话组合：changedFields 顺序 = 契约字段序', () => {
     const plan = planCustomerUpdate(update({ name: '华北机电', phone: '13700000000' }), BEFORE);
-    assert.deepEqual(plan.changed, ['name', 'phone']);
+    assert.deepEqual(plan.changedFields, ['name', 'phone']);
     assert.equal(plan.patch.nameNorm, normalizeForDup('华北机电'));
     assert.equal(
       plan.patch.searchText,
@@ -77,13 +77,13 @@ describe('planCustomerUpdate（客户编辑决策层）', () => {
 
   it('只改无派生字段（address）：patch 单键零派生列', () => {
     const plan = planCustomerUpdate(update({ address: '宁波市' }), BEFORE);
-    assert.deepEqual(plan.changed, ['address']);
+    assert.deepEqual(plan.changedFields, ['address']);
     assert.deepEqual(Object.keys(plan.patch), ['address']);
   });
 
   it('改状态：只写 status 一个键', () => {
     const plan = planCustomerUpdate(update({ status: CUSTOMER_STATUS.DISABLED }), BEFORE);
-    assert.deepEqual(plan.changed, ['status']);
+    assert.deepEqual(plan.changedFields, ['status']);
     assert.deepEqual(Object.keys(plan.patch), ['status']);
   });
 
@@ -99,13 +99,13 @@ describe('planCustomerUpdate（客户编辑决策层）', () => {
       }),
       BEFORE,
     );
-    assert.deepEqual(plan.changed, []);
+    assert.deepEqual(plan.changedFields, []);
     assert.deepEqual(plan.patch, {});
   });
 
-  it('全不变：空 patch 空 changed（updateWithCas 走不写库分支的前提）', () => {
+  it('全不变：空 patch 空 changedFields（casUpdate 走不写库分支的前提）', () => {
     const plan = planCustomerUpdate(update({}), BEFORE);
-    assert.deepEqual(plan.changed, []);
+    assert.deepEqual(plan.changedFields, []);
     assert.deepEqual(plan.patch, {});
   });
 

@@ -26,7 +26,7 @@ import {
   maxSiblingSortOrder,
 } from './category-descendants.js';
 import { withWriteTx, type WriteTxOptions } from '../../../common/crud/write-tx.js';
-import { assertCasVersion, casDelete, requireCasRow, type CasDomain } from '../../../common/crud/cas.js';
+import { casDelete, casExpect, casWrite, type CasDomain } from '../../../common/crud/cas.js';
 
 const CATEGORY_STRUCTURE_LOCK = 83001n;
 
@@ -156,7 +156,7 @@ export class CategoryService {
         if (!before) {
           throw new BizException(CATEGORY_NOT_FOUND.code, CATEGORY_NOT_FOUND.message);
         }
-        assertCasVersion(before, CATEGORY_CAS, dto.version);
+        casExpect(before, CATEGORY_CAS, dto.version);
 
         const targetParentId = parentProvided
           ? dto.parentId != null
@@ -200,22 +200,21 @@ export class CategoryService {
           sortOrder = this.nextSiblingSortOrder(rows, targetParentId);
         }
 
-        const updated = await tx.category.updateManyAndReturn({
-          where: { id, version: dto.version },
-          data: {
-            ...(nameChanged ? { name: nextName, nameNorm: normalizeForDup(nextName) } : {}),
-            ...(sortOrder != null ? { sortOrder } : {}),
-            ...(parentChanged ? { parentId: targetParentId } : {}),
-            version: { increment: 1 },
-          },
+        const row = await casWrite({
+          domain: CATEGORY_CAS,
+          expectedVersion: dto.version,
+          execute: () =>
+            tx.category.updateManyAndReturn({
+              where: { id, version: dto.version },
+              data: {
+                ...(nameChanged ? { name: nextName, nameNorm: normalizeForDup(nextName) } : {}),
+                ...(sortOrder != null ? { sortOrder } : {}),
+                ...(parentChanged ? { parentId: targetParentId } : {}),
+                version: { increment: 1 },
+              },
+            }),
+          reloadVersion: () => tx.category.findUnique({ where: { id }, select: { version: true } }),
         });
-
-        const row = await requireCasRow(
-          updated[0] ?? null,
-          () => tx.category.findUnique({ where: { id }, select: { version: true } }),
-          CATEGORY_CAS,
-          dto.version,
-        );
 
         await this.opLog.log(
           {
@@ -267,7 +266,7 @@ export class CategoryService {
             parent: { select: { name: true } },
           },
         });
-        assertCasVersion(before, CATEGORY_CAS, dto.version);
+        casExpect(before, CATEGORY_CAS, dto.version);
 
         const childCount = await tx.category.count({ where: { parentId: categoryId } });
         if (childCount > 0) {
@@ -296,7 +295,8 @@ export class CategoryService {
           count: result.count,
           domain: CATEGORY_CAS,
           expectedVersion: dto.version,
-          reload: () => tx.category.findUnique({ where: { id: categoryId }, select: { version: true } }),
+          reloadVersion: () =>
+            tx.category.findUnique({ where: { id: categoryId }, select: { version: true } }),
         });
 
         await this.opLog.log(

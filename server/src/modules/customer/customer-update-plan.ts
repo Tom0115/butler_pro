@@ -23,7 +23,7 @@ export type CustomerUpdateBefore = {
 
 export type CustomerUpdatePlan = {
   patch: CasPatch<Prisma.CustomerUpdateManyMutationInput>;
-  changed: CustomerUpdateField[];
+  changedFields: CustomerUpdateField[];
 };
 
 export function customerDerivedColumns(parts: {
@@ -42,7 +42,6 @@ export function planCustomerUpdate(
   before: CustomerUpdateBefore,
 ): CustomerUpdatePlan {
   const changedSet = changedFields(CUSTOMER_UPDATE_FIELDS, dto, before);
-  const changed = CUSTOMER_UPDATE_FIELDS.filter((field) => changedSet.has(field));
   const patch: CasPatch<Prisma.CustomerUpdateManyMutationInput> = {};
   const name = dto.name;
   if (name !== undefined && changedSet.has('name')) patch.name = name;
@@ -69,5 +68,8 @@ export function planCustomerUpdate(
     if (changedSet.has('name')) patch.nameNorm = derived.nameNorm;
     patch.searchText = derived.searchText;
   }
-  return { patch, changed };
+  return {
+    patch,
+    changedFields: CUSTOMER_UPDATE_FIELDS.filter((field) => changedSet.has(field)),
+  };
 }

@@ -11,35 +11,35 @@ function update(partial: Partial<UnitUpdateDto>): UnitUpdateDto {
 }
 
 describe('planUnitUpdate（单位编辑决策层）', () => {
-  it('改名：changed 只含 name，patch 携带 nameNorm', () => {
+  it('改名：changedFields 只含 name，patch 携带 nameNorm', () => {
     const plan = planUnitUpdate(update({ name: '箱' }), BEFORE);
-    assert.deepEqual(plan.changed, ['name']);
+    assert.deepEqual(plan.changedFields, ['name']);
     assert.equal(plan.patch.name, '箱');
     assert.equal(plan.patch.nameNorm, normalizeForDup('箱'));
   });
 
   it('同名提交不判变：patch 为空', () => {
     const plan = planUnitUpdate(update({ name: BEFORE.name }), BEFORE);
-    assert.deepEqual(plan.changed, []);
+    assert.deepEqual(plan.changedFields, []);
     assert.deepEqual(plan.patch, {});
   });
 
   it('改状态：只写 status 一个键', () => {
     const plan = planUnitUpdate(update({ status: UNIT_STATUS.DISABLED }), BEFORE);
-    assert.deepEqual(plan.changed, ['status']);
+    assert.deepEqual(plan.changedFields, ['status']);
     assert.deepEqual(Object.keys(plan.patch), ['status']);
     assert.equal(plan.patch.status, UNIT_STATUS.DISABLED);
   });
 
   it('状态同值不判变', () => {
     const plan = planUnitUpdate(update({ status: UNIT_STATUS.ENABLED }), BEFORE);
-    assert.deepEqual(plan.changed, []);
+    assert.deepEqual(plan.changedFields, []);
     assert.deepEqual(plan.patch, {});
   });
 
-  it('组合变更：changed 顺序 = 契约字段序，派生列只随 name', () => {
+  it('组合变更：changedFields 顺序 = 契约字段序，派生列只随 name', () => {
     const plan = planUnitUpdate(update({ status: UNIT_STATUS.DISABLED, name: '米' }), BEFORE);
-    assert.deepEqual(plan.changed, ['name', 'status']);
+    assert.deepEqual(plan.changedFields, ['name', 'status']);
     assert.equal(Object.keys(plan.patch).length, 3);
     assert.deepEqual(
       { name: plan.patch.name, nameNorm: plan.patch.nameNorm, status: plan.patch.status },
@@ -52,9 +52,9 @@ describe('planUnitUpdate（单位编辑决策层）', () => {
     assert.equal('nameNorm' in plan.patch, false);
   });
 
-  it('全不变：空 patch 空 changed（updateWithCas 走不写库分支的前提）', () => {
+  it('全不变：空 patch 空 changedFields（casUpdate 走不写库分支的前提）', () => {
     const plan = planUnitUpdate(update({}), BEFORE);
-    assert.deepEqual(plan.changed, []);
+    assert.deepEqual(plan.changedFields, []);
     assert.deepEqual(plan.patch, {});
   });
 });

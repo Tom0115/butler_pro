@@ -25,7 +25,7 @@ import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { runBatchDelete } from '../../../common/crud/batch-delete.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { type CasDomain, updateWithCas } from '../../../common/crud/cas.js';
+import { type CasDomain, casUpdate } from '../../../common/crud/cas.js';
 import { casAuditDetail } from '../../../common/crud/audit-detail.js';
 import { planUnitUpdate } from './unit-update-plan.js';
 
@@ -150,15 +150,14 @@ export class UnitService {
       this.prisma,
       { unique: { code: ERR.DICTIONARY.UNIT_EXISTS, message: UNIT_DUP_UPDATE_MESSAGE }, context: 'unitUpdate' },
       async (tx) => {
-        const outcome = await updateWithCas({
+        const outcome = await casUpdate({
           domain: UNIT_CAS,
           id,
           expectedVersion: dto.version,
-          loadBefore: () => tx.unit.findUnique({ where: { id }, select: UNIT_SELECT }),
-          buildPatch: (before) => planUnitUpdate(dto, before),
-          update: (where, data) =>
+          load: () => tx.unit.findUnique({ where: { id }, select: UNIT_SELECT }),
+          plan: (before) => planUnitUpdate(dto, before),
+          write: (where, data) =>
             tx.unit.updateManyAndReturn({ where, data, select: UNIT_SELECT }),
-          reload: () => tx.unit.findUnique({ where: { id }, select: { version: true } }),
         });
         if (!outcome.changed) return this.toDto(outcome.before);
         const { before, row } = outcome;

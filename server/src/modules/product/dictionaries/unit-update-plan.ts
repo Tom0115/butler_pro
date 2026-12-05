@@ -13,12 +13,11 @@ export type UnitUpdateBefore = {
 
 export type UnitUpdatePlan = {
   patch: CasPatch<Prisma.UnitUpdateManyMutationInput>;
-  changed: UnitUpdateField[];
+  changedFields: UnitUpdateField[];
 };
 
 export function planUnitUpdate(dto: UnitUpdateDto, before: UnitUpdateBefore): UnitUpdatePlan {
   const changedSet = changedFields(UNIT_UPDATE_FIELDS, dto, before);
-  const changed = UNIT_UPDATE_FIELDS.filter((field) => changedSet.has(field));
   const patch: CasPatch<Prisma.UnitUpdateManyMutationInput> = {};
   const name = dto.name;
   if (name !== undefined && changedSet.has('name')) {
@@ -26,5 +25,8 @@ export function planUnitUpdate(dto: UnitUpdateDto, before: UnitUpdateBefore): Un
     patch.nameNorm = normalizeForDup(name);
   }
   if (dto.status !== undefined && changedSet.has('status')) patch.status = dto.status;
-  return { patch, changed };
+  return {
+    patch,
+    changedFields: UNIT_UPDATE_FIELDS.filter((field) => changedSet.has(field)),
+  };
 }

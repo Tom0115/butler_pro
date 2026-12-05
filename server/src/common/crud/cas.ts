@@ -8,124 +8,101 @@ export interface CasDomain {
   conflict: { code: ErrorCode; message: string };
 }
 
-export async function requireCasRow<TRow>(
-  row: TRow | null,
-  reload: () => Promise<{ version: number } | null>,
-  domain: CasDomain,
-  expectedVersion: number,
-): Promise<TRow> {
-  if (row) return row;
-  const still = await reload();
-  return throwCasMiss(still, domain, expectedVersion);
+export type CasPatch<TMutation extends object> = Omit<TMutation, 'version'>;
+
+export interface CasPatchPlan<TPatch extends object> {
+  patch: TPatch;
+  changedFields: readonly string[];
 }
 
-export function assertCasVersion<T extends { version: number }>(
-  before: T | null,
-  domain: CasDomain,
-  expectedVersion: number,
-): asserts before is T {
-  if (!before || before.version !== expectedVersion) {
-    throwCasMiss(before, domain, expectedVersion);
-  }
-}
-
-function throwCasMiss(
+function casMiss(
   currentRow: { version: number } | null,
   domain: CasDomain,
   expectedVersion: number,
+  anomalyMessage = '写入未生效，请稍后重试',
 ): never {
   if (!currentRow) throw new BizException(domain.notFound.code, domain.notFound.message);
-  throwVersionConflict({
+  if (currentRow.version !== expectedVersion) {
+    throw new BizException(domain.conflict.code, domain.conflict.message, {
+      currentVersion: currentRow.version,
+      expectedVersion,
+    });
+  }
+  logger.warn(
+    `cas 异常分支：版本未变但写入 0 行（domain=${domain.domain} expectedVersion=${expectedVersion}）`,
+  );
+  throw new BizException(ERR.SYSTEM.DATA_CONFLICT, anomalyMessage, {
     domain: domain.domain,
-    code: domain.conflict.code,
-    message: domain.conflict.message,
     currentVersion: currentRow.version,
     expectedVersion,
   });
 }
 
-export interface VersionConflictSpec {
-  domain: string;
-  code: ErrorCode;
-  message: string;
-  currentVersion: number;
-  expectedVersion: number;
+export function casExpect<T extends { version: number }>(
+  row: T | null,
+  domain: CasDomain,
+  expectedVersion: number,
+): asserts row is T {
+  if (row && row.version === expectedVersion) return;
+  casMiss(row, domain, expectedVersion);
 }
 
-export function throwVersionConflict(spec: VersionConflictSpec): never {
-  throw new BizException(spec.code, spec.message, {
-    currentVersion: spec.currentVersion,
-    expectedVersion: spec.expectedVersion,
-  });
+export async function casWrite<TRow>(args: {
+  domain: CasDomain;
+  expectedVersion: number;
+  execute: () => Promise<TRow[]>;
+  reloadVersion: () => Promise<{ version: number } | null>;
+}): Promise<TRow> {
+  const rows = await args.execute();
+  if (rows.length > 0) return rows[0];
+  casMiss(await args.reloadVersion(), args.domain, args.expectedVersion);
 }
 
 export async function casDelete(args: {
   count: number;
   domain: CasDomain;
   expectedVersion: number;
-  reload: () => Promise<{ version: number } | null>;
+  reloadVersion: () => Promise<{ version: number } | null>;
 }): Promise<void> {
   if (args.count > 0) return;
-  const still = await args.reload();
-  if (!still) throwCasMiss(null, args.domain, args.expectedVersion);
-  if (still.version === args.expectedVersion) {
-    logger.warn(
-      `casDelete 异常分支：版本未变但删除 0 行（domain=${args.domain.domain} expectedVersion=${args.expectedVersion} count=${args.count}）`,
-    );
-    throw new BizException(ERR.SYSTEM.DATA_CONFLICT, '删除未生效，请稍后重试', {
-      domain: args.domain.domain,
-      currentVersion: still.version,
-      expectedVersion: args.expectedVersion,
-    });
-  }
-  throwVersionConflict({
-    domain: args.domain.domain,
-    code: args.domain.conflict.code,
-    message: args.domain.conflict.message,
-    currentVersion: still.version,
-    expectedVersion: args.expectedVersion,
-  });
-}
-
-export type CasPatch<TMutation extends object> = Omit<TMutation, 'version'>;
-
-export interface CasPatchPlan<TPatch extends object> {
-  patch: TPatch;
-  changed: readonly string[];
+  casMiss(await args.reloadVersion(), args.domain, args.expectedVersion, '删除未生效，请稍后重试');
 }
 
 export interface CasUpdateArgs<TBefore extends { version: number }, TPatch extends object, TRow> {
   domain: CasDomain;
   id: bigint;
   expectedVersion: number;
-  loadBefore: () => Promise<TBefore | null>;
-  buildPatch: (before: TBefore) => CasPatchPlan<TPatch>;
-  update: (
+  load: () => Promise<TBefore | null>;
+  plan: (before: TBefore) => CasPatchPlan<TPatch>;
+  write: (
     where: { id: bigint; version: number },
     data: TPatch & { version: { increment: number } },
   ) => Promise<TRow[]>;
-  reload: () => Promise<{ version: number } | null>;
 }
 
-export type CasUpdateOutcome<TBefore extends { version: number }, TPatch extends object, TRow> =
-  | { changed: false; before: TBefore; patch: TPatch; changedFields: readonly string[] }
-  | { changed: true; before: TBefore; row: TRow; patch: TPatch; changedFields: readonly string[] };
+export type CasUpdateOutcome<TBefore extends { version: number }, TRow> =
+  | { changed: false; before: TBefore; changedFields: readonly string[] }
+  | { changed: true; before: TBefore; row: TRow; changedFields: readonly string[] };
 
-export async function updateWithCas<TBefore extends { version: number }, TPatch extends object, TRow>(
+export async function casUpdate<TBefore extends { version: number }, TPatch extends object, TRow>(
   args: CasUpdateArgs<TBefore, TPatch, TRow>,
-): Promise<CasUpdateOutcome<TBefore, TPatch, TRow>> {
-  const before = await args.loadBefore();
-  assertCasVersion(before, args.domain, args.expectedVersion);
-  const { patch, changed } = args.buildPatch(before);
-  if ('version' in patch) throw new Error('buildPatch 禁止返回 version 键');
+): Promise<CasUpdateOutcome<TBefore, TRow>> {
+  const before = await args.load();
+  casExpect(before, args.domain, args.expectedVersion);
+  const { patch, changedFields } = args.plan(before);
+  if ('version' in patch) throw new Error('plan 禁止返回 version 键');
   if (Object.keys(patch).length === 0) {
-    return { changed: false, before, patch, changedFields: changed };
+    return { changed: false, before, changedFields };
   }
-  const rows = await args.update(
-    { id: args.id, version: args.expectedVersion },
-    { ...patch, version: { increment: 1 } },
-  );
-  const row = await requireCasRow(rows[0] ?? null, args.reload, args.domain, args.expectedVersion);
-  return { changed: true, before, row, patch, changedFields: changed };
+  const row = await casWrite({
+    domain: args.domain,
+    expectedVersion: args.expectedVersion,
+    execute: () =>
+      args.write(
+        { id: args.id, version: args.expectedVersion },
+        { ...patch, version: { increment: 1 } },
+      ),
+    reloadVersion: args.load,
+  });
+  return { changed: true, before, row, changedFields };
 }
-

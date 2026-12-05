@@ -7,7 +7,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { assertCasVersion } from '../../../common/crud/cas.js';
+import { casExpect } from '../../../common/crud/cas.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 import { PRODUCT_CAS, PRODUCT_DELETE_GUARD, PRODUCT_NOT_FOUND } from './product-guard.js';
 import {
@@ -35,7 +35,7 @@ export class ProductDeleteService {
         if (!facts) {
           throw new BizException(PRODUCT_NOT_FOUND.code, PRODUCT_NOT_FOUND.message);
         }
-        assertCasVersion(facts.row, PRODUCT_CAS, dto.version);
+        casExpect(facts.row, PRODUCT_CAS, dto.version);
         assertProductNotInUse(facts, 'delete');
 
         await this.inventory.purgeZeroStockRows(tx, [productId]);

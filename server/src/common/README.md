@@ -22,8 +22,9 @@
 | 文件 | 职责 |
 |---|---|
 | `write-tx.ts` | `withWriteTx` = `withBusinessTx` + `guardDb` 错误翻译的**组合点**——普通 CRUD 写命令默认入口 |
-| `cas.ts` | 乐观锁语义全集：`assertCasVersion` / `requireCasRow` / `casDelete` / `updateWithCas`（version CAS 编辑骨架） |
-| `row-delete.ts` | 单行删除骨架：事务 + `assertCasVersion` + 引用预检 + 审计快照（+ `casDelete` 收尾）；域差异（错误码/文案/标签）全由 spec 注入，调用方=dictionaries 品牌/单位、客户 |
+| `cas.ts` | 乐观锁机制：唯一真相表 `casMiss`（落空三分类：已删→NOT_FOUND / 版本漂移→冲突带 currentVersion / 版本未动→不变量破坏 DATA_CONFLICT）+ 动词原语 `casExpect`（闸门）/ `casWrite`（条件写命中即返行）/ `casDelete`（条件删）+ 编辑编排器 `casUpdate`（brand/unit/customer 骨架，回查复用 load）；类型单源 `CasDomain` / `CasPatch` / `CasPatchPlan` |
+| `audit-detail.ts` | `casAuditDetail`：update 审计 `{changed, before, after}` 快照组装单源 |
+| `row-delete.ts` | 单行删除骨架：事务 + `casExpect` + 引用预检 + 审计快照（+ `casDelete` 事务外收尾）；域差异（错误码/文案/标签）全由 spec 注入，调用方=dictionaries 品牌/单位、客户 |
 | `batch-delete.ts` | 批删骨架：锁内复核引用（`ORDER BY id FOR UPDATE`）→ 只删无引用行 → `{ attempted, deleted, candidates, skipped }`；调用方同上 |
 | `batch-status.ts` | 批量启停骨架：按目标状态幂等，`skipped` 分 `already` / `missing`；调用方=dictionaries 品牌/单位、客户、商品批量启停 |
 
@@ -42,4 +43,4 @@
 - **编辑类先锁后写**：涉及商品明细先 `lockProductsForEdit`（`modules/product/item/product-lock.ts`，保 P→I 锁序，防 40P01 死锁环）；涉及客户校验用 `lockCustomerRow`（`modules/customer/customer-lock.ts`）。
 - **逐行隔离**（导入行级失败不拖整片）：事务内 `runInSavepoint`。
 - **取号**（`modules/sale/sale-shared.ts` 的 `nextOrderNo`）一律在**事务外**独立短事务执行，允许跳号（坑 83/185）。
-- **编辑回传 version**：加载后 `assertCasVersion`；标准编辑用 `updateWithCas`；删除用 `casDelete`。
+- **编辑回传 version**：加载后 `casExpect`；标准编辑用 `casUpdate`；显式域写用 `casWrite`、删除用 `casDelete`。

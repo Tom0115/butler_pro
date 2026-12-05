@@ -622,7 +622,7 @@ describe('update 乐观锁', () => {
     assert.deepEqual((logs[0]!.detail as { changed: string[] }).changed, ['contact']);
   });
 
-  it('档案不存在 → CUSTOMER_NOT_FOUND（loadBefore 即拦截，不进入写、不写审计）', async () => {
+  it('档案不存在 → CUSTOMER_NOT_FOUND（load 即拦截，不进入写、不写审计）', async () => {
     const logs: LogEntry[] = [];
     let updateCalled = false;
     const customer = {

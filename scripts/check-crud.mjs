@@ -53,10 +53,11 @@ const REGISTRY = [
   {
     file: 'server/src/common/crud/cas.ts',
     fileRules: [
-      [/assertCasVersion\(/, '更新前必须比对 version（assertCasVersion：不存在→NOT_FOUND，不符→VERSION_CONFLICT）'],
+      [/casExpect\(/, '写前必须比对 version（casExpect：不存在→NOT_FOUND，不符→VERSION_CONFLICT）'],
       [/id: args\.id, version: args\.expectedVersion/, 'CAS 的 where 必须同时带 id 与 version'],
       [/version: \{ increment: 1 \}/, '写入必须自增 version，旧令牌随即失效'],
-      [/requireCasRow\(/, '空数组必须走 requireCasRow（区分已删/被并发改，带 currentVersion）'],
+      [/casWrite\(/, '写落空必须走 casWrite（命中即返行，0 行进真相表）'],
+      [/casMiss\(/, '落空分类必须收口唯一真相表 casMiss（已删→NOT_FOUND / 版本漂移→冲突带 currentVersion / 版本未动→DATA_CONFLICT）'],
     ],
     methods: {},
   },
@@ -64,7 +65,7 @@ const REGISTRY = [
     file: 'server/src/common/crud/row-delete.ts',
     fileRules: [
       WRITE_TX,
-      [/assertCasVersion\(/, '单条删除必须先比 version（不存在/冲突分别报码）'],
+      [/casExpect\(/, '单条删除必须先比 version（不存在/冲突分别报码）'],
       [/module: spec\.module/, '审计模块必须由调用方传入（品牌/单位/客户不同）'],
       [/code: spec\.inUseCode/, '删除冲突错误码必须由调用方传入'],
       AUDIT_TX,
@@ -98,7 +99,7 @@ const REGISTRY = [
       create: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
       update: [
         WRITE_TX,
-        [/updateWithCas\(/, '写命令必须走 updateWithCas（内核统一钉住 CAS where、version 递增、空数组回查）'],
+        [/casUpdate\(/, '写命令必须走 casUpdate（内核统一钉住 CAS where、version 递增、空数组回查）'],
         AUDIT_TX,
       ],
       delete: [
@@ -118,7 +119,7 @@ const REGISTRY = [
       create: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
       update: [
         WRITE_TX,
-        [/updateWithCas\(/, '写命令必须走 updateWithCas（内核统一钉住 CAS where、version 递增、空数组回查）'],
+        [/casUpdate\(/, '写命令必须走 casUpdate（内核统一钉住 CAS where、version 递增、空数组回查）'],
         AUDIT_TX,
       ],
       delete: [
@@ -140,7 +141,7 @@ const REGISTRY = [
       create: [WRITE_TX, AUDIT_TX, ARCHIVE_SNAPSHOT],
       update: [
         WRITE_TX,
-        [/updateWithCas\(/, '写命令必须走 updateWithCas（内核统一钉住 CAS where、version 递增、空数组回查）'],
+        [/casUpdate\(/, '写命令必须走 casUpdate（内核统一钉住 CAS where、version 递增、空数组回查）'],
         AUDIT_TX,
       ],
       delete: [
@@ -174,7 +175,7 @@ const REGISTRY = [
       delete: [
         STRUCT,
         // 结构写全在咨询锁内串行化，「比版本 → 删除」之间没有窗口，因此锁内比对比 CAS WHERE 更直接
-        [/assertCasVersion\(/, '删除必须比对 version（锁内 assertCasVersion，结构写已串行化）'],
+        [/casExpect\(/, '删除必须比对 version（锁内 casExpect，结构写已串行化）'],
         AUDIT_TX,
       ],
     },
@@ -192,7 +193,7 @@ const REGISTRY = [
     methods: {
       delete: [
         WRITE_TX,
-        [/assertCasVersion\(/, '删除必须比对 version（assertCasVersion 落在锁读行上：锁读 0 行→NOT_FOUND，陈旧→VERSION_CONFLICT）'],
+        [/casExpect\(/, '删除必须比对 version（casExpect 落在锁读行上：锁读 0 行→NOT_FOUND，陈旧→VERSION_CONFLICT）'],
         AUDIT_TX,
         ARCHIVE_SNAPSHOT,
       ],
@@ -204,7 +205,7 @@ const REGISTRY = [
       update: [
         WRITE_TX,
         [/where: \{ id: \w[\w.]*, version: \w[\w.]* \}/, 'CAS 的 where 必须同时带 id 与 version'],
-        [/requireCasRow\(/, '空数组必须走 requireCasRow（区分不存在/版本冲突并带 currentVersion）'],
+        [/casWrite\(/, '空数组必须走 casWrite（区分不存在/版本冲突并带 currentVersion）'],
       ],
       finishUpdate: [AUDIT_TX],
     },

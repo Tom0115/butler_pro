@@ -7,7 +7,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { assertCasVersion, requireCasRow } from '../../../common/crud/cas.js';
+import { casExpect, casWrite } from '../../../common/crud/cas.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 import { resolveProductCode } from './product-code-plan.js';
 import { lockBrandRow, lockCategoryRow, lockUnitRow } from '../dictionaries/reference-lock.js';
@@ -127,7 +127,7 @@ export class ProductUpdateService {
       async (tx) => {
         const id = toDbId(dto.id);
         const before = await loadUpdateBefore(tx, id);
-        assertCasVersion(before, PRODUCT_CAS, dto.version);
+        casExpect(before, PRODUCT_CAS, dto.version);
         const codePlan = resolveProductCode({
           raw: dto.code,
           action: 'update',
@@ -146,20 +146,20 @@ export class ProductUpdateService {
         }
         const unitNames = await lockUpdateReferences(tx, plan);
         await assertUnitChangeAllowed(tx, id, plan.unitChange);
-        const rows = await tx.product.updateManyAndReturn({
-          where: { id: plan.id, version: plan.version },
-          data: { ...plan.data, version: { increment: 1 } },
-        });
-        const updated = await requireCasRow(
-          rows[0] ?? null,
-          () =>
+        const updated = await casWrite({
+          domain: PRODUCT_CAS,
+          expectedVersion: plan.version,
+          execute: () =>
+            tx.product.updateManyAndReturn({
+              where: { id: plan.id, version: plan.version },
+              data: { ...plan.data, version: { increment: 1 } },
+            }),
+          reloadVersion: () =>
             tx.product.findUnique({
               where: { id: plan.id },
               select: { version: true },
             }),
-          PRODUCT_CAS,
-          plan.version,
-        );
+        });
         await recordPriceHistory(tx, updated.id, operator.username, plan.priceChanges);
         return this.finishUpdate(tx, { before, updated, plan, unitNames, operator });
       },
