@@ -175,7 +175,7 @@ const REGISTRY = [
       ],
       delete: [
         STRUCT,
-        // 结构写全在咨询锁内串行化，「比版本 → 删除」之间没有窗口，因此锁内比对比 CAS WHERE 更直接
+        // 结构写全在咨询锁内串行化；update/delete 同形态：锁内 casExpect 比对 version，WHERE 再带 id+version 双保险
         [/casExpect\(/, '删除必须比对 version（锁内 casExpect，结构写已串行化）'],
         AUDIT_TX,
       ],
