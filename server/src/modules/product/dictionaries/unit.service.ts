@@ -156,7 +156,7 @@ export class UnitService {
           id,
           expectedVersion: dto.version,
           loadBefore: () => tx.unit.findUnique({ where: { id }, select: UNIT_SELECT }),
-          buildPatch: (b): UnitCasPatch => {
+          buildPatch: (b) => {
             const changed = changedFields(UNIT_UPDATE_FIELDS, dto, b);
             const next: UnitCasPatch = {};
             if (changed.has('name')) {
@@ -164,15 +164,14 @@ export class UnitService {
               next.nameNorm = normalizeForDup(dto.name);
             }
             if (changed.has('status')) next.status = dto.status;
-            return next;
+            return { patch: next, changed: UNIT_UPDATE_FIELDS.filter((f) => changed.has(f)) };
           },
           update: (where, data) =>
             tx.unit.updateManyAndReturn({ where, data, select: UNIT_SELECT }),
           reload: () => tx.unit.findUnique({ where: { id }, select: { version: true } }),
         });
         if (!outcome.changed) return this.toDto(outcome.before);
-        const { before, row, patch } = outcome;
-        const changed = UNIT_UPDATE_FIELDS.filter((k) => k in patch);
+        const { before, row } = outcome;
         await this.opLog.log(
           {
             userId: operator.id,
@@ -181,7 +180,7 @@ export class UnitService {
             action: LOG_ACTIONS.UNIT_UPDATE,
             targetId: row.id,
             targetDesc: `单位 ${row.name}`,
-            detail: casAuditDetail(before, row, changed),
+            detail: casAuditDetail(before, row, outcome.changedFields),
           },
           { tx },
         );

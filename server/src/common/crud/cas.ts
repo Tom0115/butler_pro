@@ -89,12 +89,17 @@ export async function casDelete(args: {
 
 export type CasPatch<TMutation extends object> = Omit<TMutation, 'version'>;
 
+export interface CasPatchPlan<TPatch extends object> {
+  patch: TPatch;
+  changed: readonly string[];
+}
+
 export interface CasUpdateArgs<TBefore extends { version: number }, TPatch extends object, TRow> {
   domain: CasDomain;
   id: bigint;
   expectedVersion: number;
   loadBefore: () => Promise<TBefore | null>;
-  buildPatch: (before: TBefore) => TPatch;
+  buildPatch: (before: TBefore) => CasPatchPlan<TPatch>;
   update: (
     where: { id: bigint; version: number },
     data: TPatch & { version: { increment: number } },
@@ -103,25 +108,25 @@ export interface CasUpdateArgs<TBefore extends { version: number }, TPatch exten
 }
 
 export type CasUpdateOutcome<TBefore extends { version: number }, TPatch extends object, TRow> =
-  | { changed: false; before: TBefore; patch: TPatch }
-  | { changed: true; before: TBefore; row: TRow; patch: TPatch };
+  | { changed: false; before: TBefore; patch: TPatch; changedFields: readonly string[] }
+  | { changed: true; before: TBefore; row: TRow; patch: TPatch; changedFields: readonly string[] };
 
 export async function updateWithCas<TBefore extends { version: number }, TPatch extends object, TRow>(
   args: CasUpdateArgs<TBefore, TPatch, TRow>,
 ): Promise<CasUpdateOutcome<TBefore, TPatch, TRow>> {
   const before = await args.loadBefore();
   assertCasVersion(before, args.domain, args.expectedVersion);
-  const patch = args.buildPatch(before);
+  const { patch, changed } = args.buildPatch(before);
   if ('version' in patch) throw new Error('buildPatch 禁止返回 version 键');
   if (Object.keys(patch).length === 0) {
-    return { changed: false, before, patch };
+    return { changed: false, before, patch, changedFields: changed };
   }
   const rows = await args.update(
     { id: args.id, version: args.expectedVersion },
     { ...patch, version: { increment: 1 } },
   );
   const row = await requireCasRow(rows[0] ?? null, args.reload, args.domain, args.expectedVersion);
-  return { changed: true, before, row, patch };
+  return { changed: true, before, row, patch, changedFields: changed };
 }
 
 export function casAuditDetail(

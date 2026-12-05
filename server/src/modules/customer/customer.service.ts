@@ -279,9 +279,9 @@ export class CustomerService {
           id,
           expectedVersion: dto.version,
           loadBefore: () => tx.customer.findUnique({ where: { id }, select: CUSTOMER_SELECT }),
-          buildPatch: (b): CustomerCasPatch => {
+          buildPatch: (b) => {
             const changed = changedFields(CUSTOMER_UPDATE_FIELDS, dto, b);
-            if (changed.size === 0) return {};
+            if (changed.size === 0) return { patch: {}, changed: [] };
             const next: CustomerCasPatch = {};
             for (const key of changed) {
               Object.assign(next, { [key]: dto[key] });
@@ -294,7 +294,10 @@ export class CustomerService {
               if (changed.has('name')) next.nameNorm = derived.nameNorm;
               next.searchText = derived.searchText;
             }
-            return next;
+            return {
+              patch: next,
+              changed: CUSTOMER_UPDATE_FIELDS.filter((f) => changed.has(f)),
+            };
           },
           update: (where, data) =>
             tx.customer.updateManyAndReturn({
@@ -305,8 +308,7 @@ export class CustomerService {
           reload: () => tx.customer.findUnique({ where: { id }, select: { version: true } }),
         });
         if (!outcome.changed) return this.toDto(outcome.before);
-        const { before, row, patch } = outcome;
-        const changed = CUSTOMER_UPDATE_FIELDS.filter((key) => key in patch);
+        const { before, row } = outcome;
 
         await this.opLog.log(
           {
@@ -316,7 +318,7 @@ export class CustomerService {
             action: LOG_ACTIONS.CUSTOMER_UPDATE,
             targetId: row.id,
             targetDesc: `客户 ${row.name}`,
-            detail: casAuditDetail(before, row, changed),
+            detail: casAuditDetail(before, row, outcome.changedFields),
           },
           { tx },
         );

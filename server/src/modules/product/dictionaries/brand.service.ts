@@ -19,7 +19,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { type CasDomain, casAuditDetail, updateWithCas } from '../../../common/crud/cas.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { brandDerivedColumns, planBrandUpdate, type BrandUpdateField } from './brand-update-plan.js';
+import { brandDerivedColumns, planBrandUpdate } from './brand-update-plan.js';
 import {
   buildProductSearchPlan,
   buildProductSearchWhere,
@@ -189,17 +189,12 @@ export class BrandService {
       this.prisma,
       { unique: { code: ERR.DICTIONARY.BRAND_EXISTS, message: BRAND_DUP_UPDATE_MESSAGE }, context: 'brandUpdate' },
       async (tx) => {
-        let changed: BrandUpdateField[] = [];
         const outcome = await updateWithCas({
           domain: BRAND_CAS,
           id,
           expectedVersion: dto.version,
           loadBefore: () => tx.brand.findUnique({ where: { id }, select: BRAND_SELECT }),
-          buildPatch: (before) => {
-            const plan = planBrandUpdate(dto, before);
-            changed = plan.changed;
-            return plan.patch;
-          },
+          buildPatch: (before) => planBrandUpdate(dto, before),
           update: (where, data) =>
             tx.brand.updateManyAndReturn({ where, data, select: BRAND_SELECT }),
           reload: () =>
@@ -215,7 +210,7 @@ export class BrandService {
             action: LOG_ACTIONS.BRAND_UPDATE,
             targetId: row.id,
             targetDesc: `品牌 ${row.name}`,
-            detail: casAuditDetail(before, row, changed),
+            detail: casAuditDetail(before, row, outcome.changedFields),
           },
           { tx },
         );
