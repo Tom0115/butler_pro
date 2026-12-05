@@ -55,7 +55,7 @@ pnpm dev / lint / gate / gate:full   # 三包并行：dev 起全栈；lint 提�
 |---|---|
 | 产品功能范围 / 页面交互细节 | docs/REQUIREMENTS.md 第 3、4 节 |
 | 表结构 / 字段设计 | docs/REQUIREMENTS.md 第 5 节 |
-| 业务规则与公式（库存/采购/销售/并发/一致性） | docs/REQUIREMENTS.md 第 6 节（A~E 五组） |
+| 业务规则与公式（库存/采购/销售/并发/一致性） | docs/REQUIREMENTS.md 第 6 节（A~D 四组） |
 | 里程碑与验收标准 | docs/REQUIREMENTS.md 第 7 节 |
 | 里程碑 GUI 验收清单（自检用） | docs/archive/M7.md |
 | 技术栈 / 工程结构 / monorepo 规则 / 模块与页面代码组织 / **完整命令表** | docs/conventions/structure.md |
