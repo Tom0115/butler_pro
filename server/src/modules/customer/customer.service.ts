@@ -364,7 +364,7 @@ export class CustomerService {
           where: { id: { in: ids } },
           select: { id: true, name: true },
         }),
-      inUseReasons: (ids, tx) => this.findInUseReasons(ids, tx),
+      inUseReasons: (ids, tx) => this.findInUseReasons(ids, tx ?? this.prisma),
       deleteRows: async (tx, ids) =>
         (await tx.customer.deleteMany({ where: { id: { in: ids } } })).count,
     });

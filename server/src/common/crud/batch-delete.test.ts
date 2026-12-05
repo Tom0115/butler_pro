@@ -8,6 +8,7 @@ import {
 } from '@butler/api-contracts';
 import type { TransactionRunner } from '../db/transaction.js';
 import type { OperationLogWriter } from '../logger/operation-log.js';
+import { BizException } from '../exceptions/biz.exception.js';
 import { runBatchDelete, type BatchDeleteSpec } from './batch-delete.js';
 
 interface LoggedEntry {
@@ -233,4 +234,58 @@ test('skipped 全体按 id 升序：事务内消失行 id 小于事务外预检�
     },
     { id: '5', name: 'E', reason: '已被商品引用', reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE },
   ]);
+});
+
+test('入参重复 id 在入口去重升序：attempted 按集合计数，不产生幻影 skip', async () => {
+  const deletedIds: bigint[][] = [];
+  const h = harness(
+    {
+      $queryRaw: async () => [
+        { id: 1n, name: 'A' },
+        { id: 2n, name: 'B' },
+      ],
+    },
+    {
+      ids: ['2', '1', '2'],
+      deleteRows: async (_tx, ids) => {
+        deletedIds.push(ids);
+        return ids.length;
+      },
+    },
+  );
+
+  const out = await runBatchDelete(h.spec);
+
+  assert.deepEqual(deletedIds, [[1n, 2n]]);
+  assert.deepEqual(out, { deleted: 2, skipped: [] });
+  assert.deepEqual(h.logs[0]?.detail, {
+    attempted: 2,
+    deleted: 2,
+    candidates: [
+      { id: '1', name: 'A' },
+      { id: '2', name: 'B' },
+    ],
+    skipped: [],
+  });
+});
+
+test('入参含非法 id：入口转换即整批拒绝，不触发预检与锁段', async () => {
+  const h = harness(
+    {
+      $queryRaw: async () => {
+        throw new Error('非法 id 不应到达锁段');
+      },
+    },
+    {
+      ids: ['1', 'abc'],
+      listNames: async () => {
+        throw new Error('非法 id 不应到达预检');
+      },
+    },
+  );
+
+  await assert.rejects(
+    runBatchDelete(h.spec),
+    (e: unknown) => e instanceof BizException && e.bizCode === ERR.VALIDATION.FAILED,
+  );
 });

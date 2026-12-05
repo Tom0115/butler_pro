@@ -290,7 +290,7 @@ export class BrandService {
           where: { id: { in: ids } },
           select: { id: true, name: true },
         }),
-      inUseReasons: (ids, tx) => this.findInUseReasons(ids, tx),
+      inUseReasons: (ids, tx) => this.findInUseReasons(ids, tx ?? this.prisma),
       deleteRows: async (tx, ids) =>
         (await tx.brand.deleteMany({ where: { id: { in: ids } } })).count,
     });
