@@ -23,7 +23,7 @@ import { toDbId, toWireId } from '../../../common/utils/wire-id.js';
 import {
   loadCategorySubtreeIds,
   type CategoryEdgeSource,
-} from '../dictionaries/category-subtree.js';
+} from '../dictionaries/category-tree.js';
 import {
   buildProductSearchOrder,
   buildProductSearchPlan,

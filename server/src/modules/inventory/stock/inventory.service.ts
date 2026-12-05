@@ -8,7 +8,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { cmpDecimal, exactQuantity, exactQuantityNullable, isNegDecimal, isZeroDecimal, sumQuantity, type DecInput } from '@butler/money-kernel';
 import { exactNonNegativeQuantity } from '../../../common/money/values.js';
 import { toWireId, toWireIdOrNull, toDbId } from '../../../common/utils/wire-id.js';
-import { loadCategorySubtreeIds } from '../../product/dictionaries/category-subtree.js';
+import { loadCategorySubtreeIds } from '../../product/dictionaries/category-tree.js';
 import { buildProductSearchOrder, buildProductSearchPlan, buildProductSearchWhere, type ProductSearchPhase, type ProductSearchPlan } from '../../product/item/product-search.js';
 
 type Tx = Prisma.TransactionClient;
