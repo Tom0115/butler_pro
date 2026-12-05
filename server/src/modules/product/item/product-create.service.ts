@@ -10,7 +10,7 @@ import {
   nextAutoCode,
   resyncAutoCodeCounter,
   type ProductCodeOrigin,
-} from './product-code.js';
+} from './product-code-dispenser.js';
 import { loadProductDetailRow, productAuditSnapshot, toProductDto } from './product-row.js';
 import { resolveProductCode } from './product-code-plan.js';
 import { ProductInsertService, toCreationInput } from './product-insert.service.js';

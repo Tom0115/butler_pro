@@ -9,7 +9,7 @@ import {
 } from '../src/modules/product/item/product-insert.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import { nextAutoCode } from '../src/modules/product/item/product-code.js';
+import { nextAutoCode } from '../src/modules/product/item/product-code-dispenser.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
 
 function fail(msg: string): never {

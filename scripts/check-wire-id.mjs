@@ -7,7 +7,7 @@ const violations = [];
 const ID_TOKEN = /\b(?:ids?|[A-Za-z]+Ids?)\b/;
 const ALLOW_BIGINT = new Set([
   'server/src/common/utils/wire-id.ts',
-  'server/src/modules/product/item/product-code.ts',
+  'server/src/modules/product/item/product-code-dispenser.ts',
 ]);
 
 function walk(dir, out) {

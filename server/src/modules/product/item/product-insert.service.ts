@@ -5,7 +5,7 @@ import { exactNonNegativeQuantity } from '../../../common/money/values.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { assertCreationCode, type ProductCodeOrigin } from './product-code.js';
+import { assertCreationCode, type ProductCodeOrigin } from './product-code-dispenser.js';
 import { lockBrandRow, lockCategoryRow, lockUnitRow } from '../dictionaries/reference-lock.js';
 import { PRODUCT_FK_GUARD, productUniqueGuard } from './product-guard.js';
 import {

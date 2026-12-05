@@ -16,7 +16,7 @@ import {
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { reserveAutoCodes } from '../item/product-code.js';
+import { reserveAutoCodes } from '../item/product-code-dispenser.js';
 import { ProductInsertService, toCreationInput } from '../item/product-insert.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { runInSavepoint, withBusinessTx } from '../../../common/db/transaction.js';
