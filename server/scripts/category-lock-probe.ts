@@ -6,10 +6,9 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { guardDb } from '../src/common/prisma/translate-db-error.js';
 import { isConcurrencyConflict, isLockTimeout, isWaitTimeout } from '../src/common/prisma/prisma-codes.js';
 import { ERR } from '@butler/api-contracts';
+import { CATEGORY_LOCK_WAIT, CATEGORY_STRUCTURE_LOCK } from '../src/modules/product/dictionaries/category.service.js';
 
-const LOCK_KEY = 83001n;
 const HOLD_MS = 12_000;
-const LOCK_WAIT = '5s';
 
 const FAIL_FAST_MAX_MS = 9_000;
 
@@ -37,8 +36,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function writeTx(db: PrismaClient) {
   return db.$transaction(
     async (tx) => {
-      await tx.$executeRaw`SELECT set_config('lock_timeout', ${LOCK_WAIT}, true)`;
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOCK_KEY})`;
+      await tx.$executeRaw`SELECT set_config('lock_timeout', ${CATEGORY_LOCK_WAIT}, true)`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CATEGORY_STRUCTURE_LOCK})`;
       await tx.category.findMany({ select: { id: true } });
       return 'done';
     },
@@ -59,7 +58,7 @@ async function main() {
 
     const holder = a.$transaction(
       async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOCK_KEY})`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CATEGORY_STRUCTURE_LOCK})`;
         await sleep(HOLD_MS);
         return 'held';
       },

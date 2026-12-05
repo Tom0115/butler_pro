@@ -65,7 +65,6 @@ export class DictionariesController {
   brandCreate(
     @Body(new ZodValidationPipe(BrandSaveSchema)) dto: BrandSaveDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<BrandDto> {
     return this.brand.create(dto, operator);
   }
@@ -74,7 +73,6 @@ export class DictionariesController {
   brandUpdate(
     @Body(new ZodValidationPipe(BrandUpdateSchema)) dto: BrandUpdateDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<BrandDto> {
     return this.brand.update(dto, operator);
   }
@@ -83,7 +81,6 @@ export class DictionariesController {
   brandDelete(
     @Body(new ZodValidationPipe(BrandDeleteSchema)) dto: BrandDeleteDto,
     @CurrentUser() operator: AuthUser,
-
   ) {
     return this.brand.delete(dto, operator);
   }
@@ -102,7 +99,6 @@ export class DictionariesController {
   brandBatchStatus(
     @Body(new ZodValidationPipe(BrandBatchStatusSchema)) dto: BrandBatchStatusDto,
     @CurrentUser() operator: AuthUser,
-
   ) {
     return this.brand.batchStatus(dto, operator);
   }
@@ -111,7 +107,6 @@ export class DictionariesController {
   brandBatchDelete(
     @Body(new ZodValidationPipe(BrandBatchIdsSchema)) dto: BrandBatchIdsDto,
     @CurrentUser() operator: AuthUser,
-
   ) {
     return this.brand.batchDelete(dto, operator);
   }
@@ -132,7 +127,6 @@ export class DictionariesController {
   unitCreate(
     @Body(new ZodValidationPipe(UnitSaveSchema)) dto: UnitSaveDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<UnitDto> {
     return this.unit.create(dto, operator);
   }
@@ -141,7 +135,6 @@ export class DictionariesController {
   unitUpdate(
     @Body(new ZodValidationPipe(UnitUpdateSchema)) dto: UnitUpdateDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<UnitDto> {
     return this.unit.update(dto, operator);
   }
@@ -155,7 +148,6 @@ export class DictionariesController {
   unitDelete(
     @Body(new ZodValidationPipe(UnitDeleteSchema)) dto: UnitDeleteDto,
     @CurrentUser() operator: AuthUser,
-
   ) {
     return this.unit.delete(dto, operator);
   }
@@ -164,7 +156,6 @@ export class DictionariesController {
   unitBatchStatus(
     @Body(new ZodValidationPipe(UnitBatchStatusSchema)) dto: UnitBatchStatusDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<UnitBatchStatusResult> {
     return this.unit.batchStatus(dto, operator);
   }
@@ -173,7 +164,6 @@ export class DictionariesController {
   unitBatchDelete(
     @Body(new ZodValidationPipe(UnitBatchIdsSchema)) dto: UnitBatchIdsDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<UnitBatchDeleteResult> {
     return this.unit.batchDelete(dto, operator);
   }
@@ -187,7 +177,6 @@ export class DictionariesController {
   categoryCreate(
     @Body(new ZodValidationPipe(CategorySaveSchema)) dto: CategorySaveDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<CategoryNodeDto> {
     return this.category.create(dto, operator);
   }
@@ -196,7 +185,6 @@ export class DictionariesController {
   categoryUpdate(
     @Body(new ZodValidationPipe(CategoryUpdateSchema)) dto: CategoryUpdateDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<CategoryNodeDto> {
     return this.category.update(dto, operator);
   }
@@ -205,8 +193,7 @@ export class DictionariesController {
   categoryDelete(
     @Body(new ZodValidationPipe(CategoryIdSchema)) dto: CategoryIdDto,
     @CurrentUser() operator: AuthUser,
-
-  ) {
+  ): Promise<{ success: true }> {
     return this.category.delete(dto, operator);
   }
 }

@@ -89,8 +89,6 @@ export const ERR = {
     CATEGORY_CYCLE: 'DICTIONARY_CATEGORY_CYCLE',
     // 分类乐观锁冲突（与 BRAND/UNIT_VERSION_CONFLICT 同构）：改名/移动带 version，陈旧即拒——不拒则后保存者会把前者的改名静默覆盖（编辑弹窗拿的是旧快照）
     CATEGORY_VERSION_CONFLICT: 'DICTIONARY_CATEGORY_VERSION_CONFLICT',
-    // 分类排序时「结构已变化」（少发同级 / 混入异父 id / 行被并发删除）：此前一律复用 CATEGORY_NOT_FOUND，日志与监控会把「前端视图过期」计成「分类不存在」；分开后仍是可重试语义（200 + 中文提示），排障能一眼看出是哪一类。
-    CATEGORY_STRUCTURE_CHANGED: 'DICTIONARY_CATEGORY_STRUCTURE_CHANGED',
     // 分类容量硬上限（2026-11-11）：结构写（新增/移动）在结构锁内读全表做层级/防环/重名校验，行数超过上限就拒，避免持锁时间与内存随行数无限增长；删除不受限（要能减容）。
     CATEGORY_CAPACITY_EXCEEDED: 'DICTIONARY_CATEGORY_CAPACITY_EXCEEDED',
     CATEGORY_NAME_TOO_LONG: 'DICTIONARY_CATEGORY_NAME_TOO_LONG',
