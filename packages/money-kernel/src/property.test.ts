@@ -218,6 +218,28 @@ describe('不变量', () => {
   });
 });
 
+describe('折扣率往返', () => {
+  it('单价不足 100 元时折扣率必能还原折后价', () => {
+    const rng = makeRng(20261207);
+    for (let i = 0; i < N; i++) {
+      const pre = centsText(BigInt(1 + Math.floor(rng() * 9999)));
+      const fin = centsText(BigInt(Math.floor(rng() * (Number(cents(pre)) + 1))));
+      assert.equal(discountPrice(pre, discountRateOf(pre, fin)), fin, `pre=${pre} fin=${fin}`);
+    }
+  });
+
+  it('100 元起存在无法还原的折后价，折扣率是有损派生值', () => {
+    const rng = makeRng(20261208);
+    let lossy = 0;
+    for (let i = 0; i < N; i++) {
+      const pre = centsText(BigInt(10000 + Math.floor(rng() * 90000)));
+      const fin = centsText(BigInt(Math.floor(rng() * (Number(cents(pre)) + 1))));
+      if (discountPrice(pre, discountRateOf(pre, fin)) !== fin) lossy++;
+    }
+    assert.ok(lossy > (N * 2) / 3, `lossy=${lossy}`);
+  });
+});
+
 describe('allocate 余量分配', () => {
   it('余量按小数降序逐份补一分，同小数按下标，零权重不参与', () => {
     assert.deepEqual(allocate('0.02', ['1', '1', '1']), ['0.01', '0.01', '0.00']);

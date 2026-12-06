@@ -1,120 +1,92 @@
 # @butler/money-kernel
 
-金额计算内核（独立包，纯计算，零框架依赖）。前后端共用同一套金额口径与公式，随包发布。
+金额计算内核（独立包，纯函数，零框架依赖）。钱的算术只发生在这里：string 进、canonical 两位文本出，Decimal 只在函数体内存活；前后端共用同一套口径与公式。
 
 ## 定位与边界
 
-内核负责：十进制算术、量化与舍入、值域/小数位护栏、整数分桥、金额/数量/费率值对象。
+内核负责：十进制算术、half-up 量化、值域与小数位护栏、率的校验、整数分分摊、单据级派生公式（整单优惠拆分、开票参考）。
 
-内核不负责：数据库读写、事务与锁、HTTP/权限/审计、业务实体状态机、UI 展示格式化。
+内核不负责：数据库读写、事务与锁、HTTP/权限/审计、业务实体状态机、UI 展示格式化、wire schema。前端的展示适配在 `client/src/utils/money.ts`，wire 金额 schema 与错误映射在 `@butler/api-contracts`（`core/money-field.ts`、`core/money-error-map.ts`）。
 
 ## 已确认决策
 
-- 包形态：独立包 @butler/money-kernel（不并入 api-contracts）。
-- 币种：无币种概念，金额为纯数值（不做多币种、不做 FX）。
-- 舍入：half-up（商业口径），全内核唯一舍入模式。
-- 位宽：金额、单价、数量、费率统一 2 位小数；当前无 4 位小数场景。
-- 负数：内核允许负数（支持冲正、盘点差异），业务层再约束。
-- 错误：编程错误抛异常（MoneyError），用户输入校验走错误码；不依赖框架。
-- 迁移：新内核验证通过后走影子对比，再灰度切换。
+- 包形态：独立包，不并入 api-contracts；api-contracts 一跳再导出内核的边界常量。
+- 币种：无，金额为纯数值。
+- 舍入：half-up，全内核唯一舍入模式；引擎 precision 50，中间乘除不被静默舍入。
+- 位宽：金额、单价、数量、率统一 2 位小数，无 4 位小数场景。
+- 表示：无类、无值对象。金额、数量、率在内核内外都是 canonical 文本（`"12.30"`），`DecInput = string | Decimal`，number 一律拒收。
+- 负数：值层允许负数（差额派生、库存流水冲正）；单据级派生与率反算拒负；率的值域 0–100。
+- 错误：非法输入 fail-fast 抛 `MoneyError`，绝不产出 NaN、Infinity 或超位宽值。
 
-## 位宽登记表（唯一事实源）
+## 校验口径分三类
 
-    | 类别                         | scale | 上限                 |
-    | 金额（价格/金额/税额/折扣）   | 2     | 9999999999.99        |
-    | 单价/成交单价                | 2     | 9999999999.99        |
-    | 数量                         | 2     | 9999999999.99        |
-    | 折扣率/税率                  | 2     | 0 ~ 100（百分比）     |
-    
-对应数据库现状：金额/数量列均为 decimal(12,2)，费率列 decimal(5,2)，无 4 位小数金额列。
+1. **严格**：`exactMoney` / `exactQuantity` / `exactRate` 拒超位与越界，不静默舍入，是落库与外发的唯一出口。
+2. **录入联动公式对位数容错**：`discountPrice` / `discountRateOf` / `reconcileDiscountRate` / `lineAmount` / `taxOf` 的金额与数量入参允许超位，由公式内的 `roundMoney` 一次 half-up；率入参一律先过 `exactRate`。
+3. **单据级派生严格**：`splitOrderDiscount` / `invoiceReference` 的入参须 canonical 且非负，先整体校验再进分支。
 
-## 不变量（可执行断言）
+## 位宽登记表（唯一事实源 = `src/constants.ts`）
 
-- 序列化往返：dec(text).toFixed(scale) 与规范化文本一致。
-- 加后减还原：sub(add(a, b), b) == a。
-- 取负对合：neg(neg(a)) == a。
-- 舍入幂等：quantize(quantize(a)) == quantize(a)。
-- 舍入单调：a <= b 则 quantize(a) <= quantize(b)。
-- 负零归一：任何结果为 0 输出 0.00，绝不出现 -0.00。
-- 值域上限：任何接受的值都 <= 登记表上限。
+| 类别 | scale | 上限 |
+| --- | --- | --- |
+| 金额（价格、金额、税额、折扣） | 2 | 9999999999.99 |
+| 数量 | 2 | 9999999999.99 |
+| 折扣率 / 税率 | 2 | 0 ~ 100（百分比） |
+
+- 率的边界按域分写：`DISCOUNT_RATE_MIN/MAX_TEXT` 与 `RATE_MIN/MAX_TEXT` 同值不同域不共享（`docs/conventions/structure.md` 登记的决策）。
+- 对外导出六个边界常量；scale 与零值常量仅包内使用。
+- 对应数据库现状：金额与数量列 `decimal(12,2)`，费率列 `decimal(5,2)`。
 
 ## 目录
 
-    src/constants.ts    位宽 spec（defineSpec 冻结）与费率域常量
+    src/constants.ts    位宽登记表
+    src/decimal.ts      隔离十进制实例 MoneyDecimal、dec 归一、normZero、DecInput
     src/errors.ts       MoneyError 与错误码
-    src/decimal.ts      隔离十进制实例、引擎精度/舍入、dec 归一、文本形态
-    src/numeric.ts      量化与边界校验（maxOf/quantize/round2/guard/assertFits）
-    src/text.ts         canonical 文本唯一出口（textOf）
-    src/arithmetic.ts   包内纯算术（不对外导出；加/减/负/绝对/乘/除/比较）
-    src/types.ts        Money / Quantity / Rate 值对象
-    src/index.ts        公共出口
+    src/values.ts       值文本层：严格/舍入文本化、算术、比较谓词
+    src/formula.ts      公式层
+    src/index.ts        公共出口（显式清单）
+    src/test-support.ts 单测共用的随机源与整数分基准件
 
-## 公共 API 一览
+## 公共 API（`index.ts` 显式导出；新增导出必须登记）
 
-    Money / Quantity / Rate                  值对象（业务唯一入口）
-    lineAmountFromPrice / applyDiscountRate / applyOrderDiscount / taxOf / grossOf / inclusiveSplit / allocate / invoiceReference   公式层
-    MoneyError / MoneyErrorCode              错误类型与错误码
-    DecimalSpec / MONEY_SPEC 等              位宽描述符（constants）
-    dec / MoneyDecimal / round2              物理原语出口（入参归一、共享实例、金额量化；业务路径优先值对象）
-    （text / arithmetic 仍为包内内部层，不对外导出）
+- 值文本层：`exactMoney` / `exactMoneyNullable` / `roundMoney`、`exactQuantity` / `exactQuantityNullable` / `negateQuantity` / `sumQuantity`、`exactRate`、`sumMoney` / `subMoney`、`cmpDecimal` / `equalsDecimal` / `isNegDecimal` / `isZeroDecimal`。
+- 公式层：`discountPrice` / `discountRateOf` / `reconcileDiscountRate`、`lineAmount` / `taxOf`、`splitOrderDiscount` / `allocate` / `invoiceReference`。
+- 实例机制层：`dec` / `MoneyDecimal` / `DecInput`。
+- 错误：`MoneyError` / `isMoneyError` / `MoneyErrorCode`。
+- 常量：`MONEY_MAX_TEXT` / `QUANTITY_MAX_TEXT` / `RATE_MIN_TEXT` / `RATE_MAX_TEXT` / `DISCOUNT_RATE_MIN_TEXT` / `DISCOUNT_RATE_MAX_TEXT`。
 
-## 公式层（P2）
+## 公式
 
-- lineAmount(折后单价, 数量) = round2(单价 × 数量)（底层，入参须已折后）
-- lineAmountFromPrice(不含税单价, 折扣率, 数量) = lineAmount(applyDiscountRate(单价, 折扣率), 数量)（组合，推荐对外用）
-- applyDiscountRate(单价, 折扣率) = round2(单价 × 折扣率/100)，折扣率 0–100（0 = 全免/赠品）
-- discountRateOf(折前单价, 折后单价) = round2(折后 / 折前 × 100)，钳入 0–100，原价 0 归 100.00
-- reconcileDiscountRate(折前单价, 折后单价, 客户端折扣率) => 折后 ≤ 折前，正算成立保留入参率，否则反算覆盖
-- applyOrderDiscount(折前价税合计, 优惠) => 校验 0 ≤ 优惠 ≤ gross，越界报错（不钳制）；返回 discount 与 net
-- taxOf(行金额, 税率) = round2(金额 × 税率/100)，价外税
-- grossOf(net, tax) = net + tax
-- inclusiveSplit(价税合计, 税率) => net = round2(价税合计/(1+税率))，tax = 价税合计 − net
-- taxOf / grossOf：净额可为负（冲正/红字），税额随符号；开票要求净额非负由业务层保证
-- inclusiveSplit：极小金额下 net 舍入可能使 tax=0，但 net + tax ≡ 价税合计 恒成立
-- allocate(总额, 权重) => 最大余数法，Σ份额 ≡ 总额
-- invoiceReference(行快照, 优惠) => net/tax/gross 与逐行净额，net + tax ≡ gross；优惠越界报错（与 applyOrderDiscount 同口径）
-- sumMoney(...) => Σ
-- 舍入边界：Money.from 构造即量化到 2 位，公式内部不再重复 round2
+- `discountPrice(单价, 折扣率)` = round2(单价 × 折扣率 ÷ 100)，折扣链的唯一取整点；率越界或超位抛错。
+- `discountRateOf(折前单价, 折后单价)` = round2(折后 ÷ 折前 × 100)。折前为 0 或折后不低于折前归 `100.00`，折后为 0 归 `0.00`，负单价抛错。它是**有损派生值**：单价不足 100 元时可以精确往返，100 元起开始有损（实测 100–1000 元约八成组合、1000–10000 元约 98% 组合无法经两位折扣率还原折后价，一万元以上接近全部），成交价以折后单价为事实源，绝不能用存档的折扣率重算成交价。
+- `reconcileDiscountRate(折前单价, 折后单价, 客户端折扣率)`：折后高于折前抛 `RULE_VIOLATION`；正算等式成立保留客户端折扣率，否则反算覆盖。
+- `lineAmount(折后单价, 数量)` = round2(单价 × 数量)，数量支持两位小数。
+- `taxOf(净额, 税率)` = round2(净额 × 税率 ÷ 100)，价外税，净额可为负。
+- `splitOrderDiscount(折前金额, 优惠)` 返回 `{ gross, discount, net }`：入参严格归一后把优惠钳进 `[0, 折前金额]`（越上限不报错），恒等 gross − discount ≡ net。
+- `allocate(总额, 权重)` 返回逐份金额：最大余数法，Σ份额 ≡ 总额；权重须非负且最多两位小数、权重之和须为正，总额为 0 时各份额为 `0.00`。
+- `invoiceReference(行快照, 优惠)` 返回开票参考：入参整体校验后分支，无优惠取行快照，有优惠按行价税占比 `allocate` 分摊、行内含税倒挤（净额 = round2(净价税 ÷ (1 + 税率))，税额 = 净价税 − 净额）；恒等 net + tax ≡ gross ≡ 折前合计 − 优惠。
 
-## 值对象 API
+## 不变量（`property.test.ts` 可执行断言）
 
-- Money.from / Quantity.from：严格构造，小数位超位宽抛错，不静默舍入。
-- Money.round / Quantity.round：显式 half-up 量化构造，公式结果用。
-- Money.sum / Quantity.sum：同量纲合计，空数组返回 0。
-- plus / minus / negated / abs / compare / equals / isZero / isNegative：同量纲精确运算与比较。
-- toWire / toJSON：唯一序列化出口（canonical 文本）。
-- toDecimal：计算访问器（计算用，禁止用于格式化输出；全仓 lint 校验禁止 .toDecimal().toFixed/.toNumber 绕过出口）。
-- 位宽与上限由 DecimalSpec(precision, scale) 统一描述，上限经 maxOf 推导。
-- 底层 arithmetic 不对外导出：业务只通过 Money/Quantity 方法与公式函数运算。
-- decimal.ts 是唯一值导入 decimal.js 的文件；其余文件只用 import type（全仓脚本校验）。
+- 加后减还原、取负对合、舍入幂等、舍入单调。
+- canonical 往返：`exactMoney(t)` ≡ t，出口恒为两位定点；零输入经任何公式出口都是 `0.00`，不出负零。
+- 值域上限：任何接受的值都不超过登记表上限，公式结果超界抛 `OUT_OF_RANGE`。
+- `allocate`：总额被分完，单份份额不超过自身权重。
+- 五个公式与含税倒挤对拍 BigInt 精确有理数（五个公式各三万组、含税倒挤六千组，另含临界点半分定点），多行开票参考恒等四百单。
 
-## 出口约定
+## 入参纪律
 
-- 计算用 toRatio() / toDecimal()；序列化唯一出口 toWire()。
-- 禁止对访问器结果自行 toFixed 拼接输出，避免格式口径散写。
-- Rate 只暴露 toRatio() 与 toWire()，不暴露百分数访问器。
+- `dec()`：Decimal 实例按 constructor 判定，外部实例（如 Prisma 的 Decimal）经 toString 重建，防低精度实例污染；字符串先过形态与长度（不超过 100 字符）校验，文法窄于 decimal.js（禁科学计数与进制前缀）；number 一律 `INVALID_DECIMAL`。
+- decimal.js 的值导入全仓仅限 `src/decimal.ts`；`MoneyDecimal` / `dec` 的直用仅限内核与前端两个适配文件（`scripts/check-decimal-imports.mjs` 守）。
+- 禁止 `Decimal.clone` 与全局 `Decimal.set`：舍入配置的唯一来源是 `src/decimal.ts`。
 
-## 品牌与类型识别
+## 错误
 
-- Money / Quantity / Rate / MoneyError 均带 `Symbol.for` 全局品牌，`instanceof` / `isX` 跨 ESM·CJS、跨打包副本安全。
-- 品牌仅用于**类型收窄**，不是安全边界；不可信数据一律走 wire（字符串）+ `from` 重建，勿信任反序列化对象。
+错误码：`INVALID_DECIMAL`、`SCALE_EXCEEDED`、`OUT_OF_RANGE`、`RATE_OUT_OF_RANGE`、`NEGATIVE_NOT_ALLOWED`、`INVALID_WEIGHT`、`RULE_VIOLATION`（业务规则，如折后价高于折前）、`INVARIANT_VIOLATION`（内部不变量被破坏）。
 
-## 错误码
+`MoneyError` 带 `Symbol.for` 全局品牌，`isMoneyError` 按品牌识别，同进程混载 ESM 与 CJS 两份构建产物时也互认（`instanceof` 做不到）。品牌只用于类型收窄，不是安全边界。
 
-INVALID_DECIMAL、INVALID_WEIGHT、OUT_OF_RANGE、SCALE_EXCEEDED、DIVISION_BY_ZERO、RATE_OUT_OF_RANGE、NEGATIVE_NOT_ALLOWED、INVARIANT_VIOLATION。
+wire 映射不在内核：api-contracts `core/money-error-map.ts` 把输入类码映射到 `ERR.MONEY.*`，`RULE_VIOLATION` 映射到 `ERR.VALIDATION.FAILED`，不变量破坏与未知码映射到 `ERR.SYSTEM.ERROR`。
 
-category 由 code 唯一决定（MONEY_ERROR_META）：INPUT / DOMAIN / INTERNAL。
+## 测试
 
-内核 → wire 映射（服务层按表翻译）：INPUT 类（INVALID_DECIMAL / INVALID_WEIGHT / OUT_OF_RANGE / SCALE_EXCEEDED / RATE_OUT_OF_RANGE）→ ERR.MONEY.INVALID（OUT_OF_RANGE 映射 ERR.MONEY.OUT_OF_RANGE）；DOMAIN 类（DIVISION_BY_ZERO / NEGATIVE_NOT_ALLOWED）→ 4xx 业务错误；INTERNAL（INVARIANT_VIOLATION）→ 500。
-
-## 测试策略
-
-- 单元与边界表：0、负数、±上限、超位宽、科学计数法、空串、-0。
-- 属性测试：加后减还原、取负对合、舍入幂等、舍入单调、canonical 文本。
-- 后续 P2/P3 增加：分摊守恒（Σ份额 == 总额）、价税恒等（net + tax == gross）、序列化往返、差分对拍。
-
-运行：pnpm --filter @butler/money-kernel test
-
-## 迁移计划
-
-P6 影子对比：线上请求同时跑新旧内核，差异日志为零后再切读路径，最后切写路径，旧实现下线。全程可回滚。
+单测与实现同目录（`node:test` + tsx），覆盖边界表、恒等式与有理数对拍。运行：`pnpm test:packages`（先构建再跑内核与契约包两套单测，随 `pnpm gate` 与 `pnpm gate:full`）。

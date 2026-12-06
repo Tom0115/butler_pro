@@ -6,6 +6,7 @@
 > 注：文中涉及「盘点 / stocktake」的条目（如坑 125/123/92/91/61b）对应功能已于 2026-11-08 下线，条目仅存历史教训（`probe:stocktake` 等判据随之下线）。
 
 ## 环境与工具链
+- 230 变异验证后用 `git checkout -- <file>` 还原：同文件里**未提交**的改动被一并抹掉（本轮 formula.ts 整批实现被回退，靠已知内容重写恢复）→ 要临时弄坏的文件先 `cp` 到仓库外备份，改完 `cp` 回来并比对 sha256；手上有未提交改动时禁用 checkout / stash / reset 做还原（2026-12-07）
 - 227 契约包 / 金额内核 src 改码后裸跑 `pnpm lint && pnpm typecheck` 吃的是 `dist/index.d.ts` 旧类型（`types` 指向 dist；内核单测走 tsx 直跑 src **不产 dist**），上拍改码本拍才炸、或上拍假绿本拍假红——`ERR.SALE` 新域在 server 侧报 TS2339「Property does not exist」就是这个（2026-12-06，ORDER→SALE 迁移实测两轮）→ `pnpm gate` / `pnpm test:packages` / `pnpm gate:full` 已自带 `build:packages`（内核 → 契约包），走这三个命令不必手 build；仍要裸跑 lint + typecheck 的，改包 src 后先 `pnpm build:packages`；判陈旧：`grep -c 新符号 packages/api-contracts/dist/index.d.ts`
 - 226 check-crud 的 AUDIT_TX 骨架正则是字面 `/\{ tx \}/`，prettier 把 `opLog.log` 的第二参折行成 `{ tx, }`（带尾逗号换行）后正则不匹配，报「审计必须与写同事务」假红（审计其实同事务，只是格式不同）→ `opLog.log(...)` 的第二参保持单行 `{ tx }` 字面量（仓内既定风格，customer/sale 同形）；给写命令换格式化风格前先 grep `scripts/check-crud.mjs` 的骨架正则（2026-12-06，system user 子域重构实测）
 - 225 退役 @Global provider（JwtModule）后，探针里 `app.get(JwtService)` 的消费点不进 typecheck 红（require dist 形态、Nest DI 运行期才解析），lint/test 全绿、`nest build && node` 族探针跑起来才炸 → 退役全局注册物前先 grep scripts/ 的 `app.get(` 消费点随迁；改 provider 注册的 commit 必须手动跑一次受影响探针，别把「没跑」当「通过」（2026-12-06，validation-wiring-probe 在 auth 重构步骤 1b 静默断裂、步骤 5 补跑才发现）
@@ -84,6 +85,10 @@
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 ## 后端与工程
+- 234 折扣率是有损派生值：单价不足 100 元可精确往返，100 元起多数折前/折后组合无法经两位折扣率还原（1000 元以上约 98%）→ 成交价只认折后单价 `finalUnitPrice`，禁止用存档折扣率重算金额（2026-12-07）
+- 233 恒等式两侧各自舍入会差一分：`splitOrderDiscount('331.00','10.005')` 旧实现 discount 10.01 / net 321.00，而 gross − discount = 320.99；同函数无优惠分支对税率完全不校验 → 派生前先把入参严格归一（canonical），再只在一处舍入；分支前先整体校验入参（2026-12-07）
+- 232 `isMoneyError` 用 `instanceof` 识别，同进程混载 ESM 与 CJS 两份内核构建产物时为 false：MoneyError 绕过 `mapMoneyError` 落成 500 → 按全局品牌（`Symbol.for`）识别（2026-12-07）
+- 231 命令表写了内核单测在门禁里、实际 `test:packages` 只跑契约包：内核几十条用例长期不在任何门禁内，文档与脚本漂移无人发现 → 新包的单测必须接进 `test:*` 链并登记命令表，验收用「故意弄红一条用例看门禁红不红」（现 `test:packages` / `gate` / `gate:full` 自带 build:packages，第 1 批修复）（2026-12-07）
 - 228 扫描型护栏会「死掉」而常年 clean：check-money-format 钉的是早已删除的 `.toDecimal().toFixed()` 链，全仓零命中仍每轮绿，审计时才发现什么都没拦 → 新增或改造护栏必须做变异验证（塞违规看红、塞合法看是否误报），并带扫描面下限自检；删旧护栏前先 grep 其模式证明零命中。现行金额导入面护栏 = check-decimal-imports（全仓白名单 + 下限 300）（2026-12-07）
 - 223 async 函数返回值漏 await 直接内插 `Prisma.sql` 模板：Promise 对象被序列化成 `{}` 占位参数下发 pg（ILIKE/布尔上下文报 `22P02 invalid input syntax for type boolean: "{}"`），typecheck/单测全绿——桩的 run 回调是同步假件不暴露异步签名，只有真库探针走完整查询才炸（223 号本人重构 sale 搜索阶梯循环化时把旧代码每档的 `await buildSaleKeywordWhere(...)` 收进非 async 回调漏掉，probe:sale-query 逮住）→ 模板内插值必须 await 完成的 async builder；回调里组合 SQL 时回调升 async + 内层 await；判据 probe:sale-query / probe:sale-return-concurrency（覆盖两域 list 关键词路径）（2026-12-06）
 - 222 check-crud 钉点是字面正则、按代码形状匹配（如批删内核钉 `/inUseReasons\(aliveIds, tx\)/`）：重构只动内部结构但换了变量名/排版（`aliveIds` 内联成 `locked.map(...)` 多行调用）时 lint 当场红「骨架缺失」，与行为无关 → 钉点随迁两选一：优先恢复等义命名保钉点零改动（钉点是护栏不该为重构放宽），确需改形状才同步改 `scripts/check-crud.mjs` 并在提交说明；判据 pnpm lint 的 check-crud 段红转绿（2026-12-05）

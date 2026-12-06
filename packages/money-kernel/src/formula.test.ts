@@ -51,6 +51,15 @@ describe('discountRateOf', () => {
     throwsCode('NEGATIVE_NOT_ALLOWED', () => discountRateOf('-1.00', '0.00'));
     throwsCode('NEGATIVE_NOT_ALLOWED', () => discountRateOf('10.00', '-1.00'));
   });
+
+  it('is a lossy derivation: a stored rate must never recompute the final price', () => {
+    assert.equal(discountRateOf('99.99', '50.01'), '50.02');
+    assert.equal(discountPrice('99.99', '50.02'), '50.01');
+    assert.equal(discountRateOf('300.00', '100.00'), '33.33');
+    assert.equal(discountPrice('300.00', '33.33'), '99.99');
+    assert.equal(discountRateOf('1000.00', '333.33'), '33.33');
+    assert.equal(discountPrice('1000.00', '33.33'), '333.30');
+  });
 });
 
 describe('reconcileDiscountRate', () => {
