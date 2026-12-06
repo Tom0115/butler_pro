@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import {
   ERR,
   INVENTORY_BIZ_TYPES,
-  LOG_ACTIONS,
   SALES_ORDER_STATUS,
   SETTLEMENT,
   type ErrorCode,
@@ -22,13 +21,19 @@ import { ORDER_VERSION_CONFLICT, SALE_ORDER_NOT_FOUND, saleFkGuard } from '../sa
 import { nextOrderNo } from '../sale-order-no.js';
 import { buildSaleLines, saleItemCreateData, type PricedSaleLine } from '../sale-line.js';
 import { assertDocEditable, lockSaleProducts } from '../sale-lock.js';
-import { calculateSaleOrderTotals, isCompletedSalesOrder, sumSaleQty } from '../sale-plan.js';
+import {
+  calculateSaleOrderTotals,
+  isCompletedSalesOrder,
+  saleCancelLogEntry,
+  saleCreateLogEntry,
+  saleUpdateLogEntry,
+  sumSaleQty,
+} from '../sale-plan.js';
 import { moveSaleStock } from '../sale-stock.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
-import { logSaleAction } from './sale-write.js';
 
 type LockedSaleOrder = {
   status: string;
@@ -139,14 +144,13 @@ export class SaleService {
         },
       });
       await moveSaleStock(tx, this.inventory, created.id, INVENTORY_BIZ_TYPES.SALE_OUT, lines, operator.id);
-      await logSaleAction(
-        this.opLog,
-        operator,
-        tx,
-        LOG_ACTIONS.SALES_CREATE,
-        created.id,
-        `销售单 ${created.orderNo}`,
-        { totalAmount: totals.totalAmount, discountAmount: totals.discount, lines: lines.length },
+      await this.opLog.log(
+        saleCreateLogEntry(operator, created.id, created.orderNo, {
+          totalAmount: totals.totalAmount,
+          discountAmount: totals.discount,
+          lines: lines.length,
+        }),
+        { tx },
       );
       return await this.querySvc.detail(created.id, tx);
     });
@@ -203,14 +207,8 @@ export class SaleService {
         },
       });
       await moveSaleStock(tx, this.inventory, toDbId(dto.id), INVENTORY_BIZ_TYPES.SALE_OUT, lines, operator.id);
-      await logSaleAction(
-        this.opLog,
-        operator,
-        tx,
-        LOG_ACTIONS.SALES_UPDATE,
-        toDbId(dto.id),
-        `销售单 ${locked.orderNo}`,
-        {
+      await this.opLog.log(
+        saleUpdateLogEntry(operator, toDbId(dto.id), locked.orderNo, {
           before: {
             status: locked.status,
             lineCount: items.length,
@@ -226,7 +224,8 @@ export class SaleService {
           totalAmount: totals.totalAmount,
           lines: lines.length,
           reversedLines: reversedCount,
-        },
+        }),
+        { tx },
       );
       return this.querySvc.detail(toDbId(dto.id), tx);
     });
@@ -257,19 +256,13 @@ export class SaleService {
           version: { increment: 1 },
         },
       });
-      await logSaleAction(
-        this.opLog,
-        operator,
-        tx,
-        LOG_ACTIONS.SALES_CANCEL,
-        toDbId(dto.id),
-        `销售单 ${locked.orderNo}`,
-        {
+      await this.opLog.log(
+        saleCancelLogEntry(operator, toDbId(dto.id), locked.orderNo, {
           before: { status: locked.status, lineCount: items.length },
-          after: { status: SALES_ORDER_STATUS.CANCELLED },
           cancelReason: dto.cancelReason,
           reversedLines: items.filter((i) => i.productId != null).length,
-        },
+        }),
+        { tx },
       );
       return { success: true as const };
     });

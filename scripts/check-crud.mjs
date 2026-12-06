@@ -20,8 +20,7 @@ const WRITE_TX = [
   '写操作必须包在 withWriteTx 里（事务 + guardDb）',
 ];
 const AUDIT_TX = [/\{ tx \}/, '审计必须与写同事务（opLog.log(entry, { tx })）'];
-const SALE_AUDIT_TX = [/logSaleAction\(\s*this\.opLog,\s*operator,\s*tx,/, '审计必须与写同事务（logSaleAction 以 tx 调用）'];
-const SALE_RETURN_AUDIT_TX = [/logSaleReturnAction\(\s*this\.opLog,\s*operator,\s*tx,/, '审计必须与写同事务（logSaleReturnAction 以 tx 调用）'];
+const SALE_LOG_ENTRY = (name) => [new RegExp(`\\b${name}\\(`), `审计 detail 必须走 sale-plan 的 ${name} builder 单源（键集冻结）`];
 const ARCHIVE_SNAPSHOT = [
   /snapshot:\s*\w*AuditSnapshot\(/,
   '档案类 create/单删审计必须带基线快照（detail: { snapshot: xAuditSnapshot(row) }，三类两形规范）',
@@ -274,17 +273,19 @@ const REGISTRY = [
   {
     file: 'server/src/modules/sale/order/sale.service.ts',
     methods: {
-      create: [WRITE_TX, SALE_AUDIT_TX, [/lockSaleProducts\(/, '开单必须先锁商品行（锁序 products→inventories）']],
+      create: [WRITE_TX, AUDIT_TX, SALE_LOG_ENTRY('saleCreateLogEntry'), [/lockSaleProducts\(/, '开单必须先锁商品行（锁序 products→inventories）']],
       update: [
         WRITE_TX,
-        SALE_AUDIT_TX,
+        AUDIT_TX,
+        SALE_LOG_ENTRY('saleUpdateLogEntry'),
         [/lockEditableSaleOrder\(/, '编辑必须先锁单头校验状态/version'],
         [/lockSaleProducts\(/, '编辑必须锁「旧∪新」明细商品行（锁序 products→inventories）'],
         [/version: \{ increment: 1 \}/, '编辑必须推进 version'],
       ],
       cancel: [
         WRITE_TX,
-        SALE_AUDIT_TX,
+        AUDIT_TX,
+        SALE_LOG_ENTRY('saleCancelLogEntry'),
         [/lockEditableSaleOrder\(/, '作废必须先锁单头校验状态'],
         [/lockSaleProducts\(/, '作废必须锁明细商品行（锁序 products→inventories）'],
         [/version: \{ increment: 1 \}/, '作废必须推进 version（否则编辑方 CAS 看不到作废）'],
@@ -294,17 +295,19 @@ const REGISTRY = [
   {
     file: 'server/src/modules/sale/return/sale-return.service.ts',
     methods: {
-      create: [WRITE_TX, SALE_RETURN_AUDIT_TX, [/lockSaleProducts\(/, '退货开单必须先锁商品行（锁序 products→inventories）']],
+      create: [WRITE_TX, AUDIT_TX, SALE_LOG_ENTRY('saleReturnCreateLogEntry'), [/lockSaleProducts\(/, '退货开单必须先锁商品行（锁序 products→inventories）']],
       update: [
         WRITE_TX,
-        SALE_RETURN_AUDIT_TX,
+        AUDIT_TX,
+        SALE_LOG_ENTRY('saleReturnUpdateLogEntry'),
         [/lockEditableSaleReturnOrder\(/, '退货编辑必须先锁单头校验状态/version'],
         [/lockSaleProducts\(/, '退货编辑必须锁「旧∪新」明细商品行（锁序 products→inventories）'],
         [/version: \{ increment: 1 \}/, '退货编辑必须推进 version'],
       ],
       cancel: [
         WRITE_TX,
-        SALE_RETURN_AUDIT_TX,
+        AUDIT_TX,
+        SALE_LOG_ENTRY('saleReturnCancelLogEntry'),
         [/lockEditableSaleReturnOrder\(/, '退货作废必须先锁单头校验状态'],
         [/lockSaleProducts\(/, '退货作废必须锁明细商品行（锁序 products→inventories）'],
         [/version: \{ increment: 1 \}/, '退货作废必须推进 version'],

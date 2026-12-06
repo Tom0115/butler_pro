@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import {
   ERR,
   INVENTORY_BIZ_TYPES,
-  LOG_ACTIONS,
   SALE_RETURN_STATUS,
   SETTLEMENT,
   type ErrorCode,
@@ -26,11 +25,17 @@ import { ORDER_VERSION_CONFLICT, SALE_RETURN_NOT_FOUND, saleFkGuard } from '../s
 import { nextOrderNo } from '../sale-order-no.js';
 import { buildSaleLines, saleItemCreateData, type PricedSaleLine } from '../sale-line.js';
 import { assertDocEditable, lockSaleProducts } from '../sale-lock.js';
-import { calculateSaleReturnAmount, mergeQtyByProduct, sumReturnQty } from '../sale-plan.js';
+import {
+  calculateSaleReturnAmount,
+  mergeQtyByProduct,
+  saleReturnCancelLogEntry,
+  saleReturnCreateLogEntry,
+  saleReturnUpdateLogEntry,
+  sumReturnQty,
+} from '../sale-plan.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
-import { logSaleReturnAction } from './sale-return-write.js';
 import { moveSaleStock } from '../sale-stock.js';
 
 type LockedSaleReturnOrder = {
@@ -144,21 +149,16 @@ export class SaleReturnService {
         [...requested].map(([productId, qty]) => ({ productId, qty })),
         operator.id,
       );
-      await logSaleReturnAction(
-        this.opLog,
-        operator,
-        tx,
-        LOG_ACTIONS.SALES_RETURN_CREATE,
-        created.id,
-        returnNo,
-        {
+      await this.opLog.log(
+        saleReturnCreateLogEntry(operator, created.id, returnNo, {
           returnAmount,
           returnDate: dto.returnDate,
           salesOrderId: dto.salesOrderId,
           settlement,
           lines: lines.length,
-          confirmOverReturn: dto.confirmOverReturn || undefined,
-        },
+          confirmOverReturn: dto.confirmOverReturn,
+        }),
+        { tx },
       );
       return { returnNo, id: toWireId(created.id), settlement };
     });
@@ -217,14 +217,8 @@ export class SaleReturnService {
         [...requested].map(([productId, qty]) => ({ productId, qty })),
         operator.id,
       );
-      await logSaleReturnAction(
-        this.opLog,
-        operator,
-        tx,
-        LOG_ACTIONS.SALES_RETURN_UPDATE,
-        toDbId(dto.id),
-        order.returnNo,
-        {
+      await this.opLog.log(
+        saleReturnUpdateLogEntry(operator, toDbId(dto.id), order.returnNo, {
           before: {
             status: order.status,
             lineCount: oldItems.length,
@@ -240,8 +234,9 @@ export class SaleReturnService {
           returnDate: dto.returnDate,
           lines: lines.length,
           reversedLines: oldItems.filter((i) => i.productId != null).length,
-          confirmOverReturn: dto.confirmOverReturn || undefined,
-        },
+          confirmOverReturn: dto.confirmOverReturn,
+        }),
+        { tx },
       );
       return this.querySvc.detail(toDbId(dto.id), tx);
     });
@@ -272,19 +267,13 @@ export class SaleReturnService {
           version: { increment: 1 },
         },
       });
-      await logSaleReturnAction(
-        this.opLog,
-        operator,
-        tx,
-        LOG_ACTIONS.SALES_RETURN_CANCEL,
-        toDbId(dto.id),
-        order.returnNo,
-        {
+      await this.opLog.log(
+        saleReturnCancelLogEntry(operator, toDbId(dto.id), order.returnNo, {
           before: { status: order.status, lineCount: items.length },
-          after: { status: SALE_RETURN_STATUS.CANCELLED },
           cancelReason: dto.cancelReason,
           reversedLines: items.filter((item) => item.productId != null).length,
-        },
+        }),
+        { tx },
       );
       return { success: true as const };
     });
