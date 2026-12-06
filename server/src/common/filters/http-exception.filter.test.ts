@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ArgumentsHost } from '@nestjs/common';
-import { ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { GlobalExceptionFilter } from './http-exception.filter.js';
@@ -83,14 +83,6 @@ describe('GlobalExceptionFilter', () => {
     filter.catch(new UnauthorizedException(), host);
     assert.equal(captured.status, 401);
     assert.equal((captured.body?.code as string), ERR.AUTH.UNAUTHORIZED);
-  });
-
-  it('403 保留真实状态码 + 无权限文案', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(new ForbiddenException(), host);
-    assert.equal(captured.status, 403);
-    assert.equal((captured.body?.code as string), ERR.AUTH.FORBIDDEN);
   });
 
   it('404 → ROUTE_NOT_FOUND 契约叶子值（非散写字面量）', () => {

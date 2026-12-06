@@ -43,11 +43,9 @@ export const LoginResultSchema = z.object({
 
 export type LoginResult = z.infer<typeof LoginResultSchema>;
 
-/** JWT payload 声明（tokenVersion 用于改密/重置后使旧 token 立即失效） */
+/** JWT payload 声明：token 只携带身份与版本（sub/tokenVersion），username/name 等资料以库为准（守卫每请求回读）；tokenVersion 用于改密/重置/停用后使旧 token 立即失效。旧 token 多余 claims 不参与校验。 */
 export const JwtPayloadSchema = z.object({
   sub: z.string(),
-  username: z.string(),
-  name: z.string(),
   tokenVersion: countField('token 版本'),
 });
 

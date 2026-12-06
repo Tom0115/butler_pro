@@ -5,8 +5,6 @@ export const SESSION_EXPIRED_MESSAGE = '登录已过期，请重新登录';
 
 export interface JwtClaims {
   sub: string;
-  username: string;
-  name: string;
   tokenVersion: number;
 }
 

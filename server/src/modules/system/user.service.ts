@@ -160,6 +160,7 @@ export class UserService {
           where: { id: toDbId(dto.id) },
           data: {
             passwordHash,
+            tokenVersion: { increment: 1 },
           },
         });
         await this.opLog.log(
@@ -196,7 +197,11 @@ export class UserService {
         current.status === USER_STATUS.ENABLED ? USER_STATUS.DISABLED : USER_STATUS.ENABLED;
       const rows = await tx.$queryRaw<UserStatusRow[]>`
         UPDATE users u
-        SET status = ${nextStatus}::"UserStatus"
+        SET status = ${nextStatus}::"UserStatus",
+            token_version = token_version + CASE
+              WHEN ${nextStatus}::"UserStatus" = ${USER_STATUS.DISABLED}::"UserStatus" THEN 1
+              ELSE 0
+            END
         WHERE u.id = ${targetId}
           AND u.status = ${current.status}::"UserStatus"
           AND (

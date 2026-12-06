@@ -108,9 +108,9 @@ describe('AuthLoginService.login', () => {
     assert.equal(logs[0]!.userId, 7n);
     const claims = await verifyAccessToken(SECRET, r.token);
     assert.equal(claims.sub, '7');
-    assert.equal(claims.username, 'cashier');
-    assert.equal(claims.name, '收银员');
     assert.equal(claims.tokenVersion, 4);
+    assert.equal('username' in claims, false);
+    assert.equal('name' in claims, false);
     assert.deepEqual(r.user, { id: '7', username: 'cashier', name: '收银员' });
   });
 

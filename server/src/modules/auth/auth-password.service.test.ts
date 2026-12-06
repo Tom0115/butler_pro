@@ -96,9 +96,9 @@ describe('AuthPasswordService.changePassword', () => {
     assert.equal(updatedRow!.tokenVersion, 3);
     const claims = await verifyAccessToken(SECRET, r.token);
     assert.equal(claims.sub, '7');
-    assert.equal(claims.username, 'cashier');
-    assert.equal(claims.name, '收银员');
     assert.equal(claims.tokenVersion, 3);
+    assert.equal('username' in claims, false);
+    assert.equal('name' in claims, false);
     assert.equal(r.success, true);
     assert.deepEqual(r.user, { id: '7', username: 'cashier', name: '收银员' });
   });

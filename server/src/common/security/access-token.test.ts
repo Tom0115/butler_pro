@@ -7,8 +7,6 @@ const SECRET_B = 'unit-secret-b-0123456789abcdef';
 
 const claims = {
   sub: '42',
-  username: 'cashier',
-  name: '收银员',
   tokenVersion: 7,
 };
 
@@ -17,8 +15,6 @@ describe('access-token', () => {
     const token = await signAccessToken(SECRET_A, claims);
     const decoded = await verifyAccessToken(SECRET_A, token);
     assert.equal(decoded.sub, claims.sub);
-    assert.equal(decoded.username, claims.username);
-    assert.equal(decoded.name, claims.name);
     assert.equal(decoded.tokenVersion, claims.tokenVersion);
     assert.equal(typeof decoded.exp, 'number');
   });

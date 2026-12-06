@@ -9,6 +9,7 @@ import type { Response } from 'express';
 import { ERR, isMoneyError, mapMoneyError } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { logger } from '../logger/logger.js';
+import { SESSION_EXPIRED_MESSAGE } from '../security/access-token.js';
 import {
   isConcurrencyConflict,
   isPoolAcquireTimeout,
@@ -66,11 +67,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       if (status === HttpStatus.UNAUTHORIZED) {
-        respond(res, status, ERR.AUTH.UNAUTHORIZED, '登录已过期，请重新登录');
-        return;
-      }
-      if (status === HttpStatus.FORBIDDEN) {
-        respond(res, status, ERR.AUTH.FORBIDDEN, '没有执行此操作的权限');
+        respond(res, status, ERR.AUTH.UNAUTHORIZED, SESSION_EXPIRED_MESSAGE);
         return;
       }
       if (status !== HttpStatus.INTERNAL_SERVER_ERROR) {

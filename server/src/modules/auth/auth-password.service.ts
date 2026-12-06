@@ -50,8 +50,6 @@ export class AuthPasswordService {
 
     const token = await signAccessToken(this.config.getOrThrow<string>('jwtSecret'), {
       sub: toWireId(updated.id),
-      username: updated.username,
-      name: updated.name,
       tokenVersion: updated.tokenVersion,
     });
     return {
