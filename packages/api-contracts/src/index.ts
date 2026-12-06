@@ -20,7 +20,7 @@ export * from './core/batch-result.js';
 
 // —— 业务域契约 ——
 export * from './auth.js';
-export * from './system.js';
+export * from './system/index.js';
 export * from './dictionaries/index.js';
 export * from './product/index.js';
 export * from './customer.js';

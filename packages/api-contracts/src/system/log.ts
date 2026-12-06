@@ -1,28 +1,9 @@
 import { z } from 'zod';
-import { defineEndpoint } from './core/endpoint.js';
-import { PageQuerySchema, PageResultSchema } from './core/pagination.js';
-import { dateStringSchema, refineDateWindow } from './core/date-field.js';
-import { newPasswordSchema } from './auth.js';
-import { nullableTextAreaField, requiredTextField, searchKeyword, tightTextField } from './core/text-field.js';
-import { idField, optionalIdField } from './core/number-field.js';
-import { TEXT_LIMITS } from './core/text-limits.js';
-
-// ---------------- 用户状态 ----------------
-
-/** 用户状态（对应 Prisma enum UserStatus） */
-export const USER_STATUS = {
-  ENABLED: 'enabled',
-  DISABLED: 'disabled',
-} as const;
-
-export type UserStatus = (typeof USER_STATUS)[keyof typeof USER_STATUS];
-
-export const USER_NAME_MAX = 50;
-
-export const USER_STATUS_NAMES: Record<UserStatus, string> = {
-  enabled: '启用',
-  disabled: '停用',
-};
+import { defineEndpoint } from '../core/endpoint.js';
+import { PageQuerySchema, PageResultSchema } from '../core/pagination.js';
+import { dateStringSchema, refineDateWindow } from '../core/date-field.js';
+import { searchKeyword } from '../core/text-field.js';
+import { idField, optionalIdField } from '../core/number-field.js';
 
 // ---------------- 操作日志词表 ----------------
 
@@ -154,62 +135,21 @@ export const LOG_ACTION_NAMES: Record<LogAction | 'sales_invoice_update', string
   adjust_create: '报损报溢调整',
 };
 
-// 系统管理契约：用户管理 + 操作日志（2026-11-02 起无权限码，登录即可）
+// ---------------- DTO（读） ----------------
 
-// 状态 wire 枚举只此一份（零外部消费故不导出）
-const userStatusSchema = z.enum([USER_STATUS.ENABLED, USER_STATUS.DISABLED]);
-
-export const UserListQuerySchema = PageQuerySchema.extend({
-  username: searchKeyword(),
-  name: searchKeyword(),
-  status: userStatusSchema.optional(),
-});
-
-export type UserListQuery = z.infer<typeof UserListQuerySchema>;
-
-export const UserDtoSchema = z.object({
+export const LogDtoSchema = z.object({
   id: idField(),
-  username: z.string(),
-  name: z.string(),
-  status: userStatusSchema,
-  lastLoginAt: z.string().nullable(), // 'YYYY-MM-DD HH:mm:ss'
-  remark: z.string().nullable(),
+  username: z.string(), // 操作人（快照，用户删除后仍可读）
+  moduleName: z.string(), // 中文模块名
+  actionName: z.string(), // 中文动作名
+  targetDesc: z.string().nullable(),
+  detail: z.string().nullable(), // 变更快照（格式化 JSON 字符串）
   createdAt: z.string(),
 });
 
-export type UserDto = z.infer<typeof UserDtoSchema>;
+export type LogDto = z.infer<typeof LogDtoSchema>;
 
-export const UserCreateSchema = z.strictObject({
-  // 登录名：剥不可见字符 + trim（防视觉同名实异），长度护栏保留
-  username: tightTextField('用户名', TEXT_LIMITS.username, {
-    min: 2,
-    minMessage: '用户名至少 2 位',
-    maxMessage: '用户名最长 50 位',
-  }),
-  name: requiredTextField('用户名称', USER_NAME_MAX),
-  password: newPasswordSchema,
-  remark: nullableTextAreaField('备注', TEXT_LIMITS.remark).optional(),
-});
-
-export type UserCreateDto = z.infer<typeof UserCreateSchema>;
-
-export const UserUpdateSchema = z.strictObject({
-  id: idField(),
-  name: requiredTextField('用户名称', USER_NAME_MAX),
-  remark: nullableTextAreaField('备注', TEXT_LIMITS.remark).optional(),
-});
-
-export type UserUpdateDto = z.infer<typeof UserUpdateSchema>;
-
-export const UserResetPasswordSchema = z.strictObject({
-  id: idField(),
-  newPassword: newPasswordSchema,
-});
-
-export type UserResetPasswordDto = z.infer<typeof UserResetPasswordSchema>;
-
-export const UserIdSchema = z.strictObject({ id: idField() });
-export type UserIdDto = z.infer<typeof UserIdSchema>;
+// ---------------- 查询 ----------------
 
 export const LogListQuerySchema = refineDateWindow(
   PageQuerySchema.extend({
@@ -224,39 +164,9 @@ export const LogListQuerySchema = refineDateWindow(
 
 export type LogListQuery = z.infer<typeof LogListQuerySchema>;
 
-export const LogDtoSchema = z.object({
-  id: idField(),
-  username: z.string(), // 操作人（快照，用户删除后仍可读）
-  moduleName: z.string(), // 中文模块名
-  actionName: z.string(), // 中文动作名
-  targetDesc: z.string().nullable(),
-  detail: z.string().nullable(), // 变更快照（格式化 JSON 字符串）
-  createdAt: z.string(),
-});
+// ---------------- 端点 ----------------
 
-export type LogDto = z.infer<typeof LogDtoSchema>;
-
-export const systemContracts = {
-  userList: defineEndpoint('POST', '/system/user/list', {
-    body: UserListQuerySchema,
-    response: PageResultSchema(UserDtoSchema),
-  }),
-  userCreate: defineEndpoint('POST', '/system/user/create', {
-    body: UserCreateSchema,
-    response: UserDtoSchema,
-  }),
-  userUpdate: defineEndpoint('POST', '/system/user/update', {
-    body: UserUpdateSchema,
-    response: UserDtoSchema,
-  }),
-  userResetPassword: defineEndpoint('POST', '/system/user/reset-password', {
-    body: UserResetPasswordSchema,
-    response: z.object({ success: z.literal(true) }),
-  }),
-  userToggleStatus: defineEndpoint('POST', '/system/user/toggle-status', {
-    body: UserIdSchema,
-    response: UserDtoSchema,
-  }),
+export const logContracts = {
   logList: defineEndpoint('POST', '/system/log/list', {
     body: LogListQuerySchema,
     response: PageResultSchema(LogDtoSchema),
