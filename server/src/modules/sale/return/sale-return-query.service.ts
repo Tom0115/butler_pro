@@ -133,8 +133,8 @@ export class SaleReturnQueryService {
     if (!keyword) return this.fetchPage(query, base);
     const plan = buildSaleSearchPlan(keyword);
     return (
-      (await runSaleSearchLadder(plan, (phase) =>
-        this.fetchPage(query, Prisma.sql`${base} AND ${buildReturnKeywordWhere(this.prisma, plan, phase)}`),
+      (await runSaleSearchLadder(plan, async (phase) =>
+        this.fetchPage(query, Prisma.sql`${base} AND ${await buildReturnKeywordWhere(this.prisma, plan, phase)}`),
       )) ?? this.fetchPage(query, base)
     );
   }
