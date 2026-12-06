@@ -374,7 +374,7 @@ const REGISTRY = [
     },
   },
   {
-    file: 'server/src/modules/auth/auth.service.ts',
+    file: 'server/src/modules/auth/auth-password.service.ts',
     methods: {
       changePassword: [WRITE_TX, AUDIT_TX],
     },

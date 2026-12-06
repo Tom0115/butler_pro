@@ -28,6 +28,9 @@ export async function signAccessToken(secret: string, claims: JwtClaims): Promis
   return jwtFor(secret).signAsync(claims);
 }
 
-export async function verifyAccessToken(secret: string, token: string): Promise<JwtClaims> {
+export async function verifyAccessToken(
+  secret: string,
+  token: string,
+): Promise<JwtClaims & { iat?: number; exp?: number }> {
   return jwtFor(secret).verifyAsync(token, { algorithms: ['HS256'] });
 }
