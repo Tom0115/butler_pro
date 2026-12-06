@@ -17,28 +17,27 @@ import {
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../../common/security/auth-context.js';
 import type { AuthUser } from '../../common/security/auth-context.js';
-import { UserService } from './user.service.js';
+import { UserService } from './user/user.service.js';
+import { UserQueryService } from './user/user-query.service.js';
 import { LogService } from './log.service.js';
 
 @Controller('system')
 export class SystemController {
   constructor(
     private readonly userService: UserService,
+    private readonly userQueryService: UserQueryService,
     private readonly logService: LogService,
   ) {}
 
   @Post('user/list')
-  userList(
-    @Body(new ZodValidationPipe(UserListQuerySchema)) query: UserListQuery,
-  ) {
-    return this.userService.list(query);
+  userList(@Body(new ZodValidationPipe(UserListQuerySchema)) query: UserListQuery) {
+    return this.userQueryService.list(query);
   }
 
   @Post('user/create')
   create(
     @Body(new ZodValidationPipe(UserCreateSchema)) dto: UserCreateDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<UserDto> {
     return this.userService.create(dto, operator);
   }
@@ -47,7 +46,6 @@ export class SystemController {
   update(
     @Body(new ZodValidationPipe(UserUpdateSchema)) dto: UserUpdateDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<UserDto> {
     return this.userService.update(dto, operator);
   }
@@ -56,7 +54,6 @@ export class SystemController {
   resetPassword(
     @Body(new ZodValidationPipe(UserResetPasswordSchema)) dto: UserResetPasswordDto,
     @CurrentUser() operator: AuthUser,
-
   ) {
     return this.userService.resetPassword(dto, operator);
   }
@@ -65,15 +62,12 @@ export class SystemController {
   toggleStatus(
     @Body(new ZodValidationPipe(UserIdSchema)) dto: UserIdDto,
     @CurrentUser() operator: AuthUser,
-
   ): Promise<UserDto> {
     return this.userService.toggleStatus(dto.id, operator);
   }
 
   @Post('log/list')
-  logList(
-    @Body(new ZodValidationPipe(LogListQuerySchema)) query: LogListQuery,
-  ) {
+  logList(@Body(new ZodValidationPipe(LogListQuerySchema)) query: LogListQuery) {
     return this.logService.list(query);
   }
 }

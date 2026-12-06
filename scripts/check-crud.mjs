@@ -365,7 +365,7 @@ const REGISTRY = [
     },
   },
   {
-    file: 'server/src/modules/system/user.service.ts',
+    file: 'server/src/modules/system/user/user.service.ts',
     methods: {
       create: [WRITE_TX, AUDIT_TX],
       update: [WRITE_TX, AUDIT_TX],
