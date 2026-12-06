@@ -73,7 +73,7 @@ export const stockContracts = {
         totals: z.object({ totalQty: quantityDtoSchema() }),
       }),
     }),
-    /** 库存预警商品数（首页待办提醒）：无入参（零参端点省略 body），启用且有上下限阈值的商品中，负/低/高并集计数 */
+    /** 库存预警商品数（首页待办提醒）：无入参（零参端点省略 body），启用商品中负/低/高三态并集计数（与列表 warned 同口径；负库存不需阈值，2026-12-06 起实现与口径对齐） */
     stockWarningCount: defineEndpoint('POST', '/inventory/stock/warning-count', {
       response: z.object({ count: z.number() }),
     }),
