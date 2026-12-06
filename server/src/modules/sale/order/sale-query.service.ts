@@ -8,7 +8,7 @@ import { exactMoney, exactQuantity } from '@butler/money-kernel';
 import { formatDate } from '../../../common/utils/date.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow, type SaleHeadRow } from './sale-dto.js';
 import { buildSaleKeywordWhere, buildSaleSearchPlan, detailMatchNeedles } from '../sale-search-core.js';
-import { SALE_ORDER_NOT_FOUND } from './sale-write.js';
+import { SALE_ORDER_NOT_FOUND } from '../sale-guard.js';
 
 export function lastPriceRowsSql(customerId: string, productIds: string[]): Prisma.Sql {
   return Prisma.sql`

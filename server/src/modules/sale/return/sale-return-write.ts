@@ -1,6 +1,5 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import {
-  ERR,
   INVENTORY_BIZ_TYPES,
   LOG_MODULES,
   SALE_ITEM_KIND,
@@ -16,7 +15,8 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { negateQuantity, sumMoney, sumQuantity } from '@butler/money-kernel';
 import { parseDate } from '../../../common/utils/date.js';
-import { ORDER_VERSION_CONFLICT, saleItemCreateData, type PricedSaleLine } from '../sale-shared.js';
+import { ORDER_VERSION_CONFLICT, SALE_RETURN_NOT_FOUND } from '../sale-guard.js';
+import { saleItemCreateData, type PricedSaleLine } from '../sale-shared.js';
 
 export function mergeQtyByProduct(lines: readonly PricedSaleLine[]): Map<bigint, string> {
   const m = new Map<bigint, string[]>();
@@ -28,8 +28,6 @@ export function mergeQtyByProduct(lines: readonly PricedSaleLine[]): Map<bigint,
   }
   return new Map([...m.entries()].map(([productId, qtys]) => [productId, sumQuantity(qtys)]));
 }
-
-export const SALE_RETURN_NOT_FOUND = { code: ERR.ORDER.NOT_FOUND, message: '退货单不存在或已被删除' };
 
 export type LockedSaleReturnOrder = {
   returnNo: string;

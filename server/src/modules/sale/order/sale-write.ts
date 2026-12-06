@@ -1,6 +1,5 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import {
-  ERR,
   INVENTORY_BIZ_TYPES,
   LOG_MODULES,
   type ErrorCode,
@@ -23,12 +22,12 @@ import {
 } from '@butler/money-kernel';
 import { parseDate } from '../../../common/utils/date.js';
 import {
-  ORDER_VERSION_CONFLICT,
   isCompletedSalesOrder,
   saleItemCreateData,
   type PricedSaleLine,
 } from '../sale-shared.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
+import { ORDER_VERSION_CONFLICT, SALE_ORDER_NOT_FOUND } from '../sale-guard.js';
 
 export function applyOrderDiscount(grossInput: DecInput, discountInput: DecInput): {
   gross: string;
@@ -52,8 +51,6 @@ export function computeSaleTotals(lines: PricedSaleLine[]): { gross: string; tax
     taxTotal: sumMoney(lines.map((l) => l.taxAmount)),
   };
 }
-
-export const SALE_ORDER_NOT_FOUND = { code: ERR.ORDER.NOT_FOUND, message: '销售单不存在或已被删除' };
 
 export type LockedSaleOrder = {
   status: string;
