@@ -86,7 +86,7 @@ export const LOG_ACTIONS = {
 
 export type LogAction = (typeof LOG_ACTIONS)[keyof typeof LOG_ACTIONS];
 
-export const LOG_ACTION_NAMES: Record<LogAction | 'sales_invoice_update', string> = {
+export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   login: '登录',
   login_failed: '登录失败',
   change_password: '修改密码',
@@ -125,7 +125,6 @@ export const LOG_ACTION_NAMES: Record<LogAction | 'sales_invoice_update', string
   sales_create: '新增销售单',
   sales_update: '编辑销售单',
   sales_cancel: '作废销售单',
-  sales_invoice_update: '销售单开票标记',
   sale_return_create: '新增销售退换货',
   sale_return_update: '编辑销售退货单',
   sale_return_cancel: '作废销售退换货',
