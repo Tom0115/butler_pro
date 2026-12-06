@@ -13,7 +13,7 @@ import type {
 } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { InventoryService } from '../../inventory/stock/inventory.service.js';
+import { purgeZeroStockRows } from '../../inventory/inventory-stock.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
@@ -41,7 +41,6 @@ import {
 export class ProductBatchService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
   ) {}
 
@@ -143,7 +142,7 @@ export class ProductBatchService {
 
         let deleted = 0;
         if (deletable.length > 0) {
-          await this.inventory.purgeZeroStockRows(tx, deletable);
+          await purgeZeroStockRows(tx, deletable);
           const result = await tx.product.deleteMany({ where: { id: { in: deletable } } });
           deleted = result.count;
         }

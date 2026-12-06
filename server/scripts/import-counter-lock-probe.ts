@@ -7,7 +7,6 @@ import {
   ProductInsertService,
   toCreationInput,
 } from '../src/modules/product/item/product-insert.service.js';
-import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { nextAutoCode } from '../src/modules/product/item/product-code-dispenser.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
@@ -27,8 +26,7 @@ const prisma = new PrismaClient({
 });
 const p = prisma as unknown as PrismaService;
 const opLog = new OperationLogService(p);
-const inventory = new InventoryService(p);
-const inserter = new ProductInsertService(inventory);
+const inserter = new ProductInsertService();
 const commitSvc = new ProductImportCommitService(p, inserter, opLog);
 
 const OPERATOR = {

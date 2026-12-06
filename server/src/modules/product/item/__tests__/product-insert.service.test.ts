@@ -1,12 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, UNIT_STATUS } from '@butler/api-contracts';
-import { isZeroDecimal } from '@butler/money-kernel';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { Prisma as PrismaNs } from '../../../../generated/prisma-client/client.js';
-import { exactNonNegativeQuantity } from '../../../../common/money/values.js';
 import type { AuthUser } from '../../../auth/auth.decorators.js';
-import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import {
   ProductInsertService,
   toCreationInput,
@@ -17,7 +14,7 @@ import {
 interface Captured {
   created?: Record<string, unknown>;
   prices?: Array<Record<string, unknown>>;
-  stocked?: { productId: bigint; qty: string };
+  stocked?: { productId: bigint; changeQty: string; afterQty: string };
 
   locks?: string[];
 }
@@ -58,15 +55,29 @@ const txStub = (
   } = {},
 ): PrismaNs.TransactionClient =>
   ({
-    $queryRaw: async (sql: Prisma.Sql) => {
-      const text = (sql.strings as readonly string[]).join('?');
+    $executeRaw: async () => 0,
+    $queryRaw: async (sql: Prisma.Sql | TemplateStringsArray) => {
+      const text = ((sql as { strings?: readonly string[] }).strings ?? (sql as unknown as string[])).join('?');
       captured.locks = [...(captured.locks ?? []), text];
       if (text.includes('FROM units')) {
         if (opts.unit === null) return [];
         return [opts.unit ?? { name: '台', status: 'enabled' }];
       }
       if (text.includes('FROM brands')) return [{ name: 'Chint', status: 'enabled' }];
+      if (text.includes('FROM inventories')) return [{ id: 77n, qty: '0.00' }];
       return [];
+    },
+    inventory: {
+      update: async () => undefined,
+    },
+    inventoryRecord: {
+      create: async ({ data }: { data: Record<string, unknown> }) => {
+        captured.stocked = {
+          productId: data.productId as bigint,
+          changeQty: data.changeQty as string,
+          afterQty: data.afterQty as string,
+        };
+      },
     },
     product: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -98,15 +109,6 @@ const txStub = (
       },
     },
   }) as unknown as PrismaNs.TransactionClient;
-
-const inventoryStub = (captured: Captured): InventoryService =>
-  ({
-    applyOpeningStock: async (_tx: unknown, args: { productId: bigint; qty: string }) => {
-      const qty = exactNonNegativeQuantity(args.qty, '期初库存');
-      if (isZeroDecimal(qty)) return;
-      captured.stocked = { productId: args.productId, qty };
-    },
-  }) as unknown as InventoryService;
 
 const operator = (): AuthUser => ({
   id: 1n,
@@ -142,7 +144,7 @@ const input = (
 describe('ProductInsertService.applyCreation（建档命令）', () => {
   it('写库数据带唯一性键（名称+规格+品牌规范化拼接）与搜索字段', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub(captured));
+    const service = new ProductInsertService();
     await service.applyCreation(txStub(captured), input(), operator());
 
     assert.equal(captured.created?.dupKey, '农夫山泉550ml\u0001550ml\u0001');
@@ -152,7 +154,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
 
   it('未传进货价（undefined）：写库落 null，价格历史只有售价一行', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub(captured));
+    const service = new ProductInsertService();
     await service.applyCreation(txStub(captured), input({ purchasePrice: undefined }), operator());
     assert.equal(captured.created?.purchasePrice ?? null, null);
     assert.deepEqual(
@@ -163,7 +165,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
 
   it('进货价：写库与价格历史吃同一份值（canonical 化后一致）', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub(captured));
+    const service = new ProductInsertService();
     await service.applyCreation(txStub(captured), input({ purchasePrice: '8' }), operator());
     assert.equal(captured.created?.purchasePrice, '8.00');
     assert.deepEqual(
@@ -173,23 +175,23 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
     assert.equal(captured.prices?.[1].toPrice, '8.00');
   });
 
-  it('期初库存 > 0：走库存服务的 applyOpeningStock（建档专用快路径）', async () => {
+  it('期初库存 > 0：走库存内核 INIT 动线（建档写流水留痕）', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub(captured));
+    const service = new ProductInsertService();
     await service.applyCreation(txStub(captured, { id: 77n }), input({ initialQty: '3' }), operator());
-    assert.deepEqual(captured.stocked, { productId: 77n, qty: '3.00' });
+    assert.deepEqual(captured.stocked, { productId: 77n, changeQty: '3.00', afterQty: '3.00' });
   });
 
   it('期初库存为 0：不碰库存表（0 期初等于没有期初）', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub(captured));
+    const service = new ProductInsertService();
     await service.applyCreation(txStub(captured), input({ initialQty: '0.00' }), operator());
     assert.equal(captured.stocked, undefined);
   });
 
   it('期初库存为负：写库之前就拒（静默忽略会留下「审计 -5、库存 0」的脏账）', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub(captured));
+    const service = new ProductInsertService();
     await assert.rejects(
       () => service.applyCreation(txStub(captured), input({ initialQty: '-1' }), operator()),
       (e: unknown) => {
@@ -203,7 +205,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
 
   it('撞 dup_key 唯一索引：命令抛 NAME_DUPLICATED、只留静态文案（事务已 aborted，命令内不许再查库）', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub(captured));
+    const service = new ProductInsertService();
     await assert.rejects(
       () => service.applyCreation(txStub(captured, { throwOnCreate: uniqueError('products_dup_key_key') }), input(), operator()),
       (e: unknown) => {
@@ -221,7 +223,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
 
   it('Prisma 7 driver adapter 形态（meta 无 target）：仍按约束名分到 dup_key，不回落成通用 CODE_EXISTS', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub(captured));
+    const service = new ProductInsertService();
     await assert.rejects(
       () =>
         service.applyCreation(
@@ -239,7 +241,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
   });
 
   it('撞编码唯一索引：报 CODE_EXISTS（与 dup_key 分开，别把编码冲突说成重名）', async () => {
-    const service = new ProductInsertService(inventoryStub({}));
+    const service = new ProductInsertService();
     await assert.rejects(
       () =>
         service.applyCreation(
@@ -257,7 +259,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
   });
 
   it('编码形态闸门：手填 P+数字保留段直接拒（连品牌锁都不进）', async () => {
-    const service = new ProductInsertService(inventoryStub({}));
+    const service = new ProductInsertService();
     await assert.rejects(
       () => service.applyCreation(txStub({}), input({}, 'P1001'), operator()),
       (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.CODE_INVALID,
@@ -266,13 +268,13 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
 
   it('origin=auto：系统分配的就是 P+数字，跳过保留段判定', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub(captured));
+    const service = new ProductInsertService();
     await service.applyCreation(txStub(captured), input({}, 'P1001', 'auto'), operator());
     assert.equal(captured.created?.code, 'P1001');
   });
 
   it('origin=auto 但编码不是 P+数字：内部不变量炸（发号机产出被绕过）', async () => {
-    const service = new ProductInsertService(inventoryStub({}));
+    const service = new ProductInsertService();
     await assert.rejects(
       () => service.applyCreation(txStub({}), input({}, 'T1009', 'auto'), operator()),
       /自动编码必须是 P\+数字/,
@@ -281,7 +283,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
 
   it('事务内 FOR SHARE 锁读单位：并发停用在事务提交前进不来（预检之外的窗口关在事务里）', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub(captured));
+    const service = new ProductInsertService();
     await service.applyCreation(txStub(captured), input(), operator());
     const unitLock = captured.locks?.find((sql) => sql.includes('FROM units')) ?? '';
     assert.match(unitLock, /FOR SHARE/);
@@ -291,7 +293,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
 
   it('单位已停用：报 UNIT_DISABLED，且一行都不写', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub(captured));
+    const service = new ProductInsertService();
     await assert.rejects(
       () =>
         service.applyCreation(
@@ -305,7 +307,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
   });
 
   it('单位不存在：UNIT_NOT_FOUND（FK 只能兜底，文案要能定位到字段）', async () => {
-    const service = new ProductInsertService(inventoryStub({}));
+    const service = new ProductInsertService();
     await assert.rejects(
       () => service.applyCreation(txStub({}, { unit: null }), input(), operator()),
       (e: unknown) => {
@@ -319,7 +321,7 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
 
   it('带品牌时锁序固定「品牌 → 单位」：同一路径同一锁序，不给死锁留口子', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub(captured));
+    const service = new ProductInsertService();
     await service.applyCreation(txStub(captured), input({ brandId: 5n }), operator());
     const order = (captured.locks ?? []).map((sql) =>
       sql.includes('FROM brands') ? 'brand' : sql.includes('FROM units') ? 'unit' : 'other',

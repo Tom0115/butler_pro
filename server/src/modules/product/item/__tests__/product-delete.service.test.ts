@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { AuthUser } from '../../../auth/auth.decorators.js';
-import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
@@ -107,6 +106,12 @@ const build = (stub: Stub) => {
       groupBy: async () =>
         stub.recordCount > 0 ? [{ productId: 42n, _count: { _all: stub.recordCount } }] : [],
     },
+    inventory: {
+      deleteMany: async () => {
+        state.purged += 1;
+        return { count: 1 };
+      },
+    },
     product: {
       deleteMany: async () => {
         if (stub.deleteError) throw stub.deleteError;
@@ -129,12 +134,6 @@ const build = (stub: Stub) => {
       return cb(tx);
     },
   } as unknown as PrismaService;
-  const inventory = {
-    purgeZeroStockRows: async () => {
-      state.purged += 1;
-      return 1;
-    },
-  } as unknown as InventoryService;
   const opLog = {
     log: async (entry: Record<string, unknown>, opts?: { tx?: unknown }) => {
       state.logInTx.push(opts?.tx != null);
@@ -151,7 +150,7 @@ const build = (stub: Stub) => {
       if (stub.logError) throw stub.logError;
     },
   } as unknown as OperationLogService;
-  const service = new ProductDeleteService(prisma, inventory, opLog);
+  const service = new ProductDeleteService(prisma, opLog);
   return { service, state };
 };
 

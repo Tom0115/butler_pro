@@ -7,7 +7,7 @@ import { buildItemSearchText } from '../src/modules/sale/item-search-text.js';
 import { dupKeyOf } from '../src/modules/product/item/product-write.js';
 import { normalizeForDup } from '@butler/api-contracts';
 import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
-import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
+import { InventoryQueryService } from '../src/modules/inventory/inventory-query.service.js';
 import { CustomerService } from '../src/modules/customer/customer.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.js';
@@ -182,7 +182,7 @@ async function main(): Promise<void> {
       );
     }
 
-    const stock = await new InventoryService(prisma as unknown as PrismaService).stockList({
+    const stock = await new InventoryQueryService(prisma as unknown as PrismaService).stockList({
       keyword: `${PREFIX}k-1`,
       page: 1,
       pageSize: 20,

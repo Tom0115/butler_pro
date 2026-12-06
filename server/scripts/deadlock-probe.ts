@@ -5,7 +5,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { dupKeyOf } from '../src/modules/product/item/product-write.js';
 import { normalizeForDup } from '@butler/api-contracts';
 import { lockProductsForEdit } from '../src/modules/product/item/product-lock.js';
-import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
+import { purgeZeroStockRows } from '../src/modules/inventory/inventory-stock.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
 
 function resolveConnectionString(): string {
@@ -35,12 +35,11 @@ function isDeadlock(e: unknown): boolean {
 
 async function deleteProductSide(
   tx: Prisma.TransactionClient,
-  inventory: InventoryService,
   id: bigint,
 ): Promise<void> {
   await tx.$queryRaw`SELECT id FROM products WHERE id = ${id} FOR UPDATE`;
   await tx.$queryRaw`SELECT product_id FROM inventories WHERE product_id = ${id} FOR UPDATE`;
-  await inventory.purgeZeroStockRows(tx, [id]);
+  await purgeZeroStockRows(tx, [id]);
   await tx.product.deleteMany({ where: { id } });
 }
 
@@ -58,7 +57,6 @@ async function main() {
   const connectionString = resolveConnectionString();
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   const holderConn = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
-  const inventory = new InventoryService(db as unknown as PrismaService);
 
   try {
     await purgeProbes(db);
@@ -102,7 +100,7 @@ async function main() {
     await sleep(80);
 
     const deleterJob = db.$transaction(
-      async (tx) => deleteProductSide(tx, inventory, pid),
+      async (tx) => deleteProductSide(tx, pid),
       { maxWait: 5_000, timeout: 15_000 },
     );
 
@@ -168,7 +166,7 @@ async function main() {
     await sleep(80);
 
     const deleteEditJob = db.$transaction(
-      async (tx) => deleteProductSide(tx, inventory, pid2),
+      async (tx) => deleteProductSide(tx, pid2),
       { maxWait: 5_000, timeout: 15_000 },
     );
 

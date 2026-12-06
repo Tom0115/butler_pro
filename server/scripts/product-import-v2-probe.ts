@@ -5,7 +5,6 @@ import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { ProductImportValidateService } from '../src/modules/product/import/product-import-validate.service.js';
 import { ProductImportCommitService } from '../src/modules/product/import/product-import-commit.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
-import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
@@ -25,8 +24,7 @@ const prisma = new PrismaClient({
 });
 const p = prisma as unknown as PrismaService;
 const opLog = new OperationLogService(p);
-const inventory = new InventoryService(p);
-const inserter = new ProductInsertService(inventory);
+const inserter = new ProductInsertService();
 const validateSvc = new ProductImportValidateService(p);
 const commitSvc = new ProductImportCommitService(p, inserter, opLog);
 

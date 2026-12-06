@@ -1,7 +1,7 @@
 import type { ProductDeleteDto } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { InventoryService } from '../../inventory/stock/inventory.service.js';
+import { purgeZeroStockRows } from '../../inventory/inventory-stock.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -19,7 +19,6 @@ import { productDeleteLogEntry } from './product-plan.js';
 export class ProductDeleteService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
   ) {}
 
@@ -37,7 +36,7 @@ export class ProductDeleteService {
         casExpect(facts.row, PRODUCT_CAS, dto.version);
         assertProductNotInUse(facts, 'delete');
 
-        await this.inventory.purgeZeroStockRows(tx, [productId]);
+        await purgeZeroStockRows(tx, [productId]);
         await tx.product.deleteMany({ where: { id: productId } });
 
         await this.opLog.log(productDeleteLogEntry(operator, facts.row), { tx });

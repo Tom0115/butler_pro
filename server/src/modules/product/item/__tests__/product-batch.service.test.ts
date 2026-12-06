@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
 import { ProductBatchService } from '../product-batch.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 
 type LogEntry = Record<string, unknown>;
@@ -34,7 +33,6 @@ function makeService(opts: {
   };
   const service = new ProductBatchService(
     prisma as unknown as PrismaService,
-    {} as unknown as InventoryService,
     { log: async (e: LogEntry) => opts.logs.push(e) } as unknown as OperationLogService,
   );
   return { service, calls };
@@ -218,7 +216,13 @@ function makeDeleteService(opts: {
           _count: { _all: r.count },
         })),
     },
-    inventory: { findMany: async () => [] },
+    inventory: {
+      findMany: async () => [],
+      deleteMany: async (args: { where: { productId: { in: bigint[] } } }) => {
+        state.purged.push(...args.where.productId.in);
+        return { count: args.where.productId.in.length };
+      },
+    },
     salesOrderItem: {
       groupBy: async () =>
         (opts.refCounts ?? []).map((r) => ({
@@ -255,7 +259,13 @@ function makeDeleteService(opts: {
     product: { findMany: async () => opts.products },
 
     inventoryRecord: { groupBy: async () => records },
-    inventory: { findMany: empty },
+    inventory: {
+      findMany: empty,
+      deleteMany: async (args: { where: { productId: { in: bigint[] } } }) => {
+        state.purged.push(...args.where.productId.in);
+        return { count: args.where.productId.in.length };
+      },
+    },
     salesOrderItem: { groupBy: async () => refs },
     saleReturnItem: { groupBy: empty },
     $transaction: async (
@@ -264,12 +274,6 @@ function makeDeleteService(opts: {
     ) => {
       state.txOpts.push(o);
       return cb(tx);
-    },
-  };
-  const inventory = {
-    purgeZeroStockRows: async (_tx: unknown, ids: bigint[]) => {
-      state.purged.push(...ids);
-      return ids.length;
     },
   };
   const opLog = {
@@ -289,7 +293,6 @@ function makeDeleteService(opts: {
   };
   const service = new ProductBatchService(
     prisma as unknown as PrismaService,
-    inventory as unknown as InventoryService,
     opLog as unknown as OperationLogService,
   );
   return { service, state };

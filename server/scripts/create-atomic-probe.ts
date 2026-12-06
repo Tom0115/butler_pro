@@ -5,7 +5,6 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { ERR, UNIT_STATUS } from '@butler/api-contracts';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
-import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
@@ -49,9 +48,8 @@ async function main(): Promise<void> {
   const admin = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   try {
     const prisma = admin as unknown as PrismaService;
-    const inventory = new InventoryService(prisma);
     const opLog = new OperationLogService(prisma);
-    const inserter = new ProductInsertService(inventory);
+    const inserter = new ProductInsertService();
     const product = new ProductCreateService(prisma, opLog, inserter);
     const operator = { id: 1n, username: 'probe', roleCodes: [] } as never;
     const unit = await admin.unit.findFirst({ where: { status: UNIT_STATUS.ENABLED }, select: { id: true } });

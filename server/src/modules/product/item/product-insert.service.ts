@@ -3,7 +3,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { Injectable } from '@nestjs/common';
 import { exactNonNegativeQuantity } from '../../../common/money/values.js';
 import { guardDb } from '../../../common/prisma/translate-db-error.js';
-import { InventoryService } from '../../inventory/stock/inventory.service.js';
+import { applyOpeningStock } from '../../inventory/inventory-stock.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { assertCreationCode, type ProductCodeOrigin } from './product-code-dispenser.js';
 import { lockBrandRow, lockCategoryRow, lockUnitRow } from '../dictionaries/reference-lock.js';
@@ -70,8 +70,6 @@ export function toCreationInput(
 
 @Injectable()
 export class ProductInsertService {
-  constructor(private readonly inventory: InventoryService) {}
-
   async applyCreation(
     tx: Prisma.TransactionClient,
     input: ProductCreationInput,
@@ -102,7 +100,7 @@ export class ProductInsertService {
     );
 
     if (openingQty != null) {
-      await this.inventory.applyOpeningStock(tx, {
+      await applyOpeningStock(tx, {
         productId: created.id,
         qty: openingQty,
         operatorId: operator.id,

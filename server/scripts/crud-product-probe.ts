@@ -1,7 +1,7 @@
 
 import { ERR, INVENTORY_BIZ_TYPES, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
-import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
+import { changeStock } from '../src/modules/inventory/inventory-stock.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
 import { ProductUpdateService } from '../src/modules/product/item/product-update.service.js';
@@ -19,14 +19,13 @@ const check = makeCheck('crud-product');
 
 async function main() {
   const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
-  const inventory = new InventoryService(prisma);
   const opLog = new OperationLogService(prisma);
-  const createService = new ProductCreateService(prisma, opLog, new ProductInsertService(inventory));
+  const createService = new ProductCreateService(prisma, opLog, new ProductInsertService());
   const updateService = new ProductUpdateService(prisma, opLog);
   const priceService = new ProductPriceService(prisma, opLog);
-  const deleteService = new ProductDeleteService(prisma, inventory, opLog);
+  const deleteService = new ProductDeleteService(prisma, opLog);
   const query = new ProductQueryService(prisma);
-  const batchService = new ProductBatchService(prisma, inventory, opLog);
+  const batchService = new ProductBatchService(prisma, opLog);
 
   const user = await prisma.user.findFirst({ select: { id: true, username: true } });
   if (!user) throw new Error('users 表为空，无法构造操作人');
@@ -274,7 +273,7 @@ async function main() {
     );
     createdIds.push(toDbId(zeroed.id));
     await prisma.$transaction((tx) =>
-      inventory.changeStock(tx as never, {
+      changeStock(tx as never, {
         productId: toDbId(zeroed.id),
         changeQty: '-1.00',
         bizType: INVENTORY_BIZ_TYPES.ADJUST,
