@@ -6,7 +6,7 @@ import { searchKeyword } from '../core/text-field.js';
 import { idField, nullableIdField, optionalIdField } from '../core/number-field.js';
 import { inventoryBizTypeSchema } from './biz-types.js';
 
-// ---------------- 出入库流水 / 库存预警 ----------------
+// ---------------- 出入库流水 ----------------
 
 export const InventoryRecordDtoSchema = z.object({
   id: idField(),
@@ -40,9 +40,9 @@ export type InventoryRecordListQuery = z.infer<typeof InventoryRecordListQuerySc
 // ---------------- 端点 ----------------
 
 export const recordContracts = {
-    /** 出入库流水（只读，A1 可追溯） */
-    recordList: defineEndpoint('POST', '/inventory/records/list', {
-      body: InventoryRecordListQuerySchema,
-      response: PageResultSchema(InventoryRecordDtoSchema),
-    }),
+  /** 出入库流水（只读，A1 可追溯） */
+  recordList: defineEndpoint('POST', '/inventory/records/list', {
+    body: InventoryRecordListQuerySchema,
+    response: PageResultSchema(InventoryRecordDtoSchema),
+  }),
 };
