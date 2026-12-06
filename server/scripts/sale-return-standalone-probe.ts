@@ -3,7 +3,6 @@ import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { SaleService } from '../src/modules/sale/order/sale.service.js';
@@ -21,15 +20,14 @@ async function main() {
   const prisma = new PrismaService(connectionString);
   const holder = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 const opLog = new OperationLogService(prisma);
-const inventory = new InventoryService(prisma);
   const productSvc = new ProductCreateService(
     prisma,
     opLog,
     new ProductInsertService(),
   );
-  const saleSvc = new SaleService(prisma, inventory, opLog, new SaleQueryService(prisma));
+  const saleSvc = new SaleService(prisma, opLog, new SaleQueryService(prisma));
   const returnQuery = new SaleReturnQueryService(prisma);
-  const returnSvc = new SaleReturnService(prisma, inventory, opLog, returnQuery);
+  const returnSvc = new SaleReturnService(prisma, opLog, returnQuery);
 
   const user = await prisma.user.findFirst({ select: { id: true, username: true } });
   if (!user) throw new Error('users 表为空，无法构造操作人');

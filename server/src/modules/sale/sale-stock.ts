@@ -1,7 +1,7 @@
 import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { negateQuantity } from '@butler/money-kernel';
 import { Prisma } from '../../generated/prisma-client/client.js';
-import { InventoryService } from '../inventory/stock/inventory.service.js';
+import { changeStock } from '../inventory/inventory-stock.js';
 
 export type SaleStockBizType =
   | typeof INVENTORY_BIZ_TYPES.SALE_OUT
@@ -16,7 +16,6 @@ const NEGATIVE_BIZ: ReadonlySet<SaleStockBizType> = new Set([
 
 export async function moveSaleStock(
   tx: Prisma.TransactionClient,
-  inventory: InventoryService,
   docId: bigint,
   bizType: SaleStockBizType,
   lines: ReadonlyArray<{ productId: bigint | null; qty: string | Prisma.Decimal }>,
@@ -27,7 +26,7 @@ export async function moveSaleStock(
     .filter((l): l is { productId: bigint; qty: string | Prisma.Decimal } => l.productId != null)
     .sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0));
   for (const l of ordered) {
-    await inventory.changeStock(tx, {
+    await changeStock(tx, {
       productId: l.productId,
       changeQty: NEGATIVE_BIZ.has(bizType) ? negateQuantity(l.qty) : l.qty,
       bizType,

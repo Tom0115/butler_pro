@@ -16,7 +16,7 @@ import type {
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { InventoryService } from '../../inventory/stock/inventory.service.js';
+
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -105,7 +105,6 @@ function saleReturnOrderCommonData(input: {
 export class SaleReturnService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
     private readonly querySvc: SaleReturnQueryService,
   ) {}
@@ -143,7 +142,6 @@ export class SaleReturnService {
       });
       await moveSaleStock(
         tx,
-        this.inventory,
         created.id,
         INVENTORY_BIZ_TYPES.SALE_RETURN,
         [...requested].map(([productId, qty]) => ({ productId, qty })),
@@ -193,7 +191,7 @@ export class SaleReturnService {
             : toDbId(dto.customerId);
       const settlement: Settlement =
         customerId == null ? SETTLEMENT.CASH : (dto.settlement ?? order.settlement);
-      await moveSaleStock(tx, this.inventory, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_RETURN, oldItems, operator.id, '退货单修改冲正重出');
+      await moveSaleStock(tx, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_RETURN, oldItems, operator.id, '退货单修改冲正重出');
       await tx.saleReturnItem.deleteMany({ where: { returnOrderId: toDbId(dto.id) } });
       await tx.saleReturnOrder.update({
         where: { id: toDbId(dto.id), version: dto.expectedVersion },
@@ -211,7 +209,6 @@ export class SaleReturnService {
       });
       await moveSaleStock(
         tx,
-        this.inventory,
         toDbId(dto.id),
         INVENTORY_BIZ_TYPES.SALE_RETURN,
         [...requested].map(([productId, qty]) => ({ productId, qty })),
@@ -256,7 +253,7 @@ export class SaleReturnService {
         orderBy: { productId: 'asc' },
       });
       await lockSaleProducts(tx, items);
-      await moveSaleStock(tx, this.inventory, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_RETURN, items, operator.id, '作废退货回滚');
+      await moveSaleStock(tx, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_RETURN, items, operator.id, '作废退货回滚');
       await tx.saleReturnOrder.update({
         where: { id: toDbId(dto.id), version: order.version },
         data: {

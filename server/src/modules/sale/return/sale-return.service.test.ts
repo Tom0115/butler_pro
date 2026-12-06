@@ -36,6 +36,9 @@ function makeHarness(
         return [{ status: 'completed', version: 1, customerId: options.orderCustomerId ?? null }];
       }
       if (text.includes('order_no_counters')) return [{ seq: 1 }];
+      if (text.includes('FROM inventories')) {
+        return [{ id: 1n, qty: '0.00' }];
+      }
       if (text.includes('FOR NO KEY UPDATE')) {
         events.push('lock');
         return [];
@@ -69,6 +72,15 @@ function makeHarness(
         return { count: 1 };
       },
     },
+    inventory: {
+      update: async () => undefined,
+    },
+    inventoryRecord: {
+      create: async () => {
+        events.push('changeStock');
+        return {};
+      },
+    },
   };
 
   const prisma = {
@@ -80,12 +92,6 @@ function makeHarness(
     },
   };
 
-  const inventory = {
-    changeStock: async () => {
-      events.push('changeStock');
-      return { afterQty: '0' };
-    },
-  };
   const opLog = {
     log: async (_args: unknown, opts?: { tx?: unknown }) => {
       events.push('log');
@@ -99,7 +105,7 @@ function makeHarness(
     },
   };
 
-  const service = new SaleReturnService(prisma as never, inventory as never, opLog as never, querySvc as never);
+  const service = new SaleReturnService(prisma as never, opLog as never, querySvc as never);
   return { service, events, createData: () => createData, auditTx, detailTx };
 }
 

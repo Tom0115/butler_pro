@@ -12,7 +12,7 @@ import {
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { InventoryService } from '../../inventory/stock/inventory.service.js';
+
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { parseDate } from '../../../common/utils/date.js';
@@ -108,7 +108,6 @@ function saleOrderCommonData(input: {
 export class SaleService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
     private readonly querySvc: SaleQueryService,
   ) {}
@@ -143,7 +142,7 @@ export class SaleService {
           }),
         },
       });
-      await moveSaleStock(tx, this.inventory, created.id, INVENTORY_BIZ_TYPES.SALE_OUT, lines, operator.id);
+      await moveSaleStock(tx, created.id, INVENTORY_BIZ_TYPES.SALE_OUT, lines, operator.id);
       await this.opLog.log(
         saleCreateLogEntry(operator, created.id, created.orderNo, {
           totalAmount: totals.totalAmount,
@@ -187,7 +186,7 @@ export class SaleService {
             : toDbId(dto.customerId);
       const nextSettlement: Settlement =
         nextCustomerId == null ? SETTLEMENT.CASH : (dto.settlement ?? locked.settlement);
-      await moveSaleStock(tx, this.inventory, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_SALE, items, operator.id, '单据修改冲正重出');
+      await moveSaleStock(tx, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_SALE, items, operator.id, '单据修改冲正重出');
       const reversedCount = items.filter((i) => i.productId != null).length;
       await tx.salesOrderItem.deleteMany({ where: { salesOrderId: toDbId(dto.id) } });
       await tx.salesOrder.update({
@@ -206,7 +205,7 @@ export class SaleService {
           version: { increment: 1 },
         },
       });
-      await moveSaleStock(tx, this.inventory, toDbId(dto.id), INVENTORY_BIZ_TYPES.SALE_OUT, lines, operator.id);
+      await moveSaleStock(tx, toDbId(dto.id), INVENTORY_BIZ_TYPES.SALE_OUT, lines, operator.id);
       await this.opLog.log(
         saleUpdateLogEntry(operator, toDbId(dto.id), locked.orderNo, {
           before: {
@@ -245,7 +244,7 @@ export class SaleService {
         orderBy: { productId: 'asc' },
       });
       await lockSaleProducts(tx, items);
-      await moveSaleStock(tx, this.inventory, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_SALE, items, operator.id, '销售单作废回滚');
+      await moveSaleStock(tx, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_SALE, items, operator.id, '销售单作废回滚');
       await tx.salesOrder.update({
         where: { id: toDbId(dto.id), version: locked.version },
         data: {

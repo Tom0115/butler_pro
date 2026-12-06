@@ -40,6 +40,9 @@ function makeHarness(options: { existing?: unknown; customerStatus?: string } = 
         events.push('customerLock');
         return [{ id: 5n, status: options.customerStatus ?? 'enabled' }];
       }
+      if (text.includes('FROM inventories')) {
+        return [{ id: 1n, qty: '0.00' }];
+      }
       if (text.includes('FOR NO KEY UPDATE')) {
         events.push('lock');
         return [];
@@ -84,6 +87,15 @@ function makeHarness(options: { existing?: unknown; customerStatus?: string } = 
         return { count: 1 };
       },
     },
+    inventory: {
+      update: async () => undefined,
+    },
+    inventoryRecord: {
+      create: async () => {
+        events.push('changeStock');
+        return {};
+      },
+    },
   };
 
   const prisma = {
@@ -96,12 +108,6 @@ function makeHarness(options: { existing?: unknown; customerStatus?: string } = 
     product: { findMany: async () => products },
   };
 
-  const inventory = {
-    changeStock: async () => {
-      events.push('changeStock');
-      return { afterQty: '0' };
-    },
-  };
   const opLog = {
     log: async (_args: unknown, opts?: { tx?: unknown }) => {
       events.push('log');
@@ -118,7 +124,6 @@ function makeHarness(options: { existing?: unknown; customerStatus?: string } = 
 
   const service = new SaleService(
     prisma as never,
-    inventory as never,
     opLog as never,
     querySvc as never,
   );
