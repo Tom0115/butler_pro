@@ -6,6 +6,7 @@ import {
   UNIT_UPDATE_FIELDS,
   normalizeForDup,
   type UnitDto,
+  type UnitListQuery,
   type UnitSaveDto,
   type UnitUpdateDto,
 } from '@butler/api-contracts';
@@ -19,6 +20,17 @@ import type {
   OperationLogActor,
   OperationLogEntry,
 } from '../../../common/logger/operation-log.js';
+import { containsPattern } from '../../../common/utils/like-escape.js';
+
+export function unitListConditions(query: UnitListQuery): Prisma.Sql[] {
+  const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
+  if (query.status) conditions.push(Prisma.sql`status = ${query.status}::"UnitStatus"`);
+  if (query.keyword) {
+    const pattern = containsPattern(query.keyword);
+    conditions.push(Prisma.sql`name ILIKE ${pattern}`);
+  }
+  return conditions;
+}
 
 export type UnitUpdateField = (typeof UNIT_UPDATE_FIELDS)[number];
 

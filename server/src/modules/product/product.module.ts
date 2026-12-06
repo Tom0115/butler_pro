@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { UnitService } from './dictionaries/unit.service.js';
+import { UnitQueryService } from './dictionaries/unit-query.service.js';
 import { BrandService } from './dictionaries/brand.service.js';
 import { BrandQueryService } from './dictionaries/brand-query.service.js';
 import { CategoryService } from './dictionaries/category.service.js';
@@ -21,6 +22,7 @@ import { ProductController } from './product.controller.js';
   controllers: [DictionariesController, ProductController, ProductImportController],
   providers: [
     UnitService,
+    UnitQueryService,
     BrandService,
     BrandQueryService,
     CategoryService,

@@ -3,6 +3,7 @@ import { ERR, LOG_ACTIONS, UNIT_STATUS } from '@butler/api-contracts';
 import { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { OperationLogService } from '../src/common/logger/operation-log.service.js';
 import { UnitService } from '../src/modules/product/dictionaries/unit.service.js';
+import { UnitQueryService } from '../src/modules/product/dictionaries/unit-query.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
 import { normalizeForDup } from '@butler/api-contracts';
@@ -13,7 +14,8 @@ const check = makeCheck('crud-unit');
 async function main() {
 
   const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
-  const service = new UnitService(prisma, new OperationLogService(prisma));
+  const service = new UnitService(prisma, new OperationLogService(prisma), new UnitQueryService(prisma));
+  const queryService = new UnitQueryService(prisma);
 
   const base = `zp${Date.now().toString(36).slice(-6)}`;
   const name = base;
@@ -291,7 +293,7 @@ async function main() {
     for (let i = 0; i < 40; i += 1) {
       const pageSize = 20;
       const page = 2;
-      const r = await service.list({ page, pageSize } as never);
+      const r = await queryService.list({ page, pageSize } as never);
       const expected = Math.min(pageSize, Math.max(0, r.total - (page - 1) * pageSize));
       if (r.list.length !== expected) {
         mismatch = `total=${r.total} list=${r.list.length} expected=${expected}`;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ERR, LOG_ACTIONS, UNIT_STATUS } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { UnitService } from '../unit.service.js';
+import { UnitQueryService } from '../unit-query.service.js';
 import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
 import type { OperationLogService } from '../../../../common/logger/operation-log.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
@@ -138,15 +139,15 @@ function stubService(opts: StubOpts) {
     $queryRaw: async (q?: { strings?: string[]; values?: unknown[] }) => {
       if (opts.captured) opts.captured.rawCalls = (opts.captured.rawCalls ?? 0) + 1;
       const text = q?.strings ? q.strings.join('?') : '';
-      if (opts.captured && text.includes('count(*) AS total_count')) {
+      if (opts.captured && text.includes('count(*)::bigint AS total FROM filtered')) {
         opts.captured.listSql = text;
         opts.captured.listValues = q?.values;
       }
-      if (text.includes('count(*) AS total_count')) {
+      if (text.includes('count(*)::bigint AS total FROM filtered')) {
         const rows = opts.listRows ?? [];
         const total = opts.total ?? rows.length;
-        if (rows.length === 0) return [{ id: null, total_count: total }];
-        return rows.map((r) => ({ ...r, total_count: total }));
+        if (rows.length === 0) return [{ id: null, total }];
+        return rows.map((r) => ({ ...r, total }));
       }
       return opts.dupHits ?? [];
     },
@@ -185,8 +186,10 @@ function stubService(opts: StubOpts) {
   const service = new UnitService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
+    new UnitQueryService(prisma as unknown as PrismaService),
   );
-  return { service, logs };
+  const queryService = new UnitQueryService(prisma as unknown as PrismaService);
+  return { service, queryService, logs };
 }
 
 const operator = { id: 1n, username: 'tester' } as never;
@@ -198,17 +201,17 @@ function p2002() {
 describe('list', () => {
   it('关键字 % 被转义（否则 LIKE 通配符命中全表）', async () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
-    const { service } = stubService({ listRows: [ROW], captured });
-    await service.list({ keyword: '%' } as never);
+    const { queryService } = stubService({ listRows: [ROW], captured });
+    await queryService.list({ keyword: '%' } as never);
     assert.ok(captured.listSql?.includes('name ILIKE'));
     assert.ok(captured.listValues?.includes('%\\%%'));
   });
 
   it('关键字缺省 → 不加 name 条件；单条窗口查询', async () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
-    const { service } = stubService({ listRows: [ROW], captured });
-    const r = await service.list({} as never);
-    assert.ok(captured.listSql?.includes('count(*) AS total_count'));
+    const { queryService } = stubService({ listRows: [ROW], captured });
+    const r = await queryService.list({} as never);
+    assert.ok(captured.listSql?.includes('count(*)::bigint AS total FROM filtered'));
     assert.equal(captured.listSql?.includes('ILIKE'), false);
     assert.equal(r.total, 1);
   });
@@ -480,23 +483,24 @@ describe('delete', () => {
 describe('list 分页', () => {
   it('total 透传 + 行与 DTO 同形（无 productCount）+ 单条语句取 rows+total', async () => {
     const captured: Captured = {};
-    const { service } = stubService({
+    const { queryService } = stubService({
       listRows: [ROW, { ...ROW, id: 8n, name: '箱' }],
       total: 42,
       captured,
     });
-    const r = await service.list({ page: 2, pageSize: 20 } as never);
+    const r = await queryService.list({ page: 2, pageSize: 20 } as never);
     assert.equal(r.total, 42);
     assert.deepEqual(Object.keys(r.list[0]!).sort(), ['createdAt', 'id', 'name', 'status', 'version']);
-    assert.ok(captured.listSql?.includes('count(*) AS total_count'));
-    assert.ok(captured.listSql?.includes('LEFT JOIN'));
+    assert.ok(captured.listSql?.includes('WITH filtered AS'));
+    assert.ok(captured.listSql?.includes('count(*)::bigint AS total FROM filtered'));
+    assert.ok(captured.listSql?.includes('LEFT JOIN page p ON TRUE'));
     assert.deepEqual(captured.listValues?.slice(-2), [20, 20]);
   });
 
   it('status 与关键字同时并入 WHERE（隐藏停用 = status:enabled）', async () => {
     const captured: Captured = {};
-    const { service } = stubService({ listRows: [], captured });
-    await service.list({ page: 1, pageSize: 20, keyword: '件', status: 'enabled' } as never);
+    const { queryService } = stubService({ listRows: [], captured });
+    await queryService.list({ page: 1, pageSize: 20, keyword: '件', status: 'enabled' } as never);
     assert.ok(captured.listSql?.includes('status ='));
     assert.ok(captured.listSql?.includes('name ILIKE'));
     assert.ok(captured.listValues?.includes('%件%'));
@@ -504,8 +508,8 @@ describe('list 分页', () => {
 
   it('空页返回 {list:[], total:0}，且只发一条 SQL（rows 与 total 同快照）', async () => {
     const captured: Captured = {};
-    const { service } = stubService({ listRows: [], captured });
-    const r = await service.list({ page: 1, pageSize: 20 } as never);
+    const { queryService } = stubService({ listRows: [], captured });
+    const r = await queryService.list({ page: 1, pageSize: 20 } as never);
     assert.deepEqual(r.list, []);
     assert.equal(r.total, 0);
     assert.equal(captured.rawCalls, 1);
@@ -513,8 +517,8 @@ describe('list 分页', () => {
 
   it('超界空页 total 来自同一语句的保底行（空 list + 真实 total 不再二次计数）', async () => {
     const captured: Captured = {};
-    const { service } = stubService({ listRows: [], total: 42, captured });
-    const r = await service.list({ page: 99, pageSize: 20 } as never);
+    const { queryService } = stubService({ listRows: [], total: 42, captured });
+    const r = await queryService.list({ page: 99, pageSize: 20 } as never);
     assert.deepEqual(r.list, []);
     assert.equal(r.total, 42);
     assert.equal(captured.rawCalls, 1);
@@ -653,10 +657,7 @@ describe('options', () => {
         },
       },
     };
-    const service = new UnitService(
-      prisma as unknown as PrismaService,
-      { log: async () => {} } as unknown as OperationLogService,
-    );
+    const service = new UnitQueryService(prisma as unknown as PrismaService);
     const r = await service.options();
     assert.deepEqual(args, {
       orderBy: { id: 'asc' },

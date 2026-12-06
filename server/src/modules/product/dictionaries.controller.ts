@@ -47,6 +47,7 @@ import { BrandService } from './dictionaries/brand.service.js';
 import { BrandQueryService } from './dictionaries/brand-query.service.js';
 import { CategoryService } from './dictionaries/category.service.js';
 import { UnitService } from './dictionaries/unit.service.js';
+import { UnitQueryService } from './dictionaries/unit-query.service.js';
 
 @Controller('product')
 export class DictionariesController {
@@ -54,6 +55,7 @@ export class DictionariesController {
     private readonly brand: BrandService,
     private readonly brandQuery: BrandQueryService,
     private readonly unit: UnitService,
+    private readonly unitQuery: UnitQueryService,
     private readonly category: CategoryService,
   ) {}
 
@@ -116,12 +118,12 @@ export class DictionariesController {
   unitList(
     @Body(new ZodValidationPipe(UnitListQuerySchema)) query: UnitListQuery,
   ) {
-    return this.unit.list(query);
+    return this.unitQuery.list(query);
   }
 
   @Post('unit/options')
   unitOptions() {
-    return this.unit.options();
+    return this.unitQuery.options();
   }
 
   @Post('unit/create')
@@ -142,7 +144,7 @@ export class DictionariesController {
 
   @Post('unit/detail')
   unitDetail(@Body(new ZodValidationPipe(UnitIdSchema)) dto: UnitIdDto): Promise<UnitDto> {
-    return this.unit.detail(dto);
+    return this.unitQuery.detail(dto);
   }
 
   @Post('unit/delete')
