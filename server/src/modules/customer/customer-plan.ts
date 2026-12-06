@@ -6,14 +6,17 @@ import {
   LOG_MODULES,
   normalizeForDup,
   type CustomerDto,
+  type CustomerListQuery,
   type CustomerSaveDto,
   type CustomerUpdateDto,
+  type ErrorCode,
 } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import type { CasDomain, CasPatch } from '../../common/crud/cas.js';
 import { casAuditDetail } from '../../common/crud/audit-detail.js';
 import { changedFields } from '../../common/crud/changed-fields.js';
 import { formatDateTime } from '../../common/utils/date.js';
+import { disabledMessage } from '../../common/utils/disabled-message.js';
 import { toWireId } from '../../common/utils/wire-id.js';
 import type {
   OperationLogActor,
@@ -272,6 +275,32 @@ export function customerEnsureLogEntry(
 }
 
 export type CustomerSearchPhaseOutcome = { phase: ProductSearchPhase; total: number };
+
+export type CustomerNameRow = { id: bigint; name: string; status: string };
+
+export function customerListConditions(query: CustomerListQuery): Prisma.Sql[] {
+  const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
+  if (query.status) conditions.push(Prisma.sql`status::text = ${query.status}`);
+  return conditions;
+}
+
+export type CustomerEnsureConflict = {
+  code: ErrorCode;
+  message: string;
+  details: { reason: string; existing: { id: string; name: string; status: string } };
+};
+
+export function classifyCustomerEnsureStatus(row: CustomerNameRow): CustomerEnsureConflict | null {
+  if (row.status !== CUSTOMER_STATUS.DISABLED) return null;
+  return {
+    code: ERR.CUSTOMER.DISABLED,
+    message: disabledMessage('客户', row.name),
+    details: {
+      reason: 'archive_disabled_conflict',
+      existing: { id: toWireId(row.id), name: row.name, status: row.status },
+    },
+  };
+}
 
 export function nextCustomerSearchPhase(
   plan: ProductSearchPlan,

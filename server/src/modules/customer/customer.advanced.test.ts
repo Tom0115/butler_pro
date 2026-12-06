@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CUSTOMER_STATUS, CUSTOMER_UPDATE_FIELDS, ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { CustomerService } from './customer.service.js';
+import { CustomerQueryService } from './customer-query.service.js';
 import type { PrismaService } from '../../common/prisma/prisma.service.js';
 import type { OperationLogService } from '../../common/logger/operation-log.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
@@ -48,11 +49,16 @@ const DTO_KEYS = [
   'wechat',
 ].sort();
 
+function makeQueryService(prisma: Record<string, unknown>) {
+  return new CustomerQueryService(prisma as unknown as PrismaService);
+}
+
 function makeService(prisma: Record<string, unknown>, logs: LogEntry[]) {
   const opLog = { log: async (entry: LogEntry) => logs.push(entry) };
   return new CustomerService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
+    makeQueryService(prisma),
   );
 }
 
@@ -70,6 +76,7 @@ function makeServiceWithOpts(
   return new CustomerService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
+    makeQueryService(prisma),
   );
 }
 
@@ -100,23 +107,24 @@ function refRaw(rows: RefReasonRow[], lockRows: unknown[]) {
 }
 
 describe('list 单条 SQL 分页', () => {
-  it('rows+total 由一条「count 子查询 LEFT JOIN 分页子查询」返回，显式列，分页参数化', async () => {
-    const { prisma, calls } = captureRaw(() => [row({ total_count: 1n })]);
-    const service = makeService(prisma, []);
+  it('rows+total 由一条「WITH filtered/page/total 三段 CTE」返回，显式列，分页参数化', async () => {
+    const { prisma, calls } = captureRaw(() => [row({ total: 1n })]);
+    const service = makeQueryService(prisma);
     const r = await service.list({ status: CUSTOMER_STATUS.DISABLED, page: 2, pageSize: 20 });
     assert.equal(r.total, 1);
     assert.deepEqual(Object.keys(r.list[0]!).sort(), DTO_KEYS);
     assert.equal(calls.length, 1, '只发一条 SQL（rows 与 total 同快照）');
-    assert.ok(calls[0]!.text.includes('count(*) AS total_count'));
-    assert.ok(calls[0]!.text.includes('LEFT JOIN'));
+    assert.ok(calls[0]!.text.includes('WITH filtered AS'));
+    assert.ok(calls[0]!.text.includes('count(*)::bigint AS total FROM filtered'));
+    assert.ok(calls[0]!.text.includes('LEFT JOIN page p ON TRUE'));
     assert.ok(calls[0]!.text.includes('status::text ='));
     assert.ok(calls[0]!.text.includes('LIMIT'));
     assert.deepEqual(calls[0]!.values.slice(-2), [20, 20]);
   });
 
   it('空页只发一条 SQL：total 取自 LEFT JOIN 保底行并剥掉，不再二次计数', async () => {
-    const { prisma, calls } = captureRaw(() => [{ id: null, total_count: 5n }]);
-    const service = makeService(prisma, []);
+    const { prisma, calls } = captureRaw(() => [{ id: null, total: 5n }]);
+    const service = makeQueryService(prisma);
     const r = await service.list({ page: 9, pageSize: 20 });
     assert.equal(r.total, 5);
     assert.deepEqual(r.list, []);
@@ -127,7 +135,7 @@ describe('list 单条 SQL 分页', () => {
 describe('关键字单列检索', () => {
   it('keyword 只对 search_text 做包含匹配，不再散到 name/phone/remark', async () => {
     const { prisma, calls } = captureRaw(() => []);
-    const service = makeService(prisma, []);
+    const service = makeQueryService(prisma);
     await service.list({ keyword: '甲', page: 1, pageSize: 20 });
     const text = calls[0]!.text;
     assert.ok(text.includes('search_text LIKE'));
@@ -140,30 +148,30 @@ describe('关键字单列检索', () => {
 
   it('双形态 needle：符号词 raw+compact 并用，纯符号词只有 raw（2026-11-29 对齐商品 precise）', async () => {
     const { prisma, calls } = captureRaw(() => []);
-    const service = makeService(prisma, []);
+    const service = makeQueryService(prisma);
     await service.list({ keyword: 'K-1', page: 1, pageSize: 20 });
     assert.ok(calls[0]!.values.includes('%k-1%'), 'precise raw needle 保符号');
     assert.ok(calls[0]!.values.includes('%k1%'), 'precise compact needle 兜符号变体');
-    assert.equal(calls[0]!.text.split('search_text LIKE').length - 1, 4, '双形态 × count/分页两处 WHERE（4）');
+    assert.equal(calls[0]!.text.split('search_text LIKE').length - 1, 2, '双形态 × CTE WHERE 单写（2）');
     const afterFirst = calls.length;
     await service.list({ keyword: '★★★', page: 1, pageSize: 20 });
     assert.ok(calls[afterFirst]!.values.includes('%★★★%'), '纯符号词只有 raw needle（precise）');
-    assert.equal(calls[afterFirst]!.text.split('search_text LIKE').length - 1, 2, '★ 不劈词：单 needle × 两处 WHERE');
+    assert.equal(calls[afterFirst]!.text.split('search_text LIKE').length - 1, 1, '★ 不劈词：单 needle 单写');
   });
 
   it('多词仍按 AND 叠加，每个词一条 search_text 条件', async () => {
     const { prisma, calls } = captureRaw(() => []);
-    const service = makeService(prisma, []);
+    const service = makeQueryService(prisma);
     await service.list({ keyword: '甲 乙', page: 1, pageSize: 20 });
     const text = calls[0]!.text;
-    assert.equal((text.match(/search_text LIKE/g) ?? []).length, 4, '两个词 × count/分页两处 WHERE');
+    assert.equal((text.match(/search_text LIKE/g) ?? []).length, 2, '两个词 × CTE WHERE 单写');
     assert.ok(calls[0]!.values.includes('%甲%'));
     assert.ok(calls[0]!.values.includes('%乙%'));
   });
 
   it('status 传值收窄状态，缺省不过滤（管理面）', async () => {
     const { prisma, calls } = captureRaw(() => []);
-    const service = makeService(prisma, []);
+    const service = makeQueryService(prisma);
     await service.list({
       keyword: '甲',
       status: CUSTOMER_STATUS.ENABLED,
@@ -195,7 +203,7 @@ describe('options 选择面', () => {
         },
       },
     };
-    const service = makeService(prisma, []);
+    const service = makeQueryService(prisma);
     const r = await service.options();
     assert.equal(seen.length, 1);
     assert.deepEqual(seen[0]!.orderBy, { id: 'desc' });

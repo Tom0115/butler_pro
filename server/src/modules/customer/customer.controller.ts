@@ -25,22 +25,26 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../../common/security/auth-context.js';
 import type { AuthUser } from '../../common/security/auth-context.js';
 import { CustomerService } from './customer.service.js';
+import { CustomerQueryService } from './customer-query.service.js';
 import { toDbId } from '../../common/utils/wire-id.js';
 
 @Controller('customer')
 export class CustomerController {
-  constructor(private readonly customer: CustomerService) {}
+  constructor(
+    private readonly customer: CustomerService,
+    private readonly customerQuery: CustomerQueryService,
+  ) {}
 
   @Post('list')
   customerList(
     @Body(new ZodValidationPipe(CustomerListQuerySchema)) query: CustomerListQuery,
   ): Promise<{ list: CustomerDto[]; total: number }> {
-    return this.customer.list(query);
+    return this.customerQuery.list(query);
   }
 
   @Post('options')
   customerOptions() {
-    return this.customer.options();
+    return this.customerQuery.options();
   }
 
   @Post('create')
@@ -71,7 +75,7 @@ export class CustomerController {
   customerDetail(
     @Body(new ZodValidationPipe(CustomerIdSchema)) dto: CustomerIdDto,
   ): Promise<CustomerDto> {
-    return this.customer.detail(toDbId(dto.id));
+    return this.customerQuery.detail(toDbId(dto.id));
   }
 
   @Post('ensure')

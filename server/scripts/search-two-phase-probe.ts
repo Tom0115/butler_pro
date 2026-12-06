@@ -9,6 +9,7 @@ import { normalizeForDup } from '@butler/api-contracts';
 import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
 import { InventoryQueryService } from '../src/modules/inventory/inventory-query.service.js';
 import { CustomerService } from '../src/modules/customer/customer.service.js';
+import { CustomerQueryService } from '../src/modules/customer/customer-query.service.js';
 import { OperationLogService } from '../src/common/logger/operation-log.service.js';
 import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.js';
 import { SaleReturnQueryService } from '../src/modules/sale/return/sale-return-query.service.js';
@@ -198,13 +199,15 @@ async function main(): Promise<void> {
     const customerSvc = new CustomerService(
       prisma as unknown as PrismaService,
       new OperationLogService(prisma as unknown as PrismaService),
+      new CustomerQueryService(prisma as unknown as PrismaService),
     );
+    const customerQuery = new CustomerQueryService(prisma as unknown as PrismaService);
     const custNames = [`${PREFIX}cust-k-1`, `${PREFIX}cust-k2-1`];
     for (const name of custNames) {
       const row = await customerSvc.create({ name } as never, OPERATOR);
       custIds.push(toDbId(row.id));
     }
-    const custHits = await customerSvc.list({ keyword: `${PREFIX}cust-k-1`, page: 1, pageSize: 20 } as never);
+    const custHits = await customerQuery.list({ keyword: `${PREFIX}cust-k-1`, page: 1, pageSize: 20 } as never);
     const hitNames = custHits.list.map((r) => r.name);
     if (!hitNames.includes(`${PREFIX}cust-k-1`)) fail(`客户列表搜 "…cust-k-1" 没命中（命中 ${hitNames.length} 行）`);
     if (hitNames.includes(`${PREFIX}cust-k2-1`)) fail('客户列表搜 "…cust-k-1" 也命中了 …cust-k2-1（精确阶段退化成了分词）');
@@ -220,20 +223,20 @@ async function main(): Promise<void> {
     );
     custIds.push(toDbId(phoneCust.id));
 
-    const phoneHits = await customerSvc.list({ keyword: '139-0000', page: 1, pageSize: 20 } as never);
+    const phoneHits = await customerQuery.list({ keyword: '139-0000', page: 1, pageSize: 20 } as never);
     if (!phoneHits.list.some((r) => r.name === `${PREFIX}cust-phone`)) {
       fail('客户列表搜电话片段 "139-0000" 没命中（phone 未进 search_text / compact needle 失效）');
     }
-    const contactHits = await customerSvc.list({ keyword: 'zhangsan', page: 1, pageSize: 20 } as never);
+    const contactHits = await customerQuery.list({ keyword: 'zhangsan', page: 1, pageSize: 20 } as never);
     if (!contactHits.list.some((r) => r.name === `${PREFIX}cust-phone`)) {
       fail('客户列表搜联系人全拼 "zhangsan" 没命中（search_text 写侧失效？）');
     }
-    const remarkHits = await customerSvc.list({ keyword: '暗号甲', page: 1, pageSize: 20 } as never);
+    const remarkHits = await customerQuery.list({ keyword: '暗号甲', page: 1, pageSize: 20 } as never);
     if (remarkHits.list.some((r) => r.name === `${PREFIX}cust-phone`)) {
       fail('客户列表搜备注命中了客户（备注应退出关键字检索）');
     }
 
-    const custTwoB = await customerSvc.list({ keyword: '张三13900001111', page: 1, pageSize: 20 } as never);
+    const custTwoB = await customerQuery.list({ keyword: '张三13900001111', page: 1, pageSize: 20 } as never);
     if (!custTwoB.list.some((r) => r.name === `${PREFIX}cust-phone`)) {
       fail(
         '搜 "张三13900001111" 没命中联系人+电话客户（2b 兜底切分的客户面：[张三,13900001111] AND；旧单阶段 compact 单 needle 零命中必红）',

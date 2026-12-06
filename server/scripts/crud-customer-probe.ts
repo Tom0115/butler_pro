@@ -4,6 +4,7 @@ import { CUSTOMER_STATUS, ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { OperationLogService } from '../src/common/logger/operation-log.service.js';
 import { CustomerService } from '../src/modules/customer/customer.service.js';
+import { CustomerQueryService } from '../src/modules/customer/customer-query.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { normalizeForDup } from '@butler/api-contracts';
 import { parseDate } from '../src/common/utils/date.js';
@@ -33,7 +34,8 @@ const CONCURRENCY = 50;
 
 async function main() {
   const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
-  const service = new CustomerService(prisma, new OperationLogService(prisma));
+  const service = new CustomerService(prisma, new OperationLogService(prisma), new CustomerQueryService(prisma));
+  const queryService = new CustomerQueryService(prisma);
 
   const name = `__probe_客户_${Date.now()}`;
   let customerId: bigint | null = null;
@@ -534,7 +536,7 @@ async function main() {
     brokenOpLog.log = async () => {
       throw new Error('模拟日志写失败');
     };
-    const brokenService = new CustomerService(prisma, brokenOpLog);
+    const brokenService = new CustomerService(prisma, brokenOpLog, new CustomerQueryService(prisma));
     let auditFailErr: unknown;
     try {
       await brokenService.update(
@@ -800,7 +802,7 @@ async function main() {
     for (let i = 0; i < 40; i += 1) {
       const pageSize = 20;
       const page = 2;
-      const r = await service.list({ page, pageSize } as never);
+      const r = await queryService.list({ page, pageSize } as never);
       const expected = Math.min(pageSize, Math.max(0, r.total - (page - 1) * pageSize));
       if (r.list.length !== expected) {
         mismatch = `total=${r.total} list=${r.list.length} expected=${expected}`;
@@ -830,7 +832,7 @@ async function main() {
       optionRowIds.push(rowB.id);
     }
 
-    const full = await service.options();
+    const full = await queryService.options();
     check(
       'options 恒全量：三条临时客户全部在列',
       optionRowIds.every((id) => full.list.some((c) => c.id === String(id))),
@@ -846,7 +848,7 @@ async function main() {
       where: { id: optionRowIds[0]! },
       data: { status: CUSTOMER_STATUS.DISABLED },
     });
-    const withDisabled = await service.options();
+    const withDisabled = await queryService.options();
     const disabledRow = withDisabled.list.find((c) => c.id === String(optionRowIds[0]!));
     check('停用客户仍在全量里且 status=disabled（灰显禁选的数据源）', disabledRow?.status === CUSTOMER_STATUS.DISABLED);
 

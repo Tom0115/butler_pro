@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { OperationLogService } from '../src/common/logger/operation-log.service.js';
 import { CustomerService } from '../src/modules/customer/customer.service.js';
+import { CustomerQueryService } from '../src/modules/customer/customer-query.service.js';
 import { normalizeForDup } from '@butler/api-contracts';
 import { buildCustomerSearchText } from '../src/modules/customer/customer-search-text.js';
 import { toDbId, toWireId } from '../src/common/utils/wire-id.js';
@@ -30,7 +31,8 @@ function check(label: string, ok: boolean, detail = '') {
 async function main() {
   const prisma = new PrismaService(resolveConnectionString(), 4);
   const opLog = new OperationLogService(prisma);
-  const service = new CustomerService(prisma, opLog);
+  const service = new CustomerService(prisma, opLog, new CustomerQueryService(prisma));
+  const queryService = new CustomerQueryService(prisma);
   const name = `__probe_wireid_${Date.now()}`;
 
   try {
@@ -53,7 +55,7 @@ async function main() {
       },
     });
 
-    const dto = await service.detail(toDbId(HUGE_WIRE));
+    const dto = await queryService.detail(toDbId(HUGE_WIRE));
     check('超 2^53 的 id 经 wire 字符串原样读回', dto.id === HUGE_WIRE, dto.id);
     check('响应 id 是 string', typeof dto.id === 'string');
     check('toDbId 往返精确', toDbId(dto.id) === HUGE_ID);
