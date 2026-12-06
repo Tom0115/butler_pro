@@ -5,7 +5,7 @@ import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { ProductImportValidateService } from '../src/modules/product/import/product-import-validate.service.js';
 import { ProductImportCommitService } from '../src/modules/product/import/product-import-commit.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
-import { OperationLogService } from '../src/modules/system/operation-log.service.js';
+import { OperationLogService } from '../src/common/logger/operation-log.service.js';
 import type { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
 

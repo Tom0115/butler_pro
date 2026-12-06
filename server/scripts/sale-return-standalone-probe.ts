@@ -2,7 +2,7 @@ import { SALE_ITEM_KIND } from '@butler/api-contracts';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaService } from '../src/common/prisma/prisma.service.js';
-import { OperationLogService } from '../src/modules/system/operation-log.service.js';
+import { OperationLogService } from '../src/common/logger/operation-log.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { SaleService } from '../src/modules/sale/order/sale.service.js';

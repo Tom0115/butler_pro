@@ -7,7 +7,7 @@ import {
   ProductInsertService,
   toCreationInput,
 } from '../src/modules/product/item/product-insert.service.js';
-import { OperationLogService } from '../src/modules/system/operation-log.service.js';
+import { OperationLogService } from '../src/common/logger/operation-log.service.js';
 import { nextAutoCode } from '../src/modules/product/item/product-code-dispenser.js';
 import type { PrismaService } from '../src/common/prisma/prisma.service.js';
 

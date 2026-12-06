@@ -2,7 +2,7 @@
 import { ERR, INVENTORY_BIZ_TYPES, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { changeStock } from '../src/modules/inventory/inventory-stock.js';
-import { OperationLogService } from '../src/modules/system/operation-log.service.js';
+import { OperationLogService } from '../src/common/logger/operation-log.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
 import { ProductUpdateService } from '../src/modules/product/item/product-update.service.js';
 import { ProductPriceService } from '../src/modules/product/item/product-price.service.js';

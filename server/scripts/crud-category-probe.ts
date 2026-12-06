@@ -1,7 +1,7 @@
 
 import { CATEGORY_SORT_ORDER_MAX, ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/common/prisma/prisma.service.js';
-import { OperationLogService } from '../src/modules/system/operation-log.service.js';
+import { OperationLogService } from '../src/common/logger/operation-log.service.js';
 import { CategoryService } from '../src/modules/product/dictionaries/category.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { normalizeForDup } from '@butler/api-contracts';

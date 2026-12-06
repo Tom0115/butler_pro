@@ -35,6 +35,7 @@
     "reconcile:emit": "node --import tsx scripts/money-reconcile.ts --emit --write",
     "reconcile:check": "node --import tsx scripts/money-reconcile.ts --check",
     "probe:validation": "nest build && node --import tsx scripts/validation-wiring-probe.ts",
+    "probe:auth": "nest build && node --import tsx scripts/auth-probe.ts",
     "probe:schema": "node --import tsx scripts/schema-drift-probe.ts",
     "probe:brand-search": "node --import tsx scripts/brand-search-explain-probe.ts",
     "probe:search": "node --import tsx scripts/search-two-phase-probe.ts",

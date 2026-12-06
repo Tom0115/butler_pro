@@ -1,9 +1,10 @@
 
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { JwtService } from '@nestjs/jwt';
+
 
 import 'reflect-metadata';
+import { ConfigService } from '@nestjs/config';
 import * as contracts from '@butler/api-contracts';
 import { USER_STATUS } from '@butler/api-contracts';
 import type { z } from 'zod';
@@ -255,7 +256,10 @@ async function main() {
   const base = `http://127.0.0.1:${address.port}/api`;
 
   const prisma = app.get(PrismaService);
-  const jwt = app.get(JwtService);
+  const { signAccessToken } = require('../dist/common/security/access-token.js') as {
+    signAccessToken: (secret: string, claims: { sub: string; tokenVersion: number }) => Promise<string>;
+  };
+  const jwtSecret = app.get(ConfigService, { strict: false }).getOrThrow<string>('jwtSecret');
 
   try {
 
@@ -267,10 +271,8 @@ async function main() {
     if (!user) throw new Error(`探针需要账号 ${adminName}（可用 PROBE_USERNAME 覆盖），库中不存在`);
     if (user.status !== USER_STATUS.ENABLED) throw new Error(`账号 ${adminName} 状态不是启用`);
 
-    const token = await jwt.signAsync({
+    const token = await signAccessToken(jwtSecret, {
       sub: String(user.id),
-      username: user.username,
-      name: user.name,
       tokenVersion: user.tokenVersion,
     });
 
