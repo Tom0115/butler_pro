@@ -16,7 +16,7 @@ import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from '../../common/logger/operation-log.service.js';
 import type { AuthUser } from '../../common/security/auth-context.js';
 
-const USER_UNIQUE = { code: ERR.AUTH.USERNAME_EXISTS, message: '用户名已存在（不区分大小写）' };
+const USER_UNIQUE = { code: ERR.SYSTEM.USERNAME_EXISTS, message: '用户名已存在（不区分大小写）' };
 const USER_GONE = { code: ERR.SYSTEM.USER_NOT_FOUND, message: '用户不存在或已被删除' };
 
 type UserStatusRow = {
