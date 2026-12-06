@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BRAND_STATUS, ERR, LOG_ACTIONS } from '@butler/api-contracts';
-import { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { BrandService } from '../src/modules/product/dictionaries/brand.service.js';
 import { buildBrandSearchText } from '../src/modules/product/dictionaries/brand-search-text.js';

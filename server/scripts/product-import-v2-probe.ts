@@ -6,7 +6,7 @@ import { ProductImportValidateService } from '../src/modules/product/import/prod
 import { ProductImportCommitService } from '../src/modules/product/import/product-import-commit.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import type { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
 
 function fail(msg: string): never {

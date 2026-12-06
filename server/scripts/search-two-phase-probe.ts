@@ -12,7 +12,7 @@ import { CustomerService } from '../src/modules/customer/customer.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.js';
 import { SaleReturnQueryService } from '../src/modules/sale/return/sale-return-query.service.js';
-import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import type { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
 
 function fail(msg: string): never {

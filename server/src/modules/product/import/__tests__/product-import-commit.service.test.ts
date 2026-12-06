@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
 import { ProductImportCommitService } from '../product-import-commit.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
-import type { PrismaService } from '../../../prisma/prisma.service.js';
+import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
 import type { ProductInsertService } from '../../item/product-insert.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 

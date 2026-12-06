@@ -2,7 +2,7 @@ import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { HEALTH_DB_STATUS, HEALTH_STATUS, HealthDtoSchema, type HealthDto, type HealthDbStatus } from '@butler/api-contracts';
 import { formatDateTime } from '../../common/utils/date.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { logger } from '../../common/logger/logger.js';
 import { Public } from '../auth/auth.decorators.js';
 

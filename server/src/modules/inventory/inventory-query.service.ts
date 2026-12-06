@@ -8,7 +8,7 @@ import {
 } from '@butler/api-contracts';
 import { exactQuantity } from '@butler/money-kernel';
 import { Prisma } from '../../generated/prisma-client/client.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { toDbId } from '../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../product/dictionaries/category-tree.js';
 import {

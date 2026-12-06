@@ -1,7 +1,7 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
-import type { PrismaService } from '../prisma/prisma.service.js';
+import type { PrismaService } from '../../common/prisma/prisma.service.js';
 import { OperationLogService } from './operation-log.service.js';
 
 describe('OperationLogService.log 失败路径', () => {

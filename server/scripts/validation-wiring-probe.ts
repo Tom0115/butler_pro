@@ -30,7 +30,7 @@ type PrismaServiceShape = {
 type PrismaServiceCtor = new (...args: never[]) => PrismaServiceShape;
 
 const { AppModule } = require('../dist/app.module.js') as { AppModule: AppModuleCtor };
-const { PrismaService } = require('../dist/modules/prisma/prisma.service.js') as {
+const { PrismaService } = require('../dist/common/prisma/prisma.service.js') as {
   PrismaService: PrismaServiceCtor;
 };
 

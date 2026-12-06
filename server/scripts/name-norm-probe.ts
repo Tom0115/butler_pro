@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { normalizeForDup } from '@butler/api-contracts';
 
 function resolveConnectionString(): string {

@@ -4,7 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware.js';
-import { PrismaService } from './modules/prisma/prisma.service.js';
+import { PrismaService } from './common/prisma/prisma.service.js';
 
 const BODY_LIMIT = '2mb';
 

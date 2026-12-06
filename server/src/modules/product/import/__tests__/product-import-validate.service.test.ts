@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ProductImportValidateService } from '../product-import-validate.service.js';
-import type { PrismaService } from '../../../prisma/prisma.service.js';
+import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
 
 const row = (code: string, name: string, rowNo: number) => ({
   row: rowNo,

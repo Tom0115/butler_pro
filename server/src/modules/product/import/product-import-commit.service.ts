@@ -14,7 +14,7 @@ import {
   type ImportCommitResult,
   type ImportRowCommitResult,
 } from '@butler/api-contracts';
-import { PrismaService } from '../../prisma/prisma.service.js';
+import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { reserveAutoCodes } from '../item/product-code-dispenser.js';
 import { ProductInsertService, toCreationInput } from '../item/product-insert.service.js';

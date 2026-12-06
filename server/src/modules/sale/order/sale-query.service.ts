@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import { SALES_ORDER_STATUS, type SaleLastPriceQuery, type SalesListQuery, type Settlement } from '@butler/api-contracts';
-import { PrismaService } from '../../prisma/prisma.service.js';
+import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
 import { formatDate } from '../../../common/utils/date.js';

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ERR, LOG_ACTIONS, UNIT_STATUS } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { UnitService } from '../unit.service.js';
-import type { PrismaService } from '../../../prisma/prisma.service.js';
+import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import { normalizeForDup } from '@butler/api-contracts';

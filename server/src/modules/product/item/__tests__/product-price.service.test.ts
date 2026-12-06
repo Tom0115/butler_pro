@@ -4,7 +4,7 @@ import { ERR, LOG_ACTIONS, PRODUCT_STATUS } from '@butler/api-contracts';
 import type { ProductUpdatePriceDto } from '@butler/api-contracts';
 import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
-import type { PrismaService } from '../../../prisma/prisma.service.js';
+import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
 import { ProductPriceService } from '../product-price.service.js';
 
 const operator: AuthUser = { id: 1n, username: '测试员', name: '测试员', tokenVersion: 0 };

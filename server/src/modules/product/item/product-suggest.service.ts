@@ -10,7 +10,7 @@ import type {
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { exactMoney, exactMoneyNullable, exactQuantity } from '@butler/money-kernel';
-import { PrismaService } from '../../prisma/prisma.service.js';
+import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
 import {
   buildProductSearchOrder,

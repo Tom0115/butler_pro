@@ -12,7 +12,7 @@ import type {
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { exactMoney, exactMoneyNullable } from '@butler/money-kernel';
-import { PrismaService } from '../../prisma/prisma.service.js';
+import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { toDbId, toWireId } from '../../../common/utils/wire-id.js';

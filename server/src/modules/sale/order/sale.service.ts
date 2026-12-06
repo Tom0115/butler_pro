@@ -11,7 +11,7 @@ import {
   type SalesUpdateDto,
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { PrismaService } from '../../prisma/prisma.service.js';
+import { PrismaService } from '../../../common/prisma/prisma.service.js';
 
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';

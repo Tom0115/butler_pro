@@ -12,7 +12,7 @@ import type {
   ProductBatchStatusDto,
 } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../prisma/prisma.service.js';
+import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { purgeZeroStockRows } from '../../inventory/inventory-stock.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';

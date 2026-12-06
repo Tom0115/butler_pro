@@ -1,5 +1,5 @@
 import { Prisma } from '../src/generated/prisma-client/client.js';
-import { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { resolveConnectionString } from './crud-probe-lib.js';
 
 const ORDERS = 100000;

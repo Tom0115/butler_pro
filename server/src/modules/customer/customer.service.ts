@@ -15,7 +15,7 @@ import type {
   CustomerSaveDto,
   CustomerUpdateDto,
 } from '@butler/api-contracts';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import {
   buildProductSearchPlan,

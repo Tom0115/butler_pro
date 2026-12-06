@@ -1,5 +1,5 @@
 import { SALE_ITEM_KIND } from '@butler/api-contracts';
-import { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
 import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';

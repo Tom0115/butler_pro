@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { logger } from '../../common/logger/logger.js';
 import type { OperationLogEntry, OperationLogWriteOptions } from '../../common/logger/operation-log.js';
 

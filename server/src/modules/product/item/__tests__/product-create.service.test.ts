@@ -6,7 +6,7 @@ import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { exactNonNegativeQuantity } from '../../../../common/money/values.js';
 import type { AuthUser } from '../../../auth/auth.decorators.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
-import type { PrismaService } from '../../../prisma/prisma.service.js';
+import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
 import { ProductCreateService } from '../product-create.service.js';
 import type { ProductInsertService } from '../product-insert.service.js';
 import { productAuditSnapshot } from '../product-plan.js';

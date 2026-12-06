@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { LOG_ACTION_NAMES, LOG_MODULE_NAMES } from '@butler/api-contracts';
 import type { LogAction, LogDto, LogListQuery, LogModule } from '@butler/api-contracts';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { beijingDayStart, beijingNextDayStart, formatDateTime } from '../../common/utils/date.js';
 import { toWireId, toDbId } from '../../common/utils/wire-id.js';
 

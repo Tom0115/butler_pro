@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { UserService } from './user.service.js';
-import type { PrismaService } from '../prisma/prisma.service.js';
+import type { PrismaService } from '../../common/prisma/prisma.service.js';
 import type { OperationLogService } from './operation-log.service.js';
 
 type LogEntry = Record<string, unknown>;

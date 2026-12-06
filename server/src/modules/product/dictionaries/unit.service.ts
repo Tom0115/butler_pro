@@ -14,7 +14,7 @@ import type {
   UnitUpdateDto,
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { PrismaService } from '../../prisma/prisma.service.js';
+import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { containsPattern } from '../../../common/utils/like-escape.js';
 import { OperationLogService } from '../../system/operation-log.service.js';

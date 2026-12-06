@@ -6,7 +6,7 @@ import { dupKeyOf } from '../src/modules/product/item/product-write.js';
 import { normalizeForDup } from '@butler/api-contracts';
 import { lockProductsForEdit } from '../src/modules/product/item/product-lock.js';
 import { purgeZeroStockRows } from '../src/modules/inventory/inventory-stock.js';
-import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import type { PrismaService } from '../src/common/prisma/prisma.service.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;

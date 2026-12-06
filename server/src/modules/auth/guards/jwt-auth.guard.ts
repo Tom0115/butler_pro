@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 import { USER_STATUS } from '@butler/api-contracts';
-import { PrismaService } from '../../prisma/prisma.service.js';
+import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { IS_PUBLIC_KEY, type JwtClaims } from '../auth.decorators.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 

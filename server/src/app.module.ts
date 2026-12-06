@@ -4,7 +4,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import configuration from './config/configuration.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter.js';
-import { PrismaModule } from './modules/prisma/prisma.module.js';
+import { PrismaModule } from './common/prisma/prisma.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { SystemModule } from './modules/system/system.module.js';
 import { ProductModule } from './modules/product/product.module.js';

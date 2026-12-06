@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CUSTOMER_STATUS, ERR, LOG_ACTIONS } from '@butler/api-contracts';
-import { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { CustomerService } from '../src/modules/customer/customer.service.js';
 import { BizException } from '../src/common/exceptions/biz.exception.js';

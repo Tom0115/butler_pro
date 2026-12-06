@@ -5,7 +5,7 @@ import {
   type ImportValidateRequest,
   type ImportValidateResult,
 } from '@butler/api-contracts';
-import { PrismaService } from '../../prisma/prisma.service.js';
+import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { analyzeImportRows, type ImportAnalysisRow } from './product-import-analysis.js';
 
