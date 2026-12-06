@@ -6,6 +6,7 @@
 > 注：文中涉及「盘点 / stocktake」的条目（如坑 125/123/92/91/61b）对应功能已于 2026-11-08 下线，条目仅存历史教训（`probe:stocktake` 等判据随之下线）。
 
 ## 环境与工具链
+- 226 check-crud 的 AUDIT_TX 骨架正则是字面 `/\{ tx \}/`，prettier 把 `opLog.log` 的第二参折行成 `{ tx, }`（带尾逗号换行）后正则不匹配，报「审计必须与写同事务」假红（审计其实同事务，只是格式不同）→ `opLog.log(...)` 的第二参保持单行 `{ tx }` 字面量（仓内既定风格，customer/sale 同形）；给写命令换格式化风格前先 grep `scripts/check-crud.mjs` 的骨架正则（2026-12-06，system user 子域重构实测）
 - 225 退役 @Global provider（JwtModule）后，探针里 `app.get(JwtService)` 的消费点不进 typecheck 红（require dist 形态、Nest DI 运行期才解析），lint/test 全绿、`nest build && node` 族探针跑起来才炸 → 退役全局注册物前先 grep scripts/ 的 `app.get(` 消费点随迁；改 provider 注册的 commit 必须手动跑一次受影响探针，别把「没跑」当「通过」（2026-12-06，validation-wiring-probe 在 auth 重构步骤 1b 静默断裂、步骤 5 补跑才发现）
 - 224 probe:crud-product 中断（kill/崩溃跳过 finally）留孤儿品：残留在 **product.name**（zqbs\*/zqp\* 前缀），code 是自动编码 P####——按 `code startsWith 'zq'` 查恒 0（本次空转一轮）；孤儿品 status=disabled、零流水零库存零单据引用，唯一显形是 e2e:category-rules F2 的 total 直比恒红（坑 209，UI 比接口少 N=停用残留数）；探针 finally 只按**本次** sfx name-contains 清理，旧残留不自愈 → 清理按 `name startsWith 'zq' + status='disabled'` 定位，先核 `inventory_records.biz_type` 仅 INIT（可为空）与销售/退货引用为 0，再按 216 依赖序补删；用户自建停用品（非 zq 前缀）不属净库范围，F2 差 1 是 209 预期不是回归（2026-12-05）
 - 223 全仓 autocrlf=true 统一 LF 存储，但存在历史 CRLF blob 异类文件（e2e/category-rules/category-rules.spec.ts）；Git Bash 下 `grep -rl | xargs sed` 因反斜杠路径静默部分失败、`cmd | tail` 管道掩盖真实退出码 → 批量替换用 `find -exec sed`（正斜杠路径），验收用 `cmd > log 2>&1; echo $?`；提交前 `git diff --ignore-cr-at-eol --numstat` 区分语义改动与行尾噪音，纯噪音文件 `git checkout HEAD^ --` 还原，异类 blob 归一 LF 必须在提交信息披露（2026-12-05）
