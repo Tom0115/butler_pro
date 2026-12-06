@@ -119,6 +119,41 @@ const REGISTRY = [
     methods: {},
   },
   {
+    file: 'server/src/modules/sale/sale-plan.ts',
+    fileRules: [
+      [/saleLogEntry\(/, '销售/退货审计装配必须走 saleLogEntry 单源基座（module/action/targetDesc/detail 键序冻结）'],
+      [/applyOrderDiscount\(/, '整单优惠钳制（负归零/超折前收 0）决策必须收口 applyOrderDiscount'],
+      [/mergeQtyByProduct\(/, '退货按商品合并数量决策必须收口 mergeQtyByProduct'],
+    ],
+    methods: {},
+  },
+  {
+    file: 'server/src/modules/sale/sale-search-core.ts',
+    fileRules: [
+      [/runSaleSearchLadder[(<]/, '销售/退货列表检索必须走 runSaleSearchLadder 单一驱动（相位真相表复用 product 域）'],
+      [/buildSaleDocKeywordWhere\(/, 'order/return keyword where 必须经参数化单源 buildSaleDocKeywordWhere'],
+      [/withSearchMatched[(<]/, '详情行命中标注必须走 withSearchMatched 单源'],
+    ],
+    methods: {},
+  },
+  {
+    file: 'server/src/modules/sale/sale-stock.ts',
+    fileRules: [
+      [/moveSaleStock\(/, '销售域库存动线唯一出口（出库/冲销售/退货/冲退货四向）'],
+      [/NEGATIVE_BIZ/, '出库/冲退货取负、冲销售/退货保正量的真相表必须保持单源'],
+      [/\.sort\(/, '多行动库必须按 productId 升序（坑 123 锁序，防成环死锁）'],
+    ],
+    methods: {},
+  },
+  {
+    file: 'server/src/modules/sale/sale-lock.ts',
+    fileRules: [
+      [/lockSaleProducts\(/, '销售域商品行锁唯一入口（锁序 products→inventories 上游）'],
+      [/assertDocEditable\(/, '单据可编辑断言（状态谓词+version CAS）必须走 assertDocEditable 单源'],
+    ],
+    methods: {},
+  },
+  {
     file: 'server/src/modules/product/dictionaries/brand.service.ts',
     methods: {
       create: [WRITE_TX, AUDIT_TX, ARCHIVE_CREATE_LOG],
