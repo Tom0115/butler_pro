@@ -266,7 +266,7 @@ const REGISTRY = [
   {
     file: 'server/src/modules/product/item/product-batch.service.ts',
     methods: {
-      batchCategory: [WRITE_TX, AUDIT_TX],
+      batchCategory: [[/runBatchStatus\(/, '批量改分类必须走通用批量置位内核']],
       batchStatus: [[/runBatchStatus\(/, '批量启停必须走通用批量启停内核']],
       batchDelete: [WRITE_TX, AUDIT_TX],
     },

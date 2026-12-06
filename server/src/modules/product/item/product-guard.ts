@@ -52,6 +52,13 @@ export const PRODUCT_DELETE_GUARD = {
   },
 } satisfies Pick<TxErrorMap, 'fk'>;
 
+export const PRODUCT_CATEGORY_FK_GUARD = {
+  fk: {
+    code: ERR.DICTIONARY.CATEGORY_NOT_FOUND,
+    message: '目标分类不存在或已被删除，请刷新后重试',
+  },
+} satisfies Pick<TxErrorMap, 'fk'>;
+
 export const PRODUCT_FK_GUARD = {
   fkByField: (field: string) => {
     if (field.includes('category')) {

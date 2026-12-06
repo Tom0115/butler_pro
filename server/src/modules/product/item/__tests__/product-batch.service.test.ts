@@ -54,9 +54,15 @@ describe('batchCategory 只写变化行', () => {
       count: number;
       ids: number[];
       categoryId: number | null;
+      skipped: Array<{ id: string; reason: string }>;
     };
-    assert.deepEqual(detail, { count: 2, categoryId: null, ids: ['2', '5'], skipped: 1 });
-    assert.match(String(logs[0]!.targetDesc), /2 个/);
+    assert.deepEqual(detail, {
+      count: 2,
+      categoryId: null,
+      ids: ['2', '5'],
+      skipped: [{ id: '1', reason: 'missing' }],
+    });
+    assert.match(String(logs[0]!.targetDesc), /2 个，跳过 1 个/);
   });
 
   it('移到具体分类：把「当前未分类」显式并进 OR（Prisma 的 not 不含 NULL）', async () => {

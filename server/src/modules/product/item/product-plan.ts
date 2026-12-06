@@ -1,4 +1,9 @@
-import { LOG_ACTIONS, LOG_MODULES, type ProductBatchDeleteResult } from '@butler/api-contracts';
+import {
+  LOG_ACTIONS,
+  LOG_MODULES,
+  type BatchStatusResult,
+  type ProductBatchDeleteResult,
+} from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { exactMoney, exactMoneyNullable, exactQuantityNullable } from '@butler/money-kernel';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
@@ -155,20 +160,26 @@ export function productUpdatePriceLogEntry(
   };
 }
 
+export function categoryChangeWhere(target: bigint | null): Prisma.ProductWhereInput {
+  return target == null
+    ? { NOT: { categoryId: null } }
+    : { OR: [{ categoryId: null }, { categoryId: { not: target } }] };
+}
+
 export function productBatchCategoryLogEntry(
   operator: OperationLogActor,
-  detail: { count: number; categoryId: string | null; ids: string[]; skipped: number },
+  detail: { categoryId: string | null; changed: string[]; skipped: BatchStatusResult['skipped'] },
 ): OperationLogEntry {
   return {
     userId: operator.id,
     username: operator.username,
     module: LOG_MODULES.PRODUCT,
     action: LOG_ACTIONS.PRODUCT_BATCH_CATEGORY,
-    targetDesc: `商品批量改分类（${detail.count} 个）`,
+    targetDesc: `商品批量改分类（${detail.changed.length} 个，跳过 ${detail.skipped.length} 个）`,
     detail: {
-      count: detail.count,
+      count: detail.changed.length,
       categoryId: detail.categoryId,
-      ids: detail.ids,
+      ids: detail.changed,
       skipped: detail.skipped,
     },
   };
