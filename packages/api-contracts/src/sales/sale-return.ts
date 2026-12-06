@@ -8,7 +8,6 @@ import { idField, nullableIdField, optionalIdField, versionField } from '../core
 import { TEXT_LIMITS } from '../core/text-limits.js';
 import {
   NamedRefDtoSchema,
-  SALE_DOC_STATUS,
   SaleItemDtoSchema,
   SETTLEMENT,
   SaleDocDetailQuerySchema,
@@ -20,16 +19,17 @@ import {
   type SaleDocStatus,
 } from './sales-common.js';
 
-/** 销售退货单状态（对应 DB enum SaleReturnStatus）：完成/作废两态，常量单一来源 */
-export const SALE_RETURN_STATUS = SALE_DOC_STATUS;
-export type SaleReturnStatus = SaleDocStatus;
+// 销售退货（3.2 / 5.2 / C5；灵活退货模型）：退货单是完全独立单据，原单关联纯辅助（salesOrderId 可空软引用，仅作带数快捷方式/追溯，带出后行可删改增）——不校验原单状态、不继承客户/结算、不做超退硬拦截（库存/钱两条守恒律不依赖原单：退了就是事实，账跟着事实走）；明细支持自定义行（productId 空 + 手打名称）：只退钱、不产生库存流水，与销售自定义行对称；无单退货不再限管理员（sale.pos 即开）；单事务：标准行回库存（sale_return 流水），原单不改状态；金额口径（价税合计）：退款金额 = Σ行(金额 + 税额)——客户付过税退回一并退（手选/自定义行默认 0）。
 
-export const SALE_RETURN_STATUS_NAMES: Record<SaleReturnStatus, string> = {
+// ---------------- 常量 ----------------
+
+// 退货单状态中文（按页文案：与销售单「已出库」不同，退货是「已确认」）；状态 wire 枚举共用 saleDocStatusSchema
+export const SALE_RETURN_STATUS_NAMES: Record<SaleDocStatus, string> = {
   completed: '已确认',
   cancelled: '已作废',
 };
 
-// 销售退货（3.2 / 5.2 / C5；灵活退货模型）：退货单是完全独立单据，原单关联纯辅助（salesOrderId 可空软引用，仅作带数快捷方式/追溯，带出后行可删改增）——不校验原单状态、不继承客户/结算、不做超退硬拦截（库存/钱两条守恒律不依赖原单：退了就是事实，账跟着事实走）；明细支持自定义行（productId 空 + 手打名称）：只退钱、不产生库存流水，与销售自定义行对称；无单退货不再限管理员（sale.pos 即开）；单事务：标准行回库存（sale_return 流水），原单不改状态；金额口径（价税合计）：退款金额 = Σ行(金额 + 税额)——客户付过税退回一并退（手选/自定义行默认 0）。
+// ---------------- DTO（读） ----------------
 
 export const SaleReturnHeadDtoSchema = z.object({
   id: idField(),
@@ -67,6 +67,8 @@ export const SaleReturnDtoSchema = SaleReturnHeadDtoSchema.extend({
 
 export type SaleReturnDto = z.infer<typeof SaleReturnDtoSchema>;
 
+// ---------------- 查询 ----------------
+
 export const SaleReturnListQuerySchema = refineDateWindow(
   saleDocListBaseQuerySchema().extend({
     salesOrderId: optionalIdField(),
@@ -76,6 +78,12 @@ export const SaleReturnListQuerySchema = refineDateWindow(
   'dateTo',
 );
 export type SaleReturnListQuery = z.infer<typeof SaleReturnListQuerySchema>;
+
+/** 退货经办人选项（筛选用）：退货单经办人去重——数据来自单据本身，无需系统用户管理权限 */
+export const SaleReturnOperatorDtoSchema = NamedRefDtoSchema;
+export type SaleReturnOperatorDto = NamedRefDto;
+
+// ---------------- 保存 ----------------
 
 export const SaleReturnCreateSchema = z.strictObject({
   salesOrderId: nullableIdField().default(null), // 可空软引用 = 无关联退货；仅作带数快捷方式/追溯，不参与状态校验、不继承客户/结算、不作超退硬拦截
@@ -90,13 +98,6 @@ export const SaleReturnCreateSchema = z.strictObject({
   settlement: settlementSchema().default(SETTLEMENT.CASH),
 });
 export type SaleReturnCreateDto = z.infer<typeof SaleReturnCreateSchema>;
-
-// 作废（2026-10-09 对齐销售单作废定稿：警告确认即执行，原因录入退役——留痕走操作日志）
-export const SaleReturnCancelSchema = z.strictObject({
-  id: idField(),
-  cancelReason: nullableTextField('作废原因', 200).default(null),
-});
-export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
 
 // 编辑（对齐销售单）：未作废随时可改，保存 = 冲正重出——原标准行 reverse 扣回 → 新明细 sale_return 回增 → 重算退款金额，乐观锁 = version CAS（B3）；退货单独立，原单不参与，无超退硬拦截
 export const SaleReturnUpdateSchema = z.strictObject({
@@ -115,9 +116,16 @@ export const SaleReturnUpdateSchema = z.strictObject({
 });
 export type SaleReturnUpdateDto = z.infer<typeof SaleReturnUpdateSchema>;
 
-/** 退货经办人选项（筛选用）：退货单经办人去重——数据来自单据本身，无需系统用户管理权限 */
-export const SaleReturnOperatorDtoSchema = NamedRefDtoSchema;
-export type SaleReturnOperatorDto = NamedRefDto;
+// ---------------- 命令体（作废） ----------------
+
+// 作废（2026-10-09 对齐销售单作废定稿：警告确认即执行，原因录入退役——留痕走操作日志）
+export const SaleReturnCancelSchema = z.strictObject({
+  id: idField(),
+  cancelReason: nullableTextField('作废原因', TEXT_LIMITS.remark).default(null),
+});
+export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
+
+// ---------------- 端点 ----------------
 
 export const saleReturnContracts = {
   saleReturnList: defineEndpoint('POST', '/sale/return/list', {

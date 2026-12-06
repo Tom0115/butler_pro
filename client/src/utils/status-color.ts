@@ -1,4 +1,4 @@
-import { SALES_ORDER_STATUS, type SalesOrderStatus } from '@butler/api-contracts';
+import { SALE_DOC_STATUS, type SaleDocStatus } from '@butler/api-contracts';
 
 /**
  * 状态 → naive NTag 色调的单一来源（2026-10-23 收口）。
@@ -10,9 +10,9 @@ import { SALES_ORDER_STATUS, type SalesOrderStatus } from '@butler/api-contracts
 /** naive NTag / NButton 的 type 取值（超集，取值受控） */
 export type StatusTone = 'default' | 'error' | 'success' | 'warning' | 'info' | 'primary';
 
-export const SALES_STATUS_COLOR: Record<SalesOrderStatus, StatusTone> = {
-  [SALES_ORDER_STATUS.COMPLETED]: 'success',
-  [SALES_ORDER_STATUS.CANCELLED]: 'default',
+export const SALES_STATUS_COLOR: Record<SaleDocStatus, StatusTone> = {
+  [SALE_DOC_STATUS.COMPLETED]: 'success',
+  [SALE_DOC_STATUS.CANCELLED]: 'default',
 };
 
 /**

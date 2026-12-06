@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   ERR,
   INVENTORY_BIZ_TYPES,
-  SALES_ORDER_STATUS,
+  SALE_DOC_STATUS,
   SETTLEMENT,
   type ErrorCode,
   type Settlement,
@@ -128,7 +128,7 @@ export class SaleService {
       const created = await tx.salesOrder.create({
         data: {
           orderNo,
-          status: SALES_ORDER_STATUS.COMPLETED,
+          status: SALE_DOC_STATUS.COMPLETED,
           creatorId: operator.id,
           ...saleOrderCommonData({
             customerId,
@@ -215,7 +215,7 @@ export class SaleService {
             totalQty: sumSaleQty(items),
           },
           after: {
-            status: SALES_ORDER_STATUS.COMPLETED,
+            status: SALE_DOC_STATUS.COMPLETED,
             lineCount: lines.length,
             totalAmount: totals.totalAmount,
             totalQty: sumSaleQty(lines),
@@ -248,7 +248,7 @@ export class SaleService {
       await tx.salesOrder.update({
         where: { id: toDbId(dto.id), version: locked.version },
         data: {
-          status: SALES_ORDER_STATUS.CANCELLED,
+          status: SALE_DOC_STATUS.CANCELLED,
           cancelReason: dto.cancelReason,
           cancelledBy: operator.id,
           cancelledAt: new Date(),

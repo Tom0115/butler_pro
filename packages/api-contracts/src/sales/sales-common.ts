@@ -8,7 +8,7 @@ import { nullableTextField, requiredTextField, searchKeyword } from '../core/tex
 import { TEXT_LIMITS } from '../core/text-limits.js';
 
 // 销售域公共件单文件（原 constants / settlement / sales-common / sales-query-base / sale-item 五件合一）：枚举与常量 → 共享单据件 → 明细行三区，依赖单向排列；仅 sales.ts 与 sale-return.ts 消费，禁止反向导入两域文件（防循环导入）。
-// 命名宪法：Sales 复数=销售单域专有（SalesCreateSchema 等）；Sale 单数前缀=跨销售/退货两单据的行级共享件（SaleItemDto、SaleLastPrice 等）；saleDoc 前缀=单据级共享件（SaleDocIdSchema、saleDocListBaseQuerySchema 等）；无前缀=域级常量件（SETTLEMENT、ORDER_ITEMS_MAX 等）。
+// 命名宪法：Sales 复数=销售单域专有（SalesCreateSchema 等）；Sale 单数前缀=跨销售/退货两单据的行级共享件（SaleItemDto、SaleLastPrice、SALE_ITEMS_MAX 等）；saleDoc 前缀=单据级共享件（SaleDocIdSchema、saleDocListBaseQuerySchema 等）；无前缀=域级常量件（SETTLEMENT 等）。
 
 // ---------------- 枚举与常量 ----------------
 
@@ -41,7 +41,7 @@ export const SETTLEMENT_NAMES: Record<Settlement, string> = {
 };
 
 // 单据明细行数上限（销售/退货共用）：不是业务规定，而是补「无上限」的洞——此前数组只有 .min(1)，2MB body 允许塞几千行，服务端逐行 insert + 逐商品取库存行锁最终撞 statement_timeout(30s) 或请求超时(45s) 整单回滚，用户只看到「系统繁忙」；500 的依据：正常单据 <20 行、留两个数量级余量，千行级属 Excel 导入场景。
-export const ORDER_ITEMS_MAX = 500;
+export const SALE_ITEMS_MAX = 500;
 
 // 默认税率 0.00 = 默认不加收、默认折扣率 100.00 = 默认无折扣（业务策略，不是金额规则；canonical 两位文本）
 export const TAX_RATE_DEFAULT_TEXT = '0.00';
@@ -166,4 +166,4 @@ export const saleItemsArraySchema = (minMessage: string) =>
   z
     .array(SaleItemInputSchema)
     .min(1, minMessage)
-    .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`);
+    .max(SALE_ITEMS_MAX, `一单最多 ${SALE_ITEMS_MAX} 行明细，请拆分成多单`);

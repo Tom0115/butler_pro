@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { SALES_ORDER_STATUS, type SaleLastPriceQuery, type SalesListQuery, type Settlement } from '@butler/api-contracts';
+import { SALE_DOC_STATUS, type SaleLastPriceQuery, type SalesListQuery, type Settlement } from '@butler/api-contracts';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
@@ -22,7 +22,7 @@ export function lastPriceRowsSql(customerId: string, productIds: string[]): Pris
     FROM sales_order_items soi
     JOIN sales_orders so ON so.id = soi.sales_order_id
     WHERE so.customer_id = ${toDbId(customerId)}
-      AND so.status = ${SALES_ORDER_STATUS.COMPLETED}::"SalesOrderStatus"
+      AND so.status = ${SALE_DOC_STATUS.COMPLETED}::"SalesOrderStatus"
       AND soi.product_id IN (${Prisma.join(productIds.map((id) => toDbId(id)))})
     ORDER BY soi.product_id, so.sale_date DESC, so.id DESC, soi.id DESC
   `;
@@ -98,7 +98,7 @@ export class SaleQueryService {
     if (query.status) {
       conditions.push(Prisma.sql`so.status = ${query.status}::"SalesOrderStatus"`);
     } else if (query.hideCancelled) {
-      conditions.push(Prisma.sql`so.status <> ${SALES_ORDER_STATUS.CANCELLED}::"SalesOrderStatus"`);
+      conditions.push(Prisma.sql`so.status <> ${SALE_DOC_STATUS.CANCELLED}::"SalesOrderStatus"`);
     }
     if (query.dateFrom) conditions.push(Prisma.sql`so.sale_date >= ${query.dateFrom}::date`);
     if (query.dateTo) conditions.push(Prisma.sql`so.sale_date <= ${query.dateTo}::date`);

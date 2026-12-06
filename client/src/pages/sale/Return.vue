@@ -12,7 +12,7 @@ import { h } from 'vue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   PAGE_SIZE_MAX,
-  SALE_RETURN_STATUS,
+  SALE_DOC_STATUS,
   SALE_RETURN_STATUS_NAMES,
   type SaleReturnHeadDto,
   type SaleReturnListQuery,
@@ -150,7 +150,7 @@ function listQueryParams(p: number, ps: number): SaleReturnListQuery {
 // 「更多」按行动态生成：已确认行 = 作废（红字——坑 56：NDropdown 选项体
 // 不吃外部 class，函数式 label 自绘）；作废行无菜单项（复制退货已内联平铺）
 function moreOptionsOf(row: SaleReturnHeadDto): DropdownOption[] {
-  if (row.status !== SALE_RETURN_STATUS.COMPLETED) return [];
+  if (row.status !== SALE_DOC_STATUS.COMPLETED) return [];
   return [{ label: () => h('span', { class: 'text-error' }, '作废'), key: 'void' }];
 }
 
@@ -168,11 +168,11 @@ function rowActionsOf(row: ProRow) {
       show: r.canEdit,
       onClick: () => router.push(`/sale/return-create?edit=${r.id}`),
     },
-    { key: 'print', label: '打印', show: r.status === SALE_RETURN_STATUS.COMPLETED, onClick: () => onPrint(r.id) },
+    { key: 'print', label: '打印', show: r.status === SALE_DOC_STATUS.COMPLETED, onClick: () => onPrint(r.id) },
     {
       key: 'copy',
       label: '复制退货',
-      show: r.status === SALE_RETURN_STATUS.CANCELLED,
+      show: r.status === SALE_DOC_STATUS.CANCELLED,
       title: '按此单明细重开一张退货单',
       onClick: () => router.push(`/sale/return-create?copyFrom=${r.id}`),
     },
@@ -499,7 +499,7 @@ const columns = computed<ProColumn[]>(() => [
         <n-tag
           size="small"
           :bordered="false"
-          :type="row.status === SALE_RETURN_STATUS.COMPLETED ? 'success' : 'default'"
+          :type="row.status === SALE_DOC_STATUS.COMPLETED ? 'success' : 'default'"
         >
           {{ SALE_RETURN_STATUS_NAMES[(row as SaleReturnHeadDto).status] }}
         </n-tag>

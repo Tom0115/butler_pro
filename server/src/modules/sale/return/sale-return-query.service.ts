@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
-import { SALE_RETURN_STATUS, type SaleReturnListQuery, type Settlement } from '@butler/api-contracts';
+import { SALE_DOC_STATUS, type SaleReturnListQuery, type Settlement } from '@butler/api-contracts';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney } from '@butler/money-kernel';
@@ -121,7 +121,7 @@ export class SaleReturnQueryService {
     if (query.salesOrderId != null) conditions.push(Prisma.sql`ro.sales_order_id = ${toDbId(query.salesOrderId)}`);
     if (query.customerId != null) conditions.push(Prisma.sql`ro.customer_id = ${toDbId(query.customerId)}`);
     if (query.operatorId != null) conditions.push(Prisma.sql`ro.operator_id = ${toDbId(query.operatorId)}`);
-    if (query.hideCancelled) conditions.push(Prisma.sql`ro.status <> ${SALE_RETURN_STATUS.CANCELLED}::"SaleReturnStatus"`);
+    if (query.hideCancelled) conditions.push(Prisma.sql`ro.status <> ${SALE_DOC_STATUS.CANCELLED}::"SaleReturnStatus"`);
     if (query.dateFrom) conditions.push(Prisma.sql`ro.return_date >= ${query.dateFrom}::date`);
     if (query.dateTo) conditions.push(Prisma.sql`ro.return_date <= ${query.dateTo}::date`);
     return conditions;

@@ -2,10 +2,10 @@ import { Injectable } from '@nestjs/common';
 import {
   ERR,
   INVENTORY_BIZ_TYPES,
-  SALE_RETURN_STATUS,
+  SALE_DOC_STATUS,
   SETTLEMENT,
   type ErrorCode,
-  type SaleReturnStatus,
+  type SaleDocStatus,
   type Settlement,
 } from '@butler/api-contracts';
 import type {
@@ -40,7 +40,7 @@ import { moveSaleStock } from '../sale-stock.js';
 
 type LockedSaleReturnOrder = {
   returnNo: string;
-  status: SaleReturnStatus;
+  status: SaleDocStatus;
   version: number;
   customerId: bigint | null;
   settlement: Settlement;
@@ -56,7 +56,7 @@ async function lockEditableSaleReturnOrder(
   const rows = await tx.$queryRaw<
     Array<{
       returnNo: string;
-      status: SaleReturnStatus;
+      status: SaleDocStatus;
       version: number;
       customerId: bigint | null;
       settlement: Settlement;
@@ -77,7 +77,7 @@ async function lockEditableSaleReturnOrder(
     settlement: row.settlement,
     returnAmount: row.returnAmount,
   };
-  assertDocEditable(order, (s) => s === SALE_RETURN_STATUS.COMPLETED, expectedVersion, opts);
+  assertDocEditable(order, (s) => s === SALE_DOC_STATUS.COMPLETED, expectedVersion, opts);
   return order;
 }
 
@@ -127,7 +127,7 @@ export class SaleReturnService {
         data: {
           returnNo,
           salesOrderId: dto.salesOrderId != null ? toDbId(dto.salesOrderId) : null,
-          status: SALE_RETURN_STATUS.COMPLETED,
+          status: SALE_DOC_STATUS.COMPLETED,
           operatorId: operator.id,
           ...saleReturnOrderCommonData({
             customerId,
@@ -223,7 +223,7 @@ export class SaleReturnService {
             totalQty: sumReturnQty(oldItems),
           },
           after: {
-            status: SALE_RETURN_STATUS.COMPLETED,
+            status: SALE_DOC_STATUS.COMPLETED,
             lineCount: lines.length,
             returnAmount,
             totalQty: sumReturnQty(lines),
@@ -257,7 +257,7 @@ export class SaleReturnService {
       await tx.saleReturnOrder.update({
         where: { id: toDbId(dto.id), version: order.version },
         data: {
-          status: SALE_RETURN_STATUS.CANCELLED,
+          status: SALE_DOC_STATUS.CANCELLED,
           cancelReason: dto.cancelReason,
           cancelledBy: operator.id,
           cancelledAt: new Date(),

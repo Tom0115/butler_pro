@@ -6,7 +6,7 @@ defineOptions({ name: 'SaleDetail' });
 import { NButton, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
-  SALES_ORDER_STATUS,
+  SALE_DOC_STATUS,
   SALES_ORDER_STATUS_NAMES,
 } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
@@ -66,8 +66,8 @@ const showActions = computed(
   () =>
     detail.value != null &&
     (detail.value.canCancel ||
-      detail.value.status === SALES_ORDER_STATUS.COMPLETED ||
-      detail.value.status === SALES_ORDER_STATUS.CANCELLED ||
+      detail.value.status === SALE_DOC_STATUS.COMPLETED ||
+      detail.value.status === SALE_DOC_STATUS.CANCELLED ||
       detail.value.canEdit),
 );
 
@@ -133,7 +133,7 @@ async function onPrint() {
           </n-tag>
           <!-- 作废原因（2026-10-10 理由恢复可选填，有值才展示） -->
           <span
-            v-if="detail.status === SALES_ORDER_STATUS.CANCELLED && detail.cancelReason"
+            v-if="detail.status === SALE_DOC_STATUS.CANCELLED && detail.cancelReason"
             class="text-sm text-error"
           >作废原因：{{ detail.cancelReason }}</span>
         </div>
@@ -235,7 +235,7 @@ async function onPrint() {
         作废
       </n-button>
       <n-button
-        v-if="detail?.status === SALES_ORDER_STATUS.COMPLETED"
+        v-if="detail?.status === SALE_DOC_STATUS.COMPLETED"
         @click="router.push(`/sale/return-create?from=${detail!.id}`)"
       >
         退货
@@ -243,13 +243,13 @@ async function onPrint() {
       <!-- 复制开单（2026-10-08 定稿）：老客重复购买同款货 / 错单作废重开——作废单也放行
            （与列表操作列同口径，作废行的唯一动作） -->
       <n-button
-        v-if="detail?.status === SALES_ORDER_STATUS.COMPLETED || detail?.status === SALES_ORDER_STATUS.CANCELLED"
+        v-if="detail?.status === SALE_DOC_STATUS.COMPLETED || detail?.status === SALE_DOC_STATUS.CANCELLED"
         @click="router.push(`/sale/pos?copyFrom=${detail!.id}`)"
       >
         复制开单
       </n-button>
       <n-button
-        v-if="detail?.status === SALES_ORDER_STATUS.COMPLETED"
+        v-if="detail?.status === SALE_DOC_STATUS.COMPLETED"
         @click="onPrint"
       >
         打印送货单

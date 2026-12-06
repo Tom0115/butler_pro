@@ -1,4 +1,4 @@
-import { SALES_ORDER_STATUS, SALE_RETURN_STATUS } from '@butler/api-contracts';
+import { SALE_DOC_STATUS } from '@butler/api-contracts';
 import { salesApi, saleReturnApi } from '@/api/sales';
 import { getClodop, clodopAvailable } from './clodop';
 import { buildDeliveryNoteTask } from './delivery-note';
@@ -48,7 +48,7 @@ export async function printDeliveryViaClodop(orderId: string): Promise<PrintOutc
   if (!lodop) return 'unavailable';
   try {
     const d = await salesApi.salesDetail({ id: orderId });
-    if (d.status !== SALES_ORDER_STATUS.COMPLETED) return 'failed'; // 仅已出库可打印（与 Print.vue 同门）
+    if (d.status !== SALE_DOC_STATUS.COMPLETED) return 'failed'; // 仅已出库可打印（与 Print.vue 同门）
     const printer = readPrinterName();
     if (printer) lodop.SET_PRINTER_INDEXA(printer);
     buildDeliveryNoteTask(lodop, d, readOffset(DELIVERY_OFFSET_KEY));
@@ -65,7 +65,7 @@ export async function printReturnViaClodop(returnId: string): Promise<PrintOutco
   if (!lodop) return 'unavailable';
   try {
     const d = await saleReturnApi.saleReturnDetail({ id: returnId });
-    if (d.status !== SALE_RETURN_STATUS.COMPLETED) return 'failed';
+    if (d.status !== SALE_DOC_STATUS.COMPLETED) return 'failed';
     const printer = readPrinterName();
     if (printer) lodop.SET_PRINTER_INDEXA(printer);
     buildReturnNoteTask(lodop, d, readOffset(RETURN_OFFSET_KEY));

@@ -1,4 +1,4 @@
-import { SALE_RETURN_STATUS } from '@butler/api-contracts';
+import { SALE_DOC_STATUS } from '@butler/api-contracts';
 import type { Settlement } from '@butler/api-contracts';
 import { exactMoney, exactQuantity, exactRate } from '@butler/money-kernel';
 import { formatDate, formatDateTime } from '../../../common/utils/date.js';
@@ -62,8 +62,8 @@ export function saleReturnHeadDto(row: SaleReturnHeadRow) {
     cancelReason: row.cancelReason,
     updatedAt: formatDateTime(row.updatedAt),
     version: row.version,
-    canCancel: row.status === SALE_RETURN_STATUS.COMPLETED,
-    canEdit: row.status === SALE_RETURN_STATUS.COMPLETED,
+    canCancel: row.status === SALE_DOC_STATUS.COMPLETED,
+    canEdit: row.status === SALE_DOC_STATUS.COMPLETED,
   };
 }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SALE_RETURN_STATUS } from '@butler/api-contracts';
+import { SALE_DOC_STATUS } from '@butler/api-contracts';
 import { useQuery } from '@tanstack/vue-query';
 import { saleReturnApi } from '@/api/sales';
 import { toCapitalAmount } from '@/utils/capital';
@@ -25,7 +25,7 @@ const { data: detailData } = useQuery({
 const { offsetY, offsetX } = usePrintOffset(OFFSET_KEY);
 
 const d = detailData;
-const hasData = computed(() => d.value != null && d.value.status === SALE_RETURN_STATUS.COMPLETED);
+const hasData = computed(() => d.value != null && d.value.status === SALE_DOC_STATUS.COMPLETED);
 // 退款金额 = 价税合计口径；税额拆分仅含税时现（窄纸降噪）
 const taxTotal = computed(() => sumText(...(d.value?.items ?? []).map((i) => i.taxAmount)));
 const hasTax = computed(() => cmpMoney(taxTotal.value, '0') > 0);

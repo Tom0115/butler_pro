@@ -12,7 +12,7 @@ import {
   CategorySaveSchema,
   CategoryUpdateSchema,
 } from '../dictionaries/category.js';
-import { ORDER_ITEMS_MAX, SALE_ITEM_KIND, SaleItemDtoSchema } from '../sales/sales-common.js';
+import { SALE_ITEMS_MAX, SALE_ITEM_KIND, SaleItemDtoSchema } from '../sales/sales-common.js';
 import { PAGE_MAX, PageQuerySchema } from '../core/pagination.js';
 import {
   SaleLastPriceQuerySchema,
@@ -71,9 +71,9 @@ test('最近成交价批量：空选择与上限都给明确中文', () => {
   assert.equal(messageAt(SaleLastPriceQuerySchema.safeParse({ customerId: '1', productIds: [] }), ['productIds']), '请先选择商品');
   const saleTooMany = SaleLastPriceQuerySchema.safeParse({
     customerId: '1',
-    productIds: Array.from({ length: ORDER_ITEMS_MAX + 1 }, (_, i) => String(i + 1)),
+    productIds: Array.from({ length: SALE_ITEMS_MAX + 1 }, (_, i) => String(i + 1)),
   });
-  assert.equal(messageAt(saleTooMany, ['productIds']), `一次最多查询 ${ORDER_ITEMS_MAX} 个商品的最近成交价`);
+  assert.equal(messageAt(saleTooMany, ['productIds']), `一次最多查询 ${SALE_ITEMS_MAX} 个商品的最近成交价`);
 });
 
 
@@ -115,7 +115,7 @@ test('用户名：过短与过长都给明确中文', () => {
 test('单据明细行数上限：销售/退货/进货六处同口径', () => {
   // 2026-10-26：明细数组此前只有 .min(1)——2MB body 等于允许单请求塞几千行，
   // 服务端逐行 insert + 逐商品取行锁会撞超时整单回滚，用户只看到"系统繁忙"。
-  const tooMany = Array.from({ length: ORDER_ITEMS_MAX + 1 }, () => ({
+  const tooMany = Array.from({ length: SALE_ITEMS_MAX + 1 }, () => ({
     productId: '1',
     qty: '1',
     unitPrice: '1.00',
@@ -132,8 +132,8 @@ test('单据明细行数上限：销售/退货/进货六处同口径', () => {
     const issue = result.success
       ? undefined
       : result.error.issues.find((i) => i.path[0] === 'items' && i.code === 'too_big');
-    assert.ok(issue, `${label} 未拦住 ${ORDER_ITEMS_MAX + 1} 行明细`);
-    assert.equal(issue.message, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`);
+    assert.ok(issue, `${label} 未拦住 ${SALE_ITEMS_MAX + 1} 行明细`);
+    assert.equal(issue.message, `一单最多 ${SALE_ITEMS_MAX} 行明细，请拆分成多单`);
     assertChinese(issue.message);
   }
 });

@@ -8,8 +8,7 @@ import { idField, nullableIdField, optionalIdField, versionField } from '../core
 import { TEXT_LIMITS } from '../core/text-limits.js';
 import {
   NamedRefDtoSchema,
-  ORDER_ITEMS_MAX,
-  SALE_DOC_STATUS,
+  SALE_ITEMS_MAX,
   SaleItemDtoSchema,
   SETTLEMENT,
   SaleDocDetailQuerySchema,
@@ -23,25 +22,21 @@ import {
 
 // 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）：开单即出库（C1 两态化）——提交 = 出库扣库存，一个时刻；结算分现结/赊账（settlement，见 settlement.ts）：销售只记应收金额，无实收/付款状态/支付方式字段，赊账进客户往来余额；明细改价不设下限（低于进货价软警示不拦截）；unit_price = 折后成交单价（不含税口径），discount_rate 百分比存档（100 = 无折扣）；整单优惠：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），折前合计 = totalAmount + discountAmount，服务端钳制 0 ≤ 优惠 ≤ 折前价税合计；价税口径（价外税计入应收）：成交价为不含税单价，行级 taxRate 存档 + taxAmount = round2(amount × rate/100) 服务端算落库，应收 = totalAmount = Σ(金额 + 税额) − 优惠，税额合计 taxTotal 单头存档；系统不判断税率合法性、不自动加价——税率填几客户就多付几。
 
-export const SALES_ORDER_STATUS = SALE_DOC_STATUS;
-export type SalesOrderStatus = SaleDocStatus;
+// ---------------- 常量 ----------------
 
-export const SALES_ORDER_STATUS_NAMES: Record<SalesOrderStatus, string> = {
+export const SALES_ORDER_STATUS_NAMES: Record<SaleDocStatus, string> = {
   completed: '已出库',
   cancelled: '已作废',
 };
 
-// 两组 wire 枚举各只此一份（裸字面量归位域常量；零外部消费故不导出）
-const salesOrderStatusSchema = saleDocStatusSchema;
-
-// ---------------- DTO ----------------
+// ---------------- DTO（读） ----------------
 
 export const SalesOrderDtoSchema = z.object({
   id: idField(),
   orderNo: z.string(),
   customerId: idField().nullable(),
   customerName: z.string().nullable(), // null = 散客
-  status: salesOrderStatusSchema,
+  status: saleDocStatusSchema,
   /** 应收 = Σ(金额 + 税额) − 优惠（价税合计口径；现结即实收口径，赊账计往来余额） */
   totalAmount: moneyDtoSchema(),
   /** 税额合计快照 = Σ行税额（折前）；折前价税合计 = totalAmount + discountAmount */
@@ -74,11 +69,11 @@ export const SalesOrderDtoSchema = z.object({
 
 export type SalesOrderDto = z.infer<typeof SalesOrderDtoSchema>;
 
-// ---------------- 输入 ----------------
+// ---------------- 查询 ----------------
 
 export const SalesListQuerySchema = refineDateWindow(
   saleDocListBaseQuerySchema().extend({
-    status: salesOrderStatusSchema.optional(),
+    status: saleDocStatusSchema.optional(),
     creatorId: optionalIdField(),
   }),
   'dateFrom',
@@ -89,6 +84,30 @@ export type SalesListQuery = z.infer<typeof SalesListQuerySchema>;
 /** 业务员选项（筛选用）：销售单创建者去重——数据来自单据本身，无需系统用户管理权限 */
 export const SalesCreatorOptionsDtoSchema = NamedRefDtoSchema;
 export type SalesCreatorOptionsDto = NamedRefDto;
+
+// 最近成交价参考（开单单价格下拉，3.2，2026-09-24）：仅 completed 单（cancelled 交易未发生不参与；两态化后无草稿态），取「该客户×该商品」最近一行明细（明细行倒序，同单多行取最后一行）；unit_price 是折后成交价（实付口径）；散客（customerId 空）前端不查；批量上限与单据行数同尺（SALE_ITEMS_MAX——入参 ⊆ 当前单明细行，合法单据的查询必然在限内）、一次拉齐开单页全部行
+export const SaleLastPriceQuerySchema = z.object({
+  customerId: idField(),
+  productIds: z
+    .array(idField())
+    .min(1, '请先选择商品')
+    .max(SALE_ITEMS_MAX, `一次最多查询 ${SALE_ITEMS_MAX} 个商品的最近成交价`),
+});
+export type SaleLastPriceQuery = z.infer<typeof SaleLastPriceQuerySchema>;
+
+export const SaleLastPriceItemDtoSchema = z.object({
+  productId: idField(),
+  /** 折后成交单价（canonical 两位文本） */
+  unitPrice: moneyDtoSchema(),
+  /** 成交数量（canonical 两位文本——量大优惠场景下数量与价格共同构成参考） */
+  qty: quantityDtoSchema(),
+  /** 业务日期 YYYY-MM-DD（补录单日期可辨） */
+  saleDate: z.string(),
+  orderNo: z.string(),
+});
+export type SaleLastPriceItemDto = z.infer<typeof SaleLastPriceItemDtoSchema>;
+
+// ---------------- 保存 ----------------
 
 export const SalesCreateSchema = z.strictObject({
   customerId: nullableIdField().default(null), // null = 散客
@@ -120,36 +139,16 @@ export const SalesUpdateSchema = z.strictObject({
 });
 export type SalesUpdateDto = z.infer<typeof SalesUpdateSchema>;
 
+// ---------------- 命令体（作废） ----------------
+
 // 作废（2026-10-08 定稿：原因录入退役，警告确认即执行；原因留操作日志不占字段语义）
 export const SalesCancelSchema = z.strictObject({
   id: idField(),
-  cancelReason: nullableTextField('作废原因', 200).default(null),
+  cancelReason: nullableTextField('作废原因', TEXT_LIMITS.remark).default(null),
 });
 export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
 
-// ---------------- 最近成交价参考（开单单价格下拉，3.2，2026-09-24） ----------------
-
-// 口径：仅 completed 单（cancelled 交易未发生不参与；两态化后无草稿态），取「该客户×该商品」最近一行明细（明细行倒序，同单多行取最后一行）；unit_price 是折后成交价（实付口径）；散客（customerId 空）前端不查；批量上限与单据行数同尺（ORDER_ITEMS_MAX——入参 ⊆ 当前单明细行，合法单据的查询必然在限内）、一次拉齐开单页全部行
-export const SaleLastPriceQuerySchema = z.object({
-  customerId: idField(),
-  productIds: z
-    .array(idField())
-    .min(1, '请先选择商品')
-    .max(ORDER_ITEMS_MAX, `一次最多查询 ${ORDER_ITEMS_MAX} 个商品的最近成交价`),
-});
-export type SaleLastPriceQuery = z.infer<typeof SaleLastPriceQuerySchema>;
-
-export const SaleLastPriceItemDtoSchema = z.object({
-  productId: idField(),
-  /** 折后成交单价（canonical 两位文本） */
-  unitPrice: moneyDtoSchema(),
-  /** 成交数量（canonical 两位文本——量大优惠场景下数量与价格共同构成参考） */
-  qty: quantityDtoSchema(),
-  /** 业务日期 YYYY-MM-DD（补录单日期可辨） */
-  saleDate: z.string(),
-  orderNo: z.string(),
-});
-export type SaleLastPriceItemDto = z.infer<typeof SaleLastPriceItemDtoSchema>;
+// ---------------- 端点 ----------------
 
 export const salesContracts = {
   salesList: defineEndpoint('POST', '/sale/list', {

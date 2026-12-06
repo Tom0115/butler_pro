@@ -2,8 +2,7 @@ import {
   LOG_ACTIONS,
   LOG_MODULES,
   SALE_ITEM_KIND,
-  SALE_RETURN_STATUS,
-  SALES_ORDER_STATUS,
+  SALE_DOC_STATUS,
   type LogAction,
   type Settlement,
 } from '@butler/api-contracts';
@@ -23,7 +22,7 @@ import type { OperationLogEntry } from '../../common/logger/operation-log.js';
 import type { PricedSaleLine } from './sale-line.js';
 
 export function isCompletedSalesOrder(status: string): boolean {
-  return status === SALES_ORDER_STATUS.COMPLETED;
+  return status === SALE_DOC_STATUS.COMPLETED;
 }
 
 export function applyOrderDiscount(grossInput: DecInput, discountInput: DecInput): {
@@ -147,7 +146,7 @@ export function saleCancelLogEntry(
 ): OperationLogEntry {
   return saleLogEntry(operator, LOG_ACTIONS.SALES_CANCEL, orderId, `销售单 ${orderNo}`, {
     before: input.before,
-    after: { status: SALES_ORDER_STATUS.CANCELLED },
+    after: { status: SALE_DOC_STATUS.CANCELLED },
     cancelReason: input.cancelReason,
     reversedLines: input.reversedLines,
   });
@@ -214,7 +213,7 @@ export function saleReturnCancelLogEntry(
 ): OperationLogEntry {
   return saleLogEntry(operator, LOG_ACTIONS.SALES_RETURN_CANCEL, returnOrderId, `退货单 ${returnNo}`, {
     before: input.before,
-    after: { status: SALE_RETURN_STATUS.CANCELLED },
+    after: { status: SALE_DOC_STATUS.CANCELLED },
     cancelReason: input.cancelReason,
     reversedLines: input.reversedLines,
   });

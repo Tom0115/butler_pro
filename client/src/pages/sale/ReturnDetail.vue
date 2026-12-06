@@ -5,7 +5,7 @@
 defineOptions({ name: 'SaleReturnDetail' });
 import { NButton, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import { SALE_RETURN_STATUS, SALE_RETURN_STATUS_NAMES } from '@butler/api-contracts';
+import { SALE_DOC_STATUS, SALE_RETURN_STATUS_NAMES } from '@butler/api-contracts';
 import { saleReturnApi } from '@/api/sales';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
@@ -52,7 +52,7 @@ const itemSummary = computed<ProSummarySegment[]>(() => [
 const showActions = computed(
   () =>
     detail.value != null &&
-    (detail.value.canCancel || detail.value.canEdit || detail.value.status === SALE_RETURN_STATUS.COMPLETED),
+    (detail.value.canCancel || detail.value.canEdit || detail.value.status === SALE_DOC_STATUS.COMPLETED),
 );
 
 // ---- 操作：打印（completed 才有凭证意义；C-Lodop 双引擎对齐送货单，失败/不在降级
@@ -110,7 +110,7 @@ function onCancel() {
         <div class="flex flex-wrap items-center gap-x-[36px] gap-y-2.5">
           <span class="text-[20px] font-semibold leading-none tabular-nums">{{ detail.returnNo }}</span>
           <n-tag
-            :type="detail.status === SALE_RETURN_STATUS.COMPLETED ? 'success' : 'default'"
+            :type="detail.status === SALE_DOC_STATUS.COMPLETED ? 'success' : 'default'"
             size="small"
             :bordered="false"
           >
@@ -118,7 +118,7 @@ function onCancel() {
           </n-tag>
           <!-- 作废原因（2026-10-10 理由恢复可选填，有值才展示） -->
           <span
-            v-if="detail.status === SALE_RETURN_STATUS.CANCELLED && detail.cancelReason"
+            v-if="detail.status === SALE_DOC_STATUS.CANCELLED && detail.cancelReason"
             class="text-sm text-error"
           >作废原因：{{ detail.cancelReason }}</span>
         </div>
@@ -223,7 +223,7 @@ function onCancel() {
         修改
       </n-button>
       <n-button
-        v-if="detail?.status === SALE_RETURN_STATUS.COMPLETED"
+        v-if="detail?.status === SALE_DOC_STATUS.COMPLETED"
         @click="onPrint"
       >
         打印退货凭证
