@@ -25,8 +25,8 @@ test.describe('商品不存在统一错误码护栏', () => {
       saleDate: today(),
       items: [{ kind: SALE_ITEM_KIND.STANDARD, productId: MISSING_ID, qty: '1', preDiscountUnitPrice: '1.00', finalUnitPrice: '1.00' }],
     });
-    // 单头不存在优先于商品缺失（4526636e 起 ORDER_NOT_FOUND 前置），missingProductIds 只在单头可寻址时报
-    expect(updated.code).toBe('ORDER_NOT_FOUND');
+    // 单头不存在优先于商品缺失（4526636e 起 SALE_ORDER_NOT_FOUND 前置），missingProductIds 只在单头可寻址时报
+    expect(updated.code).toBe('SALE_ORDER_NOT_FOUND');
   });
 
   test('退货 create/update：PRODUCT_NOT_FOUND + missingProductIds', async ({ page }) => {
@@ -43,8 +43,8 @@ test.describe('商品不存在统一错误码护栏', () => {
       returnDate: today(),
       items: [{ kind: SALE_ITEM_KIND.STANDARD, productId: MISSING_ID, qty: '1', preDiscountUnitPrice: '1.00', finalUnitPrice: '1.00' }],
     });
-    // 单头不存在优先于商品缺失（4526636e 起 ORDER_NOT_FOUND 前置），missingProductIds 只在单头可寻址时报
-    expect(updated.code).toBe('ORDER_NOT_FOUND');
+    // 单头不存在优先于商品缺失（4526636e 起 SALE_RETURN_NOT_FOUND 前置），missingProductIds 只在单头可寻址时报
+    expect(updated.code).toBe('SALE_RETURN_NOT_FOUND');
   });
 
 });

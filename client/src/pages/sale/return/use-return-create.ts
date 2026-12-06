@@ -230,7 +230,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
       toastError(dupMsg);
       return true;
     }
-    if (err.code !== ERR.ORDER.VERSION_CONFLICT) return false;
+    if (err.code !== ERR.SALE.RETURN_VERSION_CONFLICT) return false;
     const target = editTarget.value;
     if (target == null) return false;
     dialog.warning({

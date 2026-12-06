@@ -102,7 +102,7 @@ export function formatDuplicateProductError<T>(
   lines: readonly T[],
   filled: readonly T[],
 ): string | null {
-  if (err.code !== ERR.ORDER.ITEM_PRODUCT_DUPLICATED || !Array.isArray(err.details)) return null;
+  if (err.code !== ERR.SALE.ITEM_PRODUCT_DUPLICATED || !Array.isArray(err.details)) return null;
   const parts: string[] = [];
   for (const item of err.details as Array<{ name?: unknown; spec?: unknown; indices?: unknown }>) {
     if (typeof item?.name !== 'string' || !Array.isArray(item.indices)) continue;

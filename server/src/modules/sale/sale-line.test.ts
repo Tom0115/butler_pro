@@ -278,7 +278,7 @@ describe('buildSaleLines', () => {
     });
     await assert.rejects(
       () => buildSaleLines([standardInput({ productId: '7' }), standardInput({ productId: '7' })], dup.db),
-      (err: unknown) => err instanceof BizException && err.bizCode === ERR.ORDER.ITEM_PRODUCT_DUPLICATED,
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.SALE.ITEM_PRODUCT_DUPLICATED,
     );
     assert.deepEqual(queriedIds, [7n]);
   });

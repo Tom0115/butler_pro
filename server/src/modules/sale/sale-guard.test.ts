@@ -55,7 +55,7 @@ describe('assertProductsPresent（统一 PRODUCT_NOT_FOUND）', () => {
 });
 
 describe('assertNoDuplicateProducts（明细判重）', () => {
-  it('重复时抛 ORDER_ITEM_PRODUCT_DUPLICATED，message 带规格且 details 含下标', () => {
+  it('重复时抛 SALE_ITEM_PRODUCT_DUPLICATED，message 带规格且 details 含下标', () => {
     const byId = new Map([
       [7n, { name: '可乐', spec: '500ml' }],
       [3n, { name: '雪碧', spec: null }],
@@ -76,7 +76,7 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
         ),
       (err: unknown) => {
         assert.ok(err instanceof BizException);
-        assert.equal(err.bizCode, ERR.ORDER.ITEM_PRODUCT_DUPLICATED);
+        assert.equal(err.bizCode, ERR.SALE.ITEM_PRODUCT_DUPLICATED);
         assert.notEqual(err.bizCode, ERR.VALIDATION.FAILED);
         assert.equal(err.bizMessage, '明细中存在重复商品（可乐（500ml）、雪碧），请合并同商品行');
         assert.deepEqual(err.bizDetails, [

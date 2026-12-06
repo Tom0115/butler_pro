@@ -3,7 +3,6 @@ import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { toDbId } from '../../common/utils/wire-id.js';
 import { lockProductsForEdit } from '../product/item/product-lock.js';
-import { ORDER_VERSION_CONFLICT } from './sale-guard.js';
 
 export async function lockSaleProducts(
   tx: Prisma.TransactionClient,
@@ -26,11 +25,11 @@ export function assertDocEditable(
   doc: { status: string; version: number },
   isEditable: (status: string) => boolean,
   expectedVersion: number | undefined,
-  opts: { code: ErrorCode; message: string },
+  opts: { code: ErrorCode; message: string; versionConflict: { code: ErrorCode; message: string } },
 ): void {
   if (!isEditable(doc.status)) throw new BizException(opts.code, opts.message);
   if (expectedVersion !== undefined && doc.version !== expectedVersion) {
-    throw new BizException(ORDER_VERSION_CONFLICT.code, ORDER_VERSION_CONFLICT.message, {
+    throw new BizException(opts.versionConflict.code, opts.versionConflict.message, {
       currentVersion: doc.version,
       expectedVersion,
     });

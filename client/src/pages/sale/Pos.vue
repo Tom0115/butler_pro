@@ -284,7 +284,7 @@ function presentSubmitFailure(err: RequestError): boolean {
     toastError(dupMsg);
     return true;
   }
-  if (err.code !== ERR.ORDER.VERSION_CONFLICT) return false;
+  if (err.code !== ERR.SALE.ORDER_VERSION_CONFLICT) return false;
   const id = sourceId.value;
   if (id == null || sourceMode.value !== 'edit') return false;
   dialog.warning({

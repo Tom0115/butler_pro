@@ -21,7 +21,7 @@ import { OperationLogService } from '../../../common/logger/operation-log.servic
 import { SaleReturnQueryService } from './sale-return-query.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { parseDate } from '../../../common/utils/date.js';
-import { ORDER_VERSION_CONFLICT, SALE_RETURN_NOT_FOUND, saleFkGuard } from '../sale-guard.js';
+import { SALE_RETURN_NOT_FOUND, SALE_RETURN_VERSION_CONFLICT, saleFkGuard } from '../sale-guard.js';
 import { nextOrderNo } from '../sale-order-no.js';
 import { buildSaleLines, saleItemCreateData, type PricedSaleLine } from '../sale-line.js';
 import { assertDocEditable, lockSaleProducts } from '../sale-lock.js';
@@ -51,7 +51,7 @@ async function lockEditableSaleReturnOrder(
   tx: Prisma.TransactionClient,
   id: bigint,
   expectedVersion: number | undefined,
-  opts: { code: ErrorCode; message: string },
+  opts: { code: ErrorCode; message: string; versionConflict: { code: ErrorCode; message: string } },
 ): Promise<LockedSaleReturnOrder> {
   const rows = await tx.$queryRaw<
     Array<{
@@ -165,13 +165,14 @@ export class SaleReturnService {
   async update(dto: SaleReturnUpdateDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      saleFkGuard('saleReturnUpdate', ORDER_VERSION_CONFLICT),
+      saleFkGuard('saleReturnUpdate', SALE_RETURN_VERSION_CONFLICT),
       async (tx) => {
       const requestedCustomerId = dto.customerId;
       const customer = requestedCustomerId != null ? await lockCustomerRow(tx, requestedCustomerId) : null;
       const order = await lockEditableSaleReturnOrder(tx, toDbId(dto.id), dto.expectedVersion, {
-        code: ERR.ORDER.NOT_EDITABLE,
+        code: ERR.SALE.RETURN_NOT_EDITABLE,
         message: '仅已确认的退货单可编辑',
+        versionConflict: SALE_RETURN_VERSION_CONFLICT,
       });
       const retained = requestedCustomerId != null && order.customerId === toDbId(requestedCustomerId);
       if (customer) assertCustomerEnabled(customer, retained);
@@ -242,11 +243,12 @@ export class SaleReturnService {
   async cancel(dto: SaleReturnCancelDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      saleFkGuard('saleReturnCancel', ORDER_VERSION_CONFLICT),
+      saleFkGuard('saleReturnCancel', SALE_RETURN_VERSION_CONFLICT),
       async (tx) => {
       const order = await lockEditableSaleReturnOrder(tx, toDbId(dto.id), undefined, {
-        code: ERR.ORDER.NOT_CANCELLABLE,
+        code: ERR.SALE.RETURN_NOT_CANCELLABLE,
         message: '该退货单已作废',
+        versionConflict: SALE_RETURN_VERSION_CONFLICT,
       });
       const items = await tx.saleReturnItem.findMany({
         where: { returnOrderId: toDbId(dto.id) },

@@ -41,7 +41,7 @@ export function assertProductsPresent(
 }
 
 export const SALE_ITEM_PRODUCT_DUPLICATED = {
-  code: ERR.ORDER.ITEM_PRODUCT_DUPLICATED,
+  code: ERR.SALE.ITEM_PRODUCT_DUPLICATED,
   message: '明细中存在重复商品，请合并同商品行',
 };
 
@@ -93,14 +93,19 @@ export function assertNoDuplicateProducts(
   }
 }
 
-export const ORDER_VERSION_CONFLICT = {
-  code: ERR.ORDER.VERSION_CONFLICT,
+export const SALE_ORDER_VERSION_CONFLICT = {
+  code: ERR.SALE.ORDER_VERSION_CONFLICT,
   message: '单据已被他人修改，请刷新后重试',
 };
 
-export const SALE_ORDER_NOT_FOUND = { code: ERR.ORDER.NOT_FOUND, message: '销售单不存在或已被删除' };
+export const SALE_RETURN_VERSION_CONFLICT = {
+  code: ERR.SALE.RETURN_VERSION_CONFLICT,
+  message: '单据已被他人修改，请刷新后重试',
+};
 
-export const SALE_RETURN_NOT_FOUND = { code: ERR.ORDER.NOT_FOUND, message: '退货单不存在或已被删除' };
+export const SALE_ORDER_NOT_FOUND = { code: ERR.SALE.ORDER_NOT_FOUND, message: '销售单不存在或已被删除' };
+
+export const SALE_RETURN_NOT_FOUND = { code: ERR.SALE.RETURN_NOT_FOUND, message: '退货单不存在或已被删除' };
 
 export function saleFkGuard(context: string, notFound?: { code: ErrorCode; message: string }) {
   return {
@@ -114,7 +119,7 @@ export function saleFkGuard(context: string, notFound?: { code: ErrorCode; messa
       }
       if (field.includes('sales_order')) {
         return {
-          code: ERR.ORDER.NOT_FOUND,
+          code: ERR.SALE.ORDER_NOT_FOUND,
           message: '原销售单不存在或已被删除；原单仅为可选带数，可直接不关联原单重新提交',
         };
       }

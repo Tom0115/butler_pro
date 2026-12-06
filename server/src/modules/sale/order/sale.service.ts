@@ -17,7 +17,7 @@ import { withWriteTx } from '../../../common/db/write-tx.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { parseDate } from '../../../common/utils/date.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
-import { ORDER_VERSION_CONFLICT, SALE_ORDER_NOT_FOUND, saleFkGuard } from '../sale-guard.js';
+import { SALE_ORDER_NOT_FOUND, SALE_ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-guard.js';
 import { nextOrderNo } from '../sale-order-no.js';
 import { buildSaleLines, saleItemCreateData, type PricedSaleLine } from '../sale-line.js';
 import { assertDocEditable, lockSaleProducts } from '../sale-lock.js';
@@ -49,7 +49,7 @@ async function lockEditableSaleOrder(
   tx: Prisma.TransactionClient,
   id: string,
   expectedVersion: number | undefined,
-  opts: { code: ErrorCode; message: string },
+  opts: { code: ErrorCode; message: string; versionConflict: { code: ErrorCode; message: string } },
 ): Promise<LockedSaleOrder> {
   const rows = await tx.$queryRaw<
     Array<{
@@ -158,13 +158,14 @@ export class SaleService {
   async update(dto: SalesUpdateDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      saleFkGuard('salesUpdate', ORDER_VERSION_CONFLICT),
+      saleFkGuard('salesUpdate', SALE_ORDER_VERSION_CONFLICT),
       async (tx) => {
       const requestedCustomerId = dto.customerId;
       const customer = requestedCustomerId != null ? await lockCustomerRow(tx, requestedCustomerId) : null;
       const locked = await lockEditableSaleOrder(tx, dto.id, dto.expectedVersion, {
-        code: ERR.ORDER.NOT_EDITABLE,
+        code: ERR.SALE.ORDER_NOT_EDITABLE,
         message: '仅已出库的销售单可编辑',
+        versionConflict: SALE_ORDER_VERSION_CONFLICT,
       });
       if (customer) {
         const retained = requestedCustomerId != null && locked.customerId === toDbId(requestedCustomerId);
@@ -233,11 +234,12 @@ export class SaleService {
   async cancel(dto: SalesCancelDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      saleFkGuard('salesCancel', ORDER_VERSION_CONFLICT),
+      saleFkGuard('salesCancel', SALE_ORDER_VERSION_CONFLICT),
       async (tx) => {
       const locked = await lockEditableSaleOrder(tx, dto.id, undefined, {
-        code: ERR.ORDER.NOT_CANCELLABLE,
+        code: ERR.SALE.ORDER_NOT_CANCELLABLE,
         message: '该销售单已作废',
+        versionConflict: SALE_ORDER_VERSION_CONFLICT,
       });
       const items = await tx.salesOrderItem.findMany({
         where: { salesOrderId: toDbId(dto.id) },

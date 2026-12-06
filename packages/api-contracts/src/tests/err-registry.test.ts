@@ -36,9 +36,17 @@ test('叶子值恒等于 域名_键名 派生（顶层 OK 例外）', () => {
 });
 
 test('退役错误码不复活', () => {
-  const RETIRED: string[] = ['AUTH_USERNAME_EXISTS'];
+  const RETIRED: string[] = [
+    'AUTH_USERNAME_EXISTS',
+    'ORDER_NOT_FOUND',
+    'ORDER_NOT_EDITABLE',
+    'ORDER_NOT_CANCELLABLE',
+    'ORDER_VERSION_CONFLICT',
+    'ORDER_ITEM_PRODUCT_DUPLICATED',
+  ];
   for (const { path, value } of ALL_LEAVES) {
     assert.ok(!RETIRED.includes(value), `${path.join('.')} 复活了退役码 ${value}`);
   }
   assert.ok(!('USERNAME_EXISTS' in ERR.AUTH), 'AUTH 域不得再出现 USERNAME_* 键（用户重名已归位 SYSTEM_USERNAME_EXISTS）');
+  assert.ok(!('ORDER' in ERR), 'ORDER 域已退役（2026-12-06 归位 SALE 域实体分层），不得重建');
 });
