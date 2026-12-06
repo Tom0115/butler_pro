@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { UnitService } from './dictionaries/unit.service.js';
 import { BrandService } from './dictionaries/brand.service.js';
+import { BrandQueryService } from './dictionaries/brand-query.service.js';
 import { CategoryService } from './dictionaries/category.service.js';
 import { ProductCreateService } from './item/product-create.service.js';
 import { ProductInsertService } from './item/product-insert.service.js';
@@ -21,6 +22,7 @@ import { ProductController } from './product.controller.js';
   providers: [
     UnitService,
     BrandService,
+    BrandQueryService,
     CategoryService,
     ProductQueryService,
     ProductSuggestService,

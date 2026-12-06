@@ -6,6 +6,7 @@ import {
   LOG_MODULES,
   normalizeForDup,
   type BrandDto,
+  type BrandListQuery,
   type BrandSaveDto,
   type BrandUpdateDto,
 } from '@butler/api-contracts';
@@ -34,6 +35,12 @@ export const BRAND_ROW_SELECT = {
 } satisfies Prisma.BrandSelect;
 
 export type BrandRow = Prisma.BrandGetPayload<{ select: typeof BRAND_ROW_SELECT }>;
+
+export function brandListConditions(query: BrandListQuery): Prisma.Sql[] {
+  const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
+  if (query.status) conditions.push(Prisma.sql`status = ${query.status}::"BrandStatus"`);
+  return conditions;
+}
 
 export const BRAND_NOT_FOUND = {
   code: ERR.DICTIONARY.BRAND_NOT_FOUND,

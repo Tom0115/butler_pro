@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BRAND_STATUS, ERR } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { BrandService } from '../brand.service.js';
+import { BrandQueryService } from '../brand-query.service.js';
 import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
 import type { OperationLogService } from '../../../../common/logger/operation-log.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
@@ -10,27 +11,32 @@ import { BizException } from '../../../../common/exceptions/biz.exception.js';
 type LogEntry = Record<string, unknown>;
 const operator = { id: 1n, username: 'tester' } as never;
 
+function makeQueryService(prisma: Record<string, unknown>) {
+  return new BrandQueryService(prisma as unknown as PrismaService);
+}
+
 function makeService(prisma: Record<string, unknown>, logs: LogEntry[]) {
   const opLog = { log: async (entry: LogEntry) => logs.push(entry) };
   return new BrandService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
+    makeQueryService(prisma),
   );
 }
 
 describe('list 单条语句查询', () => {
-  it('rows+total 由一条「count 子查询 LEFT JOIN 分页子查询」返回，status 参数化，行与 DTO 同形（无 productCount）', async () => {
+  it('rows+total 由一条「WITH filtered/page/total 三段 CTE」返回，status 参数化，行与 DTO 同形（无 productCount）', async () => {
     const calls: Array<{ text: string; values: unknown[] }> = [];
     const prisma = {
       $queryRaw: async (q: { strings: string[]; values: unknown[] }) => {
         calls.push({ text: q.strings.join('?'), values: q.values });
         return [
-          { id: 1n, name: '正泰', status: 'enabled', remark: null, createdAt: new Date(), version: 0, total_count: 2n },
-          { id: 2n, name: '德力西', status: 'disabled', remark: null, createdAt: new Date(), version: 0, total_count: 2n },
+          { id: 1n, name: '正泰', status: 'enabled', remark: null, createdAt: new Date(), version: 0, total: 2n },
+          { id: 2n, name: '德力西', status: 'disabled', remark: null, createdAt: new Date(), version: 0, total: 2n },
         ];
       },
     };
-    const service = makeService(prisma, []);
+    const service = makeQueryService(prisma);
     const r = await service.list({
       keyword: undefined,
       status: BRAND_STATUS.DISABLED,
@@ -39,21 +45,22 @@ describe('list 单条语句查询', () => {
     });
     assert.equal(r.total, 2);
     assert.deepEqual(Object.keys(r.list[0]!).sort(), ['createdAt', 'id', 'name', 'remark', 'status', 'version']);
-    assert.ok(calls[0]!.text.includes('count(*) AS total_count'));
-    assert.ok(calls[0]!.text.includes('LEFT JOIN'));
+    assert.ok(calls[0]!.text.includes('WITH filtered AS'));
+    assert.ok(calls[0]!.text.includes('count(*)::bigint AS total FROM filtered'));
+    assert.ok(calls[0]!.text.includes('LEFT JOIN page p ON TRUE'));
     assert.ok(calls[0]!.text.includes('status ='));
     assert.deepEqual(calls[0]!.values.slice(-2), [20, 0]);
   });
 
-  it('空页只发一条 SQL：total 取自保底行并剥掉，不再二次计数', async () => {
+  it('空页只发一条 SQL：total 取自 LEFT JOIN 保底行并剥掉，不再二次计数', async () => {
     const calls: Array<{ text: string; values: unknown[] }> = [];
     const prisma = {
       $queryRaw: async (q: { strings: string[]; values: unknown[] }) => {
         calls.push({ text: q.strings.join('?'), values: q.values });
-        return [{ id: null, name: null, status: null, remark: null, createdAt: null, version: null, total_count: 7n }];
+        return [{ id: null, name: null, status: null, remark: null, createdAt: null, version: null, total: 7n }];
       },
     };
-    const service = makeService(prisma, []);
+    const service = makeQueryService(prisma);
     const r = await service.list({ keyword: undefined, page: 99, pageSize: 20 });
     assert.deepEqual(r.list, []);
     assert.equal(r.total, 7);
@@ -70,7 +77,7 @@ describe('品牌关键字走 searchText', () => {
         return [];
       },
     };
-    const service = makeService(prisma, []);
+    const service = makeQueryService(prisma);
     await service.list({ keyword: 'GONGNIU', page: 1, pageSize: 20 });
     assert.ok(calls[0]!.text.includes('search_text LIKE'));
     assert.equal(calls[0]!.text.includes('name ILIKE'), false);
@@ -86,15 +93,15 @@ describe('品牌关键字走 searchText', () => {
         return [];
       },
     };
-    const service = makeService(prisma, []);
+    const service = makeQueryService(prisma);
     await service.list({ keyword: 'AB-CD 电机', page: 1, pageSize: 20 });
     assert.ok(calls[0]!.values.includes('%ab-cd%'), 'raw needle 保符号');
     assert.ok(calls[0]!.values.includes('%abcd%'), 'compact needle 兜符号变体');
     assert.ok(calls[0]!.values.includes('%电机%'));
     assert.equal(
       calls[0]!.text.split('search_text LIKE').length - 1,
-      6,
-      'precise 档：符号词 raw+compact 两枚、纯汉字词合一，count 与分页各嵌一遍 whereSql（3×2）',
+      3,
+      'precise 档：符号词 raw+compact 两枚、纯汉字词合一，CTE WHERE 单写（3）',
     );
   });
 
@@ -114,7 +121,7 @@ describe('options', () => {
         },
       },
     };
-    const service = makeService(prisma, []);
+    const service = makeQueryService(prisma);
     const r = await service.options();
     assert.deepEqual(args, {
       orderBy: { id: 'desc' },
@@ -215,6 +222,7 @@ function makeServiceWithOpts(
   return new BrandService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
+    makeQueryService(prisma),
   );
 }
 

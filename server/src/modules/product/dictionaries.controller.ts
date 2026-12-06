@@ -44,6 +44,7 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../../common/security/auth-context.js';
 import type { AuthUser } from '../../common/security/auth-context.js';
 import { BrandService } from './dictionaries/brand.service.js';
+import { BrandQueryService } from './dictionaries/brand-query.service.js';
 import { CategoryService } from './dictionaries/category.service.js';
 import { UnitService } from './dictionaries/unit.service.js';
 
@@ -51,13 +52,14 @@ import { UnitService } from './dictionaries/unit.service.js';
 export class DictionariesController {
   constructor(
     private readonly brand: BrandService,
+    private readonly brandQuery: BrandQueryService,
     private readonly unit: UnitService,
     private readonly category: CategoryService,
   ) {}
 
   @Post('brand/list')
   brandList(@Body(new ZodValidationPipe(BrandListQuerySchema)) query: BrandListQuery) {
-    return this.brand.list(query);
+    return this.brandQuery.list(query);
   }
 
   @Post('brand/create')
@@ -86,12 +88,12 @@ export class DictionariesController {
 
   @Post('brand/options')
   brandOptions() {
-    return this.brand.options();
+    return this.brandQuery.options();
   }
 
   @Post('brand/detail')
   brandDetail(@Body(new ZodValidationPipe(BrandIdSchema)) dto: BrandIdDto): Promise<BrandDto> {
-    return this.brand.detail(dto);
+    return this.brandQuery.detail(dto);
   }
 
   @Post('brand/batch-status')

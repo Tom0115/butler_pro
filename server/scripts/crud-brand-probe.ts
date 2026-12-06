@@ -5,6 +5,7 @@ import { BRAND_STATUS, ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { OperationLogService } from '../src/common/logger/operation-log.service.js';
 import { BrandService } from '../src/modules/product/dictionaries/brand.service.js';
+import { BrandQueryService } from '../src/modules/product/dictionaries/brand-query.service.js';
 import { buildBrandSearchText } from '../src/modules/product/dictionaries/brand-search-text.js';
 import { normalizeForDup } from '@butler/api-contracts';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
@@ -35,7 +36,8 @@ const CONCURRENCY = 50;
 async function main() {
 
   const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
-  const service = new BrandService(prisma, new OperationLogService(prisma));
+  const service = new BrandService(prisma, new OperationLogService(prisma), new BrandQueryService(prisma));
+  const queryService = new BrandQueryService(prisma);
 
   const name = `__probe_品牌_${Date.now()}`;
   let brandId: bigint | null = null;
@@ -368,7 +370,7 @@ async function main() {
     for (let i = 0; i < 40; i += 1) {
       const pageSize = 20;
       const page = 2;
-      const r = await service.list({ page, pageSize } as never);
+      const r = await queryService.list({ page, pageSize } as never);
       const expected = Math.min(pageSize, Math.max(0, r.total - (page - 1) * pageSize));
       if (r.list.length !== expected) {
         mismatch = `total=${r.total} list=${r.list.length} expected=${expected}`;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { BRAND_STATUS, ERR } from '@butler/api-contracts';
 import { BrandService } from '../brand.service.js';
+import { BrandQueryService } from '../brand-query.service.js';
 import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
 import type { OperationLogService } from '../../../../common/logger/operation-log.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
@@ -52,6 +53,7 @@ function stubService(opts: {
   const service = new BrandService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
+    new BrandQueryService(prisma as unknown as PrismaService),
   );
   return { service, logs, txSeen };
 }
@@ -278,6 +280,7 @@ function stubUpdate(opts: {
   const service = new BrandService(
     withTx as unknown as PrismaService,
     opLog as unknown as OperationLogService,
+    new BrandQueryService(withTx as unknown as PrismaService),
   );
   return { service, logs };
 }
@@ -441,6 +444,7 @@ function stubBatchStatus(opts: { changed?: bigint[]; existing?: bigint[]; logs?:
   const service = new BrandService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
+    new BrandQueryService(prisma as unknown as PrismaService),
   );
   return { service, logs, txSeen };
 }

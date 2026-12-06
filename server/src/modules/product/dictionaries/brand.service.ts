@@ -8,23 +8,12 @@ import type {
   BrandBatchStatusDto,
   BrandDeleteDto,
   BrandDto,
-  BrandIdDto,
-  BrandListQuery,
   BrandSaveDto,
   BrandUpdateDto,
 } from '@butler/api-contracts';
-import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import { casUpdate } from '../../../common/crud/cas.js';
-import {
-  buildProductSearchPlan,
-  buildProductSearchWhere,
-  relevanceOrderSql,
-  type ProductSearchPhase,
-  type ProductSearchPlan,
-} from '../item/product-search.js';
 import { OperationLogService } from '../../../common/logger/operation-log.service.js';
 import type { AuthUser } from '../../../common/security/auth-context.js';
 import { runRowDelete } from '../../../common/crud/row-delete.js';
@@ -37,109 +26,24 @@ import {
   BRAND_DUP_CREATE,
   BRAND_DUP_UPDATE,
   BRAND_IN_USE_MESSAGE,
-  BRAND_IN_USE_REASON,
-  BRAND_NOT_FOUND,
   BRAND_ROW_SELECT,
   brandAuditSnapshot,
   brandCreateLogEntry,
   brandUpdateLogEntry,
-  nextBrandSearchPhase,
   planBrandUpdate,
   toBrandCreateData,
   toBrandDto,
   type BrandRow,
-  type BrandSearchPhaseOutcome,
 } from './brand-plan.js';
-
-type BrandPageRow = {
-  id: bigint | null;
-  name: string;
-  status: string;
-  remark: string | null;
-  createdAt: Date;
-  version: number;
-  total_count: bigint | number;
-};
-
-type BrandListPage = { list: BrandDto[]; total: number };
+import { BrandQueryService } from './brand-query.service.js';
 
 @Injectable()
 export class BrandService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,
+    private readonly querySvc: BrandQueryService,
   ) {}
-
-  async list(query: BrandListQuery): Promise<BrandListPage> {
-    const base: Prisma.Sql[] = [];
-    if (query.status) base.push(Prisma.sql`status = ${query.status}::"BrandStatus"`);
-    const keyword = query.keyword ?? '';
-    if (!keyword.trim()) return this.fetchPage(query, base, null);
-
-    const plan = buildProductSearchPlan(keyword);
-    const executed: BrandSearchPhaseOutcome[] = [];
-    let page: BrandListPage | null = null;
-    for (;;) {
-      const phase = nextBrandSearchPhase(plan, executed);
-      if (phase == null) return page!;
-      const result = await this.fetchPage(query, base, { plan, phase });
-      executed.push({ phase, total: result.total });
-      page = result;
-    }
-  }
-
-  private async fetchPage(
-    query: BrandListQuery,
-    base: Prisma.Sql[],
-    search: { plan: ProductSearchPlan; phase: ProductSearchPhase } | null,
-  ): Promise<BrandListPage> {
-    const kw = search
-      ? await buildProductSearchWhere(this.prisma, search.plan, search.phase, base, 'brands', {
-          brandSurface: false,
-        })
-      : null;
-    const whereSql = kw
-      ? Prisma.sql`WHERE ${kw}`
-      : base.length > 0
-        ? Prisma.sql`WHERE ${Prisma.join(base, ' AND ')}`
-        : Prisma.empty;
-    const orderSql = search
-      ? Prisma.sql`ORDER BY ${relevanceOrderSql(
-          search.plan.q,
-          search.phase === 'fallback-split' ? (search.plan.looseWords ?? search.plan.words) : search.plan.words,
-          undefined,
-          { specSurface: false },
-        )}`
-      : Prisma.sql`ORDER BY id DESC`;
-    const skip = (query.page - 1) * query.pageSize;
-    const rows = await this.prisma.$queryRaw<BrandPageRow[]>(Prisma.sql`
-      SELECT p.*, c.total_count
-      FROM (SELECT count(*) AS total_count FROM brands ${whereSql}) c
-      LEFT JOIN (
-        SELECT id, name, status::text AS status, remark, created_at AS "createdAt", version
-        FROM brands
-        ${whereSql}
-        ${orderSql}
-        LIMIT ${query.pageSize} OFFSET ${skip}
-      ) p ON true
-    `);
-    const total = Number(rows[0]?.total_count ?? 0);
-    return {
-      list: rows
-        .filter((r): r is BrandPageRow & { id: bigint } => r.id != null)
-        .map((r) => toBrandDto(r)),
-      total,
-    };
-  }
-
-  async detail(query: BrandIdDto): Promise<BrandDto> {
-    const row = await this.prisma.brand.findUnique({
-      where: { id: toDbId(query.id) },
-      select: BRAND_ROW_SELECT,
-    });
-    if (!row) throw new BizException(BRAND_NOT_FOUND.code, BRAND_NOT_FOUND.message);
-    return toBrandDto(row);
-  }
 
   async create(dto: BrandSaveDto, operator: AuthUser): Promise<BrandDto> {
     return withWriteTx(
@@ -197,7 +101,7 @@ export class BrandService {
       loadBefore: (tx) => tx.brand.findUnique({ where: { id }, select: BRAND_ROW_SELECT }),
       snapshot: brandAuditSnapshot,
       inUseReason: async (tx, id) =>
-        (await this.findInUseReasons([id], tx)).get(toWireId(id)) ?? null,
+        (await this.querySvc.findInUseReasons([id], tx)).get(toWireId(id)) ?? null,
       deleteRow: async (tx, where) => (await tx.brand.deleteMany({ where })).count,
     });
   }
@@ -249,41 +153,9 @@ export class BrandService {
           where: { id: { in: ids } },
           select: { id: true, name: true },
         }),
-      inUseReasons: (ids, tx) => this.findInUseReasons(ids, tx ?? this.prisma),
+      inUseReasons: (ids, tx) => this.querySvc.findInUseReasons(ids, tx ?? this.prisma),
       deleteRows: async (tx, ids) =>
         (await tx.brand.deleteMany({ where: { id: { in: ids } } })).count,
     });
-  }
-
-  private async findInUseReasons(
-    ids: bigint[],
-    db: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<Map<string, string>> {
-    if (ids.length === 0) return new Map();
-    const rows = await db.product.groupBy({
-      by: ['brandId'],
-      where: { brandId: { in: ids } },
-      _count: { _all: true },
-    });
-    return new Map(
-      rows
-        .filter((r): r is typeof r & { brandId: bigint } => r.brandId !== null)
-        .map((r) => [toWireId(r.brandId), BRAND_IN_USE_REASON]),
-    );
-  }
-
-  async options() {
-    const rows = await this.prisma.brand.findMany({
-      orderBy: { id: 'desc' },
-      select: { id: true, name: true, status: true, searchText: true },
-    });
-    return {
-      list: rows.map((r) => ({
-        id: toWireId(r.id),
-        name: r.name,
-        status: r.status as BrandDto['status'],
-        searchText: r.searchText,
-      })),
-    };
   }
 }
