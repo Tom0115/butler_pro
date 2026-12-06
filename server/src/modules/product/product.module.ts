@@ -15,10 +15,8 @@ import { ProductImportCommitService } from './import/product-import-commit.servi
 import { ProductImportController } from './import/product-import.controller.js';
 import { DictionariesController } from './dictionaries.controller.js';
 import { ProductController } from './product.controller.js';
-import { InventoryModule } from '../inventory/inventory.module.js';
 
 @Module({
-  imports: [InventoryModule],
   controllers: [DictionariesController, ProductController, ProductImportController],
   providers: [
     UnitService,

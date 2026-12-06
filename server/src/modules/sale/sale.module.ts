@@ -4,10 +4,8 @@ import { SaleService } from './order/sale.service.js';
 import { SaleQueryService } from './order/sale-query.service.js';
 import { SaleReturnService } from './return/sale-return.service.js';
 import { SaleReturnQueryService } from './return/sale-return-query.service.js';
-import { InventoryModule } from '../inventory/inventory.module.js';
 
 @Module({
-  imports: [InventoryModule],
   controllers: [SaleController],
   providers: [SaleService, SaleQueryService, SaleReturnService, SaleReturnQueryService],
 })

@@ -10,29 +10,29 @@ import {
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.decorators.js';
-import { InventoryService } from './stock/inventory.service.js';
-import { InventoryAdjustService } from './stock/inventory-adjust.service.js';
+import { InventoryQueryService } from './inventory-query.service.js';
+import { InventoryAdjustService } from './inventory-adjust.service.js';
 
 @Controller('inventory')
 export class InventoryController {
   constructor(
-    private readonly inventory: InventoryService,
+    private readonly query: InventoryQueryService,
     private readonly adjust: InventoryAdjustService,
   ) {}
 
   @Post('stock/list')
   stockList(@Body(new ZodValidationPipe(StockListQuerySchema)) query: StockListQuery) {
-    return this.inventory.stockList(query);
+    return this.query.stockList(query);
   }
 
   @Post('stock/warning-count')
   stockWarningCount() {
-    return this.inventory.stockWarningCount();
+    return this.query.stockWarningCount();
   }
 
   @Post('records/list')
   recordList(@Body(new ZodValidationPipe(InventoryRecordListQuerySchema)) query: InventoryRecordListQuery) {
-    return this.inventory.recordList(query);
+    return this.query.recordList(query);
   }
 
   @Post('adjust/create')

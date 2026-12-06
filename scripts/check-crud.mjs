@@ -350,7 +350,7 @@ const REGISTRY = [
     },
   },
   {
-    file: 'server/src/modules/inventory/stock/inventory-adjust.service.ts',
+    file: 'server/src/modules/inventory/inventory-adjust.service.ts',
     methods: {
       create: [WRITE_TX, AUDIT_TX, [/lockProductForEdit\(/, '调整必须先锁商品行（锁序 products→inventories）']],
     },
@@ -398,7 +398,7 @@ let checked = 0;
 const CHANGE_STOCK_CALLERS = {
   'server/src/modules/product/item/product-insert.service.ts':
     '建档期初：同一事务里刚建的商品，库存行必不存在（applyOpeningStock 专用快路径）',
-  'server/src/modules/inventory/stock/inventory-adjust.service.ts':
+  'server/src/modules/inventory/inventory-adjust.service.ts':
     '函数内先 lockProductForEdit(tx, productId) 再 changeStock',
   'server/src/modules/sale/sale-stock.ts':
     '销售域四动线（sale_out/reverse_sale/sale_return/reverse_return）唯一动库出口；商品行锁在上游：开单先 lockSaleProducts，编辑/作废先锁单头与「旧∪新」明细（order/return 两 service）',
@@ -419,7 +419,7 @@ function collectSourceFiles(dir) {
 
 const stockCallers = collectSourceFiles(join(ROOT, 'server', 'src'))
   .map((path) => ({ path, rel: relative(ROOT, path).replace(/\\/g, '/') }))
-  .filter((f) => f.rel !== 'server/src/modules/inventory/stock/inventory.service.ts')
+  .filter((f) => f.rel !== 'server/src/modules/inventory/inventory-stock.ts')
   .filter((f) => STOCK_WRITE_RE.test(readFileSync(f.path, 'utf8')))
   .map((f) => f.rel);
 
