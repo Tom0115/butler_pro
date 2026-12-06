@@ -5,32 +5,30 @@ import {
   LOG_ACTIONS,
   SALES_ORDER_STATUS,
   SETTLEMENT,
+  type ErrorCode,
   type Settlement,
   type SalesCancelDto,
   type SalesCreateDto,
   type SalesUpdateDto,
 } from '@butler/api-contracts';
+import { negateQuantity } from '@butler/money-kernel';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
-import { ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-guard.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { parseDate } from '../../../common/utils/date.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
+import { ORDER_VERSION_CONFLICT, SALE_ORDER_NOT_FOUND, saleFkGuard } from '../sale-guard.js';
 import { nextOrderNo } from '../sale-order-no.js';
-import { buildSaleLines } from '../sale-line.js';
-import { lockSaleProducts } from '../sale-shared.js';
+import { buildSaleLines, saleItemCreateData, type PricedSaleLine } from '../sale-line.js';
+import { assertDocEditable, lockSaleProducts } from '../sale-lock.js';
+import { calculateSaleOrderTotals, isCompletedSalesOrder, sumSaleQty } from '../sale-plan.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
-import {
-  lockEditableSaleOrder,
-  logSaleAction,
-  reverseSaleStock,
-  saleOrderCommonData,
-} from './sale-write.js';
-import { calculateSaleOrderTotals, sumSaleQty } from '../sale-plan.js';
-import { negateQuantity } from '@butler/money-kernel';
-import { toDbId } from '../../../common/utils/wire-id.js';
+import { logSaleAction, reverseSaleStock } from './sale-write.js';
 
 export interface SaleOutboundLine {
   productId: bigint | null;
@@ -57,6 +55,75 @@ export async function saleOutbound(
       operatorId,
     });
   }
+}
+
+type LockedSaleOrder = {
+  status: string;
+  orderNo: string;
+  customerId: bigint | null;
+  settlement: Settlement;
+  totalAmount: string;
+  discountAmount: string;
+  version: number;
+};
+
+async function lockEditableSaleOrder(
+  tx: Prisma.TransactionClient,
+  id: string,
+  expectedVersion: number | undefined,
+  opts: { code: ErrorCode; message: string },
+): Promise<LockedSaleOrder> {
+  const rows = await tx.$queryRaw<
+    Array<{
+      status: string;
+      order_no: string;
+      customer_id: bigint | null;
+      settlement: Settlement;
+      total_amount: string;
+      discount_amount: string;
+      version: number;
+    }>
+  >`
+    SELECT status::text AS status, order_no, customer_id, settlement::text AS settlement,
+           total_amount::text AS total_amount, discount_amount::text AS discount_amount,
+           version
+    FROM sales_orders WHERE id = ${toDbId(id)} FOR UPDATE
+  `;
+  if (rows.length === 0) throw new BizException(SALE_ORDER_NOT_FOUND.code, SALE_ORDER_NOT_FOUND.message);
+  const r = rows[0];
+  const locked: LockedSaleOrder = {
+    status: r.status,
+    orderNo: r.order_no,
+    customerId: r.customer_id,
+    settlement: r.settlement,
+    totalAmount: r.total_amount,
+    discountAmount: r.discount_amount,
+    version: r.version,
+  };
+  assertDocEditable(locked, isCompletedSalesOrder, expectedVersion, opts);
+  return locked;
+}
+
+function saleOrderCommonData(input: {
+  customerId: bigint | null;
+  settlement: Settlement;
+  totalAmount: string;
+  taxTotal: string;
+  discountAmount: string;
+  saleDate: string;
+  remark: string | null | undefined;
+  lines: PricedSaleLine[];
+}) {
+  return {
+    customerId: input.customerId,
+    settlement: input.settlement,
+    totalAmount: input.totalAmount,
+    taxTotal: input.taxTotal,
+    discountAmount: input.discountAmount,
+    saleDate: parseDate(input.saleDate),
+    remark: input.remark,
+    items: { create: input.lines.map(saleItemCreateData) },
+  };
 }
 
 @Injectable()

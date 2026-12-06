@@ -1,30 +1,102 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, LOG_ACTIONS, SALE_RETURN_STATUS, SETTLEMENT, type Settlement } from '@butler/api-contracts';
+import {
+  ERR,
+  LOG_ACTIONS,
+  SALE_RETURN_STATUS,
+  SETTLEMENT,
+  type ErrorCode,
+  type SaleReturnStatus,
+  type Settlement,
+} from '@butler/api-contracts';
 import type {
   SaleReturnCancelDto,
   SaleReturnCreateDto,
   SaleReturnUpdateDto,
 } from '@butler/api-contracts';
 import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
-import { ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-guard.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { parseDate } from '../../../common/utils/date.js';
+import { ORDER_VERSION_CONFLICT, SALE_RETURN_NOT_FOUND, saleFkGuard } from '../sale-guard.js';
 import { nextOrderNo } from '../sale-order-no.js';
-import { buildSaleLines } from '../sale-line.js';
-import { lockSaleProducts } from '../sale-shared.js';
+import { buildSaleLines, saleItemCreateData, type PricedSaleLine } from '../sale-line.js';
+import { assertDocEditable, lockSaleProducts } from '../sale-lock.js';
+import { calculateSaleReturnAmount, mergeQtyByProduct, sumReturnQty } from '../sale-plan.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import {
   addReturnStock,
-  lockEditableSaleReturnOrder,
   logSaleReturnAction,
   reverseReturnStock,
-  saleReturnOrderCommonData,
 } from './sale-return-write.js';
-import { calculateSaleReturnAmount, mergeQtyByProduct, sumReturnQty } from '../sale-plan.js';
+
+type LockedSaleReturnOrder = {
+  returnNo: string;
+  status: SaleReturnStatus;
+  version: number;
+  customerId: bigint | null;
+  settlement: Settlement;
+  returnAmount: string;
+};
+
+async function lockEditableSaleReturnOrder(
+  tx: Prisma.TransactionClient,
+  id: bigint,
+  expectedVersion: number | undefined,
+  opts: { code: ErrorCode; message: string },
+): Promise<LockedSaleReturnOrder> {
+  const rows = await tx.$queryRaw<
+    Array<{
+      returnNo: string;
+      status: SaleReturnStatus;
+      version: number;
+      customerId: bigint | null;
+      settlement: Settlement;
+      returnAmount: string;
+    }>
+  >`
+    SELECT return_no AS "returnNo", status::text AS status, version, customer_id AS "customerId",
+           settlement::text AS settlement, return_amount::text AS "returnAmount"
+    FROM sale_return_orders WHERE id = ${id} FOR UPDATE
+  `;
+  if (rows.length === 0) throw new BizException(SALE_RETURN_NOT_FOUND.code, SALE_RETURN_NOT_FOUND.message);
+  const row = rows[0];
+  const order: LockedSaleReturnOrder = {
+    returnNo: row.returnNo,
+    status: row.status,
+    version: row.version,
+    customerId: row.customerId,
+    settlement: row.settlement,
+    returnAmount: row.returnAmount,
+  };
+  assertDocEditable(order, (s) => s === SALE_RETURN_STATUS.COMPLETED, expectedVersion, opts);
+  return order;
+}
+
+function saleReturnOrderCommonData(input: {
+  customerId: bigint | null;
+  settlement: Settlement;
+  returnAmount: string;
+  returnDate: string;
+  remark: string | null | undefined;
+  lines: readonly PricedSaleLine[];
+}) {
+  return {
+    customerId: input.customerId,
+    settlement: input.settlement,
+    returnAmount: input.returnAmount,
+    returnDate: parseDate(input.returnDate),
+    remark: input.remark,
+    items: {
+      create: input.lines.map(saleItemCreateData),
+    },
+  };
+}
 
 @Injectable()
 export class SaleReturnService {
