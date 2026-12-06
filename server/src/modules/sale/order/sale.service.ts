@@ -30,7 +30,7 @@ import {
   sumSaleQty,
 } from '../sale-plan.js';
 import { moveSaleStock } from '../sale-stock.js';
-import { OperationLogService } from '../../system/operation-log.service.js';
+import { OperationLogService } from '../../../common/logger/operation-log.service.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type AuthUser } from '../../../common/security/auth-context.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';

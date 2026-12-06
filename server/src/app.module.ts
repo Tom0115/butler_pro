@@ -5,6 +5,7 @@ import configuration from './config/configuration.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter.js';
 import { PrismaModule } from './common/prisma/prisma.module.js';
+import { OperationLogModule } from './common/logger/operation-log.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { SystemModule } from './modules/system/system.module.js';
 import { ProductModule } from './modules/product/product.module.js';
@@ -18,6 +19,7 @@ import { HealthController } from './modules/health/health.controller.js';
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
     PrismaModule,
+    OperationLogModule,
     AuthModule,
     SystemModule,
     ProductModule,

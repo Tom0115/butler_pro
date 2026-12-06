@@ -10,7 +10,7 @@ import {
 import type { ProductUpdateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { AuthUser } from '../../../../common/security/auth-context.js';
-import type { OperationLogService } from '../../../system/operation-log.service.js';
+import type { OperationLogService } from '../../../../common/logger/operation-log.service.js';
 import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
 import { ProductUpdateService } from '../product-update.service.js';
 import { buildProductWriteRow } from '../product-write.js';

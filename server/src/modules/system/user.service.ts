@@ -13,7 +13,7 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../common/db/write-tx.js';
 import { passwordCrypto } from '../../common/security/password-crypto.js';
 import { formatDateTime } from '../../common/utils/date.js';
-import { OperationLogService } from './operation-log.service.js';
+import { OperationLogService } from '../../common/logger/operation-log.service.js';
 import type { AuthUser } from '../../common/security/auth-context.js';
 
 const USER_UNIQUE = { code: ERR.AUTH.USERNAME_EXISTS, message: '用户名已存在（不区分大小写）' };

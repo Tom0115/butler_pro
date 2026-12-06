@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
 import { ProductBatchService } from '../product-batch.service.js';
 import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
-import type { OperationLogService } from '../../../system/operation-log.service.js';
+import type { OperationLogService } from '../../../../common/logger/operation-log.service.js';
 
 type LogEntry = Record<string, unknown>;
 const operator = { id: 1n, username: 'tester' } as never;

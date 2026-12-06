@@ -3,7 +3,7 @@ import { ERR, INVENTORY_BIZ_TYPES, type InventoryAdjustCreateDto } from '@butler
 import { exactQuantity, isZeroDecimal } from '@butler/money-kernel';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { OperationLogService } from '../system/operation-log.service.js';
+import { OperationLogService } from '../../common/logger/operation-log.service.js';
 import type { AuthUser } from '../../common/security/auth-context.js';
 import { lockProductForEdit } from '../product/item/product-lock.js';
 import { withWriteTx } from '../../common/db/write-tx.js';

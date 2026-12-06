@@ -18,7 +18,7 @@ import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { reserveAutoCodes } from '../item/product-code-dispenser.js';
 import { ProductInsertService, toCreationInput } from '../item/product-insert.service.js';
-import { OperationLogService } from '../../system/operation-log.service.js';
+import { OperationLogService } from '../../../common/logger/operation-log.service.js';
 import { runInSavepoint, withWriteTx } from '../../../common/db/write-tx.js';
 import { logger } from '../../../common/logger/logger.js';
 import type { AuthUser } from '../../../common/security/auth-context.js';

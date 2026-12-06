@@ -17,7 +17,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { containsPattern } from '../../../common/utils/like-escape.js';
-import { OperationLogService } from '../../system/operation-log.service.js';
+import { OperationLogService } from '../../../common/logger/operation-log.service.js';
 import { runRowDelete } from '../../../common/crud/row-delete.js';
 import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { runBatchDelete } from '../../../common/crud/batch-delete.js';

@@ -8,7 +8,7 @@ import {
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
-import { OperationLogService } from '../../system/operation-log.service.js';
+import { OperationLogService } from '../../../common/logger/operation-log.service.js';
 import type { AuthUser } from '../../../common/security/auth-context.js';
 import { withWriteTx, type WriteTxOptions } from '../../../common/db/write-tx.js';
 import { casDelete, casExpect, casWrite } from '../../../common/crud/cas.js';

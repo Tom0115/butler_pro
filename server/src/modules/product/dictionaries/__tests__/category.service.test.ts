@@ -9,7 +9,7 @@ import {
 import { CategoryService } from '../category.service.js';
 import type { CategoryRow } from '../category-plan.js';
 import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
-import type { OperationLogService } from '../../../system/operation-log.service.js';
+import type { OperationLogService } from '../../../../common/logger/operation-log.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { normalizeForDup } from '@butler/api-contracts';

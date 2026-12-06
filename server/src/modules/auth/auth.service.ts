@@ -7,7 +7,7 @@ import { toWireId } from '../../common/utils/wire-id.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../common/db/write-tx.js';
 import { passwordCrypto } from '../../common/security/password-crypto.js';
-import { OperationLogService } from '../system/operation-log.service.js';
+import { OperationLogService } from '../../common/logger/operation-log.service.js';
 import { signAccessToken, type JwtClaims } from '../../common/security/access-token.js';
 
 

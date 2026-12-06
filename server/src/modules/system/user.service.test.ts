@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { UserService } from './user.service.js';
 import type { PrismaService } from '../../common/prisma/prisma.service.js';
-import type { OperationLogService } from './operation-log.service.js';
+import type { OperationLogService } from '../../common/logger/operation-log.service.js';
 
 type LogEntry = Record<string, unknown>;
 const operator = { id: 1n, username: 'admin' } as never;

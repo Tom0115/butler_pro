@@ -2,7 +2,7 @@ import type { ProductDto, ProductUpdateDto } from '@butler/api-contracts';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
-import { OperationLogService } from '../../system/operation-log.service.js';
+import { OperationLogService } from '../../../common/logger/operation-log.service.js';
 import type { AuthUser } from '../../../common/security/auth-context.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';

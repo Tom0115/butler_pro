@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../common/prisma/prisma.service.js';
-import { logger } from '../../common/logger/logger.js';
-import type { OperationLogEntry, OperationLogWriteOptions } from '../../common/logger/operation-log.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { logger } from './logger.js';
+import type { OperationLogEntry, OperationLogWriteOptions } from './operation-log.js';
 
 @Injectable()
 export class OperationLogService {
