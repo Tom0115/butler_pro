@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   ERR,
+  INVENTORY_BIZ_TYPES,
   LOG_ACTIONS,
   SALE_RETURN_STATUS,
   SETTLEMENT,
@@ -29,11 +30,8 @@ import { calculateSaleReturnAmount, mergeQtyByProduct, sumReturnQty } from '../s
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
-import {
-  addReturnStock,
-  logSaleReturnAction,
-  reverseReturnStock,
-} from './sale-return-write.js';
+import { logSaleReturnAction } from './sale-return-write.js';
+import { moveSaleStock } from '../sale-stock.js';
 
 type LockedSaleReturnOrder = {
   returnNo: string;
@@ -138,7 +136,14 @@ export class SaleReturnService {
         },
         select: { id: true },
       });
-      await addReturnStock(tx, this.inventory, created.id, requested, operator.id);
+      await moveSaleStock(
+        tx,
+        this.inventory,
+        created.id,
+        INVENTORY_BIZ_TYPES.SALE_RETURN,
+        [...requested].map(([productId, qty]) => ({ productId, qty })),
+        operator.id,
+      );
       await logSaleReturnAction(
         this.opLog,
         operator,
@@ -188,7 +193,7 @@ export class SaleReturnService {
             : toDbId(dto.customerId);
       const settlement: Settlement =
         customerId == null ? SETTLEMENT.CASH : (dto.settlement ?? order.settlement);
-      await reverseReturnStock(tx, this.inventory, toDbId(dto.id), oldItems, operator.id, '退货单修改冲正重出');
+      await moveSaleStock(tx, this.inventory, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_RETURN, oldItems, operator.id, '退货单修改冲正重出');
       await tx.saleReturnItem.deleteMany({ where: { returnOrderId: toDbId(dto.id) } });
       await tx.saleReturnOrder.update({
         where: { id: toDbId(dto.id), version: dto.expectedVersion },
@@ -204,7 +209,14 @@ export class SaleReturnService {
           version: { increment: 1 },
         },
       });
-      await addReturnStock(tx, this.inventory, toDbId(dto.id), requested, operator.id);
+      await moveSaleStock(
+        tx,
+        this.inventory,
+        toDbId(dto.id),
+        INVENTORY_BIZ_TYPES.SALE_RETURN,
+        [...requested].map(([productId, qty]) => ({ productId, qty })),
+        operator.id,
+      );
       await logSaleReturnAction(
         this.opLog,
         operator,
@@ -249,7 +261,7 @@ export class SaleReturnService {
         orderBy: { productId: 'asc' },
       });
       await lockSaleProducts(tx, items);
-      await reverseReturnStock(tx, this.inventory, toDbId(dto.id), items, operator.id, '作废退货回滚');
+      await moveSaleStock(tx, this.inventory, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_RETURN, items, operator.id, '作废退货回滚');
       await tx.saleReturnOrder.update({
         where: { id: toDbId(dto.id), version: order.version },
         data: {

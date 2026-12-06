@@ -11,7 +11,6 @@ import {
   type SalesCreateDto,
   type SalesUpdateDto,
 } from '@butler/api-contracts';
-import { negateQuantity } from '@butler/money-kernel';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
@@ -24,38 +23,12 @@ import { nextOrderNo } from '../sale-order-no.js';
 import { buildSaleLines, saleItemCreateData, type PricedSaleLine } from '../sale-line.js';
 import { assertDocEditable, lockSaleProducts } from '../sale-lock.js';
 import { calculateSaleOrderTotals, isCompletedSalesOrder, sumSaleQty } from '../sale-plan.js';
+import { moveSaleStock } from '../sale-stock.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
-import { logSaleAction, reverseSaleStock } from './sale-write.js';
-
-export interface SaleOutboundLine {
-  productId: bigint | null;
-  qty: string;
-}
-
-export async function saleOutbound(
-  tx: Prisma.TransactionClient,
-  inventory: InventoryService,
-  orderId: bigint,
-  lines: SaleOutboundLine[],
-  operatorId: bigint,
-): Promise<void> {
-
-  const ordered = lines
-    .filter((l): l is SaleOutboundLine & { productId: bigint } => l.productId != null)
-    .sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0));
-  for (const l of ordered) {
-    await inventory.changeStock(tx, {
-      productId: l.productId,
-      changeQty: negateQuantity(l.qty),
-      bizType: INVENTORY_BIZ_TYPES.SALE_OUT,
-      bizId: orderId,
-      operatorId,
-    });
-  }
-}
+import { logSaleAction } from './sale-write.js';
 
 type LockedSaleOrder = {
   status: string;
@@ -165,7 +138,7 @@ export class SaleService {
           }),
         },
       });
-      await saleOutbound(tx, this.inventory, created.id, lines, operator.id);
+      await moveSaleStock(tx, this.inventory, created.id, INVENTORY_BIZ_TYPES.SALE_OUT, lines, operator.id);
       await logSaleAction(
         this.opLog,
         operator,
@@ -210,7 +183,7 @@ export class SaleService {
             : toDbId(dto.customerId);
       const nextSettlement: Settlement =
         nextCustomerId == null ? SETTLEMENT.CASH : (dto.settlement ?? locked.settlement);
-      await reverseSaleStock(tx, this.inventory, toDbId(dto.id), items, operator.id, '单据修改冲正重出');
+      await moveSaleStock(tx, this.inventory, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_SALE, items, operator.id, '单据修改冲正重出');
       const reversedCount = items.filter((i) => i.productId != null).length;
       await tx.salesOrderItem.deleteMany({ where: { salesOrderId: toDbId(dto.id) } });
       await tx.salesOrder.update({
@@ -229,7 +202,7 @@ export class SaleService {
           version: { increment: 1 },
         },
       });
-      await saleOutbound(tx, this.inventory, toDbId(dto.id), lines, operator.id);
+      await moveSaleStock(tx, this.inventory, toDbId(dto.id), INVENTORY_BIZ_TYPES.SALE_OUT, lines, operator.id);
       await logSaleAction(
         this.opLog,
         operator,
@@ -273,7 +246,7 @@ export class SaleService {
         orderBy: { productId: 'asc' },
       });
       await lockSaleProducts(tx, items);
-      await reverseSaleStock(tx, this.inventory, toDbId(dto.id), items, operator.id, '销售单作废回滚');
+      await moveSaleStock(tx, this.inventory, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_SALE, items, operator.id, '销售单作废回滚');
       await tx.salesOrder.update({
         where: { id: toDbId(dto.id), version: locked.version },
         data: {

@@ -362,12 +362,8 @@ const CHANGE_STOCK_CALLERS = {
     '建档期初：同一事务里刚建的商品，库存行必不存在（applyOpeningStock 专用快路径）',
   'server/src/modules/inventory/stock/inventory-adjust.service.ts':
     '函数内先 lockProductForEdit(tx, productId) 再 changeStock',
-  'server/src/modules/sale/order/sale.service.ts':
-    'create/update/cancel 均先 lockSaleProducts，再经 saleOutbound / 冲正调 changeStock',
-  'server/src/modules/sale/order/sale-write.ts':
-    '被 sale.service 调用；商品行锁在上游（编辑/作废先 lockSaleProducts）',
-  'server/src/modules/sale/return/sale-return-write.ts':
-    '被 sale-return.service 调用；商品行锁在上游（create/update/cancel 先 lockSaleProducts）',
+  'server/src/modules/sale/sale-stock.ts':
+    '销售域四动线（sale_out/reverse_sale/sale_return/reverse_return）唯一动库出口；商品行锁在上游：开单先 lockSaleProducts，编辑/作废先锁单头与「旧∪新」明细（order/return 两 service）',
 };
 
 const STOCK_WRITE_RE = /\b(?:changeStock|applyOpeningStock)\(/;
