@@ -19,14 +19,14 @@ import { CurrentUser } from '../../common/security/auth-context.js';
 import type { AuthUser } from '../../common/security/auth-context.js';
 import { UserService } from './user/user.service.js';
 import { UserQueryService } from './user/user-query.service.js';
-import { LogService } from './log.service.js';
+import { LogQueryService } from './log/log-query.service.js';
 
 @Controller('system')
 export class SystemController {
   constructor(
     private readonly userService: UserService,
     private readonly userQueryService: UserQueryService,
-    private readonly logService: LogService,
+    private readonly logQueryService: LogQueryService,
   ) {}
 
   @Post('user/list')
@@ -68,6 +68,6 @@ export class SystemController {
 
   @Post('log/list')
   logList(@Body(new ZodValidationPipe(LogListQuerySchema)) query: LogListQuery) {
-    return this.logService.list(query);
+    return this.logQueryService.list(query);
   }
 }
