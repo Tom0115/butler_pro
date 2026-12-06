@@ -138,3 +138,12 @@ model SaleReturnItem {
   @@index([productId])
   @@map("sale_return_items")
 }
+
+model OrderNoCounter {
+  scope String   @db.VarChar(10)
+  day   DateTime @db.Date
+  seq   Int      @default(0)
+
+  @@id([scope, day])
+  @@map("order_no_counters")
+}

@@ -10,6 +10,7 @@ model User {
   passwordHash          String                @map("password_hash") @db.VarChar(100)
   name                  String                @db.VarChar(50)
   status                UserStatus            @default(enabled)
+  version               Int                   @default(0)
   tokenVersion          Int                   @default(0) @map("token_version")
   lastLoginAt           DateTime?             @map("last_login_at") @db.Timestamptz(3)
   remark                String?               @db.VarChar(200)
@@ -38,13 +39,4 @@ model OperationLog {
   @@index([userId, createdAt])
   @@index([module, createdAt])
   @@map("operation_logs")
-}
-
-model OrderNoCounter {
-  scope String   @db.VarChar(10)
-  day   DateTime @db.Date
-  seq   Int      @default(0)
-
-  @@id([scope, day])
-  @@map("order_no_counters")
 }
