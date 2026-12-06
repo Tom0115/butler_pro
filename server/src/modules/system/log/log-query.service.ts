@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import type { LogDto, LogListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
-import { pagedListSql } from '../page-query.js';
+import { pagedListSql } from '../../../common/db/page-query.js';
 import { logListConditions, toLogDto, type LogListRow } from './log-plan.js';
 
 const LOG_LIST_SELECT = Prisma.sql`id, username, module, action, target_desc AS "targetDesc", detail, created_at AS "createdAt"`;

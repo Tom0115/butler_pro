@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import type { UserDto, UserListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
-import { pagedListSql } from '../page-query.js';
+import { pagedListSql } from '../../../common/db/page-query.js';
 import { toUserDto, userListConditions, type UserListRow } from './user-plan.js';
 
 const USER_LIST_SELECT = Prisma.sql`u.id, u.username, u.name, u.status::text AS status,
