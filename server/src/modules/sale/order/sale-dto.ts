@@ -5,7 +5,7 @@ import { exactMoney, exactQuantity, invoiceReference, exactRate } from '@butler/
 import type { DecInput } from '@butler/money-kernel';
 import { formatDate, formatDateTime } from '../../../common/utils/date.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
-import { isCompletedSalesOrder } from '../sale-shared.js';
+import { isCompletedSalesOrder } from '../sale-plan.js';
 
 export type SaleHeadRow = {
   id: bigint;

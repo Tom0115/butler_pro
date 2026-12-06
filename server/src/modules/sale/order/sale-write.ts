@@ -10,47 +10,11 @@ import type { AuthUser } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { exactNonNegativeMoney } from '../../../common/money/values.js';
-import {
-  cmpDecimal,
-  isNegDecimal,
-  roundMoney,
-  subMoney,
-  sumMoney,
-  sumQuantity,
-  type DecInput,
-} from '@butler/money-kernel';
 import { parseDate } from '../../../common/utils/date.js';
-import {
-  isCompletedSalesOrder,
-  saleItemCreateData,
-  type PricedSaleLine,
-} from '../sale-shared.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 import { ORDER_VERSION_CONFLICT, SALE_ORDER_NOT_FOUND } from '../sale-guard.js';
-
-export function applyOrderDiscount(grossInput: DecInput, discountInput: DecInput): {
-  gross: string;
-  discount: string;
-  net: string;
-} {
-  const gross = exactNonNegativeMoney(roundMoney(grossInput), '折前金额');
-  let discount = roundMoney(discountInput);
-  if (isNegDecimal(discount)) discount = roundMoney('0');
-  if (cmpDecimal(discount, gross) > 0) discount = gross;
-  return {
-    gross,
-    discount,
-    net: subMoney(gross, discount),
-  };
-}
-
-export function computeSaleTotals(lines: PricedSaleLine[]): { gross: string; taxTotal: string } {
-  return {
-    gross: sumMoney([...lines.map((l) => l.lineAmount), ...lines.map((l) => l.taxAmount)]),
-    taxTotal: sumMoney(lines.map((l) => l.taxAmount)),
-  };
-}
+import { isCompletedSalesOrder } from '../sale-plan.js';
+import { saleItemCreateData, type PricedSaleLine } from '../sale-line.js';
 
 export type LockedSaleOrder = {
   status: string;
@@ -107,16 +71,6 @@ export async function lockEditableSaleOrder(
     });
   }
   return locked;
-}
-
-export function calculateSaleOrderTotals(lines: PricedSaleLine[], discountAmount: string) {
-  const { gross, taxTotal } = computeSaleTotals(lines);
-  const { discount, net } = applyOrderDiscount(gross, discountAmount);
-  return { gross, taxTotal, discount, net, totalAmount: net };
-}
-
-export function sumSaleQty(items: Array<{ qty: string | Prisma.Decimal }>): string {
-  return sumQuantity(items.map((item) => item.qty));
 }
 
 export async function reverseSaleStock(

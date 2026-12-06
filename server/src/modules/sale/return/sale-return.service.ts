@@ -12,20 +12,19 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
 import { ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-guard.js';
 import { nextOrderNo } from '../sale-order-no.js';
-import { buildSaleLines, lockSaleProducts } from '../sale-shared.js';
+import { buildSaleLines } from '../sale-line.js';
+import { lockSaleProducts } from '../sale-shared.js';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import {
   addReturnStock,
-  calculateSaleReturnAmount,
   lockEditableSaleReturnOrder,
   logSaleReturnAction,
-  mergeQtyByProduct,
   reverseReturnStock,
   saleReturnOrderCommonData,
-  sumReturnQty,
 } from './sale-return-write.js';
+import { calculateSaleReturnAmount, mergeQtyByProduct, sumReturnQty } from '../sale-plan.js';
 
 @Injectable()
 export class SaleReturnService {

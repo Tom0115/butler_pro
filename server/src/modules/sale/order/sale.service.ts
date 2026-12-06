@@ -16,19 +16,19 @@ import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import { ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-guard.js';
 import { nextOrderNo } from '../sale-order-no.js';
-import { buildSaleLines, lockSaleProducts } from '../sale-shared.js';
+import { buildSaleLines } from '../sale-line.js';
+import { lockSaleProducts } from '../sale-shared.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type AuthUser } from '../../auth/auth.decorators.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
 import {
-  calculateSaleOrderTotals,
   lockEditableSaleOrder,
   logSaleAction,
   reverseSaleStock,
   saleOrderCommonData,
-  sumSaleQty,
 } from './sale-write.js';
+import { calculateSaleOrderTotals, sumSaleQty } from '../sale-plan.js';
 import { negateQuantity } from '@butler/money-kernel';
 import { toDbId } from '../../../common/utils/wire-id.js';
 

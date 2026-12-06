@@ -2,32 +2,20 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import {
   INVENTORY_BIZ_TYPES,
   LOG_MODULES,
-  SALE_ITEM_KIND,
   SALE_RETURN_STATUS,
   type ErrorCode,
   type LogAction,
   type SaleReturnStatus,
   type Settlement,
 } from '@butler/api-contracts';
+import { negateQuantity } from '@butler/money-kernel';
 import type { AuthUser } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { negateQuantity, sumMoney, sumQuantity } from '@butler/money-kernel';
 import { parseDate } from '../../../common/utils/date.js';
 import { ORDER_VERSION_CONFLICT, SALE_RETURN_NOT_FOUND } from '../sale-guard.js';
-import { saleItemCreateData, type PricedSaleLine } from '../sale-shared.js';
-
-export function mergeQtyByProduct(lines: readonly PricedSaleLine[]): Map<bigint, string> {
-  const m = new Map<bigint, string[]>();
-  for (const line of lines) {
-    if (line.kind !== SALE_ITEM_KIND.STANDARD) continue;
-    const list = m.get(line.productId);
-    if (list) list.push(line.qty);
-    else m.set(line.productId, [line.qty]);
-  }
-  return new Map([...m.entries()].map(([productId, qtys]) => [productId, sumQuantity(qtys)]));
-}
+import { saleItemCreateData, type PricedSaleLine } from '../sale-line.js';
 
 export type LockedSaleReturnOrder = {
   returnNo: string;
@@ -83,14 +71,6 @@ export async function lockEditableSaleReturnOrder(
     });
   }
   return order;
-}
-
-export function calculateSaleReturnAmount(lines: readonly PricedSaleLine[]): string {
-  return sumMoney([...lines.map((line) => line.lineAmount), ...lines.map((line) => line.taxAmount)]);
-}
-
-export function sumReturnQty(items: Array<{ qty: string | Prisma.Decimal }>): string {
-  return sumQuantity(items.map((item) => item.qty));
 }
 
 export function saleReturnOrderCommonData(input: {
