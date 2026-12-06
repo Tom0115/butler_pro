@@ -43,15 +43,16 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: 构建契约/金额包 + prisma generate
+      - name: 构建金额内核 / 契约包 + prisma generate
         run: |
+          pnpm --filter @butler/money-kernel build
           pnpm --filter @butler/api-contracts build
           pnpm --filter @butler/server exec prisma generate
 
       - run: pnpm lint
       - run: pnpm typecheck
-      # 包级单测（money-core 十进制运算 / api-contracts 契约校验）：test:tz 只跑 server，
-      # 这两个包的测试曾长期不在门禁内（2026-10-21 补）
+      # 包级单测（money-kernel 金额内核 + api-contracts 契约校验；脚本自带两个包的构建）：test:tz 只跑 server，
+      # 这两个包的测试曾长期不在门禁内
       - run: pnpm test:packages
       # 前端金额镜像层对拍（2026-10-22 补）：断言 client/src/utils/money.ts 与内核逐分一致
       - run: pnpm test:client

@@ -34,7 +34,7 @@ pnpm test             # 各包单测（server 用 node --test，api-contracts �
 ### 质量门禁与真库探针（需 dev PG 在线）
 
 ```bash
-pnpm test:packages      # 包级单测：@butler/api-contracts（契约，含金额 wire schema）+ @butler/money-kernel
+pnpm test:packages      # 包级单测（自带 build:packages）：@butler/money-kernel（金额内核，tsx 直跑 src）+ @butler/api-contracts（契约，含金额 wire schema，吃 dist）
 pnpm test:tz            # 双时区跑 server 单测（TZ=Asia/Shanghai 与 TZ=UTC，期望值逐字节一致）
 pnpm probe:tz           # 真库日界：会话时区/写入往返/时刻列与 date 列窗口分桶（坑 73/⑪）
 pnpm probe:lock         # 真库并发：version CAS 互斥、编辑 vs 作废、过期令牌重放（坑 74）
@@ -59,8 +59,9 @@ pnpm reconcile:emit     # 由 money-reconcile.ts 的 CHECKS 重新生成 money-r
 pnpm reconcile:check    # 校验 .sql 与 CHECKS 一致（防"只改一边"的静默漂移）
 pnpm drill:backup       # 备份恢复演练：真 dump→临时库 restore→行数/金额合计比对+对账八式（坑 97）
 pnpm check:deploy       # 部署产物结构自检（13 项：Dockerfile/tsconfig/generate/非root/端口…，坑 96）
-pnpm gate               # 快速门禁：lint → typecheck（提交前/日常必跑）
-pnpm gate:full          # 全量门禁：build 契约包 → prisma generate → lint → typecheck
+pnpm build:packages     # 只构建金额内核 → 契约包（dist 类型供 server/client typecheck 与契约包测试消费）
+pnpm gate               # 快速门禁：build:packages → lint → typecheck（日常必跑；裸跑 lint + typecheck 吃旧 dist，见坑 227）
+pnpm gate:full          # 全量门禁：build:packages → prisma generate → lint → typecheck
                         #            → test:packages → test:client → test:tz → reconcile:check
                         #            → 上述探针 → drill:backup → reconcile（推库前必跑）
 ```
@@ -90,7 +91,7 @@ pnpm db:up            # 起开发库 PostgreSQL 17（docker-compose.dev.yml）
 pnpm db:down          # 停开发库
 pnpm tokens:build     # tokens/registry.ts → theme-vars.css + theme-bridge.css
                       #（dev 下 vite 插件已自动跑；忘跑会被 lint 拦）
-pnpm -r build         # 金额/契约包改动后构建（kernel → api-contracts；server 需重启）
+pnpm -r build         # 全量构建（kernel → api-contracts → server/client；契约包改动后用，server 需重启）
 cd server && pnpm exec prisma migrate dev --create-only --name add_xxx  # 建表/改表：只导出 SQL
 cd server && pnpm exec prisma migrate status           # 迁移状态（按域拆分后共 11 个）
 cd server && pnpm exec prisma db seed                  # 系统初始化数据（admin/预置单位）
@@ -144,7 +145,7 @@ butler-pro/
 ## monorepo 与包规则
 
 - **纯 pnpm workspace，不用 Turborepo/nx**——包数少、全量构建秒级、单人开发，编排工具的缓存与任务图无收益；`pnpm -r build` 原生拓扑序自动保证 money-kernel → api-contracts 先构建。升级触发条件（任一满足再引入 Turborepo，迁移仅需加 turbo.json、零结构改动）：包数 > 5、全量构建 > 1 分钟、多人协作。
-- 根 `package.json` 聚合脚本：`dev`（`pnpm -r --parallel dev`，契约包 watch + server + client 并行）/ `build` / `lint` / `typecheck` / `test` / `tokens:build` / `db:up` / `db:down` / `e2e*`。
+- 根 `package.json` 聚合脚本：`dev`（`pnpm -r --parallel dev`，契约包 watch + server + client 并行）/ `build` / `build:packages` / `lint` / `typecheck` / `test` / `tokens:build` / `db:up` / `db:down` / `e2e*`。
 - 包 scope 统一 `@butler/*`，包间依赖用 `workspace:*` 协议；TypeScript strict 全局开启；ESLint + Prettier 统一风格；`.gitignore` 覆盖 node_modules / dist / .env。
 - **watch 边界**：packages/* 变更后 client（Vite）热更自动生效；server 需手动重启（契约变更低频，接受此成本）。
 - **两个契约包都是标准预构建包**（`tsup` 输出 dist，main/types 指向 dist）——server 的 NestJS 构建只认编译产物，不预构建会导致类型解析失败；开发用 `pnpm -r --parallel dev`。

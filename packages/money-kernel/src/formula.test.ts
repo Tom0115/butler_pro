@@ -13,17 +13,10 @@ import {
   taxOf,
 } from './formula.js';
 import { sumMoney } from './values.js';
+import { makeRng } from './test-support.js';
 
 function throwsCode(code: string, fn: () => unknown): void {
   assert.throws(fn, (e: unknown) => e instanceof MoneyError && e.code === code);
-}
-
-function makeRng(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0xffffffff;
-  };
 }
 
 describe('discountPrice', () => {
