@@ -4,7 +4,13 @@ import { BATCH_SKIP_REASON, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-co
 import type { TransactionRunner } from '../db/write-tx.js';
 import type { OperationLogWriter } from '../logger/operation-log.js';
 import { BizException } from '../exceptions/biz.exception.js';
-import { runBatchStatus, type BatchStatusSpec } from './batch-status.js';
+import {
+  runBatchStatus,
+  type BatchStatusBaseSpec,
+  type BatchStatusDefaultLogSpec,
+  type BatchStatusLogOverrideSpec,
+  type BatchStatusSpec,
+} from './batch-status.js';
 
 interface LoggedEntry {
   targetDesc?: string;
@@ -17,7 +23,11 @@ interface Harness {
   spec: BatchStatusSpec;
 }
 
-function harness(tx: object, overrides: Partial<BatchStatusSpec> = {}): Harness {
+type SpecOverrides = Partial<BatchStatusBaseSpec> &
+  Partial<BatchStatusDefaultLogSpec> &
+  Partial<BatchStatusLogOverrideSpec>;
+
+function harness(tx: object, overrides: SpecOverrides = {}): Harness {
   const logs: LoggedEntry[] = [];
   const prisma = {
     $transaction: (fn: (client: object) => Promise<unknown>) => fn(tx),
@@ -193,4 +203,78 @@ test('skipped 按 bigint 数值升序：入参乱序 9/4 输出 4/9', async () =
   const out = await runBatchStatus(h.spec);
 
   assert.deepEqual(out.skipped.map((s) => s.id), ['4', '9']);
+});
+
+test('beforeWrite 先于写动词、事务内执行', async () => {
+  const seq: string[] = [];
+  const h = harness({}, {
+    beforeWrite: async () => {
+      seq.push('before');
+    },
+    markChanged: async (_tx, ids) => {
+      seq.push('mark');
+      return ids.map((id) => ({ id }));
+    },
+    findExisting: async () => [],
+  });
+
+  const out = await runBatchStatus(h.spec);
+
+  assert.deepEqual(seq, ['before', 'mark']);
+  assert.deepEqual(out, { updated: 2, skipped: [] });
+});
+
+test('beforeWrite 抛错短路：不触写动词、不留审计、BizException 原样透出', async () => {
+  const seq: string[] = [];
+  const logs: LoggedEntry[] = [];
+  const h = harness({}, {
+    beforeWrite: async () => {
+      seq.push('before');
+      throw new BizException(ERR.DICTIONARY.CATEGORY_NOT_FOUND, '目标分类不存在');
+    },
+    markChanged: async () => {
+      seq.push('mark');
+      return [];
+    },
+    opLog: {
+      log: async (entry: LoggedEntry) => {
+        logs.push(entry);
+      },
+    } as unknown as OperationLogWriter,
+  });
+
+  await assert.rejects(runBatchStatus(h.spec), (e: unknown) => {
+    return bizOf(e).bizCode === ERR.DICTIONARY.CATEGORY_NOT_FOUND;
+  });
+  assert.deepEqual(seq, ['before']);
+  assert.deepEqual(logs, []);
+});
+
+test('logEntry 覆盖：审计形状由调用方单源，outcome 传 changed/skipped', async () => {
+  const h = harness(
+    {},
+    {
+      markChanged: async (_tx, ids) => [ids[0]!].map((id) => ({ id })),
+      findExisting: async (_tx, ids) => [ids[0]!].map((id) => ({ id })),
+      logEntry: ({ changed, skipped }) => ({
+        userId: 1n,
+        username: 'tester',
+        module: LOG_MODULES.PRODUCT,
+        action: LOG_ACTIONS.PRODUCT_BATCH_STATUS,
+        targetDesc: `域内审计（${changed.length} 个，跳过 ${skipped.length} 个）`,
+        detail: { count: changed.length, ids: changed, skipped },
+      }),
+    },
+  );
+
+  const out = await runBatchStatus(h.spec);
+
+  assert.equal(out.updated, 1);
+  assert.equal(h.logs.length, 1);
+  assert.equal(h.logs[0]?.targetDesc, '域内审计（1 个，跳过 1 个）');
+  assert.deepEqual(h.logs[0]?.detail, {
+    count: 1,
+    ids: ['1'],
+    skipped: [{ id: '2', reason: BATCH_SKIP_REASON.ALREADY }],
+  });
 });
