@@ -12,6 +12,21 @@ describe('MoneyError', () => {
     assert.equal(isMoneyError(new Error('x')), false);
   });
 
+  it('recognizes only branded instances, not look-alikes', () => {
+    assert.equal(
+      isMoneyError({ name: 'MoneyError', code: 'OUT_OF_RANGE', message: 'x' }),
+      false,
+    );
+    assert.equal(isMoneyError(Object.create(MoneyError.prototype)), false);
+    assert.equal(isMoneyError(null), false);
+    assert.equal(isMoneyError('MoneyError'), false);
+    assert.deepEqual(Object.keys(new MoneyError('OUT_OF_RANGE', 'x')), [
+      'code',
+      'context',
+      'name',
+    ]);
+  });
+
   it('keeps unknown runtime codes for the wire mapping fallback', () => {
     const err = new MoneyError('NOPE' as MoneyErrorCode, 'x');
     assert.equal(err.code, 'NOPE');

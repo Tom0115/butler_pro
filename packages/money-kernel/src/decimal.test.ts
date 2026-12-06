@@ -59,4 +59,31 @@ describe('dec', () => {
     assert.equal(describeValue(undefined), 'undefined');
     assert.equal(describeValue(1), '1');
   });
+
+  it('reports the offending input under a single context key', () => {
+    const contextOf = (fn: () => unknown): unknown => {
+      try {
+        fn();
+      } catch (e) {
+        return (e as MoneyError).context;
+      }
+      return undefined;
+    };
+    assert.deepEqual(
+      contextOf(() => dec('abc')),
+      { input: 'abc' },
+    );
+    assert.deepEqual(
+      contextOf(() => dec(12.34 as unknown as string)),
+      { input: '12.34' },
+    );
+    assert.deepEqual(
+      contextOf(() => dec({} as unknown as string)),
+      { input: '[object Object]' },
+    );
+    assert.deepEqual(
+      contextOf(() => dec(new Decimal(NaN))),
+      { input: 'Decimal(NaN)' },
+    );
+  });
 });

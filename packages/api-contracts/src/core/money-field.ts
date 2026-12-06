@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { assertDiscountRate, assertTaxRate, exactMoney, exactQuantity, exactRate, isMoneyError } from '@butler/money-kernel';
+import { exactMoney, exactQuantity, exactRate, isMoneyError } from '@butler/money-kernel';
 
 export {
   DISCOUNT_RATE_MAX_TEXT,
@@ -35,13 +35,13 @@ function isQuantityText(value: unknown): boolean {
 
 function isDiscountRateText(value: unknown): boolean {
   if (typeof value !== 'string' || value.startsWith('-')) return false;
-  return kernelOk(value, assertDiscountRate);
+  return kernelOk(value, exactRate);
 }
 
-// 税率输入谓词：负号文本拒收（'-0.00' 值等 0，须按文本形态拒）+ 公式层同源域校验（位数 + 0–100）
+// 税率输入谓词：负号文本拒收（'-0.00' 值等 0，须按文本形态拒）+ 内核率校验（位数 + 0–100）
 function isTaxRateText(value: unknown): boolean {
   if (typeof value !== 'string' || value.startsWith('-')) return false;
-  return kernelOk(value, assertTaxRate);
+  return kernelOk(value, exactRate);
 }
 
 export function moneyInputSchema(msg = '金额必须是 ≤2 位小数、非负且在范围内的十进制文本') {
@@ -103,10 +103,7 @@ export function quantityDtoSchema(msg = '数量文本必须是规范的两位小
 
 function isCanonicalDiscountRate(value: unknown): boolean {
   if (typeof value !== 'string') return false;
-  return kernelOk(value, (text) => {
-    assertDiscountRate(text);
-    return exactRate(text) === text;
-  });
+  return kernelOk(value, (text) => exactRate(text) === text);
 }
 
 export function discountRateDtoSchema(msg = '折扣率文本必须是规范的两位小数（0–100）') {

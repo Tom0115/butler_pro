@@ -43,9 +43,9 @@ function exactOf(value: DecInput, scale: number, max: string, label: string): st
   return text2(guardMax(toScale(value, scale), max, label), scale);
 }
 
-// 舍入文本化核心：half-up 到 scale 位再校绝对值 ≤max
+// 舍入文本化核心：half-up 到 scale 位，经 guardMax 归一负零并校绝对值 ≤max
 function roundOf(value: DecInput, scale: number, max: string, label: string): string {
-  const rounded = normZero(dec(value).toDecimalPlaces(scale, ROUNDING));
+  const rounded = dec(value).toDecimalPlaces(scale, ROUNDING);
   return text2(guardMax(rounded, max, label), scale);
 }
 
@@ -86,16 +86,18 @@ export function exactQuantityNullable(value: DecInput | null): string | null {
   return value === null ? null : exactQuantity(value);
 }
 
-// 率严格文本化：校验 ≤2 位小数与 0–100 值域后输出 canonical 两位百分数文本（落库/外发用）
-export function exactRate(value: DecInput): string {
+// 率严格文本化（率的唯一校验入口）：校验 ≤2 位小数与 0–100 值域后输出 canonical 两位百分数文本，label 只决定越界报错文案
+export function exactRate(value: DecInput, label = '率'): string {
   const v = normZero(toScale(value, RATE_SCALE));
   if (v.lt(RATE_MIN_TEXT) || v.gt(RATE_MAX_TEXT)) {
-    throw new MoneyError('RATE_OUT_OF_RANGE', '率须在 0–100 之间: ' + v.toFixed(), { rate: v.toFixed() });
+    throw new MoneyError('RATE_OUT_OF_RANGE', label + '须在 0–100 之间: ' + v.toFixed(), {
+      rate: v.toFixed(),
+    });
   }
   return text2(v, RATE_SCALE);
 }
 
-// 数量舍入文本化：half-up 两位再校验量级，允许负值
+// 数量舍入文本化：half-up 两位再校量级，允许负值
 export function roundQuantity(value: DecInput): string {
   return roundOf(value, QUANTITY_SCALE, QUANTITY_MAX_TEXT, '数量');
 }
@@ -110,9 +112,9 @@ export function sumQuantity(values: readonly DecInput[]): string {
   return sumOf(values, exactQuantity, QUANTITY_SCALE, QUANTITY_MAX_TEXT, '数量');
 }
 
-// 数量取负：冲正反向流水专用，-0 归 +0 后经 exactQuantity 输出 canonical 文本
+// 数量取负：冲正反向流水专用，经 exactQuantity 归一 -0 并输出 canonical 文本
 export function negateQuantity(value: DecInput): string {
-  return exactQuantity(normZero(dec(value).negated()));
+  return exactQuantity(dec(value).negated());
 }
 
 // 金额差值 a − b：half-up 两位文本（差额类派生：抹零反算、余额变动）

@@ -18,7 +18,6 @@ const DECIMAL_TEXT = /^-?\d+(\.\d+)?$/;
 
 export type DecInput = string | Decimal;
 
-// 判断一个字符串是否是合法的规范十进制文本
 // 判断字符串是否为合法十进制文本（可选负号 + 整数 + 可选小数，禁科学计数）
 export function isDecimalText(value: string): boolean {
   return DECIMAL_TEXT.test(value);
@@ -40,11 +39,13 @@ export function dec(value: DecInput): Decimal {
     result = (d.constructor as unknown) === MoneyDecimal ? d : new MoneyDecimal(d.toString());
   } else if (typeof value === 'string') {
     if (value.length > MAX_DECIMAL_TEXT_LENGTH || !isDecimalText(value)) {
-      throw new MoneyError('INVALID_DECIMAL', '非法数值: ' + value, { value });
+      throw new MoneyError('INVALID_DECIMAL', '非法数值: ' + value, { input: value });
     }
     result = new MoneyDecimal(value);
   } else {
-    throw new MoneyError('INVALID_DECIMAL', '非法数值入参（禁止 number）: ' + describe(value), { input: describe(value) });
+    const shown = describe(value);
+    const prefix = typeof value === 'number' ? '非法数值入参（禁止 number）: ' : '非法数值入参: ';
+    throw new MoneyError('INVALID_DECIMAL', prefix + shown, { input: shown });
   }
   if (!result.isFinite()) {
     throw new MoneyError('INVALID_DECIMAL', '非法数值（必须为有限数）: ' + describe(value), { input: describe(value) });

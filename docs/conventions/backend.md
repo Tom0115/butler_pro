@@ -324,7 +324,7 @@
 
 ### 金额内核（@butler/money-kernel）防御契约
 
-- **MoneyError 领域错误**：非法输入 fail-fast 抛 `MoneyError`，绝不产出 NaN/Infinity/超位宽值；**全局异常过滤器经 `mapMoneyError` 统一承接**——输入类码（非法数值/超位数/率越界/负值）→ HTTP 200 + `ERR.MONEY.INVALID`/`ERR.MONEY.OUT_OF_RANGE`，除零/不变量破坏/未知码 → `ERR.SYSTEM.ERROR` + 500 通用文案（INTERNAL 判定 = 映射表 SYSTEM 出口，无 category 字段），服务层无需散写 try/catch。
+- **MoneyError 领域错误**：非法输入 fail-fast 抛 `MoneyError`，绝不产出 NaN/Infinity/超位宽值；**全局异常过滤器经 `mapMoneyError` 统一承接**——输入类码（非法数值/超位数/率越界/负值）→ HTTP 200 + `ERR.MONEY.INVALID`/`ERR.MONEY.OUT_OF_RANGE`，不变量破坏/未知码 → `ERR.SYSTEM.ERROR` + 500 通用文案（INTERNAL 判定 = 映射表 SYSTEM 出口，无 category 字段），服务层无需散写 try/catch；`isMoneyError` 按全局品牌标记（`Symbol.for`）识别，同进程混载 ESM/CJS 两份构建产物也互认（`instanceof` 做不到，契约包测试有跨产物对拍用例）；率的位数与 0–100 值域只有 `exactRate` 一处实现（公式层经它归一，label 只决定报错文案）。
 - **Decimal.clone 隔离配置**：`Decimal.clone({ precision: 50, rounding: HALF_UP })`（`decimal.ts` 的 `MoneyDecimal`），不用全局 `Decimal.set`（会污染进程内其他 decimal.js 使用方）；precision 50 保证中间乘除不被静默舍入。
 - **外部 Decimal 实例必须归一（2026-10-22 审计）**：`dec()` 对 `Decimal.isDecimal(v)` 的入参**不能原样放行**——decimal.js 的 `times/div` 结果精度取接收者实例的构造器配置，而 Prisma 的 Decimal 是默认 precision 20 的另一个 clone。原样放行时 `mul(Prisma('9999999999.99'), '9999999999.99')` 得 `99999999999800000000`（丢 .0001），string 入参才是 `...0000.0001`。现在 `dec()` 用 `constructor === MoneyDecimal` 判定并 `new MoneyDecimal(v.toString())` 归一（**注意各 clone 共享 prototype，`instanceof` 恒真，无法区分**）；客户端 `utils/money.ts` 直接复用内核 `dec`，不再手抄。
 - **前端适配层不是第二份公式**：`client/src/utils/money.ts` 的 `lineAmountText`/`taxText`/`discountPriceText`/`invoiceReference` 直接调用内核同名公式（`lineAmount`/`taxOf`/`discountPrice`/`invoiceReference`），只保留宽容入参（非法/空归 0）；`money-equiv.test.ts` 仍用固定种子随机对拍，红了说明适配层与内核分叉。

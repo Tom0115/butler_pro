@@ -96,6 +96,19 @@ describe('taxOf', () => {
     throwsCode('RATE_OUT_OF_RANGE', () => taxOf('100.00', '150'));
     throwsCode('RATE_OUT_OF_RANGE', () => taxOf('100.00', '-1'));
   });
+
+  it('labels the out-of-range message by domain (single rate validator)', () => {
+    assert.throws(
+      () => taxOf('100.00', '150'),
+      (e: unknown) => e instanceof MoneyError && e.message === '税率须在 0–100 之间: 150',
+    );
+    assert.throws(
+      () => discountPrice('100.00', '150'),
+      (e: unknown) => e instanceof MoneyError && e.message === '折扣率须在 0–100 之间: 150',
+    );
+    throwsCode('SCALE_EXCEEDED', () => taxOf('100.00', '13.456'));
+    throwsCode('SCALE_EXCEEDED', () => reconcileDiscountRate('100.00', '80.00', '80.001'));
+  });
 });
 
 describe('splitOrderDiscount', () => {

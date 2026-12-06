@@ -1,9 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { MoneyError, type MoneyErrorCode } from '@butler/money-kernel';
+import { createRequire } from 'node:module';
+import { MoneyError, isMoneyError, type MoneyErrorCode } from '@butler/money-kernel';
 import { moneyInputSchema } from '../core/money-field.js';
 import { ERR } from '../core/errors.js';
 import { mapMoneyError } from '../core/money-error-map.js';
+
+const require = createRequire(import.meta.url);
 
 const INTERNAL_MESSAGE = '系统错误，请稍后重试';
 const KNOWN_CODES: MoneyErrorCode[] = [
@@ -64,6 +67,20 @@ describe('money-error-map bridge', () => {
 
   it('returns null for non-money errors', () => {
     assert.equal(mapMoneyError(new Error('x')), null);
+  });
+
+  it('recognizes MoneyError thrown by the other kernel build (cjs vs esm)', () => {
+    const cjs = require('@butler/money-kernel') as {
+      MoneyError: typeof MoneyError;
+      isMoneyError: (value: unknown) => boolean;
+    };
+    assert.notEqual(cjs.MoneyError, MoneyError);
+    assert.equal(cjs.isMoneyError(new MoneyError('OUT_OF_RANGE', 'x')), true);
+    assert.equal(isMoneyError(new cjs.MoneyError('OUT_OF_RANGE', 'x')), true);
+    assert.equal(
+      mapMoneyError(new cjs.MoneyError('OUT_OF_RANGE', '另一份产物'))?.code,
+      ERR.MONEY.OUT_OF_RANGE,
+    );
   });
 
   it('re-exports input schema', () => {
