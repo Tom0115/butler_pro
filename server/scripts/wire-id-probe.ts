@@ -6,7 +6,7 @@ import { CustomerService } from '../src/modules/customer/customer.service.js';
 import { normalizeForDup } from '@butler/api-contracts';
 import { buildCustomerSearchText } from '../src/modules/customer/customer-search-text.js';
 import { toDbId, toWireId } from '../src/common/utils/wire-id.js';
-import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
+import type { AuthUser } from '../src/common/security/auth-context.js';
 
 const HUGE_ID = 9223372036854775800n;
 const HUGE_WIRE = '9223372036854775800';

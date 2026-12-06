@@ -15,8 +15,8 @@ import {
   type UserUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
-import { CurrentUser } from '../auth/auth.decorators.js';
-import type { AuthUser } from '../auth/auth.decorators.js';
+import { CurrentUser } from '../../common/security/auth-context.js';
+import type { AuthUser } from '../../common/security/auth-context.js';
 import { UserService } from './user.service.js';
 import { LogService } from './log.service.js';
 

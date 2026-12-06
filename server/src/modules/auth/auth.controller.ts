@@ -11,8 +11,8 @@ import type {
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { AuthService } from './auth.service.js';
-import { CurrentUser, Public } from './auth.decorators.js';
-import type { AuthUser } from './auth.decorators.js';
+import { CurrentUser, Public } from '../../common/security/auth-context.js';
+import type { AuthUser } from '../../common/security/auth-context.js';
 
 @Controller('auth')
 export class AuthController {

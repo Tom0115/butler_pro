@@ -4,7 +4,7 @@ import { HEALTH_DB_STATUS, HEALTH_STATUS, HealthDtoSchema, type HealthDto, type 
 import { formatDateTime } from '../../common/utils/date.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { logger } from '../../common/logger/logger.js';
-import { Public } from '../auth/auth.decorators.js';
+import { Public } from '../../common/security/auth-context.js';
 
 @Controller('health')
 export class HealthController {

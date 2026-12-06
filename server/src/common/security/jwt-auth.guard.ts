@@ -1,15 +1,16 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
+import { ConfigService } from '@nestjs/config';
 import { USER_STATUS } from '@butler/api-contracts';
-import { PrismaService } from '../../../common/prisma/prisma.service.js';
-import { IS_PUBLIC_KEY, type JwtClaims } from '../auth.decorators.js';
-import { toDbId } from '../../../common/utils/wire-id.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { verifyAccessToken, type JwtClaims } from './access-token.js';
+import { IS_PUBLIC_KEY } from './auth-context.js';
+import { toDbId } from '../utils/wire-id.js';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
-    private readonly jwt: JwtService,
+    private readonly config: ConfigService,
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
   ) {}
@@ -28,8 +29,10 @@ export class JwtAuthGuard implements CanActivate {
     }
     let payload: JwtClaims;
     try {
-
-      payload = await this.jwt.verifyAsync(header.slice(7), { algorithms: ['HS256'] });
+      payload = await verifyAccessToken(
+        this.config.getOrThrow<string>('jwtSecret'),
+        header.slice(7),
+      );
     } catch {
       throw new UnauthorizedException();
     }
@@ -46,7 +49,6 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
     if (user.tokenVersion !== payload.tokenVersion) {
-
       throw new UnauthorizedException();
     }
 

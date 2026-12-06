@@ -41,8 +41,8 @@ import {
   type UnitUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
-import { CurrentUser } from '../auth/auth.decorators.js';
-import type { AuthUser } from '../auth/auth.decorators.js';
+import { CurrentUser } from '../../common/security/auth-context.js';
+import type { AuthUser } from '../../common/security/auth-context.js';
 import { BrandService } from './dictionaries/brand.service.js';
 import { CategoryService } from './dictionaries/category.service.js';
 import { UnitService } from './dictionaries/unit.service.js';

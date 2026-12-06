@@ -30,8 +30,8 @@ import {
   type ProductUpdatePriceDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
-import { CurrentUser } from '../auth/auth.decorators.js';
-import type { AuthUser } from '../auth/auth.decorators.js';
+import { CurrentUser } from '../../common/security/auth-context.js';
+import type { AuthUser } from '../../common/security/auth-context.js';
 import { ProductBatchService } from './item/product-batch.service.js';
 import { ProductCreateService } from './item/product-create.service.js';
 import { ProductDeleteService } from './item/product-delete.service.js';

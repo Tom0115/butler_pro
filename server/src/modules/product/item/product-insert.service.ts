@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { exactNonNegativeQuantity } from '../../../common/money/values.js';
 import { guardDb } from '../../../common/prisma/translate-db-error.js';
 import { applyOpeningStock } from '../../inventory/inventory-stock.js';
-import type { AuthUser } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../common/security/auth-context.js';
 import { assertCreationCode, type ProductCodeOrigin } from './product-code-dispenser.js';
 import { lockBrandRow, lockCategoryRow, lockUnitRow } from '../dictionaries/reference-lock.js';
 import { PRODUCT_FK_GUARD, productUniqueGuard } from './product-guard.js';

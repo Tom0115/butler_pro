@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ERR, UNIT_STATUS } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { Prisma as PrismaNs } from '../../../../generated/prisma-client/client.js';
-import type { AuthUser } from '../../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../../common/security/auth-context.js';
 import {
   ProductInsertService,
   toCreationInput,

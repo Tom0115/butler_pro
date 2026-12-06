@@ -1,22 +1,21 @@
 import { Injectable } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
 import { ERR, LOG_ACTIONS, LOG_MODULES, USER_STATUS } from '@butler/api-contracts';
 import type { UserInfoDto } from '@butler/api-contracts';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { toWireId } from '../../common/utils/wire-id.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../common/db/write-tx.js';
-import { passwordCrypto } from './crypto.js';
+import { passwordCrypto } from '../../common/security/password-crypto.js';
 import { OperationLogService } from '../system/operation-log.service.js';
-import type { JwtClaims } from './auth.decorators.js';
+import { signAccessToken, type JwtClaims } from '../../common/security/access-token.js';
 
-const JWT_EXPIRES = '7d';
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly jwt: JwtService,
+    private readonly config: ConfigService,
     private readonly opLog: OperationLogService,
   ) {}
 
@@ -56,7 +55,7 @@ export class AuthService {
       name: user.name,
       tokenVersion: user.tokenVersion,
     };
-    const token = await this.jwt.signAsync(payload, { expiresIn: JWT_EXPIRES });
+    const token = await signAccessToken(this.config.getOrThrow<string>('jwtSecret'), payload);
     return {
       token,
       user: this.toUserInfo(user),
@@ -125,7 +124,7 @@ export class AuthService {
       name: updated.name,
       tokenVersion: updated.tokenVersion,
     };
-    const token = await this.jwt.signAsync(payload, { expiresIn: JWT_EXPIRES });
+    const token = await signAccessToken(this.config.getOrThrow<string>('jwtSecret'), payload);
     return {
       success: true as const,
       token,

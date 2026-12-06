@@ -8,7 +8,7 @@ import { ProductPriceService } from '../src/modules/product/item/product-price.s
 import { dupKeyOf } from '../src/modules/product/item/product-write.js';
 import { normalizeForDup } from '@butler/api-contracts';
 import type { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
+import type { AuthUser } from '../src/common/security/auth-context.js';
 
 const TAG = '__probe:price-lock__';
 const OPERATOR: AuthUser = { id: 1n, username: 'probe', name: '探针', tokenVersion: 0 };

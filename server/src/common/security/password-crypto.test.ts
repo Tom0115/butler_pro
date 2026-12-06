@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ERR } from '@butler/api-contracts';
-import { BizException } from '../../common/exceptions/biz.exception.js';
-import { passwordCrypto } from './crypto.js';
+import { BizException } from '../exceptions/biz.exception.js';
+import { passwordCrypto } from './password-crypto.js';
 
 describe('passwordCrypto.hash', () => {
   it('拒绝空密码与超过 72 UTF-8 字节的密码', () => {

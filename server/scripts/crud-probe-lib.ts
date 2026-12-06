@@ -1,7 +1,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
+import type { AuthUser } from '../src/common/security/auth-context.js';
 
 export const CONCURRENCY = 50;
 

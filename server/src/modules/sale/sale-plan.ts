@@ -18,7 +18,7 @@ import {
 } from '@butler/money-kernel';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { exactNonNegativeMoney } from '../../common/money/values.js';
-import type { AuthUser } from '../auth/auth.decorators.js';
+import type { AuthUser } from '../../common/security/auth-context.js';
 import type { OperationLogEntry } from '../../common/logger/operation-log.js';
 import type { PricedSaleLine } from './sale-line.js';
 

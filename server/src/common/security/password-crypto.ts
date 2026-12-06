@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { ERR, newPasswordSchema } from '@butler/api-contracts';
-import { BizException } from '../../common/exceptions/biz.exception.js';
+import { BizException } from '../exceptions/biz.exception.js';
 
 export const passwordCrypto = {
   hash: (plain: string) => {

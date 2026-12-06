@@ -21,7 +21,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { runRowDelete } from '../../../common/crud/row-delete.js';
 import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { runBatchDelete } from '../../../common/crud/batch-delete.js';
-import type { AuthUser } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../common/security/auth-context.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import { casUpdate } from '../../../common/crud/cas.js';
 import {

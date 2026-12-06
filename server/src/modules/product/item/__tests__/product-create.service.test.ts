@@ -4,7 +4,7 @@ import { ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import type { ProductCreateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { exactNonNegativeQuantity } from '../../../../common/money/values.js';
-import type { AuthUser } from '../../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../../common/security/auth-context.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
 import { ProductCreateService } from '../product-create.service.js';

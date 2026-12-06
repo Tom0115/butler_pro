@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, LOG_ACTIONS, PRODUCT_STATUS } from '@butler/api-contracts';
 import type { ProductUpdatePriceDto } from '@butler/api-contracts';
-import type { AuthUser } from '../../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../../common/security/auth-context.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
 import { ProductPriceService } from '../product-price.service.js';

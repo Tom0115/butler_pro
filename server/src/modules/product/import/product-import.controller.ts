@@ -8,8 +8,8 @@ import {
   type ImportValidateResult,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe.js';
-import { CurrentUser } from '../../auth/auth.decorators.js';
-import type { AuthUser } from '../../auth/auth.decorators.js';
+import { CurrentUser } from '../../../common/security/auth-context.js';
+import type { AuthUser } from '../../../common/security/auth-context.js';
 import { ProductImportCommitService } from './product-import-commit.service.js';
 import { ProductImportValidateService } from './product-import-validate.service.js';
 

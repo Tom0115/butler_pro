@@ -32,7 +32,7 @@ import { runBatchStatus } from '../../common/crud/batch-status.js';
 import { runBatchDelete } from '../../common/crud/batch-delete.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { OperationLogService } from '../system/operation-log.service.js';
-import type { AuthUser } from '../auth/auth.decorators.js';
+import type { AuthUser } from '../../common/security/auth-context.js';
 import {
   CUSTOMER_BATCH_DELETE_RACE_MESSAGE,
   CUSTOMER_CAS,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ERR, SALE_ITEM_KIND, type SaleItemInput } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
-import type { AuthUser } from '../../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../../common/security/auth-context.js';
 import { SaleService } from '../sale.service.js';
 
 const operator = { id: 1n, username: 't', name: 't', tokenVersion: 0 } as AuthUser;

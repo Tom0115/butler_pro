@@ -8,7 +8,7 @@ import { BizException } from '../src/common/exceptions/biz.exception.js';
 import { normalizeForDup } from '@butler/api-contracts';
 import { parseDate } from '../src/common/utils/date.js';
 import { buildCustomerSearchText } from '../src/modules/customer/customer-search-text.js';
-import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
+import type { AuthUser } from '../src/common/security/auth-context.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
 
 function resolveConnectionString(): string {

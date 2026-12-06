@@ -8,7 +8,7 @@ import { BrandService } from '../src/modules/product/dictionaries/brand.service.
 import { buildBrandSearchText } from '../src/modules/product/dictionaries/brand-search-text.js';
 import { normalizeForDup } from '@butler/api-contracts';
 import { BizException } from '../src/common/exceptions/biz.exception.js';
-import type { AuthUser } from '../src/modules/auth/auth.decorators.js';
+import type { AuthUser } from '../src/common/security/auth-context.js';
 import { toDbId } from '../src/common/utils/wire-id.js';
 
 function resolveConnectionString(): string {

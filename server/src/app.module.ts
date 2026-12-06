@@ -11,7 +11,7 @@ import { ProductModule } from './modules/product/product.module.js';
 import { CustomerModule } from './modules/customer/customer.module.js';
 import { SaleModule } from './modules/sale/sale.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
-import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
+import { JwtAuthGuard } from './common/security/jwt-auth.guard.js';
 import { HealthController } from './modules/health/health.controller.js';
 
 @Module({

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, SALE_ITEM_KIND, type SaleItemInput } from '@butler/api-contracts';
-import type { AuthUser } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../common/security/auth-context.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { SaleReturnService } from './sale-return.service.js';
 

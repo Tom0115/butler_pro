@@ -11,7 +11,7 @@ import {
 import { cmpDecimal, exactQuantity, isNegDecimal, type DecInput } from '@butler/money-kernel';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import type { AuthUser } from '../auth/auth.decorators.js';
+import type { AuthUser } from '../../common/security/auth-context.js';
 import type { OperationLogEntry } from '../../common/logger/operation-log.js';
 
 export function classifyStockWarning(

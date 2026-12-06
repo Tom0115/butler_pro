@@ -5,7 +5,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { exactMoney, exactMoneyNullable } from '@butler/money-kernel';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import type { AuthUser } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../common/security/auth-context.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import { toDbId } from '../../../common/utils/wire-id.js';

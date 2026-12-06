@@ -33,7 +33,7 @@ import {
   saleReturnUpdateLogEntry,
   sumReturnQty,
 } from '../sale-plan.js';
-import type { AuthUser } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../common/security/auth-context.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import { moveSaleStock } from '../sale-stock.js';

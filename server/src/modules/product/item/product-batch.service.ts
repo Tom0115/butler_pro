@@ -15,7 +15,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { purgeZeroStockRows } from '../../inventory/inventory-stock.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import type { AuthUser } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../common/security/auth-context.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import { runBatchStatus } from '../../../common/crud/batch-status.js';
 import { toDbId, toDbIds, toWireId } from '../../../common/utils/wire-id.js';

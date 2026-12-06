@@ -21,7 +21,7 @@ import { ProductInsertService, toCreationInput } from '../item/product-insert.se
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { runInSavepoint, withWriteTx } from '../../../common/db/write-tx.js';
 import { logger } from '../../../common/logger/logger.js';
-import type { AuthUser } from '../../auth/auth.decorators.js';
+import type { AuthUser } from '../../../common/security/auth-context.js';
 import { splitImportAliases } from './import-rules.js';
 import { analyzeImportRows, manualCodeOf } from './product-import-analysis.js';
 
