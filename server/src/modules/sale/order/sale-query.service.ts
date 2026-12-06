@@ -7,7 +7,12 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
 import { formatDate } from '../../../common/utils/date.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow, type SaleHeadRow } from './sale-dto.js';
-import { buildSaleKeywordWhere, buildSaleSearchPlan, detailMatchNeedles } from '../sale-search-core.js';
+import {
+  buildSaleKeywordWhere,
+  buildSaleSearchPlan,
+  runSaleSearchLadder,
+  withSearchMatched,
+} from '../sale-search-core.js';
 import { SALE_ORDER_NOT_FOUND } from '../sale-guard.js';
 
 export function lastPriceRowsSql(customerId: string, productIds: string[]): Prisma.Sql {
@@ -46,8 +51,8 @@ type SalePageRaw = {
 };
 
 type SaleDetailItemRaw = {
-  id: bigint;
-  productId: bigint | null;
+  id: bigint | number;
+  productId: bigint | number | null;
   productName: string;
   unitName: string;
   spec: string | null;
@@ -55,7 +60,7 @@ type SaleDetailItemRaw = {
   productCode: string | null;
   searchText: string;
   qty: string;
-  preDiscountUnitPrice: string | null;
+  preDiscountUnitPrice: string;
   finalUnitPrice: string;
   discountRate: string;
   lineAmount: string;
@@ -107,17 +112,11 @@ export class SaleQueryService {
     const keyword = query.keyword?.trim() ?? '';
     if (!keyword) return this.fetchPage(query, base);
     const plan = buildSaleSearchPlan(keyword);
-    if (plan.phrases.length > 0) {
-      const keywordWhere = await buildSaleKeywordWhere(this.prisma, plan, 'precise');
-      const precise = await this.fetchPage(query, Prisma.sql`${base} AND ${keywordWhere}`);
-      if (precise.total > 0) return precise;
-      if (plan.words.length === 0) return precise;
-    }
-    const keywordWhere = await buildSaleKeywordWhere(this.prisma, plan, 'fallback');
-    const fallback = await this.fetchPage(query, Prisma.sql`${base} AND ${keywordWhere}`);
-    if (fallback.total > 0 || plan.looseWords == null) return fallback;
-    const splitWhere = await buildSaleKeywordWhere(this.prisma, plan, 'fallback-split');
-    return this.fetchPage(query, Prisma.sql`${base} AND ${splitWhere}`);
+    return (
+      (await runSaleSearchLadder(plan, (phase) =>
+        this.fetchPage(query, Prisma.sql`${base} AND ${buildSaleKeywordWhere(this.prisma, plan, phase)}`),
+      )) ?? this.fetchPage(query, base)
+    );
   }
 
   private async fetchPage(query: SalesListQuery, whereSql: Prisma.Sql) {
@@ -228,24 +227,34 @@ export class SaleQueryService {
     `;
     const raw = rows[0];
     if (!raw) throw new BizException(SALE_ORDER_NOT_FOUND.code, SALE_ORDER_NOT_FOUND.message);
-    const row = {
-      ...raw,
+    const row: SaleDetailRow = {
+      id: raw.id,
+      orderNo: raw.orderNo,
+      customerId: raw.customerId,
       customer: raw.customerName == null ? null : { name: raw.customerName },
+      status: raw.status,
+      settlement: raw.settlement,
+      totalAmount: raw.totalAmount,
+      taxTotal: raw.taxTotal,
+      discountAmount: raw.discountAmount,
+      saleDate: raw.saleDate,
+      cancelReason: raw.cancelReason,
+      remark: raw.remark,
       creator: { name: raw.creatorName },
-    } as unknown as SaleDetailRow;
-    const dto = saleToDto(row) as ReturnType<typeof saleToDto> & {
-      invoiceSummary: { netAmount: string; taxAmount: string; amountWithTax: string };
+      createdAt: raw.createdAt,
+      updatedAt: raw.updatedAt,
+      version: raw.version,
+      items: raw.items,
     };
-    dto.invoiceSummary = invoiceSummaryOf(
-      raw.items.map((i) => ({ amount: i.lineAmount, taxAmount: i.taxAmount, taxRate: i.taxRate })),
-      raw.discountAmount,
-    );
-    const needles = detailMatchNeedles(keyword ?? '');
-    dto.items = row.items.map((item, idx) => ({
-      ...dto.items[idx],
-      searchMatched: needles.some((n) => item.searchText.includes(n)),
-    }));
-    return dto;
+    const base = saleToDto(row);
+    return {
+      ...base,
+      invoiceSummary: invoiceSummaryOf(
+        raw.items.map((i) => ({ amount: i.lineAmount, taxAmount: i.taxAmount, taxRate: i.taxRate })),
+        raw.discountAmount,
+      ),
+      items: withSearchMatched(raw.items, base.items, keyword),
+    };
   }
 
   async lastPrice(query: SaleLastPriceQuery) {

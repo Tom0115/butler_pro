@@ -5,13 +5,18 @@ import { SALE_RETURN_STATUS, type SaleReturnListQuery, type Settlement } from '@
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney } from '@butler/money-kernel';
-import { saleReturnHeadDto, saleReturnToDto, type ReturnRow } from './sale-return-dto.js';
-import { buildReturnKeywordWhere, buildSaleSearchPlan, detailMatchNeedles } from '../sale-search-core.js';
+import { saleReturnHeadDto, saleReturnToDto, type SaleReturnDetailRow } from './sale-return-dto.js';
+import {
+  buildReturnKeywordWhere,
+  buildSaleSearchPlan,
+  runSaleSearchLadder,
+  withSearchMatched,
+} from '../sale-search-core.js';
 import { SALE_RETURN_NOT_FOUND } from '../sale-guard.js';
 
 type ReturnItemRaw = {
-  id: bigint;
-  productId: bigint | null;
+  id: bigint | number;
+  productId: bigint | number | null;
   productName: string;
   productCode: string | null;
   brandName: string | null;
@@ -19,7 +24,7 @@ type ReturnItemRaw = {
   unitName: string;
   searchText: string;
   qty: string;
-  preDiscountUnitPrice: string | null;
+  preDiscountUnitPrice: string;
   finalUnitPrice: string;
   discountRate: string;
   lineAmount: string;
@@ -49,9 +54,63 @@ type ReturnPageRaw = {
   sumReturn: string | null;
 };
 
-type ReturnDetailRaw = Omit<ReturnPageRaw, 'totalCount' | 'sumReturn'> & {
+type ReturnDetailRaw = {
+  id: bigint;
+  returnNo: string;
+  salesOrderId: bigint | null;
+  salesOrderNo: string | null;
+  customerId: bigint | null;
+  customerName: string | null;
+  status: string;
+  settlement: Settlement;
+  returnAmount: string;
+  returnDate: Date;
+  remark: string | null;
+  operatorName: string;
+  createdAt: Date;
+  updatedAt: Date;
+  version: number;
+  cancelReason: string | null;
   items: ReturnItemRaw[];
 };
+
+function headRowOf(raw: {
+  id: bigint;
+  returnNo: string;
+  salesOrderId: bigint | null;
+  salesOrderNo: string | null;
+  customerId: bigint | null;
+  customerName: string | null;
+  status: string;
+  settlement: Settlement;
+  returnAmount: string;
+  returnDate: Date;
+  remark: string | null;
+  operatorName: string;
+  createdAt: Date;
+  updatedAt: Date;
+  version: number;
+  cancelReason: string | null;
+}) {
+  return {
+    id: raw.id,
+    returnNo: raw.returnNo,
+    salesOrderId: raw.salesOrderId,
+    salesOrderNo: raw.salesOrderNo,
+    customerId: raw.customerId,
+    customerName: raw.customerName,
+    status: raw.status,
+    settlement: raw.settlement,
+    returnAmount: raw.returnAmount,
+    returnDate: raw.returnDate,
+    remark: raw.remark,
+    operatorName: raw.operatorName,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+    version: raw.version,
+    cancelReason: raw.cancelReason,
+  };
+}
 
 @Injectable()
 export class SaleReturnQueryService {
@@ -73,17 +132,11 @@ export class SaleReturnQueryService {
     const keyword = query.keyword?.trim() ?? '';
     if (!keyword) return this.fetchPage(query, base);
     const plan = buildSaleSearchPlan(keyword);
-    if (plan.phrases.length > 0) {
-      const keywordWhere = await buildReturnKeywordWhere(this.prisma, plan, 'precise');
-      const precise = await this.fetchPage(query, Prisma.sql`${base} AND ${keywordWhere}`);
-      if (precise.total > 0) return precise;
-      if (plan.words.length === 0) return precise;
-    }
-    const keywordWhere = await buildReturnKeywordWhere(this.prisma, plan, 'fallback');
-    const fallback = await this.fetchPage(query, Prisma.sql`${base} AND ${keywordWhere}`);
-    if (fallback.total > 0 || plan.looseWords == null) return fallback;
-    const splitWhere = await buildReturnKeywordWhere(this.prisma, plan, 'fallback-split');
-    return this.fetchPage(query, Prisma.sql`${base} AND ${splitWhere}`);
+    return (
+      (await runSaleSearchLadder(plan, (phase) =>
+        this.fetchPage(query, Prisma.sql`${base} AND ${buildReturnKeywordWhere(this.prisma, plan, phase)}`),
+      )) ?? this.fetchPage(query, base)
+    );
   }
 
   private async fetchPage(
@@ -128,7 +181,28 @@ export class SaleReturnQueryService {
     const total = Number(rows[0]?.totalCount ?? 0);
     const list = rows
       .filter((row): row is ReturnPageRaw & { id: bigint } => row.id != null)
-      .map((row) => saleReturnHeadDto(this.toRow(row)));
+      .map((row) =>
+        saleReturnHeadDto(
+          headRowOf({
+            id: row.id,
+            returnNo: row.returnNo!,
+            salesOrderId: row.salesOrderId,
+            salesOrderNo: row.salesOrderNo,
+            customerId: row.customerId,
+            customerName: row.customerName,
+            status: row.status!,
+            settlement: row.settlement!,
+            returnAmount: row.returnAmount ?? '0',
+            returnDate: row.returnDate!,
+            remark: row.remark,
+            operatorName: row.operatorName!,
+            createdAt: row.createdAt!,
+            updatedAt: row.updatedAt!,
+            version: row.version!,
+            cancelReason: row.cancelReason,
+          }),
+        ),
+      );
     return {
       list,
       total,
@@ -137,16 +211,6 @@ export class SaleReturnQueryService {
         { label: '退款金额', value: exactMoney(rows[0]?.sumReturn ?? '0') },
       ],
     };
-  }
-
-  private toRow(row: (ReturnPageRaw | ReturnDetailRaw) & { id: bigint; items?: ReturnItemRaw[] }): ReturnRow {
-    return {
-      ...row,
-      salesOrder: row.salesOrderNo == null ? null : { orderNo: row.salesOrderNo },
-      customer: row.customerName == null ? null : { name: row.customerName },
-      operator: { name: row.operatorName! },
-      items: row.items ?? [],
-    } as unknown as ReturnRow;
   }
 
   async detail(
@@ -169,7 +233,7 @@ export class SaleReturnQueryService {
                'finalUnitPrice', sri.final_unit_price::text,
                'discountRate', sri.discount_rate::text, 'lineAmount', sri.line_amount::text,
                'taxRate', sri.tax_rate::text, 'taxAmount', sri.tax_amount::text, 'remark', sri.remark
-             ) ORDER BY sri.id), '[]'::jsonb) AS items
+             ) ORDER BY sri.id) FILTER (WHERE sri.id IS NOT NULL), '[]'::jsonb) AS items
       FROM sale_return_orders ro
       LEFT JOIN customers c ON c.id = ro.customer_id
       LEFT JOIN sales_orders sro ON sro.id = ro.sales_order_id
@@ -180,13 +244,15 @@ export class SaleReturnQueryService {
     `;
     const raw = rows[0];
     if (!raw) throw new BizException(SALE_RETURN_NOT_FOUND.code, SALE_RETURN_NOT_FOUND.message);
-    const dto = saleReturnToDto(this.toRow(raw as ReturnDetailRaw & { id: bigint }));
-    const needles = detailMatchNeedles(keyword ?? '');
-    dto.items = raw.items.map((item, idx) => ({
-      ...dto.items[idx],
-      searchMatched: needles.some((n) => item.searchText.includes(n)),
-    }));
-    return dto;
+    const row: SaleReturnDetailRow = {
+      ...headRowOf(raw),
+      items: raw.items,
+    };
+    const base = saleReturnToDto(row);
+    return {
+      ...base,
+      items: withSearchMatched(raw.items, base.items, keyword),
+    };
   }
 
   async operatorOptions() {

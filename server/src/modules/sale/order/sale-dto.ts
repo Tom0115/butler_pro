@@ -1,5 +1,4 @@
 
-import type { Prisma } from '../../../generated/prisma-client/client.js';
 import type { Settlement } from '@butler/api-contracts';
 import { exactMoney, exactQuantity, invoiceReference, exactRate } from '@butler/money-kernel';
 import type { DecInput } from '@butler/money-kernel';
@@ -26,6 +25,27 @@ export type SaleHeadRow = {
   version: number;
 };
 
+export type SaleDetailItemRow = {
+  id: bigint | number;
+  productId: bigint | number | null;
+  productName: string;
+  unitName: string;
+  spec: string | null;
+  brandName: string | null;
+  productCode: string | null;
+  searchText: string;
+  qty: string;
+  preDiscountUnitPrice: string;
+  finalUnitPrice: string;
+  discountRate: string;
+  lineAmount: string;
+  taxRate: string;
+  taxAmount: string;
+  remark: string | null;
+};
+
+export type SaleDetailRow = SaleHeadRow & { items: SaleDetailItemRow[] };
+
 export function saleHeadDto(r: SaleHeadRow) {
   return {
     id: toWireId(r.id),
@@ -50,20 +70,6 @@ export function saleHeadDto(r: SaleHeadRow) {
     canCancel: isCompletedSalesOrder(r.status),
   };
 }
-
-export type SaleDetailRow = Prisma.SalesOrderGetPayload<{
-  include: {
-    customer: { select: { name: true } };
-    creator: { select: { name: true } };
-    items: {
-      include: {
-        product: {
-          include: { unit: { select: { name: true } }, brand: { select: { name: true } } };
-        };
-      };
-    };
-  };
-}>;
 
 export function saleToDto(row: SaleDetailRow) {
   return {

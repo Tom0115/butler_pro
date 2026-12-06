@@ -8,6 +8,7 @@ import {
   type ProductSearchPhase,
   type ProductSearchPlan,
 } from '../product/item/product-search.js';
+import { nextProductSearchPhase, type ProductSearchPhaseOutcome } from '../product/item/product-plan.js';
 
 export function buildSaleSearchPlan(keyword: string): ProductSearchPlan {
   return buildProductSearchPlan(keyword);
@@ -36,10 +37,35 @@ function phaseUnits(plan: ProductSearchPlan, phase: ProductSearchPhase): Keyword
   return words.map((word) => ({ raw: word, compact: '' }));
 }
 
-export async function buildSaleKeywordWhere(
+type SaleDocSearchShape = {
+  docAlias: string;
+  docNoColumns: string[];
+  itemAlias: string;
+  itemTable: string;
+  itemFk: string;
+};
+
+const ORDER_SEARCH: SaleDocSearchShape = {
+  docAlias: 'so',
+  docNoColumns: ['so.order_no', 'c.name'],
+  itemAlias: 'soi',
+  itemTable: 'sales_order_items',
+  itemFk: 'sales_order_id',
+};
+
+const RETURN_SEARCH: SaleDocSearchShape = {
+  docAlias: 'ro',
+  docNoColumns: ['ro.return_no', 'c.name', 'sro.order_no'],
+  itemAlias: 'sri',
+  itemTable: 'sale_return_items',
+  itemFk: 'return_order_id',
+};
+
+async function buildSaleDocKeywordWhere(
   db: Pick<Prisma.TransactionClient, 'brand'>,
   plan: ProductSearchPlan,
   phase: ProductSearchPhase,
+  t: SaleDocSearchShape,
 ): Promise<Prisma.Sql> {
   const units = phaseUnits(plan, phase);
   if (units.length === 0) return Prisma.sql`TRUE`;
@@ -48,40 +74,61 @@ export async function buildSaleKeywordWhere(
   for (const unit of units) {
     const rawPattern = headPattern(unit.raw);
     const brandIds = [...new Set(unitNeedles(unit).flatMap((n) => brandIdsByNeedle.get(n) ?? []))];
-    const header = Prisma.sql`(so.order_no ILIKE ${rawPattern} OR c.name ILIKE ${rawPattern})`;
+    const header = Prisma.sql`(${Prisma.join(
+      t.docNoColumns.map((col) => Prisma.sql`${Prisma.raw(col)} ILIKE ${rawPattern}`),
+      ' OR ',
+    )})`;
     const item = Prisma.sql`EXISTS (
       SELECT 1
-      FROM sales_order_items soi
-      LEFT JOIN products sp ON sp.id = soi.product_id
-      WHERE soi.sales_order_id = so.id
-        AND (${phraseMatchSql('soi', unit, [])} OR (sp.id IS NOT NULL AND ${phraseMatchSql('sp', unit, brandIds)}))
+      FROM ${Prisma.raw(t.itemTable)} ${Prisma.raw(t.itemAlias)}
+      LEFT JOIN products sp ON sp.id = ${Prisma.raw(`${t.itemAlias}.product_id`)}
+      WHERE ${Prisma.raw(`${t.itemAlias}.${t.itemFk}`)} = ${Prisma.raw(`${t.docAlias}.id`)}
+        AND (${phraseMatchSql(t.itemAlias, unit, [])} OR (sp.id IS NOT NULL AND ${phraseMatchSql('sp', unit, brandIds)}))
     )`;
     parts.push(Prisma.sql`(${Prisma.join([header, item], ' OR ')})`);
   }
   return Prisma.join(parts, ' AND ');
 }
 
-export async function buildReturnKeywordWhere(
+export function buildSaleKeywordWhere(
   db: Pick<Prisma.TransactionClient, 'brand'>,
   plan: ProductSearchPlan,
   phase: ProductSearchPhase,
 ): Promise<Prisma.Sql> {
-  const units = phaseUnits(plan, phase);
-  if (units.length === 0) return Prisma.sql`TRUE`;
-  const brandIdsByNeedle = await resolveKeywordBrandIds(db, units.flatMap(unitNeedles));
-  const parts: Prisma.Sql[] = [];
-  for (const unit of units) {
-    const rawPattern = headPattern(unit.raw);
-    const brandIds = [...new Set(unitNeedles(unit).flatMap((n) => brandIdsByNeedle.get(n) ?? []))];
-    const header = Prisma.sql`(ro.return_no ILIKE ${rawPattern} OR c.name ILIKE ${rawPattern} OR sro.order_no ILIKE ${rawPattern})`;
-    const item = Prisma.sql`EXISTS (
-      SELECT 1
-      FROM sale_return_items sri
-      LEFT JOIN products sp ON sp.id = sri.product_id
-      WHERE sri.return_order_id = ro.id
-        AND (${phraseMatchSql('sri', unit, [])} OR (sp.id IS NOT NULL AND ${phraseMatchSql('sp', unit, brandIds)}))
-    )`;
-    parts.push(Prisma.sql`(${Prisma.join([header, item], ' OR ')})`);
+  return buildSaleDocKeywordWhere(db, plan, phase, ORDER_SEARCH);
+}
+
+export function buildReturnKeywordWhere(
+  db: Pick<Prisma.TransactionClient, 'brand'>,
+  plan: ProductSearchPlan,
+  phase: ProductSearchPhase,
+): Promise<Prisma.Sql> {
+  return buildSaleDocKeywordWhere(db, plan, phase, RETURN_SEARCH);
+}
+
+export async function runSaleSearchLadder<T extends { total: number }>(
+  plan: ProductSearchPlan,
+  run: (phase: ProductSearchPhase) => Promise<T>,
+): Promise<T | undefined> {
+  const executed: ProductSearchPhaseOutcome[] = [];
+  let last: T | undefined;
+  for (;;) {
+    const phase = nextProductSearchPhase(plan, executed);
+    if (!phase) return last;
+    last = await run(phase);
+    if (last.total > 0) return last;
+    executed.push({ phase, total: last.total });
   }
-  return Prisma.join(parts, ' AND ');
+}
+
+export function withSearchMatched<R extends { searchText: string }, D extends object>(
+  rawItems: ReadonlyArray<R>,
+  dtoItems: D[],
+  keyword?: string,
+): Array<D & { searchMatched: boolean }> {
+  const needles = detailMatchNeedles(keyword ?? '');
+  return dtoItems.map((dto, idx) => ({
+    ...dto,
+    searchMatched: needles.some((n) => rawItems[idx]?.searchText.includes(n)),
+  }));
 }

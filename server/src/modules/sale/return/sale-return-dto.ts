@@ -1,45 +1,63 @@
-import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { SALE_RETURN_STATUS } from '@butler/api-contracts';
+import type { Settlement } from '@butler/api-contracts';
 import { exactMoney, exactQuantity, exactRate } from '@butler/money-kernel';
 import { formatDate, formatDateTime } from '../../../common/utils/date.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 
-export const returnInclude = {
-  salesOrder: { select: { orderNo: true } },
-  customer: { select: { name: true } },
-  operator: { select: { name: true } },
-  items: {
-    include: {
-      product: {
-        select: {
-          name: true,
-          code: true,
-          spec: true,
-          brand: { select: { name: true } },
-          unit: { select: { name: true } },
-        },
-      },
-    },
-    orderBy: { id: 'asc' as const },
-  },
-} satisfies Prisma.SaleReturnOrderInclude;
+export type SaleReturnItemRow = {
+  id: bigint | number;
+  productId: bigint | number | null;
+  productName: string;
+  productCode: string | null;
+  brandName: string | null;
+  spec: string | null;
+  unitName: string;
+  searchText: string;
+  qty: string;
+  preDiscountUnitPrice: string;
+  finalUnitPrice: string;
+  discountRate: string;
+  lineAmount: string;
+  taxRate: string;
+  taxAmount: string;
+  remark: string | null;
+};
 
-export type ReturnRow = Prisma.SaleReturnOrderGetPayload<{ include: typeof returnInclude }>;
+export type SaleReturnHeadRow = {
+  id: bigint;
+  returnNo: string;
+  salesOrderId: bigint | null;
+  salesOrderNo: string | null;
+  customerId: bigint | null;
+  customerName: string | null;
+  status: string;
+  settlement: Settlement;
+  returnAmount: string;
+  returnDate: Date;
+  remark: string | null;
+  operatorName: string;
+  createdAt: Date;
+  updatedAt: Date;
+  version: number;
+  cancelReason: string | null;
+};
 
-export function saleReturnHeadDto(row: ReturnRow) {
+export type SaleReturnDetailRow = SaleReturnHeadRow & { items: SaleReturnItemRow[] };
+
+export function saleReturnHeadDto(row: SaleReturnHeadRow) {
   return {
     id: toWireId(row.id),
     returnNo: row.returnNo,
     salesOrderId: toWireIdOrNull(row.salesOrderId),
-    salesOrderNo: row.salesOrder?.orderNo ?? null,
+    salesOrderNo: row.salesOrderNo,
     customerId: toWireIdOrNull(row.customerId),
-    customerName: row.customer?.name ?? null,
+    customerName: row.customerName,
     status: row.status,
     settlement: row.settlement,
     returnAmount: exactMoney(row.returnAmount),
     returnDate: formatDate(row.returnDate),
     remark: row.remark,
-    operatorName: row.operator.name,
+    operatorName: row.operatorName,
     createdAt: formatDateTime(row.createdAt),
     cancelReason: row.cancelReason,
     updatedAt: formatDateTime(row.updatedAt),
@@ -49,7 +67,7 @@ export function saleReturnHeadDto(row: ReturnRow) {
   };
 }
 
-export function saleReturnToDto(row: ReturnRow) {
+export function saleReturnToDto(row: SaleReturnDetailRow) {
   return {
     ...saleReturnHeadDto(row),
     items: row.items.map((i) => ({

@@ -16,7 +16,7 @@ export function toDbId(wire: string | bigint): bigint {
   return id;
 }
 
-export function toWireId(id: bigint): string {
+export function toWireId(id: bigint | number): string {
   return id.toString();
 }
 
@@ -28,6 +28,6 @@ export function compareDbId(a: bigint, b: bigint): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-export function toWireIdOrNull(id: bigint | null | undefined): string | null {
+export function toWireIdOrNull(id: bigint | number | null | undefined): string | null {
   return id == null ? null : id.toString();
 }
