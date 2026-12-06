@@ -1,7 +1,14 @@
 import type { Decimal } from 'decimal.js';
 import { dec, MoneyDecimal, normZero, ROUNDING, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
-import { exactRate, isNegDecimal, roundMoney, subMoney, sumMoney } from './values.js';
+import {
+  exactMoney,
+  exactRate,
+  isNegDecimal,
+  roundMoney,
+  subMoney,
+  sumMoney,
+} from './values.js';
 import {
   DISCOUNT_RATE_MAX_TEXT,
   DISCOUNT_RATE_MIN_TEXT,
@@ -22,7 +29,7 @@ export function discountPrice(unitPrice: DecInput, discountRate: string): string
   return roundMoney(dec(unitPrice).times(rate).div(ONE_HUNDRED));
 }
 
-// 非负值公卫：归一 -0 并在负值时抛 NEGATIVE_NOT_ALLOWED
+// 非负值公卫：归一 -0 并在负值时抛 NEGATIVE_NOT_ALLOWED（对位数容错，供录入联动类公式使用）
 function assertNonNegative(value: DecInput, label: string, field: string): Decimal {
   const d = normZero(dec(value));
   if (d.isNegative()) {
@@ -31,6 +38,17 @@ function assertNonNegative(value: DecInput, label: string, field: string): Decim
     });
   }
   return d;
+}
+
+// 非负金额严格归一：exactMoney 单源校验（位数 + 量级）后拒负值，出口 canonical 文本（单据级派生公式的入参闸门）
+function requireNonNegativeMoney(value: DecInput, label: string, field: string): string {
+  const text = exactMoney(value);
+  if (isNegDecimal(text)) {
+    throw new MoneyError('NEGATIVE_NOT_ALLOWED', `${label}不能为负: ${text}`, {
+      [field]: text,
+    });
+  }
+  return text;
 }
 
 // 由折后单价反算折扣率：两位 half-up，原价为 0 或折后不低于原价返回 100.00，负单价抛错
@@ -44,7 +62,7 @@ export function discountRateOf(preDiscountUnitPrice: DecInput, finalUnitPrice: D
   );
 }
 
-// 收敛行折扣率：折后不得高于折前，原价为 0 归 100.00，正算等式成立保留入参率，否则反算覆盖
+// 收敛行折扣率：折后不得高于折前（业务规则违规，非值域问题），原价为 0 归 100.00，正算等式成立保留入参率，否则反算覆盖
 export function reconcileDiscountRate(
   preDiscountUnitPrice: DecInput,
   finalUnitPrice: DecInput,
@@ -53,10 +71,14 @@ export function reconcileDiscountRate(
   const pre = assertNonNegative(preDiscountUnitPrice, '折前单价', 'preDiscountUnitPrice');
   const fin = assertNonNegative(finalUnitPrice, '折后单价', 'finalUnitPrice');
   if (fin.gt(pre)) {
-    throw new MoneyError('OUT_OF_RANGE', '折后单价不能高于折前单价: ' + fin.toFixed() + ' > ' + pre.toFixed(), {
-      preDiscountUnitPrice: pre.toFixed(),
-      finalUnitPrice: fin.toFixed(),
-    });
+    throw new MoneyError(
+      'RULE_VIOLATION',
+      '折后单价不能高于折前单价: ' + fin.toFixed() + ' > ' + pre.toFixed(),
+      {
+        preDiscountUnitPrice: pre.toFixed(),
+        finalUnitPrice: fin.toFixed(),
+      },
+    );
   }
   const rate = exactRate(clientDiscountRate, '折扣率');
   if (pre.isZero()) return DISCOUNT_RATE_MAX_TEXT;
@@ -75,20 +97,15 @@ export function taxOf(netAmount: DecInput, taxRate: string): string {
   return roundMoney(dec(netAmount).times(rate).div(ONE_HUNDRED));
 }
 
-// 整单优惠拆分：要求 0 ≤ 优惠 ≤ 折前合计，越界抛错不钳制，返回全 canonical 文本
+// 整单优惠拆分：入参严格归一后把优惠钳进 [0, 折前金额]（越上限不报错），恒等 gross − discount ≡ net，返回全 canonical 文本
 export function splitOrderDiscount(
   gross: DecInput,
   discount: DecInput,
 ): { gross: string; discount: string; net: string } {
-  const g = assertNonNegative(gross, '折前金额', 'gross');
-  const d = assertNonNegative(discount, '优惠金额', 'discount');
-  if (d.gt(g)) {
-    throw new MoneyError('OUT_OF_RANGE', '优惠金额不能超过上限: ' + d.toFixed() + ' > ' + g.toFixed(), {
-      discount: d.toFixed(),
-      gross: g.toFixed(),
-    });
-  }
-  return { gross: roundMoney(g), discount: roundMoney(d), net: subMoney(g, d) };
+  const grossText = requireNonNegativeMoney(gross, '折前金额', 'gross');
+  let discountText = requireNonNegativeMoney(discount, '优惠金额', 'discount');
+  if (dec(discountText).gt(grossText)) discountText = grossText;
+  return { gross: grossText, discount: discountText, net: subMoney(grossText, discountText) };
 }
 
 // 最大余数法分摊：权重 ×100 升 BigInt 分币、尾差按小数降序补 1 分，保证 Σ分摊 ≡ 总额一分不差
@@ -177,53 +194,45 @@ export interface InvoiceReferenceResult {
   lines: InvoiceLineResult[];
 }
 
-// 开票参考：无优惠取行快照，有优惠按行价税占比分摊 + 行内倒挤，恒等 net+tax ≡ gross ≡ 应收
+// 开票参考：入参先整体严格校验（金额 canonical 且非负、税率合法），无优惠取行快照，有优惠按行价税占比分摊 + 行内倒挤，恒等 net+tax ≡ gross ≡ 应收
 export function invoiceReference(
   items: readonly InvoiceItemInput[],
   discount: DecInput,
 ): InvoiceReferenceResult {
-  if (items.length === 0) {
-    return { net: MONEY_ZERO_TEXT, tax: MONEY_ZERO_TEXT, gross: MONEY_ZERO_TEXT, lines: [] };
-  }
-  const grosses = items.map((item) => roundMoney(dec(item.netAmount).plus(dec(item.taxAmount))));
-  const sumGross = sumMoney(grosses);
-  if (sumGross === MONEY_ZERO_TEXT) {
-    return {
-      net: MONEY_ZERO_TEXT,
-      tax: MONEY_ZERO_TEXT,
-      gross: MONEY_ZERO_TEXT,
-      lines: items.map(() => ({ net: MONEY_ZERO_TEXT, tax: MONEY_ZERO_TEXT, gross: MONEY_ZERO_TEXT })),
-    };
-  }
+  const rows = items.map((item) => {
+    const net = requireNonNegativeMoney(item.netAmount, '不含税金额', 'netAmount');
+    const tax = requireNonNegativeMoney(item.taxAmount, '税额', 'taxAmount');
+    return { net, tax, taxRate: exactRate(item.taxRate, '税率'), gross: sumMoney([net, tax]) };
+  });
+  const sumGross = sumMoney(rows.map((row) => row.gross));
   const applied = splitOrderDiscount(sumGross, discount);
   if (applied.discount === MONEY_ZERO_TEXT) {
     return {
-      net: sumMoney(items.map((item) => item.netAmount)),
-      tax: sumMoney(items.map((item) => item.taxAmount)),
+      net: sumMoney(rows.map((row) => row.net)),
+      tax: sumMoney(rows.map((row) => row.tax)),
       gross: sumGross,
-      lines: grosses.map((gross, index) => ({
-        net: roundMoney(items[index]!.netAmount),
-        tax: roundMoney(items[index]!.taxAmount),
-        gross,
-      })),
+      lines: rows.map((row) => ({ net: row.net, tax: row.tax, gross: row.gross })),
     };
   }
-  const shares = allocate(applied.discount, grosses);
-  const lines: InvoiceLineResult[] = [];
-  let netSum = new MoneyDecimal(0);
-  let taxSum = new MoneyDecimal(0);
-  items.forEach((item, index) => {
-    const netGross = subMoney(grosses[index]!, shares[index]!);
+  const shares = allocate(
+    applied.discount,
+    rows.map((row) => row.gross),
+  );
+  const lines = rows.map((row, index) => {
+    const netGross = subMoney(row.gross, shares[index]!);
     if (isNegDecimal(netGross)) {
       throw new MoneyError('INVARIANT_VIOLATION', '开票参考分摊出现负净额（内部不变量被破坏）', {
         itemIndex: index,
         netGross,
       });
     }
-    const split = inclusiveSplit(netGross, item.taxRate);
-    netSum = netSum.plus(dec(split.net));
-    taxSum = taxSum.plus(dec(split.tax));
-    lines.push({ net: split.net, tax: split.tax, gross: sumMoney([split.net, split.tax]) });
+    const split = inclusiveSplit(netGross, row.taxRate);
+    return { net: split.net, tax: split.tax, gross: sumMoney([split.net, split.tax]) };
   });
-  return { net: roundMoney(netSum), tax: roundMoney(taxSum), gross: applied.net, lines };
+  return {
+    net: sumMoney(lines.map((line) => line.net)),
+    tax: sumMoney(lines.map((line) => line.tax)),
+    gross: applied.net,
+    lines,
+  };
 }

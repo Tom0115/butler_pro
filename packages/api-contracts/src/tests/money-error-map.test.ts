@@ -16,6 +16,7 @@ const KNOWN_CODES: MoneyErrorCode[] = [
   'SCALE_EXCEEDED',
   'RATE_OUT_OF_RANGE',
   'NEGATIVE_NOT_ALLOWED',
+  'RULE_VIOLATION',
   'INVARIANT_VIOLATION',
 ];
 const INTERNAL_CODES = new Set<MoneyErrorCode>(['INVARIANT_VIOLATION']);
@@ -28,6 +29,19 @@ describe('money-error-map bridge', () => {
     assert.equal(mapped.message, '超范围');
     assert.equal('diagnostic' in mapped, false);
     assert.deepEqual(mapped.context, { scale: 2 });
+  });
+
+  it('maps RULE_VIOLATION to VALIDATION_FAILED, apart from value-range errors', () => {
+    const mapped = mapMoneyError(
+      new MoneyError('RULE_VIOLATION', '折后单价不能高于折前单价: 120 > 100', {
+        preDiscountUnitPrice: '100',
+        finalUnitPrice: '120',
+      }),
+    );
+    assert.ok(mapped);
+    assert.equal(mapped.code, ERR.VALIDATION.FAILED);
+    assert.equal(mapped.message, '折后单价不能高于折前单价: 120 > 100');
+    assert.deepEqual(mapped.context, { preDiscountUnitPrice: '100', finalUnitPrice: '120' });
   });
 
   it('maps input errors to MONEY_INVALID and keeps user message', () => {

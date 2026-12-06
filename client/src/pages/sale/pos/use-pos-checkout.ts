@@ -9,7 +9,7 @@ import {
   invoiceReference,
   lineAmountText,
   modText,
-  moneyText,
+  splitOrderDiscountText,
   subText,
   taxText,
 } from '@/utils/money';
@@ -97,15 +97,10 @@ export function usePosCheckout(ctx: PosCheckoutContext) {
   ]);
 
   // ---------------- 整单优惠与抹零 ----------------
-  const discountValue = computed(() => {
-    const raw = pay.discountAmount;
-    if (raw == null || cmpMoney(raw, '0') <= 0) return '0.00';
-    return cmpMoney(raw, grossPreview.value) > 0
-      ? moneyText(grossPreview.value)
-      : moneyText(raw);
-  });
+  const orderSplit = computed(() => splitOrderDiscountText(grossPreview.value, pay.discountAmount));
+  const discountValue = computed(() => orderSplit.value.discount);
   const hasDiscount = computed(() => cmpMoney(discountValue.value, '0') > 0);
-  const netTotal = computed(() => subText(grossPreview.value, discountValue.value));
+  const netTotal = computed(() => orderSplit.value.net);
 
   const invoiceRef = computed(() =>
     invoiceReference(

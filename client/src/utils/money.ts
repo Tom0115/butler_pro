@@ -1,12 +1,19 @@
-import Decimal from 'decimal.js';
-import { DISCOUNT_RATE_DEFAULT_TEXT, DISCOUNT_RATE_MIN_TEXT } from '@butler/api-contracts';
+import type { Decimal } from 'decimal.js';
+import {
+  DISCOUNT_RATE_DEFAULT_TEXT,
+  DISCOUNT_RATE_MIN_TEXT,
+  MONEY_MAX_TEXT,
+  isMoneyError,
+} from '@butler/api-contracts';
 import {
   MoneyDecimal,
   dec as kernelDec,
   discountPrice,
   discountRateOf as kernelDiscountRateOf,
+  exactRate,
   invoiceReference as kernelInvoiceReference,
   lineAmount,
+  splitOrderDiscount as kernelSplitOrderDiscount,
   taxOf,
 } from '@butler/money-kernel';
 
@@ -33,12 +40,34 @@ export function invoiceReference(
 ): { net: string; tax: string; gross: string; lines: Array<{ net: string; tax: string; gross: string }> } {
   return kernelInvoiceReference(
     items.map((item) => ({
-      netAmount: dec(item.amount),
-      taxAmount: dec(item.taxAmount),
-      taxRate: item.taxRate,
+      netAmount: nonNegativeText(item.amount),
+      taxAmount: nonNegativeText(item.taxAmount),
+      taxRate: canonicalRateText(item.taxRate),
     })),
-    dec(discount),
+    nonNegativeText(discount),
   );
+}
+
+export function splitOrderDiscountText(
+  gross: MoneyInput,
+  discount: MoneyInput,
+): { gross: string; discount: string; net: string } {
+  return kernelSplitOrderDiscount(nonNegativeText(gross), nonNegativeText(discount));
+}
+
+function nonNegativeText(v: MoneyInput): string {
+  const text = moneyText(v);
+  if (cmpMoney(text, '0') < 0) return '0.00';
+  return cmpMoney(text, MONEY_MAX_TEXT) > 0 ? MONEY_MAX_TEXT : text;
+}
+
+function canonicalRateText(rate: string): string {
+  try {
+    return exactRate(rate);
+  } catch (error) {
+    if (isMoneyError(error)) return '0.00';
+    throw error;
+  }
 }
 
 // 共享 Decimal 实例（precision 50 + half-up）：页面需要显式舍入时复用，
@@ -69,7 +98,7 @@ function norm(d: Decimal): Decimal {
 
 // canonical 两位小数文本（half-up），与服务端 moneyText 同规则
 export function moneyText(v: MoneyInput): string {
-  return norm(dec(v).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)).toFixed(2);
+  return norm(dec(v).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP)).toFixed(2);
 }
 
 // 行金额 = round2(单价 × 数量)（与内核 lineAmount 同规则，唯一取整点）

@@ -4,6 +4,7 @@ import { ERR } from './errors.js';
 type MoneyWireCode =
   | typeof ERR.MONEY.INVALID
   | typeof ERR.MONEY.OUT_OF_RANGE
+  | typeof ERR.VALIDATION.FAILED
   | typeof ERR.SYSTEM.ERROR;
 
 const MONEY_ERROR_TO_WIRE: Record<MoneyErrorCode, MoneyWireCode> = Object.freeze({
@@ -13,6 +14,7 @@ const MONEY_ERROR_TO_WIRE: Record<MoneyErrorCode, MoneyWireCode> = Object.freeze
   SCALE_EXCEEDED: ERR.MONEY.INVALID,
   RATE_OUT_OF_RANGE: ERR.MONEY.INVALID,
   NEGATIVE_NOT_ALLOWED: ERR.MONEY.INVALID,
+  RULE_VIOLATION: ERR.VALIDATION.FAILED,
   INVARIANT_VIOLATION: ERR.SYSTEM.ERROR,
 });
 

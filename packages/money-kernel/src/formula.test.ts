@@ -12,8 +12,8 @@ import {
   splitOrderDiscount,
   taxOf,
 } from './formula.js';
-import { sumMoney } from './values.js';
-import { makeRng } from './test-support.js';
+import { sumMoney, subMoney, cmpDecimal } from './values.js';
+import { centsText, makeRng } from './test-support.js';
 
 function throwsCode(code: string, fn: () => unknown): void {
   assert.throws(fn, (e: unknown) => e instanceof MoneyError && e.code === code);
@@ -68,8 +68,13 @@ describe('reconcileDiscountRate', () => {
     assert.equal(reconcileDiscountRate('0.00', '0.00', '80.00'), '100.00');
   });
 
-  it('rejects final price above pre-discount price, negative prices, and invalid rates', () => {
-    throwsCode('OUT_OF_RANGE', () => reconcileDiscountRate('100.00', '120.00', '100.00'));
+  it('rejects final price above pre-discount price as a rule violation, not a value-range error', () => {
+    throwsCode('RULE_VIOLATION', () => reconcileDiscountRate('100.00', '120.00', '100.00'));
+    assert.throws(
+      () => reconcileDiscountRate('100.00', '120.00', '100.00'),
+      (e: unknown) =>
+        e instanceof MoneyError && e.message === '折后单价不能高于折前单价: 120 > 100',
+    );
     throwsCode('NEGATIVE_NOT_ALLOWED', () => reconcileDiscountRate('-1.00', '0.00', '100.00'));
     throwsCode('NEGATIVE_NOT_ALLOWED', () => reconcileDiscountRate('10.00', '-1.00', '100.00'));
     throwsCode('RATE_OUT_OF_RANGE', () => reconcileDiscountRate('100.00', '80.00', '101.00'));
@@ -119,10 +124,40 @@ describe('splitOrderDiscount', () => {
     assert.equal(zero.net, '100.00');
   });
 
-  it('rejects over-gross, negative gross and negative discount', () => {
-    throwsCode('OUT_OF_RANGE', () => splitOrderDiscount('100.00', '150.00'));
+  it('clamps a discount above gross to gross instead of rejecting', () => {
+    assert.deepEqual(splitOrderDiscount('100.00', '150.00'), {
+      gross: '100.00',
+      discount: '100.00',
+      net: '0.00',
+    });
+    assert.deepEqual(splitOrderDiscount('0', '10'), {
+      gross: '0.00',
+      discount: '0.00',
+      net: '0.00',
+    });
+  });
+
+  it('rejects negative gross and negative discount', () => {
     throwsCode('NEGATIVE_NOT_ALLOWED', () => splitOrderDiscount('100.00', '-5.00'));
     throwsCode('NEGATIVE_NOT_ALLOWED', () => splitOrderDiscount('-1.00', '0'));
+  });
+
+  it('rejects non-canonical inputs instead of rounding them silently', () => {
+    throwsCode('SCALE_EXCEEDED', () => splitOrderDiscount('100.00', '3.456'));
+    throwsCode('SCALE_EXCEEDED', () => splitOrderDiscount('100.004', '1.00'));
+    throwsCode('OUT_OF_RANGE', () => splitOrderDiscount('10000000000.00', '0'));
+  });
+
+  it('keeps gross - discount === net for every accepted input', () => {
+    const rng = makeRng(808);
+    for (let i = 0; i < 2000; i++) {
+      const gross = centsText(1n + BigInt(Math.floor(rng() * 10000000)));
+      const discount = centsText(BigInt(Math.floor(rng() * 12000000)));
+      const split = splitOrderDiscount(gross, discount);
+      assert.equal(subMoney(split.gross, split.discount), split.net);
+      assert.ok(cmpDecimal(split.discount, '0') >= 0);
+      assert.ok(cmpDecimal(split.discount, split.gross) <= 0);
+    }
   });
 });
 
@@ -218,9 +253,58 @@ describe('invoiceReference', () => {
     }
   });
 
-  it('rejects negative or over-total discount', () => {
+  it('rejects a negative discount and clamps an over-total one', () => {
     throwsCode('NEGATIVE_NOT_ALLOWED', () => invoiceReference([itemA, itemB], '-1.00'));
-    throwsCode('OUT_OF_RANGE', () => invoiceReference([itemA, itemB], '400.00'));
+    const over = invoiceReference([itemA, itemB], '400.00');
+    assert.deepEqual(
+      { net: over.net, tax: over.tax, gross: over.gross },
+      { net: '0.00', tax: '0.00', gross: '0.00' },
+    );
+    const zeroItem = { netAmount: '0.00', taxAmount: '0.00', taxRate: '13' };
+    assert.deepEqual(invoiceReference([zeroItem], '5.00'), {
+      net: '0.00',
+      tax: '0.00',
+      gross: '0.00',
+      lines: [{ net: '0.00', tax: '0.00', gross: '0.00' }],
+    });
+    throwsCode('SCALE_EXCEEDED', () => invoiceReference([itemA], '10.005'));
+  });
+
+  it('validates every tax rate before branching on the discount', () => {
+    for (const discount of ['0', '10.00']) {
+      throwsCode('RATE_OUT_OF_RANGE', () =>
+        invoiceReference([{ ...itemA, taxRate: '150' }], discount),
+      );
+      throwsCode('SCALE_EXCEEDED', () =>
+        invoiceReference([{ ...itemA, taxRate: '13.456' }], discount),
+      );
+      throwsCode('INVALID_DECIMAL', () =>
+        invoiceReference([{ ...itemA, taxRate: 'abc' }], discount),
+      );
+      throwsCode('RATE_OUT_OF_RANGE', () =>
+        invoiceReference([itemA, { ...itemB, taxRate: '150' }], discount),
+      );
+    }
+  });
+
+  it('rejects non-canonical and negative line amounts in both branches', () => {
+    for (const discount of ['0', '0.01']) {
+      throwsCode('SCALE_EXCEEDED', () =>
+        invoiceReference([{ netAmount: '1.005', taxAmount: '0.13', taxRate: '13' }], discount),
+      );
+      throwsCode('SCALE_EXCEEDED', () =>
+        invoiceReference([{ netAmount: '1.00', taxAmount: '0.135', taxRate: '13' }], discount),
+      );
+      throwsCode('NEGATIVE_NOT_ALLOWED', () =>
+        invoiceReference([{ netAmount: '-5.00', taxAmount: '0.00', taxRate: '13' }], discount),
+      );
+      throwsCode('NEGATIVE_NOT_ALLOWED', () =>
+        invoiceReference(
+          [itemA, { netAmount: '-5.00', taxAmount: '0.00', taxRate: '13' }],
+          discount,
+        ),
+      );
+    }
   });
 
   it('handles full discount, empty items and all-zero items', () => {

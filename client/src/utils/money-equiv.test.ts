@@ -1,14 +1,24 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MoneyDecimal, discountRateOf as kernelDiscountRateOf, lineAmount, roundMoney, taxOf } from '@butler/money-kernel';
+import {
+  MoneyDecimal,
+  discountRateOf as kernelDiscountRateOf,
+  invoiceReference as kernelInvoiceReference,
+  lineAmount,
+  roundMoney,
+  splitOrderDiscount,
+  taxOf,
+} from '@butler/money-kernel';
 import {
   cmpMoney,
   discountPriceText,
   discountRateOf,
+  invoiceReference,
   lineAmountText,
   modText,
   moneyText,
   ratioPriceText,
+  splitOrderDiscountText,
   subText,
   sumText,
   taxText,
@@ -70,7 +80,11 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
     for (let i = 0; i < 500; i++) {
       const amount = randMoney(rand, 500_000);
       const rate = rates[Math.floor(rand() * rates.length)]!;
-      assert.equal(taxText(amount, rate), taxOf(amount, rate), `amount=${amount} rate=${rate}`);
+      assert.equal(
+        taxText(amount, rate),
+        taxOf(amount, rate),
+        `amount=${amount} rate=${rate}`,
+      );
     }
   });
 
@@ -79,9 +93,7 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
     for (let i = 0; i < 500; i++) {
       const price = randMoney(rand);
       const rate = (Math.round(rand() * 10000) / 100).toFixed(2);
-      const expected = roundMoney(
-        new MoneyDecimal(price).times(rate).div(100),
-      );
+      const expected = roundMoney(new MoneyDecimal(price).times(rate).div(100));
       assert.equal(discountPriceText(price, rate), expected, `price=${price} rate=${rate}`);
     }
   });
@@ -91,7 +103,11 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
     for (let i = 0; i < 500; i++) {
       const pre = randMoney(rand);
       const fin = randMoney(rand);
-      assert.equal(discountRateOf(pre, fin), kernelDiscountRateOf(pre, fin), `pre=${pre} fin=${fin}`);
+      assert.equal(
+        discountRateOf(pre, fin),
+        kernelDiscountRateOf(pre, fin),
+        `pre=${pre} fin=${fin}`,
+      );
     }
   });
 
@@ -114,6 +130,36 @@ describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
       const b = randMoney(rand);
       const expected = roundMoney(new MoneyDecimal(a).minus(new MoneyDecimal(b)));
       assert.equal(subText(a, b), expected, `a=${a} b=${b}`);
+    }
+  });
+
+  it('整单优惠拆分：splitOrderDiscountText ≡ kernel.splitOrderDiscount（500 组，含超折前）', () => {
+    const rand = makeRand(20261206);
+    for (let i = 0; i < 500; i++) {
+      const gross = randMoney(rand, 300_000);
+      const discount = randMoney(rand, 600_000);
+      assert.deepEqual(
+        splitOrderDiscountText(gross, discount),
+        splitOrderDiscount(gross, discount),
+        `gross=${gross} discount=${discount}`,
+      );
+    }
+  });
+
+  it('开票参考：invoiceReference ≡ kernel.invoiceReference（300 单，1~5 行）', () => {
+    const rand = makeRand(20261207);
+    for (let i = 0; i < 300; i++) {
+      const items = Array.from({ length: 1 + Math.floor(rand() * 5) }, () => ({
+        amount: randMoney(rand, 100_000),
+        taxAmount: randMoney(rand, 10_000),
+        taxRate: (Math.round(rand() * 10000) / 100).toFixed(2),
+      }));
+      const discount = randMoney(rand, 600_000);
+      const kernelItems = items.map(({ amount, ...rest }) => ({ ...rest, netAmount: amount }));
+      assert.deepEqual(
+        invoiceReference(items, discount),
+        kernelInvoiceReference(kernelItems, discount),
+      );
     }
   });
 });
@@ -177,5 +223,55 @@ describe('客户端宽松语义（有意与内核不同，锁住边界）', () =
     assert.equal(discountRateOf('100', '200'), '100.00');
     assert.equal(discountRateOf('100', '0'), '0.00');
     assert.equal(discountRateOf('100', '-10'), '0.00');
+  });
+
+  it('整单优惠拆分的宽容边界：空/负归 0、超折前钳到折前、超量级封顶，预览不抛', () => {
+    assert.deepEqual(splitOrderDiscountText(null, null), {
+      gross: '0.00',
+      discount: '0.00',
+      net: '0.00',
+    });
+    assert.deepEqual(splitOrderDiscountText('100', '-5'), {
+      gross: '100.00',
+      discount: '0.00',
+      net: '100.00',
+    });
+    assert.deepEqual(splitOrderDiscountText('100.004', '150'), {
+      gross: '100.00',
+      discount: '100.00',
+      net: '0.00',
+    });
+    assert.deepEqual(splitOrderDiscountText('9999999999999', '1'), {
+      gross: '9999999999.99',
+      discount: '1.00',
+      net: '9999999998.99',
+    });
+  });
+
+  it('开票参考的宽容边界：非法/负值归 0、越界税率按 0、超折前钳到应收 0，预览不抛', () => {
+    const ref = invoiceReference(
+      [
+        { amount: 'abc', taxAmount: null, taxRate: '150' },
+        { amount: '-5.00', taxAmount: '0.135', taxRate: 'abc' },
+      ],
+      '-1',
+    );
+    assert.deepEqual(ref, {
+      net: '0.00',
+      tax: '0.14',
+      gross: '0.14',
+      lines: [
+        { net: '0.00', tax: '0.00', gross: '0.00' },
+        { net: '0.00', tax: '0.14', gross: '0.14' },
+      ],
+    });
+    const clamped = invoiceReference(
+      [{ amount: '100.00', taxAmount: '13.00', taxRate: '13' }],
+      '500',
+    );
+    assert.deepEqual(
+      { net: clamped.net, tax: clamped.tax, gross: clamped.gross },
+      { net: '0.00', tax: '0.00', gross: '0.00' },
+    );
   });
 });

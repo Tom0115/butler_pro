@@ -6,39 +6,14 @@ import {
   type LogAction,
   type Settlement,
 } from '@butler/api-contracts';
-import {
-  cmpDecimal,
-  isNegDecimal,
-  roundMoney,
-  subMoney,
-  sumMoney,
-  sumQuantity,
-  type DecInput,
-} from '@butler/money-kernel';
+import { splitOrderDiscount, sumMoney, sumQuantity } from '@butler/money-kernel';
 import { Prisma } from '../../generated/prisma-client/client.js';
-import { exactNonNegativeMoney } from '../../common/money/values.js';
 import type { AuthUser } from '../../common/security/auth-context.js';
 import type { OperationLogEntry } from '../../common/logger/operation-log.js';
 import type { PricedSaleLine } from './sale-line.js';
 
 export function isCompletedSalesOrder(status: string): boolean {
   return status === SALE_DOC_STATUS.COMPLETED;
-}
-
-export function applyOrderDiscount(grossInput: DecInput, discountInput: DecInput): {
-  gross: string;
-  discount: string;
-  net: string;
-} {
-  const gross = exactNonNegativeMoney(roundMoney(grossInput), '折前金额');
-  let discount = roundMoney(discountInput);
-  if (isNegDecimal(discount)) discount = roundMoney('0');
-  if (cmpDecimal(discount, gross) > 0) discount = gross;
-  return {
-    gross,
-    discount,
-    net: subMoney(gross, discount),
-  };
 }
 
 export function computeSaleTotals(lines: PricedSaleLine[]): { gross: string; taxTotal: string } {
@@ -50,7 +25,7 @@ export function computeSaleTotals(lines: PricedSaleLine[]): { gross: string; tax
 
 export function calculateSaleOrderTotals(lines: PricedSaleLine[], discountAmount: string) {
   const { gross, taxTotal } = computeSaleTotals(lines);
-  const { discount, net } = applyOrderDiscount(gross, discountAmount);
+  const { discount, net } = splitOrderDiscount(gross, discountAmount);
   return { gross, taxTotal, discount, net, totalAmount: net };
 }
 

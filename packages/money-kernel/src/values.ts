@@ -97,11 +97,6 @@ export function exactRate(value: DecInput, label = '率'): string {
   return text2(v, RATE_SCALE);
 }
 
-// 数量舍入文本化：half-up 两位再校量级，允许负值
-export function roundQuantity(value: DecInput): string {
-  return roundOf(value, QUANTITY_SCALE, QUANTITY_MAX_TEXT, '数量');
-}
-
 // 金额求和：逐项先经 exactMoney 校验再精确相加，出口 canonical 两位文本
 export function sumMoney(values: readonly DecInput[]): string {
   return sumOf(values, exactMoney, MONEY_SCALE, MONEY_MAX_TEXT, '金额');

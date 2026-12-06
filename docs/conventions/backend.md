@@ -324,7 +324,7 @@
 
 ### 金额内核（@butler/money-kernel）防御契约
 
-- **MoneyError 领域错误**：非法输入 fail-fast 抛 `MoneyError`，绝不产出 NaN/Infinity/超位宽值；**全局异常过滤器经 `mapMoneyError` 统一承接**——输入类码（非法数值/超位数/率越界/负值）→ HTTP 200 + `ERR.MONEY.INVALID`/`ERR.MONEY.OUT_OF_RANGE`，不变量破坏/未知码 → `ERR.SYSTEM.ERROR` + 500 通用文案（INTERNAL 判定 = 映射表 SYSTEM 出口，无 category 字段），服务层无需散写 try/catch；`isMoneyError` 按全局品牌标记（`Symbol.for`）识别，同进程混载 ESM/CJS 两份构建产物也互认（`instanceof` 做不到，契约包测试有跨产物对拍用例）；率的位数与 0–100 值域只有 `exactRate` 一处实现（公式层经它归一，label 只决定报错文案）。
+- **MoneyError 领域错误**：非法输入 fail-fast 抛 `MoneyError`，绝不产出 NaN/Infinity/超位宽值；**全局异常过滤器经 `mapMoneyError` 统一承接**——输入类码（非法数值/超位数/率越界/负值）→ HTTP 200 + `ERR.MONEY.INVALID`/`ERR.MONEY.OUT_OF_RANGE`，业务规则违规（`RULE_VIOLATION`，如折后价高于折前价）→ HTTP 200 + `ERR.VALIDATION.FAILED`，不变量破坏/未知码 → `ERR.SYSTEM.ERROR` + 500 通用文案（INTERNAL 判定 = 映射表 SYSTEM 出口，无 category 字段），服务层无需散写 try/catch；`isMoneyError` 按全局品牌标记（`Symbol.for`）识别，同进程混载 ESM/CJS 两份构建产物也互认（`instanceof` 做不到，契约包测试有跨产物对拍用例）；率的位数与 0–100 值域只有 `exactRate` 一处实现（公式层经它归一，label 只决定报错文案）。
 - **Decimal.clone 隔离配置**：`Decimal.clone({ precision: 50, rounding: HALF_UP })`（`decimal.ts` 的 `MoneyDecimal`），不用全局 `Decimal.set`（会污染进程内其他 decimal.js 使用方）；precision 50 保证中间乘除不被静默舍入。
 - **外部 Decimal 实例必须归一（2026-10-22 审计）**：`dec()` 对 `Decimal.isDecimal(v)` 的入参**不能原样放行**——decimal.js 的 `times/div` 结果精度取接收者实例的构造器配置，而 Prisma 的 Decimal 是默认 precision 20 的另一个 clone。原样放行时 `mul(Prisma('9999999999.99'), '9999999999.99')` 得 `99999999999800000000`（丢 .0001），string 入参才是 `...0000.0001`。现在 `dec()` 用 `constructor === MoneyDecimal` 判定并 `new MoneyDecimal(v.toString())` 归一（**注意各 clone 共享 prototype，`instanceof` 恒真，无法区分**）；客户端 `utils/money.ts` 直接复用内核 `dec`，不再手抄。
 - **前端适配层不是第二份公式**：`client/src/utils/money.ts` 的 `lineAmountText`/`taxText`/`discountPriceText`/`invoiceReference` 直接调用内核同名公式（`lineAmount`/`taxOf`/`discountPrice`/`invoiceReference`），只保留宽容入参（非法/空归 0）；`money-equiv.test.ts` 仍用固定种子随机对拍，红了说明适配层与内核分叉。
@@ -344,7 +344,7 @@
 ### 价税计算链（价外税口径，应收 = 价税合计）
 
 - **行链（前后端同源，金额内核 @butler/money-kernel）**：不含税单价 → 折扣价 → 行不含税金额 A（lineAmount）→ **行税额 T = round2(A × 税率/100)（taxOf，计入应收）** → 行价税合计 G = A + T（两位精确加法）。系统不判断税率合法性（0–100 自由输入，默认 0 = 不加收），填几客户多付几。
-- **头链**：折前价税合计 = ΣG；**应收 = totalAmount = ΣG − 整单优惠**（applyOrderDiscount，钳 0 ≤ 优惠 ≤ ΣG）；`tax_total` = ΣT 表头快照。退回/换出/差价同为价税合计口径。
+- **头链**：折前价税合计 = ΣG；**应收 = totalAmount = ΣG − 整单优惠**（内核 `splitOrderDiscount`，服务端直调、不另写一份；优惠超折前钳到折前，入参须 canonical 且非负）；`tax_total` = ΣT 表头快照。退回/换出/差价同为价税合计口径。
 - **开票参考（纯展示派生不落库）**：金额内核 `invoiceReference(items, discount)`——无优惠 = 不含税/税额/价税直接取行快照；有优惠 = 优惠按行价税占比 allocate 分摊到行、行内 `inclusiveSplit` 倒挤（不含税 = round2(净价税 ÷ (1+税率))、税额 = 净价税 − 不含税），恒等 **net + tax ≡ 价税合计 ≡ 应收** 一分不差。开单页预览与 detail 服务端同一函数，预览 = 展示。
 - **报表口径（已随 report 模块下线，2026-11-08）**：库存变动汇总/销售报表两页及 report 模块已整体删除；保留的恒等式 **net + tax ≡ 价税合计 ≡ 应收** 仍由开票参考 `invoiceReference` 保证（见上）。原报表特有的维度汇总规则（LEFT JOIN 自定义行、COUNT DISTINCT 单数、数值排序）随模块一并移除。
 
@@ -402,7 +402,8 @@
 
 - money-kernel 与 api-contracts `core/money-field.ts` 属「改必须带测试」核心服务：单测必含尾差用例（分摊除不尽、边界钳制）；改金额口径必须带测试。
 - **派生值选舍入函数的两条判据**（2026-10-21 审计）：① 落库/外显的**金额**才用 `roundMoney`（含位宽护栏）；② **比率/百分数/偏差**类派生值用 Decimal 自身 `toDecimalPlaces(2)`，不套金额位宽。用错会把正常业务值误判成「金额超范围」而 500。
-- **契约层已校验 ≠ 内核可跳过**：`invoiceReference` 的「无优惠」与「有优惠」两条分支曾对同一非法税率行为不一致（前者从不校验）。凡同一函数的多个分支读同一入参，校验必须前置到分支之前。
+- **校验先于分支**：同一函数的多个分支读同一入参时，校验必须前置到分支之前——`invoiceReference` 在入口一次校验完金额与税率，无优惠/有优惠两条分支对非法入参同判（反例教训：分支内各自校验，必有一处漏）。
+- **内核校验口径分三类**：①落库/外发的值函数（`exact*`）严格，非 canonical 一律抛错；②录入联动公式（`lineAmount`/`taxOf`/`discountPrice`/`discountRateOf`/`reconcileDiscountRate`）对位数容错——前端打字中间态依赖它，率越界与结构非法仍抛错；③单据级派生（`splitOrderDiscount`/`invoiceReference`）严格，入参必须 canonical 且非负。适配层负责宽容、内核负责严格：前端包装函数先量化归一再调内核。
 
 ---
 

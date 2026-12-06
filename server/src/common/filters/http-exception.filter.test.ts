@@ -52,6 +52,21 @@ describe('GlobalExceptionFilter', () => {
     assert.equal((captured.body?.code as string), 'MONEY_INVALID');
   });
 
+  it('MoneyError 业务规则违规 → HTTP 200 + VALIDATION_FAILED，不混入值域错误', () => {
+    const filter = new GlobalExceptionFilter();
+    const { host, captured } = createHost();
+    filter.catch(
+      new MoneyError('RULE_VIOLATION', '折后单价不能高于折前单价: 120 > 100'),
+      host,
+    );
+    assert.equal(captured.status, 200);
+    assert.deepEqual(captured.body, {
+      code: ERR.VALIDATION.FAILED,
+      message: '折后单价不能高于折前单价: 120 > 100',
+      data: null,
+    });
+  });
+
   it('MoneyError INTERNAL → HTTP 500 + 通用文案', () => {
     const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();

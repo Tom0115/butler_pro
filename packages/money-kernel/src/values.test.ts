@@ -12,7 +12,6 @@ import {
   exactRate,
   negateQuantity,
   roundMoney,
-  roundQuantity,
   subMoney,
   sumMoney,
   sumQuantity,
@@ -92,7 +91,6 @@ describe('exactMoneyNullable / exactQuantityNullable', () => {
 describe('quantity', () => {
   it('keeps negative values and normalizes negative zero', () => {
     assert.equal(exactQuantity('-3.50'), '-3.50');
-    assert.equal(roundQuantity('-0.004'), '0.00');
     assert.equal(exactQuantity('-0.00'), '0.00');
     throwsCode('OUT_OF_RANGE', () => exactQuantity('999999999999.99'));
   });

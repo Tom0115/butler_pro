@@ -5,6 +5,7 @@ export type MoneyErrorCode =
   | 'SCALE_EXCEEDED'
   | 'RATE_OUT_OF_RANGE'
   | 'NEGATIVE_NOT_ALLOWED'
+  | 'RULE_VIOLATION'
   | 'INVARIANT_VIOLATION';
 
 const MONEY_ERROR_BRAND = Symbol.for('@butler/money-kernel/MoneyError');

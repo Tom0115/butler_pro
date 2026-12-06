@@ -122,7 +122,7 @@ const REGISTRY = [
     file: 'server/src/modules/sale/sale-plan.ts',
     fileRules: [
       [/saleLogEntry\(/, '销售/退货审计装配必须走 saleLogEntry 单源基座（module/action/targetDesc/detail 键序冻结）'],
-      [/applyOrderDiscount\(/, '整单优惠钳制（负归零/超折前收 0）决策必须收口 applyOrderDiscount'],
+      [/splitOrderDiscount\(/, '整单优惠钳制（超折前收 0）决策必须收口内核 splitOrderDiscount，服务端不得另写一份'],
       [/mergeQtyByProduct\(/, '退货按商品合并数量决策必须收口 mergeQtyByProduct'],
     ],
     methods: {},
