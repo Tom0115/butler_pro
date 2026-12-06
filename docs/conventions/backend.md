@@ -88,6 +88,7 @@
 | detail | 按 id 单取；行不存在报 `NOT_FOUND` | 拿列表行猜版本 |
 
 - **多语句读取的收敛落点（2026-11-17）**：`list` 的「行 + total」与 `detail` 的多关联装配一律收敛为**单条 SQL**（CTE + `row_number()` + `LATERAL`/`jsonb_agg`），不要用 Prisma `include` 逐关系拼装——READ COMMITTED 下每条 SELECT 各取各的快照，且 adapter-pg 在事务内 ≥3 include 会并发子查询（§5）。商品详情、进货单详情/写后回读、日志列表、用户列表、客户引用预检、导入字典预取与查重已按此收敛；关键词检索的品牌解析仍保留两段式（跨表 OR 会退化，§A），属有意保留。
+- **分页骨架 `pagedListSql`（2026-12-06 下沉 `common/db/page-query.ts`）**：`WITH filtered/page/total` 三段 CTE（WHERE 单写、`count(*)::bigint` 同快照、`LEFT JOIN page p ON TRUE` 保底行由消费方按 id 判空）——消费方带 `select/from/where/orderBy/outerOrderBy` 六槽接入；**检索排序列必须进 select**（relevanceOrderSql 引用的 `name_norm/search_text` 不在 filtered 列集时外层 ORDER BY 直接 42P01）。**读写拆分的域形态**（对齐 system/user+log 定稿）：`*-query.service.ts` 持有 list/options/detail 与写侧共用的查询件（如 `findInUseReasons`），`*.service.ts` 只留写命令，controller 双注入；已落地 customer/brand/unit（2026-12-06），**category 刻意不拆**——tree() 是 ≤5000 行全量快照、无分页/详情/关键字（check-crud 亦注明树不需要按 id 单取详情），唯一读端点拆出收益为负，读写合一保留。
 
 ### 3. 防重复提交（DB 唯一键 + CAS）
 
