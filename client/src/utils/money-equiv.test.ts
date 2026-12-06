@@ -10,6 +10,7 @@ import {
   taxOf,
 } from '@butler/money-kernel';
 import {
+  clampRateText,
   cmpMoney,
   discountPriceText,
   discountRateOf,
@@ -17,11 +18,13 @@ import {
   lineAmountText,
   modText,
   moneyText,
+  normalizeRateInput,
   ratioPriceText,
   splitOrderDiscountText,
   subText,
   sumText,
   taxText,
+  tryMoneyText,
 } from './money.js';
 
 /**
@@ -185,6 +188,69 @@ describe('客户端 dec 归一外部 Decimal 实例（与服务端同款加固�
       .toFixed();
     assert.equal(raw, '99999999999800000000'); // 低精度丢尾数（这就是要避免的）
     assert.equal(normalized, '99999999999800000000.0001'); // 归一后精确
+  });
+});
+
+describe('客户端录入归一件（率与金额文本，页面禁止自写舍入）', () => {
+  it('normalizeRateInput：合法文本量化到两位 half-up，空与非数拒绝', () => {
+    assert.equal(normalizeRateInput('85.5'), '85.50');
+    assert.equal(normalizeRateInput(' 13 '), '13.00');
+    assert.equal(normalizeRateInput('1.005'), '1.01');
+    assert.equal(normalizeRateInput('-5'), '-5.00');
+    assert.equal(normalizeRateInput('-0.001'), '0.00');
+    for (const bad of ['', '   ', 'abc', '1e3', '13%', '.5', '5.', '-', '１２']) {
+      assert.equal(normalizeRateInput(bad), null, bad);
+    }
+  });
+
+  it('clampRateText：量化后钳进 [min, max]，非法回 fallback，出口恒两位', () => {
+    const clamp = (v: unknown): string => clampRateText(v, '0.00', '100.00', '100.00');
+    assert.equal(clamp('85.5'), '85.50');
+    assert.equal(clamp('1.005'), '1.01');
+    assert.equal(clamp('-5'), '0.00');
+    assert.equal(clamp('120'), '100.00');
+    assert.equal(clamp('-0.001'), '0.00');
+    assert.equal(clamp('100.004'), '100.00');
+    assert.equal(clamp(85.5), '85.50');
+    assert.equal(clampRateText('85.5', '0.00', '100.00', '0.00'), '85.50');
+    for (const bad of ['', '  ', 'abc', '1e3', null, undefined, {}]) {
+      assert.equal(clamp(bad), '100.00', String(bad));
+    }
+  });
+
+  it('tryMoneyText：合法入参与 moneyText 同值，非法/空/非有限数返回 null', () => {
+    assert.equal(tryMoneyText('12.3'), '12.30');
+    assert.equal(tryMoneyText('1.005'), '1.01');
+    assert.equal(tryMoneyText('-0.001'), '0.00');
+    assert.equal(tryMoneyText(-0), '0.00');
+    assert.equal(tryMoneyText(new MoneyDecimal('-0.004')), '0.00');
+    for (const bad of [
+      '',
+      'abc',
+      '1e3',
+      ' 1.00 ',
+      null,
+      undefined,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+    ]) {
+      assert.equal(tryMoneyText(bad), null, String(bad));
+      assert.equal(moneyText(bad), '0.00', String(bad));
+    }
+  });
+
+  it('tryMoneyText 与 moneyText 随机对拍：非 null 即逐位一致', () => {
+    const rand = makeRand(20261208);
+    for (let i = 0; i < 2000; i++) {
+      const v =
+        i % 2 === 0
+          ? randMoney(rand, 10_000_000)
+          : Math.round(rand() * 1e12) / 100 - 5e9;
+      const text = tryMoneyText(v);
+      assert.notEqual(text, null, `v=${String(v)}`);
+      assert.equal(text, moneyText(v), `v=${String(v)}`);
+    }
   });
 });
 

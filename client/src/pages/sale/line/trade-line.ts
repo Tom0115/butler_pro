@@ -8,7 +8,7 @@ import {
   TAX_RATE_DEFAULT_TEXT,
   type SaleItemInput,
 } from '@butler/api-contracts';
-import { MoneyDecimal, cmpMoney, discountPriceText, discountRateOf } from '@/utils/money';
+import { clampRateText, cmpMoney, discountPriceText, discountRateOf } from '@/utils/money';
 
 // 交易明细行价格三段计算器（2026-10-10 自销售/退货两处合并）：单价 × 折扣率 = 折后单价
 // 的联动算式单源——销售与退货行模型共同实现 TradePriceFields 形状，联动只消费这三个
@@ -25,19 +25,6 @@ export interface TradePriceFields {
   unitPrice: string | null;
 }
 
-const RATE_INPUT = /^-?\d+(\.\d+)?$/;
-
-/** 率归一：文本 → 两位 half-up → 钳制 [min, max]，非法回 fallback；出口恒 canonical 两位 */
-function clampRateText(v: unknown, min: string, max: string, fallback: string): string {
-  const t = typeof v === 'string' ? v.trim() : v == null ? '' : String(v);
-  if (t === '' || !RATE_INPUT.test(t)) return fallback;
-  const d = new MoneyDecimal(t).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP);
-  if (d.lt(min)) return min;
-  if (d.gt(max)) return max;
-  return d.toFixed(2);
-}
-
-/** 折扣率归一：钳进 [0.01, 100]；非法按无折扣 100.00 */
 export function normRate(v: unknown): string {
   return clampRateText(v, DISCOUNT_RATE_MIN_TEXT, DISCOUNT_RATE_MAX_TEXT, DISCOUNT_RATE_DEFAULT_TEXT);
 }

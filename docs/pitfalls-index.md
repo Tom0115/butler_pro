@@ -42,6 +42,7 @@
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 ## 前端（Vue / naive / ProTable）
+- 229 页面自建 decimal.js 实例做金额展示的暗坑：`new Decimal(NaN.toString())` 不抛错，`money(NaN)` 输出「¥NaN.」；负数舍入到零后 `isNegative()` 仍为真，大写输出「负零元整」（format.ts / capital.ts 旧实现）→ 金额展示与大写一律经 `utils/money` 的 `tryMoneyText` 取 canonical 文本（非数 → null →「—」或 RangeError），率的录入归一走 `normalizeRateInput` / `clampRateText`；页面直引 `MoneyDecimal`/`dec`、值导入 decimal.js 由 check-decimal-imports 拦（2026-12-07）
 - 221 GUI 自检对 naive 受控输入（MoneyInput/n-input）用 Playwright `fill('')` 清空不生效：空值被受控 `:value` 重渲染即刻回写成旧值（DOM `el.value` 复原），回车走「同值静默退出」分支——toast 与请求全无，看着清了实际什么都没发 → 元素级清空一律走真实键盘路径：`press('ControlOrMeta+a')` + `press('Backspace')` 后再 Enter/失焦提交；动手前先读 `el.value` 确认输入态，别拿 fill 结果当清空成功（2026-12-04）
 - 219 GUI 自检判 naive 弹窗可见性别信 DOM 启发式：n-modal 关闭后节点常驻 DOM、display/offsetParent 判定双双失真，querySelector 命中的是隐藏旧弹窗——对着它确认删除把请求发给早已删除的目标（NOT_FOUND 假象），真弹窗堆叠难辨 → 弹窗态以截图为准，重走流程前先把残留弹窗逐个取消（2026-12-04）
 - 207 列表排序方向翻转（2026-11-11 5ab1a79f 品牌/单位/客户列表统一 id DESC）后，依赖旧方向的客户端跳页逻辑没跟进：品牌/单位新建成功仍按 ASC 时代口径跳「末页」（`pageCount(total+1)`），DESC 下新行明明在第 1 页顶——保存成功却被甩到最老数据页找不着新行；且该行为单测只测 pageCount/clampTo 数学、e2e 族不测翻页，零护栏裸奔两周 → 改列表排序方向时 grep 客户端对方向的假设（跳页/定位/滚动），新建成功改回第 1 页（DESC 顶行即新行）；判据 gate 全绿 + e2e:brand-rules 10/10 + GUI 实测（播种 21 条造 2 页、第 2 页新建落第 1 页顶行、临时牌全清还原基线）
@@ -83,6 +84,7 @@
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 ## 后端与工程
+- 228 扫描型护栏会「死掉」而常年 clean：check-money-format 钉的是早已删除的 `.toDecimal().toFixed()` 链，全仓零命中仍每轮绿，审计时才发现什么都没拦 → 新增或改造护栏必须做变异验证（塞违规看红、塞合法看是否误报），并带扫描面下限自检；删旧护栏前先 grep 其模式证明零命中。现行金额导入面护栏 = check-decimal-imports（全仓白名单 + 下限 300）（2026-12-07）
 - 223 async 函数返回值漏 await 直接内插 `Prisma.sql` 模板：Promise 对象被序列化成 `{}` 占位参数下发 pg（ILIKE/布尔上下文报 `22P02 invalid input syntax for type boolean: "{}"`），typecheck/单测全绿——桩的 run 回调是同步假件不暴露异步签名，只有真库探针走完整查询才炸（223 号本人重构 sale 搜索阶梯循环化时把旧代码每档的 `await buildSaleKeywordWhere(...)` 收进非 async 回调漏掉，probe:sale-query 逮住）→ 模板内插值必须 await 完成的 async builder；回调里组合 SQL 时回调升 async + 内层 await；判据 probe:sale-query / probe:sale-return-concurrency（覆盖两域 list 关键词路径）（2026-12-06）
 - 222 check-crud 钉点是字面正则、按代码形状匹配（如批删内核钉 `/inUseReasons\(aliveIds, tx\)/`）：重构只动内部结构但换了变量名/排版（`aliveIds` 内联成 `locked.map(...)` 多行调用）时 lint 当场红「骨架缺失」，与行为无关 → 钉点随迁两选一：优先恢复等义命名保钉点零改动（钉点是护栏不该为重构放宽），确需改形状才同步改 `scripts/check-crud.mjs` 并在提交说明；判据 pnpm lint 的 check-crud 段红转绿（2026-12-05）
 - 221 cas.ts 落空分类曾写两份且不一致：update 路径 `requireCasRow` 行还在就一律报 `*_VERSION_CONFLICT`，delete 路径 `casDelete` 对「版本未动却没写上」报 DATA_CONFLICT——同一事实两条真相表，update 侧会报出 `currentVersion===expectedVersion` 的自相矛盾冲突（READ COMMITTED 锁后谓词重估下不可达，纯防御分支）→ 收口唯一真相表 `casMiss`（已删→NOT_FOUND / 版本漂移→冲突带 currentVersion / 版本未动→DATA_CONFLICT，异常文案按动词给「删除未生效」），动词原语 `casExpect`/`casWrite`/`casDelete` + 编排器 `casUpdate`（原 `assertCasVersion`/`requireCasRow`/`updateWithCas` 更名收口，决策层词表统一 `changedFields`）；判据 crud-kernel.test.ts 真相表组 + casUpdate 直测（P2-1 先拦后算、落空回查复用 load）+ probe:crud-* 并发探针（2026-12-05）

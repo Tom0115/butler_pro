@@ -9,7 +9,7 @@
  * 内部经 Decimal 归一两位后按字符串位取角/分，杜绝浮点取模。
  */
 
-import Decimal from 'decimal.js';
+import { tryMoneyText } from './money';
 
 const DIGITS = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
 const UNITS = ['', '拾', '佰', '仟'];
@@ -57,12 +57,10 @@ function intToCapital(num: string): string {
 
 /** 金额 → 人民币大写（元）。输入两位小数；负数加"负"前缀。 */
 export function toCapitalAmount(amount: string | number): string {
-  const d = new Decimal(typeof amount === 'number' ? amount.toString() : amount).toDecimalPlaces(
-    2,
-    Decimal.ROUND_HALF_UP,
-  );
-  const negative = d.isNegative();
-  const fixed = d.abs().toFixed(2); // canonical 两位文本，如 "1234.56"
+  const text = tryMoneyText(amount);
+  if (text == null) throw new RangeError(`无法转换为大写金额: ${String(amount)}`);
+  const negative = text.startsWith('-');
+  const fixed = negative ? text.slice(1) : text;
   const [intPart, frac] = fixed.split('.');
   const jiao = Number(frac[0]);
   const fen = Number(frac[1]);

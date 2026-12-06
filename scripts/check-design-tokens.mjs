@@ -160,8 +160,7 @@ const VAR_REF_RE = /var\(\s*(--(?:bp|tbl)-[a-z0-9-]+)/g;
 // 禁 `Number(x).toFixed(2)` 式浮点取整与 `Math.round(n * 100) / 100` 式手写 half-up。
 // 起因：进货开单预览写 `(toNum(qty)*toNum(price)).toFixed(2)`，3 × 33.335 得 100.00
 // 而服务端 lineAmount 得 100.01——落库是对的，但**预览与单据不一致**。
-// 豁免：utils/money.ts 自身（它就是实现）、*.test.ts、纯展示格式化（utils/format.ts /
-// utils/capital.ts 用 Decimal 且只做展示）、路由参数解析等非金额场景（靠"金额形态"白名单
+// 豁免：utils/money.ts 自身（它就是实现）、*.test.ts、路由参数解析等非金额场景（靠"金额形态"白名单
 // 收紧：只查 .toFixed(2) 与 Math.round(*100)/100 这两种明确的金额取整写法）。
 const MONEY_ROUND_RE = /(?:Number|toNum|Number\.parseFloat)\s*\([^;]*?\)\s*\.\s*toFixed\(\s*2\s*\)|Math\.round\([^;]*?\*\s*100\s*\)\s*\/\s*100/;
 // 规则十一之二（2026-10-22 补）：`reduce((acc,x) => acc + Number(x.qty))` 式浮点累加。
@@ -173,8 +172,6 @@ const MONEY_ROUND_RE = /(?:Number|toNum|Number\.parseFloat)\s*\([^;]*?\)\s*\.\s*
 const MONEY_ACCUM_RE = /reduce\(\s*\([^)]*\)\s*=>\s*[^;]*?[-+][^;]*?(?:Number|toNum|Number\.parseFloat)\s*\(/;
 const MONEY_GUARD_EXEMPT = [
   join(SRC, 'utils', 'money.ts'),
-  join(SRC, 'utils', 'format.ts'), // 纯展示：内部已用 Decimal + ROUND_HALF_UP
-  join(SRC, 'utils', 'capital.ts'), // 大写金额：内部已用 Decimal
   join(SRC, 'pages', 'dev', 'ProTableDemo.vue'), // 组件演示页，非业务金额
 ];
 

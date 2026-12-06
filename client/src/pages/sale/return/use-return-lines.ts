@@ -2,7 +2,7 @@ import { DISCOUNT_RATE_DEFAULT_TEXT, ERR, TAX_RATE_DEFAULT_TEXT, type SaleItemIn
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
 import { productMissingMarks } from '../line/product-missing-marks';
-import { MoneyDecimal, cmpMoney, lineAmountText, sumText, taxText } from '@/utils/money';
+import { cmpMoney, lineAmountText, normalizeRateInput, sumText, taxText } from '@/utils/money';
 import {
   deriveRateFromUnitPrice,
   normRate,
@@ -11,7 +11,7 @@ import {
   toSaleItemInputs,
 } from '../line/trade-line';
 
-/** 退货行状态（金额/数量为 canonical 文本，backend.md string 模式；税率/折扣率为百分比 number）。
+/** 退货行状态（金额/数量为 canonical 文本，backend.md string 模式）。
  *  价格三段计算器（2026-10-10 对齐销售开单）：listPrice = 单价（录入的销售价，可改）、
  *  discountRate = 折扣率（默认 100 = 无折扣）、unitPrice = 折后退回单价（= 单价×率，
  *  最终退回口径）。price 是商品候选 onPick 的写入位（ProductLineFields 契约），装载时搬运
@@ -148,19 +148,10 @@ export function useReturnLines(options?: { initialRows?: number }) {
   /** 行生效行数：批量涂刷弹层的作用范围提示（与涂刷判据同源，对齐销售） */
   const effectiveCount = computed(() => lines.value.filter(isEffectiveLine).length);
 
-  // 批量涂刷输入归一（与销售 useSaleLines 同款）：空串显式拒绝、非数拒绝；两位小数
-  // 四舍五入对齐契约精度——涂出来的值必能提交。
-  // 2026-10-22：MoneyDecimal half-up，不用 `Math.round(n*100)/100`（1.005 会错成 1.00）
-  function parseBatchRate(raw: string): string | null {
-    const t = raw.trim();
-    if (t === '' || !/^-?\d+(\.\d+)?$/.test(t)) return null;
-    return new MoneyDecimal(t).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP).toFixed(2);
-  }
-
   /** 批量涂刷折扣率：仅刷行生效行；有面价的被刷行重算折后（直改折后的抹零值被新率
    *  覆盖 = 覆盖语义）。返回落格值，入参非法返回 null 交调用方提示 */
   function batchSetDiscountRate(raw: string): string | null {
-    const n = parseBatchRate(raw);
+    const n = normalizeRateInput(raw);
     if (n == null) return null;
     const applied = normRate(n);
     for (const line of lines.value) {
@@ -173,7 +164,7 @@ export function useReturnLines(options?: { initialRows?: number }) {
 
   /** 批量涂刷税率：仅刷行生效行写 normTaxRate 钳后值，无行内联动 */
   function batchSetTaxRate(raw: string): string | null {
-    const n = parseBatchRate(raw);
+    const n = normalizeRateInput(raw);
     if (n == null) return null;
     const applied = normTaxRate(n);
     for (const line of lines.value) {

@@ -3,7 +3,7 @@ import { DISCOUNT_RATE_DEFAULT_TEXT, ERR, TAX_RATE_DEFAULT_TEXT } from '@butler/
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
 import { productMissingMarks } from './product-missing-marks';
-import { MoneyDecimal, cmpMoney, lineAmountText, sumText, taxText } from '@/utils/money';
+import { cmpMoney, lineAmountText, normalizeRateInput, sumText, taxText } from '@/utils/money';
 import {
   deriveRateFromUnitPrice,
   normRate,
@@ -184,23 +184,12 @@ export function useSaleLines(options?: { initialRows?: number }) {
     lines.value = Array.from({ length: INITIAL_ROWS }, emptyLine);
   }
 
-  // 批量涂刷输入归一：空串显式拒绝（Number('') === 0 坑 55，先判串再 Number）、非数拒绝；
-  // 两位小数四舍五入对齐契约 discountRateSchema/taxRateSchema 精度——格内路径越精度由
-  // 服务端拒，批量路径落格前一次到位，涂出来的值必能提交。
-  // 2026-10-22：用 MoneyDecimal 的 half-up 而非 `Math.round(n*100)/100`——后者对
-  // 1.005 这类值算出 1.00（浮点表示是 100.49999…），正确应是 1.01。
-  function parseBatchRate(raw: string): string | null {
-    const t = raw.trim();
-    if (t === '' || !/^-?\d+(\.\d+)?$/.test(t)) return null;
-    return new MoneyDecimal(t).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP).toFixed(2);
-  }
-
   /** 批量涂刷折扣率（2026-10-06 定稿：一键覆盖、无护栏；二次定稿：仅刷行生效行——
    *  已选商品或已手打名称的行，空行/未生效行不写值回基线，后录入的行需重开弹层补刷）：
    *  有基准价的被刷行重算折后单价（直改折后单价的抹零值被新率覆盖 = 覆盖语义），
    *  无基准价（未录单价）的行无从计算只落率。返回落格值，入参非法返回 null 交调用方提示 */
   function batchSetDiscountRate(raw: string): string | null {
-    const n = parseBatchRate(raw);
+    const n = normalizeRateInput(raw);
     if (n == null) return null;
     const applied = normRate(n);
     for (const line of lines.value) {
@@ -214,7 +203,7 @@ export function useSaleLines(options?: { initialRows?: number }) {
   /** 批量涂刷税率：仅刷行生效行写 normTax 钳后值，无行内联动（税率不参与单价链）——
    *  合计/税额/应收/开票参考全为 computed 自动重算 */
   function batchSetTaxRate(raw: string): string | null {
-    const n = parseBatchRate(raw);
+    const n = normalizeRateInput(raw);
     if (n == null) return null;
     const applied = normTax(n);
     for (const line of lines.value) {

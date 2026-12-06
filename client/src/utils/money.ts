@@ -70,24 +70,22 @@ function canonicalRateText(rate: string): string {
   }
 }
 
-// 共享 Decimal 实例（precision 50 + half-up）：页面需要显式舍入时复用，
-// 禁止自行 Decimal.clone（口径会漂移）。经本层再导出，页面不必直引内核。
-export { MoneyDecimal };
-
 export type MoneyInput = Decimal | number | string | null | undefined;
+
+function dec(v: MoneyInput): Decimal {
+  return tryDec(v) ?? new MoneyDecimal(0);
+}
 
 // 入参归一（本层是"宽容适配层"：非法/空输入归 0，不 fail-fast）。
 // 字符串/Decimal 归一交给内核 dec（外部 Decimal 实例按 constructor 重建，防低精度实例污染）；
 // number 是展示层专属入参，内核禁止，这里按有限数直接构造。
-function dec(v: MoneyInput): Decimal {
-  if (typeof v === 'number') {
-    return Number.isFinite(v) ? new MoneyDecimal(v) : new MoneyDecimal(0);
-  }
-  if (v == null) return new MoneyDecimal(0);
+function tryDec(v: MoneyInput): Decimal | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? new MoneyDecimal(v) : null;
+  if (v == null) return null;
   try {
     return kernelDec(v);
   } catch {
-    return new MoneyDecimal(0);
+    return null;
   }
 }
 
@@ -96,9 +94,39 @@ function norm(d: Decimal): Decimal {
   return d.isZero() ? new MoneyDecimal(0) : d;
 }
 
+function quantizeText(d: Decimal): string {
+  return norm(d.toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP)).toFixed(2);
+}
+
 // canonical 两位小数文本（half-up），与服务端 moneyText 同规则
 export function moneyText(v: MoneyInput): string {
-  return norm(dec(v).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP)).toFixed(2);
+  return quantizeText(dec(v));
+}
+
+export function tryMoneyText(v: MoneyInput): string | null {
+  const d = tryDec(v);
+  return d == null ? null : quantizeText(d);
+}
+
+const RATE_INPUT_PATTERN = /^-?\d+(\.\d+)?$/;
+
+function parseRateInput(v: unknown): Decimal | null {
+  const t = typeof v === 'string' ? v.trim() : v == null ? '' : String(v);
+  if (t === '' || !RATE_INPUT_PATTERN.test(t)) return null;
+  return new MoneyDecimal(t).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP);
+}
+
+export function normalizeRateInput(raw: string): string | null {
+  const d = parseRateInput(raw);
+  return d == null ? null : d.toFixed(2);
+}
+
+export function clampRateText(v: unknown, min: string, max: string, fallback: string): string {
+  const d = parseRateInput(v);
+  if (d == null) return fallback;
+  if (d.lt(min)) return min;
+  if (d.gt(max)) return max;
+  return d.toFixed(2);
 }
 
 // 行金额 = round2(单价 × 数量)（与内核 lineAmount 同规则，唯一取整点）
