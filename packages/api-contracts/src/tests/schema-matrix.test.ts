@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { discountRateInputSchema, moneyInputSchema, nonNegativeQuantityInputSchema, quantityInputSchema, taxRateInputSchema } from '../core/money-field.js';
 import { moneyDtoSchema, quantityDtoSchema } from '../core/money-field.js';
@@ -44,10 +44,8 @@ const cases: Case[] = [
   ['quantityDto -0.00', quantityDtoSchema(), '-0.00', false],
 ];
 
-describe('schema sign matrix', () => {
-  for (const [name, schema, input, expected] of cases) {
-    it(name, () => {
-      assert.equal(schema.safeParse(input).success, expected, name);
-    });
-  }
-});
+for (const [name, schema, input, expected] of cases) {
+  test(name, () => {
+    assert.equal(schema.safeParse(input).success, expected, name);
+  });
+}
