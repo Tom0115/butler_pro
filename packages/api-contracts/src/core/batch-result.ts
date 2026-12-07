@@ -10,7 +10,7 @@ export type BatchSkipReason = (typeof BATCH_SKIP_REASON)[keyof typeof BATCH_SKIP
 
 export const BATCH_DELETE_SKIP_REASON = {
   MISSING: 'missing',
-  IN_USE: 'in_use',
+  REFERENCED: 'referenced',
 } as const;
 
 export type BatchDeleteSkipReason =
@@ -24,7 +24,7 @@ export const BatchDeleteResultSchema = z.object({
       name: z.string(),
       reason: z.string(),
       reasonCode: z
-        .enum([BATCH_DELETE_SKIP_REASON.MISSING, BATCH_DELETE_SKIP_REASON.IN_USE])
+        .enum([BATCH_DELETE_SKIP_REASON.MISSING, BATCH_DELETE_SKIP_REASON.REFERENCED])
         .optional(),
     }),
   ),

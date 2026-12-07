@@ -32,7 +32,7 @@ test('真相表：name 缺 → MISSING 占位名，引用命中不改变判定�
   });
 });
 
-test('真相表：引用命中 → IN_USE；无引用 → deletable', () => {
+test('真相表：引用命中 → REFERENCED；无引用 → deletable', () => {
   const out = classifyBatchDeleteRows(
     [
       { id: 1n, name: 'A' },
@@ -43,7 +43,7 @@ test('真相表：引用命中 → IN_USE；无引用 → deletable', () => {
   assert.deepEqual(out, {
     deletable: [{ id: 1n, name: 'A' }],
     skipped: [
-      { id: '2', name: 'B', reason: '已被商品引用', reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE },
+      { id: '2', name: 'B', reason: '已被商品引用', reasonCode: BATCH_DELETE_SKIP_REASON.REFERENCED },
     ],
   });
 });
@@ -76,7 +76,7 @@ test('mergeBatchDeleteSkips：跨段合并按 bigint 数值升序，字符串字
         reasonCode: BATCH_DELETE_SKIP_REASON.MISSING,
       },
     ],
-    [{ id: '5', name: 'E', reason: '已被商品引用', reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE }],
+    [{ id: '5', name: 'E', reason: '已被商品引用', reasonCode: BATCH_DELETE_SKIP_REASON.REFERENCED }],
   ]);
   assert.deepEqual(out.map((s) => s.id), ['5', '10']);
 });

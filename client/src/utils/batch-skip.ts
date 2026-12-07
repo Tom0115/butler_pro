@@ -29,7 +29,7 @@ export function summarizeBatchStatus(r: {
  * 跳过项可能混有多种原因，不能只取 skipped[0].reason 拼到全部名称前，
  * 否则「被引用」的原因会被安到「不存在」的条目上（提示语义错误）。
  *
- * 分组键优先用服务端的 reasonCode（missing / in_use），展示文案仍取 reason：
+ * 分组键优先用服务端的 reasonCode（档案域 missing/referenced、商品域四值），展示文案仍取 reason：
  * 前者是稳定分类，后者是给人看的说明。只按 reason 文本分组时，任何一处把计数
  * 写进 reason（「已被 7 个商品引用」「已被 3 个商品引用」…）都会把一组拆成几十段，
  * 一次批量删 200 行就拼出几十段 toast。

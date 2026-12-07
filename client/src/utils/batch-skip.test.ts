@@ -37,8 +37,8 @@ test('formatBatchSkipped: 原因种类超过 3 类时只展开前 3 类，其余
 
 test('formatBatchSkipped: 有 reasonCode 时按 code 分组，文案取首条 reason', () => {
   const text = formatBatchSkipped([
-    { name: 'A', reason: '已被 7 个商品引用', reasonCode: 'in_use' },
-    { name: 'B', reason: '已被 3 个商品引用', reasonCode: 'in_use' },
+    { name: 'A', reason: '已被 7 个商品引用', reasonCode: 'referenced' },
+    { name: 'B', reason: '已被 3 个商品引用', reasonCode: 'referenced' },
     { name: 'C', reason: '不存在或已被删除', reasonCode: 'missing' },
   ]);
   assert.equal(text, 'A、B已被 7 个商品引用；C不存在或已被删除');

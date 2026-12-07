@@ -128,11 +128,11 @@ test('UnitBatchStatusSchema：批量启停必须带目标状态', () => {
   assert.equal(UnitBatchStatusSchema.safeParse({ ids: ['1', '2'], status: 'disabled' }).success, true);
 });
 
-test('BatchDeleteResultSchema（单位批量删除响应）：skipped 带 name/reason，reasonCode 只认 missing·in_use', () => {
+test('BatchDeleteResultSchema（单位批量删除响应）：skipped 带 name/reason，reasonCode 只认 missing·referenced', () => {
   const r = BatchDeleteResultSchema.safeParse({
     deleted: 1,
     skipped: [
-      { id: '8', name: '箱', reason: '已被商品引用', reasonCode: 'in_use' },
+      { id: '8', name: '箱', reason: '已被商品引用', reasonCode: 'referenced' },
       { id: '9', name: '#9', reason: '不存在或已被删除', reasonCode: 'missing' },
     ],
   });

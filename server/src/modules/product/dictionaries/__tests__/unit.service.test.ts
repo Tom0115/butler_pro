@@ -578,7 +578,7 @@ describe('batchDelete', () => {
     const r = await service.batchDelete({ ids: ['7', '8', '9'] } as never, operator);
     assert.equal(r.deleted, 1);
     assert.deepEqual(r.skipped, [
-      { id: '8', name: '箱', reason: '已被商品引用', reasonCode: 'in_use' },
+      { id: '8', name: '箱', reason: '已被商品引用', reasonCode: 'referenced' },
       { id: '9', name: '#9', reason: '不存在或已被删除', reasonCode: 'missing' },
     ]);
     assert.deepEqual(captured.txDeleteWhere, { id: { in: [7n] } });

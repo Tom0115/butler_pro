@@ -99,7 +99,7 @@ test('按 id 升序 FOR UPDATE 加锁，复核在锁后，只删无引用行', a
         id: '2',
         name: 'B',
         reason: '已被商品引用',
-        reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE,
+        reasonCode: BATCH_DELETE_SKIP_REASON.REFERENCED,
       },
     ],
   });
@@ -191,7 +191,7 @@ test('预检已剔除全部候选：锁段不执行，直接记 0 删日志', as
   assert.deepEqual(out, {
     deleted: 0,
     skipped: [
-      { id: '1', name: 'A', reason: '已被商品引用', reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE },
+      { id: '1', name: 'A', reason: '已被商品引用', reasonCode: BATCH_DELETE_SKIP_REASON.REFERENCED },
       {
         id: '2',
         name: '#2',
@@ -232,7 +232,7 @@ test('skipped 全体按 id 升序：事务内消失行 id 小于事务外预检�
       reason: '不存在或已被删除',
       reasonCode: BATCH_DELETE_SKIP_REASON.MISSING,
     },
-    { id: '5', name: 'E', reason: '已被商品引用', reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE },
+    { id: '5', name: 'E', reason: '已被商品引用', reasonCode: BATCH_DELETE_SKIP_REASON.REFERENCED },
   ]);
 });
 

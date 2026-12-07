@@ -63,7 +63,7 @@ export function classifyBatchDeleteRows(
         id: wire,
         name: row.name,
         reason,
-        reasonCode: BATCH_DELETE_SKIP_REASON.IN_USE,
+        reasonCode: BATCH_DELETE_SKIP_REASON.REFERENCED,
       });
       continue;
     }
