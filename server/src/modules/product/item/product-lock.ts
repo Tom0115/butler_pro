@@ -12,9 +12,17 @@ export async function lockProductsForEdit(
 export async function lockProductForEdit(
   tx: Prisma.TransactionClient,
   id: bigint,
-): Promise<{ id: bigint; name: string } | null> {
-  const rows = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
-    SELECT id, name FROM products WHERE id = ${id} FOR NO KEY UPDATE
+): Promise<
+  { id: bigint; name: string; spec: string | null; code: string; brandName: string | null } | null
+> {
+  const rows = await tx.$queryRaw<
+    Array<{ id: bigint; name: string; spec: string | null; code: string; brandName: string | null }>
+  >`
+    SELECT p.id, p.name, p.spec, p.code, b.name AS "brandName"
+    FROM products p
+    LEFT JOIN brands b ON b.id = p.brand_id
+    WHERE p.id = ${id}
+    FOR NO KEY UPDATE OF p
   `;
   return rows[0] ?? null;
 }

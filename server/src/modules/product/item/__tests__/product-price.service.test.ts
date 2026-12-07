@@ -17,6 +17,7 @@ type PriceRowFixture = {
   aliases: string | null;
   categoryId: bigint | null;
   brandId: bigint | null;
+  brandName: string | null;
   unitId: bigint;
   minStock: string | null;
   maxStock: string | null;
@@ -34,6 +35,7 @@ const priceRow = (salePrice: string, purchasePrice: string | null): PriceRowFixt
   aliases: null,
   categoryId: null,
   brandId: null,
+  brandName: null,
   unitId: 1n,
   minStock: null,
   maxStock: null,
@@ -141,6 +143,7 @@ const auditSnapshotOf = (salePrice: string, purchasePrice: string | null) => ({
   aliases: null,
   categoryId: null,
   brandId: null,
+  brandName: null,
   unitId: '1',
   minStock: null,
   maxStock: null,

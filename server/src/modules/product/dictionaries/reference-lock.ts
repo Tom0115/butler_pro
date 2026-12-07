@@ -86,8 +86,9 @@ export async function lockBrandRow(
   db: LockDb,
   brandId: string | bigint,
   retained = false,
-): Promise<void> {
-  assertReferenceUsable('brand', await lockReferenceRow(db, 'brand', toDbId(brandId)), retained);
+): Promise<string> {
+  return assertReferenceUsable('brand', await lockReferenceRow(db, 'brand', toDbId(brandId)), retained)
+    .name;
 }
 
 export async function lockUnitRow(

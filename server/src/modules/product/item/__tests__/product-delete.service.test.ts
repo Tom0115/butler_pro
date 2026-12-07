@@ -119,6 +119,9 @@ const build = (stub: Stub) => {
         return { count: 1 };
       },
     },
+    brand: {
+      findUnique: async () => ({ name: '得力' }),
+    },
     operationLog: {
       create: async (args: { data: Record<string, unknown> }) => {
         state.logs.push(args.data);
@@ -260,7 +263,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
     assert.equal(state.purged, 1);
     assert.equal(state.deleted, 1);
     assert.equal(state.logs.length, 1);
-    assert.equal(state.logs[0]?.targetDesc, '商品 得力 A4 复印纸（T2001）');
+    assert.equal(state.logs[0]?.targetDesc, '商品 得力 A4 复印纸（500 张/包，得力，T2001）');
   });
 
   it('删除事务带超时 options（第二参），不是 Prisma 默认 5s/2s', async () => {
@@ -281,6 +284,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
     assert.equal(detail.snapshot.name, '得力 A4 复印纸');
     assert.equal(detail.snapshot.code, 'T2001');
     assert.equal(detail.snapshot.spec, '500 张/包');
+    assert.equal(detail.snapshot.brandName, '得力');
     assert.equal(detail.snapshot.unitId, '1');
     assert.equal(detail.snapshot.salePrice, '12.50');
     assert.equal(detail.snapshot.purchasePrice, '8.80');

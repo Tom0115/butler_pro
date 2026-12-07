@@ -14,6 +14,7 @@ import {
   loadProductUsageFacts,
 } from './product-in-use.js';
 import { productDeleteLogEntry } from './product-plan.js';
+import { brandNameOf } from './product-row.js';
 
 @Injectable()
 export class ProductDeleteService {
@@ -39,7 +40,8 @@ export class ProductDeleteService {
         await purgeZeroStockRows(tx, [productId]);
         await tx.product.deleteMany({ where: { id: productId } });
 
-        await this.opLog.log(productDeleteLogEntry(operator, facts.row), { tx });
+        const brandName = await brandNameOf(tx, facts.row.brandId);
+        await this.opLog.log(productDeleteLogEntry(operator, { ...facts.row, brandName }), { tx });
         return { success: true as const };
       },
     );

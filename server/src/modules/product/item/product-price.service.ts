@@ -69,8 +69,8 @@ export class ProductPriceService {
         const row = await loadProductDetailRow(tx, id);
         await this.opLog.log(
           productUpdatePriceLogEntry(operator, row, {
-            before: lockedRow,
-            after: updated,
+            before: { ...lockedRow, brandName: row.brandName },
+            after: { ...updated, brandName: row.brandName },
             changedFields: plan.changedFields,
           }),
           { tx },

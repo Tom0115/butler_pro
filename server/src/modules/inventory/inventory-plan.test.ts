@@ -106,8 +106,9 @@ describe('buildAdjustRecordRemark（报损报溢流水备注装配）', () => {
 });
 
 describe('adjustCreateLogEntry（审计 builder 键集冻结）', () => {
+  const product = { id: 42n, name: '测试商品', spec: '500ml', code: 'P1042', brandName: '测试品牌' };
   it('键序、module/action/targetDesc/detail 逐值冻结', () => {
-    const e = adjustCreateLogEntry(op, 42n, '测试商品', {
+    const e = adjustCreateLogEntry(op, product, {
       beforeQty: '10.00',
       afterQty: '7.00',
       changeQty: '-3.00',
@@ -119,7 +120,7 @@ describe('adjustCreateLogEntry（审计 builder 键集冻结）', () => {
     assert.equal(e.module, 'inventory');
     assert.equal(e.action, 'adjust_create');
     assert.equal(e.targetId, 42n);
-    assert.equal(e.targetDesc, '商品「测试商品」报损（破损）：外包装压坏');
+    assert.equal(e.targetDesc, '商品 测试商品（500ml，测试品牌，P1042）报损（破损）：外包装压坏');
     assert.deepEqual(e.detail, {
       before: { qty: '10.00' },
       after: { qty: '7.00' },
@@ -131,7 +132,7 @@ describe('adjustCreateLogEntry（审计 builder 键集冻结）', () => {
   });
 
   it('用户备注为 null 时 detail.remark 归 null（非 undefined）', () => {
-    const e = adjustCreateLogEntry(op, 42n, '测试商品', {
+    const e = adjustCreateLogEntry(op, product, {
       beforeQty: '10.00',
       afterQty: '13.00',
       changeQty: '3.00',
@@ -139,7 +140,7 @@ describe('adjustCreateLogEntry（审计 builder 键集冻结）', () => {
       userRemark: null,
       recordRemark: '报溢（赠品）',
     });
-    assert.equal(e.targetDesc, '商品「测试商品」报溢（赠品）');
+    assert.equal(e.targetDesc, '商品 测试商品（500ml，测试品牌，P1042）报溢（赠品）');
     assert.equal((e.detail as { remark: unknown }).remark, null);
     assert.ok('remark' in (e.detail as object));
   });

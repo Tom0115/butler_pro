@@ -110,6 +110,21 @@ export class ProductBatchService {
       async (tx) => {
         const attempted = dto.ids.length;
         const factsById = await loadProductUsageFacts(tx, targets);
+        const brandIds = [
+          ...new Set(
+            [...factsById.values()].map((f) => f.row.brandId).filter((id) => id != null),
+          ),
+        ];
+        const brandNames = new Map(
+          brandIds.length === 0
+            ? []
+            : (
+                await tx.brand.findMany({
+                  where: { id: { in: brandIds } },
+                  select: { id: true, name: true },
+                })
+              ).map((b) => [b.id, b.name]),
+        );
 
         const skipped: ProductBatchDeleteResult['skipped'] = [];
         const deletable: bigint[] = [];
@@ -136,7 +151,10 @@ export class ProductBatchService {
             });
           } else {
             deletable.push(id);
-            candidates.push({ id: toWireId(id), snapshot: productAuditSnapshot(facts.row) });
+            candidates.push({
+              id: toWireId(id),
+              snapshot: productAuditSnapshot(facts.row, brandNames.get(facts.row.brandId!) ?? null),
+            });
           }
         }
 

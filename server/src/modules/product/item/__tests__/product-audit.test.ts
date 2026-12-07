@@ -32,6 +32,7 @@ describe('productAuditSnapshot', () => {
       aliases: '农夫,山泉',
       categoryId: '3',
       brandId: null,
+      brandName: null,
       unitId: '1',
       minStock: '1.00',
       maxStock: null,
@@ -42,11 +43,17 @@ describe('productAuditSnapshot', () => {
     });
   });
 
+  it('brandName 值快照冻结（品牌改名后历史审计语义不漂移）', () => {
+    const snap = productAuditSnapshot(row({ brandId: 5n }), '农夫山泉');
+    assert.equal(snap.brandName, '农夫山泉');
+    assert.equal(snap.brandId, '5');
+  });
+
   it('可空字段为空时输出 null（不输出 undefined，日志 JSON 里两者语义不同）', () => {
     const snap = productAuditSnapshot(
       row({ spec: null, aliases: null, categoryId: null, remark: null }),
     );
-    for (const key of ['spec', 'aliases', 'categoryId', 'remark'] as const) {
+    for (const key of ['spec', 'aliases', 'categoryId', 'remark', 'brandName'] as const) {
       assert.equal(snap[key], null, key);
       assert.ok(key in snap, `${key} 必须出现在快照里`);
     }

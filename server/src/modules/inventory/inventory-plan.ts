@@ -1,6 +1,7 @@
 import {
   ERR,
   LOG_ACTIONS,
+  formatProductLabel,
   LOG_MODULES,
   STOCK_WARNING,
   TEXT_LIMITS,
@@ -67,8 +68,7 @@ type AdjustOperator = Pick<AuthUser, 'id' | 'username'>;
 
 export function adjustCreateLogEntry(
   operator: AdjustOperator,
-  productId: bigint,
-  productName: string,
+  product: { id: bigint; name: string; spec: string | null; code: string; brandName: string | null },
   input: {
     beforeQty: string;
     afterQty: string;
@@ -83,8 +83,8 @@ export function adjustCreateLogEntry(
     username: operator.username,
     module: LOG_MODULES.INVENTORY,
     action: LOG_ACTIONS.ADJUST_CREATE,
-    targetId: productId,
-    targetDesc: `商品「${productName}」${input.recordRemark}`,
+    targetId: product.id,
+    targetDesc: `商品 ${formatProductLabel(product)}${input.recordRemark}`,
     detail: {
       before: { qty: input.beforeQty },
       after: { qty: input.afterQty },

@@ -93,3 +93,12 @@ export async function loadProductDetailRow(
   }
   return row;
 }
+
+export async function brandNameOf(
+  db: Pick<Prisma.TransactionClient, 'brand'>,
+  brandId: bigint | null,
+): Promise<string | null> {
+  if (brandId == null) return null;
+  const row = await db.brand.findUnique({ where: { id: brandId }, select: { name: true } });
+  return row?.name ?? null;
+}

@@ -1,4 +1,5 @@
 import {
+  formatProductLabel,
   LOG_ACTIONS,
   LOG_MODULES,
   type BatchStatusResult,
@@ -31,7 +32,18 @@ export interface ProductAuditRow {
 
 export type ProductLockedRow = ProductAuditRow & { id: bigint; version: number };
 
-export function productAuditSnapshot(r: ProductAuditRow) {
+type ProductAuditRowLabel = ProductAuditRow & { brandName?: string | null };
+
+function productTargetDesc(r: ProductAuditRowLabel): string {
+  return `商品 ${formatProductLabel({
+    name: r.name,
+    spec: r.spec,
+    brandName: r.brandName ?? null,
+    code: r.code,
+  })}`;
+}
+
+export function productAuditSnapshot(r: ProductAuditRow, brandName: string | null = null) {
   return {
     code: r.code,
     name: r.name,
@@ -39,6 +51,7 @@ export function productAuditSnapshot(r: ProductAuditRow) {
     aliases: r.aliases,
     categoryId: toWireIdOrNull(r.categoryId),
     brandId: toWireIdOrNull(r.brandId),
+    brandName,
     unitId: toWireId(r.unitId),
     minStock: exactQuantityNullable(r.minStock),
     maxStock: exactQuantityNullable(r.maxStock),
@@ -72,7 +85,7 @@ export function productAuditColumns(alias?: string): Prisma.Sql {
 
 export function productCreateLogEntry(
   operator: OperationLogActor,
-  created: ProductAuditRow & { id: bigint; name: string; code: string },
+  created: ProductAuditRowLabel & { id: bigint; name: string; code: string },
   extra: { openingQty: string | null; codeAutoAssigned: boolean },
 ): OperationLogEntry {
   return {
@@ -81,11 +94,11 @@ export function productCreateLogEntry(
     module: LOG_MODULES.PRODUCT,
     action: LOG_ACTIONS.PRODUCT_CREATE,
     targetId: created.id,
-    targetDesc: `商品 ${created.name}（${created.code}）`,
+    targetDesc: productTargetDesc(created),
     detail: {
       ...(extra.openingQty != null ? { initialQty: extra.openingQty } : {}),
       ...(extra.codeAutoAssigned ? { codeAutoAssigned: true } : {}),
-      snapshot: productAuditSnapshot(created),
+      snapshot: productAuditSnapshot(created, created.brandName ?? null),
     },
   };
 }
@@ -93,8 +106,8 @@ export function productCreateLogEntry(
 export function productUpdateLogEntry(
   operator: OperationLogActor,
   input: {
-    updated: ProductAuditRow & { id: bigint; name: string; code: string };
-    before: ProductAuditRow;
+    updated: ProductAuditRowLabel & { id: bigint; name: string; code: string };
+    before: ProductAuditRowLabel;
     changed: readonly string[];
     unitNames?: { from: string; to: string };
     derivedOnly: boolean;
@@ -106,10 +119,10 @@ export function productUpdateLogEntry(
     module: LOG_MODULES.PRODUCT,
     action: LOG_ACTIONS.PRODUCT_UPDATE,
     targetId: input.updated.id,
-    targetDesc: `商品 ${input.updated.name}（${input.updated.code}）`,
+    targetDesc: productTargetDesc(input.updated),
     detail: {
-      before: productAuditSnapshot(input.before),
-      after: productAuditSnapshot(input.updated),
+      before: productAuditSnapshot(input.before, input.before.brandName ?? null),
+      after: productAuditSnapshot(input.updated, input.updated.brandName ?? null),
       changed: [...input.changed],
       ...(input.unitNames
         ? {
@@ -127,7 +140,7 @@ export function productUpdateLogEntry(
 
 export function productDeleteLogEntry(
   operator: OperationLogActor,
-  row: ProductAuditRow & { id: bigint; name: string; code: string },
+  row: ProductAuditRowLabel & { id: bigint; name: string; code: string },
 ): OperationLogEntry {
   return {
     userId: operator.id,
@@ -135,15 +148,19 @@ export function productDeleteLogEntry(
     module: LOG_MODULES.PRODUCT,
     action: LOG_ACTIONS.PRODUCT_DELETE,
     targetId: row.id,
-    targetDesc: `商品 ${row.name}（${row.code}）`,
-    detail: { snapshot: productAuditSnapshot(row) },
+    targetDesc: productTargetDesc(row),
+    detail: { snapshot: productAuditSnapshot(row, row.brandName ?? null) },
   };
 }
 
 export function productUpdatePriceLogEntry(
   operator: OperationLogActor,
-  row: { id: bigint; name: string; code: string },
-  prices: { before: ProductAuditRow; after: ProductAuditRow; changedFields: readonly string[] },
+  row: ProductAuditRowLabel & { id: bigint; name: string; code: string },
+  prices: {
+    before: ProductAuditRowLabel;
+    after: ProductAuditRowLabel;
+    changedFields: readonly string[];
+  },
 ): OperationLogEntry {
   return {
     userId: operator.id,
@@ -151,10 +168,10 @@ export function productUpdatePriceLogEntry(
     module: LOG_MODULES.PRODUCT,
     action: LOG_ACTIONS.PRODUCT_UPDATE_PRICE,
     targetId: row.id,
-    targetDesc: `商品改价 ${row.name}（${row.code}）`,
+    targetDesc: `商品改价 ${productTargetDesc(row)}`,
     detail: {
-      before: productAuditSnapshot(prices.before),
-      after: productAuditSnapshot(prices.after),
+      before: productAuditSnapshot(prices.before, prices.before.brandName ?? null),
+      after: productAuditSnapshot(prices.after, prices.after.brandName ?? null),
       changed: [...prices.changedFields],
     },
   };

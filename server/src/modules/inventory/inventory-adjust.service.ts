@@ -35,7 +35,7 @@ export class InventoryAdjustService {
         remark: recordRemark,
       });
       await this.opLog.log(
-        adjustCreateLogEntry(operator, productId, product.name, {
+        adjustCreateLogEntry(operator, product, {
           beforeQty,
           afterQty,
           changeQty: qty,

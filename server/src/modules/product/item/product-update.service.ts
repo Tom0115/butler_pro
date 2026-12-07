@@ -20,7 +20,7 @@ import {
   assertProductNotInUse,
   loadProductUsageFacts,
 } from './product-in-use.js';
-import { loadProductDetailRow, toProductDto } from './product-row.js';
+import { brandNameOf, loadProductDetailRow, toProductDto } from './product-row.js';
 import { productUpdateLogEntry, type ProductAuditRow } from './product-plan.js';
 import { recordPriceHistory } from './product-write.js';
 import {
@@ -172,12 +172,16 @@ export class ProductUpdateService {
     },
   ): Promise<ProductDto> {
     const detailRow = await loadProductDetailRow(tx, deps.plan.id);
+    const beforeBrandName =
+      deps.before.brandId === deps.updated.brandId
+        ? detailRow.brandName
+        : await brandNameOf(tx, deps.before.brandId);
     const businessChanged = deps.plan.changed.filter((key) => !PRODUCT_DERIVED_COLUMNS.has(key));
     const derivedOnly = businessChanged.length === 0 && deps.plan.changed.length > 0;
     await this.opLog.log(
       productUpdateLogEntry(deps.operator, {
-        updated: deps.updated,
-        before: deps.before,
+        updated: { ...deps.updated, brandName: detailRow.brandName },
+        before: { ...deps.before, brandName: beforeBrandName },
         changed: businessChanged,
         unitNames: deps.plan.unitChange && deps.unitNames ? deps.unitNames : undefined,
         derivedOnly,
