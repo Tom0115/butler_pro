@@ -198,7 +198,7 @@ export async function buildSaleLines(
   );
 }
 
-export function saleItemCreateData(l: PricedSaleLine) {
+export function toSaleItemCreateData(l: PricedSaleLine) {
   return {
     productId: l.productId,
     productName: l.productName,

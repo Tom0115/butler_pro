@@ -23,7 +23,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { parseDate } from '../../../common/utils/date.js';
 import { SALE_RETURN_NOT_FOUND, SALE_RETURN_VERSION_CONFLICT, saleFkGuard } from '../sale-guard.js';
 import { nextOrderNo } from '../sale-order-no.js';
-import { buildSaleLines, saleItemCreateData, type PricedSaleLine } from '../sale-line.js';
+import { buildSaleLines, toSaleItemCreateData, type PricedSaleLine } from '../sale-line.js';
 import { assertDocEditable, lockSaleProducts } from '../sale-lock.js';
 import {
   calculateSaleReturnAmount,
@@ -96,7 +96,7 @@ function saleReturnOrderCommonData(input: {
     returnDate: parseDate(input.returnDate),
     remark: input.remark,
     items: {
-      create: input.lines.map(saleItemCreateData),
+      create: input.lines.map(toSaleItemCreateData),
     },
   };
 }

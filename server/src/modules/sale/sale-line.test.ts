@@ -5,7 +5,7 @@ import { MoneyError } from '@butler/money-kernel';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import {
   buildSaleLines,
-  saleItemCreateData,
+  toSaleItemCreateData,
   type CustomPricedSaleLine,
   type StandardPricedSaleLine,
 } from './sale-line.js';
@@ -54,8 +54,8 @@ function customLine(over: Partial<CustomPricedSaleLine> = {}): CustomPricedSaleL
   };
 }
 
-test('saleItemCreateData：行 → 落库映射（id 转 bigint、canonical 两位落 qty、比率两位文本）', () => {
-  const d = saleItemCreateData(
+test('toSaleItemCreateData：行 → 落库映射（id 转 bigint、canonical 两位落 qty、比率两位文本）', () => {
+  const d = toSaleItemCreateData(
     standardLine({ productId: 42n, qty: '3', finalUnitPrice: '10', discountRate: '95.00', taxRate: '13.00' }),
   );
   assert.equal(d.productId, 42n);
@@ -66,8 +66,8 @@ test('saleItemCreateData：行 → 落库映射（id 转 bigint、canonical 两�
   assert.equal(d.lineAmount, '30.00');
 });
 
-test('saleItemCreateData：自定义行（productId 空）bigint 位落 null', () => {
-  const d = saleItemCreateData(customLine({ searchText: '手输品' }));
+test('toSaleItemCreateData：自定义行（productId 空）bigint 位落 null', () => {
+  const d = toSaleItemCreateData(customLine({ searchText: '手输品' }));
   assert.equal(d.productId, null);
   assert.equal(d.productCode, null);
   assert.equal(d.searchText, '手输品');

@@ -19,7 +19,7 @@ import { parseDate } from '../../../common/utils/date.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 import { SALE_ORDER_NOT_FOUND, SALE_ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-guard.js';
 import { nextOrderNo } from '../sale-order-no.js';
-import { buildSaleLines, saleItemCreateData, type PricedSaleLine } from '../sale-line.js';
+import { buildSaleLines, toSaleItemCreateData, type PricedSaleLine } from '../sale-line.js';
 import { assertDocEditable, lockSaleProducts } from '../sale-lock.js';
 import {
   calculateSaleOrderTotals,
@@ -100,7 +100,7 @@ function saleOrderCommonData(input: {
     discountAmount: input.discountAmount,
     saleDate: parseDate(input.saleDate),
     remark: input.remark,
-    items: { create: input.lines.map(saleItemCreateData) },
+    items: { create: input.lines.map(toSaleItemCreateData) },
   };
 }
 
