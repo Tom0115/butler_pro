@@ -5,7 +5,7 @@ import {
   type ProductNotFoundDetails,
 } from '@butler/api-contracts';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { toDbId, toWireId } from '../../common/utils/wire-id.js';
+import { toWireId } from '../../common/utils/wire-id.js';
 import { CUSTOMER_NOT_FOUND_ON_WRITE } from '../customer/customer-lock.js';
 
 export const PRODUCT_DELETED_ON_WRITE = {
@@ -53,7 +53,7 @@ export type DuplicateProductDetail = {
 };
 
 export type SaleItemKindRef =
-  | { kind: typeof SALE_ITEM_KIND.STANDARD; productId: string }
+  | { kind: typeof SALE_ITEM_KIND.STANDARD; productId: bigint }
   | { kind: typeof SALE_ITEM_KIND.CUSTOM };
 
 export function assertNoDuplicateProducts(
@@ -63,10 +63,9 @@ export function assertNoDuplicateProducts(
   const groups = new Map<bigint, number[]>();
   items.forEach((item, idx) => {
     if (item.kind !== SALE_ITEM_KIND.STANDARD) return;
-    const id = toDbId(item.productId);
-    const list = groups.get(id);
+    const list = groups.get(item.productId);
     if (list) list.push(idx);
-    else groups.set(id, [idx]);
+    else groups.set(item.productId, [idx]);
   });
   const dups: DuplicateProductDetail[] = [];
   for (const [id, indices] of groups) {

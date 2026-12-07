@@ -65,12 +65,12 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
       () =>
         assertNoDuplicateProducts(
           [
-            { kind: SALE_ITEM_KIND.STANDARD, productId: '7' },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: 7n },
             { kind: SALE_ITEM_KIND.CUSTOM },
-            { kind: SALE_ITEM_KIND.STANDARD, productId: '3' },
-            { kind: SALE_ITEM_KIND.STANDARD, productId: '7' },
-            { kind: SALE_ITEM_KIND.STANDARD, productId: '3' },
-            { kind: SALE_ITEM_KIND.STANDARD, productId: '9' },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: 3n },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: 7n },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: 3n },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: 9n },
           ],
           byId,
         ),
@@ -95,8 +95,8 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
       () =>
         assertNoDuplicateProducts(
           ids.flatMap((id) => [
-            { kind: SALE_ITEM_KIND.STANDARD, productId: String(id) },
-            { kind: SALE_ITEM_KIND.STANDARD, productId: String(id) },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: id },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: id },
           ]),
           byId,
         ),
@@ -116,10 +116,10 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
     assert.doesNotThrow(() =>
       assertNoDuplicateProducts(
         [
-          { kind: SALE_ITEM_KIND.STANDARD, productId: '1' },
+          { kind: SALE_ITEM_KIND.STANDARD, productId: 1n },
           { kind: SALE_ITEM_KIND.CUSTOM },
           { kind: SALE_ITEM_KIND.CUSTOM },
-          { kind: SALE_ITEM_KIND.STANDARD, productId: '2' },
+          { kind: SALE_ITEM_KIND.STANDARD, productId: 2n },
         ],
         byId,
       ),

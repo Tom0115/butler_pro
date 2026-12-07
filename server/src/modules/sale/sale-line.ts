@@ -18,7 +18,7 @@ import {
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { exactNonNegativeMoney } from '../../common/money/values.js';
-import { toDbId } from '../../common/utils/wire-id.js';
+import { toDbId, toWireId } from '../../common/utils/wire-id.js';
 import { buildItemSearchText, splitAliasText } from './item-search-text.js';
 import {
   assertNoDuplicateProducts,
@@ -152,7 +152,6 @@ export async function buildSaleLines(
   if (items.length === 0) {
     throw new BizException(ERR.VALIDATION.FAILED, '明细不能为空');
   }
-  const standardWireIds: string[] = [];
   const uniqueDbIdSet = new Set<bigint>();
   const pricedList = items.map((item) => {
     const priced = priceSaleLine(item);
@@ -160,7 +159,6 @@ export async function buildSaleLines(
       return { kind: SALE_ITEM_KIND.CUSTOM, line: buildCustomSaleLine(item, priced) };
     }
     const productId = toDbId(item.productId);
-    standardWireIds.push(item.productId);
     uniqueDbIdSet.add(productId);
     return { kind: SALE_ITEM_KIND.STANDARD, item, productId, priced };
   });
@@ -181,15 +179,9 @@ export async function buildSaleLines(
             unit: { select: { name: true } },
           },
         });
-
-  if (standardWireIds.length > 0) {
-    assertProductsPresent(
-      standardWireIds,
-      products.map((p) => p.id),
-    );
-  }
   const byId = new Map(products.map((p) => [p.id, p]));
-  assertNoDuplicateProducts(items, byId);
+  assertProductsPresent(uniqueDbIds.map(toWireId), products.map((p) => p.id));
+  assertNoDuplicateProducts(pricedList, byId);
 
   return pricedList.map((entry) =>
     entry.kind === SALE_ITEM_KIND.CUSTOM
