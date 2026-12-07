@@ -13,6 +13,7 @@ export async function lockSaleOrderForWrite(
 ): Promise<LockedSaleOrder> {
   const rows = await tx.$queryRaw<
     Array<{
+      id: bigint;
       status: string;
       order_no: string;
       customer_id: bigint | null;
@@ -24,7 +25,7 @@ export async function lockSaleOrderForWrite(
       version: number;
     }>
   >`
-    SELECT status::text AS status, order_no, customer_id, settlement::text AS settlement,
+    SELECT id, status::text AS status, order_no, customer_id, settlement::text AS settlement,
            total_amount::text AS total_amount, discount_amount::text AS discount_amount,
            sale_date::text AS sale_date, remark, version
     FROM sales_orders WHERE id = ${toDbId(id)} FOR UPDATE
@@ -32,6 +33,7 @@ export async function lockSaleOrderForWrite(
   if (rows.length === 0) throw new BizException(SALE_ORDER_NOT_FOUND.code, SALE_ORDER_NOT_FOUND.message);
   const r = rows[0];
   return {
+    id: r.id,
     status: r.status,
     orderNo: r.order_no,
     customerId: r.customer_id,
@@ -45,11 +47,19 @@ export async function lockSaleOrderForWrite(
 }
 
 export type LockedSaleOrder = SaleOrderHeadRow & {
+  id: bigint;
   status: string;
   orderNo: string;
   totalAmount: string;
   version: number;
 };
+
+export function loadSaleItems(tx: Prisma.TransactionClient, orderId: bigint) {
+  return tx.salesOrderItem.findMany({
+    where: { salesOrderId: orderId },
+    orderBy: { productId: 'asc' },
+  });
+}
 
 export function assertDocStatus(
   status: string,

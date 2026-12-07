@@ -23,8 +23,9 @@ describe('sale-audit 审计 builder（单据类摘要键集冻结）', () => {
     assert.deepEqual(Object.keys(e.detail as object), ['totalAmount', 'discountAmount', 'lines']);
   });
 
-  it('saleUpdateLogEntry：销售单 update before/after + 冲正计数', () => {
+  it('saleUpdateLogEntry：销售单 update changed 清单 + before/after + 冲正计数', () => {
     const e = saleUpdateLogEntry(op, 42n, 'XS1', {
+      changed: ['remark', 'discountAmount'],
       before: { status: 'completed', lineCount: 2, totalAmount: '30.00', totalQty: '3.00' },
       after: { status: 'completed', lineCount: 4, totalAmount: '60.00', totalQty: '6.00' },
       totalAmount: '60.00',
@@ -33,7 +34,15 @@ describe('sale-audit 审计 builder（单据类摘要键集冻结）', () => {
     });
     assert.equal(e.action, 'sales_update');
     assert.equal(e.targetDesc, '销售单 XS1');
-    assert.deepEqual(Object.keys(e.detail as object), ['before', 'after', 'totalAmount', 'lines', 'reversedLines']);
+    assert.deepEqual(Object.keys(e.detail as object), [
+      'changed',
+      'before',
+      'after',
+      'totalAmount',
+      'lines',
+      'reversedLines',
+    ]);
+    assert.deepEqual((e.detail as { changed: string[] }).changed, ['remark', 'discountAmount']);
     assert.deepEqual(Object.keys((e.detail as { before: object }).before), ['status', 'lineCount', 'totalAmount', 'totalQty']);
   });
 

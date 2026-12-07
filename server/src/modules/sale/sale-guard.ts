@@ -139,6 +139,20 @@ export async function assertSaleProductsEnabled(
   );
 }
 
+export async function assertNewProductsSellable(
+  tx: Pick<Prisma.TransactionClient, 'product'>,
+  oldItems: ReadonlyArray<{ productId: bigint | null }>,
+  newItems: ReadonlyArray<SaleItemInput>,
+): Promise<void> {
+  const retainedProductIds = new Set(
+    oldItems.flatMap((i) => (i.productId == null ? [] : [i.productId])),
+  );
+  const newProductIds = standardProductDbIds(newItems).filter(
+    (id) => !retainedProductIds.has(id),
+  );
+  await assertSaleProductsEnabled(tx, newProductIds);
+}
+
 export const SALE_ORDER_VERSION_CONFLICT = {
   code: ERR.SALE.ORDER_VERSION_CONFLICT,
   message: '单据已被他人修改，请刷新后重试',

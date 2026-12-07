@@ -53,6 +53,7 @@ export function saleUpdateLogEntry(
   orderId: bigint,
   orderNo: string,
   input: {
+    changed: readonly string[];
     before: SaleOrderAuditSide;
     after: SaleOrderAuditSide;
     totalAmount: string;
@@ -61,6 +62,7 @@ export function saleUpdateLogEntry(
   },
 ): OperationLogEntry {
   return saleLogEntry(operator, LOG_ACTIONS.SALES_UPDATE, orderId, `销售单 ${orderNo}`, {
+    changed: input.changed,
     before: input.before,
     after: input.after,
     totalAmount: input.totalAmount,

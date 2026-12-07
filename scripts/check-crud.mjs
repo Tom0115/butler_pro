@@ -313,6 +313,10 @@ const REGISTRY = [
   },
   {
     file: 'server/src/modules/sale/order/sale.service.ts',
+    fileRules: [
+      [/rewriteSaleOrderContent\(/, '编辑替换必须走 rewriteSaleOrderContent 单件（冲正→删旧→CAS 写头→建行→重出）'],
+      [/version: \{ increment: 1 \}/, '单据写必须推进 version'],
+    ],
     methods: {
       create: [WRITE_TX, AUDIT_TX, SALE_LOG_ENTRY('saleCreateLogEntry'), [/lockSaleProducts\(/, '开单必须先锁商品行（锁序 products→inventories）']],
       update: [
@@ -320,9 +324,9 @@ const REGISTRY = [
         AUDIT_TX,
         SALE_LOG_ENTRY('saleUpdateLogEntry'),
         [/lockSaleOrderForWrite\(/, '编辑必须先锁单头校验状态'],
-        [/casExpect\(locked, SALE_ORDER_CAS/, '编辑必须显式断言乐观锁版本（casExpect 原语）'],
+        [/casExpect\(doc, SALE_ORDER_CAS/, '编辑必须显式断言乐观锁版本（casExpect 原语）'],
         [/lockSaleProducts\(/, '编辑必须锁「旧∪新」明细商品行（锁序 products→inventories）'],
-        [/version: \{ increment: 1 \}/, '编辑必须推进 version'],
+        [/rewriteSaleOrderContent\(/, '编辑必须走替换件（version 推进与 CAS 写头在其内）'],
       ],
       cancel: [
         WRITE_TX,

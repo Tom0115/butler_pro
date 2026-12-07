@@ -59,10 +59,15 @@ function makeHarness(
         events.push('lock-order');
         return [
           {
+            id: 1n,
             status: 'completed',
             order_no: 'XS-1',
             customer_id: null,
-            sale_date: new Date('2026-11-13T02:00:00Z'),
+            settlement: 'cash',
+            total_amount: '20.00',
+            discount_amount: '0.00',
+            sale_date: '2026-11-13',
+            remark: null,
             version: 1,
           },
         ];
@@ -85,10 +90,11 @@ function makeHarness(
         events.push('insert');
         return { id: 99n, orderNo: 'XS-1' };
       },
-      update: async () => {
+      updateManyAndReturn: async () => {
         events.push('update');
-        return {};
+        return [{ id: 99n, version: 2 }];
       },
+      findUnique: async () => ({ version: 2 }),
     },
     salesOrderItem: {
       findMany: async () => {
@@ -99,6 +105,7 @@ function makeHarness(
         events.push('delete');
         return { count: 1 };
       },
+      createMany: async () => ({ count: 1 }),
     },
     inventory: {
       update: async () => undefined,
@@ -213,7 +220,7 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
     assert.ok(!disabled.events.includes('insert'), `停用客户不应落单，事件=${disabled.events.join(',')}`);
   });
 
-  it('update：客户行 FOR SHARE 早于销售单单头锁', async () => {
+  it('update：单头锁早于客户行 FOR SHARE（canonical 锁序：单据头 → 旧明细 → 商品 → 客户）', async () => {
     const { service, events } = makeHarness();
     await service.update(
       {
@@ -230,7 +237,7 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
     );
     const iCustomer = firstIndex(events, 'customerLock');
     const iOrder = firstIndex(events, 'lock-order');
-    assert.ok(iCustomer >= 0 && iOrder > iCustomer, `客户锁必须先于单头锁，事件=${events.join(',')}`);
+    assert.ok(iOrder >= 0 && iCustomer > iOrder, `单头锁必须先于客户锁，事件=${events.join(',')}`);
   });
 
   it('update：锁 products 早于重算快照读，且早于冲正扣库', async () => {
