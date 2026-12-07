@@ -1,11 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERR, SALE_ITEM_KIND } from '@butler/api-contracts';
+import { ERR, SALE_ITEM_KIND, type SaleItemInput, type StandardSaleItemInput } from '@butler/api-contracts';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import {
   assertNoDuplicateProducts,
   assertProductsPresent,
+  assertSaleProductsEnabled,
   missingProductIds,
+  standardProductDbIds,
 } from './sale-guard.js';
 
 describe('missingProductIds（商品存在性纯函数）', () => {
@@ -125,5 +127,95 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
       ),
     );
     assert.doesNotThrow(() => assertNoDuplicateProducts([], byId));
+  });
+});
+
+describe('standardProductDbIds（标准行商品 id 收集）', () => {
+  const item = (over: Partial<StandardSaleItemInput>): SaleItemInput => ({
+    kind: SALE_ITEM_KIND.STANDARD,
+    productId: '1',
+    qty: '1',
+    preDiscountUnitPrice: '1',
+    finalUnitPrice: '1',
+    discountRate: '100',
+    taxRate: '0',
+    remark: null,
+    ...over,
+  });
+  const custom: SaleItemInput = {
+    kind: SALE_ITEM_KIND.CUSTOM,
+    name: '运费',
+    unit: '次',
+    spec: null,
+    qty: '1',
+    preDiscountUnitPrice: '1',
+    finalUnitPrice: '1',
+    discountRate: '100',
+    taxRate: '0',
+    remark: null,
+  };
+
+  it('混合行只收标准行，去重且保首现序', () => {
+    assert.deepEqual(
+      standardProductDbIds([
+        item({ productId: '7' }),
+        custom,
+        item({ productId: '3' }),
+        item({ productId: '7' }),
+      ]),
+      [7n, 3n],
+    );
+  });
+
+  it('空数组与纯自定义行返回空数组', () => {
+    assert.deepEqual(standardProductDbIds([]), []);
+    assert.deepEqual(standardProductDbIds([custom]), []);
+  });
+});
+
+describe('assertSaleProductsEnabled（开单停售校验）', () => {
+  const stubDb = (disabledIds: bigint[]) => {
+    let queried = false;
+    const db = {
+      product: {
+        findMany: async (args: {
+          where: { id: { in: bigint[] }; status: string };
+          select: Record<string, boolean>;
+        }) => {
+          queried = true;
+          assert.equal(args.where.status, 'disabled');
+          assert.deepEqual(args.select, { id: true, name: true });
+          return disabledIds
+            .filter((id) => args.where.id.in.includes(id))
+            .map((id) => ({ id, name: `商品${id}` }));
+        },
+      },
+    } as unknown as Parameters<typeof assertSaleProductsEnabled>[0];
+    return { db, wasQueried: () => queried };
+  };
+
+  it('空 ids 在查库前直接放行', async () => {
+    const { db, wasQueried } = stubDb([]);
+    await assertSaleProductsEnabled(db, []);
+    assert.equal(wasQueried(), false);
+  });
+
+  it('全部启用不抛', async () => {
+    const { db } = stubDb([]);
+    await assertSaleProductsEnabled(db, [1n, 2n]);
+  });
+
+  it('有停售商品抛 PRODUCT_DISABLED，message 列名、details 带全量 wire id', async () => {
+    const { db } = stubDb([7n, 3n, 9n]);
+    await assert.rejects(
+      () => assertSaleProductsEnabled(db, [7n, 3n, 9n]),
+      (err: unknown) => {
+        assert.ok(err instanceof BizException);
+        assert.equal(err.bizCode, ERR.PRODUCT.DISABLED);
+        assert.equal(err.bizMessage, '商品 商品7、商品3、商品9 已停售，请启用后再开单或移除对应行');
+        assert.deepEqual(err.bizDetails, { disabledProductIds: ['7', '3', '9'] });
+        return true;
+      },
+    );
   });
 });

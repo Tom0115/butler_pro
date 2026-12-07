@@ -1,4 +1,4 @@
-import { SALE_ITEM_KIND } from '@butler/api-contracts';
+import { ERR, SALE_ITEM_KIND } from '@butler/api-contracts';
 import { PrismaService } from '../src/common/prisma/prisma.service.js';
 import { OperationLogService } from '../src/common/logger/operation-log.service.js';
 import { ProductCreateService } from '../src/modules/product/item/product-create.service.js';
@@ -23,12 +23,14 @@ async function main() {
   const sfx = Date.now().toString(36).slice(-7);
   const saleIds: bigint[] = [];
   let productId: bigint | null = null;
+  let productBId: bigint | null = null;
+  let orderCId: bigint | null = null;
   let unitId: bigint | null = null;
-  const saleDto = (qty: string) => ({
+  const saleDto = (qty: string, pid: bigint | null = productId) => ({
     customerId: null,
     saleDate: today,
     remark: null,
-    items: [{ kind: SALE_ITEM_KIND.STANDARD, productId: String(productId), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
+    items: [{ kind: SALE_ITEM_KIND.STANDARD, productId: String(pid), qty, preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
     discountAmount: '0',
     settlement: 'cash',
   }) as never;
@@ -84,11 +86,69 @@ async function main() {
     check('作废审计存在 before/after', cancelLog.some((l) => l.action === 'sales_cancel' && l.detail != null && String(JSON.stringify(l.detail)).includes('before')), JSON.stringify(cancelLog));
     const updateLogs = await prisma.operationLog.count({ where: { targetId: saleIds[0], action: 'sales_update' } });
     check('编辑审计存在', updateLogs >= 1, String(updateLogs));
+
+    const productB = await productSvc.create({
+      name: `zsob${sfx}`, unitId: String(unitId!), salePrice: '20.00', purchasePrice: null,
+      initialQty: '50', aliases: [], spec: null, brandId: null, categoryId: null,
+      minStock: null, maxStock: null, status: 'enabled', remark: null,
+    } as never, operator);
+    productBId = toDbId(productB.id);
+    const orderC = await saleSvc.create(saleDto('1', productBId), operator) as { id: string };
+    orderCId = toDbId(orderC.id);
+    await prisma.product.update({ where: { id: productBId }, data: { status: 'disabled' } });
+
+    const rejectCreate = await saleSvc
+      .create(saleDto('1', productBId), operator)
+      .then(() => null, (e: { bizCode?: string }) => e);
+    check(
+      '停售商品开单拒 PRODUCT_DISABLED',
+      rejectCreate !== null && rejectCreate.bizCode === ERR.PRODUCT.DISABLED,
+      String(rejectCreate),
+    );
+
+    const detailC = await query.detail(orderCId);
+    const retainedBody = {
+      id: Number(orderCId), expectedVersion: detailC.version, customerId: null,
+      settlement: 'cash', saleDate: today, remark: null, discountAmount: '0',
+      items: [{ kind: SALE_ITEM_KIND.STANDARD, productId: String(productBId), qty: '1', preDiscountUnitPrice: '20.00', finalUnitPrice: '20.00', discountRate: '100.00', taxRate: '0.00', remark: null }],
+    } as never;
+    const retainedOk = await saleSvc.update(retainedBody, operator).then(() => true, (e: unknown) => e);
+    check('编辑挂留停售商品放行', retainedOk === true, String(retainedOk));
+
+    const detail1 = await query.detail(saleIds[0]!);
+    const newLineBody = {
+      id: Number(saleIds[0]), expectedVersion: detail1.version, customerId: null,
+      settlement: 'cash', saleDate: today, remark: null, discountAmount: '0',
+      items: [
+        { kind: SALE_ITEM_KIND.STANDARD, productId: String(productId), qty: '1', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100.00', taxRate: '0.00', remark: null },
+        { kind: SALE_ITEM_KIND.STANDARD, productId: String(productBId), qty: '1', preDiscountUnitPrice: '20.00', finalUnitPrice: '20.00', discountRate: '100.00', taxRate: '0.00', remark: null },
+      ],
+    } as never;
+    const rejectNewLine = await saleSvc
+      .update(newLineBody, operator)
+      .then(() => null, (e: { bizCode?: string }) => e);
+    check(
+      '编辑新增停售商品拒 PRODUCT_DISABLED',
+      rejectNewLine !== null && rejectNewLine.bizCode === ERR.PRODUCT.DISABLED,
+      String(rejectNewLine),
+    );
+    check('停售校验后 p1 库存恒等', await identity());
   } finally {
     for (const id of saleIds) {
       await prisma.salesOrderItem.deleteMany({ where: { salesOrderId: id } }).catch(() => undefined);
       await prisma.operationLog.deleteMany({ where: { targetId: id } }).catch(() => undefined);
       await prisma.salesOrder.deleteMany({ where: { id } }).catch(() => undefined);
+    }
+    if (orderCId != null) {
+      await prisma.salesOrderItem.deleteMany({ where: { salesOrderId: orderCId } }).catch(() => undefined);
+      await prisma.operationLog.deleteMany({ where: { targetId: orderCId } }).catch(() => undefined);
+      await prisma.salesOrder.deleteMany({ where: { id: orderCId } }).catch(() => undefined);
+    }
+    if (productBId != null) {
+      await prisma.inventoryRecord.deleteMany({ where: { productId: productBId } }).catch(() => undefined);
+      await prisma.inventory.deleteMany({ where: { productId: productBId } }).catch(() => undefined);
+      await prisma.operationLog.deleteMany({ where: { targetId: productBId } }).catch(() => undefined);
+      await prisma.product.deleteMany({ where: { id: productBId } }).catch(() => undefined);
     }
     if (productId != null) {
       await prisma.inventoryRecord.deleteMany({ where: { productId } }).catch(() => undefined);

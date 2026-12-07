@@ -17,7 +17,13 @@ import { withWriteTx } from '../../../common/db/write-tx.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { parseDate } from '../../../common/utils/date.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
-import { SALE_ORDER_NOT_FOUND, SALE_ORDER_VERSION_CONFLICT, saleFkGuard } from '../sale-guard.js';
+import {
+  assertSaleProductsEnabled,
+  SALE_ORDER_NOT_FOUND,
+  SALE_ORDER_VERSION_CONFLICT,
+  saleFkGuard,
+  standardProductDbIds,
+} from '../sale-guard.js';
 import { nextOrderNo } from '../sale-order-no.js';
 import { buildSaleLines, toSaleItemCreateData, type PricedSaleLine } from '../sale-line.js';
 import { assertDocEditable, lockSaleProducts } from '../sale-lock.js';
@@ -121,6 +127,7 @@ export class SaleService {
       const customer = dto.customerId != null ? await lockCustomerRow(tx, dto.customerId) : null;
       if (customer) assertCustomerEnabled(customer);
       await lockSaleProducts(tx, dto.items);
+      await assertSaleProductsEnabled(tx, standardProductDbIds(dto.items));
       const lines = await buildSaleLines(dto.items, tx);
       const totals = calculateSaleOrderTotals(lines, dto.discountAmount);
       const customerId = dto.customerId != null ? toDbId(dto.customerId) : null;
@@ -176,6 +183,13 @@ export class SaleService {
         orderBy: { productId: 'asc' },
       });
       await lockSaleProducts(tx, items, dto.items);
+      const retainedProductIds = new Set(
+        items.flatMap((i) => (i.productId == null ? [] : [i.productId])),
+      );
+      const newProductIds = standardProductDbIds(dto.items).filter(
+        (id) => !retainedProductIds.has(id),
+      );
+      await assertSaleProductsEnabled(tx, newProductIds);
       const lines = await buildSaleLines(dto.items, tx);
       const effectiveDiscount = dto.discountAmount ?? locked.discountAmount ?? '0';
       const totals = calculateSaleOrderTotals(lines, effectiveDiscount);

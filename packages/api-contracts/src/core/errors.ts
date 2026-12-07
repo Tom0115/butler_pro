@@ -10,6 +10,10 @@ export interface ProductNotFoundDetails {
   missingProductIds: string[];
 }
 
+export interface ProductDisabledDetails {
+  disabledProductIds: string[];
+}
+
 export interface ApiResponse<T> {
   code: string;
   message: string;
@@ -55,6 +59,7 @@ export const ERR = {
     NAME_DUPLICATED: 'PRODUCT_NAME_DUPLICATED',
     IN_USE: 'PRODUCT_IN_USE',
     NOT_FOUND: 'PRODUCT_NOT_FOUND',
+    DISABLED: 'PRODUCT_DISABLED',
     HAS_STOCK: 'PRODUCT_HAS_STOCK',
     HAS_RECORDS: 'PRODUCT_HAS_RECORDS',
     // 商品乐观锁冲突（与 BRAND/UNIT/CATEGORY_VERSION_CONFLICT 同构）：编辑表单带 version CAS——此前没有版本令牌，差量契约下后保存者会把前者的改名/改价静默盖掉（审计里看不出丢了什么），现在陈旧即拒。

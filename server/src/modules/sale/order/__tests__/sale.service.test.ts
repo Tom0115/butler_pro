@@ -12,7 +12,14 @@ const items: SaleItemInput[] = [
   { kind: SALE_ITEM_KIND.STANDARD, productId: '1', qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', discountRate: '100', taxRate: '0', remark: null },
 ];
 
-function makeHarness(options: { existing?: unknown; customerStatus?: string } = {}) {
+function makeHarness(
+  options: {
+    existing?: unknown;
+    customerStatus?: string;
+    productStatus?: string;
+    oldProductId?: bigint | null;
+  } = {},
+) {
   const events: string[] = [];
   const auditTx: boolean[] = [];
   const detailTx: boolean[] = [];
@@ -20,6 +27,7 @@ function makeHarness(options: { existing?: unknown; customerStatus?: string } = 
     {
       id: 1n,
       name: '商品A',
+      status: options.productStatus ?? 'enabled',
       salePrice: new Prisma.Decimal('12.00'),
       purchasePrice: null,
       spec: null,
@@ -62,7 +70,12 @@ function makeHarness(options: { existing?: unknown; customerStatus?: string } = 
       return [];
     },
     product: {
-      findMany: async () => {
+      findMany: async (args: { where: { id?: { in?: bigint[] }; status?: string } }) => {
+        if (args.where.status === 'disabled') {
+          events.push('enabled-check');
+          const requested = args.where.id?.in ?? [];
+          return products.filter((p) => p.status === 'disabled' && requested.includes(p.id));
+        }
         events.push('snapshot');
         return products;
       },
@@ -80,7 +93,7 @@ function makeHarness(options: { existing?: unknown; customerStatus?: string } = 
     salesOrderItem: {
       findMany: async () => {
         events.push('items');
-        return [{ productId: 1n, qty: '3' }];
+        return [{ productId: options.oldProductId === undefined ? 1n : options.oldProductId, qty: '3' }];
       },
       deleteMany: async () => {
         events.push('delete');
@@ -257,5 +270,51 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
     assert.ok(iLockOrder >= 0 && iStock > iLockOrder, `先锁单头后回滚库存，事件=${events.join(',')}`);
     assert.ok(iUpdate > iStock && iLog > iUpdate, `先作废后审计，事件=${events.join(',')}`);
     assert.equal(auditTx.at(-1), true, '作废审计必须在事务内');
+  });
+});
+
+describe('SaleService 开单停售校验（与客户停用同构：create 全拦、update 挂留放行）', () => {
+  const createDto = { customerId: null, settlement: 'cash', discountAmount: '0', saleDate: '2026-11-13', remark: null };
+  const updateDto = (extra: Record<string, unknown> = {}) =>
+    ({
+      id: '1',
+      items,
+      customerId: null,
+      settlement: 'cash',
+      discountAmount: '0',
+      saleDate: '2026-11-13',
+      remark: null,
+      expectedVersion: 1,
+      ...extra,
+    }) as never;
+
+  it('create：停售商品拒 PRODUCT_DISABLED，不读快照不落单不扣库存', async () => {
+    const { service, events } = makeHarness({ productStatus: 'disabled' });
+    await assert.rejects(
+      () => service.create({ items, ...createDto } as never, operator),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.DISABLED,
+    );
+    assert.ok(events.includes('enabled-check'), `缺少停售校验，事件=${events.join(',')}`);
+    assert.ok(!events.includes('snapshot'), `停售拒单不应读快照，事件=${events.join(',')}`);
+    assert.ok(!events.includes('insert'), `停售拒单不应落单，事件=${events.join(',')}`);
+    assert.ok(!events.includes('changeStock'), `停售拒单不应扣库存，事件=${events.join(',')}`);
+  });
+
+  it('update：挂留商品停售放行（原单已有该商品）', async () => {
+    const { service, events } = makeHarness({ productStatus: 'disabled' });
+    await service.update(updateDto(), operator);
+    assert.ok(!events.includes('enabled-check'), `挂留行不应触发停售校验，事件=${events.join(',')}`);
+    assert.ok(events.includes('update') && events.includes('changeStock'), `挂留放行应完成改单，事件=${events.join(',')}`);
+  });
+
+  it('update：新增行含停售商品拒 PRODUCT_DISABLED，不冲正不重出', async () => {
+    const { service, events } = makeHarness({ productStatus: 'disabled', oldProductId: null });
+    await assert.rejects(
+      () => service.update(updateDto(), operator),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.DISABLED,
+    );
+    assert.ok(events.includes('enabled-check'), `新增行应触发停售校验，事件=${events.join(',')}`);
+    assert.ok(!events.includes('delete'), `停售拒单不应冲正旧明细，事件=${events.join(',')}`);
+    assert.ok(!events.includes('changeStock'), `停售拒单不应扣库存，事件=${events.join(',')}`);
   });
 });

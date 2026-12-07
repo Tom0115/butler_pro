@@ -1,11 +1,15 @@
 import {
   ERR,
+  PRODUCT_STATUS,
   SALE_ITEM_KIND,
   type ErrorCode,
+  type ProductDisabledDetails,
   type ProductNotFoundDetails,
+  type SaleItemInput,
 } from '@butler/api-contracts';
+import type { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { toWireId } from '../../common/utils/wire-id.js';
+import { toDbId, toWireId } from '../../common/utils/wire-id.js';
 import { CUSTOMER_NOT_FOUND_ON_WRITE } from '../customer/customer-lock.js';
 
 export const PRODUCT_DELETED_ON_WRITE = {
@@ -90,6 +94,35 @@ export function assertNoDuplicateProducts(
       dups,
     );
   }
+}
+
+export function standardProductDbIds(items: ReadonlyArray<SaleItemInput>): bigint[] {
+  const ids = new Set<bigint>();
+  for (const item of items) {
+    if (item.kind === SALE_ITEM_KIND.STANDARD) ids.add(toDbId(item.productId));
+  }
+  return [...ids];
+}
+
+export async function assertSaleProductsEnabled(
+  tx: Pick<Prisma.TransactionClient, 'product'>,
+  productIds: readonly bigint[],
+): Promise<void> {
+  if (productIds.length === 0) return;
+  const disabled = await tx.product.findMany({
+    where: { id: { in: [...productIds] }, status: PRODUCT_STATUS.DISABLED },
+    select: { id: true, name: true },
+  });
+  if (disabled.length === 0) return;
+  const shown = disabled
+    .slice(0, MESSAGE_LIMIT)
+    .map((p) => p.name)
+    .join('、');
+  throw new BizException(
+    ERR.PRODUCT.DISABLED,
+    `商品 ${shown} 已停售，请启用后再开单或移除对应行`,
+    { disabledProductIds: disabled.map((p) => toWireId(p.id)) } satisfies ProductDisabledDetails,
+  );
 }
 
 export const SALE_ORDER_VERSION_CONFLICT = {
