@@ -2,6 +2,7 @@ import type { Decimal } from 'decimal.js';
 import { dec, MoneyDecimal, normZero, ROUNDING, type DecInput } from './decimal.js';
 import { MoneyError } from './errors.js';
 import {
+  cmpDecimal,
   exactMoney,
   exactRate,
   isNegDecimal,
@@ -104,7 +105,7 @@ export function splitOrderDiscount(
 ): { gross: string; discount: string; net: string } {
   const grossText = requireNonNegativeMoney(gross, '折前金额', 'gross');
   let discountText = requireNonNegativeMoney(discount, '优惠金额', 'discount');
-  if (dec(discountText).gt(grossText)) discountText = grossText;
+  if (cmpDecimal(discountText, grossText) > 0) discountText = grossText;
   return { gross: grossText, discount: discountText, net: subMoney(grossText, discountText) };
 }
 
