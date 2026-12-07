@@ -113,6 +113,26 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
     );
   });
 
+  it('byId 缺快照时优雅退化：名字与文案退化为裸 id（兜底分支钉死）', () => {
+    assert.throws(
+      () =>
+        assertNoDuplicateProducts(
+          [
+            { kind: SALE_ITEM_KIND.STANDARD, productId: 9n },
+            { kind: SALE_ITEM_KIND.STANDARD, productId: 9n },
+          ],
+          new Map(),
+        ),
+      (err: unknown) => {
+        assert.ok(err instanceof BizException);
+        assert.equal(err.bizCode, ERR.SALE.ITEM_PRODUCT_DUPLICATED);
+        assert.equal(err.bizMessage, '明细中存在重复商品（9），请合并同商品行');
+        assert.deepEqual(err.bizDetails, [{ productId: '9', name: '9', spec: null, indices: [0, 1] }]);
+        return true;
+      },
+    );
+  });
+
   it('无重复或仅自定义行不抛', () => {
     const byId = new Map([
       [1n, { name: 'a', spec: null }],
