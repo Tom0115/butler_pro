@@ -25,14 +25,12 @@ import { SALE_RETURN_NOT_FOUND, SALE_RETURN_VERSION_CONFLICT, saleFkGuard } from
 import { nextOrderNo } from '../sale-order-no.js';
 import { buildSaleLines, toSaleItemCreateData, type PricedSaleLine } from '../sale-line.js';
 import { assertDocEditable, lockSaleProducts } from '../sale-lock.js';
+import { calculateSaleReturnAmount, mergeQtyByProduct, sumQty } from '../sale-totals.js';
 import {
-  calculateSaleReturnAmount,
-  mergeQtyByProduct,
   saleReturnCancelLogEntry,
   saleReturnCreateLogEntry,
   saleReturnUpdateLogEntry,
-  sumReturnQty,
-} from '../sale-plan.js';
+} from '../sale-audit.js';
 import type { AuthUser } from '../../../common/security/auth-context.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
@@ -221,13 +219,13 @@ export class SaleReturnService {
             status: order.status,
             lineCount: oldItems.length,
             returnAmount: order.returnAmount,
-            totalQty: sumReturnQty(oldItems),
+            totalQty: sumQty(oldItems),
           },
           after: {
             status: SALE_DOC_STATUS.COMPLETED,
             lineCount: lines.length,
             returnAmount,
-            totalQty: sumReturnQty(lines),
+            totalQty: sumQty(lines),
           },
           returnDate: dto.returnDate,
           lines: lines.length,

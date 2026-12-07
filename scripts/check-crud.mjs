@@ -20,7 +20,7 @@ const WRITE_TX = [
   '写操作必须包在 withWriteTx 里（事务 + guardDb）',
 ];
 const AUDIT_TX = [/\{ tx \}/, '审计必须与写同事务（opLog.log(entry, { tx })）'];
-const SALE_LOG_ENTRY = (name) => [new RegExp(`\\b${name}\\(`), `审计 detail 必须走 sale-plan 的 ${name} builder 单源（键集冻结）`];
+const SALE_LOG_ENTRY = (name) => [new RegExp(`\\b${name}\\(`), `审计 detail 必须走 sale-audit 的 ${name} builder 单源（键集冻结）`];
 const ARCHIVE_SNAPSHOT = [
   /snapshot:\s*\w*AuditSnapshot\(/,
   '档案类 create/单删审计必须带基线快照（detail: { snapshot: xAuditSnapshot(row) }，三类两形规范）',
@@ -119,9 +119,15 @@ const REGISTRY = [
     methods: {},
   },
   {
-    file: 'server/src/modules/sale/sale-plan.ts',
+    file: 'server/src/modules/sale/sale-audit.ts',
     fileRules: [
       [/saleLogEntry\(/, '销售/退货审计装配必须走 saleLogEntry 单源基座（module/action/targetDesc/detail 键序冻结）'],
+    ],
+    methods: {},
+  },
+  {
+    file: 'server/src/modules/sale/sale-totals.ts',
+    fileRules: [
       [/splitOrderDiscount\(/, '整单优惠钳制（超折前收 0）决策必须收口内核 splitOrderDiscount，服务端不得另写一份'],
       [/mergeQtyByProduct\(/, '退货按商品合并数量决策必须收口 mergeQtyByProduct'],
     ],

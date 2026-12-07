@@ -1,56 +1,12 @@
 import {
   LOG_ACTIONS,
   LOG_MODULES,
-  SALE_ITEM_KIND,
   SALE_DOC_STATUS,
   type LogAction,
   type Settlement,
 } from '@butler/api-contracts';
-import { splitOrderDiscount, sumMoney, sumQuantity } from '@butler/money-kernel';
-import { Prisma } from '../../generated/prisma-client/client.js';
 import type { AuthUser } from '../../common/security/auth-context.js';
 import type { OperationLogEntry } from '../../common/logger/operation-log.js';
-import type { PricedSaleLine } from './sale-line.js';
-
-export function isCompletedSalesOrder(status: string): boolean {
-  return status === SALE_DOC_STATUS.COMPLETED;
-}
-
-export function computeSaleTotals(lines: PricedSaleLine[]): { gross: string; taxTotal: string } {
-  return {
-    gross: sumMoney([...lines.map((l) => l.lineAmount), ...lines.map((l) => l.taxAmount)]),
-    taxTotal: sumMoney(lines.map((l) => l.taxAmount)),
-  };
-}
-
-export function calculateSaleOrderTotals(lines: PricedSaleLine[], discountAmount: string) {
-  const { gross, taxTotal } = computeSaleTotals(lines);
-  const { discount, net } = splitOrderDiscount(gross, discountAmount);
-  return { gross, taxTotal, discount, net, totalAmount: net };
-}
-
-export function calculateSaleReturnAmount(lines: readonly PricedSaleLine[]): string {
-  return sumMoney([...lines.map((line) => line.lineAmount), ...lines.map((line) => line.taxAmount)]);
-}
-
-export function mergeQtyByProduct(lines: readonly PricedSaleLine[]): Map<bigint, string> {
-  const m = new Map<bigint, string[]>();
-  for (const line of lines) {
-    if (line.kind !== SALE_ITEM_KIND.STANDARD) continue;
-    const list = m.get(line.productId);
-    if (list) list.push(line.qty);
-    else m.set(line.productId, [line.qty]);
-  }
-  return new Map([...m.entries()].map(([productId, qtys]) => [productId, sumQuantity(qtys)]));
-}
-
-export function sumSaleQty(items: Array<{ qty: string | Prisma.Decimal }>): string {
-  return sumQuantity(items.map((item) => item.qty));
-}
-
-export function sumReturnQty(items: Array<{ qty: string | Prisma.Decimal }>): string {
-  return sumQuantity(items.map((item) => item.qty));
-}
 
 type SaleOperator = Pick<AuthUser, 'id' | 'username'>;
 

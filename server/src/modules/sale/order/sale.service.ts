@@ -19,6 +19,7 @@ import { parseDate } from '../../../common/utils/date.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 import {
   assertSaleProductsEnabled,
+  isCompletedSalesOrder,
   SALE_ORDER_NOT_FOUND,
   SALE_ORDER_VERSION_CONFLICT,
   saleFkGuard,
@@ -27,14 +28,8 @@ import {
 import { nextOrderNo } from '../sale-order-no.js';
 import { buildSaleLines, toSaleItemCreateData, type PricedSaleLine } from '../sale-line.js';
 import { assertDocEditable, lockSaleProducts } from '../sale-lock.js';
-import {
-  calculateSaleOrderTotals,
-  isCompletedSalesOrder,
-  saleCancelLogEntry,
-  saleCreateLogEntry,
-  saleUpdateLogEntry,
-  sumSaleQty,
-} from '../sale-plan.js';
+import { calculateSaleOrderTotals, sumQty } from '../sale-totals.js';
+import { saleCancelLogEntry, saleCreateLogEntry, saleUpdateLogEntry } from '../sale-audit.js';
 import { moveSaleStock } from '../sale-stock.js';
 import { OperationLogService } from '../../../common/logger/operation-log.service.js';
 import { SaleQueryService } from './sale-query.service.js';
@@ -227,13 +222,13 @@ export class SaleService {
             status: locked.status,
             lineCount: items.length,
             totalAmount: locked.totalAmount,
-            totalQty: sumSaleQty(items),
+            totalQty: sumQty(items),
           },
           after: {
             status: SALE_DOC_STATUS.COMPLETED,
             lineCount: lines.length,
             totalAmount: totals.totalAmount,
-            totalQty: sumSaleQty(lines),
+            totalQty: sumQty(lines),
           },
           totalAmount: totals.totalAmount,
           lines: lines.length,

@@ -2,6 +2,7 @@ import {
   ERR,
   formatProductLabel,
   PRODUCT_STATUS,
+  SALE_DOC_STATUS,
   SALE_ITEM_KIND,
   type ErrorCode,
   type ProductDisabledDetails,
@@ -150,6 +151,10 @@ export const SALE_RETURN_VERSION_CONFLICT = {
 export const SALE_ORDER_NOT_FOUND = { code: ERR.SALE.ORDER_NOT_FOUND, message: '销售单不存在或已被删除' };
 
 export const SALE_RETURN_NOT_FOUND = { code: ERR.SALE.RETURN_NOT_FOUND, message: '退货单不存在或已被删除' };
+
+export function isCompletedSalesOrder(status: string): boolean {
+  return status === SALE_DOC_STATUS.COMPLETED;
+}
 
 export function saleFkGuard(context: string, notFound?: { code: ErrorCode; message: string }) {
   return {

@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, SALE_ITEM_KIND, type SaleItemInput, type StandardSaleItemInput } from '@butler/api-contracts';
 import { BizException } from '../../common/exceptions/biz.exception.js';
@@ -6,9 +6,16 @@ import {
   assertNoDuplicateProducts,
   assertProductsPresent,
   assertSaleProductsEnabled,
+  isCompletedSalesOrder,
   missingProductIds,
   standardProductDbIds,
 } from './sale-guard.js';
+
+test('isCompletedSalesOrder：仅 completed 可编辑/开票', () => {
+  assert.equal(isCompletedSalesOrder('completed'), true);
+  assert.equal(isCompletedSalesOrder('cancelled'), false);
+  assert.equal(isCompletedSalesOrder('pending'), false);
+});
 
 describe('missingProductIds（商品存在性纯函数）', () => {
   it('全部存在：返回空数组', () => {
