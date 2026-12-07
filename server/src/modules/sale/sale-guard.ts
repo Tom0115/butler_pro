@@ -13,6 +13,7 @@ import type { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { toDbId, toWireId } from '../../common/utils/wire-id.js';
 import { CUSTOMER_NOT_FOUND_ON_WRITE } from '../customer/customer-lock.js';
+import type { CasDomain } from '../../common/crud/cas.js';
 
 export const PRODUCT_DELETED_ON_WRITE = {
   code: ERR.PRODUCT.NOT_FOUND,
@@ -151,6 +152,12 @@ export const SALE_RETURN_VERSION_CONFLICT = {
 export const SALE_ORDER_NOT_FOUND = { code: ERR.SALE.ORDER_NOT_FOUND, message: '销售单不存在或已被删除' };
 
 export const SALE_RETURN_NOT_FOUND = { code: ERR.SALE.RETURN_NOT_FOUND, message: '退货单不存在或已被删除' };
+
+export const SALE_ORDER_CAS: CasDomain = {
+  domain: 'salesOrder',
+  notFound: SALE_ORDER_NOT_FOUND,
+  conflict: SALE_ORDER_VERSION_CONFLICT,
+};
 
 export function isCompletedSalesOrder(status: string): boolean {
   return status === SALE_DOC_STATUS.COMPLETED;

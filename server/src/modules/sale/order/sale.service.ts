@@ -4,30 +4,27 @@ import {
   INVENTORY_BIZ_TYPES,
   SALE_DOC_STATUS,
   SETTLEMENT,
-  type ErrorCode,
   type Settlement,
   type SalesCancelDto,
   type SalesCreateDto,
   type SalesUpdateDto,
 } from '@butler/api-contracts';
-import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 
 import { withWriteTx } from '../../../common/db/write-tx.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { casExpect, casWrite } from '../../../common/crud/cas.js';
 import { parseDate } from '../../../common/utils/date.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 import {
   assertSaleProductsEnabled,
   isCompletedSalesOrder,
-  SALE_ORDER_NOT_FOUND,
-  SALE_ORDER_VERSION_CONFLICT,
+  SALE_ORDER_CAS,
   saleFkGuard,
   standardProductDbIds,
 } from '../sale-guard.js';
 import { nextOrderNo } from '../sale-order-no.js';
-import { buildSaleLines, toSaleItemCreateData, type PricedSaleLine } from '../sale-line.js';
-import { assertDocEditable, lockSaleProducts } from '../sale-lock.js';
+import { buildSaleLines, toSaleItemCreateData } from '../sale-line.js';
+import { assertDocStatus, lockSaleOrderForWrite, lockSaleProducts } from '../sale-lock.js';
 import { calculateSaleOrderTotals, sumQty } from '../sale-totals.js';
 import { saleCancelLogEntry, saleCreateLogEntry, saleUpdateLogEntry } from '../sale-audit.js';
 import { moveSaleStock } from '../sale-stock.js';
@@ -36,54 +33,7 @@ import { SaleQueryService } from './sale-query.service.js';
 import { type AuthUser } from '../../../common/security/auth-context.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../../customer/customer-lock.js';
 
-type LockedSaleOrder = {
-  status: string;
-  orderNo: string;
-  customerId: bigint | null;
-  settlement: Settlement;
-  totalAmount: string;
-  discountAmount: string;
-  version: number;
-};
-
-async function lockEditableSaleOrder(
-  tx: Prisma.TransactionClient,
-  id: string,
-  expectedVersion: number | undefined,
-  opts: { code: ErrorCode; message: string; versionConflict: { code: ErrorCode; message: string } },
-): Promise<LockedSaleOrder> {
-  const rows = await tx.$queryRaw<
-    Array<{
-      status: string;
-      order_no: string;
-      customer_id: bigint | null;
-      settlement: Settlement;
-      total_amount: string;
-      discount_amount: string;
-      version: number;
-    }>
-  >`
-    SELECT status::text AS status, order_no, customer_id, settlement::text AS settlement,
-           total_amount::text AS total_amount, discount_amount::text AS discount_amount,
-           version
-    FROM sales_orders WHERE id = ${toDbId(id)} FOR UPDATE
-  `;
-  if (rows.length === 0) throw new BizException(SALE_ORDER_NOT_FOUND.code, SALE_ORDER_NOT_FOUND.message);
-  const r = rows[0];
-  const locked: LockedSaleOrder = {
-    status: r.status,
-    orderNo: r.order_no,
-    customerId: r.customer_id,
-    settlement: r.settlement,
-    totalAmount: r.total_amount,
-    discountAmount: r.discount_amount,
-    version: r.version,
-  };
-  assertDocEditable(locked, isCompletedSalesOrder, expectedVersion, opts);
-  return locked;
-}
-
-function saleOrderCommonData(input: {
+function saleOrderHeadData(input: {
   customerId: bigint | null;
   settlement: Settlement;
   totalAmount: string;
@@ -91,7 +41,6 @@ function saleOrderCommonData(input: {
   discountAmount: string;
   saleDate: string;
   remark: string | null | undefined;
-  lines: PricedSaleLine[];
 }) {
   return {
     customerId: input.customerId,
@@ -101,7 +50,6 @@ function saleOrderCommonData(input: {
     discountAmount: input.discountAmount,
     saleDate: parseDate(input.saleDate),
     remark: input.remark,
-    items: { create: input.lines.map(toSaleItemCreateData) },
   };
 }
 
@@ -132,7 +80,7 @@ export class SaleService {
           orderNo,
           status: SALE_DOC_STATUS.COMPLETED,
           creatorId: operator.id,
-          ...saleOrderCommonData({
+          ...saleOrderHeadData({
             customerId,
             settlement,
             totalAmount: totals.totalAmount,
@@ -140,8 +88,8 @@ export class SaleService {
             discountAmount: totals.discount,
             saleDate: dto.saleDate,
             remark: dto.remark,
-            lines,
           }),
+          items: { create: lines.map(toSaleItemCreateData) },
         },
       });
       await moveSaleStock(tx, created.id, INVENTORY_BIZ_TYPES.SALE_OUT, lines, operator.id);
@@ -160,15 +108,16 @@ export class SaleService {
   async update(dto: SalesUpdateDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      saleFkGuard('salesUpdate', SALE_ORDER_VERSION_CONFLICT),
+      saleFkGuard('salesUpdate'),
       async (tx) => {
       const requestedCustomerId = dto.customerId;
       const customer = requestedCustomerId != null ? await lockCustomerRow(tx, requestedCustomerId) : null;
-      const locked = await lockEditableSaleOrder(tx, dto.id, dto.expectedVersion, {
+      const locked = await lockSaleOrderForWrite(tx, dto.id);
+      assertDocStatus(locked.status, isCompletedSalesOrder, {
         code: ERR.SALE.ORDER_NOT_EDITABLE,
         message: '仅已出库的销售单可编辑',
-        versionConflict: SALE_ORDER_VERSION_CONFLICT,
       });
+      casExpect(locked, SALE_ORDER_CAS, dto.expectedVersion);
       if (customer) {
         const retained = requestedCustomerId != null && locked.customerId === toDbId(requestedCustomerId);
         assertCustomerEnabled(customer, retained);
@@ -186,7 +135,7 @@ export class SaleService {
       );
       await assertSaleProductsEnabled(tx, newProductIds);
       const lines = await buildSaleLines(dto.items, tx);
-      const effectiveDiscount = dto.discountAmount ?? locked.discountAmount ?? '0';
+      const effectiveDiscount = dto.discountAmount ?? locked.discountAmount;
       const totals = calculateSaleOrderTotals(lines, effectiveDiscount);
       const nextCustomerId =
         dto.customerId === undefined
@@ -199,21 +148,30 @@ export class SaleService {
       await moveSaleStock(tx, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_SALE, items, operator.id, '单据修改冲正重出');
       const reversedCount = items.filter((i) => i.productId != null).length;
       await tx.salesOrderItem.deleteMany({ where: { salesOrderId: toDbId(dto.id) } });
-      await tx.salesOrder.update({
-        where: { id: toDbId(dto.id), version: dto.expectedVersion },
-        data: {
-          ...saleOrderCommonData({
-            customerId: nextCustomerId,
-            settlement: nextSettlement,
-            totalAmount: totals.totalAmount,
-            taxTotal: totals.taxTotal,
-            discountAmount: totals.discount,
-            saleDate: dto.saleDate,
-            remark: dto.remark,
-            lines,
+      await casWrite({
+        domain: SALE_ORDER_CAS,
+        expectedVersion: dto.expectedVersion,
+        execute: () =>
+          tx.salesOrder.updateManyAndReturn({
+            where: { id: toDbId(dto.id), version: dto.expectedVersion },
+            data: {
+              ...saleOrderHeadData({
+                customerId: nextCustomerId,
+                settlement: nextSettlement,
+                totalAmount: totals.totalAmount,
+                taxTotal: totals.taxTotal,
+                discountAmount: totals.discount,
+                saleDate: dto.saleDate,
+                remark: dto.remark,
+              }),
+              version: { increment: 1 },
+            },
           }),
-          version: { increment: 1 },
-        },
+        reloadVersion: () =>
+          tx.salesOrder.findUnique({ where: { id: toDbId(dto.id) }, select: { version: true } }),
+      });
+      await tx.salesOrderItem.createMany({
+        data: lines.map((line) => ({ salesOrderId: toDbId(dto.id), ...toSaleItemCreateData(line) })),
       });
       await moveSaleStock(tx, toDbId(dto.id), INVENTORY_BIZ_TYPES.SALE_OUT, lines, operator.id);
       await this.opLog.log(
@@ -243,12 +201,12 @@ export class SaleService {
   async cancel(dto: SalesCancelDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      saleFkGuard('salesCancel', SALE_ORDER_VERSION_CONFLICT),
+      saleFkGuard('salesCancel'),
       async (tx) => {
-      const locked = await lockEditableSaleOrder(tx, dto.id, undefined, {
+      const locked = await lockSaleOrderForWrite(tx, dto.id);
+      assertDocStatus(locked.status, isCompletedSalesOrder, {
         code: ERR.SALE.ORDER_NOT_CANCELLABLE,
         message: '该销售单已作废',
-        versionConflict: SALE_ORDER_VERSION_CONFLICT,
       });
       const items = await tx.salesOrderItem.findMany({
         where: { salesOrderId: toDbId(dto.id) },
@@ -256,15 +214,22 @@ export class SaleService {
       });
       await lockSaleProducts(tx, items);
       await moveSaleStock(tx, toDbId(dto.id), INVENTORY_BIZ_TYPES.REVERSE_SALE, items, operator.id, '销售单作废回滚');
-      await tx.salesOrder.update({
-        where: { id: toDbId(dto.id), version: locked.version },
-        data: {
-          status: SALE_DOC_STATUS.CANCELLED,
-          cancelReason: dto.cancelReason,
-          cancelledBy: operator.id,
-          cancelledAt: new Date(),
-          version: { increment: 1 },
-        },
+      await casWrite({
+        domain: SALE_ORDER_CAS,
+        expectedVersion: locked.version,
+        execute: () =>
+          tx.salesOrder.updateManyAndReturn({
+            where: { id: toDbId(dto.id), version: locked.version },
+            data: {
+              status: SALE_DOC_STATUS.CANCELLED,
+              cancelReason: dto.cancelReason,
+              cancelledBy: operator.id,
+              cancelledAt: new Date(),
+              version: { increment: 1 },
+            },
+          }),
+        reloadVersion: () =>
+          tx.salesOrder.findUnique({ where: { id: toDbId(dto.id) }, select: { version: true } }),
       });
       await this.opLog.log(
         saleCancelLogEntry(operator, toDbId(dto.id), locked.orderNo, {
