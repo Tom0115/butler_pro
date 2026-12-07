@@ -33,7 +33,7 @@ export function discountPrice(unitPrice: DecInput, discountRate: string): string
 // 非负值公卫：归一 -0 并在负值时抛 NEGATIVE_NOT_ALLOWED（对位数容错，供录入联动类公式使用）
 function assertNonNegative(value: DecInput, label: string, field: string): Decimal {
   const d = normZero(dec(value));
-  if (d.isNegative()) {
+  if (isNegDecimal(d)) {
     throw new MoneyError('NEGATIVE_NOT_ALLOWED', `${label}不能为负: ${d.toFixed()}`, {
       [field]: d.toFixed(),
     });
