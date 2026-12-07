@@ -179,7 +179,7 @@ export async function buildSaleLines(
             unit: { select: { name: true } },
           },
         });
-  const byId = new Map(products.map((p) => [p.id, p]));
+  const byId = new Map(products.map((p) => [p.id, { ...p, brandName: p.brand?.name ?? null }]));
   assertProductsPresent(uniqueDbIds.map(toWireId), products.map((p) => p.id));
   assertNoDuplicateProducts(pricedList, byId);
 

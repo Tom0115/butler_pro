@@ -1,5 +1,6 @@
 import {
   ERR,
+  formatProductLabel,
   PRODUCT_STATUS,
   SALE_ITEM_KIND,
   type ErrorCode,
@@ -62,7 +63,10 @@ export type SaleItemKindRef =
 
 export function assertNoDuplicateProducts(
   items: ReadonlyArray<SaleItemKindRef>,
-  byId: ReadonlyMap<bigint, { name: string; spec?: string | null }>,
+  byId: ReadonlyMap<
+    bigint,
+    { name: string; code?: string | null; spec?: string | null; brandName?: string | null }
+  >,
 ): void {
   const groups = new Map<bigint, number[]>();
   items.forEach((item, idx) => {
@@ -72,6 +76,7 @@ export function assertNoDuplicateProducts(
     else groups.set(item.productId, [idx]);
   });
   const dups: DuplicateProductDetail[] = [];
+  const labels: string[] = [];
   for (const [id, indices] of groups) {
     if (indices.length < 2) continue;
     const productId = toWireId(id);
@@ -82,12 +87,17 @@ export function assertNoDuplicateProducts(
       spec: info?.spec?.trim() || null,
       indices,
     });
+    labels.push(
+      formatProductLabel({
+        name: info?.name ?? productId,
+        code: info?.code,
+        spec: info?.spec,
+        brandName: info?.brandName,
+      }),
+    );
   }
   if (dups.length > 0) {
-    const shown = dups
-      .slice(0, MESSAGE_LIMIT)
-      .map((d) => (d.spec ? `${d.name}（${d.spec}）` : d.name))
-      .join('、');
+    const shown = labels.slice(0, MESSAGE_LIMIT).join('、');
     throw new BizException(
       SALE_ITEM_PRODUCT_DUPLICATED.code,
       `明细中存在重复商品（${shown}），请合并同商品行`,
@@ -111,12 +121,14 @@ export async function assertSaleProductsEnabled(
   if (productIds.length === 0) return;
   const disabled = await tx.product.findMany({
     where: { id: { in: [...productIds] }, status: PRODUCT_STATUS.DISABLED },
-    select: { id: true, name: true },
+    select: { id: true, name: true, code: true, spec: true, brand: { select: { name: true } } },
   });
   if (disabled.length === 0) return;
   const shown = disabled
     .slice(0, MESSAGE_LIMIT)
-    .map((p) => p.name)
+    .map((p) =>
+      formatProductLabel({ name: p.name, code: p.code, spec: p.spec, brandName: p.brand?.name ?? null }),
+    )
     .join('、');
   throw new BizException(
     ERR.PRODUCT.DISABLED,

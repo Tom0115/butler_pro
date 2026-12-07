@@ -57,11 +57,11 @@ describe('assertProductsPresent（统一 PRODUCT_NOT_FOUND）', () => {
 });
 
 describe('assertNoDuplicateProducts（明细判重）', () => {
-  it('重复时抛 SALE_ITEM_PRODUCT_DUPLICATED，message 带规格且 details 含下标', () => {
+  it('重复时抛 SALE_ITEM_PRODUCT_DUPLICATED，message 带规格品牌编码且 details 含下标', () => {
     const byId = new Map([
-      [7n, { name: '可乐', spec: '500ml' }],
-      [3n, { name: '雪碧', spec: null }],
-      [9n, { name: '芬达', spec: '330ml' }],
+      [7n, { name: '可乐', code: 'C7', spec: '500ml', brandName: '可口可乐' }],
+      [3n, { name: '雪碧', code: 'C3', spec: null, brandName: null }],
+      [9n, { name: '芬达', code: 'C9', spec: '330ml', brandName: null }],
     ]);
     assert.throws(
       () =>
@@ -80,7 +80,10 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
         assert.ok(err instanceof BizException);
         assert.equal(err.bizCode, ERR.SALE.ITEM_PRODUCT_DUPLICATED);
         assert.notEqual(err.bizCode, ERR.VALIDATION.FAILED);
-        assert.equal(err.bizMessage, '明细中存在重复商品（可乐（500ml）、雪碧），请合并同商品行');
+        assert.equal(
+          err.bizMessage,
+          '明细中存在重复商品（可乐（500ml，可口可乐，C7）、雪碧（C3）），请合并同商品行',
+        );
         assert.deepEqual(err.bizDetails, [
           { productId: '7', name: '可乐', spec: '500ml', indices: [0, 3] },
           { productId: '3', name: '雪碧', spec: null, indices: [2, 4] },
@@ -180,14 +183,20 @@ describe('assertSaleProductsEnabled（开单停售校验）', () => {
       product: {
         findMany: async (args: {
           where: { id: { in: bigint[] }; status: string };
-          select: Record<string, boolean>;
+          select: Record<string, unknown>;
         }) => {
           queried = true;
           assert.equal(args.where.status, 'disabled');
-          assert.deepEqual(args.select, { id: true, name: true });
+          assert.deepEqual(args.select, {
+            id: true,
+            name: true,
+            code: true,
+            spec: true,
+            brand: { select: { name: true } },
+          });
           return disabledIds
             .filter((id) => args.where.id.in.includes(id))
-            .map((id) => ({ id, name: `商品${id}` }));
+            .map((id) => ({ id, name: `商品${id}`, code: `C${id}`, spec: null, brandName: null }));
         },
       },
     } as unknown as Parameters<typeof assertSaleProductsEnabled>[0];
@@ -205,17 +214,47 @@ describe('assertSaleProductsEnabled（开单停售校验）', () => {
     await assertSaleProductsEnabled(db, [1n, 2n]);
   });
 
-  it('有停售商品抛 PRODUCT_DISABLED，message 列名、details 带全量 wire id', async () => {
+  it('有停售商品抛 PRODUCT_DISABLED，message 按 名（spec，品牌，code） 点名、details 带全量 wire id', async () => {
     const { db } = stubDb([7n, 3n, 9n]);
     await assert.rejects(
       () => assertSaleProductsEnabled(db, [7n, 3n, 9n]),
       (err: unknown) => {
         assert.ok(err instanceof BizException);
         assert.equal(err.bizCode, ERR.PRODUCT.DISABLED);
-        assert.equal(err.bizMessage, '商品 商品7、商品3、商品9 已停售，请启用后再开单或移除对应行');
+        assert.equal(
+          err.bizMessage,
+          '商品 商品7（C7）、商品3（C3）、商品9（C9） 已停售，请启用后再开单或移除对应行',
+        );
         assert.deepEqual(err.bizDetails, { disabledProductIds: ['7', '3', '9'] });
         return true;
       },
     );
+  });
+
+  it('同名不同款停售：文案带规格品牌编码可分辨，不退化为两个裸名', async () => {
+    let queried = false;
+    const db = {
+      product: {
+        findMany: async () => {
+          queried = true;
+          return [
+            { id: 1n, name: '可乐', code: 'P1001', spec: '500ml', brand: { name: '可口可乐' } },
+            { id: 2n, name: '可乐', code: 'P1002', spec: '330ml', brand: { name: '百事' } },
+          ];
+        },
+      },
+    } as unknown as Parameters<typeof assertSaleProductsEnabled>[0];
+    await assert.rejects(
+      () => assertSaleProductsEnabled(db, [1n, 2n]),
+      (err: unknown) => {
+        assert.ok(err instanceof BizException);
+        assert.equal(
+          err.bizMessage,
+          '商品 可乐（500ml，可口可乐，P1001）、可乐（330ml，百事，P1002） 已停售，请启用后再开单或移除对应行',
+        );
+        return true;
+      },
+    );
+    assert.ok(queried);
   });
 });
