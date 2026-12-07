@@ -263,7 +263,7 @@ describe('ProductDeleteService.delete · 引用与库存预检', () => {
     assert.equal(state.purged, 1);
     assert.equal(state.deleted, 1);
     assert.equal(state.logs.length, 1);
-    assert.equal(state.logs[0]?.targetDesc, '商品 得力 A4 复印纸（500 张/包，得力，T2001）');
+    assert.equal(state.logs[0]?.targetDesc, '商品 T2001 得力 A4 复印纸 500 张/包（得力）');
   });
 
   it('删除事务带超时 options（第二参），不是 Prisma 默认 5s/2s', async () => {

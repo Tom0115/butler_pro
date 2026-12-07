@@ -303,7 +303,7 @@ describe('ProductCreateService.create · 审计日志', () => {
   it('日志的 targetDesc 带名称与编码，响应在事务内读全（不再另起一次回读）', async () => {
     const captured: Captured = { logs: [], inserts: [], unitQueries: 0, events: [] };
     const out = await build(captured).create(dto(), operator);
-    assert.equal(captured.logs[0]?.targetDesc, '商品 得力 A4 复印纸（70g 500 张，T2001）');
+    assert.equal(captured.logs[0]?.targetDesc, '商品 T2001 得力 A4 复印纸 70g 500 张');
 
     assert.equal(out.id, '42');
     assert.equal(out.unitName, '箱');

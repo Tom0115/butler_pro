@@ -82,7 +82,7 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
         assert.notEqual(err.bizCode, ERR.VALIDATION.FAILED);
         assert.equal(
           err.bizMessage,
-          '明细中存在重复商品（可乐（500ml，可口可乐，C7）、雪碧（C3）），请合并同商品行',
+          '明细中存在重复商品（C7 可乐 500ml（可口可乐）、C3 雪碧），请合并同商品行',
         );
         assert.deepEqual(err.bizDetails, [
           { productId: '7', name: '可乐', spec: '500ml', indices: [0, 3] },
@@ -223,7 +223,7 @@ describe('assertSaleProductsEnabled（开单停售校验）', () => {
         assert.equal(err.bizCode, ERR.PRODUCT.DISABLED);
         assert.equal(
           err.bizMessage,
-          '商品 商品7（C7）、商品3（C3）、商品9（C9） 已停售，请启用后再开单或移除对应行',
+          '商品 C7 商品7、C3 商品3、C9 商品9 已停售，请启用后再开单或移除对应行',
         );
         assert.deepEqual(err.bizDetails, { disabledProductIds: ['7', '3', '9'] });
         return true;
@@ -250,7 +250,7 @@ describe('assertSaleProductsEnabled（开单停售校验）', () => {
         assert.ok(err instanceof BizException);
         assert.equal(
           err.bizMessage,
-          '商品 可乐（500ml，可口可乐，P1001）、可乐（330ml，百事，P1002） 已停售，请启用后再开单或移除对应行',
+          '商品 P1001 可乐 500ml（可口可乐）、P1002 可乐 330ml（百事） 已停售，请启用后再开单或移除对应行',
         );
         return true;
       },

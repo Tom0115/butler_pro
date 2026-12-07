@@ -6,9 +6,10 @@ export interface ProductLabelInput {
 }
 
 export function formatProductLabel(p: ProductLabelInput): string {
-  const segments = [p.spec, p.brandName, p.code]
+  const head = [p.code, p.name, p.spec]
     .map((s) => (s ?? '').trim())
-    .filter((s) => s.length > 0);
-  if (segments.length === 0) return p.name;
-  return `${p.name}（${segments.join('，')}）`;
+    .filter((s) => s.length > 0)
+    .join(' ');
+  const brand = (p.brandName ?? '').trim();
+  return brand.length > 0 ? `${head}（${brand}）` : head;
 }

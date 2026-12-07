@@ -120,7 +120,7 @@ describe('adjustCreateLogEntry（审计 builder 键集冻结）', () => {
     assert.equal(e.module, 'inventory');
     assert.equal(e.action, 'adjust_create');
     assert.equal(e.targetId, 42n);
-    assert.equal(e.targetDesc, '商品 测试商品（500ml，测试品牌，P1042）报损（破损）：外包装压坏');
+    assert.equal(e.targetDesc, '商品 P1042 测试商品 500ml（测试品牌）报损（破损）：外包装压坏');
     assert.deepEqual(e.detail, {
       before: { qty: '10.00' },
       after: { qty: '7.00' },
@@ -140,7 +140,7 @@ describe('adjustCreateLogEntry（审计 builder 键集冻结）', () => {
       userRemark: null,
       recordRemark: '报溢（赠品）',
     });
-    assert.equal(e.targetDesc, '商品 测试商品（500ml，测试品牌，P1042）报溢（赠品）');
+    assert.equal(e.targetDesc, '商品 P1042 测试商品 500ml（测试品牌）报溢（赠品）');
     assert.equal((e.detail as { remark: unknown }).remark, null);
     assert.ok('remark' in (e.detail as object));
   });
