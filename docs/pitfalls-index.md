@@ -6,6 +6,7 @@
 > 注：文中涉及「盘点 / stocktake」的条目（如坑 125/123/92/91/61b）对应功能已于 2026-11-08 下线，条目仅存历史教训（`probe:stocktake` 等判据随之下线）。
 
 ## 环境与工具链
+- 231 Windows Git Bash 控制台 curl 直发含中文的 JSON body：中文按 GBK 字节进请求，PG 按 UTF-8 收到非法序列存成 U+FFFD 乱码（GUI/接口自检时审计 `changed` 报 remark 真变、实为「脏输入 vs 旧值」的正确差异，极易误判成 changed 判定回归）→ 接口级自检的中文一律走 `\uXXXX` 转义或经 python/node 发送（UTF-8 干净）；判脏：响应 `ascii()` 看 `\ufffd`，别信控制台回显（2026-12-07，sale 重构 GUI 自检实测）
 - 230 变异验证后用 `git checkout -- <file>` 还原：同文件里**未提交**的改动被一并抹掉（本轮 formula.ts 整批实现被回退，靠已知内容重写恢复）→ 要临时弄坏的文件先 `cp` 到仓库外备份，改完 `cp` 回来并比对 sha256；手上有未提交改动时禁用 checkout / stash / reset 做还原（2026-12-07）
 - 227 契约包 / 金额内核 src 改码后裸跑 `pnpm lint && pnpm typecheck` 吃的是 `dist/index.d.ts` 旧类型（`types` 指向 dist；内核单测走 tsx 直跑 src **不产 dist**），上拍改码本拍才炸、或上拍假绿本拍假红——`ERR.SALE` 新域在 server 侧报 TS2339「Property does not exist」就是这个（2026-12-06，ORDER→SALE 迁移实测两轮）→ `pnpm gate` / `pnpm test:packages` / `pnpm gate:full` 已自带 `build:packages`（内核 → 契约包），走这三个命令不必手 build；仍要裸跑 lint + typecheck 的，改包 src 后先 `pnpm build:packages`；判陈旧：`grep -c 新符号 packages/api-contracts/dist/index.d.ts`
 - 226 check-crud 的 AUDIT_TX 骨架正则是字面 `/\{ tx \}/`，prettier 把 `opLog.log` 的第二参折行成 `{ tx, }`（带尾逗号换行）后正则不匹配，报「审计必须与写同事务」假红（审计其实同事务，只是格式不同）→ `opLog.log(...)` 的第二参保持单行 `{ tx }` 字面量（仓内既定风格，customer/sale 同形）；给写命令换格式化风格前先 grep `scripts/check-crud.mjs` 的骨架正则（2026-12-06，system user 子域重构实测）
@@ -43,6 +44,7 @@
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 ## 前端（Vue / naive / ProTable）
+- 232 POS 提交被客户端契约 `parseBody` 的 ZodError 拦下时**全程静默**：`saleCellMarks` 只认 `RequestError + VALIDATION.FAILED`，ZodError 走 onError 后直接 return——无 toast、无单元格标记、performance 里零请求，症状就是「点保存没反应」（自定义行单位留空实测复现）→ GUI/接口自检遇到「点击无反应先查三件事：行必填（自定义行 name/unit/qty>0）、performance resource 有无 `sale/create`、网络面板；根治（ZodError 也映射成 cell 标记）属前端待办非本行范围（2026-12-07，sale 重构 GUI 自检实测）
 - 229 页面自建 decimal.js 实例做金额展示的暗坑：`new Decimal(NaN.toString())` 不抛错，`money(NaN)` 输出「¥NaN.」；负数舍入到零后 `isNegative()` 仍为真，大写输出「负零元整」（format.ts / capital.ts 旧实现）→ 金额展示与大写一律经 `utils/money` 的 `tryMoneyText` 取 canonical 文本（非数 → null →「—」或 RangeError），率的录入归一走 `normalizeRateInput` / `clampRateText`；页面直引 `MoneyDecimal`/`dec`、值导入 decimal.js 由 check-decimal-imports 拦（2026-12-07）
 - 221 GUI 自检对 naive 受控输入（MoneyInput/n-input）用 Playwright `fill('')` 清空不生效：空值被受控 `:value` 重渲染即刻回写成旧值（DOM `el.value` 复原），回车走「同值静默退出」分支——toast 与请求全无，看着清了实际什么都没发 → 元素级清空一律走真实键盘路径：`press('ControlOrMeta+a')` + `press('Backspace')` 后再 Enter/失焦提交；动手前先读 `el.value` 确认输入态，别拿 fill 结果当清空成功（2026-12-04）
 - 219 GUI 自检判 naive 弹窗可见性别信 DOM 启发式：n-modal 关闭后节点常驻 DOM、display/offsetParent 判定双双失真，querySelector 命中的是隐藏旧弹窗——对着它确认删除把请求发给早已删除的目标（NOT_FOUND 假象），真弹窗堆叠难辨 → 弹窗态以截图为准，重走流程前先把残留弹窗逐个取消（2026-12-04）
