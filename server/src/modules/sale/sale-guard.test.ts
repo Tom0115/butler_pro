@@ -1,66 +1,263 @@
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CUSTOMER_STATUS, ERR, SALE_ITEM_KIND, type SaleItemInput, type StandardSaleItemInput } from '@butler/api-contracts';
+import { ERR, PRODUCT_STATUS, SALE_DOC_STATUS, SALE_ITEM_KIND } from '@butler/api-contracts';
+import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
+import { translateDbError } from '../../common/prisma/translate-db-error.js';
 import {
   assertNoDuplicateProducts,
   assertProductsPresent,
-  assertSaleCustomerUsable,
-  assertSaleProductsEnabled,
-  isCompletedSalesOrder,
-  missingProductIds,
-  standardProductDbIds,
+  assertProductsSellable,
+  assertSaleDocActive,
+  diffAddedProductIds,
+  findMissingProductIds,
+  isCompletedSaleDoc,
+  PRODUCT_DELETED_ON_WRITE,
+  SALE_ITEM_PRODUCT_DUPLICATED,
+  SALE_ORDER_CAS,
+  SALE_ORDER_NOT_FOUND,
+  SALE_ORDER_VERSION_CONFLICT,
+  SALE_RETURN_CAS,
+  SALE_RETURN_NOT_FOUND,
+  SALE_RETURN_VERSION_CONFLICT,
+  saleOrderWriteGuard,
+  saleReturnWriteGuard,
+  type SaleProductGuardView,
 } from './sale-guard.js';
 
-test('isCompletedSalesOrder：仅 completed 可编辑/开票', () => {
-  assert.equal(isCompletedSalesOrder('completed'), true);
-  assert.equal(isCompletedSalesOrder('cancelled'), false);
-  assert.equal(isCompletedSalesOrder('pending'), false);
+function makePrismaError(code: string, meta: Record<string, unknown>) {
+  return new Prisma.PrismaClientKnownRequestError(`prisma ${code}`, {
+    code,
+    clientVersion: 'test',
+    meta,
+  });
+}
+
+test('双实体 CAS 域常量保持对称完整', () => {
+  assert.deepEqual(SALE_ORDER_CAS, {
+    domain: 'salesOrder',
+    notFound: SALE_ORDER_NOT_FOUND,
+    conflict: SALE_ORDER_VERSION_CONFLICT,
+  });
+  assert.deepEqual(SALE_RETURN_CAS, {
+    domain: 'saleReturnOrder',
+    notFound: SALE_RETURN_NOT_FOUND,
+    conflict: SALE_RETURN_VERSION_CONFLICT,
+  });
 });
 
-describe('missingProductIds（商品存在性纯函数）', () => {
-  it('全部存在：返回空数组', () => {
-    assert.deepEqual(missingProductIds(['1', '2'], [1n, 2n]), []);
+describe('单据状态守卫（isCompletedSaleDoc / assertSaleDocActive）', () => {
+  it('仅 completed 视为有效可变更态', () => {
+    assert.equal(isCompletedSaleDoc(SALE_DOC_STATUS.COMPLETED), true);
+    assert.equal(isCompletedSaleDoc(SALE_DOC_STATUS.CANCELLED), false);
+    assert.equal(isCompletedSaleDoc('pending'), false);
   });
 
-  it('单个缺失：返回该 id', () => {
-    assert.deepEqual(missingProductIds(['1', '2'], [1n]), ['2']);
-  });
-
-  it('多个缺失：去重后升序，忽略 null/undefined', () => {
-    assert.deepEqual(missingProductIds(['5', null, '3', '5', undefined, '4'], [5n]), ['3', '4']);
-  });
-});
-
-describe('assertProductsPresent（统一 PRODUCT_NOT_FOUND）', () => {
-  it('缺失时抛 PRODUCT_NOT_FOUND，details 带全量 missingProductIds，不再抛 VALIDATION_FAILED', () => {
+  it('assertSaleDocActive：completed 放行，非 completed 按传入错误抛出', () => {
+    const err = { code: ERR.SALE.ORDER_NOT_EDITABLE, message: '仅已出库的销售单可编辑' };
+    assert.doesNotThrow(() => assertSaleDocActive(SALE_DOC_STATUS.COMPLETED, err));
     assert.throws(
-      () => assertProductsPresent(['1', '2', '3'], [1n]),
+      () => assertSaleDocActive(SALE_DOC_STATUS.CANCELLED, err),
+      (e: unknown) =>
+        e instanceof BizException &&
+        e.bizCode === ERR.SALE.ORDER_NOT_EDITABLE &&
+        e.bizMessage === '仅已出库的销售单可编辑',
+    );
+  });
+});
+
+describe('分实体 DB 异常映射（saleOrderWriteGuard / saleReturnWriteGuard）', () => {
+  it('saleOrderWriteGuard：精确区分商品/客户/用户/销售单主表外键与未知外键，绝不串台退货单话术或谎报商品删除', () => {
+    const guard = saleOrderWriteGuard('salesUpdate');
+    assert.equal(guard.notFound, undefined);
+
+    const checkFk = (fieldName: string, expectedCode: string, expectedMsgPart: string) => {
+      const translated = translateDbError(
+        makePrismaError(PRISMA_CODES.FK, { field_name: fieldName }),
+        guard,
+        guard.context,
+      );
+      assert.ok(translated instanceof BizException, `field=${fieldName}`);
+      assert.equal(translated.bizCode, expectedCode, `field=${fieldName}`);
+      assert.match(translated.bizMessage, new RegExp(expectedMsgPart), `field=${fieldName}`);
+    };
+
+    checkFk('sales_order_items_product_id_fkey', ERR.PRODUCT.NOT_FOUND, PRODUCT_DELETED_ON_WRITE.message);
+    checkFk('inventories_product_id_fkey', ERR.PRODUCT.NOT_FOUND, PRODUCT_DELETED_ON_WRITE.message);
+    checkFk('productId', ERR.PRODUCT.NOT_FOUND, PRODUCT_DELETED_ON_WRITE.message);
+    checkFk('sales_orders_customer_id_fkey', ERR.CUSTOMER.NOT_FOUND, '客户不存在');
+    checkFk('sales_orders_creator_id_fkey', ERR.SYSTEM.USER_NOT_FOUND, '操作账号不存在');
+    checkFk('inventory_records_operator_id_fkey', ERR.SYSTEM.USER_NOT_FOUND, '操作账号不存在');
+    checkFk('operation_logs_user_id_fkey', ERR.SYSTEM.USER_NOT_FOUND, '操作账号不存在');
+    checkFk('sales_order_items_sales_order_id_fkey', ERR.SALE.ORDER_NOT_FOUND, SALE_ORDER_NOT_FOUND.message);
+    checkFk('sales_orders_cancelled_by_fkey', ERR.SYSTEM.DATA_CONFLICT, '关联数据不存在');
+    checkFk('unknown_constraint_fkey', ERR.SYSTEM.DATA_CONFLICT, '关联数据不存在');
+
+    const orderSelfFk = translateDbError(
+      makePrismaError(PRISMA_CODES.FK, { field_name: 'sales_order_items_sales_order_id_fkey' }),
+      guard,
+      guard.context,
+    ) as BizException;
+    assert.doesNotMatch(orderSelfFk.bizMessage, /原单仅为可选带数/);
+
+    const p2025 = makePrismaError(PRISMA_CODES.NOT_FOUND, {});
+    assert.equal(translateDbError(p2025, guard, guard.context), p2025);
+  });
+
+  it('saleOrderWriteGuard：明细唯一键翻 ITEM_PRODUCT_DUPLICATED、单号唯一键翻 DATA_CONFLICT、不串退货索引', () => {
+    const guard = saleOrderWriteGuard('salesCreate');
+
+    const dupItem = translateDbError(
+      makePrismaError(PRISMA_CODES.UNIQUE, { target: 'sales_order_items_order_product_key' }),
+      guard,
+      guard.context,
+    );
+    assert.ok(dupItem instanceof BizException);
+    assert.equal(dupItem.bizCode, SALE_ITEM_PRODUCT_DUPLICATED.code);
+    assert.equal(dupItem.bizMessage, SALE_ITEM_PRODUCT_DUPLICATED.message);
+
+    const dupItemCols = translateDbError(
+      makePrismaError(PRISMA_CODES.UNIQUE, { target: ['sales_order_id', 'product_id'] }),
+      guard,
+      guard.context,
+    );
+    assert.ok(dupItemCols instanceof BizException);
+    assert.equal(dupItemCols.bizCode, SALE_ITEM_PRODUCT_DUPLICATED.code);
+
+    const dupNo = translateDbError(
+      makePrismaError(PRISMA_CODES.UNIQUE, { target: 'sales_orders_order_no_key' }),
+      guard,
+      guard.context,
+    );
+    assert.ok(dupNo instanceof BizException);
+    assert.equal(dupNo.bizCode, ERR.SYSTEM.DATA_CONFLICT);
+
+    const foreignUnique = makePrismaError(PRISMA_CODES.UNIQUE, {
+      target: 'sale_return_items_return_product_key',
+    });
+    assert.equal(translateDbError(foreignUnique, guard, guard.context), foreignUnique);
+  });
+
+  it('saleReturnWriteGuard：精确区分原销售单外键、退货单主表外键、未知外键与唯一键', () => {
+    const guard = saleReturnWriteGuard('saleReturnUpdate');
+    assert.equal(guard.notFound, undefined);
+
+    const checkFk = (fieldName: string, expectedCode: string, expectedMsgPart: string) => {
+      const translated = translateDbError(
+        makePrismaError(PRISMA_CODES.FK, { field_name: fieldName }),
+        guard,
+        guard.context,
+      );
+      assert.ok(translated instanceof BizException, `field=${fieldName}`);
+      assert.equal(translated.bizCode, expectedCode, `field=${fieldName}`);
+      assert.match(translated.bizMessage, new RegExp(expectedMsgPart), `field=${fieldName}`);
+    };
+
+    checkFk('sale_return_items_product_id_fkey', ERR.PRODUCT.NOT_FOUND, PRODUCT_DELETED_ON_WRITE.message);
+    checkFk('sale_return_orders_customer_id_fkey', ERR.CUSTOMER.NOT_FOUND, '客户不存在');
+    checkFk('sale_return_orders_operator_id_fkey', ERR.SYSTEM.USER_NOT_FOUND, '操作账号不存在');
+    checkFk('sale_return_orders_sales_order_id_fkey', ERR.SALE.ORDER_NOT_FOUND, '原销售单不存在');
+    checkFk('sale_return_items_return_order_id_fkey', ERR.SALE.RETURN_NOT_FOUND, SALE_RETURN_NOT_FOUND.message);
+    checkFk('sale_return_orders_cancelled_by_fkey', ERR.SYSTEM.DATA_CONFLICT, '关联数据不存在');
+
+    const dupItem = translateDbError(
+      makePrismaError(PRISMA_CODES.UNIQUE, { target: 'sale_return_items_return_product_key' }),
+      guard,
+      guard.context,
+    );
+    assert.ok(dupItem instanceof BizException);
+    assert.equal(dupItem.bizCode, SALE_ITEM_PRODUCT_DUPLICATED.code);
+
+    const dupNo = translateDbError(
+      makePrismaError(PRISMA_CODES.UNIQUE, { target: 'sale_return_orders_return_no_key' }),
+      guard,
+      guard.context,
+    );
+    assert.ok(dupNo instanceof BizException);
+    assert.equal(dupNo.bizCode, ERR.SYSTEM.DATA_CONFLICT);
+
+    const p2025 = makePrismaError(PRISMA_CODES.NOT_FOUND, {});
+    assert.equal(translateDbError(p2025, guard, guard.context), p2025);
+  });
+
+  it('兼容 @prisma/adapter-pg 的 driverAdapterError.cause.constraint.index 形态', () => {
+    const adapterFk = makePrismaError(PRISMA_CODES.FK, {
+      driverAdapterError: {
+        cause: { constraint: { index: 'sale_return_items_return_order_id_fkey' } },
+      },
+    });
+    const translatedFk = translateDbError(adapterFk, saleReturnWriteGuard('saleReturnUpdate'), 'saleReturnUpdate');
+    assert.ok(translatedFk instanceof BizException);
+    assert.equal(translatedFk.bizCode, SALE_RETURN_NOT_FOUND.code);
+    assert.equal(translatedFk.bizMessage, SALE_RETURN_NOT_FOUND.message);
+
+    const adapterUnique = makePrismaError(PRISMA_CODES.UNIQUE, {
+      driverAdapterError: {
+        cause: { constraint: { index: 'sales_order_items_order_product_key' } },
+      },
+    });
+    const translatedUnique = translateDbError(
+      adapterUnique,
+      saleOrderWriteGuard('salesCreate'),
+      'salesCreate',
+    );
+    assert.ok(translatedUnique instanceof BizException);
+    assert.equal(translatedUnique.bizCode, SALE_ITEM_PRODUCT_DUPLICATED.code);
+  });
+});
+
+describe('diffAddedProductIds（C9 新增商品差集纯函数）', () => {
+  it('全部为原单既有商品时返回空数组', () => {
+    assert.deepEqual(
+      diffAddedProductIds([{ productId: 1n }, { productId: 2n }], [2n, 1n]),
+      [],
+    );
+  });
+
+  it('过滤既有商品与忽略老单自定义行，仅返回去重保序的新增商品', () => {
+    assert.deepEqual(
+      diffAddedProductIds(
+        [{ productId: null }, { productId: 3n }],
+        [9n, 3n, 5n, 9n],
+      ),
+      [9n, 5n],
+    );
+  });
+
+  it('原单全自定义行或新单为空数组时行为稳定', () => {
+    assert.deepEqual(diffAddedProductIds([{ productId: null }], [4n, 1n]), [4n, 1n]);
+    assert.deepEqual(diffAddedProductIds([{ productId: 1n }], []), []);
+  });
+});
+
+describe('findMissingProductIds / assertProductsPresent（纯 bigint 商品存在性）', () => {
+  it('支持 Set 与 Map，全部存在返回空数组且不抛', () => {
+    assert.deepEqual(findMissingProductIds([1n, 2n], new Set([1n, 2n])), []);
+    assert.doesNotThrow(() =>
+      assertProductsPresent([1n, 2n], new Map([[1n, true], [2n, true]])),
+    );
+  });
+
+  it('多个缺失：去重后按 bigint 数值升序（100 排在 10 后、10 排在 2 后）', () => {
+    assert.deepEqual(
+      findMissingProductIds([100n, 2n, 10n, 2n, 5n], new Set([5n])),
+      [2n, 10n, 100n],
+    );
+  });
+
+  it('缺失时抛 PRODUCT_NOT_FOUND，details 带全量 missingProductIds，message 只列前 5 个', () => {
+    assert.throws(
+      () => assertProductsPresent([10n, 2n, 3n, 4n, 5n, 6n, 7n], new Set([10n])),
       (err: unknown) => {
         assert.ok(err instanceof BizException);
         assert.equal(err.bizCode, ERR.PRODUCT.NOT_FOUND);
         assert.notEqual(err.bizCode, ERR.VALIDATION.FAILED);
-        assert.deepEqual(err.bizDetails, { missingProductIds: ['2', '3'] });
-        assert.match(err.bizMessage, /商品 2、3 不存在/);
-        return true;
-      },
-    );
-  });
-
-  it('message 只列前 5 个，details 保留全量', () => {
-    assert.throws(
-      () => assertProductsPresent(['1', '2', '3', '4', '5', '6', '7'], [1n]),
-      (err: unknown) => {
-        assert.ok(err instanceof BizException);
         assert.equal(err.bizMessage, '商品 2、3、4、5、6 不存在');
         assert.deepEqual(err.bizDetails, { missingProductIds: ['2', '3', '4', '5', '6', '7'] });
         return true;
       },
     );
-  });
-
-  it('全部存在时不抛', () => {
-    assert.doesNotThrow(() => assertProductsPresent(['1', null], [1n]));
   });
 });
 
@@ -101,7 +298,7 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
     );
   });
 
-  it('message 截断前 5 个重复名', () => {
+  it('message 截断前 5 个重复名且 details 保留全量', () => {
     const ids = [1n, 2n, 3n, 4n, 5n, 6n, 7n];
     const byId = new Map(ids.map((id) => [id, { name: `商品${id}`, spec: null }]));
     assert.throws(
@@ -116,12 +313,13 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
       (err: unknown) => {
         assert.ok(err instanceof BizException);
         assert.equal(err.bizMessage, '明细中存在重复商品（商品1、商品2、商品3、商品4、商品5），请合并同商品行');
+        assert.equal((err.bizDetails as unknown[]).length, 7);
         return true;
       },
     );
   });
 
-  it('byId 缺快照时优雅退化：名字与文案退化为裸 id（兜底分支钉死）', () => {
+  it('byId 缺快照时优雅退化为裸 id', () => {
     assert.throws(
       () =>
         assertNoDuplicateProducts(
@@ -161,164 +359,100 @@ describe('assertNoDuplicateProducts（明细判重）', () => {
   });
 });
 
-describe('standardProductDbIds（标准行商品 id 收集）', () => {
-  const item = (over: Partial<StandardSaleItemInput>): SaleItemInput => ({
-    kind: SALE_ITEM_KIND.STANDARD,
-    productId: '1',
-    qty: '1',
-    preDiscountUnitPrice: '1',
-    finalUnitPrice: '1',
-    discountRate: '100',
-    taxRate: '0',
-    remark: null,
-    ...over,
-  });
-  const custom: SaleItemInput = {
-    kind: SALE_ITEM_KIND.CUSTOM,
-    name: '运费',
-    unit: '次',
-    spec: null,
-    qty: '1',
-    preDiscountUnitPrice: '1',
-    finalUnitPrice: '1',
-    discountRate: '100',
-    taxRate: '0',
-    remark: null,
-  };
+describe('assertProductsSellable（零 IO 纯函数停售断言）', () => {
+  const product = (
+    id: bigint,
+    over: Partial<SaleProductGuardView> = {},
+  ): [bigint, SaleProductGuardView] => [
+    id,
+    {
+      id,
+      name: `商品${id}`,
+      code: `C${id}`,
+      spec: null,
+      brandName: null,
+      status: PRODUCT_STATUS.ENABLED,
+      ...over,
+    },
+  ];
 
-  it('混合行只收标准行，去重且保首现序', () => {
-    assert.deepEqual(
-      standardProductDbIds([
-        item({ productId: '7' }),
-        custom,
-        item({ productId: '3' }),
-        item({ productId: '7' }),
-      ]),
-      [7n, 3n],
-    );
+  it('目标为空、全部启用或快照不含该 id 时均不抛', () => {
+    const byId = new Map([
+      product(1n),
+      product(2n, { status: PRODUCT_STATUS.DISABLED }),
+    ]);
+    assert.doesNotThrow(() => assertProductsSellable([], byId));
+    assert.doesNotThrow(() => assertProductsSellable([1n], byId));
+    assert.doesNotThrow(() => assertProductsSellable([99n], byId));
   });
 
-  it('空数组与纯自定义行返回空数组', () => {
-    assert.deepEqual(standardProductDbIds([]), []);
-    assert.deepEqual(standardProductDbIds([custom]), []);
-  });
-});
-
-describe('assertSaleProductsEnabled（开单停售校验）', () => {
-  const stubDb = (disabledIds: bigint[]) => {
-    let queried = false;
-    const db = {
-      product: {
-        findMany: async (args: {
-          where: { id: { in: bigint[] }; status: string };
-          select: Record<string, unknown>;
-        }) => {
-          queried = true;
-          assert.equal(args.where.status, 'disabled');
-          assert.deepEqual(args.select, {
-            id: true,
-            name: true,
-            code: true,
-            spec: true,
-            brand: { select: { name: true } },
-          });
-          return disabledIds
-            .filter((id) => args.where.id.in.includes(id))
-            .map((id) => ({ id, name: `商品${id}`, code: `C${id}`, spec: null, brandName: null }));
-        },
-      },
-    } as unknown as Parameters<typeof assertSaleProductsEnabled>[0];
-    return { db, wasQueried: () => queried };
-  };
-
-  it('空 ids 在查库前直接放行', async () => {
-    const { db, wasQueried } = stubDb([]);
-    await assertSaleProductsEnabled(db, []);
-    assert.equal(wasQueried(), false);
-  });
-
-  it('全部启用不抛', async () => {
-    const { db } = stubDb([]);
-    await assertSaleProductsEnabled(db, [1n, 2n]);
-  });
-
-  it('有停售商品抛 PRODUCT_DISABLED，message 按 名（spec，品牌，code） 点名、details 带全量 wire id', async () => {
-    const { db } = stubDb([7n, 3n, 9n]);
-    await assert.rejects(
-      () => assertSaleProductsEnabled(db, [7n, 3n, 9n]),
+  it('乱序且含重复 id 的停售商品：按 bigint 升序确定性点名与输出 details', () => {
+    const byId = new Map([
+      product(10n, { status: PRODUCT_STATUS.DISABLED }),
+      product(2n, { status: PRODUCT_STATUS.DISABLED }),
+      product(7n, { status: PRODUCT_STATUS.DISABLED }),
+      product(3n, { status: PRODUCT_STATUS.ENABLED }),
+    ]);
+    assert.throws(
+      () => assertProductsSellable([10n, 3n, 7n, 2n, 10n], byId),
       (err: unknown) => {
         assert.ok(err instanceof BizException);
         assert.equal(err.bizCode, ERR.PRODUCT.DISABLED);
         assert.equal(
           err.bizMessage,
-          '商品 C7 商品7、C3 商品3、C9 商品9 已停售，请启用后再开单或移除对应行',
+          '商品 C2 商品2、C7 商品7、C10 商品10 已停售，请启用后再开单或移除对应行',
         );
-        assert.deepEqual(err.bizDetails, { disabledProductIds: ['7', '3', '9'] });
+        assert.deepEqual(err.bizDetails, { disabledProductIds: ['2', '7', '10'] });
         return true;
       },
     );
   });
 
-  it('同名不同款停售：文案带规格品牌编码可分辨，不退化为两个裸名', async () => {
-    let queried = false;
-    const db = {
-      product: {
-        findMany: async () => {
-          queried = true;
-          return [
-            { id: 1n, name: '可乐', code: 'P1001', spec: '500ml', brand: { name: '可口可乐' } },
-            { id: 2n, name: '可乐', code: 'P1002', spec: '330ml', brand: { name: '百事' } },
-          ];
-        },
-      },
-    } as unknown as Parameters<typeof assertSaleProductsEnabled>[0];
-    await assert.rejects(
-      () => assertSaleProductsEnabled(db, [1n, 2n]),
+  it('同名不同款停售：点名带编码规格品牌可分辨', () => {
+    const byId = new Map([
+      product(1n, {
+        name: '可乐',
+        code: 'P1001',
+        spec: '500ml',
+        brandName: '可口可乐',
+        status: PRODUCT_STATUS.DISABLED,
+      }),
+      product(2n, {
+        name: '可乐',
+        code: 'P1002',
+        spec: '330ml',
+        brandName: '百事',
+        status: PRODUCT_STATUS.DISABLED,
+      }),
+    ]);
+    assert.throws(
+      () => assertProductsSellable([2n, 1n], byId),
       (err: unknown) => {
         assert.ok(err instanceof BizException);
         assert.equal(
           err.bizMessage,
           '商品 P1001 可乐 500ml（可口可乐）、P1002 可乐 330ml（百事） 已停售，请启用后再开单或移除对应行',
         );
+        assert.deepEqual(err.bizDetails, { disabledProductIds: ['1', '2'] });
         return true;
       },
     );
-    assert.ok(queried);
-  });
-});
-
-describe('assertSaleCustomerUsable（仅新客户锁行并校验启用）', () => {
-  type CustomerTx = Parameters<typeof assertSaleCustomerUsable>[0];
-
-  const noQuery = {
-    $queryRaw: async () => {
-      throw new Error('customerId 为 null 不得查客户表');
-    },
-  } as unknown as CustomerTx;
-
-  function txReturning(rows: Array<{ id: bigint; status: string }>): CustomerTx {
-    return { $queryRaw: async () => rows } as unknown as CustomerTx;
-  }
-
-  it('null：零查询直接放行', async () => {
-    await assertSaleCustomerUsable(noQuery, null);
   });
 
-  it('启用客户：放行', async () => {
-    await assertSaleCustomerUsable(txReturning([{ id: 9n, status: CUSTOMER_STATUS.ENABLED }]), 9n);
-  });
-
-  it('停用客户：拒 CUSTOMER.DISABLED', async () => {
-    await assert.rejects(
-      () => assertSaleCustomerUsable(txReturning([{ id: 5n, status: CUSTOMER_STATUS.DISABLED }]), 5n),
-      (err: unknown) => err instanceof BizException && err.bizCode === ERR.CUSTOMER.DISABLED,
-    );
-  });
-
-  it('不存在客户：拒 CUSTOMER.NOT_FOUND', async () => {
-    await assert.rejects(
-      () => assertSaleCustomerUsable(txReturning([]), 99n),
-      (err: unknown) => err instanceof BizException && err.bizCode === ERR.CUSTOMER.NOT_FOUND,
+  it('超过 5 个停售商品：message 稳定截断前 5 个，details 保留全量升序', () => {
+    const ids = [7n, 6n, 5n, 4n, 3n, 2n, 1n];
+    const byId = new Map(ids.map((id) => product(id, { status: PRODUCT_STATUS.DISABLED })));
+    assert.throws(
+      () => assertProductsSellable(ids, byId),
+      (err: unknown) => {
+        assert.ok(err instanceof BizException);
+        assert.equal(
+          err.bizMessage,
+          '商品 C1 商品1、C2 商品2、C3 商品3、C4 商品4、C5 商品5 已停售，请启用后再开单或移除对应行',
+        );
+        assert.deepEqual(err.bizDetails, { disabledProductIds: ['1', '2', '3', '4', '5', '6', '7'] });
+        return true;
+      },
     );
   });
 });

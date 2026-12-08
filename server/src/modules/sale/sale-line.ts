@@ -15,16 +15,12 @@ import {
   reconcileDiscountRate,
   taxOf,
 } from '@butler/money-kernel';
-import { Prisma } from '../../generated/prisma-client/client.js';
+import type { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { exactNonNegativeMoney } from '../../common/money/values.js';
-import { toDbId, toWireId } from '../../common/utils/wire-id.js';
+import { toDbId } from '../../common/utils/wire-id.js';
 import { buildItemSearchText, splitAliasText } from './item-search-text.js';
-import {
-  assertNoDuplicateProducts,
-  assertProductsPresent,
-  productMissingMessage,
-} from './sale-guard.js';
+import { assertNoDuplicateProducts, assertProductsPresent } from './sale-guard.js';
 
 type PricedSaleLineBase = {
   productName: string;
@@ -57,14 +53,15 @@ export type CustomPricedSaleLine = PricedSaleLineBase & {
 
 export type PricedSaleLine = StandardPricedSaleLine | CustomPricedSaleLine;
 
-type SaleProductSnapshot = {
+export type SaleProductSnapshot = {
   id: bigint;
   name: string;
   spec: string | null;
   code: string;
   aliases: string | null;
-  brand: { name: string } | null;
-  unit: { name: string };
+  status: string;
+  brandName: string | null;
+  unitName: string;
 };
 
 type PricedAmounts = {
@@ -75,6 +72,23 @@ type PricedAmounts = {
   taxRate: string;
   lineAmount: string;
   taxAmount: string;
+};
+
+type PreparedStandardEntry = {
+  kind: typeof SALE_ITEM_KIND.STANDARD;
+  item: StandardSaleItemInput;
+  productId: bigint;
+  priced: PricedAmounts;
+};
+
+type PreparedCustomEntry = {
+  kind: typeof SALE_ITEM_KIND.CUSTOM;
+  line: CustomPricedSaleLine;
+};
+
+export type PreparedSaleLines = {
+  entries: ReadonlyArray<PreparedStandardEntry | PreparedCustomEntry>;
+  standardProductIds: readonly bigint[];
 };
 
 function priceSaleLine(item: SaleItemInput): PricedAmounts {
@@ -117,43 +131,40 @@ function buildCustomSaleLine(item: CustomSaleItemInput, priced: PricedAmounts): 
 }
 
 function buildStandardSaleLine(
-  item: StandardSaleItemInput,
-  productId: bigint,
-  priced: PricedAmounts,
-  byId: ReadonlyMap<bigint, SaleProductSnapshot>,
+  entry: PreparedStandardEntry,
+  snapshots: ReadonlyMap<bigint, SaleProductSnapshot>,
 ): StandardPricedSaleLine {
-  const p = byId.get(productId);
-  if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, productMissingMessage(item.productId));
-  const brandName = p.brand?.name ?? null;
+  const p = snapshots.get(entry.productId);
+  if (!p) {
+    assertProductsPresent([entry.productId], snapshots);
+    throw new Error(`unreachable: missing product ${entry.productId}`);
+  }
   return {
     kind: SALE_ITEM_KIND.STANDARD,
-    productId,
+    productId: entry.productId,
     productName: p.name,
-    unitName: p.unit.name,
+    unitName: p.unitName,
     spec: p.spec,
-    brandName,
+    brandName: p.brandName,
     productCode: p.code,
     searchText: buildItemSearchText({
       name: p.name,
       code: p.code,
       spec: p.spec,
-      brandName,
+      brandName: p.brandName,
       aliases: splitAliasText(p.aliases),
     }),
-    ...priced,
-    remark: item.remark,
+    ...entry.priced,
+    remark: entry.item.remark,
   };
 }
 
-export async function buildSaleLines(
-  items: readonly SaleItemInput[],
-  db: Pick<Prisma.TransactionClient, 'product'>,
-): Promise<PricedSaleLine[]> {
+export function prepareSaleLines(items: readonly SaleItemInput[]): PreparedSaleLines {
   if (items.length === 0) {
     throw new BizException(ERR.VALIDATION.FAILED, '明细不能为空');
   }
   const uniqueDbIdSet = new Set<bigint>();
-  const pricedList = items.map((item) => {
+  const entries = items.map((item): PreparedStandardEntry | PreparedCustomEntry => {
     const priced = priceSaleLine(item);
     if (item.kind === SALE_ITEM_KIND.CUSTOM) {
       return { kind: SALE_ITEM_KIND.CUSTOM, line: buildCustomSaleLine(item, priced) };
@@ -162,31 +173,52 @@ export async function buildSaleLines(
     uniqueDbIdSet.add(productId);
     return { kind: SALE_ITEM_KIND.STANDARD, item, productId, priced };
   });
+  return { entries, standardProductIds: [...uniqueDbIdSet] };
+}
 
-  const uniqueDbIds = [...uniqueDbIdSet];
-  const products: SaleProductSnapshot[] =
-    uniqueDbIds.length === 0
-      ? []
-      : await db.product.findMany({
-          where: { id: { in: uniqueDbIds } },
-          select: {
-            id: true,
-            name: true,
-            spec: true,
-            code: true,
-            aliases: true,
-            brand: { select: { name: true } },
-            unit: { select: { name: true } },
-          },
-        });
-  const byId = new Map(products.map((p) => [p.id, { ...p, brandName: p.brand?.name ?? null }]));
-  assertProductsPresent(uniqueDbIds.map(toWireId), products.map((p) => p.id));
-  assertNoDuplicateProducts(pricedList, byId);
+export async function loadSaleProductSnapshots(
+  db: Pick<Prisma.TransactionClient, 'product'>,
+  productIds: readonly bigint[],
+): Promise<Map<bigint, SaleProductSnapshot>> {
+  if (productIds.length === 0) return new Map();
+  const products = await db.product.findMany({
+    where: { id: { in: [...productIds] } },
+    select: {
+      id: true,
+      name: true,
+      spec: true,
+      code: true,
+      aliases: true,
+      status: true,
+      brand: { select: { name: true } },
+      unit: { select: { name: true } },
+    },
+  });
+  return new Map(
+    products.map((p) => [
+      p.id,
+      {
+        id: p.id,
+        name: p.name,
+        spec: p.spec,
+        code: p.code,
+        aliases: p.aliases,
+        status: p.status,
+        brandName: p.brand?.name ?? null,
+        unitName: p.unit.name,
+      },
+    ]),
+  );
+}
 
-  return pricedList.map((entry) =>
-    entry.kind === SALE_ITEM_KIND.CUSTOM
-      ? entry.line
-      : buildStandardSaleLine(entry.item, entry.productId, entry.priced, byId),
+export function assembleSaleLines(
+  prepared: PreparedSaleLines,
+  snapshots: ReadonlyMap<bigint, SaleProductSnapshot>,
+): PricedSaleLine[] {
+  assertProductsPresent(prepared.standardProductIds, snapshots);
+  assertNoDuplicateProducts(prepared.entries, snapshots);
+  return prepared.entries.map((entry) =>
+    entry.kind === SALE_ITEM_KIND.CUSTOM ? entry.line : buildStandardSaleLine(entry, snapshots),
   );
 }
 

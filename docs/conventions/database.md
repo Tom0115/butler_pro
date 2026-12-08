@@ -326,7 +326,7 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 ### 20261202000001_sale_add_item_product_unique — 明细级同单同商品唯一兜底
 
 「同单同商品一行」此前只活在应用层 `assertNoDuplicateProducts`（现 `sale-guard.ts`），DB 无兜底——
-未来任何绕过 `buildSaleLines` 的写入路径（导入/批量/新端点）会静默落重复行，冲正重出时金额与库存翻倍。
+未来任何绕过 `assembleSaleLines` 的写入路径（导入/批量/新端点）会静默落重复行，冲正重出时金额与库存翻倍。
 部分唯一索引（`WHERE product_id IS NOT NULL`）给自定义行留多行空间，与铁律「防重复提交 = DB 唯一键 + CAS」对齐；
 撞键经 `guardDb` 的 `uniqueByField` 翻成 `SALE_ITEM_PRODUCT_DUPLICATED`（文案与应用层同句，见 `sale-guard.ts`）。
 

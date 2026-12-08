@@ -1,8 +1,8 @@
-import { SALE_DOC_STATUS } from '@butler/api-contracts';
 import type { Settlement } from '@butler/api-contracts';
 import { exactMoney, exactQuantity, exactRate } from '@butler/money-kernel';
 import { formatDate, formatDateTime } from '../../../common/utils/date.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
+import { isCompletedSaleDoc } from '../sale-guard.js';
 
 export type SaleReturnItemRow = {
   id: bigint | number;
@@ -62,8 +62,8 @@ export function saleReturnHeadDto(row: SaleReturnHeadRow) {
     cancelReason: row.cancelReason,
     updatedAt: formatDateTime(row.updatedAt),
     version: row.version,
-    canCancel: row.status === SALE_DOC_STATUS.COMPLETED,
-    canEdit: row.status === SALE_DOC_STATUS.COMPLETED,
+    canCancel: isCompletedSaleDoc(row.status),
+    canEdit: isCompletedSaleDoc(row.status),
   };
 }
 

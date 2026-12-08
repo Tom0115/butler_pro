@@ -7,24 +7,28 @@ import {
   type SalesCreateDto,
   type SalesUpdateDto,
 } from '@butler/api-contracts';
-import { Prisma } from '../../../generated/prisma-client/client.js';
+import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import { casExpect, casWrite } from '../../../common/crud/cas.js';
 import {
-  assertNewProductsSellable,
-  assertSaleCustomerUsable,
-  assertSaleProductsEnabled,
-  isCompletedSalesOrder,
+  assertProductsSellable,
+  assertSaleDocActive,
+  diffAddedProductIds,
   SALE_ORDER_CAS,
-  saleFkGuard,
-  standardProductDbIds,
+  saleOrderWriteGuard,
 } from '../sale-guard.js';
 import { nextOrderNo } from '../sale-order-no.js';
-import { buildSaleLines, toSaleItemCreateData, type PricedSaleLine } from '../sale-line.js';
 import {
-  assertDocStatus,
+  assembleSaleLines,
+  loadSaleProductSnapshots,
+  prepareSaleLines,
+  toSaleItemCreateData,
+  type PricedSaleLine,
+} from '../sale-line.js';
+import {
   loadSaleItems,
+  lockSaleCustomerIfNeeded,
   lockSaleOrderForWrite,
   lockSaleProducts,
 } from '../sale-lock.js';
@@ -89,16 +93,18 @@ export class SaleService {
   ) {}
 
   async create(dto: SalesCreateDto, operator: AuthUser) {
+    const prepared = prepareSaleLines(dto.items);
+    const headPlan = planSaleOrderHead(dto);
     const orderNo = await nextOrderNo(this.prisma, 'sales_orders');
     return withWriteTx(
       this.prisma,
-      saleFkGuard('salesCreate'),
+      saleOrderWriteGuard('salesCreate'),
       async (tx) => {
-        const headPlan = planSaleOrderHead(dto);
-        await assertSaleCustomerUsable(tx, headPlan.customerToValidate);
-        await lockSaleProducts(tx, dto.items);
-        await assertSaleProductsEnabled(tx, standardProductDbIds(dto.items));
-        const lines = await buildSaleLines(dto.items, tx);
+        await lockSaleCustomerIfNeeded(tx, headPlan.customerToValidate);
+        await lockSaleProducts(tx, prepared.standardProductIds);
+        const snapshots = await loadSaleProductSnapshots(tx, prepared.standardProductIds);
+        const lines = assembleSaleLines(prepared, snapshots);
+        assertProductsSellable(prepared.standardProductIds, snapshots);
         const totals = calculateSaleOrderTotals(lines, headPlan.requestedDiscount);
         const { writeData } = finalizeSaleOrderHead(headPlan, totals);
         const created = await tx.salesOrder.create({
@@ -125,22 +131,24 @@ export class SaleService {
   }
 
   async update(dto: SalesUpdateDto, operator: AuthUser) {
+    const prepared = prepareSaleLines(dto.items);
     return withWriteTx(
       this.prisma,
-      saleFkGuard('salesUpdate'),
+      saleOrderWriteGuard('salesUpdate'),
       async (tx) => {
         const doc = await lockSaleOrderForWrite(tx, dto.id);
-        assertDocStatus(doc.status, isCompletedSalesOrder, {
+        assertSaleDocActive(doc.status, {
           code: ERR.SALE.ORDER_NOT_EDITABLE,
           message: '仅已出库的销售单可编辑',
         });
         casExpect(doc, SALE_ORDER_CAS, dto.expectedVersion);
         const headPlan = planSaleOrderHead(dto, doc);
-        await assertSaleCustomerUsable(tx, headPlan.customerToValidate);
+        await lockSaleCustomerIfNeeded(tx, headPlan.customerToValidate);
         const oldItems = await loadSaleItems(tx, doc.id);
-        await lockSaleProducts(tx, oldItems, dto.items);
-        await assertNewProductsSellable(tx, oldItems, dto.items);
-        const lines = await buildSaleLines(dto.items, tx);
+        await lockSaleProducts(tx, oldItems, prepared.standardProductIds);
+        const snapshots = await loadSaleProductSnapshots(tx, prepared.standardProductIds);
+        const lines = assembleSaleLines(prepared, snapshots);
+        assertProductsSellable(diffAddedProductIds(oldItems, prepared.standardProductIds), snapshots);
         const totals = calculateSaleOrderTotals(lines, headPlan.requestedDiscount);
         const { writeData, changed } = finalizeSaleOrderHead(headPlan, totals, doc);
         await rewriteSaleOrderContent(tx, {
@@ -180,10 +188,10 @@ export class SaleService {
   async cancel(dto: SalesCancelDto, operator: AuthUser) {
     return withWriteTx(
       this.prisma,
-      saleFkGuard('salesCancel'),
+      saleOrderWriteGuard('salesCancel'),
       async (tx) => {
         const doc = await lockSaleOrderForWrite(tx, dto.id);
-        assertDocStatus(doc.status, isCompletedSalesOrder, {
+        assertSaleDocActive(doc.status, {
           code: ERR.SALE.ORDER_NOT_CANCELLABLE,
           message: '该销售单已作废',
         });

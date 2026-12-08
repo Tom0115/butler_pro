@@ -16,6 +16,7 @@ function makeHarness(
   options: {
     customerStatus?: string;
     productStatus?: string;
+    products?: Array<Record<string, unknown>>;
     oldProductId?: bigint | null;
     docCustomerId?: bigint | null;
     docSettlement?: 'cash' | 'credit';
@@ -27,7 +28,7 @@ function makeHarness(
   const detailTx: boolean[] = [];
   const logs: Array<{ detail?: Record<string, unknown> }> = [];
   const updatedHeads: Array<Record<string, unknown>> = [];
-  const products = [
+  const products = options.products ?? [
     {
       id: 1n,
       name: '商品A',
@@ -79,12 +80,7 @@ function makeHarness(
       return [];
     },
     product: {
-      findMany: async (args: { where: { id?: { in?: bigint[] }; status?: string } }) => {
-        if (args.where.status === 'disabled') {
-          events.push('enabled-check');
-          const requested = args.where.id?.in ?? [];
-          return products.filter((p) => p.status === 'disabled' && requested.includes(p.id));
-        }
+      findMany: async () => {
         events.push('snapshot');
         return products;
       },
@@ -378,32 +374,59 @@ describe('SaleService 开单停售校验（与客户停用同构：create 全拦
       ...extra,
     }) as never;
 
-  it('create：停售商品拒 PRODUCT_DISABLED，不读快照不落单不扣库存', async () => {
+  it('create：停售商品拒 PRODUCT_DISABLED，仅查一次快照、不落单不扣库存', async () => {
     const { service, events } = makeHarness({ productStatus: 'disabled' });
     await assert.rejects(
       () => service.create({ items, ...createDto } as never, operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.DISABLED,
     );
-    assert.ok(events.includes('enabled-check'), `缺少停售校验，事件=${events.join(',')}`);
-    assert.ok(!events.includes('snapshot'), `停售拒单不应读快照，事件=${events.join(',')}`);
+    assert.equal(events.filter((e) => e === 'snapshot').length, 1, `停售校验应复用单次快照读，事件=${events.join(',')}`);
     assert.ok(!events.includes('insert'), `停售拒单不应落单，事件=${events.join(',')}`);
     assert.ok(!events.includes('changeStock'), `停售拒单不应扣库存，事件=${events.join(',')}`);
   });
 
-  it('update：挂留商品停售放行（原单已有该商品）', async () => {
+  it('create：同单既有缺失品又有停售品时优先报 PRODUCT_NOT_FOUND（存在性 → 判重 → 停售）', async () => {
+    const { service, events } = makeHarness({ productStatus: 'disabled' });
+    await assert.rejects(
+      () =>
+        service.create(
+          {
+            ...createDto,
+            items: [
+              ...items,
+              {
+                kind: SALE_ITEM_KIND.STANDARD,
+                productId: '999',
+                qty: '1',
+                preDiscountUnitPrice: '10.00',
+                finalUnitPrice: '10.00',
+                discountRate: '100',
+                taxRate: '0',
+                remark: null,
+              },
+            ],
+          } as never,
+          operator,
+        ),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.NOT_FOUND,
+    );
+    assert.equal(events.filter((e) => e === 'snapshot').length, 1);
+  });
+
+  it('update：挂留商品停售放行（原单已有该商品）且仅查一次快照', async () => {
     const { service, events } = makeHarness({ productStatus: 'disabled' });
     await service.update(updateDto(), operator);
-    assert.ok(!events.includes('enabled-check'), `挂留行不应触发停售校验，事件=${events.join(',')}`);
+    assert.equal(events.filter((e) => e === 'snapshot').length, 1);
     assert.ok(events.includes('update') && events.includes('changeStock'), `挂留放行应完成改单，事件=${events.join(',')}`);
   });
 
-  it('update：新增行含停售商品拒 PRODUCT_DISABLED，不冲正不重出', async () => {
+  it('update：新增行含停售商品拒 PRODUCT_DISABLED，仅查一次快照、不冲正不重出', async () => {
     const { service, events } = makeHarness({ productStatus: 'disabled', oldProductId: null });
     await assert.rejects(
       () => service.update(updateDto(), operator),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.DISABLED,
     );
-    assert.ok(events.includes('enabled-check'), `新增行应触发停售校验，事件=${events.join(',')}`);
+    assert.equal(events.filter((e) => e === 'snapshot').length, 1);
     assert.ok(!events.includes('delete'), `停售拒单不应冲正旧明细，事件=${events.join(',')}`);
     assert.ok(!events.includes('changeStock'), `停售拒单不应扣库存，事件=${events.join(',')}`);
   });

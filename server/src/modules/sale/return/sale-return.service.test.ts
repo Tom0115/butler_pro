@@ -12,11 +12,25 @@ const items: SaleItemInput[] = [
 ];
 
 function makeHarness(
-  options: { products?: unknown[]; customerStatus?: string; orderCustomerId?: bigint | null } = {},
+  options: {
+    products?: unknown[];
+    customerStatus?: string;
+    orderCustomerId?: bigint | null;
+    orderVersion?: number;
+  } = {},
 ) {
   const events: string[] = [];
   const products: unknown[] = options.products ?? [
-    { id: 1n, name: '商品A', code: 'C1', spec: null, aliases: null, brand: null, unit: { name: '箱' } },
+    {
+      id: 1n,
+      name: '商品A',
+      code: 'C1',
+      spec: null,
+      aliases: null,
+      status: 'enabled',
+      brand: null,
+      unit: { name: '箱' },
+    },
   ];
 
   const auditTx: boolean[] = [];
@@ -33,7 +47,18 @@ function makeHarness(
       }
       if (text.includes('FROM sale_return_orders')) {
         events.push('headerLock');
-        return [{ status: 'completed', version: 1, customerId: options.orderCustomerId ?? null }];
+        return [
+          {
+            id: 1n,
+            returnNo: 'TH-1',
+            status: 'completed',
+            version: options.orderVersion ?? 1,
+            customerId: options.orderCustomerId ?? null,
+            settlement: 'cash',
+            returnAmount: '20.00',
+            remark: null,
+          },
+        ];
       }
       if (text.includes('order_no_counters')) return [{ seq: 1 }];
       if (text.includes('FROM inventories')) {
@@ -57,10 +82,11 @@ function makeHarness(
         events.push('insert');
         return { id: 1n };
       },
-      update: async () => {
+      updateManyAndReturn: async () => {
         events.push('update');
-        return {};
+        return [{ id: 1n, version: (options.orderVersion ?? 1) + 1 }];
       },
+      findUnique: async () => ({ version: options.orderVersion ?? 1 }),
     },
     saleReturnItem: {
       findMany: async () => {
@@ -71,6 +97,7 @@ function makeHarness(
         events.push('delete');
         return { count: 1 };
       },
+      createMany: async () => ({ count: 1 }),
     },
     inventory: {
       update: async () => undefined,
@@ -219,8 +246,8 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
     assert.equal(createData(), null, '停用客户不得落单');
   });
 
-  it('update：历史单原客户已停用（retained）放行', async () => {
-    const { service } = makeHarness({ customerStatus: 'disabled', orderCustomerId: 5n });
+  it('update：历史单原客户已停用（挂留）零查询免锁放行', async () => {
+    const { service, events } = makeHarness({ customerStatus: 'disabled', orderCustomerId: 5n });
     await service.update(
       {
         id: '1',
@@ -233,6 +260,50 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
       } as never,
       operator,
     );
+    assert.ok(!events.includes('customerLock'), `挂留客户不应查客户表，事件=${events.join(',')}`);
+  });
+
+  it('update：换新停用客户在锁单头后快速失败，不读旧明细不锁商品', async () => {
+    const { service, events } = makeHarness({ customerStatus: 'disabled', orderCustomerId: null });
+    await assert.rejects(
+      () =>
+        service.update(
+          {
+            id: '1',
+            items,
+            customerId: '5',
+            settlement: 'credit',
+            returnDate: '2026-11-13',
+            remark: null,
+            expectedVersion: 1,
+          } as never,
+          operator,
+        ),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.CUSTOMER.DISABLED,
+    );
+    assert.ok(idx(events, 'headerLock') >= 0 && idx(events, 'customerLock') > idx(events, 'headerLock'));
+    assert.ok(!events.includes('items'));
+    assert.ok(!events.includes('lock'));
+  });
+
+  it('update：版本陈旧拒 SALE_RETURN_VERSION_CONFLICT 且不读旧明细不冲正', async () => {
+    const { service, events } = makeHarness({ orderVersion: 3 });
+    await assert.rejects(
+      () =>
+        service.update(
+          {
+            id: '1',
+            items,
+            returnDate: '2026-11-13',
+            remark: null,
+            expectedVersion: 1,
+          } as never,
+          operator,
+        ),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.SALE.RETURN_VERSION_CONFLICT,
+    );
+    assert.ok(!events.includes('items'));
+    assert.ok(!events.includes('changeStock'));
   });
 
   it('cancel：先锁退货单头，再读明细/回滚库存/作废留痕', async () => {

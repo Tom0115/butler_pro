@@ -1,9 +1,10 @@
-import { SALE_ITEM_KIND, type ErrorCode, type SaleItemInput, type Settlement } from '@butler/api-contracts';
-import { Prisma } from '../../generated/prisma-client/client.js';
+import type { SaleDocStatus, Settlement } from '@butler/api-contracts';
+import type { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { toDbId } from '../../common/utils/wire-id.js';
+import { assertCustomerEnabled, lockCustomerRow } from '../customer/customer-lock.js';
 import { lockProductsForEdit } from '../product/item/product-lock.js';
-import { SALE_ORDER_NOT_FOUND } from './sale-guard.js';
+import { SALE_ORDER_NOT_FOUND, SALE_RETURN_NOT_FOUND } from './sale-guard.js';
 
 export type LockedSaleOrder = {
   id: bigint;
@@ -16,6 +17,17 @@ export type LockedSaleOrder = {
   saleDate: string;
   remark: string | null;
   version: number;
+};
+
+export type LockedSaleReturnOrder = {
+  id: bigint;
+  returnNo: string;
+  status: SaleDocStatus;
+  version: number;
+  customerId: bigint | null;
+  settlement: Settlement;
+  returnAmount: string;
+  remark: string | null;
 };
 
 export async function lockSaleOrderForWrite(
@@ -64,42 +76,72 @@ export function loadSaleItems(tx: Prisma.TransactionClient, orderId: bigint) {
   });
 }
 
-export function assertDocStatus(
-  status: string,
-  isEditable: (status: string) => boolean,
-  err: { code: ErrorCode; message: string },
-): void {
-  if (!isEditable(status)) throw new BizException(err.code, err.message);
+export async function lockSaleReturnOrderForWrite(
+  tx: Prisma.TransactionClient,
+  id: string,
+): Promise<LockedSaleReturnOrder> {
+  const rows = await tx.$queryRaw<
+    Array<{
+      id: bigint;
+      returnNo: string;
+      status: SaleDocStatus;
+      version: number;
+      customerId: bigint | null;
+      settlement: Settlement;
+      returnAmount: string;
+      remark: string | null;
+    }>
+  >`
+    SELECT id, return_no AS "returnNo", status::text AS status, version,
+           customer_id AS "customerId", settlement::text AS settlement,
+           return_amount::text AS "returnAmount", remark
+    FROM sale_return_orders WHERE id = ${toDbId(id)} FOR UPDATE
+  `;
+  if (rows.length === 0) {
+    throw new BizException(SALE_RETURN_NOT_FOUND.code, SALE_RETURN_NOT_FOUND.message);
+  }
+  const r = rows[0];
+  return {
+    id: r.id,
+    returnNo: r.returnNo,
+    status: r.status,
+    version: r.version,
+    customerId: r.customerId,
+    settlement: r.settlement,
+    returnAmount: r.returnAmount,
+    remark: r.remark,
+  };
+}
+
+export function loadSaleReturnItems(tx: Prisma.TransactionClient, returnOrderId: bigint) {
+  return tx.saleReturnItem.findMany({
+    where: { returnOrderId },
+    orderBy: { productId: 'asc' },
+  });
+}
+
+export async function lockSaleCustomerIfNeeded(
+  tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  customerId: bigint | null,
+): Promise<void> {
+  if (customerId === null) return;
+  const row = await lockCustomerRow(tx, customerId);
+  assertCustomerEnabled(row);
 }
 
 export async function lockSaleProducts(
   tx: Prisma.TransactionClient,
-  ...groups: Array<ReadonlyArray<SaleItemInput | { productId: bigint | null }>>
+  ...groups: Array<ReadonlyArray<bigint | { productId: bigint | null }>>
 ): Promise<void> {
   const ids = new Set<bigint>();
   for (const group of groups) {
     for (const item of group) {
-      if ('kind' in item) {
-        if (item.kind === SALE_ITEM_KIND.STANDARD) ids.add(toDbId(item.productId));
-      } else if (item.productId != null) {
+      if (typeof item === 'bigint') {
+        ids.add(item);
+      } else if (item.productId !== null) {
         ids.add(item.productId);
       }
     }
   }
   await lockProductsForEdit(tx, ids);
-}
-
-export function assertDocEditable(
-  doc: { status: string; version: number },
-  isEditable: (status: string) => boolean,
-  expectedVersion: number | undefined,
-  opts: { code: ErrorCode; message: string; versionConflict: { code: ErrorCode; message: string } },
-): void {
-  if (!isEditable(doc.status)) throw new BizException(opts.code, opts.message);
-  if (expectedVersion !== undefined && doc.version !== expectedVersion) {
-    throw new BizException(opts.versionConflict.code, opts.versionConflict.message, {
-      currentVersion: doc.version,
-      expectedVersion,
-    });
-  }
 }
