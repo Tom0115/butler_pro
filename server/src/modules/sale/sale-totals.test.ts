@@ -2,10 +2,10 @@ import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SALE_ITEM_KIND } from '@butler/api-contracts';
 import { MoneyError } from '@butler/money-kernel';
-import type { CustomPricedSaleLine, PricedSaleLine, StandardPricedSaleLine } from './sale-line.js';
+import type { CustomSaleLine, FinalizedSaleLine, StandardSaleLine } from './sale-line.js';
 import { calculateSaleOrderTotals, computeSaleTotals } from './sale-totals.js';
 
-function standardLine(over: Partial<StandardPricedSaleLine> = {}): StandardPricedSaleLine {
+function standardLine(over: Partial<StandardSaleLine> = {}): StandardSaleLine {
   return {
     kind: SALE_ITEM_KIND.STANDARD,
     productId: 1n,
@@ -27,7 +27,7 @@ function standardLine(over: Partial<StandardPricedSaleLine> = {}): StandardPrice
   };
 }
 
-function customLine(over: Partial<CustomPricedSaleLine> = {}): CustomPricedSaleLine {
+function customLine(over: Partial<CustomSaleLine> = {}): CustomSaleLine {
   return {
     kind: SALE_ITEM_KIND.CUSTOM,
     productId: null,
@@ -50,7 +50,7 @@ function customLine(over: Partial<CustomPricedSaleLine> = {}): CustomPricedSaleL
 }
 
 test('computeSaleTotals：折前价税合计 = Σ(金额+税额)、taxTotal = Σ税额（两位精确）', () => {
-  const lines: PricedSaleLine[] = [
+  const lines: FinalizedSaleLine[] = [
     standardLine({ lineAmount: '30.00', taxAmount: '0.00' }),
     standardLine({ lineAmount: '100.00', taxAmount: '13.00' }),
     customLine({ lineAmount: '0.01', taxAmount: '0.00' }),

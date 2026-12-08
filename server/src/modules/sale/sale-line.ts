@@ -2,31 +2,26 @@ import {
   ERR,
   FINAL_PRICE_ABOVE_PRE_MESSAGE,
   SALE_ITEM_KIND,
+  SALE_ITEMS_MAX,
   type CustomSaleItemInput,
   type SaleItemInput,
   type StandardSaleItemInput,
 } from '@butler/api-contracts';
 import {
   cmpDecimal,
-  exactMoney,
   exactQuantity,
   exactRate,
   lineAmount,
   reconcileDiscountRate,
   taxOf,
 } from '@butler/money-kernel';
-import type { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { exactNonNegativeMoney } from '../../common/money/values.js';
 import { toDbId } from '../../common/utils/wire-id.js';
 import { buildItemSearchText, splitAliasText } from './item-search-text.js';
 import { assertNoDuplicateProducts, assertProductsPresent } from './sale-guard.js';
 
-type PricedSaleLineBase = {
-  productName: string;
-  unitName: string;
-  spec: string | null;
-  searchText: string;
+export type SaleLinePricing = {
   preDiscountUnitPrice: string;
   qty: string;
   finalUnitPrice: string;
@@ -34,66 +29,100 @@ type PricedSaleLineBase = {
   taxRate: string;
   lineAmount: string;
   taxAmount: string;
+};
+
+export type SaleLineProductSnapshot = {
+  name: string;
+  spec: string | null;
+  code: string;
+  aliases: string | null;
+  brandName: string | null;
+  unitName: string;
+};
+
+export type PlannedStandardSaleLine = {
+  kind: typeof SALE_ITEM_KIND.STANDARD;
+  productId: bigint;
+  pricing: SaleLinePricing;
   remark: string | null;
 };
 
-export type StandardPricedSaleLine = PricedSaleLineBase & {
+export type PlannedCustomSaleLine = {
+  kind: typeof SALE_ITEM_KIND.CUSTOM;
+  name: string;
+  unit: string;
+  spec: string | null;
+  pricing: SaleLinePricing;
+  remark: string | null;
+};
+
+export type PlannedSaleLine = PlannedStandardSaleLine | PlannedCustomSaleLine;
+
+export type PlannedSaleLines = {
+  items: readonly PlannedSaleLine[];
+  standardProductIds: readonly bigint[];
+};
+
+type FinalizedSaleLineBase = SaleLinePricing & {
+  productName: string;
+  unitName: string;
+  spec: string | null;
+  searchText: string;
+  remark: string | null;
+};
+
+export type StandardSaleLine = FinalizedSaleLineBase & {
   kind: typeof SALE_ITEM_KIND.STANDARD;
   productId: bigint;
   brandName: string | null;
   productCode: string;
 };
 
-export type CustomPricedSaleLine = PricedSaleLineBase & {
+export type CustomSaleLine = FinalizedSaleLineBase & {
   kind: typeof SALE_ITEM_KIND.CUSTOM;
   productId: null;
   brandName: null;
   productCode: null;
 };
 
-export type PricedSaleLine = StandardPricedSaleLine | CustomPricedSaleLine;
+export type FinalizedSaleLine = StandardSaleLine | CustomSaleLine;
 
-export type SaleProductSnapshot = {
-  id: bigint;
-  name: string;
-  spec: string | null;
-  code: string;
-  aliases: string | null;
-  status: string;
-  brandName: string | null;
+export type SaleItemWriteData = SaleLinePricing & {
+  productId: bigint | null;
+  productName: string;
   unitName: string;
+  spec: string | null;
+  brandName: string | null;
+  productCode: string | null;
+  searchText: string;
+  remark: string | null;
 };
 
-type PricedAmounts = {
-  preDiscountUnitPrice: string;
-  qty: string;
-  finalUnitPrice: string;
-  discountRate: string;
-  taxRate: string;
-  lineAmount: string;
-  taxAmount: string;
-};
+type ResolvedSaleLine =
+  | { kind: typeof SALE_ITEM_KIND.CUSTOM; entry: PlannedCustomSaleLine }
+  | {
+      kind: typeof SALE_ITEM_KIND.STANDARD;
+      entry: PlannedStandardSaleLine;
+      snapshot: SaleLineProductSnapshot;
+    };
 
-type PreparedStandardEntry = {
-  kind: typeof SALE_ITEM_KIND.STANDARD;
-  item: StandardSaleItemInput;
-  productId: bigint;
-  priced: PricedAmounts;
-};
+function requireNonBlankText(raw: string, message: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    throw new BizException(ERR.VALIDATION.FAILED, message);
+  }
+  return trimmed;
+}
 
-type PreparedCustomEntry = {
-  kind: typeof SALE_ITEM_KIND.CUSTOM;
-  line: CustomPricedSaleLine;
-};
+function normalizeOptionalText(raw: string | null): string | null {
+  if (raw === null) return null;
+  const trimmed = raw.trim();
+  return trimmed.length === 0 ? null : trimmed;
+}
 
-export type PreparedSaleLines = {
-  entries: ReadonlyArray<PreparedStandardEntry | PreparedCustomEntry>;
-  standardProductIds: readonly bigint[];
-};
-
-function priceSaleLine(item: SaleItemInput): PricedAmounts {
-  const preDiscountUnitPrice = exactNonNegativeMoney(item.preDiscountUnitPrice, '单价');
-  const finalUnitPrice = exactNonNegativeMoney(item.finalUnitPrice, '单价');
+function priceSaleLine(item: SaleItemInput): SaleLinePricing {
+  const preDiscountUnitPrice = exactNonNegativeMoney(item.preDiscountUnitPrice, '折前单价');
+  const finalUnitPrice = exactNonNegativeMoney(item.finalUnitPrice, '折后单价');
   if (cmpDecimal(finalUnitPrice, preDiscountUnitPrice) > 0) {
     throw new BizException(ERR.VALIDATION.FAILED, FINAL_PRICE_ABOVE_PRE_MESSAGE);
   }
@@ -102,7 +131,7 @@ function priceSaleLine(item: SaleItemInput): PricedAmounts {
   if (cmpDecimal(qty, '0') <= 0) {
     throw new BizException(ERR.VALIDATION.FAILED, '数量须大于 0');
   }
-  const taxRate = exactRate(item.taxRate);
+  const taxRate = exactRate(item.taxRate, '税率');
   const amount = lineAmount(finalUnitPrice, qty);
   return {
     preDiscountUnitPrice,
@@ -115,129 +144,129 @@ function priceSaleLine(item: SaleItemInput): PricedAmounts {
   };
 }
 
-function buildCustomSaleLine(item: CustomSaleItemInput, priced: PricedAmounts): CustomPricedSaleLine {
+function planCustomLine(item: CustomSaleItemInput): PlannedCustomSaleLine {
+  return {
+    kind: SALE_ITEM_KIND.CUSTOM,
+    name: requireNonBlankText(item.name, '自定义商品需填写名称'),
+    unit: requireNonBlankText(item.unit, '自定义商品需填写单位'),
+    spec: normalizeOptionalText(item.spec),
+    pricing: priceSaleLine(item),
+    remark: normalizeOptionalText(item.remark),
+  };
+}
+
+function planStandardLine(item: StandardSaleItemInput): PlannedStandardSaleLine {
+  return {
+    kind: SALE_ITEM_KIND.STANDARD,
+    productId: toDbId(item.productId),
+    pricing: priceSaleLine(item),
+    remark: normalizeOptionalText(item.remark),
+  };
+}
+
+function finalizeCustomLine(entry: PlannedCustomSaleLine): CustomSaleLine {
   return {
     kind: SALE_ITEM_KIND.CUSTOM,
     productId: null,
-    productName: item.name,
-    unitName: item.unit,
-    spec: item.spec,
+    productName: entry.name,
+    unitName: entry.unit,
+    spec: entry.spec,
     brandName: null,
     productCode: null,
-    searchText: buildItemSearchText({ name: item.name, spec: item.spec }),
-    ...priced,
-    remark: item.remark,
+    searchText: buildItemSearchText({ name: entry.name, spec: entry.spec }),
+    ...entry.pricing,
+    remark: entry.remark,
   };
 }
 
-function buildStandardSaleLine(
-  entry: PreparedStandardEntry,
-  snapshots: ReadonlyMap<bigint, SaleProductSnapshot>,
-): StandardPricedSaleLine {
-  const p = snapshots.get(entry.productId);
-  if (!p) {
-    assertProductsPresent([entry.productId], snapshots);
-    throw new Error(`unreachable: missing product ${entry.productId}`);
-  }
+function finalizeStandardLine(
+  entry: PlannedStandardSaleLine,
+  snapshot: SaleLineProductSnapshot,
+): StandardSaleLine {
   return {
     kind: SALE_ITEM_KIND.STANDARD,
     productId: entry.productId,
-    productName: p.name,
-    unitName: p.unitName,
-    spec: p.spec,
-    brandName: p.brandName,
-    productCode: p.code,
+    productName: snapshot.name,
+    unitName: snapshot.unitName,
+    spec: snapshot.spec,
+    brandName: snapshot.brandName,
+    productCode: snapshot.code,
     searchText: buildItemSearchText({
-      name: p.name,
-      code: p.code,
-      spec: p.spec,
-      brandName: p.brandName,
-      aliases: splitAliasText(p.aliases),
+      name: snapshot.name,
+      code: snapshot.code,
+      spec: snapshot.spec,
+      brandName: snapshot.brandName,
+      aliases: splitAliasText(snapshot.aliases),
     }),
-    ...entry.priced,
-    remark: entry.item.remark,
+    ...entry.pricing,
+    remark: entry.remark,
   };
 }
 
-export function prepareSaleLines(items: readonly SaleItemInput[]): PreparedSaleLines {
+export function planSaleLines(items: readonly SaleItemInput[]): PlannedSaleLines {
   if (items.length === 0) {
     throw new BizException(ERR.VALIDATION.FAILED, '明细不能为空');
   }
-  const uniqueDbIdSet = new Set<bigint>();
-  const entries = items.map((item): PreparedStandardEntry | PreparedCustomEntry => {
-    const priced = priceSaleLine(item);
+  if (items.length > SALE_ITEMS_MAX) {
+    throw new BizException(
+      ERR.VALIDATION.FAILED,
+      `一单最多 ${SALE_ITEMS_MAX} 行明细，请拆分成多单`,
+    );
+  }
+  const uniqueProductIds = new Set<bigint>();
+  const planned = items.map((item): PlannedSaleLine => {
     if (item.kind === SALE_ITEM_KIND.CUSTOM) {
-      return { kind: SALE_ITEM_KIND.CUSTOM, line: buildCustomSaleLine(item, priced) };
+      return planCustomLine(item);
     }
-    const productId = toDbId(item.productId);
-    uniqueDbIdSet.add(productId);
-    return { kind: SALE_ITEM_KIND.STANDARD, item, productId, priced };
+    const line = planStandardLine(item);
+    uniqueProductIds.add(line.productId);
+    return line;
   });
-  return { entries, standardProductIds: [...uniqueDbIdSet] };
+  return { items: planned, standardProductIds: [...uniqueProductIds] };
 }
 
-export async function loadSaleProductSnapshots(
-  db: Pick<Prisma.TransactionClient, 'product'>,
-  productIds: readonly bigint[],
-): Promise<Map<bigint, SaleProductSnapshot>> {
-  if (productIds.length === 0) return new Map();
-  const products = await db.product.findMany({
-    where: { id: { in: [...productIds] } },
-    select: {
-      id: true,
-      name: true,
-      spec: true,
-      code: true,
-      aliases: true,
-      status: true,
-      brand: { select: { name: true } },
-      unit: { select: { name: true } },
-    },
-  });
-  return new Map(
-    products.map((p) => [
-      p.id,
-      {
-        id: p.id,
-        name: p.name,
-        spec: p.spec,
-        code: p.code,
-        aliases: p.aliases,
-        status: p.status,
-        brandName: p.brand?.name ?? null,
-        unitName: p.unit.name,
-      },
-    ]),
+export function finalizeSaleLines(
+  planned: PlannedSaleLines,
+  snapshots: ReadonlyMap<bigint, SaleLineProductSnapshot>,
+): FinalizedSaleLine[] {
+  const standardIds: bigint[] = [];
+  const resolved: ResolvedSaleLine[] = [];
+  for (const entry of planned.items) {
+    if (entry.kind === SALE_ITEM_KIND.CUSTOM) {
+      resolved.push({ kind: SALE_ITEM_KIND.CUSTOM, entry });
+      continue;
+    }
+    standardIds.push(entry.productId);
+    const snapshot = snapshots.get(entry.productId);
+    if (snapshot !== undefined) {
+      resolved.push({ kind: SALE_ITEM_KIND.STANDARD, entry, snapshot });
+    }
+  }
+  assertProductsPresent(standardIds, snapshots);
+  assertNoDuplicateProducts(planned.items, snapshots);
+  return resolved.map((item) =>
+    item.kind === SALE_ITEM_KIND.CUSTOM
+      ? finalizeCustomLine(item.entry)
+      : finalizeStandardLine(item.entry, item.snapshot),
   );
 }
 
-export function assembleSaleLines(
-  prepared: PreparedSaleLines,
-  snapshots: ReadonlyMap<bigint, SaleProductSnapshot>,
-): PricedSaleLine[] {
-  assertProductsPresent(prepared.standardProductIds, snapshots);
-  assertNoDuplicateProducts(prepared.entries, snapshots);
-  return prepared.entries.map((entry) =>
-    entry.kind === SALE_ITEM_KIND.CUSTOM ? entry.line : buildStandardSaleLine(entry, snapshots),
-  );
-}
-
-export function toSaleItemCreateData(l: PricedSaleLine) {
+export function toSaleItemWriteData(line: FinalizedSaleLine): SaleItemWriteData {
   return {
-    productId: l.productId,
-    productName: l.productName,
-    unitName: l.unitName,
-    spec: l.spec ?? null,
-    brandName: l.brandName ?? null,
-    productCode: l.productCode ?? null,
-    searchText: l.searchText,
-    preDiscountUnitPrice: exactMoney(l.preDiscountUnitPrice),
-    qty: exactQuantity(l.qty),
-    finalUnitPrice: exactMoney(l.finalUnitPrice),
-    discountRate: l.discountRate,
-    taxRate: l.taxRate,
-    lineAmount: l.lineAmount,
-    taxAmount: l.taxAmount,
-    remark: l.remark,
+    productId: line.productId,
+    productName: line.productName,
+    unitName: line.unitName,
+    spec: line.spec,
+    brandName: line.brandName,
+    productCode: line.productCode,
+    searchText: line.searchText,
+    preDiscountUnitPrice: line.preDiscountUnitPrice,
+    qty: line.qty,
+    finalUnitPrice: line.finalUnitPrice,
+    discountRate: line.discountRate,
+    taxRate: line.taxRate,
+    lineAmount: line.lineAmount,
+    taxAmount: line.taxAmount,
+    remark: line.remark,
   };
 }

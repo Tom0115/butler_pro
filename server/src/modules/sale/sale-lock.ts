@@ -30,6 +30,17 @@ export type LockedSaleReturnOrder = {
   remark: string | null;
 };
 
+export type SaleProductSnapshot = {
+  id: bigint;
+  name: string;
+  spec: string | null;
+  code: string;
+  aliases: string | null;
+  status: string;
+  brandName: string | null;
+  unitName: string;
+};
+
 export async function lockSaleOrderForWrite(
   tx: Prisma.TransactionClient,
   id: string,
@@ -144,4 +155,40 @@ export async function lockSaleProducts(
     }
   }
   await lockProductsForEdit(tx, ids);
+}
+
+export async function loadSaleProductSnapshots(
+  db: Pick<Prisma.TransactionClient, 'product'>,
+  productIds: readonly bigint[],
+): Promise<Map<bigint, SaleProductSnapshot>> {
+  const uniqueIds = [...new Set(productIds)];
+  if (uniqueIds.length === 0) return new Map();
+  const products = await db.product.findMany({
+    where: { id: { in: uniqueIds } },
+    select: {
+      id: true,
+      name: true,
+      spec: true,
+      code: true,
+      aliases: true,
+      status: true,
+      brand: { select: { name: true } },
+      unit: { select: { name: true } },
+    },
+  });
+  return new Map(
+    products.map((p) => [
+      p.id,
+      {
+        id: p.id,
+        name: p.name,
+        spec: p.spec,
+        code: p.code,
+        aliases: p.aliases,
+        status: p.status,
+        brandName: p.brand?.name ?? null,
+        unitName: p.unit.name,
+      },
+    ]),
+  );
 }

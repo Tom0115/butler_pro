@@ -22,12 +22,12 @@ import {
 import { resolveSaleDocHead } from '../sale-head.js';
 import { nextOrderNo } from '../sale-order-no.js';
 import {
-  assembleSaleLines,
-  loadSaleProductSnapshots,
-  prepareSaleLines,
-  toSaleItemCreateData,
+  finalizeSaleLines,
+  planSaleLines,
+  toSaleItemWriteData,
 } from '../sale-line.js';
 import {
+  loadSaleProductSnapshots,
   loadSaleReturnItems,
   lockSaleCustomerIfNeeded,
   lockSaleProducts,
@@ -51,7 +51,7 @@ export class SaleReturnService {
   ) {}
 
   async create(dto: SaleReturnCreateDto, operator: AuthUser) {
-    const prepared = prepareSaleLines(dto.items);
+    const linePlan = planSaleLines(dto.items);
     const head = resolveSaleDocHead(dto);
     const returnNo = await nextOrderNo(this.prisma, 'sale_return_orders');
     return withWriteTx(
@@ -59,9 +59,9 @@ export class SaleReturnService {
       saleReturnWriteGuard('saleReturnCreate'),
       async (tx) => {
         await lockSaleCustomerIfNeeded(tx, head.customerToValidate);
-        await lockSaleProducts(tx, prepared.standardProductIds);
-        const snapshots = await loadSaleProductSnapshots(tx, prepared.standardProductIds);
-        const lines = assembleSaleLines(prepared, snapshots);
+        await lockSaleProducts(tx, linePlan.standardProductIds);
+        const snapshots = await loadSaleProductSnapshots(tx, linePlan.standardProductIds);
+        const lines = finalizeSaleLines(linePlan, snapshots);
         const requested = mergeQtyByProduct(lines);
         const returnAmount = calculateSaleReturnAmount(lines);
         const created = await tx.saleReturnOrder.create({
@@ -75,7 +75,7 @@ export class SaleReturnService {
             returnAmount,
             returnDate: parseDate(dto.returnDate),
             remark: head.remark,
-            items: { create: lines.map(toSaleItemCreateData) },
+            items: { create: lines.map(toSaleItemWriteData) },
           },
           select: { id: true },
         });
@@ -103,7 +103,7 @@ export class SaleReturnService {
   }
 
   async update(dto: SaleReturnUpdateDto, operator: AuthUser) {
-    const prepared = prepareSaleLines(dto.items);
+    const linePlan = planSaleLines(dto.items);
     return withWriteTx(
       this.prisma,
       saleReturnWriteGuard('saleReturnUpdate'),
@@ -117,9 +117,9 @@ export class SaleReturnService {
         const head = resolveSaleDocHead(dto, order);
         await lockSaleCustomerIfNeeded(tx, head.customerToValidate);
         const oldItems = await loadSaleReturnItems(tx, order.id);
-        await lockSaleProducts(tx, oldItems, prepared.standardProductIds);
-        const snapshots = await loadSaleProductSnapshots(tx, prepared.standardProductIds);
-        const lines = assembleSaleLines(prepared, snapshots);
+        await lockSaleProducts(tx, oldItems, linePlan.standardProductIds);
+        const snapshots = await loadSaleProductSnapshots(tx, linePlan.standardProductIds);
+        const lines = finalizeSaleLines(linePlan, snapshots);
         const requested = mergeQtyByProduct(lines);
         const returnAmount = calculateSaleReturnAmount(lines);
         await moveSaleStock(
@@ -150,7 +150,7 @@ export class SaleReturnService {
             tx.saleReturnOrder.findUnique({ where: { id: order.id }, select: { version: true } }),
         });
         await tx.saleReturnItem.createMany({
-          data: lines.map((line) => ({ returnOrderId: order.id, ...toSaleItemCreateData(line) })),
+          data: lines.map((line) => ({ returnOrderId: order.id, ...toSaleItemWriteData(line) })),
         });
         await moveSaleStock(
           tx,

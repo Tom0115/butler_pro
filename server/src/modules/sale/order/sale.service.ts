@@ -20,14 +20,14 @@ import {
 } from '../sale-guard.js';
 import { nextOrderNo } from '../sale-order-no.js';
 import {
-  assembleSaleLines,
-  loadSaleProductSnapshots,
-  prepareSaleLines,
-  toSaleItemCreateData,
-  type PricedSaleLine,
+  finalizeSaleLines,
+  planSaleLines,
+  toSaleItemWriteData,
+  type FinalizedSaleLine,
 } from '../sale-line.js';
 import {
   loadSaleItems,
+  loadSaleProductSnapshots,
   lockSaleCustomerIfNeeded,
   lockSaleOrderForWrite,
   lockSaleProducts,
@@ -50,7 +50,7 @@ async function rewriteSaleOrderContent(
     orderId: bigint;
     expectedVersion: number;
     headData: SaleOrderHeadWriteData;
-    lines: PricedSaleLine[];
+    lines: FinalizedSaleLine[];
     oldItems: ReadonlyArray<{ productId: bigint | null; qty: string | Prisma.Decimal }>;
     operatorId: bigint;
   },
@@ -79,7 +79,7 @@ async function rewriteSaleOrderContent(
       tx.salesOrder.findUnique({ where: { id: input.orderId }, select: { version: true } }),
   });
   await tx.salesOrderItem.createMany({
-    data: input.lines.map((line) => ({ salesOrderId: input.orderId, ...toSaleItemCreateData(line) })),
+    data: input.lines.map((line) => ({ salesOrderId: input.orderId, ...toSaleItemWriteData(line) })),
   });
   await moveSaleStock(tx, input.orderId, INVENTORY_BIZ_TYPES.SALE_OUT, input.lines, input.operatorId);
 }
@@ -93,7 +93,7 @@ export class SaleService {
   ) {}
 
   async create(dto: SalesCreateDto, operator: AuthUser) {
-    const prepared = prepareSaleLines(dto.items);
+    const linePlan = planSaleLines(dto.items);
     const headPlan = planSaleOrderHead(dto);
     const orderNo = await nextOrderNo(this.prisma, 'sales_orders');
     return withWriteTx(
@@ -101,10 +101,10 @@ export class SaleService {
       saleOrderWriteGuard('salesCreate'),
       async (tx) => {
         await lockSaleCustomerIfNeeded(tx, headPlan.customerToValidate);
-        await lockSaleProducts(tx, prepared.standardProductIds);
-        const snapshots = await loadSaleProductSnapshots(tx, prepared.standardProductIds);
-        const lines = assembleSaleLines(prepared, snapshots);
-        assertProductsSellable(prepared.standardProductIds, snapshots);
+        await lockSaleProducts(tx, linePlan.standardProductIds);
+        const snapshots = await loadSaleProductSnapshots(tx, linePlan.standardProductIds);
+        const lines = finalizeSaleLines(linePlan, snapshots);
+        assertProductsSellable(linePlan.standardProductIds, snapshots);
         const totals = calculateSaleOrderTotals(lines, headPlan.requestedDiscount);
         const { writeData } = finalizeSaleOrderHead(headPlan, totals);
         const created = await tx.salesOrder.create({
@@ -113,7 +113,7 @@ export class SaleService {
             status: SALE_DOC_STATUS.COMPLETED,
             creatorId: operator.id,
             ...writeData,
-            items: { create: lines.map(toSaleItemCreateData) },
+            items: { create: lines.map(toSaleItemWriteData) },
           },
         });
         await moveSaleStock(tx, created.id, INVENTORY_BIZ_TYPES.SALE_OUT, lines, operator.id);
@@ -131,7 +131,7 @@ export class SaleService {
   }
 
   async update(dto: SalesUpdateDto, operator: AuthUser) {
-    const prepared = prepareSaleLines(dto.items);
+    const linePlan = planSaleLines(dto.items);
     return withWriteTx(
       this.prisma,
       saleOrderWriteGuard('salesUpdate'),
@@ -145,10 +145,10 @@ export class SaleService {
         const headPlan = planSaleOrderHead(dto, doc);
         await lockSaleCustomerIfNeeded(tx, headPlan.customerToValidate);
         const oldItems = await loadSaleItems(tx, doc.id);
-        await lockSaleProducts(tx, oldItems, prepared.standardProductIds);
-        const snapshots = await loadSaleProductSnapshots(tx, prepared.standardProductIds);
-        const lines = assembleSaleLines(prepared, snapshots);
-        assertProductsSellable(diffAddedProductIds(oldItems, prepared.standardProductIds), snapshots);
+        await lockSaleProducts(tx, oldItems, linePlan.standardProductIds);
+        const snapshots = await loadSaleProductSnapshots(tx, linePlan.standardProductIds);
+        const lines = finalizeSaleLines(linePlan, snapshots);
+        assertProductsSellable(diffAddedProductIds(oldItems, linePlan.standardProductIds), snapshots);
         const totals = calculateSaleOrderTotals(lines, headPlan.requestedDiscount);
         const { writeData, changed } = finalizeSaleOrderHead(headPlan, totals, doc);
         await rewriteSaleOrderContent(tx, {
