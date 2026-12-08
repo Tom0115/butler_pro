@@ -23,13 +23,13 @@ function makeHarness(
   const products: unknown[] = options.products ?? [
     {
       id: 1n,
-      name: '商品A',
       code: 'C1',
+      name: '商品A',
       spec: null,
       aliases: null,
       status: 'enabled',
-      brand: null,
-      unit: { name: '箱' },
+      brandName: null,
+      unitName: '箱',
     },
   ];
 
@@ -60,6 +60,10 @@ function makeHarness(
           },
         ];
       }
+      if (text.includes('FROM sale_return_items')) {
+        events.push('items');
+        return [{ productId: 1n, qty: '2.00' }];
+      }
       if (text.includes('order_no_counters')) return [{ seq: 1 }];
       if (text.includes('FROM inventories')) {
         return [{ id: 1n, qty: '0.00' }];
@@ -68,13 +72,11 @@ function makeHarness(
         events.push('lock');
         return [];
       }
-      return [];
-    },
-    product: {
-      findMany: async () => {
+      if (text.includes('FROM products p')) {
         events.push('snapshot');
         return products;
-      },
+      }
+      return [];
     },
     saleReturnOrder: {
       create: async (args: { data: { salesOrderId?: unknown; customerId?: unknown; settlement?: unknown } }) => {
@@ -89,10 +91,6 @@ function makeHarness(
       findUnique: async () => ({ version: options.orderVersion ?? 1 }),
     },
     saleReturnItem: {
-      findMany: async () => {
-        events.push('items');
-        return [{ productId: 1n, qty: '2' }];
-      },
       deleteMany: async () => {
         events.push('delete');
         return { count: 1 };
@@ -111,7 +109,6 @@ function makeHarness(
   };
 
   const prisma = {
-    product: { findMany: async () => products },
     $transaction: async (cb: (t: unknown) => Promise<unknown>) => cb(tx),
     $queryRaw: async () => {
       events.push('orderNo');
@@ -140,8 +137,8 @@ function idx(events: string[], name: string): number {
   return events.indexOf(name);
 }
 
-describe('SaleReturnService 建单/改单：先锁 products 行，再读商品快照', () => {
-  it('create：锁 products 早于事务内 buildReturnLines 快照读，且早于落单', async () => {
+describe('SaleReturnService 建单/改单：先单表锁 products 行，再单 SQL 取商品快照', () => {
+  it('create：事务外取号 → 单表锁 products → 单 SQL 快照 → 落单，审计同事务', async () => {
     const { service, events, auditTx } = makeHarness();
     await service.create(
       {
@@ -156,8 +153,7 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
     const iSnap = idx(events, 'snapshot');
     const iInsert = idx(events, 'insert');
     assert.ok(iOrderNo >= 0 && iOrderNo < iLock, `取号必须在业务事务（锁商品）之前，事件=${events.join(',')}`);
-    assert.ok(iLock >= 0, `缺少锁 products 行，事件=${events.join(',')}`);
-    assert.ok(iSnap > iLock, `快照读必须晚于锁，事件=${events.join(',')}`);
+    assert.ok(iLock >= 0 && iSnap > iLock, `快照读必须晚于商品锁，事件=${events.join(',')}`);
     assert.ok(iInsert > iSnap, `落单必须晚于快照读，事件=${events.join(',')}`);
     assert.equal(auditTx.at(-1), true, '建单审计必须在事务内');
   });
@@ -181,7 +177,7 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
     assert.equal(data.settlement, 'credit');
   });
 
-  it('update：锁 products 早于重算快照读，且早于落单/扣库', async () => {
+  it('update：单头锁 → 旧明细 → 单表锁 products → 单 SQL 快照 → 冲正扣库', async () => {
     const { service, events, auditTx, detailTx } = makeHarness();
     await service.update(
       {
@@ -194,12 +190,12 @@ describe('SaleReturnService 建单/改单：先锁 products 行，再读商品�
       operator,
     );
     const iHeader = idx(events, 'headerLock');
+    const iItems = idx(events, 'items');
     const iLock = idx(events, 'lock');
     const iSnap = idx(events, 'snapshot');
     const iStock = idx(events, 'changeStock');
     assert.ok(iHeader >= 0, `缺少退货单头锁，事件=${events.join(',')}`);
-    assert.ok(iLock > iHeader, `退货单头锁必须先于商品锁，事件=${events.join(',')}`);
-    assert.ok(iSnap > iLock, `快照读必须晚于锁，事件=${events.join(',')}`);
+    assert.ok(iItems > iHeader && iLock > iItems && iSnap > iLock, `锁序应为退货单头→旧明细→商品锁→快照，事件=${events.join(',')}`);
     assert.ok(iStock > iSnap, `扣库必须晚于快照读，事件=${events.join(',')}`);
     assert.equal(auditTx.at(-1), true, '改单审计必须在事务内');
     assert.equal(detailTx.at(-1), true, '改单响应必须在事务内读取');

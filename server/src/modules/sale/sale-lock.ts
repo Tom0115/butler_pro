@@ -1,22 +1,39 @@
-import type { SaleDocStatus, Settlement } from '@butler/api-contracts';
-import type { Prisma } from '../../generated/prisma-client/client.js';
+import {
+  DAY_SHAPE,
+  ERR,
+  isRealCalendarDay,
+  PRODUCT_STATUS,
+  SALE_DOC_STATUS,
+  SETTLEMENT,
+  type ProductStatus,
+  type SaleDocStatus,
+  type Settlement,
+} from '@butler/api-contracts';
+import { exactMoney, exactQuantity } from '@butler/money-kernel';
+import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { toDbId } from '../../common/utils/wire-id.js';
+import { compareDbId } from '../../common/utils/wire-id.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../customer/customer-lock.js';
 import { lockProductsForEdit } from '../product/item/product-lock.js';
-import { SALE_ORDER_NOT_FOUND, SALE_RETURN_NOT_FOUND } from './sale-guard.js';
+import {
+  SALE_ORDER_NOT_FOUND,
+  SALE_RETURN_NOT_FOUND,
+  type SaleGuardError,
+} from './sale-guard.js';
+
+export type SaleLockTx = Pick<Prisma.TransactionClient, '$queryRaw'>;
 
 export type LockedSaleOrder = {
   id: bigint;
-  status: string;
   orderNo: string;
+  status: SaleDocStatus;
+  version: number;
   customerId: bigint | null;
   settlement: Settlement;
   totalAmount: string;
   discountAmount: string;
   saleDate: string;
   remark: string | null;
-  version: number;
 };
 
 export type LockedSaleReturnOrder = {
@@ -30,165 +47,281 @@ export type LockedSaleReturnOrder = {
   remark: string | null;
 };
 
+export type LockedSaleItem = {
+  productId: bigint | null;
+  qty: string;
+};
+
 export type SaleProductSnapshot = {
   id: bigint;
+  code: string;
   name: string;
   spec: string | null;
+  aliases: string | null;
+  status: ProductStatus;
+  brandName: string | null;
+  unitName: string;
+};
+
+export type SaleCustomerLockTarget = {
+  customerToValidate: bigint | null;
+};
+
+export type SaleProductLockTarget = {
+  lockIds: readonly bigint[];
+  snapshotIds?: readonly bigint[];
+};
+
+type RawSaleOrderRow = {
+  id: bigint;
+  orderNo: string;
+  status: string;
+  version: number;
+  customerId: bigint | null;
+  settlement: string;
+  totalAmount: string;
+  discountAmount: string;
+  saleDate: string;
+  remark: string | null;
+};
+
+type RawSaleReturnOrderRow = {
+  id: bigint;
+  returnNo: string;
+  status: string;
+  version: number;
+  customerId: bigint | null;
+  settlement: string;
+  returnAmount: string;
+  remark: string | null;
+};
+
+type RawSaleItemRow = {
+  productId: bigint | null;
+  qty: string;
+};
+
+type RawProductSnapshotRow = {
+  id: bigint;
   code: string;
+  name: string;
+  spec: string | null;
   aliases: string | null;
   status: string;
   brandName: string | null;
   unitName: string;
 };
 
-export async function lockSaleOrderForWrite(
-  tx: Prisma.TransactionClient,
-  id: string,
-): Promise<LockedSaleOrder> {
-  const rows = await tx.$queryRaw<
-    Array<{
-      id: bigint;
-      status: string;
-      order_no: string;
-      customer_id: bigint | null;
-      settlement: string;
-      total_amount: string;
-      discount_amount: string;
-      sale_date: string;
-      remark: string | null;
-      version: number;
-    }>
-  >`
-    SELECT id, status::text AS status, order_no, customer_id, settlement::text AS settlement,
-           total_amount::text AS total_amount, discount_amount::text AS discount_amount,
-           sale_date::text AS sale_date, remark, version
-    FROM sales_orders WHERE id = ${toDbId(id)} FOR UPDATE
-  `;
-  if (rows.length === 0) throw new BizException(SALE_ORDER_NOT_FOUND.code, SALE_ORDER_NOT_FOUND.message);
-  const r = rows[0];
+const SALE_DOC_STATUS_SET: ReadonlySet<string> = new Set(Object.values(SALE_DOC_STATUS));
+const SETTLEMENT_SET: ReadonlySet<string> = new Set(Object.values(SETTLEMENT));
+const PRODUCT_STATUS_SET: ReadonlySet<string> = new Set(Object.values(PRODUCT_STATUS));
+
+function corruptLockField(field: string): never {
+  throw new BizException(
+    ERR.SYSTEM.DATA_CONFLICT,
+    `单据锁读字段异常（${field}），请刷新后重试；持续出现请联系管理员`,
+  );
+}
+
+function parseEnumValue<T extends string>(
+  value: unknown,
+  allowed: ReadonlySet<string>,
+  field: string,
+): T {
+  if (typeof value === 'string' && allowed.has(value)) {
+    return value as T;
+  }
+  corruptLockField(field);
+}
+
+function parseCalendarDay(value: unknown, field: string): string {
+  if (typeof value === 'string' && DAY_SHAPE.test(value) && isRealCalendarDay(value)) {
+    return value;
+  }
+  corruptLockField(field);
+}
+
+function parseMoneyText(value: unknown, field: string): string {
+  if (typeof value !== 'string') corruptLockField(field);
+  try {
+    return exactMoney(value);
+  } catch {
+    corruptLockField(field);
+  }
+}
+
+function parseQuantityText(value: unknown, field: string): string {
+  if (typeof value !== 'string') corruptLockField(field);
+  try {
+    return exactQuantity(value);
+  } catch {
+    corruptLockField(field);
+  }
+}
+
+function parseLockedDoc<TRaw, TDoc>(
+  rows: readonly TRaw[],
+  notFound: SaleGuardError,
+  map: (row: TRaw) => TDoc,
+): TDoc {
+  const row = rows[0];
+  if (!row) {
+    throw new BizException(notFound.code, notFound.message);
+  }
+  return map(row);
+}
+
+function toLockedSaleItem(row: RawSaleItemRow): LockedSaleItem {
   return {
-    id: r.id,
-    status: r.status,
-    orderNo: r.order_no,
-    customerId: r.customer_id,
-    settlement: r.settlement as Settlement,
-    totalAmount: r.total_amount,
-    discountAmount: r.discount_amount,
-    saleDate: r.sale_date,
-    remark: r.remark,
-    version: r.version,
+    productId: row.productId,
+    qty: parseQuantityText(row.qty, 'qty'),
   };
 }
 
-export function loadSaleItems(tx: Prisma.TransactionClient, orderId: bigint) {
-  return tx.salesOrderItem.findMany({
-    where: { salesOrderId: orderId },
-    orderBy: { productId: 'asc' },
-  });
+function toProductSnapshot(row: RawProductSnapshotRow): SaleProductSnapshot {
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    spec: row.spec,
+    aliases: row.aliases,
+    status: parseEnumValue<ProductStatus>(row.status, PRODUCT_STATUS_SET, 'product.status'),
+    brandName: row.brandName,
+    unitName: row.unitName,
+  };
+}
+
+async function queryProductSnapshots(
+  tx: SaleLockTx,
+  ids: readonly bigint[],
+): Promise<Map<bigint, SaleProductSnapshot>> {
+  const unique = [...new Set(ids)].sort(compareDbId);
+  if (unique.length === 0) return new Map();
+  const rows = await tx.$queryRaw<RawProductSnapshotRow[]>`
+    SELECT p.id, p.code, p.name, p.spec, p.aliases, p.status::text AS status,
+           b.name AS "brandName", u.name AS "unitName"
+    FROM products p
+    LEFT JOIN brands b ON b.id = p.brand_id
+    INNER JOIN units u ON u.id = p.unit_id
+    WHERE p.id IN (${Prisma.join(unique)})
+    ORDER BY p.id
+  `;
+  const snapshots = new Map<bigint, SaleProductSnapshot>();
+  for (const row of rows) {
+    snapshots.set(row.id, toProductSnapshot(row));
+  }
+  return snapshots;
+}
+
+export async function lockSaleOrderForWrite(
+  tx: SaleLockTx,
+  orderId: bigint,
+): Promise<LockedSaleOrder> {
+  const rows = await tx.$queryRaw<RawSaleOrderRow[]>`
+    SELECT id, order_no AS "orderNo", status::text AS status, version,
+           customer_id AS "customerId", settlement::text AS settlement,
+           total_amount::text AS "totalAmount", discount_amount::text AS "discountAmount",
+           to_char(sale_date, 'YYYY-MM-DD') AS "saleDate", remark
+    FROM sales_orders
+    WHERE id = ${orderId}
+    FOR UPDATE
+  `;
+  return parseLockedDoc(rows, SALE_ORDER_NOT_FOUND, (r) => ({
+    id: r.id,
+    orderNo: r.orderNo,
+    status: parseEnumValue<SaleDocStatus>(r.status, SALE_DOC_STATUS_SET, 'salesOrder.status'),
+    version: r.version,
+    customerId: r.customerId,
+    settlement: parseEnumValue<Settlement>(r.settlement, SETTLEMENT_SET, 'salesOrder.settlement'),
+    totalAmount: parseMoneyText(r.totalAmount, 'salesOrder.totalAmount'),
+    discountAmount: parseMoneyText(r.discountAmount, 'salesOrder.discountAmount'),
+    saleDate: parseCalendarDay(r.saleDate, 'salesOrder.saleDate'),
+    remark: r.remark,
+  }));
 }
 
 export async function lockSaleReturnOrderForWrite(
-  tx: Prisma.TransactionClient,
-  id: string,
+  tx: SaleLockTx,
+  returnOrderId: bigint,
 ): Promise<LockedSaleReturnOrder> {
-  const rows = await tx.$queryRaw<
-    Array<{
-      id: bigint;
-      returnNo: string;
-      status: SaleDocStatus;
-      version: number;
-      customerId: bigint | null;
-      settlement: Settlement;
-      returnAmount: string;
-      remark: string | null;
-    }>
-  >`
+  const rows = await tx.$queryRaw<RawSaleReturnOrderRow[]>`
     SELECT id, return_no AS "returnNo", status::text AS status, version,
            customer_id AS "customerId", settlement::text AS settlement,
            return_amount::text AS "returnAmount", remark
-    FROM sale_return_orders WHERE id = ${toDbId(id)} FOR UPDATE
+    FROM sale_return_orders
+    WHERE id = ${returnOrderId}
+    FOR UPDATE
   `;
-  if (rows.length === 0) {
-    throw new BizException(SALE_RETURN_NOT_FOUND.code, SALE_RETURN_NOT_FOUND.message);
-  }
-  const r = rows[0];
-  return {
+  return parseLockedDoc(rows, SALE_RETURN_NOT_FOUND, (r) => ({
     id: r.id,
     returnNo: r.returnNo,
-    status: r.status,
+    status: parseEnumValue<SaleDocStatus>(r.status, SALE_DOC_STATUS_SET, 'saleReturn.status'),
     version: r.version,
     customerId: r.customerId,
-    settlement: r.settlement,
-    returnAmount: r.returnAmount,
+    settlement: parseEnumValue<Settlement>(r.settlement, SETTLEMENT_SET, 'saleReturn.settlement'),
+    returnAmount: parseMoneyText(r.returnAmount, 'saleReturn.returnAmount'),
     remark: r.remark,
-  };
-}
-
-export function loadSaleReturnItems(tx: Prisma.TransactionClient, returnOrderId: bigint) {
-  return tx.saleReturnItem.findMany({
-    where: { returnOrderId },
-    orderBy: { productId: 'asc' },
-  });
+  }));
 }
 
 export async function lockSaleCustomerIfNeeded(
-  tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
-  customerId: bigint | null,
+  tx: SaleLockTx,
+  target: SaleCustomerLockTarget,
 ): Promise<void> {
-  if (customerId === null) return;
-  const row = await lockCustomerRow(tx, customerId);
+  if (target.customerToValidate === null) return;
+  const row = await lockCustomerRow(tx, target.customerToValidate);
   assertCustomerEnabled(row);
 }
 
-export async function lockSaleProducts(
-  tx: Prisma.TransactionClient,
-  ...groups: Array<ReadonlyArray<bigint | { productId: bigint | null }>>
-): Promise<void> {
-  const ids = new Set<bigint>();
-  for (const group of groups) {
-    for (const item of group) {
-      if (typeof item === 'bigint') {
-        ids.add(item);
-      } else if (item.productId !== null) {
-        ids.add(item.productId);
-      }
-    }
-  }
-  await lockProductsForEdit(tx, ids);
+export async function loadSaleItems(tx: SaleLockTx, orderId: bigint): Promise<LockedSaleItem[]> {
+  const rows = await tx.$queryRaw<RawSaleItemRow[]>`
+    SELECT product_id AS "productId", qty::text AS qty
+    FROM sales_order_items
+    WHERE sales_order_id = ${orderId}
+    ORDER BY product_id ASC NULLS LAST, id ASC
+  `;
+  return rows.map(toLockedSaleItem);
 }
 
-export async function loadSaleProductSnapshots(
-  db: Pick<Prisma.TransactionClient, 'product'>,
+export async function loadSaleReturnItems(
+  tx: SaleLockTx,
+  returnOrderId: bigint,
+): Promise<LockedSaleItem[]> {
+  const rows = await tx.$queryRaw<RawSaleItemRow[]>`
+    SELECT product_id AS "productId", qty::text AS qty
+    FROM sale_return_items
+    WHERE return_order_id = ${returnOrderId}
+    ORDER BY product_id ASC NULLS LAST, id ASC
+  `;
+  return rows.map(toLockedSaleItem);
+}
+
+export function extractSaleItemProductIds(
+  items: ReadonlyArray<{ productId: bigint | null }>,
+): bigint[] {
+  const ids: bigint[] = [];
+  for (const item of items) {
+    if (item.productId !== null) ids.push(item.productId);
+  }
+  return ids;
+}
+
+export async function lockSaleProducts(
+  tx: SaleLockTx,
   productIds: readonly bigint[],
+): Promise<void> {
+  await lockProductsForEdit(tx, productIds);
+}
+
+export async function lockAndLoadSaleProducts(
+  tx: SaleLockTx,
+  target: SaleProductLockTarget,
 ): Promise<Map<bigint, SaleProductSnapshot>> {
-  const uniqueIds = [...new Set(productIds)];
-  if (uniqueIds.length === 0) return new Map();
-  const products = await db.product.findMany({
-    where: { id: { in: uniqueIds } },
-    select: {
-      id: true,
-      name: true,
-      spec: true,
-      code: true,
-      aliases: true,
-      status: true,
-      brand: { select: { name: true } },
-      unit: { select: { name: true } },
-    },
-  });
-  return new Map(
-    products.map((p) => [
-      p.id,
-      {
-        id: p.id,
-        name: p.name,
-        spec: p.spec,
-        code: p.code,
-        aliases: p.aliases,
-        status: p.status,
-        brandName: p.brand?.name ?? null,
-        unitName: p.unit.name,
-      },
-    ]),
-  );
+  const snapshotIds = target.snapshotIds ?? target.lockIds;
+  const idsToLock =
+    target.snapshotIds === undefined ? target.lockIds : [...target.lockIds, ...target.snapshotIds];
+  if (idsToLock.length === 0) return new Map();
+  await lockProductsForEdit(tx, idsToLock);
+  if (snapshotIds.length === 0) return new Map();
+  return queryProductSnapshots(tx, snapshotIds);
 }

@@ -157,7 +157,8 @@ const REGISTRY = [
       [/lockSaleOrderForWrite\(/, '销售单写锁必须走 lockSaleOrderForWrite 单源'],
       [/lockSaleReturnOrderForWrite\(/, '退货单写锁必须走 lockSaleReturnOrderForWrite 单源'],
       [/lockSaleCustomerIfNeeded\(/, '客户 FOR SHARE 锁校验必须归位 sale-lock.ts'],
-      [/lockSaleProducts\(/, '销售域商品行锁唯一入口（锁序 products→inventories 上游）'],
+      [/lockSaleProducts\(/, '销售域商品纯锁入口（作废路径，锁序 products→inventories 上游）'],
+      [/lockAndLoadSaleProducts\(/, '销售域商品锁读合一入口（先单表 FOR NO KEY UPDATE 锁商品再单 SQL 取快照，封死漏锁直读与 PG EPQ 连接丢行）'],
     ],
     methods: {},
   },
@@ -330,14 +331,14 @@ const REGISTRY = [
       [/version: \{ increment: 1 \}/, '单据写必须推进 version'],
     ],
     methods: {
-      create: [WRITE_TX, AUDIT_TX, SALE_LOG_ENTRY('saleCreateLogEntry'), [/lockSaleProducts\(/, '开单必须先锁商品行（锁序 products→inventories）']],
+      create: [WRITE_TX, AUDIT_TX, SALE_LOG_ENTRY('saleCreateLogEntry'), [/lockAndLoadSaleProducts\(/, '开单必须先锁商品行再读快照（lockAndLoadSaleProducts，锁序 products→inventories）']],
       update: [
         WRITE_TX,
         AUDIT_TX,
         SALE_LOG_ENTRY('saleUpdateLogEntry'),
         [/lockSaleOrderForWrite\(/, '编辑必须先锁单头校验状态'],
         [/casExpect\(doc, SALE_ORDER_CAS/, '编辑必须显式断言乐观锁版本（casExpect 原语）'],
-        [/lockSaleProducts\(/, '编辑必须锁「旧∪新」明细商品行（锁序 products→inventories）'],
+        [/lockAndLoadSaleProducts\(/, '编辑必须锁「旧∪新」明细商品行并取新明细快照（lockAndLoadSaleProducts，锁序 products→inventories）'],
         [/rewriteSaleOrderContent\(/, '编辑必须走替换件（version 推进与 CAS 写头在其内）'],
       ],
       cancel: [
@@ -353,14 +354,14 @@ const REGISTRY = [
   {
     file: 'server/src/modules/sale/return/sale-return.service.ts',
     methods: {
-      create: [WRITE_TX, AUDIT_TX, SALE_LOG_ENTRY('saleReturnCreateLogEntry'), [/lockSaleProducts\(/, '退货开单必须先锁商品行（锁序 products→inventories）']],
+      create: [WRITE_TX, AUDIT_TX, SALE_LOG_ENTRY('saleReturnCreateLogEntry'), [/lockAndLoadSaleProducts\(/, '退货开单必须先锁商品行再读快照（lockAndLoadSaleProducts，锁序 products→inventories）']],
       update: [
         WRITE_TX,
         AUDIT_TX,
         SALE_LOG_ENTRY('saleReturnUpdateLogEntry'),
         [/lockSaleReturnOrderForWrite\(/, '退货编辑必须先锁单头校验状态'],
         [/casExpect\(order, SALE_RETURN_CAS/, '退货编辑必须显式断言乐观锁版本（casExpect 原语）'],
-        [/lockSaleProducts\(/, '退货编辑必须锁「旧∪新」明细商品行（锁序 products→inventories）'],
+        [/lockAndLoadSaleProducts\(/, '退货编辑必须锁「旧∪新」明细商品行并取新明细快照（lockAndLoadSaleProducts，锁序 products→inventories）'],
         [/version: \{ increment: 1 \}/, '退货编辑必须推进 version'],
       ],
       cancel: [
@@ -425,7 +426,7 @@ const CHANGE_STOCK_CALLERS = {
   'server/src/modules/inventory/inventory-adjust.service.ts':
     '函数内先 lockProductForEdit(tx, productId) 再 changeStock',
   'server/src/modules/sale/sale-stock.ts':
-    '销售域四动线（sale_out/reverse_sale/sale_return/reverse_return）唯一动库出口；商品行锁在上游：开单先 lockSaleProducts，编辑/作废先锁单头与「旧∪新」明细（order/return 两 service）',
+    '销售域四动线（sale_out/reverse_sale/sale_return/reverse_return）唯一动库出口；商品行锁在上游：开单/编辑经 lockAndLoadSaleProducts（先单表 FOR NO KEY UPDATE 锁商品再单 SQL 取快照），作废经 lockSaleProducts 锁旧明细（order/return 两 service）',
 };
 
 const STOCK_WRITE_RE = /\b(?:changeStock|applyOpeningStock)\(/;

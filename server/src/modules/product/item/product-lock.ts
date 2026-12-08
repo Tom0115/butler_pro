@@ -1,16 +1,21 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
+import { compareDbId } from '../../../common/utils/wire-id.js';
+
+export type ProductLockTx = Pick<Prisma.TransactionClient, '$queryRaw'>;
 
 export async function lockProductsForEdit(
-  tx: Prisma.TransactionClient,
+  tx: ProductLockTx,
   ids: Iterable<bigint>,
 ): Promise<void> {
-  const unique = [...new Set(ids)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const unique = [...new Set(ids)].sort(compareDbId);
   if (unique.length === 0) return;
-  await tx.$queryRaw`SELECT id FROM products WHERE id IN (${Prisma.join(unique)}) ORDER BY id FOR NO KEY UPDATE`;
+  await tx.$queryRaw`
+    SELECT id FROM products WHERE id IN (${Prisma.join(unique)}) ORDER BY id FOR NO KEY UPDATE
+  `;
 }
 
 export async function lockProductForEdit(
-  tx: Prisma.TransactionClient,
+  tx: ProductLockTx,
   id: bigint,
 ): Promise<
   { id: bigint; name: string; spec: string | null; code: string; brandName: string | null } | null

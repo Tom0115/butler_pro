@@ -1,6 +1,5 @@
 import { SALE_ITEM_KIND } from '@butler/api-contracts';
 import { splitOrderDiscount, sumMoney, sumQuantity } from '@butler/money-kernel';
-import { Prisma } from '../../generated/prisma-client/client.js';
 import type { FinalizedSaleLine } from './sale-line.js';
 
 export function computeSaleTotals(lines: readonly FinalizedSaleLine[]): { gross: string; taxTotal: string } {
@@ -31,6 +30,6 @@ export function mergeQtyByProduct(lines: readonly FinalizedSaleLine[]): Map<bigi
   return new Map([...m.entries()].map(([productId, qtys]) => [productId, sumQuantity(qtys)]));
 }
 
-export function sumQty(items: Array<{ qty: string | Prisma.Decimal }>): string {
+export function sumQty(items: ReadonlyArray<{ qty: string }>): string {
   return sumQuantity(items.map((item) => item.qty));
 }

@@ -27,8 +27,9 @@ import {
   toSaleItemWriteData,
 } from '../sale-line.js';
 import {
-  loadSaleProductSnapshots,
+  extractSaleItemProductIds,
   loadSaleReturnItems,
+  lockAndLoadSaleProducts,
   lockSaleCustomerIfNeeded,
   lockSaleProducts,
   lockSaleReturnOrderForWrite,
@@ -58,9 +59,10 @@ export class SaleReturnService {
       this.prisma,
       saleReturnWriteGuard('saleReturnCreate'),
       async (tx) => {
-        await lockSaleCustomerIfNeeded(tx, head.customerToValidate);
-        await lockSaleProducts(tx, linePlan.standardProductIds);
-        const snapshots = await loadSaleProductSnapshots(tx, linePlan.standardProductIds);
+        await lockSaleCustomerIfNeeded(tx, head);
+        const snapshots = await lockAndLoadSaleProducts(tx, {
+          lockIds: linePlan.standardProductIds,
+        });
         const lines = finalizeSaleLines(linePlan, snapshots);
         const requested = mergeQtyByProduct(lines);
         const returnAmount = calculateSaleReturnAmount(lines);
@@ -103,22 +105,25 @@ export class SaleReturnService {
   }
 
   async update(dto: SaleReturnUpdateDto, operator: AuthUser) {
+    const returnOrderId = toDbId(dto.id);
     const linePlan = planSaleLines(dto.items);
     return withWriteTx(
       this.prisma,
       saleReturnWriteGuard('saleReturnUpdate'),
       async (tx) => {
-        const order = await lockSaleReturnOrderForWrite(tx, dto.id);
+        const order = await lockSaleReturnOrderForWrite(tx, returnOrderId);
         assertSaleDocActive(order.status, {
           code: ERR.SALE.RETURN_NOT_EDITABLE,
           message: '仅已确认的退货单可编辑',
         });
         casExpect(order, SALE_RETURN_CAS, dto.expectedVersion);
         const head = resolveSaleDocHead(dto, order);
-        await lockSaleCustomerIfNeeded(tx, head.customerToValidate);
+        await lockSaleCustomerIfNeeded(tx, head);
         const oldItems = await loadSaleReturnItems(tx, order.id);
-        await lockSaleProducts(tx, oldItems, linePlan.standardProductIds);
-        const snapshots = await loadSaleProductSnapshots(tx, linePlan.standardProductIds);
+        const snapshots = await lockAndLoadSaleProducts(tx, {
+          lockIds: [...extractSaleItemProductIds(oldItems), ...linePlan.standardProductIds],
+          snapshotIds: linePlan.standardProductIds,
+        });
         const lines = finalizeSaleLines(linePlan, snapshots);
         const requested = mergeQtyByProduct(lines);
         const returnAmount = calculateSaleReturnAmount(lines);
@@ -186,17 +191,18 @@ export class SaleReturnService {
   }
 
   async cancel(dto: SaleReturnCancelDto, operator: AuthUser) {
+    const returnOrderId = toDbId(dto.id);
     return withWriteTx(
       this.prisma,
       saleReturnWriteGuard('saleReturnCancel'),
       async (tx) => {
-        const order = await lockSaleReturnOrderForWrite(tx, dto.id);
+        const order = await lockSaleReturnOrderForWrite(tx, returnOrderId);
         assertSaleDocActive(order.status, {
           code: ERR.SALE.RETURN_NOT_CANCELLABLE,
           message: '该退货单已作废',
         });
         const items = await loadSaleReturnItems(tx, order.id);
-        await lockSaleProducts(tx, items);
+        await lockSaleProducts(tx, extractSaleItemProductIds(items));
         await moveSaleStock(
           tx,
           order.id,

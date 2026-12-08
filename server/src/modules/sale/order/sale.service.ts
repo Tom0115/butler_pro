@@ -11,6 +11,7 @@ import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import { casExpect, casWrite } from '../../../common/crud/cas.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
 import {
   assertProductsSellable,
   assertSaleDocActive,
@@ -26,11 +27,13 @@ import {
   type FinalizedSaleLine,
 } from '../sale-line.js';
 import {
+  extractSaleItemProductIds,
   loadSaleItems,
-  loadSaleProductSnapshots,
+  lockAndLoadSaleProducts,
   lockSaleCustomerIfNeeded,
   lockSaleOrderForWrite,
   lockSaleProducts,
+  type LockedSaleItem,
 } from '../sale-lock.js';
 import {
   finalizeSaleOrderHead,
@@ -51,7 +54,7 @@ async function rewriteSaleOrderContent(
     expectedVersion: number;
     headData: SaleOrderHeadWriteData;
     lines: FinalizedSaleLine[];
-    oldItems: ReadonlyArray<{ productId: bigint | null; qty: string | Prisma.Decimal }>;
+    oldItems: readonly LockedSaleItem[];
     operatorId: bigint;
   },
 ): Promise<void> {
@@ -100,9 +103,10 @@ export class SaleService {
       this.prisma,
       saleOrderWriteGuard('salesCreate'),
       async (tx) => {
-        await lockSaleCustomerIfNeeded(tx, headPlan.customerToValidate);
-        await lockSaleProducts(tx, linePlan.standardProductIds);
-        const snapshots = await loadSaleProductSnapshots(tx, linePlan.standardProductIds);
+        await lockSaleCustomerIfNeeded(tx, headPlan);
+        const snapshots = await lockAndLoadSaleProducts(tx, {
+          lockIds: linePlan.standardProductIds,
+        });
         const lines = finalizeSaleLines(linePlan, snapshots);
         assertProductsSellable(linePlan.standardProductIds, snapshots);
         const totals = calculateSaleOrderTotals(lines, headPlan.requestedDiscount);
@@ -131,22 +135,25 @@ export class SaleService {
   }
 
   async update(dto: SalesUpdateDto, operator: AuthUser) {
+    const orderId = toDbId(dto.id);
     const linePlan = planSaleLines(dto.items);
     return withWriteTx(
       this.prisma,
       saleOrderWriteGuard('salesUpdate'),
       async (tx) => {
-        const doc = await lockSaleOrderForWrite(tx, dto.id);
+        const doc = await lockSaleOrderForWrite(tx, orderId);
         assertSaleDocActive(doc.status, {
           code: ERR.SALE.ORDER_NOT_EDITABLE,
           message: '仅已出库的销售单可编辑',
         });
         casExpect(doc, SALE_ORDER_CAS, dto.expectedVersion);
         const headPlan = planSaleOrderHead(dto, doc);
-        await lockSaleCustomerIfNeeded(tx, headPlan.customerToValidate);
+        await lockSaleCustomerIfNeeded(tx, headPlan);
         const oldItems = await loadSaleItems(tx, doc.id);
-        await lockSaleProducts(tx, oldItems, linePlan.standardProductIds);
-        const snapshots = await loadSaleProductSnapshots(tx, linePlan.standardProductIds);
+        const snapshots = await lockAndLoadSaleProducts(tx, {
+          lockIds: [...extractSaleItemProductIds(oldItems), ...linePlan.standardProductIds],
+          snapshotIds: linePlan.standardProductIds,
+        });
         const lines = finalizeSaleLines(linePlan, snapshots);
         assertProductsSellable(diffAddedProductIds(oldItems, linePlan.standardProductIds), snapshots);
         const totals = calculateSaleOrderTotals(lines, headPlan.requestedDiscount);
@@ -186,17 +193,18 @@ export class SaleService {
   }
 
   async cancel(dto: SalesCancelDto, operator: AuthUser) {
+    const orderId = toDbId(dto.id);
     return withWriteTx(
       this.prisma,
       saleOrderWriteGuard('salesCancel'),
       async (tx) => {
-        const doc = await lockSaleOrderForWrite(tx, dto.id);
+        const doc = await lockSaleOrderForWrite(tx, orderId);
         assertSaleDocActive(doc.status, {
           code: ERR.SALE.ORDER_NOT_CANCELLABLE,
           message: '该销售单已作废',
         });
         const items = await loadSaleItems(tx, doc.id);
-        await lockSaleProducts(tx, items);
+        await lockSaleProducts(tx, extractSaleItemProductIds(items));
         await moveSaleStock(tx, doc.id, INVENTORY_BIZ_TYPES.REVERSE_SALE, items, operator.id, '销售单作废回滚');
         await casWrite({
           domain: SALE_ORDER_CAS,

@@ -87,6 +87,7 @@
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 ## 后端与工程
+- 235 PostgreSQL `FOR NO KEY UPDATE OF p` 与 `INNER JOIN units` / `LEFT JOIN brands` 合并单条 SQL 在并发改外键时触发 EvalPlanQual（EPQ）静默丢行/置空：等锁期间并发事务修改 `p.unit_id`（换单位）并提交后，PG 唤醒重评连接条件时非锁定表 `u` 复用等锁前拷贝的旧行（`ROW_MARK_COPY`），`u.id = p.unit_id` 重算为 false 导致已锁商品行从结果集消失（误报 `PRODUCT_NOT_FOUND`），`LEFT JOIN brands` 并发换品牌则静默变 `brandName=null`；单测/typecheck/deadlock 探针全绿，仅真库并发探针 `probe:unit-create-race` 必红 → 锁与 JOIN 快照拆成两步但收口在同一原子封装（`lockAndLoadSaleProducts`）：先对主表单独 `SELECT id FROM products WHERE id IN (...) ORDER BY id FOR NO KEY UPDATE`（只评不可变主键，EPQ 永不丢行），持锁后再发 1 条 `LEFT JOIN brands + INNER JOIN units` 读取锁后新 READ COMMITTED 语句快照（仍比 Prisma 嵌套 3 查询少且无并发子查询风险）；判据 `probe:unit-create-race` + `sale-lock.test.ts`（2026-12-08，sale-lock 重构真库探针实测）
 - 234 折扣率是有损派生值：单价不足 100 元可精确往返，100 元起多数折前/折后组合无法经两位折扣率还原（1000 元以上约 98%）→ 成交价只认折后单价 `finalUnitPrice`，禁止用存档折扣率重算金额（2026-12-07）
 - 233 恒等式两侧各自舍入会差一分：`splitOrderDiscount('331.00','10.005')` 旧实现 discount 10.01 / net 321.00，而 gross − discount = 320.99；同函数无优惠分支对税率完全不校验 → 派生前先把入参严格归一（canonical），再只在一处舍入；分支前先整体校验入参（2026-12-07）
 - 232 `isMoneyError` 用 `instanceof` 识别，同进程混载 ESM 与 CJS 两份内核构建产物时为 false：MoneyError 绕过 `mapMoneyError` 落成 500 → 按全局品牌（`Symbol.for`）识别（2026-12-07）

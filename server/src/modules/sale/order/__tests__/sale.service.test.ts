@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, SALE_ITEM_KIND, type SaleItemInput } from '@butler/api-contracts';
-import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import type { AuthUser } from '../../../../common/security/auth-context.js';
 import { SaleService } from '../sale.service.js';
@@ -31,15 +30,13 @@ function makeHarness(
   const products = options.products ?? [
     {
       id: 1n,
-      name: '商品A',
-      status: options.productStatus ?? 'enabled',
-      salePrice: new Prisma.Decimal('12.00'),
-      purchasePrice: null,
-      spec: null,
       code: 'C1',
+      name: '商品A',
+      spec: null,
       aliases: null,
-      brand: null,
-      unit: { name: '箱' },
+      status: options.productStatus ?? 'enabled',
+      brandName: null,
+      unitName: '箱',
     },
   ];
 
@@ -60,30 +57,32 @@ function makeHarness(
         events.push('lock');
         return [];
       }
+      if (text.includes('FROM products p')) {
+        events.push('snapshot');
+        return products;
+      }
+      if (text.includes('FROM sales_order_items')) {
+        events.push('items');
+        return [{ productId: options.oldProductId === undefined ? 1n : options.oldProductId, qty: '3.00' }];
+      }
       if (text.includes('FROM sales_orders')) {
         events.push('lock-order');
         return [
           {
             id: 1n,
+            orderNo: 'XS-1',
             status: 'completed',
-            order_no: 'XS-1',
-            customer_id: options.docCustomerId ?? null,
-            settlement: options.docSettlement ?? 'cash',
-            total_amount: '20.00',
-            discount_amount: options.docDiscountAmount ?? '0.00',
-            sale_date: '2026-11-13',
-            remark: null,
             version: 1,
+            customerId: options.docCustomerId ?? null,
+            settlement: options.docSettlement ?? 'cash',
+            totalAmount: '20.00',
+            discountAmount: options.docDiscountAmount ?? '0.00',
+            saleDate: '2026-11-13',
+            remark: null,
           },
         ];
       }
       return [];
-    },
-    product: {
-      findMany: async () => {
-        events.push('snapshot');
-        return products;
-      },
     },
     salesOrder: {
       create: async () => {
@@ -98,10 +97,6 @@ function makeHarness(
       findUnique: async () => ({ version: 2 }),
     },
     salesOrderItem: {
-      findMany: async () => {
-        events.push('items');
-        return [{ productId: options.oldProductId === undefined ? 1n : options.oldProductId, qty: '3' }];
-      },
       deleteMany: async () => {
         events.push('delete');
         return { count: 1 };
@@ -126,7 +121,6 @@ function makeHarness(
       return [{ seq: 1 }];
     },
     salesOrder: { findUnique: async () => ({ customerId: null }) },
-    product: { findMany: async () => products },
   };
 
   const opLog = {
@@ -156,8 +150,8 @@ function firstIndex(events: string[], name: string): number {
   return events.indexOf(name);
 }
 
-describe('SaleService 建单/改单：先锁 products 行，再读商品快照', () => {
-  it('create：products FOR NO KEY UPDATE 早于 buildLines 快照读，且早于落单', async () => {
+describe('SaleService 建单/改单：先单表锁 products 行，再单 SQL 取商品快照', () => {
+  it('create：事务外取号 → 单表锁 products → 单 SQL 快照 → 落单，审计与回读同事务', async () => {
     const { service, events, auditTx, detailTx } = makeHarness();
     await service.create(
       {
@@ -175,9 +169,8 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
     const iSnap = firstIndex(events, 'snapshot');
     const iInsert = firstIndex(events, 'insert');
     assert.ok(iOrderNo >= 0 && iOrderNo < iLock, `取号必须在业务事务（锁商品）之前，事件=${events.join(',')}`);
-    assert.ok(iLock >= 0, `缺少锁 products 行，事件=${events.join(',')}`);
-    assert.ok(iSnap > iLock, `快照读必须先于锁？锁=${iLock} 快照=${iSnap} 事件=${events.join(',')}`);
-    assert.ok(iInsert > iSnap, `落单必须在读快照之后，事件=${events.join(',')}`);
+    assert.ok(iLock >= 0 && iSnap > iLock, `快照读必须晚于商品锁，事件=${events.join(',')}`);
+    assert.ok(iInsert > iSnap, `落单必须在快照读之后，事件=${events.join(',')}`);
     assert.equal(auditTx.at(-1), true, '建单审计必须在事务内');
     assert.equal(detailTx.at(-1), true, '建单响应必须在事务内读取');
   });
@@ -222,7 +215,7 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
     assert.ok(!disabled.events.includes('insert'), `停用客户不应落单，事件=${disabled.events.join(',')}`);
   });
 
-  it('update：换新客户时锁序为单头 → 客户 FOR SHARE → 旧明细 → 商品，且停用新客快速失败', async () => {
+  it('update：换新客户时锁序为单头 → 客户 FOR SHARE → 旧明细 → 商品锁 → 快照，且停用新客快速失败', async () => {
     const enabled = makeHarness();
     await enabled.service.update(
       {
@@ -241,9 +234,10 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
     const iCustomer = firstIndex(enabled.events, 'customerLock');
     const iItems = firstIndex(enabled.events, 'items');
     const iLock = firstIndex(enabled.events, 'lock');
+    const iSnap = firstIndex(enabled.events, 'snapshot');
     assert.ok(
-      iOrder >= 0 && iCustomer > iOrder && iItems > iCustomer && iLock > iItems,
-      `锁序应为单头→客户→旧明细→商品，事件=${enabled.events.join(',')}`,
+      iOrder >= 0 && iCustomer > iOrder && iItems > iCustomer && iLock > iItems && iSnap > iLock,
+      `锁序应为单头→客户→旧明细→商品锁→快照，事件=${enabled.events.join(',')}`,
     );
 
     const disabled = makeHarness({ customerStatus: 'disabled' });
@@ -319,7 +313,7 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
     assert.deepEqual(clampedSame.logs.at(-1)?.detail?.changed, []);
   });
 
-  it('update：锁 products 早于重算快照读，且早于冲正扣库', async () => {
+  it('update：先锁单头 → 单表锁 products → 单 SQL 快照 → 冲正扣库', async () => {
     const { service, events, auditTx, detailTx } = makeHarness();
     await service.update(
       {
@@ -338,22 +332,23 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
     const iLock = firstIndex(events, 'lock');
     const iSnap = firstIndex(events, 'snapshot');
     const iStock = firstIndex(events, 'changeStock');
-    assert.ok(iLock >= 0, `缺少锁 products 行，事件=${events.join(',')}`);
-    assert.ok(iLock > iLockOrder, `锁商品应在锁单据头之后，事件=${events.join(',')}`);
-    assert.ok(iSnap > iLock, `快照读必须先于锁？事件=${events.join(',')}`);
-    assert.ok(iStock > iSnap, `冲正扣库必须在读快照之后，事件=${events.join(',')}`);
+    assert.ok(iLock >= 0 && iLock > iLockOrder, `锁商品应在锁单据头之后，事件=${events.join(',')}`);
+    assert.ok(iSnap > iLock, `快照读必须晚于商品锁，事件=${events.join(',')}`);
+    assert.ok(iStock > iSnap, `冲正扣库必须在快照读之后，事件=${events.join(',')}`);
     assert.equal(auditTx.at(-1), true, '改单审计必须在事务内');
     assert.equal(detailTx.at(-1), true, '改单响应必须在事务内读取');
   });
 
-  it('cancel：先锁单头，事务内回滚库存、作废并审计，不再被退货单拦截', async () => {
+  it('cancel：先锁单头，事务内读旧明细/锁商品/回滚库存/作废并审计', async () => {
     const { service, events, auditTx } = makeHarness();
     await service.cancel({ id: '1', cancelReason: 'x' } as never, operator);
     const iLockOrder = firstIndex(events, 'lock-order');
+    const iItems = firstIndex(events, 'items');
+    const iLock = firstIndex(events, 'lock');
     const iStock = firstIndex(events, 'changeStock');
     const iUpdate = firstIndex(events, 'update');
     const iLog = firstIndex(events, 'log');
-    assert.ok(iLockOrder >= 0 && iStock > iLockOrder, `先锁单头后回滚库存，事件=${events.join(',')}`);
+    assert.ok(iLockOrder >= 0 && iItems > iLockOrder && iLock > iItems && iStock > iLock, `锁序应为单头→明细→商品→库存，事件=${events.join(',')}`);
     assert.ok(iUpdate > iStock && iLog > iUpdate, `先作废后审计，事件=${events.join(',')}`);
     assert.equal(auditTx.at(-1), true, '作废审计必须在事务内');
   });
@@ -374,7 +369,7 @@ describe('SaleService 开单停售校验（与客户停用同构：create 全拦
       ...extra,
     }) as never;
 
-  it('create：停售商品拒 PRODUCT_DISABLED，仅查一次快照、不落单不扣库存', async () => {
+  it('create：停售商品拒 PRODUCT_DISABLED，仅发一次锁读、不落单不扣库存', async () => {
     const { service, events } = makeHarness({ productStatus: 'disabled' });
     await assert.rejects(
       () => service.create({ items, ...createDto } as never, operator),
