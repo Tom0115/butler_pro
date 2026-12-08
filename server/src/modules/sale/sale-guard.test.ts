@@ -1,10 +1,11 @@
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERR, SALE_ITEM_KIND, type SaleItemInput, type StandardSaleItemInput } from '@butler/api-contracts';
+import { CUSTOMER_STATUS, ERR, SALE_ITEM_KIND, type SaleItemInput, type StandardSaleItemInput } from '@butler/api-contracts';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import {
   assertNoDuplicateProducts,
   assertProductsPresent,
+  assertSaleCustomerUsable,
   assertSaleProductsEnabled,
   isCompletedSalesOrder,
   missingProductIds,
@@ -283,5 +284,41 @@ describe('assertSaleProductsEnabled（开单停售校验）', () => {
       },
     );
     assert.ok(queried);
+  });
+});
+
+describe('assertSaleCustomerUsable（仅新客户锁行并校验启用）', () => {
+  type CustomerTx = Parameters<typeof assertSaleCustomerUsable>[0];
+
+  const noQuery = {
+    $queryRaw: async () => {
+      throw new Error('customerId 为 null 不得查客户表');
+    },
+  } as unknown as CustomerTx;
+
+  function txReturning(rows: Array<{ id: bigint; status: string }>): CustomerTx {
+    return { $queryRaw: async () => rows } as unknown as CustomerTx;
+  }
+
+  it('null：零查询直接放行', async () => {
+    await assertSaleCustomerUsable(noQuery, null);
+  });
+
+  it('启用客户：放行', async () => {
+    await assertSaleCustomerUsable(txReturning([{ id: 9n, status: CUSTOMER_STATUS.ENABLED }]), 9n);
+  });
+
+  it('停用客户：拒 CUSTOMER.DISABLED', async () => {
+    await assert.rejects(
+      () => assertSaleCustomerUsable(txReturning([{ id: 5n, status: CUSTOMER_STATUS.DISABLED }]), 5n),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.CUSTOMER.DISABLED,
+    );
+  });
+
+  it('不存在客户：拒 CUSTOMER.NOT_FOUND', async () => {
+    await assert.rejects(
+      () => assertSaleCustomerUsable(txReturning([]), 99n),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.CUSTOMER.NOT_FOUND,
+    );
   });
 });

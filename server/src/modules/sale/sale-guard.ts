@@ -12,7 +12,11 @@ import {
 import type { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { toDbId, toWireId } from '../../common/utils/wire-id.js';
-import { CUSTOMER_NOT_FOUND_ON_WRITE } from '../customer/customer-lock.js';
+import {
+  assertCustomerEnabled,
+  CUSTOMER_NOT_FOUND_ON_WRITE,
+  lockCustomerRow,
+} from '../customer/customer-lock.js';
 import type { CasDomain } from '../../common/crud/cas.js';
 
 export const PRODUCT_DELETED_ON_WRITE = {
@@ -151,6 +155,15 @@ export async function assertNewProductsSellable(
     (id) => !retainedProductIds.has(id),
   );
   await assertSaleProductsEnabled(tx, newProductIds);
+}
+
+export async function assertSaleCustomerUsable(
+  tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  customerId: bigint | null,
+): Promise<void> {
+  if (customerId === null) return;
+  const row = await lockCustomerRow(tx, customerId);
+  assertCustomerEnabled(row);
 }
 
 export const SALE_ORDER_VERSION_CONFLICT = {

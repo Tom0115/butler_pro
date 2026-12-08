@@ -14,15 +14,19 @@ const items: SaleItemInput[] = [
 
 function makeHarness(
   options: {
-    existing?: unknown;
     customerStatus?: string;
     productStatus?: string;
     oldProductId?: bigint | null;
+    docCustomerId?: bigint | null;
+    docSettlement?: 'cash' | 'credit';
+    docDiscountAmount?: string;
   } = {},
 ) {
   const events: string[] = [];
   const auditTx: boolean[] = [];
   const detailTx: boolean[] = [];
+  const logs: Array<{ detail?: Record<string, unknown> }> = [];
+  const updatedHeads: Array<Record<string, unknown>> = [];
   const products = [
     {
       id: 1n,
@@ -62,10 +66,10 @@ function makeHarness(
             id: 1n,
             status: 'completed',
             order_no: 'XS-1',
-            customer_id: null,
-            settlement: 'cash',
+            customer_id: options.docCustomerId ?? null,
+            settlement: options.docSettlement ?? 'cash',
             total_amount: '20.00',
-            discount_amount: '0.00',
+            discount_amount: options.docDiscountAmount ?? '0.00',
             sale_date: '2026-11-13',
             remark: null,
             version: 1,
@@ -90,8 +94,9 @@ function makeHarness(
         events.push('insert');
         return { id: 99n, orderNo: 'XS-1' };
       },
-      updateManyAndReturn: async () => {
+      updateManyAndReturn: async (args: { data: Record<string, unknown> }) => {
         events.push('update');
+        updatedHeads.push(args.data);
         return [{ id: 99n, version: 2 }];
       },
       findUnique: async () => ({ version: 2 }),
@@ -129,8 +134,9 @@ function makeHarness(
   };
 
   const opLog = {
-    log: async (_args: unknown, opts?: { tx?: unknown }) => {
+    log: async (entry: { detail?: Record<string, unknown> }, opts?: { tx?: unknown }) => {
       events.push('log');
+      logs.push(entry);
       auditTx.push(opts?.tx === tx);
     },
   };
@@ -147,7 +153,7 @@ function makeHarness(
     opLog as never,
     querySvc as never,
   );
-  return { service, events, auditTx, detailTx };
+  return { service, events, auditTx, detailTx, logs, updatedHeads };
 }
 
 function firstIndex(events: string[], name: string): number {
@@ -185,7 +191,7 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
     await enabled.service.create(
       {
         items,
-        customerId: 5,
+        customerId: '5',
         settlement: 'credit',
         discountAmount: '0',
         saleDate: '2026-11-13',
@@ -205,7 +211,7 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
         disabled.service.create(
           {
             items,
-            customerId: 5,
+            customerId: '5',
             settlement: 'credit',
             discountAmount: '0',
             saleDate: '2026-11-13',
@@ -220,13 +226,13 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
     assert.ok(!disabled.events.includes('insert'), `停用客户不应落单，事件=${disabled.events.join(',')}`);
   });
 
-  it('update：单头锁早于客户行 FOR SHARE（canonical 锁序：单据头 → 旧明细 → 商品 → 客户）', async () => {
-    const { service, events } = makeHarness();
-    await service.update(
+  it('update：换新客户时锁序为单头 → 客户 FOR SHARE → 旧明细 → 商品，且停用新客快速失败', async () => {
+    const enabled = makeHarness();
+    await enabled.service.update(
       {
         id: '1',
         items,
-        customerId: 5,
+        customerId: '5',
         settlement: 'credit',
         discountAmount: '0',
         saleDate: '2026-11-13',
@@ -235,9 +241,86 @@ describe('SaleService 建单/改单：先锁 products 行，再读商品快照',
       } as never,
       operator,
     );
-    const iCustomer = firstIndex(events, 'customerLock');
-    const iOrder = firstIndex(events, 'lock-order');
-    assert.ok(iOrder >= 0 && iCustomer > iOrder, `单头锁必须先于客户锁，事件=${events.join(',')}`);
+    const iOrder = firstIndex(enabled.events, 'lock-order');
+    const iCustomer = firstIndex(enabled.events, 'customerLock');
+    const iItems = firstIndex(enabled.events, 'items');
+    const iLock = firstIndex(enabled.events, 'lock');
+    assert.ok(
+      iOrder >= 0 && iCustomer > iOrder && iItems > iCustomer && iLock > iItems,
+      `锁序应为单头→客户→旧明细→商品，事件=${enabled.events.join(',')}`,
+    );
+
+    const disabled = makeHarness({ customerStatus: 'disabled' });
+    await assert.rejects(
+      () =>
+        disabled.service.update(
+          {
+            id: '1',
+            items,
+            customerId: '5',
+            settlement: 'credit',
+            discountAmount: '0',
+            saleDate: '2026-11-13',
+            remark: null,
+            expectedVersion: 1,
+          } as never,
+          operator,
+        ),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.CUSTOMER.DISABLED,
+    );
+    assert.ok(!disabled.events.includes('items'), `停用新客不应读旧明细，事件=${disabled.events.join(',')}`);
+    assert.ok(!disabled.events.includes('lock'), `停用新客不应锁商品，事件=${disabled.events.join(',')}`);
+  });
+
+  it('update：挂留原客户（省略或原样回传原 ID）均零查询免锁，停用原客户照常放行', async () => {
+    for (const customerId of [undefined, '5']) {
+      const h = makeHarness({
+        docCustomerId: 5n,
+        docSettlement: 'credit',
+        customerStatus: 'disabled',
+      });
+      await h.service.update(
+        {
+          id: '1',
+          items,
+          customerId,
+          saleDate: '2026-11-13',
+          expectedVersion: 1,
+        } as never,
+        operator,
+      );
+      assert.ok(!h.events.includes('customerLock'), `挂留客户不应查客户表，事件=${h.events.join(',')}`);
+      assert.equal(h.updatedHeads.at(-1)?.customerId, 5n);
+    }
+  });
+
+  it('update：优惠被钳制时，审计 changed 与实际落库 discountAmount 严格一致', async () => {
+    const clampedDown = makeHarness({ docDiscountAmount: '30.00' });
+    await clampedDown.service.update(
+      {
+        id: '1',
+        items,
+        saleDate: '2026-11-13',
+        expectedVersion: 1,
+      } as never,
+      operator,
+    );
+    assert.equal(clampedDown.updatedHeads.at(-1)?.discountAmount, '20.00');
+    assert.deepEqual(clampedDown.logs.at(-1)?.detail?.changed, ['discountAmount']);
+
+    const clampedSame = makeHarness({ docDiscountAmount: '20.00' });
+    await clampedSame.service.update(
+      {
+        id: '1',
+        items,
+        discountAmount: '50.00',
+        saleDate: '2026-11-13',
+        expectedVersion: 1,
+      } as never,
+      operator,
+    );
+    assert.equal(clampedSame.updatedHeads.at(-1)?.discountAmount, '20.00');
+    assert.deepEqual(clampedSame.logs.at(-1)?.detail?.changed, []);
   });
 
   it('update：锁 products 早于重算快照读，且早于冲正扣库', async () => {

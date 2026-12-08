@@ -1,175 +1,224 @@
-import { describe, it, test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CUSTOMER_STATUS, ERR, type SalesUpdateDto } from '@butler/api-contracts';
+import { ERR, SETTLEMENT } from '@butler/api-contracts';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { parseDate } from '../../common/utils/date.js';
 import {
-  assertHeadCustomerUsable,
-  mergeSaleHead,
-  saleHeadChangedFields,
-  type SaleOrderHeadRow,
+  SALE_ORDER_HEAD_FIELDS,
+  finalizeSaleOrderHead,
+  planSaleOrderHead,
+  resolveSaleDocHead,
+  type SaleOrderHeadInput,
+  type SaleOrderHeadSnapshot,
+  type SaleOrderHeadTotals,
 } from './sale-head.js';
 
-function headDoc(over: Partial<SaleOrderHeadRow> = {}): SaleOrderHeadRow {
+function snapshot(over: Partial<SaleOrderHeadSnapshot> = {}): SaleOrderHeadSnapshot {
   return {
     customerId: 5n,
-    settlement: 'credit',
+    settlement: SETTLEMENT.CREDIT,
     discountAmount: '30.00',
-    saleDate: parseDate('2026-12-01'),
+    saleDate: '2026-12-01',
     remark: '原备注',
     ...over,
   };
 }
 
-function updDto(over: Partial<SalesUpdateDto> = {}): SalesUpdateDto {
+function headInput(over: Partial<SaleOrderHeadInput> = {}): SaleOrderHeadInput {
   return {
-    id: '42',
-    customerId: undefined,
     saleDate: '2026-12-01',
-    remark: undefined,
-    items: [],
-    discountAmount: undefined,
-    settlement: undefined,
-    expectedVersion: 3,
     ...over,
-  } as SalesUpdateDto;
+  };
 }
 
-describe('mergeSaleHead（头部三态差量合并）', () => {
-  test('customerId 省略 = keep：客户/结算/优惠/备注全保持原值', () => {
-    const head = mergeSaleHead(updDto(), headDoc());
-    assert.deepEqual(head.customer, { kind: 'keep' });
-    assert.equal(head.customerId, 5n);
-    assert.equal(head.settlement, 'credit');
-    assert.equal(head.discountAmount, '30.00');
-    assert.equal(head.saleDate, '2026-12-01');
-    assert.equal(head.remark, '原备注');
+function totalsOf(over: Partial<SaleOrderHeadTotals> = {}): SaleOrderHeadTotals {
+  return {
+    totalAmount: '70.00',
+    taxTotal: '0.00',
+    discount: '30.00',
+    ...over,
+  };
+}
+
+describe('resolveSaleDocHead（单据头公共原语：客户/结算/备注）', () => {
+  test('建单散客：无论传 cash 或 credit 都钳为现结，customerToValidate 为 null', () => {
+    const res = resolveSaleDocHead({ customerId: null, settlement: SETTLEMENT.CREDIT, remark: null });
+    assert.deepEqual(res, {
+      customerId: null,
+      customerToValidate: null,
+      settlement: SETTLEMENT.CASH,
+      remark: null,
+    });
   });
 
-  test('customerId null = walkin：散客钳现结（传入 credit 也被钳掉）、remark null 清空', () => {
-    const head = mergeSaleHead(updDto({ customerId: null, settlement: 'credit', remark: null }), headDoc());
-    assert.deepEqual(head.customer, { kind: 'walkin' });
-    assert.equal(head.customerId, null);
-    assert.equal(head.settlement, 'cash');
-    assert.equal(head.remark, null);
+  test('建单有客：解析 bigint 并标记 customerToValidate，省略结算默认现结', () => {
+    const withCredit = resolveSaleDocHead({ customerId: '9', settlement: SETTLEMENT.CREDIT, remark: '赊' });
+    assert.deepEqual(withCredit, {
+      customerId: 9n,
+      customerToValidate: 9n,
+      settlement: SETTLEMENT.CREDIT,
+      remark: '赊',
+    });
+
+    const defaultCash = resolveSaleDocHead({ customerId: '9' });
+    assert.equal(defaultCash.settlement, SETTLEMENT.CASH);
+    assert.equal(defaultCash.remark, null);
   });
 
-  test('customerId = 原客户（wire 字符串与 bigint 同值）= retained', () => {
-    const head = mergeSaleHead(updDto({ customerId: '5' }), headDoc());
-    assert.deepEqual(head.customer, { kind: 'retained', customerId: '5' });
-    assert.equal(head.customerId, 5n);
+  test('编辑保持原客户：省略与原样回传原 ID 产出完全一致，均免校验', () => {
+    const cur = snapshot();
+    const omitted = resolveSaleDocHead({}, cur);
+    const echoed = resolveSaleDocHead({ customerId: '5' }, cur);
+    assert.deepEqual(omitted, echoed);
+    assert.deepEqual(omitted, {
+      customerId: 5n,
+      customerToValidate: null,
+      settlement: SETTLEMENT.CREDIT,
+      remark: '原备注',
+    });
   });
 
-  test('customerId 换新客户 = switch', () => {
-    const head = mergeSaleHead(updDto({ customerId: '9' }), headDoc());
-    assert.deepEqual(head.customer, { kind: 'switch', customerId: '9' });
-    assert.equal(head.customerId, 9n);
+  test('编辑切散客：显式 null 清空客户、强钳现结、免校验；remark 显式 null 清空', () => {
+    const res = resolveSaleDocHead(
+      { customerId: null, settlement: SETTLEMENT.CREDIT, remark: null },
+      snapshot(),
+    );
+    assert.deepEqual(res, {
+      customerId: null,
+      customerToValidate: null,
+      settlement: SETTLEMENT.CASH,
+      remark: null,
+    });
   });
 
-  test('散客单 keep（原单本就无客户）：settlement 钳现结', () => {
-    const head = mergeSaleHead(updDto(), headDoc({ customerId: null, settlement: 'cash' }));
-    assert.equal(head.customerId, null);
-    assert.equal(head.settlement, 'cash');
+  test('编辑换新客户：标记新客户需校验，省略结算沿用原单结算', () => {
+    const res = resolveSaleDocHead({ customerId: '9' }, snapshot());
+    assert.deepEqual(res, {
+      customerId: 9n,
+      customerToValidate: 9n,
+      settlement: SETTLEMENT.CREDIT,
+      remark: '原备注',
+    });
   });
 
-  test('有客单 keep + 显式传 settlement = 改写结算', () => {
-    const head = mergeSaleHead(updDto({ settlement: 'cash' }), headDoc());
-    assert.equal(head.settlement, 'cash');
+  test('原散客单编辑：省略客户且传 credit 仍钳现结；改挂客户需校验且默认沿用原单现结', () => {
+    const walkinDoc = snapshot({ customerId: null, settlement: SETTLEMENT.CASH });
+    const stayWalkin = resolveSaleDocHead({ settlement: SETTLEMENT.CREDIT }, walkinDoc);
+    assert.equal(stayWalkin.customerId, null);
+    assert.equal(stayWalkin.customerToValidate, null);
+    assert.equal(stayWalkin.settlement, SETTLEMENT.CASH);
+
+    const assignCustomer = resolveSaleDocHead({ customerId: '9' }, walkinDoc);
+    assert.equal(assignCustomer.customerId, 9n);
+    assert.equal(assignCustomer.customerToValidate, 9n);
+    assert.equal(assignCustomer.settlement, SETTLEMENT.CASH);
   });
 
-  test('discountAmount 省略保持原优惠、显式传入才改写；remark 省略保持、传入改写', () => {
-    const keep = mergeSaleHead(updDto(), headDoc());
-    assert.equal(keep.discountAmount, '30.00');
-    const rewrite = mergeSaleHead(updDto({ discountAmount: '0.66', remark: '新备注' }), headDoc());
-    assert.equal(rewrite.discountAmount, '0.66');
-    assert.equal(rewrite.remark, '新备注');
+  test('非法客户 wire id 无论原单是否有客户都立即抛 VALIDATION.FAILED', () => {
+    for (const current of [null, snapshot({ customerId: null }), snapshot()]) {
+      assert.throws(
+        () => resolveSaleDocHead({ customerId: 'abc' }, current),
+        (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+      );
+    }
   });
 });
 
-describe('saleHeadChangedFields（头部真变字段清单，键序冻结）', () => {
-  test('全同 → 空数组', () => {
-    const head = mergeSaleHead(
-      updDto({ saleDate: '2026-12-01' }),
-      headDoc({ remark: null, settlement: 'cash', discountAmount: '30.00', customerId: null }),
+describe('planSaleOrderHead（销售单计价前意图）', () => {
+  test('建单默认请求优惠 0.00，显式传入按入参', () => {
+    assert.equal(planSaleOrderHead(headInput()).requestedDiscount, '0.00');
+    assert.equal(planSaleOrderHead(headInput({ discountAmount: '12.50' })).requestedDiscount, '12.50');
+  });
+
+  test('编辑省略优惠沿用原单优惠，显式传入改写请求优惠', () => {
+    assert.equal(planSaleOrderHead(headInput(), snapshot()).requestedDiscount, '30.00');
+    assert.equal(
+      planSaleOrderHead(headInput({ discountAmount: '0.66' }), snapshot()).requestedDiscount,
+      '0.66',
     );
-    assert.deepEqual(saleHeadChangedFields(head, headDoc({ customerId: null, remark: null, settlement: 'cash' })), []);
+  });
+});
+
+describe('finalizeSaleOrderHead（计价后定稿：落库对象 + 终态审计 diff）', () => {
+  test('建单定稿：writeData 使用计价定稿后的 discount 并转 Date，changed 为空数组', () => {
+    const planned = planSaleOrderHead(
+      headInput({ customerId: '9', settlement: SETTLEMENT.CREDIT, discountAmount: '50.00', remark: '首单' }),
+    );
+    const finalized = finalizeSaleOrderHead(planned, totalsOf({ totalAmount: '80.00', taxTotal: '5.00', discount: '20.00' }));
+    assert.deepEqual(finalized.writeData, {
+      customerId: 9n,
+      settlement: SETTLEMENT.CREDIT,
+      totalAmount: '80.00',
+      taxTotal: '5.00',
+      discountAmount: '20.00',
+      saleDate: parseDate('2026-12-01'),
+      remark: '首单',
+    });
+    assert.deepEqual(finalized.changed, []);
   });
 
-  test('优惠等值不同刻度（30 vs 30.00）不算变', () => {
-    const head = mergeSaleHead(updDto({ discountAmount: '30' }), headDoc());
-    assert.deepEqual(saleHeadChangedFields(head, headDoc()), []);
+  test('编辑全同（含优惠同值不同刻度 30 vs 30.00）：changed 为空数组', () => {
+    const before = snapshot();
+    const planned = planSaleOrderHead(headInput({ discountAmount: '30' }), before);
+    const finalized = finalizeSaleOrderHead(planned, totalsOf({ discount: '30.00' }), before);
+    assert.deepEqual(finalized.changed, []);
   });
 
-  test('单字段变 → 恰好一个键', () => {
-    const cases: Array<[Partial<SalesUpdateDto>, string]> = [
-      [{ customerId: '9' }, 'customerId'],
-      [{ discountAmount: '1.00' }, 'discountAmount'],
-      [{ saleDate: '2026-12-02' }, 'saleDate'],
-      [{ settlement: 'cash' }, 'settlement'],
-      [{ remark: '改' }, 'remark'],
-      [{ remark: null }, 'remark'],
+  test('降额导致原优惠被静默钳制：即使未传 discountAmount，changed 仍如实记录 discountAmount', () => {
+    const before = snapshot({ discountAmount: '30.00' });
+    const planned = planSaleOrderHead(headInput(), before);
+    assert.equal(planned.requestedDiscount, '30.00');
+    const finalized = finalizeSaleOrderHead(planned, totalsOf({ totalAmount: '0.00', discount: '20.00' }), before);
+    assert.equal(finalized.writeData.discountAmount, '20.00');
+    assert.deepEqual(finalized.changed, ['discountAmount']);
+  });
+
+  test('传入超额优惠被钳回原值：实际落库未变，changed 不谎报 discountAmount', () => {
+    const before = snapshot({ discountAmount: '100.00' });
+    const planned = planSaleOrderHead(headInput({ discountAmount: '150.00' }), before);
+    const finalized = finalizeSaleOrderHead(planned, totalsOf({ totalAmount: '0.00', discount: '100.00' }), before);
+    assert.equal(finalized.writeData.discountAmount, '100.00');
+    assert.deepEqual(finalized.changed, []);
+  });
+
+  test('单字段变化恰好命中对应键', () => {
+    const before = snapshot();
+    const cases: Array<[Partial<SaleOrderHeadInput>, Partial<SaleOrderHeadTotals>, string]> = [
+      [{ customerId: '9' }, {}, 'customerId'],
+      [{ discountAmount: '1.00' }, { discount: '1.00' }, 'discountAmount'],
+      [{ saleDate: '2026-12-02' }, {}, 'saleDate'],
+      [{ settlement: SETTLEMENT.CASH }, {}, 'settlement'],
+      [{ remark: '改' }, {}, 'remark'],
+      [{ remark: null }, {}, 'remark'],
     ];
-    for (const [over, key] of cases) {
-      const head = mergeSaleHead(updDto(over), headDoc());
-      assert.deepEqual(saleHeadChangedFields(head, headDoc()), [key], key);
+    for (const [overInput, overTotals, expectedKey] of cases) {
+      const planned = planSaleOrderHead(headInput(overInput), before);
+      const finalized = finalizeSaleOrderHead(planned, totalsOf(overTotals), before);
+      assert.deepEqual(finalized.changed, [expectedKey], expectedKey);
     }
   });
 
-  test('多变 → 固定键序 customerId, discountAmount, saleDate, settlement, remark', () => {
-    const head = mergeSaleHead(
-      updDto({ customerId: null, discountAmount: '1.00', saleDate: '2026-12-02', settlement: 'cash', remark: '改' }),
-      headDoc(),
+  test('多字段全变按 SALE_ORDER_HEAD_FIELDS 冻结键序输出', () => {
+    const before = snapshot();
+    const planned = planSaleOrderHead(
+      headInput({
+        customerId: null,
+        discountAmount: '1.00',
+        saleDate: '2026-12-02',
+        settlement: SETTLEMENT.CASH,
+        remark: '改',
+      }),
+      before,
     );
-    assert.deepEqual(saleHeadChangedFields(head, headDoc()), [
-      'customerId',
-      'discountAmount',
-      'saleDate',
-      'settlement',
-      'remark',
-    ]);
-  });
-});
-
-describe('assertHeadCustomerUsable（retained 豁免停用客户）', () => {
-  type HeadTx = Parameters<typeof assertHeadCustomerUsable>[0];
-
-  const disabledRow = [{ id: 5n, status: CUSTOMER_STATUS.DISABLED }];
-  const enabledRow = [{ id: 9n, status: CUSTOMER_STATUS.ENABLED }];
-
-  function txReturning(rows: Array<{ id: bigint; status: string }>): HeadTx {
-    return { $queryRaw: async () => rows } as unknown as HeadTx;
-  }
-
-  const noQuery = {
-    $queryRaw: async () => {
-      throw new Error('keep/walkin 不得查客户表');
-    },
-  } as unknown as HeadTx;
-
-  it('keep / walkin：零查询直接放行', async () => {
-    await assertHeadCustomerUsable(noQuery, { kind: 'keep' });
-    await assertHeadCustomerUsable(noQuery, { kind: 'walkin' });
+    const finalized = finalizeSaleOrderHead(planned, totalsOf({ discount: '1.00' }), before);
+    assert.deepEqual(finalized.changed, [...SALE_ORDER_HEAD_FIELDS]);
   });
 
-  it('retained：客户已停用也放行（编辑挂留历史客户）', async () => {
-    await assertHeadCustomerUsable(txReturning(disabledRow), { kind: 'retained', customerId: '5' });
-  });
-
-  it('switch：停用客户拒 CUSTOMER.DISABLED', async () => {
-    await assert.rejects(
-      () => assertHeadCustomerUsable(txReturning(disabledRow), { kind: 'switch', customerId: '5' }),
-      (err: unknown) => err instanceof BizException && err.bizCode === ERR.CUSTOMER.DISABLED,
-    );
-  });
-
-  it('switch：启用客户放行', async () => {
-    await assertHeadCustomerUsable(txReturning(enabledRow), { kind: 'switch', customerId: '9' });
-  });
-
-  it('客户不存在拒 CUSTOMER.NOT_FOUND', async () => {
-    await assert.rejects(
-      () => assertHeadCustomerUsable(txReturning([]), { kind: 'switch', customerId: '99' }),
-      (err: unknown) => err instanceof BizException && err.bizCode === ERR.CUSTOMER.NOT_FOUND,
+  test('非法 saleDate 在定稿转 Date 时抛 VALIDATION.FAILED', () => {
+    const planned = planSaleOrderHead(headInput({ saleDate: '2026-02-30' }));
+    assert.throws(
+      () => finalizeSaleOrderHead(planned, totalsOf()),
+      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
     );
   });
 });

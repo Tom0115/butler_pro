@@ -12,7 +12,7 @@ export const CUSTOMER_NOT_FOUND_ON_WRITE = {
 
 export async function lockCustomerRow(
   tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
-  customerId: string,
+  customerId: string | bigint,
 ): Promise<CustomerLockRow> {
   const rows = await tx.$queryRaw<CustomerLockRow[]>`
     SELECT id, status::text AS status FROM customers WHERE id = ${toDbId(customerId)} FOR SHARE

@@ -1,11 +1,22 @@
 import { SALE_ITEM_KIND, type ErrorCode, type SaleItemInput, type Settlement } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { parseDate } from '../../common/utils/date.js';
 import { toDbId } from '../../common/utils/wire-id.js';
 import { lockProductsForEdit } from '../product/item/product-lock.js';
 import { SALE_ORDER_NOT_FOUND } from './sale-guard.js';
-import type { SaleOrderHeadRow } from './sale-head.js';
+
+export type LockedSaleOrder = {
+  id: bigint;
+  status: string;
+  orderNo: string;
+  customerId: bigint | null;
+  settlement: Settlement;
+  totalAmount: string;
+  discountAmount: string;
+  saleDate: string;
+  remark: string | null;
+  version: number;
+};
 
 export async function lockSaleOrderForWrite(
   tx: Prisma.TransactionClient,
@@ -40,19 +51,11 @@ export async function lockSaleOrderForWrite(
     settlement: r.settlement as Settlement,
     totalAmount: r.total_amount,
     discountAmount: r.discount_amount,
-    saleDate: parseDate(r.sale_date),
+    saleDate: r.sale_date,
     remark: r.remark,
     version: r.version,
   };
 }
-
-export type LockedSaleOrder = SaleOrderHeadRow & {
-  id: bigint;
-  status: string;
-  orderNo: string;
-  totalAmount: string;
-  version: number;
-};
 
 export function loadSaleItems(tx: Prisma.TransactionClient, orderId: bigint) {
   return tx.salesOrderItem.findMany({
