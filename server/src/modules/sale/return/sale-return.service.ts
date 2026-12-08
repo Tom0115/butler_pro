@@ -20,7 +20,7 @@ import {
   saleReturnWriteGuard,
 } from '../sale-guard.js';
 import { resolveSaleDocHead } from '../sale-head.js';
-import { nextOrderNo } from '../sale-order-no.js';
+import { nextSaleOrderNo } from '../sale-order-no.js';
 import {
   finalizeSaleLines,
   planSaleLines,
@@ -54,7 +54,7 @@ export class SaleReturnService {
   async create(dto: SaleReturnCreateDto, operator: AuthUser) {
     const linePlan = planSaleLines(dto.items);
     const head = resolveSaleDocHead(dto);
-    const returnNo = await nextOrderNo(this.prisma, 'sale_return_orders');
+    const returnNo = await nextSaleOrderNo(this.prisma, 'return');
     return withWriteTx(
       this.prisma,
       saleReturnWriteGuard('saleReturnCreate'),

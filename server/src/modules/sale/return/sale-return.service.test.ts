@@ -64,7 +64,6 @@ function makeHarness(
         events.push('items');
         return [{ productId: 1n, qty: '2.00' }];
       }
-      if (text.includes('order_no_counters')) return [{ seq: 1 }];
       if (text.includes('FROM inventories')) {
         return [{ id: 1n, qty: '0.00' }];
       }

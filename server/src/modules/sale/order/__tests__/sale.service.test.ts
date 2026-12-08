@@ -45,7 +45,6 @@ function makeHarness(
     $executeRawUnsafe: async () => 0,
     $queryRaw: async (strings: TemplateStringsArray) => {
       const text = strings.join('?');
-      if (text.includes('order_no_counters')) return [{ seq: 1 }];
       if (text.includes('FROM customers')) {
         events.push('customerLock');
         return [{ id: 5n, status: options.customerStatus ?? 'enabled' }];

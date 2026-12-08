@@ -19,7 +19,7 @@ import {
   SALE_ORDER_CAS,
   saleOrderWriteGuard,
 } from '../sale-guard.js';
-import { nextOrderNo } from '../sale-order-no.js';
+import { nextSaleOrderNo } from '../sale-order-no.js';
 import {
   finalizeSaleLines,
   planSaleLines,
@@ -98,7 +98,7 @@ export class SaleService {
   async create(dto: SalesCreateDto, operator: AuthUser) {
     const linePlan = planSaleLines(dto.items);
     const headPlan = planSaleOrderHead(dto);
-    const orderNo = await nextOrderNo(this.prisma, 'sales_orders');
+    const orderNo = await nextSaleOrderNo(this.prisma, 'order');
     return withWriteTx(
       this.prisma,
       saleOrderWriteGuard('salesCreate'),
