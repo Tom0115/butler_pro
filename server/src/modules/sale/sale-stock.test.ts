@@ -1,11 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
-import { moveSaleStock, type SaleStockBizType } from './sale-stock.js';
+import { ERR, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
+import { BizException } from '../../common/exceptions/biz.exception.js';
+import { moveSaleStock, type SaleStockBizType, type SaleStockLine } from './sale-stock.js';
 
-type StockLine = { productId: bigint | null; qty: string };
-
-function line(productId: bigint | null, qty = '1.00'): StockLine {
+function line(productId: bigint | null, qty = '1.00'): SaleStockLine {
   return { productId, qty };
 }
 
@@ -36,6 +35,9 @@ const BIZ_CASES: Array<[SaleStockBizType, string]> = [
   [INVENTORY_BIZ_TYPES.SALE_RETURN, '2.50'],
   [INVENTORY_BIZ_TYPES.REVERSE_RETURN, '-2.50'],
 ];
+
+const NON_POSITIVE_MESSAGE =
+  '销售库存动线收到非正数量，内部不变量被破坏，请刷新后重试；持续出现请联系管理员';
 
 describe('moveSaleStock（销售域库存动线唯一入口）', () => {
   it('四动线真相表：出库/冲退货取负，冲销售/退货保持正量，bizType 原样透传', async () => {
@@ -92,6 +94,30 @@ describe('moveSaleStock（销售域库存动线唯一入口）', () => {
   it('空行集不报错', async () => {
     const { tx, calls } = makeTx();
     await moveSaleStock(tx, 42n, INVENTORY_BIZ_TYPES.SALE_OUT, [], 7n);
+    assert.equal(calls.length, 0);
+  });
+
+  it('非正量入闸响亮拒绝：负量/零量/负零都抛 DATA_CONFLICT 且零流水落库', async () => {
+    for (const badQty of ['-2.50', '0.00', '-0.00']) {
+      const { tx, calls } = makeTx();
+      await assert.rejects(
+        () => moveSaleStock(tx, 42n, INVENTORY_BIZ_TYPES.SALE_OUT, [line(101n, badQty)], 7n),
+        (err: unknown) =>
+          err instanceof BizException &&
+          err.bizCode === ERR.SYSTEM.DATA_CONFLICT &&
+          err.bizMessage === NON_POSITIVE_MESSAGE,
+      );
+      assert.equal(calls.length, 0, badQty);
+    }
+  });
+
+  it('正量闸门对冲正方向同样生效（保正量分支不放过负量输入）', async () => {
+    const { tx, calls } = makeTx();
+    await assert.rejects(
+      () => moveSaleStock(tx, 42n, INVENTORY_BIZ_TYPES.REVERSE_SALE, [line(101n, '-1.00')], 7n),
+      (err: unknown) =>
+        err instanceof BizException && err.bizCode === ERR.SYSTEM.DATA_CONFLICT,
+    );
     assert.equal(calls.length, 0);
   });
 });
