@@ -128,6 +128,7 @@ export function planSaleReturnHead(
 export type SaleReturnHeadWriteData = {
   customerId: bigint | null;
   settlement: Settlement;
+  returnAmount: string;
   returnDate: Date;
   remark: string | null;
 };
@@ -151,11 +152,13 @@ function diffSaleReturnHead(
 
 export function finalizeSaleReturnHead(
   planned: PlannedSaleReturnHead,
+  returnAmount: string,
   before: SaleReturnHeadSnapshot | null = null,
 ): FinalizedSaleReturnHead {
   const writeData: SaleReturnHeadWriteData = {
     customerId: planned.customerId,
     settlement: planned.settlement,
+    returnAmount,
     returnDate: parseDate(planned.returnDate),
     remark: planned.remark,
   };

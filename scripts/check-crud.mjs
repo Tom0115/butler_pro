@@ -356,6 +356,10 @@ const REGISTRY = [
   },
   {
     file: 'server/src/modules/sale/return/sale-return.service.ts',
+    fileRules: [
+      [/rewriteSaleReturnOrderContent\(/, '退货编辑替换必须走 rewriteSaleReturnOrderContent 单件（冲正→删旧→CAS 写头→建行→重出）'],
+      [/version: \{ increment: 1 \}/, '单据写必须推进 version'],
+    ],
     methods: {
       create: [WRITE_TX, AUDIT_TX, SALE_LOG_ENTRY('saleReturnCreateLogEntry'), [/lockAndLoadSaleProducts\(/, '退货开单必须先锁商品行再读快照（lockAndLoadSaleProducts，锁序 products→inventories）']],
       update: [
@@ -365,7 +369,7 @@ const REGISTRY = [
         [/lockSaleReturnOrderForWrite\(/, '退货编辑必须先锁单头校验状态'],
         [/casExpect\(order, SALE_RETURN_CAS/, '退货编辑必须显式断言乐观锁版本（casExpect 原语）'],
         [/lockAndLoadSaleProducts\(/, '退货编辑必须锁「旧∪新」明细商品行并取新明细快照（lockAndLoadSaleProducts，锁序 products→inventories）'],
-        [/version: \{ increment: 1 \}/, '退货编辑必须推进 version'],
+        [/rewriteSaleReturnOrderContent\(/, '退货编辑必须走替换件（version 推进与 CAS 写头在其内）'],
       ],
       cancel: [
         WRITE_TX,

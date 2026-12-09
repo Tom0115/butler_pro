@@ -7,6 +7,7 @@ import {
   type SaleReturnCreateDto,
   type SaleReturnUpdateDto,
 } from '@butler/api-contracts';
+import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { OperationLogService } from '../../../common/logger/operation-log.service.js';
@@ -18,12 +19,17 @@ import {
   SALE_RETURN_CAS,
   saleReturnWriteGuard,
 } from '../sale-guard.js';
-import { finalizeSaleReturnHead, planSaleReturnHead } from '../sale-head.js';
+import {
+  finalizeSaleReturnHead,
+  planSaleReturnHead,
+  type SaleReturnHeadWriteData,
+} from '../sale-head.js';
 import { nextSaleOrderNo } from '../sale-order-no.js';
 import {
   finalizeSaleLines,
   planSaleLines,
   toSaleItemWriteData,
+  type FinalizedSaleLine,
 } from '../sale-line.js';
 import {
   extractSaleItemProductIds,
@@ -32,6 +38,7 @@ import {
   lockSaleCustomerIfNeeded,
   lockSaleProducts,
   lockSaleReturnOrderForWrite,
+  type LockedSaleItem,
 } from '../sale-lock.js';
 import { calculateSaleReturnAmount, sumSaleQty } from '../sale-totals.js';
 import {
@@ -41,6 +48,46 @@ import {
 } from '../sale-audit.js';
 import { moveSaleStock } from '../sale-stock.js';
 import type { AuthUser } from '../../../common/security/auth-context.js';
+
+async function rewriteSaleReturnOrderContent(
+  tx: Prisma.TransactionClient,
+  input: {
+    returnOrderId: bigint;
+    expectedVersion: number;
+    headData: SaleReturnHeadWriteData;
+    lines: FinalizedSaleLine[];
+    oldItems: readonly LockedSaleItem[];
+    operatorId: bigint;
+  },
+): Promise<void> {
+  await moveSaleStock(
+    tx,
+    input.returnOrderId,
+    INVENTORY_BIZ_TYPES.REVERSE_RETURN,
+    input.oldItems,
+    input.operatorId,
+    '退货单修改冲正重出',
+  );
+  await tx.saleReturnItem.deleteMany({ where: { returnOrderId: input.returnOrderId } });
+  await casWrite({
+    domain: SALE_RETURN_CAS,
+    expectedVersion: input.expectedVersion,
+    execute: () =>
+      tx.saleReturnOrder.updateManyAndReturn({
+        where: { id: input.returnOrderId, version: input.expectedVersion },
+        data: {
+          ...input.headData,
+          version: { increment: 1 },
+        },
+      }),
+    reloadVersion: () =>
+      tx.saleReturnOrder.findUnique({ where: { id: input.returnOrderId }, select: { version: true } }),
+  });
+  await tx.saleReturnItem.createMany({
+    data: input.lines.map((line) => ({ returnOrderId: input.returnOrderId, ...toSaleItemWriteData(line) })),
+  });
+  await moveSaleStock(tx, input.returnOrderId, INVENTORY_BIZ_TYPES.SALE_RETURN, input.lines, input.operatorId);
+}
 
 @Injectable()
 export class SaleReturnService {
@@ -53,7 +100,6 @@ export class SaleReturnService {
   async create(dto: SaleReturnCreateDto, operator: AuthUser) {
     const linePlan = planSaleLines(dto.items);
     const head = planSaleReturnHead(dto);
-    const { writeData } = finalizeSaleReturnHead(head);
     const returnNo = await nextSaleOrderNo(this.prisma, 'return');
     return withWriteTx(
       this.prisma,
@@ -65,13 +111,13 @@ export class SaleReturnService {
         });
         const lines = finalizeSaleLines(linePlan, snapshots);
         const returnAmount = calculateSaleReturnAmount(lines);
+        const { writeData } = finalizeSaleReturnHead(head, returnAmount);
         const created = await tx.saleReturnOrder.create({
           data: {
             returnNo,
             salesOrderId: dto.salesOrderId != null ? toDbId(dto.salesOrderId) : null,
             status: SALE_DOC_STATUS.COMPLETED,
             operatorId: operator.id,
-            returnAmount,
             ...writeData,
             items: { create: lines.map(toSaleItemWriteData) },
           },
@@ -122,41 +168,15 @@ export class SaleReturnService {
         });
         const lines = finalizeSaleLines(linePlan, snapshots);
         const returnAmount = calculateSaleReturnAmount(lines);
-        const { writeData, changed } = finalizeSaleReturnHead(head, order);
-        await moveSaleStock(
-          tx,
-          order.id,
-          INVENTORY_BIZ_TYPES.REVERSE_RETURN,
-          oldItems,
-          operator.id,
-          '退货单修改冲正重出',
-        );
-        await tx.saleReturnItem.deleteMany({ where: { returnOrderId: order.id } });
-        await casWrite({
-          domain: SALE_RETURN_CAS,
+        const { writeData, changed } = finalizeSaleReturnHead(head, returnAmount, order);
+        await rewriteSaleReturnOrderContent(tx, {
+          returnOrderId: order.id,
           expectedVersion: dto.expectedVersion,
-          execute: () =>
-            tx.saleReturnOrder.updateManyAndReturn({
-              where: { id: order.id, version: dto.expectedVersion },
-              data: {
-                ...writeData,
-                returnAmount,
-                version: { increment: 1 },
-              },
-            }),
-          reloadVersion: () =>
-            tx.saleReturnOrder.findUnique({ where: { id: order.id }, select: { version: true } }),
-        });
-        await tx.saleReturnItem.createMany({
-          data: lines.map((line) => ({ returnOrderId: order.id, ...toSaleItemWriteData(line) })),
-        });
-        await moveSaleStock(
-          tx,
-          order.id,
-          INVENTORY_BIZ_TYPES.SALE_RETURN,
+          headData: writeData,
           lines,
-          operator.id,
-        );
+          oldItems,
+          operatorId: operator.id,
+        });
         await this.opLog.log(
           saleReturnUpdateLogEntry(operator, order.id, order.returnNo, {
             changed,
