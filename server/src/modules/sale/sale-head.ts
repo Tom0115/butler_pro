@@ -107,6 +107,62 @@ export function planSaleOrderHead(
   };
 }
 
+export type SaleReturnHeadSnapshot = {
+  customerId: bigint | null;
+  settlement: Settlement;
+  returnDate: string;
+  remark: string | null;
+};
+
+export type SaleReturnHeadField = 'customerId' | 'returnDate' | 'settlement' | 'remark';
+
+export type PlannedSaleReturnHead = ResolvedSaleDocHead & { returnDate: string };
+
+export function planSaleReturnHead(
+  input: SaleDocHeadInput & { returnDate: string },
+  current: SaleReturnHeadSnapshot | null = null,
+): PlannedSaleReturnHead {
+  return { ...resolveSaleDocHead(input, current), returnDate: input.returnDate };
+}
+
+export type SaleReturnHeadWriteData = {
+  customerId: bigint | null;
+  settlement: Settlement;
+  returnDate: Date;
+  remark: string | null;
+};
+
+export type FinalizedSaleReturnHead = {
+  writeData: SaleReturnHeadWriteData;
+  changed: SaleReturnHeadField[];
+};
+
+function diffSaleReturnHead(
+  planned: PlannedSaleReturnHead,
+  before: SaleReturnHeadSnapshot,
+): SaleReturnHeadField[] {
+  const changed: SaleReturnHeadField[] = [];
+  if (planned.customerId !== before.customerId) changed.push('customerId');
+  if (planned.returnDate !== before.returnDate) changed.push('returnDate');
+  if (planned.settlement !== before.settlement) changed.push('settlement');
+  if (planned.remark !== before.remark) changed.push('remark');
+  return changed;
+}
+
+export function finalizeSaleReturnHead(
+  planned: PlannedSaleReturnHead,
+  before: SaleReturnHeadSnapshot | null = null,
+): FinalizedSaleReturnHead {
+  const writeData: SaleReturnHeadWriteData = {
+    customerId: planned.customerId,
+    settlement: planned.settlement,
+    returnDate: parseDate(planned.returnDate),
+    remark: planned.remark,
+  };
+  const changed = before === null ? [] : diffSaleReturnHead(planned, before);
+  return { writeData, changed };
+}
+
 function diffSaleOrderHead(
   planned: PlannedSaleOrderHead,
   finalDiscount: string,

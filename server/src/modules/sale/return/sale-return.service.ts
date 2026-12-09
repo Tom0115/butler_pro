@@ -11,7 +11,6 @@ import { toDbId } from '../../../common/utils/wire-id.js';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { OperationLogService } from '../../../common/logger/operation-log.service.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
-import { parseDate } from '../../../common/utils/date.js';
 import { casExpect, casWrite } from '../../../common/crud/cas.js';
 import { withWriteTx } from '../../../common/db/write-tx.js';
 import {
@@ -19,7 +18,7 @@ import {
   SALE_RETURN_CAS,
   saleReturnWriteGuard,
 } from '../sale-guard.js';
-import { resolveSaleDocHead } from '../sale-head.js';
+import { finalizeSaleReturnHead, planSaleReturnHead } from '../sale-head.js';
 import { nextSaleOrderNo } from '../sale-order-no.js';
 import {
   finalizeSaleLines,
@@ -53,7 +52,8 @@ export class SaleReturnService {
 
   async create(dto: SaleReturnCreateDto, operator: AuthUser) {
     const linePlan = planSaleLines(dto.items);
-    const head = resolveSaleDocHead(dto);
+    const head = planSaleReturnHead(dto);
+    const { writeData } = finalizeSaleReturnHead(head);
     const returnNo = await nextSaleOrderNo(this.prisma, 'return');
     return withWriteTx(
       this.prisma,
@@ -71,11 +71,8 @@ export class SaleReturnService {
             salesOrderId: dto.salesOrderId != null ? toDbId(dto.salesOrderId) : null,
             status: SALE_DOC_STATUS.COMPLETED,
             operatorId: operator.id,
-            customerId: head.customerId,
-            settlement: head.settlement,
             returnAmount,
-            returnDate: parseDate(dto.returnDate),
-            remark: head.remark,
+            ...writeData,
             items: { create: lines.map(toSaleItemWriteData) },
           },
           select: { id: true },
@@ -116,7 +113,7 @@ export class SaleReturnService {
           message: '仅已确认的退货单可编辑',
         });
         casExpect(order, SALE_RETURN_CAS, dto.expectedVersion);
-        const head = resolveSaleDocHead(dto, order);
+        const head = planSaleReturnHead(dto, order);
         await lockSaleCustomerIfNeeded(tx, head);
         const oldItems = await loadSaleReturnItems(tx, order.id);
         const snapshots = await lockAndLoadSaleProducts(tx, {
@@ -125,6 +122,7 @@ export class SaleReturnService {
         });
         const lines = finalizeSaleLines(linePlan, snapshots);
         const returnAmount = calculateSaleReturnAmount(lines);
+        const { writeData, changed } = finalizeSaleReturnHead(head, order);
         await moveSaleStock(
           tx,
           order.id,
@@ -141,11 +139,8 @@ export class SaleReturnService {
             tx.saleReturnOrder.updateManyAndReturn({
               where: { id: order.id, version: dto.expectedVersion },
               data: {
-                customerId: head.customerId,
-                settlement: head.settlement,
+                ...writeData,
                 returnAmount,
-                returnDate: parseDate(dto.returnDate),
-                remark: head.remark,
                 version: { increment: 1 },
               },
             }),
@@ -164,6 +159,7 @@ export class SaleReturnService {
         );
         await this.opLog.log(
           saleReturnUpdateLogEntry(operator, order.id, order.returnNo, {
+            changed,
             before: {
               status: order.status,
               lineCount: oldItems.length,

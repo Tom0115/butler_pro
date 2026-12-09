@@ -72,8 +72,9 @@ describe('sale-audit 审计 builder（单据类摘要键集冻结）', () => {
     assert.equal((e.detail as { confirmOverReturn?: unknown }).confirmOverReturn, undefined);
   });
 
-  it('saleReturnUpdateLogEntry：退货单 update before/after + returnDate', () => {
+  it('saleReturnUpdateLogEntry：退货单 update changed + before/after + returnDate', () => {
     const e = saleReturnUpdateLogEntry(op, 43n, 'TH1', {
+      changed: ['returnDate', 'remark'],
       before: { status: 'completed', lineCount: 1, returnAmount: '12.00', totalQty: '1.00' },
       after: { status: 'completed', lineCount: 2, returnAmount: '24.00', totalQty: '2.00' },
       returnDate: '2026-12-06',
@@ -82,7 +83,8 @@ describe('sale-audit 审计 builder（单据类摘要键集冻结）', () => {
       confirmOverReturn: true,
     });
     assert.equal(e.action, 'sale_return_update');
-    assert.deepEqual(Object.keys(e.detail as object), ['before', 'after', 'returnDate', 'lines', 'reversedLines', 'confirmOverReturn']);
+    assert.deepEqual(Object.keys(e.detail as object), ['changed', 'before', 'after', 'returnDate', 'lines', 'reversedLines', 'confirmOverReturn']);
+    assert.deepEqual((e.detail as { changed: unknown }).changed, ['returnDate', 'remark']);
     assert.equal((e.detail as { confirmOverReturn?: unknown }).confirmOverReturn, true);
   });
 

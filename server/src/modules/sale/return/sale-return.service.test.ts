@@ -17,9 +17,11 @@ function makeHarness(
     customerStatus?: string;
     orderCustomerId?: bigint | null;
     orderVersion?: number;
+    orderReturnDate?: string;
   } = {},
 ) {
   const events: string[] = [];
+  const logs: Array<{ detail?: Record<string, unknown> }> = [];
   const products: unknown[] = options.products ?? [
     {
       id: 1n,
@@ -57,6 +59,7 @@ function makeHarness(
             customerId: options.orderCustomerId ?? null,
             settlement: 'cash',
             returnAmount: '20.00',
+            returnDate: options.orderReturnDate ?? '2026-11-13',
             remark: null,
           },
         ];
@@ -121,8 +124,9 @@ function makeHarness(
   };
 
   const opLog = {
-    log: async (_args: unknown, opts?: { tx?: unknown }) => {
+    log: async (entry: { detail?: Record<string, unknown> }, opts?: { tx?: unknown }) => {
       events.push('log');
+      logs.push(entry);
       auditTx.push(opts?.tx === tx);
     },
   };
@@ -134,7 +138,7 @@ function makeHarness(
   };
 
   const service = new SaleReturnService(prisma as never, opLog as never, querySvc as never);
-  return { service, events, createData: () => createData, auditTx, detailTx, stockCalls };
+  return { service, events, createData: () => createData, auditTx, detailTx, stockCalls, logs };
 }
 
 function idx(events: string[], name: string): number {
@@ -204,6 +208,47 @@ describe('SaleReturnService 建单/改单：先单表锁 products 行，再单 S
     assert.ok(iStock > iSnap, `扣库必须晚于快照读，事件=${events.join(',')}`);
     assert.equal(auditTx.at(-1), true, '改单审计必须在事务内');
     assert.equal(detailTx.at(-1), true, '改单响应必须在事务内读取');
+  });
+
+  it('update：审计 changed 与头部真变字段严格一致（returnDate/remark/零变更三态）', async () => {
+    const dateChanged = makeHarness({ orderReturnDate: '2026-11-12' });
+    await dateChanged.service.update(
+      {
+        id: '1',
+        items,
+        returnDate: '2026-11-13',
+        remark: null,
+        expectedVersion: 1,
+      } as never,
+      operator,
+    );
+    assert.deepEqual(dateChanged.logs.at(-1)?.detail?.changed, ['returnDate']);
+
+    const remarkChanged = makeHarness();
+    await remarkChanged.service.update(
+      {
+        id: '1',
+        items,
+        returnDate: '2026-11-13',
+        remark: '新备注',
+        expectedVersion: 1,
+      } as never,
+      operator,
+    );
+    assert.deepEqual(remarkChanged.logs.at(-1)?.detail?.changed, ['remark']);
+
+    const noneChanged = makeHarness();
+    await noneChanged.service.update(
+      {
+        id: '1',
+        items,
+        returnDate: '2026-11-13',
+        remark: null,
+        expectedVersion: 1,
+      } as never,
+      operator,
+    );
+    assert.deepEqual(noneChanged.logs.at(-1)?.detail?.changed, []);
   });
 
   it('update：商品不存在报 PRODUCT_NOT_FOUND，事务内失败且不落单', async () => {

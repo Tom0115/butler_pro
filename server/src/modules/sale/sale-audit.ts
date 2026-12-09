@@ -120,6 +120,7 @@ export function saleReturnUpdateLogEntry(
   returnOrderId: bigint,
   returnNo: string,
   input: {
+    changed: readonly string[];
     before: SaleReturnAuditSide;
     after: SaleReturnAuditSide;
     returnDate: string;
@@ -129,6 +130,7 @@ export function saleReturnUpdateLogEntry(
   },
 ): OperationLogEntry {
   return saleLogEntry(operator, LOG_ACTIONS.SALES_RETURN_UPDATE, returnOrderId, `退货单 ${returnNo}`, {
+    changed: input.changed,
     before: input.before,
     after: input.after,
     returnDate: input.returnDate,

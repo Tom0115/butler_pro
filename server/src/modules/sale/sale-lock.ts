@@ -43,6 +43,7 @@ export type LockedSaleReturnOrder = {
   customerId: bigint | null;
   settlement: Settlement;
   returnAmount: string;
+  returnDate: string;
   remark: string | null;
 };
 
@@ -92,6 +93,7 @@ type RawSaleReturnOrderRow = {
   customerId: bigint | null;
   settlement: string;
   returnAmount: string;
+  returnDate: string;
   remark: string | null;
 };
 
@@ -246,7 +248,8 @@ export async function lockSaleReturnOrderForWrite(
   const rows = await tx.$queryRaw<RawSaleReturnOrderRow[]>`
     SELECT id, return_no AS "returnNo", status::text AS status, version,
            customer_id AS "customerId", settlement::text AS settlement,
-           return_amount::text AS "returnAmount", remark
+           return_amount::text AS "returnAmount",
+           to_char(return_date, 'YYYY-MM-DD') AS "returnDate", remark
     FROM sale_return_orders
     WHERE id = ${returnOrderId}
     FOR UPDATE
@@ -259,6 +262,7 @@ export async function lockSaleReturnOrderForWrite(
     customerId: r.customerId,
     settlement: parseEnumValue<Settlement>(r.settlement, SETTLEMENT_SET, 'saleReturn.settlement'),
     returnAmount: parseMoneyText(r.returnAmount, 'saleReturn.returnAmount'),
+    returnDate: parseCalendarDay(r.returnDate, 'saleReturn.returnDate'),
     remark: r.remark,
   }));
 }

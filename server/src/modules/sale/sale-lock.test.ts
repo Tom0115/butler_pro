@@ -114,16 +114,18 @@ describe('lockSaleReturnOrderForWrite（退货单头 FOR UPDATE 写锁与边界�
     customerId: null,
     settlement: SETTLEMENT.CASH,
     returnAmount: '88',
+    returnDate: '2026-12-08',
     remark: null,
   };
 
-  it('显式列投影 + FOR UPDATE + bigint 参数绑定，并规范化退货金额', async () => {
+  it('显式列投影 + FOR UPDATE + bigint 参数绑定，并规范化退货金额与日期', async () => {
     const { tx, calls } = stubTx([validRow]);
     const doc = await lockSaleReturnOrderForWrite(tx, 21n);
     assert.equal(calls.length, 1);
     const [q] = calls;
     assert.ok(q.text.includes('FROM sale_return_orders'));
     assert.ok(q.text.includes('FOR UPDATE'));
+    assert.ok(q.text.includes("to_char(return_date, 'YYYY-MM-DD')"));
     assert.ok(!q.text.includes('*'));
     assert.deepEqual(q.values, [21n]);
     assert.deepEqual(doc, {
@@ -134,6 +136,7 @@ describe('lockSaleReturnOrderForWrite（退货单头 FOR UPDATE 写锁与边界�
       customerId: null,
       settlement: SETTLEMENT.CASH,
       returnAmount: '88.00',
+      returnDate: '2026-12-08',
       remark: null,
     });
   });
