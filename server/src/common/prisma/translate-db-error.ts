@@ -3,6 +3,11 @@ import { BizException } from '../exceptions/biz.exception.js';
 import { logger } from '../logger/logger.js';
 import { isConcurrencyConflict, isLockTimeout, isPoolAcquireTimeout, isPrismaKnownError, isWaitTimeout, isUniqueViolation, PRISMA_CODES } from './prisma-codes.js';
 
+export const CONCURRENCY_CONFLICT_RETRY = {
+  code: ERR.SYSTEM.DATA_CONFLICT,
+  message: '数据正被其他操作修改，请稍后重试',
+};
+
 export interface TxErrorMap {
   unique?: { code: ErrorCode; message: string; details?: unknown };
   uniqueByField?: (target: string) => { code: ErrorCode; message: string; details?: unknown } | undefined;
@@ -31,7 +36,7 @@ export function translateDbError(e: unknown, on: TxErrorMap, context?: string): 
   }
   if (isConcurrencyConflict(e)) {
     logger.warn(`${tag}并发写冲突: ${e instanceof Error ? e.message : String(e)}`);
-    return new BizException(ERR.SYSTEM.DATA_CONFLICT, '数据正被其他操作修改，请稍后重试');
+    return new BizException(CONCURRENCY_CONFLICT_RETRY.code, CONCURRENCY_CONFLICT_RETRY.message);
   }
   if (isWaitTimeout(e)) {
     const label = isLockTimeout(e)

@@ -18,6 +18,7 @@ import {
   PRISMA_CODES,
 } from '../prisma/prisma-codes.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
+import { CONCURRENCY_CONFLICT_RETRY } from '../prisma/translate-db-error.js';
 import { responseEnvelope } from '../utils/response-envelope.js';
 
 interface Resolution {
@@ -142,8 +143,8 @@ const PRISMA_FALLBACKS: PrismaFallback[] = [
   },
   {
     match: isConcurrencyConflict,
-    code: ERR.SYSTEM.DATA_CONFLICT,
-    message: '数据正被其他操作修改，请稍后重试',
+    code: CONCURRENCY_CONFLICT_RETRY.code,
+    message: CONCURRENCY_CONFLICT_RETRY.message,
     logLabel: '兜底并发写冲突',
   },
   {
