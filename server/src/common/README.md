@@ -27,7 +27,7 @@
 | `batch-delete.ts` + `batch-delete-plan.ts` | 批删骨架（编排器 + 决策层纯函数）：锁内复核引用（`ORDER BY id FOR UPDATE`）→ 只删无引用行 → `{ attempted, deleted, candidates, skipped }`；调用方同上 |
 | `batch-status.ts` + `batch-status-plan.ts` | 批量启停骨架（编排器 + 决策层纯函数）：按目标状态幂等，`unchangedIds` 差集单源 → `classifyBatchStatusRows` 一张真相表（`skipped` 分 `already` / `missing`）→ `batchStatusLogEntry` 审计单源；调用方=dictionaries 品牌/单位、客户、商品批量启停 |
 
-档案套件的**写骨架**（`row-delete` / `batch-delete` / `batch-status`）服务 3 个模块，已下沉到本层；`modules/product/dictionaries/` 只剩品牌/单位/分类三域 service + 引用锁 `reference-lock.ts` + 分类树件。`utils/` 只收跨域通用原子件（date / like-escape / search-forms / keyword-query / wire-id）与跨域文案单源（`disabled-message.ts`：档案停用提示，品牌/单位/客户 + 商品导入共用）；域件已归域：销售取号/行项目在 `modules/sale/`，品牌检索（`brand-keyword.ts`，商品检索计划的上游，product/item 与 sale/order 共用）在 `modules/product/item/`，分类树在 `modules/product/dictionaries/`，密码原语在 `modules/auth/`。
+档案套件的**写骨架**（`row-delete` / `batch-delete` / `batch-status`）服务 3 个模块，已下沉到本层；`modules/product/dictionaries/` 只剩品牌/单位/分类三域 service + 引用锁 `reference-lock.ts` + 分类树件。`utils/` 只收跨域通用原子件（date / like-escape / search-forms / keyword-query / wire-id）与跨域文案单源（`disabled-message.ts`：档案停用提示，品牌/单位/客户 + 商品导入共用）；响应四字段信封单源在 `utils/response-envelope.ts`（全局过滤器 + 响应拦截器共用，协议形状全仓一处）；域件已归域：销售取号/行项目在 `modules/sale/`，品牌检索（`brand-keyword.ts`，商品检索计划的上游，product/item 与 sale/order 共用）在 `modules/product/item/`，分类树在 `modules/product/dictionaries/`，密码原语在 `modules/auth/`。
 
 ## money/（金额域应用侧桥接：内核值函数 + 应用错误语义）
 

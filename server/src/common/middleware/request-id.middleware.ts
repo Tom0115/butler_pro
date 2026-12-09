@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { requestAls } from '../logger/logger.js';
 
 export function requestIdMiddleware(
@@ -7,7 +7,7 @@ export function requestIdMiddleware(
   res: Response,
   next: NextFunction,
 ) {
-  const requestId = randomUUID().replace(/-/g, '').slice(0, 16);
+  const requestId = randomBytes(8).toString('hex');
   res.setHeader('X-Request-Id', requestId);
   requestAls.run({ requestId }, () => next());
 }

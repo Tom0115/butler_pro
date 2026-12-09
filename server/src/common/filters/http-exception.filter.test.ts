@@ -7,6 +7,7 @@ import { Prisma } from '../../generated/prisma-client/client.js';
 import { GlobalExceptionFilter } from './http-exception.filter.js';
 import { BizException } from '../exceptions/biz.exception.js';
 import { MoneyError } from '@butler/money-kernel';
+import { SESSION_EXPIRED_MESSAGE } from '../security/access-token.js';
 
 function createHost() {
   const captured: { status?: number; body?: Record<string, unknown> } = {};
@@ -31,163 +32,167 @@ function createHost() {
   return { host, captured };
 }
 
-describe('GlobalExceptionFilter', () => {
-  it('MoneyError → HTTP 200 + ERR.MONEY 叶子值（协议化业务错误，不落 500）', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(new MoneyError('OUT_OF_RANGE', '金额超出允许范围: 99999999999.99'), host);
-    assert.equal(captured.status, 200);
-    assert.deepEqual(captured.body, {
-      code: 'MONEY_OUT_OF_RANGE',
-      message: '金额超出允许范围: 99999999999.99',
-      data: null,
-    });
-  });
+const PRISMA_TEST_OPTIONS = { clientVersion: '0.0.0-test' } as const;
 
-  it('MoneyError 默认码 MONEY_INVALID 同样承接', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(new MoneyError('INVALID_DECIMAL', '非法金额: 1e3'), host);
-    assert.equal(captured.status, 200);
-    assert.equal((captured.body?.code as string), 'MONEY_INVALID');
-  });
+interface MappingCase {
+  name: string;
+  exception: unknown;
+  status: number;
+  body: Record<string, unknown>;
+}
 
-  it('MoneyError 业务规则违规 → HTTP 200 + VALIDATION_FAILED，不混入值域错误', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(
-      new MoneyError('RULE_VIOLATION', '折后单价不能高于折前单价: 120 > 100'),
-      host,
-    );
-    assert.equal(captured.status, 200);
-    assert.deepEqual(captured.body, {
-      code: ERR.VALIDATION.FAILED,
-      message: '折后单价不能高于折前单价: 120 > 100',
-      data: null,
-    });
-  });
-
-  it('MoneyError INTERNAL → HTTP 500 + 通用文案', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(new MoneyError('INVARIANT_VIOLATION', '分摊守恒校验失败'), host);
-    assert.equal(captured.status, 500);
-    assert.deepEqual(captured.body, {
-      code: ERR.SYSTEM.ERROR,
-      message: '系统错误，请稍后重试',
-      data: null,
-    });
-  });
-
-  it('BizException → HTTP 200 + 业务错误码（带 details）', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(new BizException(ERR.PRODUCT.IN_USE, '商品已被使用', [{ field: 'id', message: '被引用' }]), host);
-    assert.equal(captured.status, 200);
-    assert.deepEqual(captured.body, {
+const MAPPING_CASES: MappingCase[] = [
+  {
+    name: 'MoneyError 值域错 → HTTP 200 + ERR.MONEY 叶子值（协议化业务错误，不落 500）',
+    exception: new MoneyError('OUT_OF_RANGE', '金额超出允许范围: 99999999999.99'),
+    status: 200,
+    body: { code: 'MONEY_OUT_OF_RANGE', message: '金额超出允许范围: 99999999999.99', data: null },
+  },
+  {
+    name: 'MoneyError 默认码 MONEY_INVALID 同样承接',
+    exception: new MoneyError('INVALID_DECIMAL', '非法金额: 1e3'),
+    status: 200,
+    body: { code: 'MONEY_INVALID', message: '非法金额: 1e3', data: null },
+  },
+  {
+    name: 'MoneyError 业务规则违规 → HTTP 200 + VALIDATION_FAILED，不混入值域错误',
+    exception: new MoneyError('RULE_VIOLATION', '折后单价不能高于折前单价: 120 > 100'),
+    status: 200,
+    body: { code: ERR.VALIDATION.FAILED, message: '折后单价不能高于折前单价: 120 > 100', data: null },
+  },
+  {
+    name: 'MoneyError INTERNAL → HTTP 500 + 通用文案',
+    exception: new MoneyError('INVARIANT_VIOLATION', '分摊守恒校验失败'),
+    status: 500,
+    body: { code: ERR.SYSTEM.ERROR, message: '系统错误，请稍后重试', data: null },
+  },
+  {
+    name: 'BizException → HTTP 200 + 业务错误码（带 details）',
+    exception: new BizException(ERR.PRODUCT.IN_USE, '商品已被使用', [{ field: 'id', message: '被引用' }]),
+    status: 200,
+    body: {
       code: 'PRODUCT_IN_USE',
       message: '商品已被使用',
       data: null,
       details: [{ field: 'id', message: '被引用' }],
+    },
+  },
+  {
+    name: '401 保留真实状态码并引导重新登录',
+    exception: new UnauthorizedException(),
+    status: 401,
+    body: { code: ERR.AUTH.UNAUTHORIZED, message: SESSION_EXPIRED_MESSAGE, data: null },
+  },
+  {
+    name: '404 → ROUTE_NOT_FOUND 契约叶子值（非散写字面量）',
+    exception: new NotFoundException(),
+    status: 404,
+    body: { code: ERR.SYSTEM.ROUTE_NOT_FOUND, message: '接口不存在', data: null },
+  },
+  {
+    name: 'Prisma P2002 兜底 → 200 + DATA_CONFLICT（guardDb 漏接的最后防线）',
+    exception: new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+      code: 'P2002',
+      ...PRISMA_TEST_OPTIONS,
+    }),
+    status: 200,
+    body: { code: ERR.SYSTEM.DATA_CONFLICT, message: '数据已存在或与现有数据冲突，请刷新后重试', data: null },
+  },
+  {
+    name: 'Prisma P2025 兜底 → 200 + DATA_NOT_FOUND',
+    exception: new Prisma.PrismaClientKnownRequestError('Record not found', {
+      code: 'P2025',
+      ...PRISMA_TEST_OPTIONS,
+    }),
+    status: 200,
+    body: { code: ERR.SYSTEM.DATA_NOT_FOUND, message: '数据不存在或已被删除，请刷新后重试', data: null },
+  },
+  {
+    name: 'Prisma P2003 兜底 → 200 + DATA_CONFLICT（FK 竞态不落 500）',
+    exception: new Prisma.PrismaClientKnownRequestError('Foreign key constraint failed', {
+      code: 'P2003',
+      ...PRISMA_TEST_OPTIONS,
+    }),
+    status: 200,
+    body: { code: ERR.SYSTEM.DATA_CONFLICT, message: '数据正在被使用，无法完成操作，请刷新后重试', data: null },
+  },
+  {
+    name: 'Prisma P2028 兜底 → 200 + DATA_CONFLICT「操作繁忙」',
+    exception: new Prisma.PrismaClientKnownRequestError('Transaction already closed', {
+      code: 'P2028',
+      ...PRISMA_TEST_OPTIONS,
+    }),
+    status: 200,
+    body: { code: ERR.SYSTEM.DATA_CONFLICT, message: '操作繁忙，请稍后重试', data: null },
+  },
+  {
+    name: 'Prisma P2024 → 200 + SYSTEM_UNAVAILABLE（取不到连接不是「系统故障」、也不是版本冲突）',
+    exception: new Prisma.PrismaClientKnownRequestError('Timed out fetching a new connection', {
+      code: 'P2024',
+      ...PRISMA_TEST_OPTIONS,
+    }),
+    status: 200,
+    body: {
+      code: ERR.SYSTEM.UNAVAILABLE,
+      message: '系统繁忙（数据库连接排队已满），请约 5 秒后重试',
+      data: null,
+      details: { retryAfterMs: 5_000 },
+    },
+  },
+  {
+    name: '连接超时文案兜底（非 Prisma 错误）→ 200 + SYSTEM_UNAVAILABLE + retryAfterMs，不落 500',
+    exception: new Error('timeout exceeded when trying to connect'),
+    status: 200,
+    body: {
+      code: ERR.SYSTEM.UNAVAILABLE,
+      message: '系统繁忙（数据库连接排队已满），请约 5 秒后重试',
+      data: null,
+      details: { retryAfterMs: 5_000 },
+    },
+  },
+  {
+    name: '语句被 PG 取消（57014）→ 200 + SYSTEM_REQUEST_TIMEOUT + details.stage',
+    exception: new Prisma.PrismaClientKnownRequestError('canceling statement due to statement timeout', {
+      code: 'P2010',
+      clientVersion: '0.0.0-test',
+      meta: { code: '57014' },
+    }),
+    status: 200,
+    body: {
+      code: ERR.SYSTEM.REQUEST_TIMEOUT,
+      message: '请求处理超时（数据库语句已被取消），请稍后重试',
+      data: null,
+      details: { stage: 'statement-timeout' },
+    },
+  },
+  {
+    name: '普通 P2010（原始码不是 57014）不误判成可重试，冒成 500',
+    exception: new Prisma.PrismaClientKnownRequestError('syntax error at or near "SELEC"', {
+      code: 'P2010',
+      clientVersion: '0.0.0-test',
+      meta: { code: '42601' },
+    }),
+    status: 500,
+    body: { code: ERR.SYSTEM.ERROR, message: '系统繁忙，请稍后重试（编号 12345678）', data: null },
+  },
+  {
+    name: '未知异常 → HTTP 500 + SYSTEM_ERROR，message 附 requestId 末 8 位',
+    exception: new Error('boom'),
+    status: 500,
+    body: { code: ERR.SYSTEM.ERROR, message: '系统繁忙，请稍后重试（编号 12345678）', data: null },
+  },
+];
+
+describe('GlobalExceptionFilter 错误映射真相表', () => {
+  for (const mappingCase of MAPPING_CASES) {
+    it(mappingCase.name, () => {
+      const filter = new GlobalExceptionFilter();
+      const { host, captured } = createHost();
+      filter.catch(mappingCase.exception, host);
+      assert.equal(captured.status, mappingCase.status);
+      assert.deepEqual(captured.body, mappingCase.body);
     });
-  });
-
-  it('401 保留真实状态码并清引导重新登录', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(new UnauthorizedException(), host);
-    assert.equal(captured.status, 401);
-    assert.equal((captured.body?.code as string), ERR.AUTH.UNAUTHORIZED);
-  });
-
-  it('404 → ROUTE_NOT_FOUND 契约叶子值（非散写字面量）', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(new NotFoundException(), host);
-    assert.equal(captured.status, 404);
-    assert.equal((captured.body?.code as string), ERR.SYSTEM.ROUTE_NOT_FOUND);
-  });
-
-  it('Prisma P2002 兜底 → 200 + DATA_CONFLICT（guardDb 漏接的最后防线）', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(
-      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-        code: 'P2002',
-        clientVersion: '0.0.0-test',
-      }),
-      host,
-    );
-    assert.equal(captured.status, 200);
-    assert.equal((captured.body?.code as string), ERR.SYSTEM.DATA_CONFLICT);
-  });
-
-  it('Prisma P2025 兜底 → 200 + DATA_NOT_FOUND', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(
-      new Prisma.PrismaClientKnownRequestError('Record not found', {
-        code: 'P2025',
-        clientVersion: '0.0.0-test',
-      }),
-      host,
-    );
-    assert.equal(captured.status, 200);
-    assert.equal((captured.body?.code as string), ERR.SYSTEM.DATA_NOT_FOUND);
-  });
-
-  it('Prisma P2003 兜底 → 200 + DATA_CONFLICT（FK 竞态不落 500）', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(
-      new Prisma.PrismaClientKnownRequestError('Foreign key constraint failed', {
-        code: 'P2003',
-        clientVersion: '0.0.0-test',
-      }),
-      host,
-    );
-    assert.equal(captured.status, 200);
-    assert.equal((captured.body?.code as string), ERR.SYSTEM.DATA_CONFLICT);
-    assert.match(captured.body?.message as string, /正在被使用/);
-  });
-
-  it('Prisma P2028 兜底 → 200 + DATA_CONFLICT「操作繁忙」', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(
-      new Prisma.PrismaClientKnownRequestError('Transaction already closed', {
-        code: 'P2028',
-        clientVersion: '0.0.0-test',
-      }),
-      host,
-    );
-    assert.equal(captured.status, 200);
-    assert.equal((captured.body?.code as string), ERR.SYSTEM.DATA_CONFLICT);
-    assert.match(captured.body?.message as string, /操作繁忙/);
-  });
-
-  it('Prisma P2024 兜底 → 200 + SYSTEM_UNAVAILABLE（取不到连接不是"系统故障"、也不是版本冲突）', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(
-      new Prisma.PrismaClientKnownRequestError('Timed out fetching a new connection', {
-        code: 'P2024',
-        clientVersion: '0.0.0-test',
-      }),
-      host,
-    );
-    assert.equal(captured.status, 200);
-    assert.equal((captured.body?.code as string), ERR.SYSTEM.UNAVAILABLE);
-  });
-
-  it('未知异常 → HTTP 500 + SYSTEM_ERROR，message 附 requestId 末 8 位', () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    filter.catch(new Error('boom'), host);
-    assert.equal(captured.status, 500);
-    assert.equal((captured.body?.code as string), ERR.SYSTEM.ERROR);
-    assert.match(captured.body?.message as string, /12345678/);
-  });
+  }
 });
 
 describe('GlobalExceptionFilter → 响应已写出（超时/断开后的迟到异常）', () => {
@@ -218,54 +223,5 @@ describe('GlobalExceptionFilter → 响应已写出（超时/断开后的迟到�
     } as unknown as ArgumentsHost;
 
     assert.doesNotThrow(() => filter.catch(new Error('late boom'), host));
-  });
-});
-
-describe('预算下推带来的两个新出口（2026-11-03）', () => {
-
-  it('取连接排队超时 → 200 + SYSTEM_UNAVAILABLE + retryAfterMs，不落 500', async () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-
-    filter.catch(new Error('timeout exceeded when trying to connect'), host);
-    await Promise.resolve();
-
-    assert.equal(captured.status, 200);
-    assert.equal(captured.body?.code, ERR.SYSTEM.UNAVAILABLE);
-    assert.match(String(captured.body?.message), /系统繁忙/);
-    assert.deepEqual(captured.body?.details, { retryAfterMs: 5_000 });
-  });
-
-  it('语句被 PG 取消（57014）→ 200 + SYSTEM_REQUEST_TIMEOUT + details.stage', async () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    const e = new Prisma.PrismaClientKnownRequestError('canceling statement due to statement timeout', {
-      code: 'P2010',
-      clientVersion: '0.0.0-test',
-      meta: { code: '57014' },
-    });
-
-    filter.catch(e, host);
-    await Promise.resolve();
-
-    assert.equal(captured.status, 200);
-    assert.equal(captured.body?.code, ERR.SYSTEM.REQUEST_TIMEOUT);
-    assert.match(String(captured.body?.message), /数据库语句已被取消/);
-    assert.deepEqual(captured.body?.details, { stage: 'statement-timeout' });
-  });
-
-  it('普通 P2010（原始码不是 57014）仍不误判成超时', async () => {
-    const filter = new GlobalExceptionFilter();
-    const { host, captured } = createHost();
-    const e = new Prisma.PrismaClientKnownRequestError('syntax error at or near "SELEC"', {
-      code: 'P2010',
-      clientVersion: '0.0.0-test',
-      meta: { code: '42601' },
-    });
-
-    filter.catch(e, host);
-    await Promise.resolve();
-
-    assert.equal(captured.body?.code, ERR.SYSTEM.ERROR, '语法错该冒成 500，不能翻译成可重试');
   });
 });
