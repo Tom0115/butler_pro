@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { cmpDecimal } from '@butler/money-kernel';
+import { makeBatchDeleteResult } from '../core/batch-result.js';
 import { moneyInputSchema, nonNegativeQuantityInputSchema } from '../core/money-field.js';
-import { countField, idField, idListField, nullableIdField, versionField } from '../core/number-field.js';
+import { idField, idListField, nullableIdField, versionField } from '../core/number-field.js';
 import { nullableTextAreaField, nullableTextField, requiredTextField } from '../core/text-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
 import {
@@ -36,17 +37,9 @@ export const ProductBatchStatusSchema = ProductBatchIdsSchema.extend({
 
 export type ProductBatchStatusDto = z.infer<typeof ProductBatchStatusSchema>;
 
-export const ProductBatchDeleteResultSchema = z.object({
-  deleted: countField('删除行数'),
-  skipped: z.array(
-    z.object({
-      id: idField(),
-      name: z.string(),
-      reason: z.string(),
-      reasonCode: z.enum(PRODUCT_BATCH_DELETE_SKIP_REASONS).optional(),
-    }),
-  ),
-});
+export const ProductBatchDeleteResultSchema = makeBatchDeleteResult(
+  PRODUCT_BATCH_DELETE_SKIP_REASONS,
+);
 
 export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSchema>;
 
