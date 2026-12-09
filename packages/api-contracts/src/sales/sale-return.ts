@@ -141,7 +141,7 @@ export const saleReturnContracts = {
   }),
   saleReturnCreate: defineEndpoint('POST', '/sale/return/create', {
     body: SaleReturnCreateSchema,
-    response: z.object({ returnNo: z.string(), id: idField() }),
+    response: SaleReturnDtoSchema,
   }),
   /** 编辑（2026-10-10 对齐销售单）：冲正重出，返回编辑后详情 */
   saleReturnUpdate: defineEndpoint('POST', '/sale/return/update', {

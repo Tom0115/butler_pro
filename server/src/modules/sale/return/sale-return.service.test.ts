@@ -143,7 +143,7 @@ function idx(events: string[], name: string): number {
 
 describe('SaleReturnService 建单/改单：先单表锁 products 行，再单 SQL 取商品快照', () => {
   it('create：事务外取号 → 单表锁 products → 单 SQL 快照 → 落单，审计同事务', async () => {
-    const { service, events, auditTx } = makeHarness();
+    const { service, events, auditTx, detailTx } = makeHarness();
     await service.create(
       {
         items,
@@ -160,6 +160,7 @@ describe('SaleReturnService 建单/改单：先单表锁 products 行，再单 S
     assert.ok(iLock >= 0 && iSnap > iLock, `快照读必须晚于商品锁，事件=${events.join(',')}`);
     assert.ok(iInsert > iSnap, `落单必须晚于快照读，事件=${events.join(',')}`);
     assert.equal(auditTx.at(-1), true, '建单审计必须在事务内');
+    assert.equal(detailTx.at(-1), true, '建单响应必须在事务内回读详情（九段 #9）');
   });
 
   it('create：原销售单只作软引用，不读取原单/不继承客户与结算', async () => {

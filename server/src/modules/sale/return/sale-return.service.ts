@@ -7,7 +7,7 @@ import {
   type SaleReturnCreateDto,
   type SaleReturnUpdateDto,
 } from '@butler/api-contracts';
-import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
+import { toDbId } from '../../../common/utils/wire-id.js';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { OperationLogService } from '../../../common/logger/operation-log.service.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
@@ -98,7 +98,7 @@ export class SaleReturnService {
           }),
           { tx },
         );
-        return { returnNo, id: toWireId(created.id), settlement: head.settlement };
+        return this.querySvc.detail(created.id, tx);
       },
     );
   }
