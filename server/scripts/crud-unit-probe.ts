@@ -13,7 +13,7 @@ const check = makeCheck('crud-unit');
 
 async function main() {
 
-  const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
+  const prisma = new PrismaService({ connectionString: resolveConnectionString(), poolMax: CONCURRENCY + 10 });
   const service = new UnitService(prisma, new OperationLogService(prisma), new UnitQueryService(prisma));
   const queryService = new UnitQueryService(prisma);
 

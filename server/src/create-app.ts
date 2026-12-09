@@ -53,7 +53,7 @@ export async function createApp(): Promise<NestExpressApplication> {
   app.useBodyParser('json', { limit: BODY_LIMIT });
   app.useBodyParser('urlencoded', { limit: BODY_LIMIT, extended: true });
 
-  await app.get(PrismaService).assertSessionTimezone();
+  await app.get(PrismaService).assertSessionInvariants();
 
   app.setGlobalPrefix('api');
 

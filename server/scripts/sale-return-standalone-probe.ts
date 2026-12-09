@@ -17,7 +17,7 @@ const today = new Date().toISOString().slice(0, 10);
 
 async function main() {
   const connectionString = resolveConnectionString();
-  const prisma = new PrismaService(connectionString);
+  const prisma = new PrismaService({ connectionString });
   const holder = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 const opLog = new OperationLogService(prisma);
   const productSvc = new ProductCreateService(

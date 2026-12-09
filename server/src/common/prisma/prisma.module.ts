@@ -9,11 +9,11 @@ import { PrismaService } from './prisma.service.js';
       provide: PrismaService,
       inject: [ConfigService],
       useFactory: (config: ConfigService) =>
-        new PrismaService(
-          config.getOrThrow<string>('databaseUrl'),
-          config.get<number>('dbPoolMax') ?? 10,
-          config.get<number>('dbConnectTimeoutMs') ?? 2000,
-        ),
+        new PrismaService({
+          connectionString: config.getOrThrow<string>('databaseUrl'),
+          poolMax: config.getOrThrow<number>('dbPoolMax'),
+          connectTimeoutMs: config.getOrThrow<number>('dbConnectTimeoutMs'),
+        }),
     },
   ],
   exports: [PrismaService],

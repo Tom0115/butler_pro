@@ -35,7 +35,7 @@ const CONCURRENCY = 50;
 
 async function main() {
 
-  const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
+  const prisma = new PrismaService({ connectionString: resolveConnectionString(), poolMax: CONCURRENCY + 10 });
   const service = new BrandService(prisma, new OperationLogService(prisma), new BrandQueryService(prisma));
   const queryService = new BrandQueryService(prisma);
 

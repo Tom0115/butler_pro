@@ -18,7 +18,7 @@ function check(label: string, ok: boolean, detail = '') {
 }
 
 async function main() {
-  const prisma = new PrismaService(resolveConnectionString());
+  const prisma = new PrismaService({ connectionString: resolveConnectionString() });
   const svc = new ProductSuggestService(prisma);
   try {
     const row = await prisma.product.findFirst({

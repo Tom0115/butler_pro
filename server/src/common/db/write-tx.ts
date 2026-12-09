@@ -1,6 +1,7 @@
 import type { Prisma } from '../../generated/prisma-client/client.js';
 import { isConcurrencyConflict } from '../prisma/prisma-codes.js';
 import { translateDbError, type TxErrorMap } from '../prisma/translate-db-error.js';
+import { DB_STATEMENT_TIMEOUT_MS } from '../prisma/db-session-guards.js';
 
 export interface TransactionRunner {
   $transaction<R>(
@@ -9,7 +10,11 @@ export interface TransactionRunner {
   ): Promise<R>;
 }
 
-const TX_OPTIONS = { maxWait: 2_000, timeout: 31_000 };
+const TX_TIMEOUT_HEADROOM_MS = 1_000;
+const TX_OPTIONS = {
+  maxWait: 2_000,
+  timeout: DB_STATEMENT_TIMEOUT_MS + TX_TIMEOUT_HEADROOM_MS,
+};
 const MAX_ATTEMPTS = 3;
 const BASE_DELAY_MS = 25;
 

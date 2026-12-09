@@ -29,7 +29,7 @@ function check(label: string, ok: boolean, detail = '') {
 }
 
 async function main() {
-  const prisma = new PrismaService(resolveConnectionString(), 4);
+  const prisma = new PrismaService({ connectionString: resolveConnectionString(), poolMax: 4 });
   const opLog = new OperationLogService(prisma);
   const service = new CustomerService(prisma, opLog, new CustomerQueryService(prisma));
   const queryService = new CustomerQueryService(prisma);

@@ -11,7 +11,7 @@ import { toDbId } from '../src/common/utils/wire-id.js';
 const check = makeCheck('crud-category');
 
 async function main() {
-  const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
+  const prisma = new PrismaService({ connectionString: resolveConnectionString(), poolMax: CONCURRENCY + 10 });
   const service = new CategoryService(prisma, new OperationLogService(prisma));
   const base = `zq${Date.now().toString(36).slice(-6)}`;
   const created: bigint[] = [];

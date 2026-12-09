@@ -12,7 +12,7 @@ const check = makeCheck('sale-order');
 const today = new Date().toISOString().slice(0, 10);
 
 async function main() {
-  const prisma = new PrismaService(resolveConnectionString());
+  const prisma = new PrismaService({ connectionString: resolveConnectionString() });
   const opLog = new OperationLogService(prisma);
   const productSvc = new ProductCreateService(prisma, opLog, new ProductInsertService());
   const saleSvc = new SaleService(prisma, opLog, new SaleQueryService(prisma));

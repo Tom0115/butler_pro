@@ -18,7 +18,7 @@ import { toDbId } from '../src/common/utils/wire-id.js';
 const check = makeCheck('crud-product');
 
 async function main() {
-  const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
+  const prisma = new PrismaService({ connectionString: resolveConnectionString(), poolMax: CONCURRENCY + 10 });
   const opLog = new OperationLogService(prisma);
   const createService = new ProductCreateService(prisma, opLog, new ProductInsertService());
   const updateService = new ProductUpdateService(prisma, opLog);

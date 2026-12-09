@@ -25,7 +25,7 @@ const EXPECTED_INDEXES = [
 ] as const;
 
 async function main() {
-  const prisma = new PrismaService(resolveConnectionString(), 4);
+  const prisma = new PrismaService({ connectionString: resolveConnectionString(), poolMax: 4 });
   let bad = 0;
   let total = 0;
   try {

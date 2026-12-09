@@ -36,7 +36,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
   const connectionString = resolveConnectionString();
-  const prisma = new PrismaService(connectionString);
+  const prisma = new PrismaService({ connectionString });
   const holder = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
   const opLogStub = { log: async () => {} } as unknown as OperationLogService;

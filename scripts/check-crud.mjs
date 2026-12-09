@@ -41,7 +41,7 @@ const REGISTRY = [
     file: 'server/src/common/db/write-tx.ts',
     fileRules: [
       [/\$transaction\(/, '业务事务必须仍由本内核发起（裸写 $transaction 会把 5s 硬编码带回各处）'],
-      [/timeout: 31_000/, '事务默认超时必须 > 连接级 statement_timeout=30s（保证 57014 先于 P2028 触发）'],
+      [/timeout: DB_STATEMENT_TIMEOUT_MS \+ TX_TIMEOUT_HEADROOM_MS/, '事务默认超时必须由连接级语句超时（db-session-guards 30s）加余量推导，结构性保证 > statement_timeout（57014 先于 P2028 触发）'],
       [/isConcurrencyConflict\(/, '事务必须带并发重试（P2034/并发 P2010 重跑整段事务后才翻译）'],
       [/translateDbError\(/, '重试耗尽后必须经 translateDbError 单一出口翻译'],
     ],

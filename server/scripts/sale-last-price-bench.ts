@@ -26,7 +26,7 @@ async function explain(tx: Prisma.TransactionClient): Promise<string> {
 }
 
 async function main() {
-  const prisma = new PrismaService(resolveConnectionString());
+  const prisma = new PrismaService({ connectionString: resolveConnectionString() });
   try {
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(`CREATE TEMP TABLE bench_so (id bigserial PRIMARY KEY, customer_id bigint NOT NULL, status varchar(20) NOT NULL, sale_date date NOT NULL, order_no varchar(32) NOT NULL)`);
