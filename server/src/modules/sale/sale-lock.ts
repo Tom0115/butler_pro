@@ -1,7 +1,6 @@
 import {
-  DAY_SHAPE,
   ERR,
-  isRealCalendarDay,
+  isValidCalendarDay,
   PRODUCT_STATUS,
   SALE_DOC_STATUS,
   SETTLEMENT,
@@ -135,7 +134,7 @@ function parseEnumValue<T extends string>(
 }
 
 function parseCalendarDay(value: unknown, field: string): string {
-  if (typeof value === 'string' && DAY_SHAPE.test(value) && isRealCalendarDay(value)) {
+  if (typeof value === 'string' && isValidCalendarDay(value)) {
     return value;
   }
   corruptLockField(field);

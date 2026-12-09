@@ -1,4 +1,4 @@
-import { DAY_SHAPE, isRealCalendarDay } from '@butler/api-contracts';
+import { isValidCalendarDay } from '@butler/api-contracts';
 import type { PrismaClient } from '../../generated/prisma-client/client.js';
 import { guardDb } from '../../common/prisma/translate-db-error.js';
 import { formatDate } from '../../common/utils/date.js';
@@ -25,7 +25,7 @@ export type NextSaleOrderNoOptions = {
 };
 
 function assertValidDay(day: string): void {
-  if (!DAY_SHAPE.test(day) || !isRealCalendarDay(day)) {
+  if (!isValidCalendarDay(day)) {
     throw new Error(`取号日期非法（day=${String(day)}）`);
   }
 }

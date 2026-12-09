@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { dateStringSchema, refineDateWindow } from '../core/date-field.js';
+import { dateStringSchema, isValidCalendarDay, refineDateWindow } from '../core/date-field.js';
 
 // 日历日入参契约测试：dateStringSchema 必须同时约束「字形」与「日历存在性」。
 // 背景（2026-10-21 审计）：只校验字形时，'2026-02-31' 会在服务端 new Date() 里宽松
@@ -80,11 +80,23 @@ test('字形合法但日历不存在时只报「日期不存在」一条', () =>
 });
 
 test('0100 年以前的日期字符串被日历判定拒绝 —— 已知限制，记录在此不修', () => {
-  // 0099-01-01 的 y*10000+m*100+d 数值落在 99-01-01 的取值段里，与真实日期段不相交，
-  // 故被判「不存在」；业务不会出现公元 99 年的单据，故不加分支；此用例存在是为了让
-  // 这条限制**可见**，而不是伪装成"校验很严密"。
+  // 机制（2026-12-09 复核）：isRealCalendarDay 用 Date.UTC 回代比分量，而 V8/ES 规范把
+  // 年份 0–99 映射到 1900+y（Date.UTC(99,0,1) → 1999），分量不等即判「不存在」——
+  // 0–99 年被拒是这个引擎怪癖的结果，不是显式设计。业务不会出现公元 99 年的单据，
+  // 故不加年份下限分支；此用例把这条限制钉成显式行为，让它可见而不是伪装成"校验很严密"。
   assert.equal(accepts('0099-01-01'), false);
   assert.equal(accepts('0100-01-01'), true);
+  assert.equal(isValidCalendarDay('0099-01-01'), false);
+  assert.equal(isValidCalendarDay('0100-01-01'), true);
+});
+
+test('isValidCalendarDay：字形+日历双门合一谓词（server 三消费点同源）', () => {
+  for (const s of ['2026-10-21', '2024-02-29', '2000-02-29']) {
+    assert.equal(isValidCalendarDay(s), true, `应放行 ${s}`);
+  }
+  for (const s of ['2026-02-31', '2026-13-01', '2026/10/21', '2026-1-1', '2026-10-21 ', '', 'abc']) {
+    assert.equal(isValidCalendarDay(s), false, `应拒绝 ${JSON.stringify(s)}`);
+  }
 });
 
 // refineDateWindow 除了顺序校验，还承担「key 拼错就静默失效」的风险。这里锁住三件事：
