@@ -17,8 +17,8 @@ import {
   buildProductSearchPlan,
   buildProductSearchWhere,
   type ProductSearchPlan,
-} from './product-search.js';
-import { nextProductSuggestPhase, type ProductSearchPhaseOutcome } from './product-plan.js';
+} from '../../../common/search/engine.js';
+import { nextProductSuggestPhase, type ProductSearchPhaseOutcome } from '../../../common/search/engine.js';
 
 type SuggestDb = Pick<Prisma.TransactionClient, '$queryRaw' | 'brand'>;
 

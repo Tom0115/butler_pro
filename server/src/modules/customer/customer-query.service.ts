@@ -12,7 +12,7 @@ import {
   relevanceOrderSql,
   type ProductSearchPhase,
   type ProductSearchPlan,
-} from '../product/item/product-search.js';
+} from '../../common/search/engine.js';
 import {
   CUSTOMER_NOT_FOUND,
   CUSTOMER_ROW_SELECT,

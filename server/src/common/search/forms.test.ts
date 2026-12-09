@@ -7,7 +7,7 @@ import {
   normalize,
   toCompactForm,
   toRawForm,
-} from './search-forms.js';
+} from './forms.js';
 
 describe('expandPinyinCompact（商品四形态拼音档，2026-11-29）', () => {
   it('混排名收口为全拼/首字母紧排各一串', () => {

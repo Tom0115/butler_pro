@@ -9,7 +9,7 @@ import type { OperationLogService } from '../../../../common/logger/operation-lo
 import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
 import { ProductCreateService } from '../product-create.service.js';
 import type { ProductInsertService } from '../product-insert.service.js';
-import { productAuditSnapshot } from '../product-plan.js';
+import { productAuditSnapshot } from '../product-audit.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 
 interface Captured {

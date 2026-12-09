@@ -1,4 +1,4 @@
-import { buildFieldTokens, dedupeSubsumed } from '../../common/utils/search-forms.js';
+import { buildFieldTokens, dedupeSubsumed } from '../../common/search/forms.js';
 
 // 客户 search_text：名称 + 联系人 + 电话逐字段四形态 + 子串裁剪
 export function buildCustomerSearchText(parts: {

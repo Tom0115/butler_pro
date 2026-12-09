@@ -113,11 +113,18 @@ const REGISTRY = [
     methods: {},
   },
   {
-    file: 'server/src/modules/product/item/product-plan.ts',
+    file: 'server/src/modules/product/item/product-audit.ts',
     fileRules: [
       ARCHIVE_SNAPSHOT,
       [/productAuditColumns\(/, '审计列 SQL 必须由 productAuditColumns 单源拼装'],
+    ],
+    methods: {},
+  },
+  {
+    file: 'server/src/common/search/engine.ts',
+    fileRules: [
       [/nextProductSearchPhase\(/, '列表检索相位阶梯必须走 nextProductSearchPhase 单源'],
+      [/runSaleSearchLadder[(<]/, '销售/退货列表检索必须走 runSaleSearchLadder 单一驱动（相位真相表单源 common/search/engine）'],
     ],
     methods: {},
   },
@@ -139,7 +146,6 @@ const REGISTRY = [
   {
     file: 'server/src/modules/sale/sale-search-core.ts',
     fileRules: [
-      [/runSaleSearchLadder[(<]/, '销售/退货列表检索必须走 runSaleSearchLadder 单一驱动（相位真相表复用 product 域）'],
       [/buildSaleDocKeywordWhere\(/, 'order/return keyword where 必须经参数化单源 buildSaleDocKeywordWhere'],
       [/withSearchMatched[(<]/, '详情行命中标注必须走 withSearchMatched 单源'],
     ],
@@ -293,7 +299,7 @@ const REGISTRY = [
         WRITE_TX,
         [/casExpect\(/, '删除必须比对 version（casExpect 落在锁读行上：锁读 0 行→NOT_FOUND，陈旧→VERSION_CONFLICT）'],
         AUDIT_TX,
-        [/productDeleteLogEntry\(/, '单删审计必须走 plan 层 productDeleteLogEntry 单源（基线快照钉在 product-plan.ts）'],
+        [/productDeleteLogEntry\(/, '单删审计必须走 plan 层 productDeleteLogEntry 单源（基线快照钉在 product-audit.ts）'],
       ],
     },
   },

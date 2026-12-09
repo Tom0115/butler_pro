@@ -21,7 +21,7 @@ import type {
   OperationLogEntry,
 } from '../../../common/logger/operation-log.js';
 import { buildBrandSearchText } from './brand-search-text.js';
-import type { ProductSearchPhase, ProductSearchPlan } from '../item/product-search.js';
+import type { ProductSearchPhase, ProductSearchPlan } from '../../../common/search/engine.js';
 
 export type BrandUpdateField = (typeof BRAND_UPDATE_FIELDS)[number];
 

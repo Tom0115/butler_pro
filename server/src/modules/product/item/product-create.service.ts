@@ -11,7 +11,7 @@ import {
   type ProductCodeOrigin,
 } from './product-code-dispenser.js';
 import { loadProductDetailRow, toProductDto } from './product-row.js';
-import { productCreateLogEntry } from './product-plan.js';
+import { productCreateLogEntry } from './product-audit.js';
 import { resolveProductCode } from './product-code-plan.js';
 import { ProductInsertService, toCreationInput } from './product-insert.service.js';
 

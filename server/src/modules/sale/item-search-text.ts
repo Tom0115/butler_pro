@@ -1,4 +1,4 @@
-import { buildFieldTokens, dedupeSubsumed } from '../../common/utils/search-forms.js';
+import { buildFieldTokens, dedupeSubsumed } from '../../common/search/forms.js';
 
 // 行项目 search_text：「过去的商品 blob」+ 快照品牌——编码/名称/别名/规格/品牌名逐字段四形态 + 子串裁剪；单位是属性非身份，不进词
 export function buildItemSearchText(parts: {

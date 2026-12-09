@@ -26,8 +26,8 @@ import {
   buildProductSearchWhere,
   type ProductSearchPhase,
   type ProductSearchPlan,
-} from './product-search.js';
-import { nextProductSearchPhase, type ProductSearchPhaseOutcome } from './product-plan.js';
+} from '../../../common/search/engine.js';
+import { nextProductSearchPhase, type ProductSearchPhaseOutcome } from '../../../common/search/engine.js';
 import { PRODUCT_NOT_FOUND } from './product-guard.js';
 import { loadProductDetailRow, toProductDto } from './product-row.js';
 

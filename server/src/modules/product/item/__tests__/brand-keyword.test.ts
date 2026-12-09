@@ -4,7 +4,7 @@ import {
   resolveKeywordBrandIds,
   phraseMatchSql,
   type BrandKeywordDb,
-} from '../product-search.js';
+} from '../../../../common/search/engine.js';
 
 describe('resolveKeywordBrandIds', () => {
   it('单查询把每个词映射为 id 数组（按 search_text 切分，词序无关）', async () => {

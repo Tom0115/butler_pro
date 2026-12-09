@@ -35,7 +35,7 @@ import {
   productAuditSnapshot,
   productBatchCategoryLogEntry,
   productBatchDeleteLogEntry,
-} from './product-plan.js';
+} from './product-audit.js';
 
 @Injectable()
 export class ProductBatchService {

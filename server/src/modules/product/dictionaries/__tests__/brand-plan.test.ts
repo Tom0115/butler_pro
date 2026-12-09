@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { BRAND_STATUS, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type { BrandUpdateDto } from '@butler/api-contracts';
-import type { ProductSearchPlan } from '../../item/product-search.js';
+import type { ProductSearchPlan } from '../../../../common/search/engine.js';
 import {
   BRAND_BATCH_DELETE_RACE_MESSAGE,
   BRAND_CAS,

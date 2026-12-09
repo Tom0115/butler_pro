@@ -7,12 +7,8 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
 import { formatDate } from '../../../common/utils/date.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow, type SaleHeadRow } from './sale-dto.js';
-import {
-  buildSaleKeywordWhere,
-  buildSaleSearchPlan,
-  runSaleSearchLadder,
-  withSearchMatched,
-} from '../sale-search-core.js';
+import { buildSaleKeywordWhere, buildSaleSearchPlan, withSearchMatched } from '../sale-search-core.js';
+import { runSaleSearchLadder } from '../../../common/search/engine.js';
 import { SALE_ORDER_NOT_FOUND } from '../sale-guard.js';
 
 export function lastPriceRowsSql(customerId: string, productIds: string[]): Prisma.Sql {

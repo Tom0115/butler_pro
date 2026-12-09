@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { ProductSearchPlan } from '../product/item/product-search.js';
-import { runSaleSearchLadder, withSearchMatched } from './sale-search-core.js';
+import type { ProductSearchPlan } from '../../common/search/engine.js';
+import { withSearchMatched } from './sale-search-core.js';
+import { runSaleSearchLadder } from '../../common/search/engine.js';
 
 function plan(over: Partial<ProductSearchPlan> = {}): ProductSearchPlan {
   return {

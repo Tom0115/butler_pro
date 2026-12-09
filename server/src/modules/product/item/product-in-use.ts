@@ -3,7 +3,7 @@ import type { ProductBatchDeleteSkipReason } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { exactQuantityNullable, isZeroDecimal } from '@butler/money-kernel';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { productAuditColumns, type ProductLockedRow } from './product-plan.js';
+import { productAuditColumns, type ProductLockedRow } from './product-audit.js';
 
 type ProductReferenceDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
 

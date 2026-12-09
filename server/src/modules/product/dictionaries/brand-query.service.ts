@@ -11,7 +11,7 @@ import {
   relevanceOrderSql,
   type ProductSearchPhase,
   type ProductSearchPlan,
-} from '../item/product-search.js';
+} from '../../../common/search/engine.js';
 import {
   BRAND_IN_USE_REASON,
   BRAND_NOT_FOUND,

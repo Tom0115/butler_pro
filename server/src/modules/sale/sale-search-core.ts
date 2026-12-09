@@ -1,30 +1,17 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { escapeLikePattern } from '../../common/utils/like-escape.js';
-import { unitNeedles, type KeywordUnit } from '../../common/utils/keyword-query.js';
+import { unitNeedles, type KeywordUnit } from '../../common/search/keyword-query.js';
 import {
   buildProductSearchPlan,
+  detailMatchNeedles,
   phraseMatchSql,
   resolveKeywordBrandIds,
   type ProductSearchPhase,
   type ProductSearchPlan,
-} from '../product/item/product-search.js';
-import { nextProductSearchPhase, type ProductSearchPhaseOutcome } from '../product/item/product-plan.js';
+} from '../../common/search/engine.js';
 
 export function buildSaleSearchPlan(keyword: string): ProductSearchPlan {
   return buildProductSearchPlan(keyword);
-}
-
-// 命中行定位的词集：精确词元双形态 ∪ 回退分词 ∪ 2b 切分词去重——与列表命中语义对齐（单据经切分词命中时，含任一切分词的行即命中行）
-export function detailMatchNeedles(keyword: string): string[] {
-  if (!keyword.trim()) return [];
-  const plan = buildSaleSearchPlan(keyword);
-  return [
-    ...new Set([
-      ...plan.phrases.flatMap(unitNeedles),
-      ...plan.words,
-      ...(plan.looseWords ?? []),
-    ]),
-  ];
 }
 
 function headPattern(value: string): string {
@@ -104,21 +91,6 @@ export function buildReturnKeywordWhere(
   phase: ProductSearchPhase,
 ): Promise<Prisma.Sql> {
   return buildSaleDocKeywordWhere(db, plan, phase, RETURN_SEARCH);
-}
-
-export async function runSaleSearchLadder<T extends { total: number }>(
-  plan: ProductSearchPlan,
-  run: (phase: ProductSearchPhase) => Promise<T>,
-): Promise<T | undefined> {
-  const executed: ProductSearchPhaseOutcome[] = [];
-  let last: T | undefined;
-  for (;;) {
-    const phase = nextProductSearchPhase(plan, executed);
-    if (!phase) return last;
-    last = await run(phase);
-    if (last.total > 0) return last;
-    executed.push({ phase, total: last.total });
-  }
 }
 
 export function withSearchMatched<R extends { searchText: string }, D extends object>(

@@ -12,7 +12,6 @@ import type {
   OperationLogActor,
   OperationLogEntry,
 } from '../../../common/logger/operation-log.js';
-import type { ProductSearchPhase, ProductSearchPlan } from './product-search.js';
 
 export interface ProductAuditRow {
   code: string;
@@ -224,36 +223,4 @@ export function productBatchDeleteLogEntry(
       skipped: detail.skipped,
     },
   };
-}
-
-export type ProductSearchPhaseOutcome = { phase: ProductSearchPhase; total: number };
-
-export function nextProductSearchPhase(
-  plan: ProductSearchPlan,
-  executed: readonly ProductSearchPhaseOutcome[],
-): ProductSearchPhase | null {
-  const totals = new Map<ProductSearchPhase, number>(executed.map((e) => [e.phase, e.total]));
-  const precise = totals.get('precise');
-  const fallback = totals.get('fallback');
-  if (plan.phrases.length > 0 && precise === undefined) return 'precise';
-  if (precise !== undefined && (precise > 0 || plan.words.length === 0)) return null;
-  if (fallback === undefined) return 'fallback';
-  if (fallback > 0 || plan.looseWords == null) return null;
-  if (!totals.has('fallback-split')) return 'fallback-split';
-  return null;
-}
-
-export function nextProductSuggestPhase(
-  plan: ProductSearchPlan,
-  executed: readonly ProductSearchPhaseOutcome[],
-): ProductSearchPhase | null {
-  const totals = new Map<ProductSearchPhase, number>(executed.map((e) => [e.phase, e.total]));
-  const precise = totals.get('precise');
-  if (precise === undefined) return 'precise';
-  if (precise > 0 || plan.phrases.length === 0 || plan.words.length === 0) return null;
-  const fallback = totals.get('fallback');
-  if (fallback === undefined) return 'fallback';
-  if (fallback > 0 || plan.looseWords == null) return null;
-  if (!totals.has('fallback-split')) return 'fallback-split';
-  return null;
 }

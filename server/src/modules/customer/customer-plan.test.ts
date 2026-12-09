@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { CUSTOMER_STATUS, ERR, LOG_ACTIONS, LOG_MODULES, normalizeForDup } from '@butler/api-contracts';
 import type { CustomerUpdateDto } from '@butler/api-contracts';
-import type { ProductSearchPlan } from '../product/item/product-search.js';
+import type { ProductSearchPlan } from '../../common/search/engine.js';
 import { buildCustomerSearchText } from './customer-search-text.js';
 import {
   CUSTOMER_BATCH_DELETE_RACE_MESSAGE,

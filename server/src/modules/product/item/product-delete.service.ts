@@ -13,7 +13,7 @@ import {
   assertProductNotInUse,
   loadProductUsageFacts,
 } from './product-in-use.js';
-import { productDeleteLogEntry } from './product-plan.js';
+import { productDeleteLogEntry } from './product-audit.js';
 import { brandNameOf } from './product-row.js';
 
 @Injectable()

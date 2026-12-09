@@ -1,4 +1,4 @@
-import { buildFieldTokens, dedupeSubsumed } from '../../../common/utils/search-forms.js';
+import { buildFieldTokens, dedupeSubsumed } from '../../../common/search/forms.js';
 
 // 品牌 search_text：仅名称四形态
 export function buildBrandSearchText(name: string): string {

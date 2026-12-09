@@ -21,7 +21,7 @@ import {
   loadProductUsageFacts,
 } from './product-in-use.js';
 import { brandNameOf, loadProductDetailRow, toProductDto } from './product-row.js';
-import { productUpdateLogEntry, type ProductAuditRow } from './product-plan.js';
+import { productUpdateLogEntry, type ProductAuditRow } from './product-audit.js';
 import { recordPriceHistory } from './product-write.js';
 import {
   buildProductUpdatePatch,

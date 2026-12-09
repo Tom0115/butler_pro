@@ -6,7 +6,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { toWireId, toWireIdOrNull } from '../../../common/utils/wire-id.js';
 import { PRODUCT_NOT_FOUND } from './product-guard.js';
-import { productAuditColumns } from './product-plan.js';
+import { productAuditColumns } from './product-audit.js';
 import { splitAliasColumn } from './product-write.js';
 
 export interface ProductRow {

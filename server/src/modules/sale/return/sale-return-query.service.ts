@@ -6,12 +6,8 @@ import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney } from '@butler/money-kernel';
 import { saleReturnHeadDto, saleReturnToDto, type SaleReturnDetailRow } from './sale-return-dto.js';
-import {
-  buildReturnKeywordWhere,
-  buildSaleSearchPlan,
-  runSaleSearchLadder,
-  withSearchMatched,
-} from '../sale-search-core.js';
+import { buildReturnKeywordWhere, buildSaleSearchPlan, withSearchMatched } from '../sale-search-core.js';
+import { runSaleSearchLadder } from '../../../common/search/engine.js';
 import { SALE_RETURN_NOT_FOUND } from '../sale-guard.js';
 
 type ReturnItemRaw = {

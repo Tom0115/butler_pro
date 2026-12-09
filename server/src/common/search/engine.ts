@@ -1,20 +1,22 @@
-import { Prisma } from '../../../generated/prisma-client/client.js';
+import { Prisma } from '../../generated/prisma-client/client.js';
+import { normalizeForDup } from '@butler/api-contracts';
 import {
   containsPattern,
   escapeLikePattern,
   prefixPattern,
-} from '../../../common/utils/like-escape.js';
-import { toCompactForm } from '../../../common/utils/search-forms.js';
+} from '../utils/like-escape.js';
+import { toCompactForm } from './forms.js';
 import {
   parseKeywordQuery,
   splitKeywords,
   splitMixedWord,
+  unitNeedles,
   type KeywordPhrase,
-} from '../../../common/utils/keyword-query.js';
-import { normalizeForDup } from '@butler/api-contracts';
+} from './keyword-query.js';
 
 export type BrandKeywordDb = Pick<Prisma.TransactionClient, 'brand'>;
 
+// 品牌词解析：needle 逐个在 brands.search_text 子串匹配后分桶——brand_id 面把品牌词命中转成行过滤
 export async function resolveKeywordBrandIds(
   db: BrandKeywordDb,
   words: readonly string[],
@@ -36,6 +38,7 @@ export async function resolveKeywordBrandIds(
   return result;
 }
 
+// 单词元的 SQL 匹配支：raw 必配，compact 异形时加一支，品牌 id 桶非空时加 brand_id 支
 export function phraseMatchSql(alias: string, phrase: KeywordPhrase, brandIds: bigint[]): Prisma.Sql {
   const a = Prisma.raw(alias);
   const rawPattern = containsPattern(phrase.raw);
@@ -54,6 +57,7 @@ const UNMATCHED_POSITION = 2147483647;
 const UNMATCHED_POSITION_SQL = Prisma.raw(`CAST(${UNMATCHED_POSITION} AS int)`);
 const ZERO_SQL = Prisma.raw('CAST(0 AS int)');
 
+// 相关度排序：命中形态档（编码等值/前缀 + name_norm/spec_norm 档）+ 词位置 + 词频 + 稳定尾序；specSurface:false 退化 name 维度
 export function relevanceOrderSql(
   q: string,
   words: string[],
@@ -181,4 +185,65 @@ export async function buildProductSearchWhere(
 // 排序：2b 阶段的词级信号用切分后的 parts，其余阶段用原词
 export function buildProductSearchOrder(plan: ProductSearchPlan, phase: ProductSearchPhase = 'fallback'): Prisma.Sql {
   return relevanceOrderSql(plan.q, phase === 'fallback-split' ? (plan.looseWords ?? plan.words) : plan.words, plan.rankExtra);
+}
+
+export type ProductSearchPhaseOutcome = { phase: ProductSearchPhase; total: number };
+
+export function nextProductSearchPhase(
+  plan: ProductSearchPlan,
+  executed: readonly ProductSearchPhaseOutcome[],
+): ProductSearchPhase | null {
+  const totals = new Map<ProductSearchPhase, number>(executed.map((e) => [e.phase, e.total]));
+  const precise = totals.get('precise');
+  const fallback = totals.get('fallback');
+  if (plan.phrases.length > 0 && precise === undefined) return 'precise';
+  if (precise !== undefined && (precise > 0 || plan.words.length === 0)) return null;
+  if (fallback === undefined) return 'fallback';
+  if (fallback > 0 || plan.looseWords == null) return null;
+  if (!totals.has('fallback-split')) return 'fallback-split';
+  return null;
+}
+
+export function nextProductSuggestPhase(
+  plan: ProductSearchPlan,
+  executed: readonly ProductSearchPhaseOutcome[],
+): ProductSearchPhase | null {
+  const totals = new Map<ProductSearchPhase, number>(executed.map((e) => [e.phase, e.total]));
+  const precise = totals.get('precise');
+  if (precise === undefined) return 'precise';
+  if (precise > 0 || plan.phrases.length === 0 || plan.words.length === 0) return null;
+  const fallback = totals.get('fallback');
+  if (fallback === undefined) return 'fallback';
+  if (fallback > 0 || plan.looseWords == null) return null;
+  if (!totals.has('fallback-split')) return 'fallback-split';
+  return null;
+}
+
+// 命中行定位的词集：精确词元双形态 ∪ 回退分词 ∪ 2b 切分词去重——与列表命中语义对齐（单据经切分词命中时，含任一切分词的行即命中行）
+export function detailMatchNeedles(keyword: string): string[] {
+  if (!keyword.trim()) return [];
+  const plan = buildProductSearchPlan(keyword);
+  return [
+    ...new Set([
+      ...plan.phrases.flatMap(unitNeedles),
+      ...plan.words,
+      ...(plan.looseWords ?? []),
+    ]),
+  ];
+}
+
+// 三段检索梯子：按相位机顺序执行，首个 total>0 的结果即返回；梯子走完返回最后一段结果（可能为 0）
+export async function runSaleSearchLadder<T extends { total: number }>(
+  plan: ProductSearchPlan,
+  run: (phase: ProductSearchPhase) => Promise<T>,
+): Promise<T | undefined> {
+  const executed: ProductSearchPhaseOutcome[] = [];
+  let last: T | undefined;
+  for (;;) {
+    const phase = nextProductSearchPhase(plan, executed);
+    if (!phase) return last;
+    last = await run(phase);
+    if (last.total > 0) return last;
+    executed.push({ phase, total: last.total });
+  }
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { ProductSuggestService } from '../product-suggest.service.js';
-import { buildProductSearchPlan, buildProductSearchWhere } from '../product-search.js';
+import { buildProductSearchPlan, buildProductSearchWhere } from '../../../../common/search/engine.js';
 
 function makeService(rows: Array<Record<string, unknown>> = []) {
   const sql: string[] = [];

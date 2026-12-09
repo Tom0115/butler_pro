@@ -25,7 +25,7 @@ import type {
 import {
   buildCustomerSearchText,
 } from './customer-search-text.js';
-import type { ProductSearchPhase, ProductSearchPlan } from '../product/item/product-search.js';
+import type { ProductSearchPhase, ProductSearchPlan } from '../../common/search/engine.js';
 
 export type CustomerUpdateField = (typeof CUSTOMER_UPDATE_FIELDS)[number];
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { StockListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
-import { buildProductSearchPlan } from '../product/item/product-search.js';
+import { buildProductSearchPlan } from '../../common/search/engine.js';
 import { toStockListRow, toStockRecordRow, type StockListRawRow, type StockRecordRawRow } from './inventory-dto.js';
 import { InventoryQueryService } from './inventory-query.service.js';
 

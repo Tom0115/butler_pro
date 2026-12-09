@@ -15,7 +15,7 @@ import {
   productAuditColumns,
   productUpdatePriceLogEntry,
   type ProductAuditRow,
-} from './product-plan.js';
+} from './product-audit.js';
 import { recordPriceHistory } from './product-write.js';
 import {
   normalizeNextPrices,
