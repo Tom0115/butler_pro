@@ -3,9 +3,10 @@ import { dec, MoneyDecimal, normZero, ROUNDING, type DecInput } from './decimal.
 import { MoneyError } from './errors.js';
 import {
   cmpDecimal,
-  exactMoney,
   exactRate,
   isNegDecimal,
+  nonNegativeMoney,
+  nonNegativeOf,
   roundMoney,
   subMoney,
   sumMoney,
@@ -30,32 +31,10 @@ export function discountPrice(unitPrice: DecInput, discountRate: string): string
   return roundMoney(dec(unitPrice).times(rate).div(ONE_HUNDRED));
 }
 
-// 非负值公卫：归一 -0 并在负值时抛 NEGATIVE_NOT_ALLOWED（对位数容错，供录入联动类公式使用）
-function assertNonNegative(value: DecInput, label: string, field: string): Decimal {
-  const d = normZero(dec(value));
-  if (isNegDecimal(d)) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', `${label}不能为负: ${d.toFixed()}`, {
-      [field]: d.toFixed(),
-    });
-  }
-  return d;
-}
-
-// 非负金额严格归一：exactMoney 单源校验（位数 + 量级）后拒负值，出口 canonical 文本（单据级派生公式的入参闸门）
-function requireNonNegativeMoney(value: DecInput, label: string, field: string): string {
-  const text = exactMoney(value);
-  if (isNegDecimal(text)) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', `${label}不能为负: ${text}`, {
-      [field]: text,
-    });
-  }
-  return text;
-}
-
 // 由折后单价反算折扣率：两位 half-up，原价为 0 或折后不低于原价返回 100.00，负单价抛错
 export function discountRateOf(preDiscountUnitPrice: DecInput, finalUnitPrice: DecInput): string {
-  const pre = assertNonNegative(preDiscountUnitPrice, '折前单价', 'preDiscountUnitPrice');
-  const fin = assertNonNegative(finalUnitPrice, '折后单价', 'finalUnitPrice');
+  const pre = nonNegativeOf(preDiscountUnitPrice, '折前单价', 'preDiscountUnitPrice');
+  const fin = nonNegativeOf(finalUnitPrice, '折后单价', 'finalUnitPrice');
   if (pre.isZero() || fin.gte(pre)) return DISCOUNT_RATE_MAX_TEXT;
   if (fin.isZero()) return DISCOUNT_RATE_MIN_TEXT;
   return normZero(fin.div(pre).times(ONE_HUNDRED).toDecimalPlaces(RATE_SCALE, ROUNDING)).toFixed(
@@ -69,8 +48,8 @@ export function reconcileDiscountRate(
   finalUnitPrice: DecInput,
   clientDiscountRate: string,
 ): string {
-  const pre = assertNonNegative(preDiscountUnitPrice, '折前单价', 'preDiscountUnitPrice');
-  const fin = assertNonNegative(finalUnitPrice, '折后单价', 'finalUnitPrice');
+  const pre = nonNegativeOf(preDiscountUnitPrice, '折前单价', 'preDiscountUnitPrice');
+  const fin = nonNegativeOf(finalUnitPrice, '折后单价', 'finalUnitPrice');
   if (fin.gt(pre)) {
     throw new MoneyError(
       'RULE_VIOLATION',
@@ -103,19 +82,19 @@ export function splitOrderDiscount(
   gross: DecInput,
   discount: DecInput,
 ): { gross: string; discount: string; net: string } {
-  const grossText = requireNonNegativeMoney(gross, '折前金额', 'gross');
-  let discountText = requireNonNegativeMoney(discount, '优惠金额', 'discount');
+  const grossText = nonNegativeMoney(gross, '折前金额', 'gross');
+  let discountText = nonNegativeMoney(discount, '优惠金额', 'discount');
   if (cmpDecimal(discountText, grossText) > 0) discountText = grossText;
   return { gross: grossText, discount: discountText, net: subMoney(grossText, discountText) };
 }
 
 // 最大余数法分摊：权重 ×100 升 BigInt 分币、尾差按小数降序补 1 分，保证 Σ分摊 ≡ 总额一分不差
 export function allocate(total: DecInput, weights: readonly DecInput[]): string[] {
-  const t = assertNonNegative(roundMoney(total), '分摊总额', 'total');
+  const t = nonNegativeOf(roundMoney(total), '分摊总额', 'total');
   if (weights.length === 0) {
     throw new MoneyError('INVALID_WEIGHT', '分摊权重不能为空', { weightCount: 0 });
   }
-  const ds = weights.map((w) => assertNonNegative(w, '分摊权重', 'weight'));
+  const ds = weights.map((w) => nonNegativeOf(w, '分摊权重', 'weight'));
   const w = ds.map((d) => {
     const cents = d.times(100);
     if (!cents.isInteger()) {
@@ -156,7 +135,7 @@ export function allocate(total: DecInput, weights: readonly DecInput[]): string[
 // 含税倒挤：净额 = round2(价税 ÷ (1+税率))、税额 = 价税 − 净额，恒等 net+tax ≡ gross
 function inclusiveSplit(gross: string, taxRate: string): { net: string; tax: string } {
   const rate = rateOf(taxRate, '税率');
-  const g = assertNonNegative(gross, '价税合计', 'gross');
+  const g = nonNegativeOf(gross, '价税合计', 'gross');
   if (g.isZero()) return { net: MONEY_ZERO_TEXT, tax: MONEY_ZERO_TEXT };
   const net = roundMoney(g.div(dec('1').plus(rate.div(ONE_HUNDRED))));
   if (isNegDecimal(net)) {
@@ -201,8 +180,8 @@ export function invoiceReference(
   discount: DecInput,
 ): InvoiceReferenceResult {
   const rows = items.map((item) => {
-    const net = requireNonNegativeMoney(item.netAmount, '不含税金额', 'netAmount');
-    const tax = requireNonNegativeMoney(item.taxAmount, '税额', 'taxAmount');
+    const net = nonNegativeMoney(item.netAmount, '不含税金额', 'netAmount');
+    const tax = nonNegativeMoney(item.taxAmount, '税额', 'taxAmount');
     return { net, tax, taxRate: exactRate(item.taxRate, '税率'), gross: sumMoney([net, tax]) };
   });
   const sumGross = sumMoney(rows.map((row) => row.gross));

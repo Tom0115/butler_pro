@@ -11,6 +11,8 @@ import {
   isZeroDecimal,
   exactRate,
   negateQuantity,
+  nonNegativeMoney,
+  nonNegativeQuantity,
   roundMoney,
   subMoney,
   sumMoney,
@@ -174,6 +176,51 @@ describe('cmpDecimal / equalsDecimal / isNegDecimal / isZeroDecimal', () => {
   it('isZeroDecimal rejects invalid input with MoneyError', () => {
     throwsCode('INVALID_DECIMAL', () => isZeroDecimal('abc'));
     throwsCode('INVALID_DECIMAL', () => isZeroDecimal(0 as unknown as string));
+  });
+});
+
+describe('nonNegativeMoney / nonNegativeQuantity', () => {
+  it('严格门直通：canonical 输出与 exactMoney/exactQuantity 同口径', () => {
+    assert.equal(nonNegativeMoney('12.3', '金额', 'v'), '12.30');
+    assert.equal(nonNegativeMoney('0', '金额', 'v'), '0.00');
+    assert.equal(nonNegativeMoney('9999999999.99', '金额', 'v'), '9999999999.99');
+    assert.equal(nonNegativeQuantity('0.5', '数量', 'v'), '0.50');
+    assert.equal(nonNegativeQuantity('9999999999.99', '数量', 'v'), '9999999999.99');
+  });
+
+  it('负值抛 NEGATIVE_NOT_ALLOWED：label 进文案、field 进错误上下文', () => {
+    assert.throws(
+      () => nonNegativeMoney('-1.00', '零售价', 'salePrice'),
+      (e: unknown) => {
+        if (!(e instanceof MoneyError) || e.code !== 'NEGATIVE_NOT_ALLOWED') return false;
+        assert.equal(e.message, '零售价不能为负: -1.00');
+        assert.deepEqual(e.context, { salePrice: '-1.00' });
+        return true;
+      },
+    );
+    assert.throws(
+      () => nonNegativeQuantity('-2', '库存下限', 'minStock'),
+      (e: unknown) => {
+        if (!(e instanceof MoneyError) || e.code !== 'NEGATIVE_NOT_ALLOWED') return false;
+        assert.equal(e.message, '库存下限不能为负: -2.00');
+        assert.deepEqual(e.context, { minStock: '-2.00' });
+        return true;
+      },
+    );
+  });
+
+  it('-0.00 值为零不判负（guardMax 归一先行），不出负零出口', () => {
+    assert.equal(nonNegativeMoney('-0.00', '金额', 'v'), '0.00');
+    assert.equal(nonNegativeQuantity('-0.00', '数量', 'v'), '0.00');
+  });
+
+  it('严格性不放松：超位拒 SCALE_EXCEEDED、超量级拒 OUT_OF_RANGE、number 拒 INVALID_DECIMAL', () => {
+    throwsCode('SCALE_EXCEEDED', () => nonNegativeMoney('1.234', '金额', 'v'));
+    throwsCode('OUT_OF_RANGE', () => nonNegativeMoney('999999999999.99', '金额', 'v'));
+    throwsCode('INVALID_DECIMAL', () => nonNegativeMoney(1 as never, '金额', 'v'));
+    throwsCode('SCALE_EXCEEDED', () => nonNegativeQuantity('1.234', '数量', 'v'));
+    throwsCode('OUT_OF_RANGE', () => nonNegativeQuantity('-999999999999.99', '数量', 'v'));
+    throwsCode('INVALID_DECIMAL', () => nonNegativeQuantity(null as never, '数量', 'v'));
   });
 });
 

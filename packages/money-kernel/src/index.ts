@@ -19,6 +19,8 @@ export {
   isNegDecimal,
   isZeroDecimal,
   negateQuantity,
+  nonNegativeMoney,
+  nonNegativeQuantity,
   roundMoney,
   subMoney,
   sumMoney,

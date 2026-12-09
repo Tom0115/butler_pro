@@ -20,7 +20,7 @@
 
 ## 校验口径分三类
 
-1. **严格**：`exactMoney` / `exactQuantity` / `exactRate` 拒超位与越界，不静默舍入，是落库与外发的唯一出口。
+1. **严格**：`exactMoney` / `exactQuantity` / `exactRate` 拒超位与越界，不静默舍入，是落库与外发的唯一出口。非负入参域（价格、库存阈值、期初、单据级派生）统一走 `nonNegativeMoney` / `nonNegativeQuantity`（域严格门 + 拒负，`NEGATIVE_NOT_ALLOWED`，label 进文案、field 进错误上下文）——服务层不再自建第二份非负包装，wire 翻译统一由 money-error-map 承接。
 2. **录入联动公式对位数容错**：`discountPrice` / `discountRateOf` / `reconcileDiscountRate` / `lineAmount` / `taxOf` 的金额与数量入参允许超位，由公式内的 `roundMoney` 一次 half-up；率入参一律先过 `exactRate`。
 3. **单据级派生严格**：`splitOrderDiscount` / `invoiceReference` 的入参须 canonical 且非负，先整体校验再进分支。
 
@@ -48,7 +48,7 @@
 
 ## 公共 API（`index.ts` 显式导出；新增导出必须登记）
 
-- 值文本层：`exactMoney` / `exactMoneyNullable` / `roundMoney`、`exactQuantity` / `exactQuantityNullable` / `negateQuantity` / `sumQuantity`、`exactRate`、`sumMoney` / `subMoney`、`cmpDecimal` / `equalsDecimal` / `isNegDecimal` / `isZeroDecimal`。
+- 值文本层：`exactMoney` / `exactMoneyNullable` / `roundMoney`、`exactQuantity` / `exactQuantityNullable` / `negateQuantity` / `sumQuantity`、`nonNegativeMoney` / `nonNegativeQuantity`（非负门）、`exactRate`、`sumMoney` / `subMoney`、`cmpDecimal` / `equalsDecimal` / `isNegDecimal` / `isZeroDecimal`。
 - 公式层：`discountPrice` / `discountRateOf` / `reconcileDiscountRate`、`lineAmount` / `taxOf`、`splitOrderDiscount` / `allocate` / `invoiceReference`。
 - 实例机制层：`dec` / `MoneyDecimal` / `DecInput`。
 - 错误：`MoneyError` / `isMoneyError` / `MoneyErrorCode`。
