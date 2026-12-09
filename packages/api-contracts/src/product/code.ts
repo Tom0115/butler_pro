@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { hasSearchableChar, isIdentifierCharset, textPrelude } from '../core/text-field.js';
+import { hasSearchableChar, isIdentifierCharset, textPrelude } from '../core/text-clean.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
 
 // ---------------- 编码 ----------------

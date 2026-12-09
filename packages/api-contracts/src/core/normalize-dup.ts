@@ -1,4 +1,4 @@
-import { textPrelude, WHITESPACE_RUN_RE } from './text-field.js';
+import { textPrelude, WHITESPACE_RUN_RE } from './text-clean.js';
 
 export function normalizeForDup(s: string | null | undefined): string {
   if (!s) return '';

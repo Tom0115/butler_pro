@@ -128,7 +128,7 @@ ALTER TYPE "ProductStatus" ADD VALUE IF NOT EXISTS 'xxx';
 - **roles 表已整体删除（2026-11-22）**：角色自 2026-11-02 起就不参与判定（无权限码），登录极简化把
   `roles` + `users.role_id` + `users.must_change_password` 一并 DROP；squash 基线已不含其建表语句
   （git 历史 `20261122000070_auth_simplify` 可考）。
-- **名称归一 SQL 必须逐字对齐 `text-field.ts` 的 `normalizeNameText`（今 `toSingleLine`）口径**：
+- **名称归一 SQL 必须逐字对齐 `core/text-clean.ts` 的 `toSingleLine`（旧名 `normalizeNameText`）口径**：
   历史上两次存量回填（2026-10-28，git 历史可考）曾因口径分叉（制表/换行删除 vs 转空格、ZWJ/ZWNJ 删除 vs 保留）
   造成「输入侧存什么」与「比对侧比什么」分叉——视觉同名、判重对不上，被误并的名字只能人工订正。
   未来任何名称归一 SQL 都必须逐字对齐当时的 `normalizeNameText`。

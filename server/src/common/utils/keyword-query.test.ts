@@ -37,7 +37,7 @@ describe('splitKeywords', () => {
     assert.deepEqual(splitKeywords('%% __ '), []);
   });
 
-  it('不可见字符（零宽/控制符）被 normalize 消除——搜索天然免疫脏粘贴（与 text-field 字符集对齐）', () => {
+  it('不可见字符（零宽/控制符）被 normalize 消除——搜索天然免疫脏粘贴（与契约 text-clean 字符集对齐）', () => {
     assert.deepEqual(splitKeywords('可\u200B乐\uFEFF 63\u0000'), ['可乐', '63']);
   });
 

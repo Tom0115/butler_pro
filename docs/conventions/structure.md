@@ -117,7 +117,7 @@ butler-pro/
 │   ├── money-kernel/        # @butler/money-kernel：Decimal 内核（值对象/公式/错误码），零框架依赖
 │   ├── api-contracts/       # @butler/api-contracts：全部 API 契约（zod schema + 端点 + 错误码/权限码常量）
 │   │   └── src/             #  纯 zod/TS，无框架依赖；tsup 预构建输出 dist（main/types 指向 dist）
-│   │       ├── core/        # 跨域公共原语（endpoint / date-field / errors / validation / text-field / money-error-map / constants / zod-locale）
+│   │       ├── core/        # 跨域公共原语（endpoint / date-field / errors / validation / text-clean / text-field / money-error-map / constants / zod-locale）
 │   │       ├── dictionaries/ product/ sales/ inventory/   # 业务子域文件夹（>=300 行或多子实体即升级，子文件 + 聚合 index）
 │   │       ├── tests/       # 全部 *.test.ts + schema 收集器（见 testing.md「测试文件放哪」）
 │   │       └── *.ts         # 单实体域：auth / health / customer / system + 包根 index

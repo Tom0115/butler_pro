@@ -1,18 +1,15 @@
 // text-field 单测（随 pnpm test:packages）：净化语义与校验边界
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hasSearchableChar, stripInvisible, toMultiLine, toSingleLine } from '../core/text-clean.js';
 import {
   importColumn,
-  hasSearchableChar,
   nullableTextAreaField,
   nullableTextField,
   nullableTightTextField,
   requiredTextField,
   searchKeyword,
-  stripInvisible,
   tightTextField,
-  toMultiLine,
-  toSingleLine,
 } from '../core/text-field.js';
 
 const brandName = requiredTextField('品牌名称', 50);
@@ -98,12 +95,15 @@ test('净化：制表/换行转空格、NUL 剥除，emoji 与各国文字保留
   assert.equal(brandName.parse('正泰 CHINT'), '正泰 CHINT');
 });
 
-test('长度按 Unicode 码点计（与 PG varchar 一致）：26 个码点仍过 max 50', () => {
+test('长度按 Unicode 码点计（zod v4，与 PG varchar 一致）：26 码点/51 UTF-16 单元的 emoji 名仍过 max 50——此例即两种计数的判别用例（2026-12-09 钉）', () => {
   const emoji = 'A' + '🐛'.repeat(24);
-  assert.equal(emoji.length, 49); // UTF-16 单元数（🐛 占 2）
-  assert.equal([...emoji].length, 25); // 码点数
+  assert.equal(emoji.length, 49);
+  assert.equal([...emoji].length, 25);
   assert.equal(brandName.safeParse(emoji).success, true);
-  // 家庭 emoji 是 5 个码点（含 ZWJ），按 5 字符计数但不被拆散
+  const codepointCounted = 'A' + '🐛'.repeat(25);
+  assert.equal([...codepointCounted].length, 26);
+  assert.equal(codepointCounted.length, 51);
+  assert.equal(brandName.safeParse(codepointCounted).success, true);
   const family = '👨\u200D👩\u200D👧';
   assert.equal(brandName.parse(`家${family}`), `家${family}`);
 });
@@ -208,7 +208,7 @@ test('幂等：同一个值洗两遍不变（清洗不许"越洗越短"）', () 
   const samples = [' 正  泰 ', 'A\tB\nC', '可乐（大瓶）', 'ＴＣＬ 电视', '  \u200Bx\u200B '];
   for (const s of samples) {
     assert.equal(toSingleLine(toSingleLine(s)), toSingleLine(s), `单行 ${JSON.stringify(s)}`);
-    assert.equal(toSingleLine(toSingleLine(s)), toSingleLine(s), `名称 ${JSON.stringify(s)}`);
+    assert.equal(toMultiLine(toMultiLine(s)), toMultiLine(s), `多行 ${JSON.stringify(s)}`);
   }
 });
 
@@ -278,4 +278,26 @@ test('nullableTightTextField：去全部空白，空→null，超长拒', () => 
   assert.equal(f.parse(''), null);
   assert.equal(f.parse(null), null);
   assert.ok(!f.safeParse('1'.repeat(21)).success);
+});
+
+test('requiredTextField：min>1 缺省文案是「至少 N 个字符」（2026-12-09，此前误给「请输入」）', () => {
+  const f = requiredTextField('用户名', 50, { min: 2 });
+  const bad = f.safeParse('x');
+  assert.ok(!bad.success);
+  assert.equal(bad.error.issues[0].message, '用户名至少 2 个字符');
+  assert.equal(f.safeParse('xy').success, true);
+});
+
+test('不可见字符集登记表单源：同一字符单行/多行两侧同步剥除（双正则由登记表派生，2026-12-09 收口手抄副本）', () => {
+  for (const ch of ['\u0000', '\u200b', '\u202e', '\u2060', '\ufeff', '\u0085']) {
+    assert.equal(toSingleLine(`a${ch}b`), 'ab', `单行 ${JSON.stringify(ch)}`);
+    assert.equal(toMultiLine(`a${ch}b`), 'ab', `多行 ${JSON.stringify(ch)}`);
+  }
+  assert.equal(toMultiLine('a\nb'), 'a\nb');
+  assert.equal(toMultiLine('a\r\nb\rc'), 'a\nb\nc');
+});
+
+test('管线顺序：NFC 先于断行归一（§E「NFC 最先」，2026-12-09 起代码字面遵守）', () => {
+  assert.equal(toSingleLine('e\u0301\nclair'), '\u00e9 clair');
+  assert.equal(toMultiLine('e\u0301\r\nclair'), '\u00e9\nclair');
 });

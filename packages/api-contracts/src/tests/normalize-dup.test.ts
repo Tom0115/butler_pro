@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeForDup } from '../core/normalize-dup.js';
-import { textPrelude } from '../core/text-field.js';
+import { textPrelude } from '../core/text-clean.js';
 
 test('断行变空格 + NFC + 剥不可见 + 全角折半角（供判重/检索/编码身份三路共用）', () => {
   assert.equal(textPrelude('Ａ－１\t可\u200B乐\ne\u0301　（大）'), 'A-1 可乐 é (大)');
