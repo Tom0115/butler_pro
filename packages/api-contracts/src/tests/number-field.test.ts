@@ -52,9 +52,12 @@ test('isWireIdShape：字形门谓词直测（范围门独立于本谓词）', (
 test('versionField：非负整数 + 安全上限', () => {
   assert.equal(versionField().safeParse(0).success, true);
   assert.equal(versionField().safeParse(7).success, true);
+  assert.equal(versionField().safeParse(ID_MAX).success, true);
   assert.equal(messageAt(versionField().safeParse(-1), []), '版本号不能为负');
   assert.equal(messageAt(versionField().safeParse(1.5), []), '版本号须为整数');
   assert.equal(messageAt(versionField().safeParse(ID_MAX + 1), []), '版本号超出安全范围');
+  assert.equal(messageAt(versionField().safeParse(NaN), []), '版本号须为数字');
+  assert.equal(messageAt(versionField().safeParse(Infinity), []), '版本号须为数字');
 });
 
 test('optional / nullable 变体', () => {
@@ -64,6 +67,20 @@ test('optional / nullable 变体', () => {
   assert.equal(nullableIdField().safeParse(null).success, true);
   assert.equal(nullableIdField().safeParse('3').success, true);
   assert.equal(messageAt(nullableIdField().safeParse('0'), []), 'ID 格式不正确');
+});
+
+test('optional / nullable 变体：message 覆盖透传，范围门不漏', () => {
+  assert.equal(optionalIdField({ message: '请选择客户' }).safeParse(undefined).success, true);
+  assert.equal(messageAt(optionalIdField({ message: '请选择客户' }).safeParse('0'), []), '请选择客户');
+  assert.equal(nullableIdField({ message: '请选择上级分类' }).safeParse(null).success, true);
+  assert.equal(
+    messageAt(nullableIdField({ message: '请选择上级分类' }).safeParse('x'), []),
+    '请选择上级分类',
+  );
+  assert.equal(
+    messageAt(nullableIdField({ message: '请选择上级分类' }).safeParse('9223372036854775808'), []),
+    'ID 超出范围',
+  );
 });
 
 test('品牌/单位/分类：id 与 version 约束一致生效（回归参差）', () => {
@@ -88,10 +105,13 @@ test('品牌/单位/分类：id 与 version 约束一致生效（回归参差）
 test('countField：非负整数 + 安全上限（允许 0）', () => {
   assert.equal(countField('删除行数').safeParse(0).success, true);
   assert.equal(countField('删除行数').safeParse(5).success, true);
+  assert.equal(countField('删除行数').safeParse(ID_MAX).success, true);
   assert.equal(messageAt(countField('删除行数').safeParse(-1), []), '删除行数不能为负');
   assert.equal(messageAt(countField('删除行数').safeParse(1.5), []), '删除行数须为整数');
   assert.equal(messageAt(countField('删除行数').safeParse(ID_MAX + 1), []), '删除行数超出安全范围');
   assert.equal(messageAt(countField('删除行数').safeParse('x'), []), '删除行数须为数字');
+  assert.equal(messageAt(countField('删除行数').safeParse(NaN), []), '删除行数须为数字');
+  assert.equal(messageAt(countField('删除行数').safeParse(Infinity), []), '删除行数须为数字');
   assert.equal(messageAt(countField().safeParse(-1), []), '数量不能为负');
 });
 
