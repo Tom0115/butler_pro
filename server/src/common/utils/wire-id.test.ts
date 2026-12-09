@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ID_RANGE_MESSAGE, ID_SHAPE_MESSAGE, isWireIdShape } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
-import { compareDbId, toDbId, toDbIds, toWireId, toWireIdOrNull } from './wire-id.js';
+import { canonicalDbIds, compareDbId, toDbId, toDbIds, toWireId, toWireIdOrNull } from './wire-id.js';
 
 describe('toDbId', () => {
   it('规范十进制字符串转 bigint', () => {
@@ -73,6 +73,14 @@ describe('toDbIds', () => {
 
   it('非法 id 抛 BizException', () => {
     assert.throws(() => toDbIds(['1', 'abc']), BizException);
+  });
+});
+
+describe('canonicalDbIds', () => {
+  it('去重升序，接受数组与 Set 等可迭代输入（DB 源 bigint 信任路径，不校验）', () => {
+    assert.deepEqual(canonicalDbIds([10n, 2n, 5n, 2n]), [2n, 5n, 10n]);
+    assert.deepEqual(canonicalDbIds(new Set([10n, 2n])), [2n, 10n]);
+    assert.deepEqual(canonicalDbIds([]), []);
   });
 });
 

@@ -1,5 +1,5 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { compareDbId } from '../../../common/utils/wire-id.js';
+import { canonicalDbIds } from '../../../common/utils/wire-id.js';
 
 export type ProductLockTx = Pick<Prisma.TransactionClient, '$queryRaw'>;
 
@@ -7,7 +7,7 @@ export async function lockProductsForEdit(
   tx: ProductLockTx,
   ids: Iterable<bigint>,
 ): Promise<void> {
-  const unique = [...new Set(ids)].sort(compareDbId);
+  const unique = canonicalDbIds(ids);
   if (unique.length === 0) return;
   await tx.$queryRaw`
     SELECT id FROM products WHERE id IN (${Prisma.join(unique)}) ORDER BY id FOR NO KEY UPDATE

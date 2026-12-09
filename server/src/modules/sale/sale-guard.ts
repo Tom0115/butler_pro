@@ -11,7 +11,7 @@ import {
 import type { CasDomain } from '../../common/crud/cas.js';
 import type { WriteTxOptions } from '../../common/db/write-tx.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { compareDbId, toWireId } from '../../common/utils/wire-id.js';
+import { canonicalDbIds, toWireId } from '../../common/utils/wire-id.js';
 import { CUSTOMER_NOT_FOUND_ON_WRITE } from '../customer/customer-lock.js';
 
 const MESSAGE_LIMIT = 5;
@@ -215,7 +215,7 @@ export function findMissingProductIds(
   for (const id of requestedIds) {
     if (!found.has(id)) missing.add(id);
   }
-  return [...missing].sort(compareDbId);
+  return canonicalDbIds(missing);
 }
 
 export function assertProductsPresent(
@@ -276,7 +276,7 @@ export function assertProductsSellable(
   byId: ReadonlyMap<bigint, SaleProductGuardView>,
 ): void {
   if (targetIds.length === 0) return;
-  const orderedIds = [...new Set(targetIds)].sort(compareDbId);
+  const orderedIds = canonicalDbIds(targetIds);
   const disabled: SaleProductGuardView[] = [];
   for (const id of orderedIds) {
     const product = byId.get(id);

@@ -11,7 +11,7 @@ import {
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { compareDbId } from '../../common/utils/wire-id.js';
+import { canonicalDbIds } from '../../common/utils/wire-id.js';
 import { assertCustomerEnabled, lockCustomerRow } from '../customer/customer-lock.js';
 import { lockProductsForEdit } from '../product/item/product-lock.js';
 import {
@@ -194,7 +194,7 @@ async function queryProductSnapshots(
   tx: SaleLockTx,
   ids: readonly bigint[],
 ): Promise<Map<bigint, SaleProductSnapshot>> {
-  const unique = [...new Set(ids)].sort(compareDbId);
+  const unique = canonicalDbIds(ids);
   if (unique.length === 0) return new Map();
   const rows = await tx.$queryRaw<RawProductSnapshotRow[]>`
     SELECT p.id, p.code, p.name, p.spec, p.aliases, p.status::text AS status,

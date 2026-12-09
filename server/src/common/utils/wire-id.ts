@@ -27,13 +27,17 @@ export function toWireId(id: bigint | number): string {
 }
 
 export function toDbIds(ids: string[]): bigint[] {
-  return [...new Set(ids)].map((id) => toDbId(id)).sort(compareDbId);
-}
-
-export function compareDbId(a: bigint, b: bigint): number {
-  return a < b ? -1 : a > b ? 1 : 0;
+  return canonicalDbIds(ids.map((id) => toDbId(id)));
 }
 
 export function toWireIdOrNull(id: bigint | number | null | undefined): string | null {
   return id == null ? null : toWireId(id);
+}
+
+export function canonicalDbIds(ids: Iterable<bigint>): bigint[] {
+  return [...new Set(ids)].sort(compareDbId);
+}
+
+export function compareDbId(a: bigint, b: bigint): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
