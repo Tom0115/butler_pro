@@ -5,11 +5,9 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import type { Prisma } from '../../generated/prisma-client/client.js';
 import {
   applyOpeningStock,
-  applyStockChanges,
   changeStock,
   lockStockRow,
   purgeZeroStockRows,
-  type StockChangeInput,
 } from './inventory-stock.js';
 
 type Tx = Prisma.TransactionClient;
@@ -139,39 +137,6 @@ describe('applyOpeningStock（期初入口，统一走内核路径）', () => {
       operatorId: 8n,
       remark: '期初',
     });
-  });
-});
-
-describe('applyStockChanges（批量动线，内置锁序）', () => {
-  it('空行集合直接返回空数组，不触 DB', async () => {
-    const { tx, calls } = captureTx();
-    const r = await applyStockChanges(tx, []);
-    assert.deepEqual(r, []);
-    assert.equal(calls.length, 0);
-  });
-
-  it('内核强制 productId 升序执行（坑 123 收死为机制），不改入参数组顺序', async () => {
-    const { tx, calls } = captureTx('10.00');
-    const lines: StockChangeInput[] = [
-      { productId: 7n, changeQty: '1', bizType: INVENTORY_BIZ_TYPES.SALE_OUT },
-      { productId: 2n, changeQty: '2', bizType: INVENTORY_BIZ_TYPES.SALE_OUT },
-      { productId: 5n, changeQty: '3', bizType: INVENTORY_BIZ_TYPES.SALE_OUT },
-    ];
-    const r = await applyStockChanges(tx, lines);
-    assert.deepEqual(
-      calls
-        .filter((c) => c.kind === 'ensure')
-        .map((c) => c.values[0]),
-      [2n, 5n, 7n],
-    );
-    assert.deepEqual(
-      r.map((x) => x.productId),
-      [2n, 5n, 7n],
-    );
-    assert.deepEqual(
-      lines.map((l) => l.productId),
-      [7n, 2n, 5n],
-    );
   });
 });
 

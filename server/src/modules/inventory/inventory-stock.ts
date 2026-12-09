@@ -15,12 +15,6 @@ export interface StockChangeInput {
   remark?: string | null;
 }
 
-export interface StockChangeResult {
-  productId: bigint;
-  beforeQty: string;
-  afterQty: string;
-}
-
 export async function lockStockRow(tx: Tx, productId: bigint): Promise<{ id: bigint; qty: string }> {
   await tx.$executeRaw`
     INSERT INTO inventories (product_id, qty, updated_at)
@@ -93,19 +87,6 @@ export async function changeStock(
     remark: input.remark ?? null,
   });
   return { beforeQty, afterQty };
-}
-
-export async function applyStockChanges(
-  tx: Tx,
-  lines: readonly StockChangeInput[],
-): Promise<StockChangeResult[]> {
-  const ordered = [...lines].sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0));
-  const results: StockChangeResult[] = [];
-  for (const line of ordered) {
-    const { beforeQty, afterQty } = await changeStock(tx, line);
-    results.push({ productId: line.productId, beforeQty, afterQty });
-  }
-  return results;
 }
 
 export async function applyOpeningStock(
