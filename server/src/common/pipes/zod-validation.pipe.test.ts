@@ -21,7 +21,6 @@ describe('ZodValidationPipe', () => {
     assert.throws(
       () => pipe.transform({ page: 0 }, { type: 'body' }),
       (err: unknown) => {
-
         assert.ok(err instanceof BizException);
         assert.equal(err.bizCode, ERR.VALIDATION.FAILED);
         return true;
@@ -54,7 +53,6 @@ describe('ZodValidationPipe', () => {
   });
 
   it('refine 抛错不会冒成 500（坑 104 的结构性兜底）', () => {
-
     const risky = z.object({
       v: z.string().refine(() => {
         throw new Error('内部判定抛错');
@@ -64,6 +62,26 @@ describe('ZodValidationPipe', () => {
       () => new ZodValidationPipe(risky).transform({ v: 'x' }, { type: 'body' }),
       (err: unknown) => {
         assert.ok(err instanceof BizException, '必须是 BizException 而不是原始 Error');
+        assert.equal(err.bizCode, ERR.VALIDATION.FAILED);
+        return true;
+      },
+    );
+  });
+
+  it('async refine 误入同步管道同样兜成 BizException（zod 4.5.4 safeParse 同步抛错而非返回 Promise，无逃逸路径）', () => {
+    const asyncSchema = z.object({
+      v: z.string().refine(async () => true),
+    });
+    assert.throws(
+      () => asyncSchema.safeParse({ v: 'x' }),
+      (err: unknown) =>
+        err instanceof Error && err.message.includes('Encountered Promise during synchronous parse'),
+      '前置事实：safeParse 对 async refine 是同步抛错而不是返回 Promise，zod 行为变更时本用例先行失败',
+    );
+    assert.throws(
+      () => new ZodValidationPipe(asyncSchema).transform({ v: 'x' }, { type: 'body' }),
+      (err: unknown) => {
+        assert.ok(err instanceof BizException, '必须被管道 catch 兜成 BizException 而不是 $ZodAsyncError 冒 500');
         assert.equal(err.bizCode, ERR.VALIDATION.FAILED);
         return true;
       },
