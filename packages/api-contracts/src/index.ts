@@ -7,6 +7,7 @@ export * from './core/zod-locale.js';
 export * from './core/endpoint.js';
 export * from './core/pagination.js';
 export * from './core/date-field.js';
+export * from './core/number-field.js';
 export * from './core/errors.js';
 export * from './core/validation.js';
 export * from './core/money-field.js';

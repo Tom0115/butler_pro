@@ -9,6 +9,7 @@ import {
   idListField,
   countField,
   ID_MAX,
+  isWireIdShape,
 } from '../core/number-field.js';
 import { BrandIdSchema, BrandUpdateSchema } from '../dictionaries/brand.js';
 import { UnitBatchIdsSchema, UnitUpdateSchema } from '../dictionaries/unit.js';
@@ -37,6 +38,15 @@ test('idField：规范十进制字符串 + bigint 上限', () => {
   assert.equal(messageAt(idField().safeParse(''), []), 'ID 格式不正确');
   assert.equal(messageAt(idField().safeParse('x'), []), 'ID 格式不正确');
   assert.equal(messageAt(idField().safeParse('9223372036854775808'), []), 'ID 超出范围');
+});
+
+test('isWireIdShape：字形门谓词直测（范围门独立于本谓词）', () => {
+  assert.equal(isWireIdShape('1'), true);
+  assert.equal(isWireIdShape('9223372036854775807'), true);
+  assert.equal(isWireIdShape('9999999999999999999'), true);
+  for (const bad of ['', '0', '01', '+1', '-1', ' 1', '1 ', '1.0', '1e3', 'x']) {
+    assert.equal(isWireIdShape(bad), false, bad);
+  }
 });
 
 test('versionField：非负整数 + 安全上限', () => {

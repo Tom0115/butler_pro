@@ -1,22 +1,28 @@
-import { ERR } from '@butler/api-contracts';
+import {
+  DB_ID_MAX,
+  ERR,
+  ID_RANGE_MESSAGE,
+  ID_SHAPE_MESSAGE,
+  isWireIdShape,
+} from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 
-const WIRE_ID = /^[1-9]\d{0,18}$/;
-const DB_ID_MAX = 9223372036854775807n;
-
-export function toDbId(wire: string | bigint): bigint {
-  if (typeof wire === 'bigint') return wire;
-  if (!WIRE_ID.test(wire)) {
-    throw new BizException(ERR.VALIDATION.FAILED, 'ID 格式不正确');
+export function toDbId(id: string | bigint): bigint {
+  if (typeof id === 'bigint') return id;
+  if (!isWireIdShape(id)) {
+    throw new BizException(ERR.VALIDATION.FAILED, ID_SHAPE_MESSAGE);
   }
-  const id = BigInt(wire);
-  if (id > DB_ID_MAX) {
-    throw new BizException(ERR.VALIDATION.FAILED, 'ID 超出范围');
+  const value = BigInt(id);
+  if (value > DB_ID_MAX) {
+    throw new BizException(ERR.VALIDATION.FAILED, ID_RANGE_MESSAGE);
   }
-  return id;
+  return value;
 }
 
 export function toWireId(id: bigint | number): string {
+  if (typeof id === 'number' && (!Number.isSafeInteger(id) || id < 1)) {
+    throw new BizException(ERR.VALIDATION.FAILED, ID_SHAPE_MESSAGE);
+  }
   return id.toString();
 }
 
@@ -29,5 +35,5 @@ export function compareDbId(a: bigint, b: bigint): number {
 }
 
 export function toWireIdOrNull(id: bigint | number | null | undefined): string | null {
-  return id == null ? null : id.toString();
+  return id == null ? null : toWireId(id);
 }

@@ -8,18 +8,25 @@ export const DB_ID_MAX = 9223372036854775807n;
 
 const WIRE_ID = /^[1-9]\d{0,18}$/;
 
+export const ID_SHAPE_MESSAGE = 'ID 格式不正确';
+export const ID_RANGE_MESSAGE = 'ID 超出范围';
+
+export function isWireIdShape(value: string): boolean {
+  return WIRE_ID.test(value);
+}
+
 // 主键：规范十进制字符串（无符号、无前导零、1~19 位、不超 bigint 上限）。非 string 输入（含 number）直接按格式错误拒绝——number 的精度损失在进入校验前就已经发生；opts.message 供「请选择单位」这类必选下拉覆盖文案。
 export function idField(opts: { message?: string } = {}) {
-  const message = opts.message ?? 'ID 格式不正确';
+  const message = opts.message ?? ID_SHAPE_MESSAGE;
   return z
     .string({ message })
     .superRefine((value, ctx) => {
-      if (!WIRE_ID.test(value)) {
+      if (!isWireIdShape(value)) {
         ctx.addIssue({ code: 'custom', message });
         return;
       }
       if (BigInt(value) > DB_ID_MAX) {
-        ctx.addIssue({ code: 'custom', message: 'ID 超出范围' });
+        ctx.addIssue({ code: 'custom', message: ID_RANGE_MESSAGE });
       }
     });
 }
