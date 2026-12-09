@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, STOCK_RANGE_MESSAGE_TEXT, isStockRangeReversed } from '@butler/api-contracts';
+import { MoneyError } from '@butler/money-kernel';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import { buildProductWriteRow, splitAliasColumn } from '../product-write.js';
 
@@ -66,19 +67,25 @@ describe('buildProductWriteRow', () => {
   it('拒绝负零售价、负库存上下限与上下限颠倒', () => {
     assert.throws(
       () => buildProductWriteRow({ ...baseInput, salePrice: '-1' }),
-      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+      (err: unknown) =>
+        err instanceof MoneyError &&
+        err.code === 'NEGATIVE_NOT_ALLOWED' &&
+        err.message.includes('零售价'),
     );
     assert.throws(
       () => buildProductWriteRow({ ...baseInput, purchasePrice: '-0.01' }),
-      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+      (err: unknown) =>
+        err instanceof MoneyError &&
+        err.code === 'NEGATIVE_NOT_ALLOWED' &&
+        err.message.includes('进货价'),
     );
     assert.throws(
       () => buildProductWriteRow({ ...baseInput, minStock: '-0.5' }),
-      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+      (err: unknown) => err instanceof MoneyError && err.code === 'NEGATIVE_NOT_ALLOWED',
     );
     assert.throws(
       () => buildProductWriteRow({ ...baseInput, maxStock: '-1' }),
-      (err: unknown) => err instanceof BizException && err.bizCode === ERR.VALIDATION.FAILED,
+      (err: unknown) => err instanceof MoneyError && err.code === 'NEGATIVE_NOT_ALLOWED',
     );
     assert.throws(
       () => buildProductWriteRow({ ...baseInput, minStock: '10', maxStock: '5' }),

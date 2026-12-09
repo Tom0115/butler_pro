@@ -1,13 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERR, PRICE_TARGET } from '@butler/api-contracts';
+import { PRICE_TARGET } from '@butler/api-contracts';
+import { MoneyError } from '@butler/money-kernel';
 import {
   normalizeNextPrices,
   resolvePriceUpdate,
   type LockedPrices,
 } from '../product-price-plan.js';
-
-const bizCodeOf = (e: unknown): string | undefined => (e as { bizCode?: string }).bizCode;
 
 const LOCKED: LockedPrices = { salePrice: '19.90', purchasePrice: '12.00' };
 
@@ -29,14 +28,14 @@ describe('normalizeNextPrices · 三态归一单源', () => {
     assert.deepEqual(normalizeNextPrices({ purchasePrice: null }), { purchasePrice: null });
   });
 
-  it('负价拒（VALIDATION_FAILED），归一发生在进事务之前', () => {
+  it('负价拒（NEGATIVE_NOT_ALLOWED），归一发生在进事务之前', () => {
     assert.throws(
       () => normalizeNextPrices({ salePrice: '-1' }),
-      (e: unknown) => bizCodeOf(e) === ERR.VALIDATION.FAILED,
+      (e: unknown) => e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED',
     );
     assert.throws(
       () => normalizeNextPrices({ purchasePrice: '-0.01' }),
-      (e: unknown) => bizCodeOf(e) === ERR.VALIDATION.FAILED,
+      (e: unknown) => e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED',
     );
   });
 });

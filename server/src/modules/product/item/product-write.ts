@@ -8,9 +8,13 @@ import {
   type ProductStatus,
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { equalsDecimal, exactMoneyNullable } from '@butler/money-kernel';
+import {
+  equalsDecimal,
+  exactMoneyNullable,
+  nonNegativeMoney,
+  nonNegativeQuantity,
+} from '@butler/money-kernel';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { exactNonNegativeMoney, exactNonNegativeQuantity } from '../../../common/money/values.js';
 import { toCompactForm } from '../../../common/utils/search-forms.js';
 import { buildProductSearchText } from './product-search-text.js';
 import { toDbId } from '../../../common/utils/wire-id.js';
@@ -52,11 +56,17 @@ export function canonicalAliases(aliases: readonly string[]): string[] {
 
 export function buildProductWriteRow(dto: ProductEditableInput) {
   const aliases = canonicalAliases(dto.aliases);
-  const salePrice = exactNonNegativeMoney(dto.salePrice, '零售价');
+  const salePrice = nonNegativeMoney(dto.salePrice, '零售价', 'salePrice');
   const purchasePrice =
-    dto.purchasePrice != null ? exactNonNegativeMoney(dto.purchasePrice, '进货价') : null;
-  const minStock = dto.minStock != null ? exactNonNegativeQuantity(dto.minStock, PRODUCT_FIELD_LABELS.minStock) : null;
-  const maxStock = dto.maxStock != null ? exactNonNegativeQuantity(dto.maxStock, PRODUCT_FIELD_LABELS.maxStock) : null;
+    dto.purchasePrice != null ? nonNegativeMoney(dto.purchasePrice, '进货价', 'purchasePrice') : null;
+  const minStock =
+    dto.minStock != null
+      ? nonNegativeQuantity(dto.minStock, PRODUCT_FIELD_LABELS.minStock, 'minStock')
+      : null;
+  const maxStock =
+    dto.maxStock != null
+      ? nonNegativeQuantity(dto.maxStock, PRODUCT_FIELD_LABELS.maxStock, 'maxStock')
+      : null;
   if (isStockRangeReversed(minStock, maxStock)) {
     throw new BizException(ERR.VALIDATION.FAILED, STOCK_RANGE_MESSAGE_TEXT, [
       { field: 'maxStock', message: STOCK_RANGE_MESSAGE_TEXT },

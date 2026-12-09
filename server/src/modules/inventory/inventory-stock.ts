@@ -1,8 +1,13 @@
 import { ERR, INVENTORY_BIZ_TYPES, type InventoryBizType } from '@butler/api-contracts';
-import { exactQuantity, isZeroDecimal, sumQuantity, type DecInput } from '@butler/money-kernel';
+import {
+  exactQuantity,
+  isZeroDecimal,
+  nonNegativeQuantity,
+  sumQuantity,
+  type DecInput,
+} from '@butler/money-kernel';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { exactNonNegativeQuantity } from '../../common/money/values.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -93,7 +98,7 @@ export async function applyOpeningStock(
   tx: Tx,
   args: { productId: bigint; qty: DecInput; operatorId?: bigint | null },
 ): Promise<void> {
-  const qty = exactNonNegativeQuantity(args.qty, '期初库存');
+  const qty = nonNegativeQuantity(args.qty, '期初库存', 'qty');
   if (isZeroDecimal(qty)) return;
   await changeStock(tx, {
     productId: args.productId,

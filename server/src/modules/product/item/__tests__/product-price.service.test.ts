@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, LOG_ACTIONS, PRODUCT_STATUS } from '@butler/api-contracts';
 import type { ProductUpdatePriceDto } from '@butler/api-contracts';
+import { MoneyError } from '@butler/money-kernel';
 import type { AuthUser } from '../../../../common/security/auth-context.js';
 import type { OperationLogService } from '../../../../common/logger/operation-log.service.js';
 import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
@@ -171,11 +172,11 @@ describe('ProductPriceService.updatePrice · 行内改价', () => {
     const { svc, spy } = buildPrice();
     await assert.rejects(
       () => svc.updatePrice(priceDto({ salePrice: '-1', expectedSalePrice: '19.90' }), operator),
-      (e: unknown) => bizCodeOf(e) === ERR.VALIDATION.FAILED,
+      (e: unknown) => e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED',
     );
     await assert.rejects(
       () => svc.updatePrice(priceDto({ purchasePrice: '-0.01', expectedPurchasePrice: '10.00' }), operator),
-      (e: unknown) => bizCodeOf(e) === ERR.VALIDATION.FAILED,
+      (e: unknown) => e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED',
     );
     assert.equal(spy.updateQueries, 0);
   });

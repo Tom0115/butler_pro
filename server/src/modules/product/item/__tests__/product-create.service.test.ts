@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import type { ProductCreateDto } from '@butler/api-contracts';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
-import { exactNonNegativeQuantity } from '../../../../common/money/values.js';
+import { nonNegativeQuantity } from '@butler/money-kernel';
 import type { AuthUser } from '../../../../common/security/auth-context.js';
 import type { OperationLogService } from '../../../../common/logger/operation-log.service.js';
 import type { PrismaService } from '../../../../common/prisma/prisma.service.js';
@@ -202,7 +202,9 @@ const build = (
       return {
         ...written,
         openingQty:
-          input.openingQty == null ? null : exactNonNegativeQuantity(input.openingQty, '期初库存'),
+          input.openingQty == null
+            ? null
+            : nonNegativeQuantity(input.openingQty, '期初库存', 'openingQty'),
       };
     },
   } as unknown as ProductInsertService;

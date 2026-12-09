@@ -151,16 +151,16 @@ describe('planSaleLines（零 IO 预解析、守卫与计价）', () => {
     assert.throws(
       () => planSaleLines([customInput({ preDiscountUnitPrice: '-10', finalUnitPrice: '0' })]),
       (err: unknown) =>
-        err instanceof BizException &&
-        err.bizCode === ERR.VALIDATION.FAILED &&
-        err.bizMessage.includes('折前单价'),
+        err instanceof MoneyError &&
+        err.code === 'NEGATIVE_NOT_ALLOWED' &&
+        err.message.includes('折前单价'),
     );
     assert.throws(
       () => planSaleLines([customInput({ preDiscountUnitPrice: '10', finalUnitPrice: '-1' })]),
       (err: unknown) =>
-        err instanceof BizException &&
-        err.bizCode === ERR.VALIDATION.FAILED &&
-        err.bizMessage.includes('折后单价'),
+        err instanceof MoneyError &&
+        err.code === 'NEGATIVE_NOT_ALLOWED' &&
+        err.message.includes('折后单价'),
     );
     assert.throws(
       () => planSaleLines([customInput({ qty: '0' })]),

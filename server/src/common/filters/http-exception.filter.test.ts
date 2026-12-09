@@ -55,6 +55,19 @@ const MAPPING_CASES: MappingCase[] = [
     body: { code: 'MONEY_INVALID', message: '非法金额: 1e3', data: null },
   },
   {
+    name: 'MoneyError 非负门拒负 → MONEY_INVALID：label 文案保留、field 上下文转 details',
+    exception: new MoneyError('NEGATIVE_NOT_ALLOWED', '零售价不能为负: -1.00', {
+      salePrice: '-1.00',
+    }),
+    status: 200,
+    body: {
+      code: 'MONEY_INVALID',
+      message: '零售价不能为负: -1.00',
+      data: null,
+      details: { salePrice: '-1.00' },
+    },
+  },
+  {
     name: 'MoneyError 业务规则违规 → HTTP 200 + VALIDATION_FAILED，不混入值域错误',
     exception: new MoneyError('RULE_VIOLATION', '折后单价不能高于折前单价: 120 > 100'),
     status: 200,

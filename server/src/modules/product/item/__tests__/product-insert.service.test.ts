@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, UNIT_STATUS } from '@butler/api-contracts';
+import { MoneyError } from '@butler/money-kernel';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import type { Prisma as PrismaNs } from '../../../../generated/prisma-client/client.js';
 import type { AuthUser } from '../../../../common/security/auth-context.js';
@@ -195,7 +196,10 @@ describe('ProductInsertService.applyCreation（建档命令）', () => {
     await assert.rejects(
       () => service.applyCreation(txStub(captured), input({ initialQty: '-1' }), operator()),
       (e: unknown) => {
-        assert.equal((e as { bizCode?: string }).bizCode, ERR.VALIDATION.FAILED);
+        assert.equal(
+          e instanceof MoneyError && e.code === 'NEGATIVE_NOT_ALLOWED' && e.message.includes('期初库存'),
+          true,
+        );
         return true;
       },
     );

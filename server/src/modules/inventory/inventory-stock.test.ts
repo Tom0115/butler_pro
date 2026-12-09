@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ERR, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
+import { MoneyError } from '@butler/money-kernel';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import type { Prisma } from '../../generated/prisma-client/client.js';
 import {
@@ -107,9 +108,9 @@ describe('applyOpeningStock（期初入口，统一走内核路径）', () => {
     await assert.rejects(
       () => applyOpeningStock(tx, { productId: 1n, qty: '-1' }),
       (err: unknown) =>
-        err instanceof BizException &&
-        err.bizCode === ERR.VALIDATION.FAILED &&
-        err.bizMessage === '期初库存不能为负',
+        err instanceof MoneyError &&
+        err.code === 'NEGATIVE_NOT_ALLOWED' &&
+        err.message === '期初库存不能为负: -1.00',
     );
     assert.equal(calls.length, 0);
   });

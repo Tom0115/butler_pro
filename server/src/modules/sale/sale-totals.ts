@@ -1,8 +1,6 @@
 import {
-  exactMoney,
-  exactQuantity,
-  isNegDecimal,
-  MoneyError,
+  nonNegativeMoney,
+  nonNegativeQuantity,
   splitOrderDiscount,
   sumMoney,
   sumQuantity,
@@ -28,32 +26,12 @@ export type SaleOrderTotals = SaleGrossTotals & {
   readonly totalAmount: string;
 };
 
-function requireNonNegativeMoney(value: string, label: string, field: string): string {
-  const normalized = exactMoney(value);
-  if (isNegDecimal(normalized)) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', `${label}不能为负: ${normalized}`, {
-      [field]: normalized,
-    });
-  }
-  return normalized;
-}
-
-function requireNonNegativeQuantity(value: string, label: string, field: string): string {
-  const normalized = exactQuantity(value);
-  if (isNegDecimal(normalized)) {
-    throw new MoneyError('NEGATIVE_NOT_ALLOWED', `${label}不能为负: ${normalized}`, {
-      [field]: normalized,
-    });
-  }
-  return normalized;
-}
-
 export function summarizeSaleAmounts(lines: readonly SaleAmountLine[]): SaleGrossTotals {
   const lineAmounts: string[] = [];
   const taxAmounts: string[] = [];
   for (const line of lines) {
-    lineAmounts.push(requireNonNegativeMoney(line.lineAmount, '行金额', 'lineAmount'));
-    taxAmounts.push(requireNonNegativeMoney(line.taxAmount, '行税额', 'taxAmount'));
+    lineAmounts.push(nonNegativeMoney(line.lineAmount, '行金额', 'lineAmount'));
+    taxAmounts.push(nonNegativeMoney(line.taxAmount, '行税额', 'taxAmount'));
   }
   const subtotal = sumMoney(lineAmounts);
   const taxTotal = sumMoney(taxAmounts);
@@ -74,6 +52,6 @@ export function calculateSaleReturnAmount(lines: readonly SaleAmountLine[]): str
 }
 
 export function sumSaleQty(items: readonly SaleQtyLine[]): string {
-  const qtys = items.map((item) => requireNonNegativeQuantity(item.qty, '行数量', 'qty'));
+  const qtys = items.map((item) => nonNegativeQuantity(item.qty, '行数量', 'qty'));
   return sumQuantity(qtys);
 }

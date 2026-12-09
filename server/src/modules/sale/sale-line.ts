@@ -12,11 +12,11 @@ import {
   exactQuantity,
   exactRate,
   lineAmount,
+  nonNegativeMoney,
   reconcileDiscountRate,
   taxOf,
 } from '@butler/money-kernel';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { exactNonNegativeMoney } from '../../common/money/values.js';
 import { toDbId } from '../../common/utils/wire-id.js';
 import { buildItemSearchText, splitAliasText } from './item-search-text.js';
 import { assertNoDuplicateProducts, assertProductsPresent } from './sale-guard.js';
@@ -121,8 +121,12 @@ function normalizeOptionalText(raw: string | null): string | null {
 }
 
 function priceSaleLine(item: SaleItemInput): SaleLinePricing {
-  const preDiscountUnitPrice = exactNonNegativeMoney(item.preDiscountUnitPrice, '折前单价');
-  const finalUnitPrice = exactNonNegativeMoney(item.finalUnitPrice, '折后单价');
+  const preDiscountUnitPrice = nonNegativeMoney(
+    item.preDiscountUnitPrice,
+    '折前单价',
+    'preDiscountUnitPrice',
+  );
+  const finalUnitPrice = nonNegativeMoney(item.finalUnitPrice, '折后单价', 'finalUnitPrice');
   if (cmpDecimal(finalUnitPrice, preDiscountUnitPrice) > 0) {
     throw new BizException(ERR.VALIDATION.FAILED, FINAL_PRICE_ABOVE_PRE_MESSAGE);
   }

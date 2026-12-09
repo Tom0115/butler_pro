@@ -1,7 +1,7 @@
 import { PRICE_TARGET, PRODUCT_STATUS } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { Injectable } from '@nestjs/common';
-import { exactNonNegativeQuantity } from '../../../common/money/values.js';
+import { nonNegativeQuantity } from '@butler/money-kernel';
 import { guardDb } from '../../../common/prisma/translate-db-error.js';
 import { applyOpeningStock } from '../../inventory/inventory-stock.js';
 import type { AuthUser } from '../../../common/security/auth-context.js';
@@ -77,7 +77,7 @@ export class ProductInsertService {
   ): Promise<InsertProductResult> {
     const editable = input.editable;
     const openingQty =
-      input.openingQty == null ? null : exactNonNegativeQuantity(input.openingQty, '期初库存');
+      input.openingQty == null ? null : nonNegativeQuantity(input.openingQty, '期初库存', 'openingQty');
 
     assertCreationCode(editable.code, input.codeOrigin);
 

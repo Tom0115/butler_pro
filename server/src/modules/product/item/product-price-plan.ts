@@ -1,6 +1,6 @@
 import { PRICE_TARGET } from '@butler/api-contracts';
 import type { ProductUpdatePriceDto } from '@butler/api-contracts';
-import { exactNonNegativeMoney } from '../../../common/money/values.js';
+import { nonNegativeMoney } from '@butler/money-kernel';
 import { sameDecimalValue, type PriceChange } from './product-write.js';
 
 export type PriceFieldKey = 'salePrice' | 'purchasePrice';
@@ -54,7 +54,7 @@ export function normalizeNextPrices(
   for (const field of PRICE_FIELDS) {
     const raw = dto[field.key];
     if (raw === undefined) continue;
-    field.setPatch(next, raw == null ? null : exactNonNegativeMoney(raw, field.label));
+    field.setPatch(next, raw == null ? null : nonNegativeMoney(raw, field.label, field.key));
   }
   return next;
 }
