@@ -1,10 +1,4 @@
-import {
-  DATE_NOT_REAL_MESSAGE,
-  DATE_SHAPE_MESSAGE,
-  DAY_SHAPE,
-  ERR,
-  isRealCalendarDay,
-} from '@butler/api-contracts';
+import { calendarDayIssue, ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 
 const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
@@ -36,11 +30,9 @@ function beijingParts(date: Date): BeijingParts {
 }
 
 function assertDateString(s: string): void {
-  if (!DAY_SHAPE.test(s)) {
-    throw new BizException(ERR.VALIDATION.FAILED, DATE_SHAPE_MESSAGE);
-  }
-  if (!isRealCalendarDay(s)) {
-    throw new BizException(ERR.VALIDATION.FAILED, DATE_NOT_REAL_MESSAGE);
+  const issue = calendarDayIssue(s);
+  if (issue) {
+    throw new BizException(ERR.VALIDATION.FAILED, issue);
   }
 }
 

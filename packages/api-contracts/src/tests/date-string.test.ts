@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { dateStringSchema, isValidCalendarDay, refineDateWindow } from '../core/date-field.js';
+import {
+  calendarDayIssue,
+  dateStringSchema,
+  isValidCalendarDay,
+  optionalDateField,
+  refineDateWindow,
+} from '../core/date-field.js';
 
 // 日历日入参契约测试：dateStringSchema 必须同时约束「字形」与「日历存在性」。
 // 背景（2026-10-21 审计）：只校验字形时，'2026-02-31' 会在服务端 new Date() 里宽松
@@ -156,4 +162,32 @@ test('refine 之后：omit/pick/partial 与覆盖键的 extend 运行期抛错�
   }
   // 加新键是安全的（与上面那条用例互为对照），避免把"禁 extend"当成一条铁律误传下去
   assert.doesNotThrow(() => w.extend({ extra: z.number().optional() }));
+});
+
+test('calendarDayIssue：真实日返回 null，虚假日返回「日期不存在」', () => {
+  for (const s of ['2026-10-21', '2024-02-29', '2000-02-29']) {
+    assert.equal(calendarDayIssue(s), null, `应放行 ${s}`);
+  }
+  for (const s of ['2026-02-31', '2025-02-29', '2026-13-01']) {
+    assert.equal(calendarDayIssue(s), '日期不存在', `${s} 应报日历不存在`);
+  }
+});
+
+test('calendarDayIssue：非严格字形一律报「格式」，loose input 无先形状门不可放行', () => {
+  for (const s of ['2026-1-1', '2026-02-01-15', '2026/10/21', '2026-10-21 ', '2026-10-21T00:00:00Z', '', 'abc']) {
+    assert.equal(calendarDayIssue(s), '日期格式须为 YYYY-MM-DD', `${JSON.stringify(s)} 应报格式错`);
+    assert.notEqual(calendarDayIssue(s), null);
+  }
+});
+
+test('optionalDateField：undefined 放行、合法日放行、非法日按门拒', () => {
+  const opt = optionalDateField();
+  assert.equal(opt.safeParse(undefined).success, true);
+  assert.equal(opt.safeParse('2026-10-21').success, true);
+  const shapeFail = opt.safeParse('2026-1-1');
+  assert.equal(shapeFail.success, false);
+  assert.equal(shapeFail.error!.issues[0]!.message, '日期格式须为 YYYY-MM-DD');
+  const realFail = opt.safeParse('2026-02-31');
+  assert.equal(realFail.success, false);
+  assert.equal(realFail.error!.issues[0]!.message, '日期不存在');
 });

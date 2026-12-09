@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { PageQuerySchema, PageResultSchema } from '../core/pagination.js';
-import { dateStringSchema, refineDateWindow } from '../core/date-field.js';
+import { optionalDateField, refineDateWindow } from '../core/date-field.js';
 import { searchKeyword } from '../core/text-field.js';
 import { idField, optionalIdField } from '../core/number-field.js';
 
@@ -154,8 +154,8 @@ export const LogListQuerySchema = refineDateWindow(
   PageQuerySchema.extend({
     module: searchKeyword(),
     userId: optionalIdField(),
-    startDate: dateStringSchema.optional(), // 'YYYY-MM-DD'
-    endDate: dateStringSchema.optional(),
+    startDate: optionalDateField(),
+    endDate: optionalDateField(),
   }),
   'startDate',
   'endDate',

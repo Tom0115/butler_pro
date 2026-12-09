@@ -5,7 +5,7 @@ export const DAY_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 export const DATE_SHAPE_MESSAGE = '日期格式须为 YYYY-MM-DD';
 export const DATE_NOT_REAL_MESSAGE = '日期不存在';
 
-export function isRealCalendarDay(s: string): boolean {
+function isRealCalendarDay(s: string): boolean {
   const [y, m, d] = s.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   return (
@@ -13,20 +13,30 @@ export function isRealCalendarDay(s: string): boolean {
   );
 }
 
+export function calendarDayIssue(s: string): string | null {
+  if (!DAY_SHAPE.test(s)) {
+    return DATE_SHAPE_MESSAGE;
+  }
+  if (!isRealCalendarDay(s)) {
+    return DATE_NOT_REAL_MESSAGE;
+  }
+  return null;
+}
+
 export function isValidCalendarDay(s: string): boolean {
-  return DAY_SHAPE.test(s) && isRealCalendarDay(s);
+  return calendarDayIssue(s) === null;
 }
 
 export const dateStringSchema = z.string().check((ctx) => {
-  const v = ctx.value;
-  if (!DAY_SHAPE.test(v)) {
-    ctx.issues.push({ code: 'custom', input: v, message: DATE_SHAPE_MESSAGE });
-    return;
-  }
-  if (!isRealCalendarDay(v)) {
-    ctx.issues.push({ code: 'custom', input: v, message: DATE_NOT_REAL_MESSAGE });
+  const issue = calendarDayIssue(ctx.value);
+  if (issue) {
+    ctx.issues.push({ code: 'custom', input: ctx.value, message: issue });
   }
 });
+
+export function optionalDateField() {
+  return dateStringSchema.optional();
+}
 
 export function refineDateWindow<S extends z.ZodObject<z.ZodRawShape>>(
   schema: S,

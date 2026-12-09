@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { cmpDecimal, isMoneyError } from '@butler/money-kernel';
 import { PageQuerySchema } from '../core/pagination.js';
-import { dateStringSchema } from '../core/date-field.js';
+import { optionalDateField } from '../core/date-field.js';
 import { discountRateDtoSchema, discountRateInputSchema, moneyDtoSchema, moneyInputSchema, positiveQuantityInputSchema, quantityDtoSchema, taxRateDtoSchema, taxRateInputSchema } from '../core/money-field.js';
 import { idField, optionalIdField } from '../core/number-field.js';
 import { nullableTextField, requiredTextField, searchKeyword } from '../core/text-field.js';
@@ -63,8 +63,8 @@ export type NamedRefDto = z.infer<typeof NamedRefDtoSchema>;
 export function saleDocListBaseQuerySchema() {
   return PageQuerySchema.extend({
     keyword: searchKeyword(),
-    dateFrom: dateStringSchema.optional(),
-    dateTo: dateStringSchema.optional(),
+    dateFrom: optionalDateField(),
+    dateTo: optionalDateField(),
     hideCancelled: z.boolean().optional(),
     customerId: optionalIdField(),
   });
