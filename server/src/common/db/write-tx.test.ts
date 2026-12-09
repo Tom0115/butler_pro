@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
+import { logger } from '../logger/logger.js';
 import { runInSavepoint, withWriteTx } from './write-tx.js';
 
 function makeTx() {
@@ -197,5 +198,31 @@ describe('withWriteTx', () => {
       (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2010',
     );
     assert.equal(attempts, 1);
+  });
+
+  it('翻译路径日志带 [tx:context] origin 标签（与 guardDb 路径区分）', async () => {
+    const lines: string[] = [];
+    const original = logger.warn;
+    logger.warn = (msg: string) => {
+      lines.push(msg);
+    };
+    const db = {
+      $transaction: async () => {
+        throw uniqueError();
+      },
+    };
+    try {
+      await assert.rejects(
+        withWriteTx(
+          db as never,
+          { unique: { code: ERR.DICTIONARY.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'orderCreate' },
+          async () => 1,
+        ),
+        (e: { bizCode?: string }) => e.bizCode === ERR.DICTIONARY.BRAND_EXISTS,
+      );
+    } finally {
+      logger.warn = original;
+    }
+    assert.ok(lines[0]?.startsWith('[tx:orderCreate] '), lines[0]);
   });
 });

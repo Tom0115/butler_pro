@@ -45,6 +45,34 @@ export function originalSqlState(e: unknown): string | null {
   return null;
 }
 
+export function uniqueTarget(e: unknown): string {
+  const meta = errorMeta(e);
+  if (!meta) return '';
+  const target = meta.target;
+  if (Array.isArray(target)) return target.map((t) => String(t)).join(',');
+  if (typeof target === 'string') return target;
+  return constraintIndex(e) ?? '';
+}
+
+export function fkFieldName(e: unknown): string {
+  const meta = errorMeta(e);
+  if (!meta) return '';
+  if (typeof meta.field_name === 'string') return meta.field_name;
+  return constraintIndex(e) ?? '';
+}
+
+function errorMeta(e: unknown): Record<string, unknown> | undefined {
+  return (e as { meta?: Record<string, unknown> } | null | undefined)?.meta;
+}
+
+function constraintIndex(e: unknown): string | null {
+  const adapter = errorMeta(e)?.driverAdapterError as
+    | { cause?: { constraint?: { index?: unknown } } }
+    | undefined;
+  const index = adapter?.cause?.constraint?.index;
+  return typeof index === 'string' ? index : null;
+}
+
 export function isConcurrencyConflict(e: unknown): boolean {
   const state = originalSqlState(e);
   const isPgConflict = state === PG_CONFLICT_CODES.DEADLOCK || state === PG_CONFLICT_CODES.SERIALIZATION_FAILURE;

@@ -33,7 +33,7 @@ export async function withWriteTx<T>(
       break;
     }
   }
-  throw translateDbError(lastError, opts, opts.context);
+  throw translateDbError(lastError, opts, opts.context, 'tx');
 }
 
 export async function runInSavepoint<T>(

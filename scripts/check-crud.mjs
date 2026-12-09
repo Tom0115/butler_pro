@@ -51,7 +51,10 @@ const REGISTRY = [
     file: 'server/src/common/prisma/translate-db-error.ts',
     fileRules: [
       [/isConcurrencyConflict\(/, '系统级并发冲突兜底必须保留（翻译为可重试的 DATA_CONFLICT）'],
-      [/isWaitTimeout\(/, '等锁/事务/池超时三分文案必须保留'],
+      [/isLockTimeout\(/, '等锁 55P03 →「行锁被占用」识别必须保留'],
+      [/PRISMA_CODES\.TX_TIMEOUT/, '事务超时 P2028 →「操作等待超时」识别必须保留'],
+      [/PRISMA_CODES\.POOL_TIMEOUT/, '池超时 P2024 → UNAVAILABLE + retryAfterMs 识别必须保留'],
+      [/WAIT_TIMEOUT_RESPONSES/, '三种超时必须查表各自映射（不得折平同码同文案，坑 169）'],
       [/return e;/, '未映射错误必须原样直通（不吞不译，漏给全局过滤器）'],
     ],
     methods: {},

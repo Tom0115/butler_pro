@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../exceptions/biz.exception.js';
+import { logger } from '../logger/logger.js';
 import { guardDb, translateDbError } from './translate-db-error.js';
 import { PRISMA_CODES } from './prisma-codes.js';
 
@@ -98,6 +99,22 @@ describe('translateDbError 域级映射', () => {
     });
     assert.ok(out instanceof BizException);
     assert.equal(out.bizCode, ERR.PRODUCT.NOT_FOUND);
+  });
+
+  it('统一映射形状：notFound 映射携带 details 直通到 BizException', () => {
+    const out = translateDbError(prismaError(PRISMA_CODES.NOT_FOUND), {
+      notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除', details: { id: 7 } },
+    });
+    assert.ok(out instanceof BizException);
+    assert.deepEqual(out.bizDetails, { id: 7 });
+  });
+
+  it('统一映射形状：fk 映射携带 details 直通到 BizException', () => {
+    const out = translateDbError(prismaError(PRISMA_CODES.FK), {
+      fk: { code: ERR.PRODUCT.IN_USE, message: '该品牌正在被使用，无法删除', details: { constraint: 'brand' } },
+    });
+    assert.ok(out instanceof BizException);
+    assert.deepEqual(out.bizDetails, { constraint: 'brand' });
   });
 
   it('登记了 unique 却没映射到目标 → 原错误原样直通（漏到全局过滤器而非错译）', () => {
@@ -271,5 +288,24 @@ describe('guardDb（语句级包装）', () => {
       }, {}),
       (e: unknown) => e === err,
     );
+  });
+
+  it('日志标签按 origin 区分：guardDb 走 [guard:context]', async () => {
+    const lines: string[] = [];
+    const original = logger.warn;
+    logger.warn = (msg: string) => {
+      lines.push(msg);
+    };
+    try {
+      await assert.rejects(
+        guardDb(async () => {
+          throw prismaError(PRISMA_CODES.UNIQUE);
+        }, { unique: { code: ERR.DICTIONARY.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'brandCreate' }),
+        (e: unknown) => e instanceof BizException,
+      );
+    } finally {
+      logger.warn = original;
+    }
+    assert.ok(lines[0]?.startsWith('[guard:brandCreate] '), lines[0]);
   });
 });
