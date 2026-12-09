@@ -133,7 +133,7 @@ export function useProductBatchActions(selectedKeys: Ref<string[]>) {
         };
         const counts = new Map<string, number>();
         for (const s of r.skipped) {
-          const key = s.reasonCode ?? 'other';
+          const key = s.reasonCode;
           counts.set(key, (counts.get(key) ?? 0) + 1);
         }
         const parts = [...counts.entries()].map(([k, n]) => `${label[k] ?? '其他原因'} ${n} 个`);
