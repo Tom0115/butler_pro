@@ -12,11 +12,11 @@ import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { toDbId } from '../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../product/dictionaries/category-tree.js';
 import {
-  buildProductSearchOrder,
-  buildProductSearchPlan,
-  buildProductSearchWhere,
-  type ProductSearchPhase,
-  type ProductSearchPlan,
+  buildSearchOrder,
+  buildSearchPlan,
+  buildSearchWhere,
+  type SearchPhase,
+  type SearchPlan,
 } from '../../common/search/engine.js';
 import { stockWarningConditionSql } from './inventory-plan.js';
 import {
@@ -43,8 +43,8 @@ export class InventoryQueryService {
   }
 
   private async searchStockList(query: StockListQuery, categoryIds: bigint[] | undefined, keyword: string) {
-    if (!keyword) return this.loadStockPage(query, categoryIds, buildProductSearchPlan(''), 'fallback');
-    const plan = buildProductSearchPlan(keyword);
+    if (!keyword) return this.loadStockPage(query, categoryIds, buildSearchPlan(''), 'fallback');
+    const plan = buildSearchPlan(keyword);
     if (plan.phrases.length > 0) {
       const precise = await this.loadStockPage(query, categoryIds, plan, 'precise');
       if (precise.total > 0) return precise;
@@ -58,8 +58,8 @@ export class InventoryQueryService {
   private async loadStockPage(
     query: StockListQuery,
     categoryIds: bigint[] | undefined,
-    plan: ProductSearchPlan,
-    phase: ProductSearchPhase,
+    plan: SearchPlan,
+    phase: SearchPhase,
   ) {
     const effQty = Prisma.sql`COALESCE(i.qty, 0)`;
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
@@ -81,10 +81,10 @@ export class InventoryQueryService {
       );
     }
     const whereSql = plan.q
-      ? await buildProductSearchWhere(this.prisma, plan, phase, conditions, 'products')
+      ? await buildSearchWhere(this.prisma, plan, phase, conditions, 'products')
       : Prisma.join(conditions, ' AND ');
     const orderSql = plan.words.length
-      ? buildProductSearchOrder(plan, phase)
+      ? buildSearchOrder(plan, phase)
       : query.warning
         ? Prisma.sql`COALESCE(inventory_qty, 0) ASC, id`
         : Prisma.sql`id`;
@@ -144,17 +144,17 @@ export class InventoryQueryService {
 
   async recordList(query: InventoryRecordListQuery) {
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
-    let searchPlan: ProductSearchPlan | null = null;
+    let searchPlan: SearchPlan | null = null;
     if (query.productId != null) {
       conditions.push(Prisma.sql`r.product_id = ${toDbId(query.productId)}`);
     } else if (query.keyword?.trim()) {
-      searchPlan = buildProductSearchPlan(query.keyword.trim());
+      searchPlan = buildSearchPlan(query.keyword.trim());
     }
     if (query.bizType) {
       conditions.push(Prisma.sql`r.biz_type = ${query.bizType}`);
     }
     const whereSql = searchPlan
-      ? await buildProductSearchWhere(
+      ? await buildSearchWhere(
           this.prisma,
           searchPlan,
           searchPlan.phrases.length > 0 ? 'precise' : 'fallback',

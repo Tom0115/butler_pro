@@ -11,7 +11,7 @@ import {
   splitKeywords,
   splitMixedWord,
   unitNeedles,
-  type KeywordPhrase,
+  type KeywordUnit,
 } from './keyword-query.js';
 
 export type BrandKeywordDb = Pick<Prisma.TransactionClient, 'brand'>;
@@ -39,7 +39,7 @@ export async function resolveKeywordBrandIds(
 }
 
 // 单词元的 SQL 匹配支：raw 必配，compact 异形时加一支，品牌 id 桶非空时加 brand_id 支
-export function phraseMatchSql(alias: string, phrase: KeywordPhrase, brandIds: bigint[]): Prisma.Sql {
+export function phraseMatchSql(alias: string, phrase: KeywordUnit, brandIds: bigint[]): Prisma.Sql {
   const a = Prisma.raw(alias);
   const rawPattern = containsPattern(phrase.raw);
   const parts: Prisma.Sql[] = [Prisma.sql`${a}.search_text LIKE ${rawPattern}`];
@@ -115,17 +115,19 @@ export function relevanceOrderSql(
   `;
 }
 
-export interface ProductSearchPlan {
+export interface SearchPlan {
   q: string;
   words: string[];
-  phrases: KeywordPhrase[];
+  phrases: KeywordUnit[];
   rankExtra: { phrase: string; compact: string; codePrefixPattern: string };
   looseWords: string[] | null;
 }
 
-export type ProductSearchPhase = 'precise' | 'fallback' | 'fallback-split';
+export type SearchPhase = 'precise' | 'fallback' | 'fallback-split';
 
-export function buildProductSearchPlan(keyword: string): ProductSearchPlan {
+export type SearchPhaseOutcome = { phase: SearchPhase; total: number };
+
+export function buildSearchPlan(keyword: string): SearchPlan {
   const q = keyword.trim();
   const words = splitKeywords(keyword);
   const phrases = parseKeywordQuery(q);
@@ -146,83 +148,83 @@ export function buildProductSearchPlan(keyword: string): ProductSearchPlan {
   };
 }
 
-export async function buildProductSearchWhere(
+// 相位词集：2b 阶段用切分后的 looseWords，其余阶段用原分词——三处消费面（where/order/详情定位）共用真相
+export function phaseWords(plan: SearchPlan, phase: SearchPhase): string[] {
+  return phase === 'fallback-split' ? (plan.looseWords ?? plan.words) : plan.words;
+}
+
+// 相位词元：precise 用双形态词元，回退两段用单形态 {raw, compact:''}——列表 where 与单据面共用真相
+export function phaseUnits(plan: SearchPlan, phase: SearchPhase): KeywordUnit[] {
+  if (phase === 'precise') return plan.phrases;
+  return phaseWords(plan, phase).map((word) => ({ raw: word, compact: '' }));
+}
+
+export async function buildSearchWhere(
   db: Pick<Prisma.TransactionClient, 'brand'>,
-  plan: ProductSearchPlan,
-  phase: ProductSearchPhase,
+  plan: SearchPlan,
+  phase: SearchPhase,
   baseConditions: Prisma.Sql[],
   alias = 'products',
   opts?: { brandSurface?: boolean },
 ): Promise<Prisma.Sql> {
   const brandSurface = opts?.brandSurface ?? true;
   const conditions = [...baseConditions];
-  if (phase === 'precise') {
-    const needles = [...new Set(plan.phrases.flatMap((p) => [p.raw, p.compact]).filter(Boolean))];
-    const brandIdsByNeedle = brandSurface
-      ? await resolveKeywordBrandIds(db, needles)
-      : new Map<string, bigint[]>();
-    for (const phrase of plan.phrases) {
-      const brandIds = [
-        ...new Set([
-          ...(brandIdsByNeedle.get(phrase.raw) ?? []),
-          ...(brandIdsByNeedle.get(phrase.compact) ?? []),
-        ]),
-      ];
-      conditions.push(phraseMatchSql(alias, phrase, brandIds));
-    }
-  } else {
-    const words = phase === 'fallback-split' ? (plan.looseWords ?? plan.words) : plan.words;
-    const brandIdsByWord = brandSurface
-      ? await resolveKeywordBrandIds(db, words)
-      : new Map<string, bigint[]>();
-    for (const word of words) {
-      conditions.push(phraseMatchSql(alias, { raw: word, compact: '' }, brandIdsByWord.get(word) ?? []));
-    }
+  const units = phaseUnits(plan, phase);
+  const brandIdsByNeedle = brandSurface
+    ? await resolveKeywordBrandIds(db, units.flatMap(unitNeedles))
+    : new Map<string, bigint[]>();
+  for (const unit of units) {
+    const brandIds = [...new Set(unitNeedles(unit).flatMap((n) => brandIdsByNeedle.get(n) ?? []))];
+    conditions.push(phraseMatchSql(alias, unit, brandIds));
   }
   return conditions.length > 0 ? Prisma.join(conditions, ' AND ') : Prisma.sql`TRUE`;
 }
 
 // 排序：2b 阶段的词级信号用切分后的 parts，其余阶段用原词
-export function buildProductSearchOrder(plan: ProductSearchPlan, phase: ProductSearchPhase = 'fallback'): Prisma.Sql {
-  return relevanceOrderSql(plan.q, phase === 'fallback-split' ? (plan.looseWords ?? plan.words) : plan.words, plan.rankExtra);
+export function buildSearchOrder(plan: SearchPlan, phase: SearchPhase = 'fallback'): Prisma.Sql {
+  return relevanceOrderSql(plan.q, phaseWords(plan, phase), plan.rankExtra);
 }
 
-export type ProductSearchPhaseOutcome = { phase: ProductSearchPhase; total: number };
-
-export function nextProductSearchPhase(
-  plan: ProductSearchPlan,
-  executed: readonly ProductSearchPhaseOutcome[],
-): ProductSearchPhase | null {
-  const totals = new Map<ProductSearchPhase, number>(executed.map((e) => [e.phase, e.total]));
+// 相位推进真相表：list 档无词元（纯符号输入）直接跳过 precise；suggest 档 precise 必跑、跑后按「有命中或无可跑词元」停——两档唯一分叉是 precise 的进出门，其余三段推进完全同构
+function nextPhase(
+  plan: SearchPlan,
+  executed: readonly SearchPhaseOutcome[],
+  gated: boolean,
+): SearchPhase | null {
+  const totals = new Map<SearchPhase, number>(executed.map((e) => [e.phase, e.total]));
   const precise = totals.get('precise');
   const fallback = totals.get('fallback');
-  if (plan.phrases.length > 0 && precise === undefined) return 'precise';
-  if (precise !== undefined && (precise > 0 || plan.words.length === 0)) return null;
+  if (precise === undefined) {
+    if (!gated || plan.phrases.length > 0) return 'precise';
+  } else if (precise > 0 || plan.words.length === 0 || (!gated && plan.phrases.length === 0)) {
+    return null;
+  }
   if (fallback === undefined) return 'fallback';
   if (fallback > 0 || plan.looseWords == null) return null;
   if (!totals.has('fallback-split')) return 'fallback-split';
   return null;
 }
 
-export function nextProductSuggestPhase(
-  plan: ProductSearchPlan,
-  executed: readonly ProductSearchPhaseOutcome[],
-): ProductSearchPhase | null {
-  const totals = new Map<ProductSearchPhase, number>(executed.map((e) => [e.phase, e.total]));
-  const precise = totals.get('precise');
-  if (precise === undefined) return 'precise';
-  if (precise > 0 || plan.phrases.length === 0 || plan.words.length === 0) return null;
-  const fallback = totals.get('fallback');
-  if (fallback === undefined) return 'fallback';
-  if (fallback > 0 || plan.looseWords == null) return null;
-  if (!totals.has('fallback-split')) return 'fallback-split';
-  return null;
+// 列表列表相位推进：precise（无词元跳过）→ fallback → fallback-split，首个 total>0 即终答
+export function nextSearchPhase(
+  plan: SearchPlan,
+  executed: readonly SearchPhaseOutcome[],
+): SearchPhase | null {
+  return nextPhase(plan, executed, true);
+}
+
+// 下拉候选相位推进：precise 必跑（词元空时 where 恒真即全量候选），precise 有命中或两集皆空即停
+export function nextSuggestPhase(
+  plan: SearchPlan,
+  executed: readonly SearchPhaseOutcome[],
+): SearchPhase | null {
+  return nextPhase(plan, executed, false);
 }
 
 // 命中行定位的词集：精确词元双形态 ∪ 回退分词 ∪ 2b 切分词去重——与列表命中语义对齐（单据经切分词命中时，含任一切分词的行即命中行）
 export function detailMatchNeedles(keyword: string): string[] {
   if (!keyword.trim()) return [];
-  const plan = buildProductSearchPlan(keyword);
+  const plan = buildSearchPlan(keyword);
   return [
     ...new Set([
       ...plan.phrases.flatMap(unitNeedles),
@@ -233,14 +235,14 @@ export function detailMatchNeedles(keyword: string): string[] {
 }
 
 // 三段检索梯子：按相位机顺序执行，首个 total>0 的结果即返回；梯子走完返回最后一段结果（可能为 0）
-export async function runSaleSearchLadder<T extends { total: number }>(
-  plan: ProductSearchPlan,
-  run: (phase: ProductSearchPhase) => Promise<T>,
+export async function runSearchLadder<T extends { total: number }>(
+  plan: SearchPlan,
+  run: (phase: SearchPhase) => Promise<T>,
 ): Promise<T | undefined> {
-  const executed: ProductSearchPhaseOutcome[] = [];
+  const executed: SearchPhaseOutcome[] = [];
   let last: T | undefined;
   for (;;) {
-    const phase = nextProductSearchPhase(plan, executed);
+    const phase = nextSearchPhase(plan, executed);
     if (!phase) return last;
     last = await run(phase);
     if (last.total > 0) return last;

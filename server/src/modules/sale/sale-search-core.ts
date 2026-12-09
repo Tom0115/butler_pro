@@ -1,27 +1,17 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { escapeLikePattern } from '../../common/utils/like-escape.js';
-import { unitNeedles, type KeywordUnit } from '../../common/search/keyword-query.js';
+import { unitNeedles } from '../../common/search/keyword-query.js';
 import {
-  buildProductSearchPlan,
   detailMatchNeedles,
+  phaseUnits,
   phraseMatchSql,
   resolveKeywordBrandIds,
-  type ProductSearchPhase,
-  type ProductSearchPlan,
+  type SearchPhase,
+  type SearchPlan,
 } from '../../common/search/engine.js';
-
-export function buildSaleSearchPlan(keyword: string): ProductSearchPlan {
-  return buildProductSearchPlan(keyword);
-}
 
 function headPattern(value: string): string {
   return `%${escapeLikePattern(value)}%`;
-}
-
-function phaseUnits(plan: ProductSearchPlan, phase: ProductSearchPhase): KeywordUnit[] {
-  if (phase === 'precise') return plan.phrases;
-  const words = phase === 'fallback-split' ? (plan.looseWords ?? plan.words) : plan.words;
-  return words.map((word) => ({ raw: word, compact: '' }));
 }
 
 type SaleDocSearchShape = {
@@ -50,8 +40,8 @@ const RETURN_SEARCH: SaleDocSearchShape = {
 
 async function buildSaleDocKeywordWhere(
   db: Pick<Prisma.TransactionClient, 'brand'>,
-  plan: ProductSearchPlan,
-  phase: ProductSearchPhase,
+  plan: SearchPlan,
+  phase: SearchPhase,
   t: SaleDocSearchShape,
 ): Promise<Prisma.Sql> {
   const units = phaseUnits(plan, phase);
@@ -79,16 +69,16 @@ async function buildSaleDocKeywordWhere(
 
 export function buildSaleKeywordWhere(
   db: Pick<Prisma.TransactionClient, 'brand'>,
-  plan: ProductSearchPlan,
-  phase: ProductSearchPhase,
+  plan: SearchPlan,
+  phase: SearchPhase,
 ): Promise<Prisma.Sql> {
   return buildSaleDocKeywordWhere(db, plan, phase, ORDER_SEARCH);
 }
 
 export function buildReturnKeywordWhere(
   db: Pick<Prisma.TransactionClient, 'brand'>,
-  plan: ProductSearchPlan,
-  phase: ProductSearchPhase,
+  plan: SearchPlan,
+  phase: SearchPhase,
 ): Promise<Prisma.Sql> {
   return buildSaleDocKeywordWhere(db, plan, phase, RETURN_SEARCH);
 }

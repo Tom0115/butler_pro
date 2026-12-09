@@ -6,11 +6,11 @@ import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { pagedListSql } from '../../../common/db/page-query.js';
 import {
-  buildProductSearchPlan,
-  buildProductSearchWhere,
+  buildSearchPlan,
+  buildSearchWhere,
   relevanceOrderSql,
-  type ProductSearchPhase,
-  type ProductSearchPlan,
+  type SearchPhase,
+  type SearchPlan,
 } from '../../../common/search/engine.js';
 import {
   BRAND_IN_USE_REASON,
@@ -45,7 +45,7 @@ export class BrandQueryService {
     const keyword = query.keyword ?? '';
     if (!keyword.trim()) return this.fetchPage(base, null, query);
 
-    const plan = buildProductSearchPlan(keyword);
+    const plan = buildSearchPlan(keyword);
     const executed: BrandSearchPhaseOutcome[] = [];
     let page: BrandListPage | null = null;
     for (;;) {
@@ -59,11 +59,11 @@ export class BrandQueryService {
 
   private async fetchPage(
     base: Prisma.Sql[],
-    search: { plan: ProductSearchPlan; phase: ProductSearchPhase } | null,
+    search: { plan: SearchPlan; phase: SearchPhase } | null,
     query: BrandListQuery,
   ): Promise<BrandListPage> {
     const kw = search
-      ? await buildProductSearchWhere(this.prisma, search.plan, search.phase, base, 'brands', {
+      ? await buildSearchWhere(this.prisma, search.plan, search.phase, base, 'brands', {
           brandSurface: false,
         })
       : null;

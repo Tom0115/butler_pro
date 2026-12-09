@@ -21,13 +21,13 @@ import {
   type CategoryEdgeSource,
 } from '../dictionaries/category-tree.js';
 import {
-  buildProductSearchOrder,
-  buildProductSearchPlan,
-  buildProductSearchWhere,
-  type ProductSearchPhase,
-  type ProductSearchPlan,
+  buildSearchOrder,
+  buildSearchPlan,
+  buildSearchWhere,
+  type SearchPhase,
+  type SearchPlan,
 } from '../../../common/search/engine.js';
-import { nextProductSearchPhase, type ProductSearchPhaseOutcome } from '../../../common/search/engine.js';
+import { nextSearchPhase, type SearchPhaseOutcome } from '../../../common/search/engine.js';
 import { PRODUCT_NOT_FOUND } from './product-guard.js';
 import { loadProductDetailRow, toProductDto } from './product-row.js';
 
@@ -148,14 +148,14 @@ export class ProductQueryService {
   }
 
   private async searchWithOrder(query: ProductListQuery & { keywords: string }) {
-    const plan = buildProductSearchPlan(query.keywords);
+    const plan = buildSearchPlan(query.keywords);
     if (plan.phrases.length === 0 && plan.words.length === 0) {
       return { list: [], total: 0 };
     }
-    const executed: ProductSearchPhaseOutcome[] = [];
+    const executed: SearchPhaseOutcome[] = [];
     let last: ProductListResult | undefined;
     for (;;) {
-      const phase = nextProductSearchPhase(plan, executed);
+      const phase = nextSearchPhase(plan, executed);
       if (!phase) return last ?? { list: [], total: 0 };
       last = await this.runSearchPhase(query, plan, phase);
       if (last.total > 0) return last;
@@ -165,15 +165,15 @@ export class ProductQueryService {
 
   private async runSearchPhase(
     query: ProductListQuery & { keywords: string },
-    plan: ProductSearchPlan,
-    phase: ProductSearchPhase,
+    plan: SearchPlan,
+    phase: SearchPhase,
   ) {
     return this.runIdQuery(
       async (_db, categoryIds) => {
         const base = this.filterSqlConditions(query, categoryIds);
-        return buildProductSearchWhere(this.prisma, plan, phase, base, 'products');
+        return buildSearchWhere(this.prisma, plan, phase, base, 'products');
       },
-      buildProductSearchOrder(plan, phase),
+      buildSearchOrder(plan, phase),
       query,
     );
   }

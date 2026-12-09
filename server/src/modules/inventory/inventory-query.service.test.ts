@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { StockListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
-import { buildProductSearchPlan } from '../../common/search/engine.js';
+import { buildSearchPlan } from '../../common/search/engine.js';
 import { toStockListRow, toStockRecordRow, type StockListRawRow, type StockRecordRawRow } from './inventory-dto.js';
 import { InventoryQueryService } from './inventory-query.service.js';
 
@@ -137,7 +137,7 @@ describe('stockList（读四形态 list）', () => {
   });
 
   it('搜索阶梯：precise 落空落 fallback 命中（两相位，纯中文无切分档）', async () => {
-    const plan = buildProductSearchPlan('墙壁开关');
+    const plan = buildSearchPlan('墙壁开关');
     assert.equal(plan.looseWords, null);
     let n = 0;
     const { db, cteCalls } = fakePrisma(() => (++n === 2 ? [stockRow()] : []));
@@ -147,7 +147,7 @@ describe('stockList（读四形态 list）', () => {
   });
 
   it('搜索阶梯：混排词三档兜底（precise → fallback → fallback-split）', async () => {
-    const plan = buildProductSearchPlan('led灯珠');
+    const plan = buildSearchPlan('led灯珠');
     assert.ok(plan.looseWords != null);
     const { db, cteCalls } = fakePrisma(() => []);
     const r = await new InventoryQueryService(db).stockList({ page: 1, pageSize: 20, keyword: 'led灯珠' });

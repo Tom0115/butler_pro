@@ -123,8 +123,8 @@ const REGISTRY = [
   {
     file: 'server/src/common/search/engine.ts',
     fileRules: [
-      [/nextProductSearchPhase\(/, '列表检索相位阶梯必须走 nextProductSearchPhase 单源'],
-      [/runSaleSearchLadder[(<]/, '销售/退货列表检索必须走 runSaleSearchLadder 单一驱动（相位真相表单源 common/search/engine）'],
+      [/nextSearchPhase\(/, '列表检索相位阶梯必须走 nextSearchPhase 单源'],
+      [/runSearchLadder[(<]/, '销售/退货列表检索必须走 runSearchLadder 单一驱动（相位真相表单源 common/search/engine）'],
     ],
     methods: {},
   },

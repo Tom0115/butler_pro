@@ -25,7 +25,7 @@ import type {
 import {
   buildCustomerSearchText,
 } from './customer-search-text.js';
-import type { ProductSearchPhase, ProductSearchPlan } from '../../common/search/engine.js';
+import type { SearchPhase, SearchPlan } from '../../common/search/engine.js';
 
 export type CustomerUpdateField = (typeof CUSTOMER_UPDATE_FIELDS)[number];
 
@@ -274,7 +274,7 @@ export function customerEnsureLogEntry(
   };
 }
 
-export type CustomerSearchPhaseOutcome = { phase: ProductSearchPhase; total: number };
+export type CustomerSearchPhaseOutcome = { phase: SearchPhase; total: number };
 
 export type CustomerNameRow = { id: bigint; name: string; status: string };
 
@@ -303,10 +303,10 @@ export function classifyCustomerEnsureStatus(row: CustomerNameRow): CustomerEnsu
 }
 
 export function nextCustomerSearchPhase(
-  plan: ProductSearchPlan,
+  plan: SearchPlan,
   executed: readonly CustomerSearchPhaseOutcome[],
-): ProductSearchPhase | null {
-  const totals = new Map<ProductSearchPhase, number>(executed.map((e) => [e.phase, e.total]));
+): SearchPhase | null {
+  const totals = new Map<SearchPhase, number>(executed.map((e) => [e.phase, e.total]));
   const precise = totals.get('precise');
   const fallback = totals.get('fallback');
   if (plan.phrases.length > 0 && precise === undefined) return 'precise';

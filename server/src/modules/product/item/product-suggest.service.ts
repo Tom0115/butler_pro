@@ -13,12 +13,12 @@ import { exactMoney, exactMoneyNullable, exactQuantity } from '@butler/money-ker
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { toWireId } from '../../../common/utils/wire-id.js';
 import {
-  buildProductSearchOrder,
-  buildProductSearchPlan,
-  buildProductSearchWhere,
-  type ProductSearchPlan,
+  buildSearchOrder,
+  buildSearchPlan,
+  buildSearchWhere,
+  type SearchPlan,
 } from '../../../common/search/engine.js';
-import { nextProductSuggestPhase, type ProductSearchPhaseOutcome } from '../../../common/search/engine.js';
+import { nextSuggestPhase, type SearchPhaseOutcome } from '../../../common/search/engine.js';
 
 type SuggestDb = Pick<Prisma.TransactionClient, '$queryRaw' | 'brand'>;
 
@@ -47,7 +47,7 @@ export class ProductSuggestService {
   }
 
   private async suggestWith(db: SuggestDb, q: string, limit: number): Promise<ProductSuggestResult> {
-    const plan = buildProductSearchPlan(q);
+    const plan = buildSearchPlan(q);
     if (plan.words.length === 0 && plan.phrases.length === 0) {
       return { list: [], hasMore: false };
     }
@@ -69,17 +69,17 @@ export class ProductSuggestService {
     return { list, hasMore };
   }
 
-  private async queryPhase(db: SuggestDb, plan: ProductSearchPlan, limit: number): Promise<SuggestRow[]> {
+  private async queryPhase(db: SuggestDb, plan: SearchPlan, limit: number): Promise<SuggestRow[]> {
     const base = [Prisma.sql`status = ${PRODUCT_STATUS.ENABLED}::"ProductStatus"`];
-    const orderSql = buildProductSearchOrder(plan);
-    const executed: ProductSearchPhaseOutcome[] = [];
+    const orderSql = buildSearchOrder(plan);
+    const executed: SearchPhaseOutcome[] = [];
     let rows: SuggestRow[] = [];
     for (;;) {
-      const phase = nextProductSuggestPhase(plan, executed);
+      const phase = nextSuggestPhase(plan, executed);
       if (!phase) return rows;
-      const whereSql = await buildProductSearchWhere(db, plan, phase, base, 'products');
+      const whereSql = await buildSearchWhere(db, plan, phase, base, 'products');
       const phaseOrderSql =
-        phase === 'fallback-split' ? buildProductSearchOrder(plan, 'fallback-split') : orderSql;
+        phase === 'fallback-split' ? buildSearchOrder(plan, 'fallback-split') : orderSql;
       rows = await this.runQuery(db, whereSql, phaseOrderSql, limit);
       if (rows.length > 0) return rows;
       executed.push({ phase, total: rows.length });

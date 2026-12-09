@@ -7,8 +7,8 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
 import { formatDate } from '../../../common/utils/date.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow, type SaleHeadRow } from './sale-dto.js';
-import { buildSaleKeywordWhere, buildSaleSearchPlan, withSearchMatched } from '../sale-search-core.js';
-import { runSaleSearchLadder } from '../../../common/search/engine.js';
+import { buildSaleKeywordWhere, withSearchMatched } from '../sale-search-core.js';
+import { buildSearchPlan, runSearchLadder } from '../../../common/search/engine.js';
 import { SALE_ORDER_NOT_FOUND } from '../sale-guard.js';
 
 export function lastPriceRowsSql(customerId: string, productIds: string[]): Prisma.Sql {
@@ -107,9 +107,9 @@ export class SaleQueryService {
     const base = Prisma.join(this.listBaseConditions(query), ' AND ');
     const keyword = query.keyword?.trim() ?? '';
     if (!keyword) return this.fetchPage(query, base);
-    const plan = buildSaleSearchPlan(keyword);
+    const plan = buildSearchPlan(keyword);
     return (
-      (await runSaleSearchLadder(plan, async (phase) =>
+      (await runSearchLadder(plan, async (phase) =>
         this.fetchPage(query, Prisma.sql`${base} AND ${await buildSaleKeywordWhere(this.prisma, plan, phase)}`),
       )) ?? this.fetchPage(query, base)
     );

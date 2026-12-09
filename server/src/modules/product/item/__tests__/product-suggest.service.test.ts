@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { ProductSuggestService } from '../product-suggest.service.js';
-import { buildProductSearchPlan, buildProductSearchWhere } from '../../../../common/search/engine.js';
+import { buildSearchPlan, buildSearchWhere } from '../../../../common/search/engine.js';
 
 function makeService(rows: Array<Record<string, unknown>> = []) {
   const sql: string[] = [];
@@ -51,10 +51,10 @@ test('suggest 单SQL返回 limit+1、计算 hasMore 并映射轻量字段', asyn
 });
 
 test('suggest SQL 使用统一搜索核心且不含 COUNT', async () => {
-  const plan = buildProductSearchPlan('商品');
+  const plan = buildSearchPlan('商品');
   const db = { brand: { findMany: async () => [] } };
   const keywordSql = (
-    await buildProductSearchWhere(db as never, plan, 'fallback', [Prisma.sql`TRUE`], 'products')
+    await buildSearchWhere(db as never, plan, 'fallback', [Prisma.sql`TRUE`], 'products')
   ).sql;
   assert.ok(keywordSql.includes('search_text LIKE'));
   assert.ok(!keywordSql.includes('COUNT(*)'));
@@ -80,8 +80,8 @@ test('suggest precise→fallback→fallback-split 三段：前两段零命中才
   const result = await service.suggest({ keywords: '可乐330ml', limit: 20 });
   assert.equal(result.list.length, 1);
   assert.equal(sql.length, 3, '三段各一次候选查询');
-  const plan = buildProductSearchPlan('可乐330ml');
+  const plan = buildSearchPlan('可乐330ml');
   assert.deepEqual(plan.looseWords, ['可乐', '330', 'ml']);
-  const where = await buildProductSearchWhere(tx as never, plan, 'fallback-split', [Prisma.sql`TRUE`], 'products');
+  const where = await buildSearchWhere(tx as never, plan, 'fallback-split', [Prisma.sql`TRUE`], 'products');
   assert.equal(where.sql.split('search_text LIKE').length - 1, 3, '2b 阶段每个切分部件一枚 LIKE AND');
 });

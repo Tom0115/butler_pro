@@ -1,10 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { ProductSearchPlan } from '../../common/search/engine.js';
+import type { SearchPlan } from '../../common/search/engine.js';
 import { withSearchMatched } from './sale-search-core.js';
-import { runSaleSearchLadder } from '../../common/search/engine.js';
+import { runSearchLadder } from '../../common/search/engine.js';
 
-function plan(over: Partial<ProductSearchPlan> = {}): ProductSearchPlan {
+function plan(over: Partial<SearchPlan> = {}): SearchPlan {
   return {
     q: '可乐',
     words: [],
@@ -25,38 +25,38 @@ function fakeRun(totals: Record<string, number>, log: PhaseCall[]) {
   };
 }
 
-describe('runSaleSearchLadder（列表三阶梯驱动）', () => {
+describe('runSearchLadder（列表三阶梯驱动）', () => {
   it('precise 命中即返，不跑后续档', async () => {
     const log: PhaseCall[] = [];
-    const result = await runSaleSearchLadder(plan(), fakeRun({ precise: 3 }, log));
+    const result = await runSearchLadder(plan(), fakeRun({ precise: 3 }, log));
     assert.equal(result!.total, 3);
     assert.deepEqual(log.map((c) => c.phase), ['precise']);
   });
 
   it('precise 落空且无分词：返回 precise 结果（可能为 0），不跑 fallback', async () => {
     const log: PhaseCall[] = [];
-    const result = await runSaleSearchLadder(plan({ words: [], looseWords: ['x'] }), fakeRun({ precise: 0 }, log));
+    const result = await runSearchLadder(plan({ words: [], looseWords: ['x'] }), fakeRun({ precise: 0 }, log));
     assert.equal(result!.total, 0);
     assert.deepEqual(log.map((c) => c.phase), ['precise']);
   });
 
   it('precise 落空有分词 → fallback 命中即返', async () => {
     const log: PhaseCall[] = [];
-    const result = await runSaleSearchLadder(plan({ words: ['可'] }), fakeRun({ precise: 0, fallback: 5 }, log));
+    const result = await runSearchLadder(plan({ words: ['可'] }), fakeRun({ precise: 0, fallback: 5 }, log));
     assert.equal(result!.total, 5);
     assert.deepEqual(log.map((c) => c.phase), ['precise', 'fallback']);
   });
 
   it('fallback 落空且无切分词：返回 fallback 结果', async () => {
     const log: PhaseCall[] = [];
-    const result = await runSaleSearchLadder(plan({ phrases: [], words: ['可'], looseWords: null }), fakeRun({ fallback: 0 }, log));
+    const result = await runSearchLadder(plan({ phrases: [], words: ['可'], looseWords: null }), fakeRun({ fallback: 0 }, log));
     assert.equal(result!.total, 0);
     assert.deepEqual(log.map((c) => c.phase), ['fallback']);
   });
 
   it('三阶梯依次落空时逐档执行，第三档兜底返回（哪怕 0 命中）', async () => {
     const log: PhaseCall[] = [];
-    const result = await runSaleSearchLadder(
+    const result = await runSearchLadder(
       plan({ words: ['可'], looseWords: ['可', '乐'] }),
       fakeRun({ precise: 0, fallback: 0, 'fallback-split': 0 }, log),
     );
@@ -66,14 +66,14 @@ describe('runSaleSearchLadder（列表三阶梯驱动）', () => {
 
   it('phrases 为空跳过 precise 直落 fallback', async () => {
     const log: PhaseCall[] = [];
-    const result = await runSaleSearchLadder(plan({ phrases: [], words: ['可'] }), fakeRun({ fallback: 2 }, log));
+    const result = await runSearchLadder(plan({ phrases: [], words: ['可'] }), fakeRun({ fallback: 2 }, log));
     assert.equal(result!.total, 2);
     assert.deepEqual(log.map((c) => c.phase), ['fallback']);
   });
 
   it('fallback 命中后不再跑 fallback-split', async () => {
     const log: PhaseCall[] = [];
-    const result = await runSaleSearchLadder(
+    const result = await runSearchLadder(
       plan({ phrases: [], words: ['可'], looseWords: ['可', '乐'] }),
       fakeRun({ fallback: 7 }, log),
     );

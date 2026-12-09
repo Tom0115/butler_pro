@@ -6,8 +6,8 @@ import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { exactMoney } from '@butler/money-kernel';
 import { saleReturnHeadDto, saleReturnToDto, type SaleReturnDetailRow } from './sale-return-dto.js';
-import { buildReturnKeywordWhere, buildSaleSearchPlan, withSearchMatched } from '../sale-search-core.js';
-import { runSaleSearchLadder } from '../../../common/search/engine.js';
+import { buildReturnKeywordWhere, withSearchMatched } from '../sale-search-core.js';
+import { buildSearchPlan, runSearchLadder } from '../../../common/search/engine.js';
 import { SALE_RETURN_NOT_FOUND } from '../sale-guard.js';
 
 type ReturnItemRaw = {
@@ -127,9 +127,9 @@ export class SaleReturnQueryService {
     const base = Prisma.join(this.baseConditions(query), ' AND ');
     const keyword = query.keyword?.trim() ?? '';
     if (!keyword) return this.fetchPage(query, base);
-    const plan = buildSaleSearchPlan(keyword);
+    const plan = buildSearchPlan(keyword);
     return (
-      (await runSaleSearchLadder(plan, async (phase) =>
+      (await runSearchLadder(plan, async (phase) =>
         this.fetchPage(query, Prisma.sql`${base} AND ${await buildReturnKeywordWhere(this.prisma, plan, phase)}`),
       )) ?? this.fetchPage(query, base)
     );

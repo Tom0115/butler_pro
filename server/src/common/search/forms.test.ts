@@ -4,9 +4,9 @@ import {
   buildFieldTokens,
   dedupeSubsumed,
   expandPinyinCompact,
-  normalize,
   toCompactForm,
   toRawForm,
+  toWordForm,
 } from './forms.js';
 
 describe('expandPinyinCompact（商品四形态拼音档，2026-11-29）', () => {
@@ -17,6 +17,11 @@ describe('expandPinyinCompact（商品四形态拼音档，2026-11-29）', () =>
   it('不含汉字返回 null（恒等展开不生成）', () => {
     assert.equal(expandPinyinCompact('330ml'), null);
     assert.equal(expandPinyinCompact('!!!'), null);
+  });
+
+  it('ü→v 收口（2026-12-09）：拼音库吐 ü，键盘惯例是 v——lv/nv 必须可命中', () => {
+    assert.deepEqual(expandPinyinCompact('绿色女士'), { full: 'lvsenvshi', abbr: 'lsns' });
+    assert.deepEqual(buildFieldTokens('绿色瓶'), ['绿色瓶', 'lvseping', 'lsp']);
   });
 });
 
@@ -59,11 +64,11 @@ describe('toCompactForm（compact 档：删非词内容，2026-11-29 换源 \\p{
   });
 });
 
-describe('normalize（词内容白名单 \\p{L}\\p{N}，2026-11-29）', () => {
+describe('toWordForm（词内容白名单 \\p{L}\\p{N}，2026-11-29）', () => {
   it('任何文字的字母数字是词：圈号不劈、韩文存活、分解式 NFC 合成', () => {
-    assert.equal(normalize('产品①号'), '产品①号');
-    assert.equal(normalize('후루루차'), '후루루차');
-    assert.equal(normalize('nai\u0308ve'), 'naïve');
+    assert.equal(toWordForm('产品①号'), '产品①号');
+    assert.equal(toWordForm('후루루차'), '후루루차');
+    assert.equal(toWordForm('nai\u0308ve'), 'naïve');
   });
 
   it('toRawForm NFC 对齐（2026-11-29）：分解式存量在 raw 档合成，精确 needle 两侧同字节', () => {
@@ -73,9 +78,9 @@ describe('normalize（词内容白名单 \\p{L}\\p{N}，2026-11-29）', () => {
   });
 
   it('符号仍是墙、全角仍折：既有口径零回归', () => {
-    assert.equal(normalize('可乐（大瓶）'), '可乐 大瓶');
-    assert.equal(normalize('Ａ／Ｂ'), 'a b');
-    assert.equal(normalize('♥♥可乐！'), '可乐');
-    assert.equal(normalize('K-1型开关'), 'k 1型开关');
+    assert.equal(toWordForm('可乐（大瓶）'), '可乐 大瓶');
+    assert.equal(toWordForm('Ａ／Ｂ'), 'a b');
+    assert.equal(toWordForm('♥♥可乐！'), '可乐');
+    assert.equal(toWordForm('K-1型开关'), 'k 1型开关');
   });
 });

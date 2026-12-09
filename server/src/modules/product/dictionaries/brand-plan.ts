@@ -21,7 +21,7 @@ import type {
   OperationLogEntry,
 } from '../../../common/logger/operation-log.js';
 import { buildBrandSearchText } from './brand-search-text.js';
-import type { ProductSearchPhase, ProductSearchPlan } from '../../../common/search/engine.js';
+import type { SearchPhase, SearchPlan } from '../../../common/search/engine.js';
 
 export type BrandUpdateField = (typeof BRAND_UPDATE_FIELDS)[number];
 
@@ -176,13 +176,13 @@ export function brandUpdateLogEntry(
   };
 }
 
-export type BrandSearchPhaseOutcome = { phase: ProductSearchPhase; total: number };
+export type BrandSearchPhaseOutcome = { phase: SearchPhase; total: number };
 
 export function nextBrandSearchPhase(
-  plan: ProductSearchPlan,
+  plan: SearchPlan,
   executed: readonly BrandSearchPhaseOutcome[],
-): ProductSearchPhase | null {
-  const totals = new Map<ProductSearchPhase, number>(executed.map((e) => [e.phase, e.total]));
+): SearchPhase | null {
+  const totals = new Map<SearchPhase, number>(executed.map((e) => [e.phase, e.total]));
   const precise = totals.get('precise');
   const fallback = totals.get('fallback');
   if (plan.phrases.length > 0 && precise === undefined) return 'precise';

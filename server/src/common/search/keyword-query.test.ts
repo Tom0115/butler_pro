@@ -76,4 +76,8 @@ describe('splitMixedWord（2b 兜底切分，2026-11-29）', () => {
     assert.deepEqual(splitMixedWord('可乐3'), ['可乐', '3'], '数字部件单字符保留');
     assert.deepEqual(splitMixedWord('乐330ml'), ['330', 'ml'], '弃 乐 后仍有两个部件');
   });
+
+  it('空词直接 null（2026-12-09 防御钉：不做则 runs[0] 崩）', () => {
+    assert.equal(splitMixedWord(''), null);
+  });
 });

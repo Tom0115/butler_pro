@@ -7,11 +7,11 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { pagedListSql } from '../../common/db/page-query.js';
 import { toWireId } from '../../common/utils/wire-id.js';
 import {
-  buildProductSearchPlan,
-  buildProductSearchWhere,
+  buildSearchPlan,
+  buildSearchWhere,
   relevanceOrderSql,
-  type ProductSearchPhase,
-  type ProductSearchPlan,
+  type SearchPhase,
+  type SearchPlan,
 } from '../../common/search/engine.js';
 import {
   CUSTOMER_NOT_FOUND,
@@ -56,7 +56,7 @@ export class CustomerQueryService {
     const keyword = query.keyword ?? '';
     if (!keyword.trim()) return this.fetchPage(base, null, query);
 
-    const plan = buildProductSearchPlan(keyword);
+    const plan = buildSearchPlan(keyword);
     const executed: CustomerSearchPhaseOutcome[] = [];
     let page: CustomerListPage | null = null;
     for (;;) {
@@ -70,11 +70,11 @@ export class CustomerQueryService {
 
   private async fetchPage(
     base: Prisma.Sql[],
-    search: { plan: ProductSearchPlan; phase: ProductSearchPhase } | null,
+    search: { plan: SearchPlan; phase: SearchPhase } | null,
     query: CustomerListQuery,
   ): Promise<CustomerListPage> {
     const kw = search
-      ? await buildProductSearchWhere(this.prisma, search.plan, search.phase, base, 'customers', {
+      ? await buildSearchWhere(this.prisma, search.plan, search.phase, base, 'customers', {
           brandSurface: false,
         })
       : null;

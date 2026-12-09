@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { CUSTOMER_STATUS, ERR, LOG_ACTIONS, LOG_MODULES, normalizeForDup } from '@butler/api-contracts';
 import type { CustomerUpdateDto } from '@butler/api-contracts';
-import type { ProductSearchPlan } from '../../common/search/engine.js';
+import type { SearchPlan } from '../../common/search/engine.js';
 import { buildCustomerSearchText } from './customer-search-text.js';
 import {
   CUSTOMER_BATCH_DELETE_RACE_MESSAGE,
@@ -325,7 +325,7 @@ describe('客户审计四形', () => {
 });
 
 describe('nextCustomerSearchPhase（三阶段推进决策表）', () => {
-  function planOf(parts: Partial<ProductSearchPlan>): ProductSearchPlan {
+  function planOf(parts: Partial<SearchPlan>): SearchPlan {
     return {
       q: '华东',
       words: [],
