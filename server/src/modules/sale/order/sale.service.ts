@@ -40,7 +40,7 @@ import {
   planSaleOrderHead,
   type SaleOrderHeadWriteData,
 } from '../sale-head.js';
-import { calculateSaleOrderTotals, sumQty } from '../sale-totals.js';
+import { calculateSaleOrderTotals, sumSaleQty } from '../sale-totals.js';
 import { saleCancelLogEntry, saleCreateLogEntry, saleUpdateLogEntry } from '../sale-audit.js';
 import { moveSaleStock } from '../sale-stock.js';
 import { OperationLogService } from '../../../common/logger/operation-log.service.js';
@@ -173,13 +173,13 @@ export class SaleService {
               status: doc.status,
               lineCount: oldItems.length,
               totalAmount: doc.totalAmount,
-              totalQty: sumQty(oldItems),
+              totalQty: sumSaleQty(oldItems),
             },
             after: {
               status: SALE_DOC_STATUS.COMPLETED,
               lineCount: lines.length,
               totalAmount: totals.totalAmount,
-              totalQty: sumQty(lines),
+              totalQty: sumSaleQty(lines),
             },
             totalAmount: totals.totalAmount,
             lines: lines.length,

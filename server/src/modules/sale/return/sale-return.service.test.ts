@@ -35,6 +35,7 @@ function makeHarness(
 
   const auditTx: boolean[] = [];
   const detailTx: boolean[] = [];
+  const stockCalls: Array<{ productId: bigint; changeQty: string }> = [];
   let createData: { salesOrderId?: unknown; customerId?: unknown; settlement?: unknown } | null = null;
   const tx = {
     $executeRaw: async () => 0,
@@ -100,8 +101,12 @@ function makeHarness(
       update: async () => undefined,
     },
     inventoryRecord: {
-      create: async () => {
+      create: async ({ data }: { data: Record<string, unknown> }) => {
         events.push('changeStock');
+        stockCalls.push({
+          productId: data.productId as bigint,
+          changeQty: data.changeQty as string,
+        });
         return {};
       },
     },
@@ -129,7 +134,7 @@ function makeHarness(
   };
 
   const service = new SaleReturnService(prisma as never, opLog as never, querySvc as never);
-  return { service, events, createData: () => createData, auditTx, detailTx };
+  return { service, events, createData: () => createData, auditTx, detailTx, stockCalls };
 }
 
 function idx(events: string[], name: string): number {
@@ -299,6 +304,32 @@ describe('SaleReturnService 建单/改单：先单表锁 products 行，再单 S
     );
     assert.ok(!events.includes('items'));
     assert.ok(!events.includes('changeStock'));
+  });
+
+  it('create：标准行+自定义行混合直传 moveSaleStock——只动标准行且按 productId 升序', async () => {
+    const { service, stockCalls } = makeHarness({
+      products: [
+        { id: 2n, code: 'C2', name: '商品B', spec: null, aliases: null, status: 'enabled', brandName: null, unitName: '箱' },
+        { id: 1n, code: 'C1', name: '商品A', spec: null, aliases: null, status: 'enabled', brandName: null, unitName: '箱' },
+      ],
+    });
+    await service.create(
+      {
+        items: [
+          { kind: SALE_ITEM_KIND.STANDARD, productId: '2', qty: '1', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', taxRate: '0', discountRate: '100', remark: null },
+          { kind: SALE_ITEM_KIND.CUSTOM, name: '运费', unit: '次', spec: null, qty: '1', preDiscountUnitPrice: '5.00', finalUnitPrice: '5.00', taxRate: '0', discountRate: '100', remark: null },
+          { kind: SALE_ITEM_KIND.STANDARD, productId: '1', qty: '2', preDiscountUnitPrice: '10.00', finalUnitPrice: '10.00', taxRate: '0', discountRate: '100', remark: null },
+        ],
+        returnDate: '2026-11-13',
+        remark: null,
+      } as never,
+      operator,
+    );
+    assert.deepEqual(
+      stockCalls.map((c) => [String(c.productId), c.changeQty]),
+      [['1', '2.00'], ['2', '1.00']],
+      `库存动线必须只含标准行且升序，实际=${stockCalls.map((c) => `${c.productId}:${c.changeQty}`).join(',')}`,
+    );
   });
 
   it('cancel：先锁退货单头，再读明细/回滚库存/作废留痕', async () => {

@@ -1,35 +1,79 @@
-import { SALE_ITEM_KIND } from '@butler/api-contracts';
-import { splitOrderDiscount, sumMoney, sumQuantity } from '@butler/money-kernel';
-import type { FinalizedSaleLine } from './sale-line.js';
+import {
+  exactMoney,
+  exactQuantity,
+  isNegDecimal,
+  MoneyError,
+  splitOrderDiscount,
+  sumMoney,
+  sumQuantity,
+} from '@butler/money-kernel';
 
-export function computeSaleTotals(lines: readonly FinalizedSaleLine[]): { gross: string; taxTotal: string } {
-  return {
-    gross: sumMoney([...lines.map((l) => l.lineAmount), ...lines.map((l) => l.taxAmount)]),
-    taxTotal: sumMoney(lines.map((l) => l.taxAmount)),
-  };
-}
+export type SaleAmountLine = {
+  readonly lineAmount: string;
+  readonly taxAmount: string;
+};
 
-export function calculateSaleOrderTotals(lines: readonly FinalizedSaleLine[], discountAmount: string) {
-  const { gross, taxTotal } = computeSaleTotals(lines);
-  const { discount, net } = splitOrderDiscount(gross, discountAmount);
-  return { gross, taxTotal, discount, net, totalAmount: net };
-}
+export type SaleQtyLine = {
+  readonly qty: string;
+};
 
-export function calculateSaleReturnAmount(lines: readonly FinalizedSaleLine[]): string {
-  return sumMoney([...lines.map((line) => line.lineAmount), ...lines.map((line) => line.taxAmount)]);
-}
+export type SaleGrossTotals = {
+  readonly subtotal: string;
+  readonly taxTotal: string;
+  readonly gross: string;
+};
 
-export function mergeQtyByProduct(lines: readonly FinalizedSaleLine[]): Map<bigint, string> {
-  const m = new Map<bigint, string[]>();
-  for (const line of lines) {
-    if (line.kind !== SALE_ITEM_KIND.STANDARD) continue;
-    const list = m.get(line.productId);
-    if (list) list.push(line.qty);
-    else m.set(line.productId, [line.qty]);
+export type SaleOrderTotals = SaleGrossTotals & {
+  readonly discount: string;
+  readonly totalAmount: string;
+};
+
+function requireNonNegativeMoney(value: string, label: string, field: string): string {
+  const normalized = exactMoney(value);
+  if (isNegDecimal(normalized)) {
+    throw new MoneyError('NEGATIVE_NOT_ALLOWED', `${label}不能为负: ${normalized}`, {
+      [field]: normalized,
+    });
   }
-  return new Map([...m.entries()].map(([productId, qtys]) => [productId, sumQuantity(qtys)]));
+  return normalized;
 }
 
-export function sumQty(items: ReadonlyArray<{ qty: string }>): string {
-  return sumQuantity(items.map((item) => item.qty));
+function requireNonNegativeQuantity(value: string, label: string, field: string): string {
+  const normalized = exactQuantity(value);
+  if (isNegDecimal(normalized)) {
+    throw new MoneyError('NEGATIVE_NOT_ALLOWED', `${label}不能为负: ${normalized}`, {
+      [field]: normalized,
+    });
+  }
+  return normalized;
+}
+
+export function summarizeSaleAmounts(lines: readonly SaleAmountLine[]): SaleGrossTotals {
+  const lineAmounts: string[] = [];
+  const taxAmounts: string[] = [];
+  for (const line of lines) {
+    lineAmounts.push(requireNonNegativeMoney(line.lineAmount, '行金额', 'lineAmount'));
+    taxAmounts.push(requireNonNegativeMoney(line.taxAmount, '行税额', 'taxAmount'));
+  }
+  const subtotal = sumMoney(lineAmounts);
+  const taxTotal = sumMoney(taxAmounts);
+  return { subtotal, taxTotal, gross: sumMoney([subtotal, taxTotal]) };
+}
+
+export function calculateSaleOrderTotals(
+  lines: readonly SaleAmountLine[],
+  discountAmount: string,
+): SaleOrderTotals {
+  const { subtotal, taxTotal, gross } = summarizeSaleAmounts(lines);
+  const { discount, net } = splitOrderDiscount(gross, discountAmount);
+  return { subtotal, taxTotal, gross, discount, totalAmount: net };
+}
+
+export function calculateSaleReturnAmount(lines: readonly SaleAmountLine[]): string {
+  return summarizeSaleAmounts(lines).gross;
+}
+
+export function sumSaleQty(items: readonly SaleQtyLine[]): string {
+  const qtys = items.map((item) => requireNonNegativeQuantity(item.qty, '行数量', 'qty'));
+  return sumQuantity(qtys);
 }

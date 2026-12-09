@@ -129,7 +129,7 @@ const REGISTRY = [
     file: 'server/src/modules/sale/sale-totals.ts',
     fileRules: [
       [/splitOrderDiscount\(/, '整单优惠钳制（超折前收 0）决策必须收口内核 splitOrderDiscount，服务端不得另写一份'],
-      [/mergeQtyByProduct\(/, '退货按商品合并数量决策必须收口 mergeQtyByProduct'],
+      [/summarizeSaleAmounts\(/, '销售/退货金额汇总必须收口 summarizeSaleAmounts 单源（退货退款=Σ行(金额+税额) 复用同一基座，非负闸门拒负值穿透）'],
     ],
     methods: {},
   },

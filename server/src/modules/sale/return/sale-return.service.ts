@@ -34,7 +34,7 @@ import {
   lockSaleProducts,
   lockSaleReturnOrderForWrite,
 } from '../sale-lock.js';
-import { calculateSaleReturnAmount, mergeQtyByProduct, sumQty } from '../sale-totals.js';
+import { calculateSaleReturnAmount, sumSaleQty } from '../sale-totals.js';
 import {
   saleReturnCancelLogEntry,
   saleReturnCreateLogEntry,
@@ -64,7 +64,6 @@ export class SaleReturnService {
           lockIds: linePlan.standardProductIds,
         });
         const lines = finalizeSaleLines(linePlan, snapshots);
-        const requested = mergeQtyByProduct(lines);
         const returnAmount = calculateSaleReturnAmount(lines);
         const created = await tx.saleReturnOrder.create({
           data: {
@@ -85,7 +84,7 @@ export class SaleReturnService {
           tx,
           created.id,
           INVENTORY_BIZ_TYPES.SALE_RETURN,
-          [...requested].map(([productId, qty]) => ({ productId, qty })),
+          lines,
           operator.id,
         );
         await this.opLog.log(
@@ -125,7 +124,6 @@ export class SaleReturnService {
           snapshotIds: linePlan.standardProductIds,
         });
         const lines = finalizeSaleLines(linePlan, snapshots);
-        const requested = mergeQtyByProduct(lines);
         const returnAmount = calculateSaleReturnAmount(lines);
         await moveSaleStock(
           tx,
@@ -161,7 +159,7 @@ export class SaleReturnService {
           tx,
           order.id,
           INVENTORY_BIZ_TYPES.SALE_RETURN,
-          [...requested].map(([productId, qty]) => ({ productId, qty })),
+          lines,
           operator.id,
         );
         await this.opLog.log(
@@ -170,13 +168,13 @@ export class SaleReturnService {
               status: order.status,
               lineCount: oldItems.length,
               returnAmount: order.returnAmount,
-              totalQty: sumQty(oldItems),
+              totalQty: sumSaleQty(oldItems),
             },
             after: {
               status: SALE_DOC_STATUS.COMPLETED,
               lineCount: lines.length,
               returnAmount,
-              totalQty: sumQty(lines),
+              totalQty: sumSaleQty(lines),
             },
             returnDate: dto.returnDate,
             lines: lines.length,
