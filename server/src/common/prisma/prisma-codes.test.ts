@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import {
   isConcurrencyConflict,
+  isLockTimeout,
   isPoolAcquireTimeout,
   isPrismaKnownError,
   isStatementTimeout,
-  originalSqlState,
-  PG_CONFLICT_CODES,
+  isUniqueViolation,
+  isWaitTimeout,
+  PG_SQLSTATE,
   PRISMA_CODES,
 } from './prisma-codes.js';
 
@@ -45,10 +47,15 @@ describe('PRISMA_CODES 常量', () => {
     assert.equal(PRISMA_CODES.WRITE_CONFLICT, 'P2034');
     assert.equal(PRISMA_CODES.RAW_QUERY, 'P2010');
   });
+});
 
-  it('PG 原始码值锁定', () => {
-    assert.equal(PG_CONFLICT_CODES.DEADLOCK, '40P01');
-    assert.equal(PG_CONFLICT_CODES.SERIALIZATION_FAILURE, '40001');
+describe('PG_SQLSTATE 常量', () => {
+  it('SQLSTATE 值锁定（改动须同步唯一索引/写冲突/等锁三类判定语义）', () => {
+    assert.equal(PG_SQLSTATE.UNIQUE_VIOLATION, '23505');
+    assert.equal(PG_SQLSTATE.DEADLOCK, '40P01');
+    assert.equal(PG_SQLSTATE.SERIALIZATION_FAILURE, '40001');
+    assert.equal(PG_SQLSTATE.LOCK_NOT_AVAILABLE, '55P03');
+    assert.equal(PG_SQLSTATE.STATEMENT_CANCELED, '57014');
   });
 });
 
@@ -65,20 +72,55 @@ describe('isPrismaKnownError', () => {
   });
 });
 
-describe('originalSqlState', () => {
-  it('adapter 路径：从 meta.driverAdapterError.cause.originalCode 取', () => {
-    assert.equal(originalSqlState(deadlockOrm()), '40P01');
-    assert.equal(originalSqlState(deadlockRaw()), '40P01');
+describe('原始 SQLSTATE 提取（已私有，全部经语义判定件断言）', () => {
+  it('adapter 路径：ORM P2034 与 raw P2010 的 driverAdapterError.cause.originalCode 都取得到', () => {
+    assert.equal(isConcurrencyConflict(deadlockOrm()), true);
+    assert.equal(isConcurrencyConflict(deadlockRaw()), true);
   });
 
-  it('老路径：从 meta.code 取', () => {
-    assert.equal(originalSqlState(prismaError('P2010', { code: '40001' })), '40001');
+  it('老路径：raw 的 meta.code 同样取得到（40001 → 写冲突、57014 → 语句超时）', () => {
+    assert.equal(isConcurrencyConflict(prismaError('P2010', { code: '40001' })), true);
+    assert.equal(isStatementTimeout(prismaError('P2010', { code: '57014' })), true);
   });
 
-  it('取不到 / 非 Prisma 错误 → null', () => {
-    assert.equal(originalSqlState(prismaError('P2002')), null);
-    assert.equal(originalSqlState(new Error('x')), null);
-    assert.equal(originalSqlState(null), null);
+  it('双路径并存时 adapter 原始码优先于 meta.code', () => {
+    const e = prismaError('P2010', {
+      code: '40001',
+      driverAdapterError: { cause: { originalCode: '57014' } },
+    });
+    assert.equal(isStatementTimeout(e), true, '优先取到的 57014 是取消语句');
+    assert.equal(isConcurrencyConflict(e), false, '不能顺着 meta.code 的 40001 误判成写冲突');
+  });
+
+  it('取不到任何原始码 → 判定件拿到 null（isLockTimeout 直接钉死 null 路径）', () => {
+    assert.equal(isLockTimeout(prismaError('P2002')), false);
+    assert.equal(isLockTimeout(prismaError('P2010', {})), false);
+  });
+
+  it('非 Prisma 错误 / null → 守卫兜住不炸、判 false', () => {
+    assert.equal(isLockTimeout(new Error('x')), false);
+    assert.equal(isLockTimeout(null), false);
+    assert.equal(isLockTimeout('55P03'), false);
+  });
+});
+
+describe('isUniqueViolation', () => {
+  it('P2002 → true', () => {
+    assert.equal(isUniqueViolation(prismaError('P2002')), true);
+  });
+
+  it('P2010 + 23505（raw SQL 撞唯一索引）→ true', () => {
+    const e = prismaError('P2010', {
+      driverAdapterError: { cause: { originalCode: PG_SQLSTATE.UNIQUE_VIOLATION } },
+    });
+    assert.equal(isUniqueViolation(e), true);
+  });
+
+  it('P2010 其他原始码 / 其他 Prisma 码 / 普通错误 → false', () => {
+    assert.equal(isUniqueViolation(prismaError('P2010', { code: '42601' })), false);
+    assert.equal(isUniqueViolation(prismaError('P2025')), false);
+    assert.equal(isUniqueViolation(new Error('x')), false);
+    assert.equal(isUniqueViolation(null), false);
   });
 });
 
@@ -108,7 +150,6 @@ describe('isConcurrencyConflict', () => {
   });
 
   it('P2010 取不到原始码 → false（raw 通用码，别把真 bug 翻译成"请稍后重试"）', () => {
-
     assert.equal(isConcurrencyConflict(prismaError('P2010', {})), false);
   });
 
@@ -117,6 +158,19 @@ describe('isConcurrencyConflict', () => {
     assert.equal(isConcurrencyConflict(prismaError('P2025')), false);
     assert.equal(isConcurrencyConflict(new Error('x')), false);
     assert.equal(isConcurrencyConflict(null), false);
+  });
+});
+
+describe('isLockTimeout', () => {
+  it('P2010 + 55P03（lock_timeout 到点）→ true', () => {
+    const e = prismaError('P2010', { code: PG_SQLSTATE.LOCK_NOT_AVAILABLE });
+    assert.equal(isLockTimeout(e), true);
+  });
+
+  it('其余一律 false（死锁、语句取消、事务超时都不算等锁）', () => {
+    assert.equal(isLockTimeout(deadlockOrm()), false);
+    assert.equal(isLockTimeout(prismaError('P2010', { code: '57014' })), false);
+    assert.equal(isLockTimeout(prismaError('P2028')), false);
   });
 });
 
@@ -153,5 +207,24 @@ describe('语句超时 / 取连接超时识别（2026-11-03 预算下推后新�
   it('其它错误不误判成取连接超时', () => {
     assert.equal(isPoolAcquireTimeout(prismaError('P2002')), false);
     assert.equal(isPoolAcquireTimeout(new Error('connection refused')), false);
+  });
+});
+
+describe('isWaitTimeout', () => {
+  it('三腿全中：P2028 / P2024 / 55P03 → true', () => {
+    assert.equal(isWaitTimeout(prismaError('P2028')), true);
+    assert.equal(isWaitTimeout(prismaError('P2024')), true);
+    assert.equal(isWaitTimeout(prismaError('P2010', { code: '55P03' })), true);
+  });
+
+  it('语句取消 57014 不算等锁（过滤器对语句超时另有专用响应）', () => {
+    assert.equal(isWaitTimeout(prismaError('P2010', { code: '57014' })), false);
+  });
+
+  it('唯一冲突 / 写冲突 / 普通错误 → false', () => {
+    assert.equal(isWaitTimeout(prismaError('P2002')), false);
+    assert.equal(isWaitTimeout(deadlockOrm()), false);
+    assert.equal(isWaitTimeout(new Error('x')), false);
+    assert.equal(isWaitTimeout(null), false);
   });
 });

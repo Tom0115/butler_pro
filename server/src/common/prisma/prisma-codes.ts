@@ -10,40 +10,13 @@ export const PRISMA_CODES = {
   POOL_TIMEOUT: 'P2024',
 } as const;
 
-export const PG_CONFLICT_CODES = {
+export const PG_SQLSTATE = {
+  UNIQUE_VIOLATION: '23505',
   DEADLOCK: '40P01',
   SERIALIZATION_FAILURE: '40001',
-} as const;
-
-export const PG_UNIQUE_VIOLATION = '23505';
-
-export function isUniqueViolation(e: unknown): boolean {
-  if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) return true;
-  return (
-    isPrismaKnownError(e, PRISMA_CODES.RAW_QUERY) &&
-    originalSqlState(e) === PG_UNIQUE_VIOLATION
-  );
-}
-
-export const PG_TRANSIENT_CODES = {
   LOCK_NOT_AVAILABLE: '55P03',
   STATEMENT_CANCELED: '57014',
 } as const;
-
-export function isPrismaKnownError(e: unknown, code: string): boolean {
-  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === code;
-}
-
-export function originalSqlState(e: unknown): string | null {
-  if (!(e instanceof Prisma.PrismaClientKnownRequestError)) return null;
-  const meta = e.meta as
-    | { code?: unknown; driverAdapterError?: { cause?: { originalCode?: unknown } } }
-    | undefined;
-  const fromAdapter = meta?.driverAdapterError?.cause?.originalCode;
-  if (typeof fromAdapter === 'string') return fromAdapter;
-  if (typeof meta?.code === 'string') return meta.code;
-  return null;
-}
 
 export function uniqueTarget(e: unknown): string {
   const meta = errorMeta(e);
@@ -62,7 +35,19 @@ export function fkFieldName(e: unknown): string {
 }
 
 function errorMeta(e: unknown): Record<string, unknown> | undefined {
-  return (e as { meta?: Record<string, unknown> } | null | undefined)?.meta;
+  if (!(e instanceof Prisma.PrismaClientKnownRequestError)) return undefined;
+  return e.meta as Record<string, unknown> | undefined;
+}
+
+function originalSqlState(e: unknown): string | null {
+  const meta = errorMeta(e);
+  const adapter = meta?.driverAdapterError as
+    | { cause?: { originalCode?: unknown } }
+    | undefined;
+  const fromAdapter = adapter?.cause?.originalCode;
+  if (typeof fromAdapter === 'string') return fromAdapter;
+  if (typeof meta?.code === 'string') return meta.code;
+  return null;
 }
 
 function constraintIndex(e: unknown): string | null {
@@ -73,9 +58,22 @@ function constraintIndex(e: unknown): string | null {
   return typeof index === 'string' ? index : null;
 }
 
+export function isPrismaKnownError(e: unknown, code: string): boolean {
+  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === code;
+}
+
+export function isUniqueViolation(e: unknown): boolean {
+  if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) return true;
+  return (
+    isPrismaKnownError(e, PRISMA_CODES.RAW_QUERY) &&
+    originalSqlState(e) === PG_SQLSTATE.UNIQUE_VIOLATION
+  );
+}
+
 export function isConcurrencyConflict(e: unknown): boolean {
   const state = originalSqlState(e);
-  const isPgConflict = state === PG_CONFLICT_CODES.DEADLOCK || state === PG_CONFLICT_CODES.SERIALIZATION_FAILURE;
+  const isPgConflict =
+    state === PG_SQLSTATE.DEADLOCK || state === PG_SQLSTATE.SERIALIZATION_FAILURE;
   if (isPrismaKnownError(e, PRISMA_CODES.WRITE_CONFLICT)) {
     return state === null || isPgConflict;
   }
@@ -86,12 +84,11 @@ export function isConcurrencyConflict(e: unknown): boolean {
 }
 
 export function isLockTimeout(e: unknown): boolean {
-  return originalSqlState(e) === PG_TRANSIENT_CODES.LOCK_NOT_AVAILABLE;
+  return originalSqlState(e) === PG_SQLSTATE.LOCK_NOT_AVAILABLE;
 }
 
 export function isStatementTimeout(e: unknown): boolean {
-  if (originalSqlState(e) === PG_TRANSIENT_CODES.STATEMENT_CANCELED) return true;
-
+  if (originalSqlState(e) === PG_SQLSTATE.STATEMENT_CANCELED) return true;
   const message = e instanceof Error ? e.message : '';
   return /canceling statement due to statement timeout/i.test(message);
 }
