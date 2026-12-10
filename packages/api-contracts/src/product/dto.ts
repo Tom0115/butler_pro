@@ -80,3 +80,11 @@ export const ProductPriceHistoryResultSchema = z.object({
 });
 
 export type ProductPriceHistoryResult = z.infer<typeof ProductPriceHistoryResultSchema>;
+
+export interface ProductNotFoundDetails {
+  missingProductIds: string[];
+}
+
+export interface ProductDisabledDetails {
+  disabledProductIds: string[];
+}
