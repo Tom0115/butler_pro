@@ -98,6 +98,13 @@ export function positiveQuantityInputSchema(label = '数量') {
     .refine((value) => !isZeroText(value), `${label}须大于 0`);
 }
 
+export function nonZeroQuantityInputSchema(label = '数量') {
+  return quantityInputSchema(label).refine(
+    (value) => !isZeroText(value) && !isNegativeZeroText(value),
+    `${label}不能为 0`,
+  );
+}
+
 export function discountRateInputSchema() {
   return rateInputSchema('折扣率');
 }

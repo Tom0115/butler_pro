@@ -1,5 +1,7 @@
 import {
+  composeAdjustRecordRemark,
   ERR,
+  INVENTORY_ADJUST_DIRECTIONS,
   LOG_ACTIONS,
   formatProductLabel,
   LOG_MODULES,
@@ -56,8 +58,10 @@ export function buildAdjustRecordRemark(
   reason: InventoryAdjustReason,
   userRemark: string | null,
 ): string {
-  const direction = isNegDecimal(exactQuantity(changeQty)) ? '报损' : '报溢';
-  const remark = `${direction}（${reason}）${userRemark ? `：${userRemark}` : ''}`;
+  const direction = isNegDecimal(exactQuantity(changeQty))
+    ? INVENTORY_ADJUST_DIRECTIONS.LOSS
+    : INVENTORY_ADJUST_DIRECTIONS.SURPLUS;
+  const remark = composeAdjustRecordRemark(direction, reason, userRemark);
   if (remark.length > TEXT_LIMITS.remark) {
     throw new BizException(ERR.VALIDATION.FAILED, '备注过长，请缩短后重试');
   }
