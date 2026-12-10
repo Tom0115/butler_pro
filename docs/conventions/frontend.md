@@ -100,11 +100,12 @@
 ```
 styles/tokens/
   palette.ts   L0 原始色阶（zinc/blue/red/green/amber 梯）——内部件，模板/组件禁止直接消费
-  seed.ts      L1 种子：品牌色链 + 密度组（控件三档 36/28/40、表格行高 34、格距 8——密度是一等公民，新密度值必须先入种子）
+  seed.ts      L1 种子：品牌色链 + 密度组（控件三档 34/28/40、表格行高 34、格距 8——密度是一等公民，新密度值必须先入种子）
   derive.ts    派生公式：withWhite（全站浅底唯一公式，10% 混白）、withAlpha（半透明罩灰）
   semantic.ts  L2 语义层：面/线/字/状态 + 圆角/阴影/字号 + 表格刻度 + tagDisabled 常量
-  registry.ts  唯一登记表：--bp-*/--tbl-* 的 var 名 + 取值 + 值来源 key +
-               是否薄出工具类（util）——一处登记、两处生成；漏登记由守护规则十拦
+  registry.ts  推导规则 + 例外表：颜色/圆角/阴影/字号按 semantic.ts 键名推导
+               --bp-*/--tbl-*（util 取裸名规则），不规整命名（表格别名/字体栈/
+               字号 2xl·3xl）手写例外；未归类键由守护规则十拦
   index.ts     汇出口（'@/styles/tokens' 解析目标）
     ├─→ client/scripts/theme-vars-lib.ts 渲染两生成物（committed，头部 GENERATED）：
     │     styles/theme-vars.css    :root 值集——未分层声明压过 @layer theme；:root 继承
@@ -118,7 +119,7 @@ styles/tokens/
     └─→ styles/index.css 只留手写部分：间距基准 --spacing、内容限宽 --container-*、动画
 ```
 
-- 改色/改刻度：只改 `styles/tokens/`。新增一个 token = 在 `semantic.ts` 加值 **且** 在 `registry.ts` 登记（`util` 决定是否薄出工具类）——只做前者会被 `pnpm lint` 守护规则十拦下。
+- 改色/改刻度：只改 `styles/tokens/`。新增常规 token 只改 `semantic.ts`（var 名与 `util` 按命名约定自动推导）；不规整命名才在 `registry.ts` 例外表加一行；无法归类的键会被 `pnpm lint` 守护规则十拦下。
 - 忘跑 tokens:build 会被新鲜度守护拦下（规则四，两个生成物都查）；两个生成物勿手改（头部 GENERATED 标记）。
 - **坑 57（必记）**：`@theme` 键名去掉 `--color-` 前缀后即工具类后缀——文字色键名必须裸名（`--color-strong`→`text-strong`；写 `--color-text-strong` 会生成 `text-text-strong`，模板里的类静默不存在）。守护规则十拦截该前缀。
 - 暗色模式预留：届时生成器补发 `.dark {}` 值集 + naive darkTheme，架构不动。

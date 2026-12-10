@@ -20,11 +20,12 @@
 //          模板只写 shadow-* 语义类（任意值括号只许 var 消费），CSS box-shadow 一律
 //          var(--bp-shadow-*)；inset 结构性绘制（选中环/固定列渐隐缘——几何私有，
 //          不属影档语义）与 none 豁免（2026-10-12 收编悬浮卡硬编码与拖拽克隆 0.16）
-// 规则十：tokens 登记完备性（2026-10-17）——registry.ts 是 --bp-*/--tbl-* 的唯一登记
-//          处（2026-10-12 影族漏映射事故：语义键存在、工具类静默缺失）。断言 tokens
-//          各模块导出全部在注册表有 key 引用、key 可反向解析、var 名与工具类名不重复、
-//          文字色键禁 --color-text-* 前缀（坑 57）。注：styles/ 在下方模式规则里整体
-//          豁免（色值是合法内容），本规则显式读它，不受豁免影响。
+// 规则十：tokens 推导完备性（2026-10-17 立；2026-12-11 改推导式）——registry.ts 的
+//          分类规则 + 例外表从 semantic.ts 推导 --bp-*/--tbl-*（2026-10-12 影族漏映射
+//          事故：语义键存在、工具类静默缺失）。断言 tokens 各模块导出全部有 key 引用、
+//          key 可反向解析、var 名与工具类名不重复、无未归类键、推导非空、文字色键禁
+//          --color-text-* 前缀（坑 57）。注：styles/ 在下方模式规则里整体豁免（色值是
+//          合法内容），本规则显式读它，不受豁免影响。
 // 白名单：styles/ 目录（token 源头）；打印体系（物理墨/宋体有独立色彩规则，文档明确豁免）
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -132,17 +133,28 @@ for (const group of registryMod.themeVarGroups) {
     }
   }
 }
-// 正向：tokens 每个导出都要有登记（漏登记 = 语义键加了却静默不发射）
+// 未归类键：推导规则覆盖不到的类型（新增语义族忘了补 match）——不能静默发射
+for (const group of registryMod.themeVarGroups) {
+  if (group.title !== registryMod.UNCLASSIFIED_GROUP_TITLE) continue;
+  for (const v of group.vars) {
+    violations.push(`tokens/semantic.ts 的 ${v.key} 无法归类进 registry.ts（补分类 match 或例外表）`);
+  }
+}
+// 防假绿：推导为空（导入失效/规则被清空）时下面的正向断言会空跑
+if (!registryMod.themeVarGroups.some((g) => g.vars.length > 0)) {
+  violations.push('registry.ts 推导结果为空（分类规则或 semantic.ts 导入失效）');
+}
+// 正向：tokens 每个导出都要有推导出的 var（漏推导 = 语义键加了却静默不发射）
 for (const [name, value] of Object.entries(tokensMod)) {
   if (REGISTRY_EXCLUDED.has(name)) continue;
   if (value !== null && typeof value === 'object') {
     for (const sub of Object.keys(value)) {
       if (!registeredKeys.has(`${name}.${sub}`)) {
-        violations.push(`tokens/semantic.ts 的 ${name}.${sub} 未登记进 registry.ts（var 不会发射）`);
+        violations.push(`tokens/semantic.ts 的 ${name}.${sub} 未推导出 var（registry.ts 分类规则/例外表漏了）`);
       }
     }
   } else if (!registeredKeys.has(name)) {
-    violations.push(`tokens/semantic.ts 的 ${name} 未登记进 registry.ts（var 不会发射）`);
+    violations.push(`tokens/semantic.ts 的 ${name} 未推导出 var（registry.ts 分类规则/例外表漏了）`);
   }
 }
 // 反向：每个 key 都要能解析（防手写 key 打错）

@@ -1,6 +1,6 @@
 // ============================================================================
-// tokens → 生成物（2026-10-07 样式架构重立；2026-10-17 登记表化）：值源一律取
-// src/styles/tokens/registry.ts（唯一登记处），本文件只负责渲染两个产物：
+// tokens → 生成物（2026-10-07 样式架构重立；2026-10-17 登记表化；2026-12-11 推导式）：
+// 值源取 src/styles/tokens/registry.ts 的推导结果（分类规则 + 例外表），本文件只负责渲染两个产物：
 //   styles/theme-vars.css    :root 值集——未分层声明压过 @layer theme 默认值；
 //                            :root 沿 DOM 树继承，teleport 浮层同饮一源（坑 ㉛）
 //   styles/theme-bridge.css  @theme inline 桥——工具类编译为 var(--bp-*) 引用而

@@ -16,8 +16,8 @@
   --color-error: var(--bp-error);
   --color-error-text: var(--bp-error-text);
   --color-success: var(--bp-success);
-  --color-success-bg: var(--bp-success-bg);
   --color-warning: var(--bp-warning);
+  --color-success-bg: var(--bp-success-bg);
   --color-warning-bg: var(--bp-warning-bg);
 
   /* 中性面（画布/卡面/弱底/悬停两档/暗面） */

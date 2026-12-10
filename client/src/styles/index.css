@@ -1,7 +1,8 @@
 /* ============================================================================
-   Tailwind CSS v4 入口（2026-10-07 样式架构重立：构建期生成；2026-10-17 登记表化）
+   Tailwind CSS v4 入口（2026-10-07 样式架构重立：构建期生成；2026-10-17 登记表化；
+   2026-12-11 registry 改推导式）
    物理源 = src/styles/tokens/（palette → seed → derive → semantic）+ registry.ts
-   （唯一登记表），本文件不写任何字面量值：
+   （分类规则 + 例外表推导），本文件不写任何字面量值：
    - theme-vars.css（生成物）承载 --bp-* 与 --tbl-* 与 --font-sans 的 :root 值集；
      下方无 layer() 的 @import 使其成为未分层样式——压过 @layer theme 默认值，
      沿 DOM 树继承，teleport 浮层可达。dev 下 tokens 变更由 vite 插件自动再生成。

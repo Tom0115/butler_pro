@@ -21,8 +21,8 @@
   --bp-error-pressed: #b91c1c;
   --bp-error-text: #b91c1c;
   --bp-success: #18a058;
-  --bp-success-bg: color-mix(in srgb, #18a058 10%, #fff);
   --bp-warning: #f0a020;
+  --bp-success-bg: color-mix(in srgb, #18a058 10%, #fff);
   --bp-warning-bg: color-mix(in srgb, #f0a020 10%, #fff);
 
   /* 中性面（画布/卡面/弱底/悬停两档/暗面） */
