@@ -4,6 +4,9 @@
 // 断言三件事：中文、不含 zod 英文/机翻残留、措辞是设计目标文案。
 // 将来升级 zod 新增 issue code 时，本文件若没锁到的新分支会静默走官方 zhCN 兜底
 // （仍是中文）；若官方词条再改坏，全仓扫描 schema-sweep.test.ts 会红。
+// 2026-12-10 收口重写补一钉：invalid_value 空 values 不产出悬空冒号
+// （z.enum([]) 构造不抛，真库探针实证可达；z.promise 恒校验内层，expected='promise'
+// 在 zod 4.5.4 不会产出，词条表不收投机键）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
@@ -63,6 +66,14 @@ test('too_big/too_small 矩阵：string/array/number/file/bigint/set', () => {
 test('invalid_value：枚举与 literal 的中文列举', () => {
   assert.equal(firstMessage(z.enum(['a', 'b']).safeParse('c')), '仅允许以下之一："a"、"b"');
   assert.equal(firstMessage(z.literal('only').safeParse('other')), '仅允许 "only"');
+});
+
+test('invalid_value 空 values：不产出悬空冒号，回退官方兜底', () => {
+  // z.enum([]) 在 zod 4 构造不抛、产 invalid_value + 空 values（真库探针实证），类型面需双断言构造
+  const emptyEnum = (z.enum as unknown as (values: readonly string[]) => z.ZodType)([]);
+  const message = firstMessage(emptyEnum.safeParse('x'));
+  assert.ok(!message.endsWith('：'), `空 values 产出悬空冒号：${message}`);
+  assert.match(message, /^无效选项/);
 });
 
 test('invalid_format：正则不吐 pattern、前缀后缀与字典分支', () => {
