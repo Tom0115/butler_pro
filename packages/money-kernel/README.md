@@ -85,7 +85,7 @@
 
 `MoneyError` 带 `Symbol.for` 全局品牌，`isMoneyError` 按品牌识别，同进程混载 ESM 与 CJS 两份构建产物时也互认（`instanceof` 做不到）。品牌只用于类型收窄，不是安全边界。
 
-wire 映射不在内核：api-contracts `core/money-error-map.ts` 把输入类码映射到 `ERR.MONEY.*`，`RULE_VIOLATION` 映射到 `ERR.VALIDATION.FAILED`，不变量破坏与未知码映射到 `ERR.SYSTEM.ERROR`。
+wire 映射不在内核：api-contracts `core/money-error-map.ts` 把输入类码映射到 `ERR.MONEY.*`，`RULE_VIOLATION` 映射到 `ERR.VALIDATION.FAILED`；不变量破坏与未知码走内部出口 `ERR.SYSTEM.ERROR`——换通用文案且不透传 context，内部性由映射表出口描述的 internal 标志单源。
 
 ## 测试
 
