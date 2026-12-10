@@ -184,7 +184,7 @@ function cancel() {
           >
             <n-input
               v-model:value="formModel.name"
-              :maxlength="100"
+              :maxlength="TEXT_LIMITS.productName"
               clearable
               placeholder="请输入"
             />
@@ -195,7 +195,7 @@ function cancel() {
           >
             <n-input
               v-model:value="formModel.spec"
-              :maxlength="50"
+              :maxlength="TEXT_LIMITS.spec"
               placeholder="请输入商品的规格/型号，如 500ml"
             />
           </n-form-item>
@@ -264,7 +264,7 @@ function cancel() {
           >
             <n-input
               v-model:value="formModel.code"
-              :maxlength="32"
+              :maxlength="TEXT_LIMITS.productCode"
               placeholder="留空自动分配，也可填编号/货号/款号"
             />
           </n-form-item>

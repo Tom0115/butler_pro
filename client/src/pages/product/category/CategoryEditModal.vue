@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NFormItem, NInput, NTreeSelect } from 'naive-ui';
 import ModalForm from '@/components/ui/ModalForm.vue';
+import { CATEGORY_NAME_MAX } from '@butler/api-contracts';
 import type { CategorySavePayload } from './use-category-actions';
 import { PARENT_NONE, type CategoryParentTreeNode } from './category-tree-options';
 defineOptions({ name: 'CategoryEditModal' });
@@ -76,7 +77,7 @@ function handleOk() {
     >
       <n-input
         v-model:value="formModel.name"
-        :maxlength="50"
+        :maxlength="CATEGORY_NAME_MAX"
       />
     </n-form-item>
     <n-form-item
