@@ -5,6 +5,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 
 import 'reflect-metadata';
 import { ConfigService } from '@nestjs/config';
+import { RequestMethod } from '@nestjs/common';
+import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import * as contracts from '@butler/api-contracts';
 import { USER_STATUS } from '@butler/api-contracts';
 import type { z } from 'zod';
@@ -113,6 +115,83 @@ function collectEndpoints(): Array<{ key: string; endpoint: EndpointLike }> {
     }
   }
   return out;
+}
+
+interface ModulesContainerLike {
+  getModules(): Map<string, { controllers: Map<unknown, { instance?: object }> }>;
+}
+
+function joinRoute(prefix: string, handlerPath: string): string {
+  return `/${[prefix, handlerPath]
+    .flatMap((segment) => segment.split('/'))
+    .filter((segment) => segment.length > 0)
+    .join('/')}`;
+}
+
+function routeMetadataString(value: unknown, owner: string, kind: string): string {
+  if (value === undefined) return '';
+  if (typeof value !== 'string') {
+    throw new Error(`契约↔路由双射：${owner} 的 ${kind} 元数据不是字符串（${String(value)}）——装饰器形态超出枚举器假设，请扩展`);
+  }
+  return value;
+}
+
+function collectNestRoutes(app: NestExpressApplication): Map<string, string> {
+  const modules = (app as unknown as { container: ModulesContainerLike }).container.getModules();
+  const routes = new Map<string, string>();
+  for (const [moduleToken, module] of modules) {
+    for (const [controllerToken, wrapper] of module.controllers) {
+      const cls =
+        typeof controllerToken === 'function'
+          ? controllerToken
+          : (wrapper.instance as { constructor?: unknown } | undefined)?.constructor;
+      if (typeof cls !== 'function') continue;
+      const owner = `${String(moduleToken)}.${cls.name ?? '<anonymous>'}`;
+      const prefix = routeMetadataString(Reflect.getMetadata(PATH_METADATA, cls), owner, '控制器前缀');
+      const proto = (cls as { prototype: Record<string, unknown> }).prototype;
+      for (const name of Object.getOwnPropertyNames(proto)) {
+        const handler = proto[name] as object;
+        const bit = Reflect.getMetadata(METHOD_METADATA, handler);
+        if (typeof bit !== 'number') continue;
+        const rawPath = Reflect.getMetadata(PATH_METADATA, handler);
+        const handlerPaths = Array.isArray(rawPath) ? rawPath.map(String) : [routeMetadataString(rawPath, `${owner}.${name}`, '路由路径')];
+        const method = String(RequestMethod[bit] ?? `METHOD_${bit}`);
+        for (const handlerPath of handlerPaths) {
+          routes.set(`${method} /api${joinRoute(prefix, handlerPath)}`, owner);
+        }
+      }
+    }
+  }
+  return routes;
+}
+
+function collectContractRouteSigs(): Map<string, string> {
+  const sigs = new Map<string, string>();
+  for (const [groupName, group] of Object.entries(contracts)) {
+    if (!/Contracts$/.test(groupName)) continue;
+    if (!group || typeof group !== 'object') continue;
+    for (const [name, ep] of Object.entries(group as unknown as Record<string, EndpointLike>)) {
+      if (!ep || typeof ep.method !== 'string' || typeof ep.path !== 'string') continue;
+      const sig = `${ep.method} /api${ep.path}`;
+      if (!sigs.has(sig)) sigs.set(sig, `${groupName}.${name}`);
+    }
+  }
+  return sigs;
+}
+
+function assertRouteBijection(app: NestExpressApplication): number {
+  const contractSigs = collectContractRouteSigs();
+  const nestRoutes = collectNestRoutes(app);
+  const missingInNest = [...contractSigs.keys()].filter((sig) => !nestRoutes.has(sig));
+  const unregistered = [...nestRoutes.keys()].filter((sig) => !contractSigs.has(sig));
+  if (missingInNest.length > 0 || unregistered.length > 0) {
+    for (const sig of missingInNest) console.error(`  FAIL 契约声明但 Nest 未注册：${sig}（${contractSigs.get(sig)}）`);
+    for (const sig of unregistered) console.error(`  FAIL Nest 已注册但契约未登记：${sig}（${nestRoutes.get(sig)}）`);
+    throw new Error(
+      `契约↔路由双射断裂：契约缺 Nest 注册 ${missingInNest.length} 条、Nest 黑户路由 ${unregistered.length} 条`,
+    );
+  }
+  return contractSigs.size;
 }
 
 function findPoisonBody(schema: z.ZodType): { body: Record<string, unknown>; field: string } | null {
@@ -263,6 +342,8 @@ async function main() {
 
   try {
 
+    const bijectionCount = assertRouteBijection(app);
+
     const adminName = process.env.PROBE_USERNAME ?? 'admin';
     const user = await prisma.user.findUnique({
       where: { username: adminName },
@@ -324,7 +405,8 @@ async function main() {
 
     console.log(
       `probe:validation PASS — ${probed} 个 POST 端点全部返回 200 + VALIDATION_FAILED，中文文案、details 字段定位、data:null 均成立；
-  其中 ${nestedProbed} 个带明细数组的端点另行验证了 items.N.field 下标路径不被拍平`,
+  其中 ${nestedProbed} 个带明细数组的端点另行验证了 items.N.field 下标路径不被拍平；
+  契约↔Nest 路由双射 ${bijectionCount} 条全等（method+path 集合级，双向零缺失零黑户）`,
     );
   } finally {
     await app.close();
