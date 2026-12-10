@@ -4,6 +4,7 @@ import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import { SALE_DOC_STATUS, type SaleReturnListQuery, type Settlement } from '@butler/api-contracts';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { pagedOffset } from '../../../common/db/page-query.js';
 import { exactMoney } from '@butler/money-kernel';
 import { saleReturnHeadDto, saleReturnToDto, type SaleReturnDetailRow } from './sale-return-dto.js';
 import { buildReturnKeywordWhere, withSearchMatched } from '../sale-search-core.js';
@@ -140,7 +141,6 @@ export class SaleReturnQueryService {
     whereSql: Prisma.Sql,
     db: Pick<Prisma.TransactionClient, '$queryRaw'> = this.prisma,
   ) {
-    const offset = (query.page - 1) * query.pageSize;
     const rows = await db.$queryRaw<ReturnPageRaw[]>`
       WITH filtered AS (
         SELECT ro.id, ro.return_date, ro.return_amount
@@ -153,7 +153,7 @@ export class SaleReturnQueryService {
         SELECT f.id, f.return_date, row_number() OVER (ORDER BY f.return_date DESC, f.id DESC) AS rn
         FROM filtered f
         ORDER BY f.return_date DESC, f.id DESC
-        LIMIT ${query.pageSize} OFFSET ${offset}
+        LIMIT ${query.pageSize} OFFSET ${pagedOffset(query.page, query.pageSize)}
       ),
       totals AS (
         SELECT count(*)::bigint AS total_count, COALESCE(SUM(f.return_amount), 0) AS sum_return

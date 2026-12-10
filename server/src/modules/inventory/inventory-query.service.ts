@@ -9,6 +9,7 @@ import {
 import { exactQuantity } from '@butler/money-kernel';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
+import { pagedOffset } from '../../common/db/page-query.js';
 import { toDbId } from '../../common/utils/wire-id.js';
 import { loadCategorySubtreeIds } from '../product/dictionaries/category-tree.js';
 import {
@@ -88,7 +89,6 @@ export class InventoryQueryService {
       : query.warning
         ? Prisma.sql`COALESCE(inventory_qty, 0) ASC, id`
         : Prisma.sql`id`;
-    const offset = (query.page - 1) * query.pageSize;
     const rows = await this.prisma.$queryRaw<StockListRawRow[]>`
       WITH matched AS (
         SELECT products.*, i.qty AS inventory_qty
@@ -100,7 +100,7 @@ export class InventoryQueryService {
         SELECT id, row_number() OVER (ORDER BY ${orderSql}) AS rn
         FROM matched
         ORDER BY ${orderSql}
-        LIMIT ${query.pageSize} OFFSET ${offset}
+        LIMIT ${query.pageSize} OFFSET ${pagedOffset(query.page, query.pageSize)}
       ),
       total AS (
         SELECT count(*)::bigint AS total_count, COALESCE(SUM(inventory_qty), 0)::text AS total_qty
@@ -162,7 +162,6 @@ export class InventoryQueryService {
           'p',
         )
       : Prisma.join(conditions, ' AND ');
-    const offset = (query.page - 1) * query.pageSize;
     const rows = await this.prisma.$queryRaw<StockRecordRawRow[]>`
       WITH matched AS (
         SELECT r.id, p.code AS "code", p.name AS "productName", p.spec,
@@ -184,7 +183,7 @@ export class InventoryQueryService {
         SELECT id, row_number() OVER (ORDER BY id DESC) AS rn
         FROM matched
         ORDER BY id DESC
-        LIMIT ${query.pageSize} OFFSET ${offset}
+        LIMIT ${query.pageSize} OFFSET ${pagedOffset(query.page, query.pageSize)}
       ),
       total AS (
         SELECT count(*)::bigint AS "totalCount" FROM matched

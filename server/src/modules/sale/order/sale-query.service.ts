@@ -4,6 +4,7 @@ import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import { SALE_DOC_STATUS, type SaleLastPriceQuery, type SalesListQuery, type Settlement } from '@butler/api-contracts';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { pagedOffset } from '../../../common/db/page-query.js';
 import { exactMoney, exactQuantity } from '@butler/money-kernel';
 import { formatDate } from '../../../common/utils/date.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto, type SaleDetailRow, type SaleHeadRow } from './sale-dto.js';
@@ -116,7 +117,6 @@ export class SaleQueryService {
   }
 
   private async fetchPage(query: SalesListQuery, whereSql: Prisma.Sql) {
-    const offset = (query.page - 1) * query.pageSize;
     const rows = await this.prisma.$queryRaw<SalePageRaw[]>`
       WITH filtered AS (
         SELECT so.id, so.sale_date, so.total_amount, so.discount_amount
@@ -128,7 +128,7 @@ export class SaleQueryService {
         SELECT f.id, f.sale_date, row_number() OVER (ORDER BY f.sale_date DESC, f.id DESC) AS rn
         FROM filtered f
         ORDER BY f.sale_date DESC, f.id DESC
-        LIMIT ${query.pageSize} OFFSET ${offset}
+        LIMIT ${query.pageSize} OFFSET ${pagedOffset(query.page, query.pageSize)}
       ),
       totals AS (
         SELECT count(*)::bigint AS total_count,

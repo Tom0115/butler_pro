@@ -14,6 +14,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { exactMoney, exactMoneyNullable } from '@butler/money-kernel';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { pagedOffset } from '../../../common/db/page-query.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { toDbId, toWireId } from '../../../common/utils/wire-id.js';
 import {
@@ -189,7 +190,6 @@ export class ProductQueryService {
     const tx = this.prisma;
     const categoryIds = await this.resolveCategoryIds(query, tx);
     const whereSql = await buildWhere(tx, categoryIds);
-    const offset = (query.page - 1) * query.pageSize;
     const rows = await tx.$queryRaw<PageRow[]>`
       WITH matched AS (
         SELECT * FROM products WHERE ${whereSql}
@@ -198,7 +198,7 @@ export class ProductQueryService {
         SELECT id, row_number() OVER (ORDER BY ${orderSql}) AS rn
         FROM matched
         ORDER BY ${orderSql}
-        LIMIT ${query.pageSize} OFFSET ${offset}
+        LIMIT ${query.pageSize} OFFSET ${pagedOffset(query.page, query.pageSize)}
       ),
       total AS (
         SELECT count(*)::bigint AS total FROM matched
