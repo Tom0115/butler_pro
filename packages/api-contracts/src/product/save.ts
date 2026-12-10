@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { cmpDecimal } from '@butler/money-kernel';
 import { makeBatchDeleteResult } from '../core/batch-result.js';
+import { defineUpdateBody } from '../core/field-list.js';
 import { moneyInputSchema, nonNegativeQuantityInputSchema } from '../core/money-field.js';
 import { idField, idListField, nullableIdField, versionField } from '../core/number-field.js';
 import { nullableTextAreaField, nullableTextField, requiredTextField } from '../core/text-field.js';
@@ -99,22 +100,15 @@ const STOCK_RANGE_MESSAGE = { message: STOCK_RANGE_MESSAGE_TEXT, path: ['maxStoc
 
 export type ProductSaveDto = z.infer<typeof ProductSaveBaseSchema>;
 
-const AT_LEAST_ONE_MESSAGE = { message: '至少要提交一个要改动的字段', path: ['name'] };
-const atLeastOneFieldRefine = (v: Record<string, unknown>): boolean =>
-  Object.keys(v).some((k) => k !== 'id' && k !== 'version');
+const { schema: ProductUpdateBodySchema } = defineUpdateBody(
+  ProductSaveBaseSchema.omit({ initialQty: true }),
+  { code: editCodeField.optional() },
+);
 
-export const ProductUpdateSchema = ProductSaveBaseSchema
-  .omit({ initialQty: true })
-  .extend({
-    id: idField(),
-    code: editCodeField.optional(),
-    version: versionField(),
-    name: productNameSchema.optional(),
-    unitId: idField({ message: '请选择单位' }).optional(),
-    salePrice: moneyInputSchema('请输入销售价').optional(),
-  })
-  .refine(stockRangeRefine, STOCK_RANGE_MESSAGE)
-  .refine(atLeastOneFieldRefine, AT_LEAST_ONE_MESSAGE);
+export const ProductUpdateSchema = ProductUpdateBodySchema.refine(
+  stockRangeRefine,
+  STOCK_RANGE_MESSAGE,
+);
 
 export type ProductUpdateDto = z.infer<typeof ProductUpdateSchema>;
 

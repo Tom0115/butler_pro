@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
+import { defineUpdateBody } from '../core/field-list.js';
 import { requiredTextField } from '../core/text-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
 import { idField, nullableIdField, versionField } from '../core/number-field.js';
@@ -44,17 +45,7 @@ export const CategorySaveSchema = z.strictObject({
 
 export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;
 
-export const CategoryUpdateSchema = z
-  .strictObject({
-    name: categoryNameSchema.optional(),
-    parentId: nullableIdField().optional(),
-    id: idField(),
-    version: versionField(),
-  })
-  .refine((v) => v.name !== undefined || v.parentId !== undefined, {
-    message: '至少要提交一个要改动的字段',
-    path: ['name'],
-  });
+export const CategoryUpdateSchema = defineUpdateBody(CategorySaveSchema, {}).schema;
 
 export type CategoryUpdateDto = z.infer<typeof CategoryUpdateSchema>;
 

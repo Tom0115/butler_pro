@@ -5,7 +5,7 @@ import { requiredTextField, searchKeyword } from '../core/text-field.js';
 import { TEXT_LIMITS } from '../core/text-limits.js';
 import { idField, idListField, versionField } from '../core/number-field.js';
 import { BatchDeleteResultSchema, BatchStatusResultSchema } from '../core/batch-result.js';
-import { fieldList } from '../core/field-list.js';
+import { defineUpdateBody } from '../core/field-list.js';
 
 // ---------------- 常量 ----------------
 
@@ -80,20 +80,9 @@ export const UnitSaveSchema = z.strictObject({
 
 export type UnitSaveDto = z.infer<typeof UnitSaveSchema>;
 
-const UnitUpdateBodySchema = UnitSaveSchema.partial().extend({
-  id: idField(),
-  status: unitStatusSchema.optional(),
-  version: versionField(),
-});
-
-export const UNIT_UPDATE_FIELDS = fieldList(UnitUpdateBodySchema, 'id', 'version');
-
-export const UnitUpdateSchema = UnitUpdateBodySchema.refine(
-  (v) => UNIT_UPDATE_FIELDS.some((k) => v[k] !== undefined),
-  {
-    message: '至少要提交一个要改动的字段',
-    path: ['name'],
-  },
+export const { fields: UNIT_UPDATE_FIELDS, schema: UnitUpdateSchema } = defineUpdateBody(
+  UnitSaveSchema,
+  { status: unitStatusSchema.optional() },
 );
 
 export type UnitUpdateDto = z.infer<typeof UnitUpdateSchema>;

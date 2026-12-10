@@ -5,7 +5,7 @@ import { nullableTextAreaField, nullableTextField, nullableTightTextField, requi
 import { TEXT_LIMITS } from './core/text-limits.js';
 import { idField, idListField, versionField } from './core/number-field.js';
 import { BatchDeleteResultSchema, BatchStatusResultSchema } from './core/batch-result.js';
-import { fieldList } from './core/field-list.js';
+import { defineUpdateBody, fieldList } from './core/field-list.js';
 
 // ---------------- 常量 ----------------
 
@@ -112,20 +112,9 @@ export type CustomerSaveDto = z.infer<typeof CustomerSaveSchema>;
 
 export const CUSTOMER_SAVE_FIELDS = fieldList(CustomerSaveSchema);
 
-const CustomerUpdateBodySchema = CustomerSaveSchema.partial().extend({
-  id: idField(),
-  status: customerStatusSchema.optional(),
-  version: versionField(),
-});
-
-export const CUSTOMER_UPDATE_FIELDS = fieldList(CustomerUpdateBodySchema, 'id', 'version');
-
-export const CustomerUpdateSchema = CustomerUpdateBodySchema.refine(
-  (v) => CUSTOMER_UPDATE_FIELDS.some((k) => v[k] !== undefined),
-  {
-    message: '至少要提交一个要改动的字段',
-    path: ['name'],
-  },
+export const { fields: CUSTOMER_UPDATE_FIELDS, schema: CustomerUpdateSchema } = defineUpdateBody(
+  CustomerSaveSchema,
+  { status: customerStatusSchema.optional() },
 );
 
 export type CustomerUpdateDto = z.infer<typeof CustomerUpdateSchema>;

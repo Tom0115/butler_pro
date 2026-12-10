@@ -5,7 +5,7 @@ import { nullableTextAreaField, requiredTextField, searchKeyword } from '../core
 import { TEXT_LIMITS } from '../core/text-limits.js';
 import { idField, idListField, versionField } from '../core/number-field.js';
 import { BatchDeleteResultSchema, BatchStatusResultSchema } from '../core/batch-result.js';
-import { fieldList } from '../core/field-list.js';
+import { defineUpdateBody } from '../core/field-list.js';
 
 // ---------------- 常量 ----------------
 
@@ -84,20 +84,9 @@ export const BrandSaveSchema = z.strictObject({
 
 export type BrandSaveDto = z.infer<typeof BrandSaveSchema>;
 
-const BrandUpdateBodySchema = BrandSaveSchema.partial().extend({
-  id: idField(),
-  status: brandStatusSchema.optional(),
-  version: versionField(),
-});
-
-export const BRAND_UPDATE_FIELDS = fieldList(BrandUpdateBodySchema, 'id', 'version');
-
-export const BrandUpdateSchema = BrandUpdateBodySchema.refine(
-  (v) => BRAND_UPDATE_FIELDS.some((k) => v[k] !== undefined),
-  {
-    message: '至少要提交一个要改动的字段',
-    path: ['name'],
-  },
+export const { fields: BRAND_UPDATE_FIELDS, schema: BrandUpdateSchema } = defineUpdateBody(
+  BrandSaveSchema,
+  { status: brandStatusSchema.optional() },
 );
 
 export type BrandUpdateDto = z.infer<typeof BrandUpdateSchema>;

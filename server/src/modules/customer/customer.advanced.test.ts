@@ -731,7 +731,7 @@ describe('update 乐观锁', () => {
 });
 
 describe('update 契约一致性', () => {
-  it('CUSTOMER_UPDATE_FIELDS 钉死 12 键字面清单（wire 面变更需同步服务端 SELECT/快照/toData/toDto）', () => {
+  it('CUSTOMER_UPDATE_FIELDS 钉死 11 键字面清单（wire 面变更需同步服务端 SELECT/快照/toData/toDto）', () => {
     assert.deepEqual([...CUSTOMER_UPDATE_FIELDS], [
       'name',
       'contact',
