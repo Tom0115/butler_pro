@@ -104,7 +104,7 @@ function collectEndpoints(): Array<{ key: string; endpoint: EndpointLike }> {
   for (const [groupName, group] of Object.entries(contracts)) {
     if (!/Contracts$/.test(groupName)) continue;
     if (!group || typeof group !== 'object') continue;
-    for (const [name, ep] of Object.entries(group as Record<string, EndpointLike>)) {
+    for (const [name, ep] of Object.entries(group as unknown as Record<string, EndpointLike>)) {
       if (ep?.method !== 'POST' || !ep.bodySchema) continue;
       const sig = `${ep.method} ${ep.path}`;
       if (seen.has(sig)) continue;

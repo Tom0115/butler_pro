@@ -7,22 +7,22 @@ import { validationFailure } from './zod-error';
 
 /** 按契约生成"前端校验 → POST → 运行时解析"的类型化调用（各模块 api 文件共用唯一实现） */
 export function defineApi<B extends z.ZodType | undefined, R extends z.ZodType | undefined>(
-  endpoint: Endpoint<B, R>,
+  endpoint: Endpoint<'POST', B, R>,
 ): (
-  body?: InferBody<Endpoint<B, R>>,
+  body?: InferBody<Endpoint<'POST', B, R>>,
   /**
    * 可选：失败呈现。
    * - `presentFailure`（2026-11-03）：本次请求的失败由调用方自己呈现（弹窗/内联），
    *   拦截器不再 toast。必须在请求前声明——toast 在响应到达那一 tick 就弹了，事后撤不回来。
    */
   opts?: { presentFailure?: FailurePresenter },
-) => Promise<InferResponse<Endpoint<B, R>>> {
+) => Promise<InferResponse<Endpoint<'POST', B, R>>> {
   return async (body, opts) => {
     const parsed = parseBody(endpoint, body);
     const data = await http.post<never, unknown>(endpoint.path, parsed ?? {}, {
       presentFailure: opts?.presentFailure,
     });
-    return parseResponse<InferResponse<Endpoint<B, R>>>(endpoint, data);
+    return parseResponse<InferResponse<Endpoint<'POST', B, R>>>(endpoint, data);
   };
 }
 
@@ -61,10 +61,7 @@ export function parseResponse<R>(endpoint: { responseSchema?: z.ZodType }, data:
  *
  * 入参校验不受 DEV 门控——失败是用户输入问题，永远要走人话 toast 通路。
  */
-function parseBody<B extends z.ZodType | undefined, R extends z.ZodType | undefined>(
-  endpoint: Endpoint<B, R>,
-  body: unknown,
-): unknown {
+function parseBody(endpoint: { bodySchema?: z.ZodType }, body: unknown): unknown {
   if (!endpoint.bodySchema) return undefined;
   const result = endpoint.bodySchema.safeParse(body);
   if (result.success) return result.data;
