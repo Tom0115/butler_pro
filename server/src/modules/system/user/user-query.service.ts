@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import type { UserDto, UserListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
-import { pagedListSql } from '../../../common/db/page-query.js';
+import { pagedListSql, shapePagedList } from '../../../common/db/page-query.js';
 import { toUserDto, userListConditions, type UserListRow } from './user-plan.js';
 
 const USER_LIST_SELECT = Prisma.sql`u.id, u.username, u.name, u.status::text AS status,
@@ -21,14 +21,10 @@ export class UserQueryService {
         where: whereSql,
         orderBy: Prisma.sql`id ASC`,
         outerOrderBy: Prisma.sql`p.id ASC`,
+        page: query.page,
         pageSize: query.pageSize,
-        offset: (query.page - 1) * query.pageSize,
       }),
     );
-    const total = Number(rows[0]?.total ?? 0);
-    const list = rows
-      .filter((r): r is UserListRow & { id: bigint } => r.id != null)
-      .map((r) => toUserDto(r));
-    return { list, total };
+    return shapePagedList(rows, toUserDto);
   }
 }

@@ -4,7 +4,7 @@ import { toWireId, toDbId } from '../../../common/utils/wire-id.js';
 import type { BrandDto, BrandIdDto, BrandListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../../common/prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { pagedListSql } from '../../../common/db/page-query.js';
+import { pagedListSql, shapePagedList } from '../../../common/db/page-query.js';
 import {
   buildSearchPlan,
   buildSearchWhere,
@@ -84,17 +84,11 @@ export class BrandQueryService {
         where: whereSql,
         orderBy: order,
         outerOrderBy: search ? order : Prisma.sql`p.id DESC`,
+        page: query.page,
         pageSize: query.pageSize,
-        offset: (query.page - 1) * query.pageSize,
       }),
     );
-    const total = Number(rows[0]?.total ?? 0);
-    return {
-      list: rows
-        .filter((r): r is BrandPageRow & { id: bigint } => r.id != null)
-        .map((r) => toBrandDto(r)),
-      total,
-    };
+    return shapePagedList(rows, toBrandDto);
   }
 
   async detail(query: BrandIdDto): Promise<BrandDto> {

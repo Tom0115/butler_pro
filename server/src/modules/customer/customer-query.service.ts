@@ -4,7 +4,7 @@ import { normalizeForDup } from '@butler/api-contracts';
 import type { CustomerDto, CustomerListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { pagedListSql } from '../../common/db/page-query.js';
+import { pagedListSql, shapePagedList } from '../../common/db/page-query.js';
 import { toWireId } from '../../common/utils/wire-id.js';
 import {
   buildSearchPlan,
@@ -95,17 +95,11 @@ export class CustomerQueryService {
         where: whereSql,
         orderBy: order,
         outerOrderBy: search ? order : Prisma.sql`p.id DESC`,
+        page: query.page,
         pageSize: query.pageSize,
-        offset: (query.page - 1) * query.pageSize,
       }),
     );
-    const total = Number(rows[0]?.total ?? 0);
-    return {
-      list: rows
-        .filter((r): r is CustomerPageRow & { id: bigint } => r.id != null)
-        .map((r) => toCustomerDto(r)),
-      total,
-    };
+    return shapePagedList(rows, toCustomerDto);
   }
 
   async options() {
