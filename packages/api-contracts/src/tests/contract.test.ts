@@ -53,9 +53,3 @@ test('accepts only canonical text', () => {
   assert.equal(quantityDtoSchema().safeParse('1.5').success, false);
 });
 
-test('supports custom messages', () => {
-  const result = moneyDtoSchema('单价必须是规范的两位小数').safeParse('1.2');
-  assert.equal(result.success, false);
-  if (!result.success) assert.equal(result.error.issues[0]?.message, '单价必须是规范的两位小数');
-});
-

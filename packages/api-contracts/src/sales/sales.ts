@@ -115,7 +115,7 @@ export const SalesCreateSchema = z.strictObject({
   remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).default(null),
   items: saleItemsArraySchema('至少一条销售明细'),
   /** 整单优惠（抹零/砍价让利，0 = 无）；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计，应收 = 折前价税合计 − 优惠 */
-  discountAmount: moneyInputSchema('整单优惠必须是数字').default('0'),
+  discountAmount: moneyInputSchema('整单优惠').default('0'),
   /** 结算方式（2026-10-13 资金往来回归，默认现结；散客服务端钳制现结——无主之债不设） */
   settlement: settlementSchema().default(SETTLEMENT.CASH),
 });
@@ -131,7 +131,7 @@ export const SalesUpdateSchema = z.strictObject({
   remark: nullableTextAreaField('备注', TEXT_LIMITS.longRemark).optional(),
   items: saleItemsArraySchema('至少一条销售明细'),
   /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前价税合计）；省略 = 保持原优惠，显式传入才改写 */
-  discountAmount: moneyInputSchema('整单优惠必须是数字').optional(),
+  discountAmount: moneyInputSchema('整单优惠').optional(),
   /** 省略 = 保持原结算方式；显式传入才改写 */
   settlement: settlementSchema().optional(),
   /** 并发令牌：详情读到的 version 原样回传；不一致 = 单据已被他人修改 */

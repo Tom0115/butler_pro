@@ -306,9 +306,9 @@ test('改价：正数文本通过', () => {
   }
 });
 
-test('改价：负数拒绝（金额不能为负，前道防线）', () => {
+test('改价：负数拒绝（售价不能为负，前道防线）', () => {
   const r = parse({ id: '1', salePrice: '-5' });
-  assert.ok(!r.success && r.error.issues.some((i) => i.message === '金额不能为负'));
+  assert.ok(!r.success && r.error.issues.some((i) => i.message === '售价不能为负'));
 });
 
 test('改价：垃圾文本 safeParse 不抛（refine 全函数锁，防 500 回归）', () => {

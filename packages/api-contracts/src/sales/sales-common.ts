@@ -102,8 +102,8 @@ export type SaleItemKind = (typeof SALE_ITEM_KIND)[keyof typeof SALE_ITEM_KIND];
 
 const saleItemCommonFields = {
   qty: positiveQuantityInputSchema(),
-  preDiscountUnitPrice: moneyInputSchema('折前单价必须是数字'),
-  finalUnitPrice: moneyInputSchema('折后单价必须是数字'),
+  preDiscountUnitPrice: moneyInputSchema('折前单价'),
+  finalUnitPrice: moneyInputSchema('折后单价'),
   discountRate: discountRateInputSchema().default(DISCOUNT_RATE_DEFAULT_TEXT),
   taxRate: taxRateInputSchema().default(TAX_RATE_DEFAULT_TEXT),
   remark: nullableTextField('备注', TEXT_LIMITS.remark).default(null),

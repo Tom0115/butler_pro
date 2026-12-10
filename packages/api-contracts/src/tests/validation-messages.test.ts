@@ -153,7 +153,7 @@ test('销售明细 qty：数量域收口（正数、两位小数文本）', () =
   );
   assert.equal(
     messageAt(SalesCreateSchema.safeParse({ ...base, items: [item('-1.00')] }), ['items', 0, 'qty']),
-    '数量须大于 0',
+    '数量不能为负',
   );
   assert.equal(SalesCreateSchema.safeParse({ ...base, items: [item('1.5')] }).success, true);
 

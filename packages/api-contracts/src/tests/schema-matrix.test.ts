@@ -38,6 +38,7 @@ const cases: Case[] = [
   ['moneyDto 12.30', moneyDtoSchema(), '12.30', true],
   ['moneyDto 0.00', moneyDtoSchema(), '0.00', true],
   ['moneyDto -0.00', moneyDtoSchema(), '-0.00', false],
+  ['moneyDto -1.00', moneyDtoSchema(), '-1.00', false],
   ['moneyDto 12.3', moneyDtoSchema(), '12.3', false],
   ['quantityDto 1.50', quantityDtoSchema(), '1.50', true],
   ['quantityDto -1.50', quantityDtoSchema(), '-1.50', true],

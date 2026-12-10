@@ -69,8 +69,8 @@ const ProductSaveBaseSchema = z.strictObject({
   brandId: nullableIdField().optional(),
   spec: nullableTextField('规格', TEXT_LIMITS.spec).optional(),
   unitId: idField({ message: '请选择单位' }),
-  salePrice: moneyInputSchema('请输入销售价'),
-  purchasePrice: moneyInputSchema('进货价须为数字').nullable().optional(),
+  salePrice: moneyInputSchema('销售价'),
+  purchasePrice: moneyInputSchema('进货价').nullable().optional(),
   minStock: nonNegativeQuantityInputSchema('库存下限').nullable().optional(),
   maxStock: nonNegativeQuantityInputSchema('库存上限').nullable().optional(),
   status: productStatusSchema.optional(),
@@ -122,10 +122,10 @@ export type ProductCreateDto = z.infer<typeof ProductCreateSchema>;
 export const ProductUpdatePriceSchema = z
   .strictObject({
     id: idField(),
-    salePrice: moneyInputSchema('售价须为数字').optional(),
-    purchasePrice: moneyInputSchema('进货价须为数字').nullable().optional(),
-    expectedSalePrice: moneyInputSchema('期望售价须为数字').optional(),
-    expectedPurchasePrice: moneyInputSchema('期望进货价须为数字').nullable().optional(),
+    salePrice: moneyInputSchema('售价').optional(),
+    purchasePrice: moneyInputSchema('进货价').nullable().optional(),
+    expectedSalePrice: moneyInputSchema('期望售价').optional(),
+    expectedPurchasePrice: moneyInputSchema('期望进货价').nullable().optional(),
   })
   .refine((v) => v.salePrice != null || v.purchasePrice !== undefined, {
     message: '请填写新价格',
