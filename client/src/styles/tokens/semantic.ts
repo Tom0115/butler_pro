@@ -24,7 +24,7 @@ export const semantic = {
   error: seed.error,
   errorHover: seed.errorHover,
   errorPressed: seed.errorPressed,
-  // 文本红比描边红深一档：红字会落在激活行主色浅底上（#dc2626 约 4.4:1 差一丝到文本
+  // 文本红比描边红深一档：红字会落在激活行主色浅底上（#d92931 约 4.3:1 差一丝到文本
   // AA 4.5），描边走图形通道 3:1 可用原值；同色相仅加深，仍读作同一"红=异常"
   errorText: palette.red[700],
   success: seed.success,

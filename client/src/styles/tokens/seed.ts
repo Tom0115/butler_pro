@@ -13,14 +13,14 @@ export const seed = {
   // 品牌主色链（blue-600 系 accent，2026-10-04 用户评审定稿）：accent 只负责
   // "可点/选中"辨识，中性骨架扛观感主力
   primary: palette.blue[600],
-  primaryHover: palette.blue[500],
-  primaryPressed: palette.blue[700],
+  primaryHover: palette.blue[700],
+  primaryPressed: palette.blue[800],
   // 错误/危险链（red-600 系），删行等危险操作取此色
   error: palette.red[600],
-  errorHover: palette.red[500],
-  errorPressed: palette.red[700],
-  // 状态色沿用 naive 默认（NTag type 同源），在此单源化后不再拷贝散写
-  success: palette.green[500],
+  errorHover: palette.red[700],
+  errorPressed: palette.red[800],
+  // 状态色与 naive NTag 同源（naive-theme.ts 显式覆盖），在此单源化后不再拷贝散写
+  success: palette.green[600],
   warning: palette.amber[500],
 
   // ---- 密度组 ----

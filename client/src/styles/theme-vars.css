@@ -9,41 +9,41 @@
 
 :root {
   /* 交互色链（-hover/-pressed/-suppl 供 naive 与 CSS 直消，不薄出工具类） */
-  --bp-primary: #2563eb;
-  --bp-primary-hover: #3b82f6;
-  --bp-primary-pressed: #1d4ed8;
-  --bp-primary-suppl: #3b82f6;
-  --bp-primary-bg: color-mix(in srgb, #2563eb 10%, #fff);
+  --bp-primary: #2b6ef2;
+  --bp-primary-hover: #0a51d7;
+  --bp-primary-pressed: #003aa9;
+  --bp-primary-suppl: #0a51d7;
+  --bp-primary-bg: color-mix(in srgb, #2b6ef2 10%, #fff);
 
   /* 错误与状态色（状态浅底与主色浅底同公式，见 semantic.ts） */
-  --bp-error: #dc2626;
-  --bp-error-hover: #ef4444;
-  --bp-error-pressed: #b91c1c;
-  --bp-error-text: #b91c1c;
-  --bp-success: #18a058;
-  --bp-warning: #f0a020;
-  --bp-success-bg: color-mix(in srgb, #18a058 10%, #fff);
-  --bp-warning-bg: color-mix(in srgb, #f0a020 10%, #fff);
+  --bp-error: #d92931;
+  --bp-error-hover: #b6001c;
+  --bp-error-pressed: #8a0013;
+  --bp-error-text: #b6001c;
+  --bp-success: #00893d;
+  --bp-warning: #edaa00;
+  --bp-success-bg: color-mix(in srgb, #00893d 10%, #fff);
+  --bp-warning-bg: color-mix(in srgb, #edaa00 10%, #fff);
 
   /* 中性面（画布/卡面/弱底/悬停两档/暗面） */
-  --bp-bg-canvas: #f4f4f5;
+  --bp-bg-canvas: #f3f4f7;
   --bp-surface: #ffffff;
-  --bp-surface-muted: #fafafa;
-  --bp-surface-shade: #f4f4f5;
-  --bp-surface-shade-strong: color-mix(in srgb, #e4e4e7 70%, transparent);
-  --bp-surface-dark: #09090b;
+  --bp-surface-muted: #f9fafc;
+  --bp-surface-shade: #f3f4f7;
+  --bp-surface-shade-strong: color-mix(in srgb, #e4e6ea 70%, transparent);
+  --bp-surface-dark: #0e1217;
 
   /* 分隔线两档（结构分隔 / 内部细线） */
-  --bp-line: #e4e4e7;
-  --bp-line-weak: #f4f4f5;
+  --bp-line: #e4e6ea;
+  --bp-line-weak: #f3f4f7;
 
   /* 文字色六档 + 反白（util 裸名——坑 57） */
-  --bp-text-strong: #09090b;
-  --bp-text-body: #18181b;
-  --bp-text-sub: #3f3f46;
-  --bp-text-muted: #52525b;
-  --bp-text-weak: #71717a;
-  --bp-text-faint: #a1a1aa;
+  --bp-text-strong: #0e1217;
+  --bp-text-body: #2a2e34;
+  --bp-text-sub: #5c6167;
+  --bp-text-muted: #70757c;
+  --bp-text-weak: #8f9298;
+  --bp-text-faint: #b4b7bd;
   --bp-text-invert: #ffffff;
 
   /* 字体栈（--bp-font-sans 给 var 消费；--font-sans 未分层落地压 @layer theme 默认栈） */

@@ -17,6 +17,18 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       errorColorHover: semantic.errorHover,
       errorColorPressed: semantic.errorPressed,
       errorColorSuppl: semantic.errorHover,
+      successColor: semantic.success,
+      successColorHover: palette.green[500],
+      successColorPressed: palette.green[700],
+      successColorSuppl: palette.green[500],
+      warningColor: semantic.warning,
+      warningColorHover: palette.amber[400],
+      warningColorPressed: palette.amber[600],
+      warningColorSuppl: palette.amber[400],
+      infoColor: palette.sky[600],
+      infoColorHover: palette.sky[500],
+      infoColorPressed: palette.sky[700],
+      infoColorSuppl: palette.sky[500],
       // 圆角：md 6 = 控件默认（品类带 2-6 的中心值，antd 同值）；xs 4 = 小方件
       // （checkbox/Tag 等，档位清单见 tokens/semantic.ts radius）
       borderRadius: radius.md,
