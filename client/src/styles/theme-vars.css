@@ -50,36 +50,51 @@
   --bp-font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 
-  /* 字号刻度（12/13/14/16/20/22/28，px 体系见 semantic.ts） */
+  /* 字号刻度（12/13/14/16/20/28，px 体系见 semantic.ts；3xl 为 28 兼容别名） */
   --bp-text-xs: 12px;
   --bp-text-sm: 13px;
   --bp-text-base: 14px;
   --bp-text-lg: 16px;
   --bp-text-xl: 20px;
-  --bp-text-2xl: 22px;
+  --bp-text-2xl: 28px;
   --bp-text-3xl: 28px;
 
-  /* 圆角刻度（xs 小方件 / md 控件 / lg 弹层 / xl 岛 + 岛内径派生档） */
+  /* 行高刻度（16/20/22/24/28/36，与字号成对；3xl 为 36 兼容别名） */
+  --bp-text-xs-lh: 16px;
+  --bp-text-sm-lh: 20px;
+  --bp-text-base-lh: 22px;
+  --bp-text-lg-lh: 24px;
+  --bp-text-xl-lh: 28px;
+  --bp-text-2xl-lh: 36px;
+  --bp-text-3xl-lh: 36px;
+
+  /* 圆角刻度（xs 标签 / md 控件 / lg 卡片·弹层 / xl 大容器 + 岛内径派生档） */
   --bp-radius-xs: 4px;
-  --bp-radius-md: 6px;
-  --bp-radius-lg: 10px;
-  --bp-radius-xl: 14px;
-  --bp-radius-inner-xl: 13px;
+  --bp-radius-md: 8px;
+  --bp-radius-lg: 12px;
+  --bp-radius-xl: 16px;
+  --bp-radius-inner-xl: 15px;
 
   /* 阴影刻度（xs/sm/md 与 naive boxShadow1/2/3 同源；overlay 弹层深投影） */
-  --bp-shadow-xs: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
-  --bp-shadow-sm: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-  --bp-shadow-md: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-  --bp-shadow-overlay: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --bp-shadow-xs: 0 1px 2px rgb(14 18 23 / 0.04), 0 1px 3px rgb(14 18 23 / 0.06);
+  --bp-shadow-sm: 0 2px 4px -1px rgb(14 18 23 / 0.05), 0 4px 12px -2px rgb(14 18 23 / 0.08);
+  --bp-shadow-md: 0 8px 24px -6px rgb(14 18 23 / 0.12), 0 2px 6px -2px rgb(14 18 23 / 0.06);
+  --bp-shadow-overlay: 0 24px 64px -16px rgb(14 18 23 / 0.24);
 
-  /* 表格族（仅 CSS 消费，ProTable --pt-* 别名；颜色类不重复，直引 --bp-*） */
+  /* 表格族（仅 CSS 消费，ProTable --pt-* 别名；三档密度与表头/行高；颜色类不重复，直引 --bp-*） */
   --tbl-border: var(--bp-line);
   --tbl-border-weak: var(--bp-line-weak);
   --tbl-header-bg: var(--bp-surface-muted);
-  --tbl-row-h: 34px;
-  --tbl-cell-pad-x: 8px;
+  --tbl-row-h: 44px;
+  --tbl-row-h-compact: 36px;
+  --tbl-row-h-relaxed: 52px;
+  --tbl-header-h: 36px;
+  --tbl-cell-pad-x: 12px;
+  --tbl-cell-pad-x-compact: 8px;
+  --tbl-cell-pad-x-relaxed: 16px;
   --tbl-row-hover: var(--bp-surface-muted);
-  --tbl-font-size: var(--bp-text-base);
+  --tbl-font-size: 14px;
+  --tbl-line-height: 20px;
 }
 
 /* naive 的 discrete API（toast）挂载 _styles/global 静态样式表给 body 写死默认栈

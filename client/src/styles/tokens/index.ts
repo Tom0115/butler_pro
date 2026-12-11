@@ -16,6 +16,7 @@ export {
   radius,
   shadow,
   fontSize,
+  lineHeight,
   table,
   fontFamily,
 } from './semantic.ts';

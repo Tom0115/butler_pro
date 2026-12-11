@@ -1,4 +1,4 @@
-import { fontFamily, fontSize, radius, semantic, shadow, table } from './semantic.ts';
+import { fontFamily, fontSize, lineHeight, radius, semantic, shadow, table } from './semantic.ts';
 
 export type ThemeVar = {
   name: string;
@@ -79,6 +79,16 @@ const fontSizeVars: ThemeVar[] = Object.entries(fontSize).map(([key, value]) => 
   };
 });
 
+const lineHeightVars: ThemeVar[] = Object.entries(lineHeight).map(([key, value]) => {
+  const suffix = sizeSuffix[key] ?? key;
+  return {
+    name: `--bp-text-${suffix}-lh`,
+    value,
+    key: `lineHeight.${key}`,
+    util: `--text-${suffix}--line-height`,
+  };
+});
+
 const radiusVars: ThemeVar[] = Object.entries(radius).map(([key, value]) => ({
   name: `--bp-radius-${kebab(key)}`,
   value,
@@ -98,9 +108,15 @@ const tableVars: ThemeVar[] = [
   { name: '--tbl-border-weak', value: 'var(--bp-line-weak)', key: 'semantic.lineWeak' },
   { name: '--tbl-header-bg', value: 'var(--bp-surface-muted)', key: 'semantic.surfaceMuted' },
   { name: '--tbl-row-h', value: table.rowHeight, key: 'table.rowHeight' },
+  { name: '--tbl-row-h-compact', value: table.rowHeightCompact, key: 'table.rowHeightCompact' },
+  { name: '--tbl-row-h-relaxed', value: table.rowHeightRelaxed, key: 'table.rowHeightRelaxed' },
+  { name: '--tbl-header-h', value: table.headerHeight, key: 'table.headerHeight' },
   { name: '--tbl-cell-pad-x', value: table.cellPadX, key: 'table.cellPadX' },
+  { name: '--tbl-cell-pad-x-compact', value: table.cellPadXCompact, key: 'table.cellPadXCompact' },
+  { name: '--tbl-cell-pad-x-relaxed', value: table.cellPadXRelaxed, key: 'table.cellPadXRelaxed' },
   { name: '--tbl-row-hover', value: 'var(--bp-surface-muted)', key: 'semantic.surfaceMuted' },
-  { name: '--tbl-font-size', value: 'var(--bp-text-base)', key: 'fontSize.base' },
+  { name: '--tbl-font-size', value: table.fontSize, key: 'table.fontSize' },
+  { name: '--tbl-line-height', value: table.lineHeight, key: 'table.lineHeight' },
 ];
 
 export const themeVarGroups: ThemeVarGroup[] = [
@@ -110,11 +126,15 @@ export const themeVarGroups: ThemeVarGroup[] = [
     vars: fontVars,
   },
   {
-    title: '字号刻度（12/13/14/16/20/22/28，px 体系见 semantic.ts）',
+    title: '字号刻度（12/13/14/16/20/28，px 体系见 semantic.ts；3xl 为 28 兼容别名）',
     vars: fontSizeVars,
   },
   {
-    title: '圆角刻度（xs 小方件 / md 控件 / lg 弹层 / xl 岛 + 岛内径派生档）',
+    title: '行高刻度（16/20/22/24/28/36，与字号成对；3xl 为 36 兼容别名）',
+    vars: lineHeightVars,
+  },
+  {
+    title: '圆角刻度（xs 标签 / md 控件 / lg 卡片·弹层 / xl 大容器 + 岛内径派生档）',
     vars: radiusVars,
   },
   {
@@ -122,7 +142,7 @@ export const themeVarGroups: ThemeVarGroup[] = [
     vars: shadowVars,
   },
   {
-    title: '表格族（仅 CSS 消费，ProTable --pt-* 别名；颜色类不重复，直引 --bp-*）',
+    title: '表格族（仅 CSS 消费，ProTable --pt-* 别名；三档密度与表头/行高；颜色类不重复，直引 --bp-*）',
     vars: tableVars,
   },
   ...(unclassified.vars.length ? [unclassified] : []),

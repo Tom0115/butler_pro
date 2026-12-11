@@ -100,7 +100,7 @@
 ```
 styles/tokens/
   palette.ts   L0 原始色阶（zinc/blue/red/green/amber 梯）——内部件，模板/组件禁止直接消费
-  seed.ts      L1 种子：品牌色链 + 密度组（控件三档 34/28/40、表格行高 34、格距 8——密度是一等公民，新密度值必须先入种子）
+  seed.ts      L1 种子：品牌色链 + 密度组（控件三档 32/28/36、表格标准 44 / 紧凑 36 / 宽松 52、格距 12/8/16——密度是一等公民，新密度值必须先入种子）
   derive.ts    派生公式：withWhite（全站浅底唯一公式，10% 混白）、withAlpha（半透明罩灰）
   semantic.ts  L2 语义层：面/线/字/状态 + 圆角/阴影/字号 + 表格刻度 + tagDisabled 常量
   registry.ts  推导规则 + 例外表：颜色/圆角/阴影/字号按 semantic.ts 键名推导
@@ -134,16 +134,16 @@ styles/tokens/
 | 字 | text-strong/body/sub/muted/weak/faint/invert | text-strong、text-body、text-sub、text-muted、text-weak、text-faint、text-invert |
 | 交互 | primary(-hover/-pressed/-bg) | bg-primary、bg-primary-bg、bg-primary/15（color-mix 修饰） |
 | 状态 | error(-hover/-pressed/-text)、success(-bg)、warning(-bg) | text-error、text-error-text、bg-success-bg、bg-warning-bg |
-| 圆角 | radius-xs/md/lg/xl/inner-xl = 4/6/10/14/13 | rounded-xs…（四档：4 小方件 / 6 控件 / 10 弹层 / 14 岛 + 岛内径派生档；xs 为固定值档不随全局缩放） |
-| 阴影 | shadow-xs/sm/md/overlay | shadow-xs…、shadow-overlay（xs/sm/md 与 naive boxShadow1/2/3 同源；overlay 弹层深投影——悬浮卡/拖拽克隆同饮此档） |
-| 字号 | text-xs…3xl = 12/13/14/16/20/22/28 | text-xs…text-3xl（节标题 lg、2xl 登录等大标题、大数字 3xl） |
-| 表格 | --tbl-*（border/border-weak/header-bg/row-h/cell-pad-x/row-hover/font-size） | 仅 CSS 消费（ProTable `--pt-*` 别名；表格唯一物种 = ProTable） |
+| 圆角 | radius-xs/md/lg/xl/inner-xl = 4/8/12/16/15 | rounded-xs…（四档：4 标签 / 8 控件 / 12 卡片·弹层 / 16 大容器 + 岛内径派生档；xs 为固定值档不随全局缩放） |
+| 阴影 | shadow-xs/sm/md/overlay | shadow-xs…、shadow-overlay（四档更轻；xs/sm/md 与 naive boxShadow1/2/3 同源；overlay 弹层深投影——悬浮卡/拖拽克隆同饮此档） |
+| 字号 | text-xs…2xl = 12/13/14/16/20/28（3xl 暂为 28 兼容别名） | text-xs…text-2xl（行高 16/20/22/24/28/36 成对；节标题 lg、大数字 2xl） |
+| 表格 | --tbl-*（border/border-weak/header-bg/row-h(44)/row-h-compact(36)/row-h-relaxed(52)/header-h(36)/cell-pad-x(12)/cell-pad-x-compact(8)/cell-pad-x-relaxed(16)/row-hover/font-size(14)/line-height(20)） | 仅 CSS 消费（ProTable `--pt-*` 别名；表格唯一物种 = ProTable；display 形态当前仍硬编码 40/12，消费迁移下一阶段） |
 
 ### 使用规则
 
 - **颜色禁散写**：模板只写语义类或 `var(--bp-*)`。色板类（zinc-* 等 tailwind 全色系族）与 bg-white/text-white **禁用**（守护规则六）——色板是 tokens/ 内部件，直写即绕过语义层，暗色/换肤会全站漏改。hex 唯一合法位置 `styles/tokens/`。
-- **间距一律刻度类**：`--spacing: 4px` 基准下刻度类即精确 px（p-4=16、gap-2=8、py-0.5=2）——节奏值（2/4/6/8/10/12/16/20/24/32）禁任意值写法（守护规则七）；结构常量（侧栏 100、头 64、页签 40/30 等）用任意值 `w-[100px]` 并注释用途。
-- **字号只用七档命名类**，不写 `text-[15px]` 任意值（40px 登录 hero 例外）；black 透明度阶（text-black/45）禁用。
+- **间距一律刻度类**：`--spacing: 4px` 基准下刻度类即精确 px（p-4=16、gap-2=8、py-0.5=2）——布局节奏 4/8/12/16/20/24/32/40/48，2/6/10 只作光学微调；节奏值禁任意值写法（守护规则七）；结构常量（侧栏 100、头 64、页签 40/30 等）用任意值 `w-[100px]` 并注释用途。
+- **字号只用六档命名类 + 行高配对**，不写 `text-[15px]` 任意值（40px 登录 hero 例外）；字重只用 400/500/600；black 透明度阶（text-black/45）禁用。
 - **阴影禁字面量**（守护规则九）：影四档封闭（xs/sm/md 微影三级 + overlay 弹层深投影），模板写 `shadow-xs…shadow-overlay` 语义类、CSS 写 `var(--bp-shadow-*)`；`shadow-[0 4px…]` 字面量与 `box-shadow: 0…` 字面量禁用，任意值括号只许 var 消费（`shadow-(--bp-*)`）；inset 结构性绘制（选中环/固定列渐隐缘）豁免——几何私有不属影档语义。工具类同名同源靠 `@theme inline` 映射（漏映射会让 shadow-xs/sm 静默回落 Tailwind 默认值）。
 - **canvas 渲染不吃 CSS var**：运行时 `getComputedStyle` 读取（echarts 已移除，如需 canvas 图表照此处理），兜底 import tokens 同值。
 - 类名静态可扫描（禁运行时拼接）；父级悬停显显隐用 group/group-hover；被未分层样式（naive 运行时注入/打印 CSS）压制时用 `!` 后缀。
@@ -163,7 +163,7 @@ styles/tokens/
 
 ### 视觉回归护栏
 
-`e2e/visual`（`pnpm e2e:visual`）：11 关键路由像素基线，等价重构验收 = 不更新基线全绿；有意变更才 `--update-snapshots`。详见 testing.md。
+`e2e/visual`（`pnpm e2e:visual`）：14 关键路由像素基线，等价重构验收 = 不更新基线全绿；有意变更才 `--update-snapshots`。详见 testing.md。
 
 ---
 - **id 是不透明字符串（2026-11-24）**：契约 id 全部是十进制字符串；前端不做 `Number()`/`parseInt()`、不参与算术与大小比较，Map/Set/选择态直接用 string。路由参数原样取（不要再 `Number(route.params.id)`）；分类虚拟哨兵用字符串常量（`ALL_CATEGORY`/`UNCATEGORIZED`/`PARENT_NONE`），不要与真实 id 混。ProTable 跨页选择的 key 只按 string 还原，禁止“数字串转回 number”的兜底。

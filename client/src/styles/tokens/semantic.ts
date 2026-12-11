@@ -69,43 +69,50 @@ export const tagDisabled = {
   borderColor: 'transparent',
 } as const;
 
-// 圆角刻度：四档 + 派生（2026-10-07 品类定标）。桌面数据系统控件圆角带 2-6
-// （antd 6 / Element 4 / TDesign 3 / Arco 2 / naive 原生 3）；本系统方角品味
-// （Tag/Checkbox 走查定稿 4）→ 小方件 4 与控件 6 成阶，容器反向放柔制造层次：
-// 弹层 10、岛 14——"控件方正、容器柔和"（antd 控件 6/卡片 8+ 同款配方）。
-// xs 是固定值档（不随全局缩放）：checkbox/Tag 独立小方件、页签关闭钮、树节点、
-// 小片 chip。
-// innerXl = xl − 1px 边框的内径：白底页根/底栏/岛头嵌进 14px 圆角卡的直角盖角
+// 圆角刻度：四档 + 派生（2026-12-11 重立）。标签 4 与控件 8 成阶，容器反向放柔：
+// 卡片/弹层 12、大容器 16——"控件方正、容器柔和"。
+// xs 是固定值档（不随全局缩放）：checkbox/Tag 独立小方件、页签关闭钮、树节点、小片 chip。
+// innerXl = xl − 1px 边框的内径：白底页根/底栏/岛头嵌进 16px 圆角卡的直角盖角
 // 问题——派生关系，禁止在别处手写别的值
 export const radius = {
   xs: '4px',
-  md: '6px',
-  lg: '10px',
-  xl: '14px',
-  innerXl: '13px',
+  md: '8px',
+  lg: '12px',
+  xl: '16px',
+  innerXl: '15px',
 } as const;
 
 // 阴影刻度：xs/sm/md 与 naive boxShadow1/2/3 同源（naive 弹层默认吃这三档），
 // overlay = 侧栏二级菜单悬浮卡专用深投影
 export const shadow = {
-  xs: '0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)',
-  sm: '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)',
-  md: '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)',
-  overlay: '0 4px 16px rgba(0, 0, 0, 0.08)',
+  xs: '0 1px 2px rgb(14 18 23 / 0.04), 0 1px 3px rgb(14 18 23 / 0.06)',
+  sm: '0 2px 4px -1px rgb(14 18 23 / 0.05), 0 4px 12px -2px rgb(14 18 23 / 0.08)',
+  md: '0 8px 24px -6px rgb(14 18 23 / 0.12), 0 2px 6px -2px rgb(14 18 23 / 0.06)',
+  overlay: '0 24px 64px -16px rgb(14 18 23 / 0.24)',
 } as const;
 
 // 字号刻度（px，禁 rem 刻度——CJK 密度体系显式 px）：12 辅注/徽标 → 13 密集次级
 // （表格元信息/页签）→ 14 正文（数据网格共识：中文 13px 笔画发糊，靠字重分层
-// 不靠缩字号）→ 16 节标题 → 20 页内标题 → 22 页标题（ListShell）→ 28 大数字
-// （POS 合计）。换算成 --text-* 时 sm=13 / base=14 / lg=16 / xl=20 / 2xl=22 / 3xl=28
+// 不靠缩字号）→ 16 节标题 → 20 页面/表单标题 → 28 大数字（POS 合计）。
+// 换算成 --text-* 时 sm=13 / base=14 / lg=16 / xl=20 / 2xl=28；3xl 为 28 兼容别名
 export const fontSize = {
   xs: '12px',
   sm: '13px',
   base: '14px',
   lg: '16px',
   xl: '20px',
-  xxl: '22px',
+  xxl: '28px',
   xxxl: '28px',
+} as const;
+
+export const lineHeight = {
+  xs: '16px',
+  sm: '20px',
+  base: '22px',
+  lg: '24px',
+  xl: '28px',
+  xxl: '36px',
+  xxxl: '36px',
 } as const;
 
 // 表格族刻度（--tbl-* 的值源）：ProTable（--pt-* 别名）唯一消费（2026-10-07 doc-table
@@ -113,7 +120,14 @@ export const fontSize = {
 // 密度种子在此归口（seed 控制密度全档）。颜色类 token 不在此重复，直接引 semantic
 export const table = {
   rowHeight: seed.tableRowHeight,
+  rowHeightCompact: seed.tableRowHeightCompact,
+  rowHeightRelaxed: seed.tableRowHeightRelaxed,
   cellPadX: seed.tableCellPadX,
+  cellPadXCompact: seed.tableCellPadXCompact,
+  cellPadXRelaxed: seed.tableCellPadXRelaxed,
+  headerHeight: seed.tableHeaderHeight,
+  fontSize: fontSize.base,
+  lineHeight: seed.tableLineHeight,
 } as const;
 
 // 正文字体栈：Inter Variable（拉丁/数字，@fontsource-variable 打包注入）+ 中文回退系统栈；

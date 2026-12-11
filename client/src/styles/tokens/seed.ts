@@ -24,15 +24,18 @@ export const seed = {
   warning: palette.amber[500],
 
   // ---- 密度组 ----
-  // 控件高度三档：28 / 34 / 40（2026-10-07 品类定标）。桌面数据系统默认控件高带
-  // 32-34（antd/Element/Arco/TDesign/Semi 默认 32，naive 原生 34，Fluent/Primer 32）；
-  // 本系统 small 已定稿 28，档差 ≥6 才保密度层级（2026-10-05 走查否决 32："与 28
-  // 只差 4 层级难辨"）；34 又与表格录入行等高——POS/编辑页单据头字段与行网格
-  // 节奏归一。28/34/40 = naive 原生阶梯（等距 6px）。large 40 仅强调型独立场景
-  controlHeightMedium: '34px',
+  // 控件高度三档：28 / 32 / 36（2026-12-11 刻度重立）。桌面数据系统默认控件高带
+  // 32-34；small 28 保密度层级，medium 32 对齐行业默认，large 36 仅强调型独立场景。
+  controlHeightMedium: '32px',
   controlHeightSmall: '28px',
-  controlHeightLarge: '40px',
-  // 表格密度：行高 34 / 横向格距 8（2026-10-05 刻度走廊定稿）
-  tableRowHeight: '34px',
-  tableCellPadX: '8px',
+  controlHeightLarge: '36px',
+  // 表格密度：标准 44 / 紧凑 36 / 宽松 52；格距 12 / 8 / 16；表头 36；表行行高 20
+  tableRowHeight: '44px',
+  tableRowHeightCompact: '36px',
+  tableRowHeightRelaxed: '52px',
+  tableCellPadX: '12px',
+  tableCellPadXCompact: '8px',
+  tableCellPadXRelaxed: '16px',
+  tableHeaderHeight: '36px',
+  tableLineHeight: '20px',
 } as const;

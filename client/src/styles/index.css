@@ -12,8 +12,8 @@
      （zinc-* 等）与 bg-white/text-white 在模板里禁用（守护规则六）。
    - naive 侧覆盖在 styles/naive-theme.ts（需具体 hex 做 JS 色彩运算，故走 TS 单源
      而非 var()）
-   - px 体系：v4 默认 rem 族数值与旧 px 值等价走默认；间距一律 px 任意值写法
-     （p-[16px]），数字刻度间距类禁用
+   - px 体系：v4 默认 rem 族数值与旧 px 值等价走默认；节奏值用刻度类
+     （p-4=16px），结构常量才用任意值（如侧栏 w-[100px]）
    - 层叠：utilities 层 < 未分层样式（naive 运行时注入、打印 CSS）——被压时用
      important 后缀（如 `p-4!`）
    - 注意：CSS 注释内写 token 名时禁止「星号后紧跟斜杠」的连写——那会提前闭合
