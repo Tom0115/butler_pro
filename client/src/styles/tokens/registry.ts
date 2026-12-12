@@ -42,6 +42,10 @@ const colorGroupRules = [
     match: /^controlHoverBg$/,
   },
   {
+    title: '遮罩（弹层背景，surfaceDark 45%）',
+    match: /^mask$/,
+  },
+  {
     title: '控件边界（交互控件常态边框，比结构线深一档）',
     match: /^controlBorder$/,
   },

@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import StatusTag from '@/components/status/StatusTag.vue';
+
+const modalOpen = ref(false);
 
 const options = [
   { label: '选项一', value: 'a' },
@@ -38,6 +41,12 @@ const options = [
           </a-button>
           <a-button type="text">
             文字
+          </a-button>
+          <a-button
+            color="default"
+            variant="solid"
+          >
+            Solid
           </a-button>
           <a-button
             type="primary"
@@ -112,6 +121,20 @@ const options = [
             内容二
           </a-tab-pane>
         </a-tabs>
+      </a-card>
+
+      <a-card title="Modal">
+        <a-button @click="modalOpen = true">
+          打开弹窗
+        </a-button>
+        <a-modal
+          v-model:open="modalOpen"
+          title="示例弹窗"
+        >
+          <p>
+            弹窗内容
+          </p>
+        </a-modal>
       </a-card>
 
       <a-card title="反馈与分页">

@@ -29,14 +29,18 @@ export const semantic = {
   errorText: palette.red[700],
   errorBg: withWhite(seed.error, 10),
   success: seed.success,
+  successHover: palette.green[700],
+  successPressed: palette.green[800],
   successText: palette.green[700],
   warning: seed.warning,
+  warningHover: palette.amber[600],
+  warningPressed: palette.amber[700],
   warningText: palette.amber[700],
   // 信息色族：处理中/已提交等中性推进态，与 success/warning/error 同构，供组件库
   // 状态槽位消费；infoText 取深一档保证浅底上的文字对比
   info: palette.sky[600],
-  infoHover: palette.sky[500],
-  infoPressed: palette.sky[700],
+  infoHover: palette.sky[700],
+  infoPressed: palette.sky[800],
   infoBg: withWhite(palette.sky[600], 10),
   infoText: palette.sky[700],
   // 焦点环：2px 主色 30% 浅环（2026-10-05 定稿，组件库适配层直接消费）
@@ -57,6 +61,7 @@ export const semantic = {
   controlHoverBg: palette.zinc[100],
   surfaceShadeStrong: withAlpha(palette.zinc[200], 70),
   surfaceDark: palette.zinc[950],
+  mask: withAlpha(palette.zinc[950], 45),
   // 分隔线两档：line = 结构分隔（表格外框/卡片边/卡片下缘），lineWeak = 内部细线
   // （数据行格线/分区间 hairline，2026-10-04 灰阶归一收编 #f0f0f0/#e8e8e8/#ededf0 全族）
   line: palette.zinc[200],
