@@ -17,7 +17,7 @@ const toneStyle = computed(() => ({
     class="inline-flex h-5 items-center rounded-xs px-2 text-xs"
     :style="toneStyle"
   >
-    <span class="[text-box-trim:trim-both] [text-box-edge:text]">
+    <span class="translate-y-[0.5px] [text-box-trim:trim-both] [text-box-edge:text]">
       <slot>{{ label }}</slot>
     </span>
   </span>
