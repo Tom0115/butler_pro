@@ -61,7 +61,7 @@ export const colorTokens: NonNullable<ThemeConfig['token']> = {
   colorTextSecondary: semantic.textSub,
   colorTextTertiary: semantic.textMuted,
   colorTextQuaternary: semantic.textFaint,
-  colorTextPlaceholder: semantic.textMuted,
+  colorTextPlaceholder: semantic.textWeak,
   colorTextDisabled: semantic.textFaint,
   colorTextDescription: semantic.textWeak,
   colorTextHeading: semantic.textStrong,
