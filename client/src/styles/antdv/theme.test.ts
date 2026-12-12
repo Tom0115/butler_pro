@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { themeConfig } from './index.ts';
-import { radius, seed, semantic } from '../tokens/index.ts';
+import { radius, seed, palette, semantic } from '../tokens/index.ts';
 
 test('主题槽位映射到自有语义色', () => {
   const token = themeConfig.token as NonNullable<typeof themeConfig.token>;
@@ -14,6 +14,12 @@ test('主题槽位映射到自有语义色', () => {
   assert.equal(token.colorWarningText, semantic.warningText);
   assert.equal(token.colorErrorText, semantic.errorText);
   assert.equal(token.colorInfoText, semantic.infoText);
+  assert.equal(token.colorSuccessHover, palette.green[700]);
+  assert.equal(token.colorSuccessActive, palette.green[800]);
+  assert.equal(token.colorWarningHover, palette.amber[600]);
+  assert.equal(token.colorWarningActive, palette.amber[700]);
+  assert.equal(token.colorInfoHover, palette.sky[700]);
+  assert.equal(token.colorInfoActive, palette.sky[800]);
   assert.equal(token.colorWarningOutline, semantic.warningBg);
   assert.equal(token.colorErrorOutline, semantic.errorBg);
   assert.equal(token.colorText, semantic.textBody);

@@ -60,7 +60,7 @@ export const componentTokens: NonNullable<ThemeConfig['components']> = {
     itemSelectedBg: semantic.primaryBg,
     itemSelectedColor: semantic.primary,
     itemHoverBg: semantic.controlHoverBg,
-    itemColor: semantic.textSub,
+    itemColor: semantic.textBody,
     itemHeight: px(seed.controlHeightMedium),
     itemBorderRadius: px(radius.md),
     subMenuItemBorderRadius: px(radius.md),
@@ -69,7 +69,7 @@ export const componentTokens: NonNullable<ThemeConfig['components']> = {
   },
   Pagination: {
     itemBg: semantic.surface,
-    itemActiveBg: semantic.primaryBg,
+    itemActiveBg: semantic.surface,
     itemActiveColor: semantic.primary,
     itemActiveColorHover: semantic.primaryHover,
     itemLinkBg: semantic.surface,
