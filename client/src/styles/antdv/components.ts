@@ -1,5 +1,5 @@
 import type { ThemeConfig } from 'antdv-next';
-import { fontSize, lineHeight, palette, radius, seed, semantic } from '../tokens/index.ts';
+import { fontSize, lineHeight, radius, seed, semantic } from '../tokens/index.ts';
 
 const px = (value: string) => Number.parseFloat(value);
 const ratio = (line: string, size: string) => px(line) / px(size);
@@ -11,6 +11,7 @@ export const componentTokens: NonNullable<ThemeConfig['components']> = {
     dangerShadow: 'none',
     defaultHoverBg: semantic.surfaceMuted,
     defaultActiveBg: semantic.surfaceShade,
+    textHoverBg: semantic.controlHoverBg,
     contentFontSizeSM: px(fontSize.sm),
     paddingInline: '14px',
     paddingInlineSM: '10px',
@@ -36,7 +37,7 @@ export const componentTokens: NonNullable<ThemeConfig['components']> = {
     optionLineHeight: ratio(lineHeight.base, fontSize.base),
     optionHeight: px(seed.controlHeightMedium),
     selectorBg: semantic.surface,
-    hoverBorderColor: palette.blue[300],
+    hoverBorderColor: semantic.primaryHover,
     activeBorderColor: semantic.primary,
     activeOutlineColor: semantic.focusRing,
   },
@@ -75,8 +76,8 @@ export const componentTokens: NonNullable<ThemeConfig['components']> = {
   },
   Tabs: {
     itemColor: semantic.textSub,
-    itemActiveColor: semantic.textBody,
-    itemHoverColor: semantic.primary,
+    itemActiveColor: semantic.primaryPressed,
+    itemHoverColor: semantic.primaryHover,
     itemSelectedColor: semantic.primary,
     inkBarColor: semantic.primary,
     titleFontSize: px(fontSize.base),

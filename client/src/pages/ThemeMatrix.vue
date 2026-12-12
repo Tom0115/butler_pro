@@ -97,6 +97,23 @@ const options = [
         </div>
       </a-card>
 
+      <a-card title="Tabs">
+        <a-tabs default-active-key="1">
+          <a-tab-pane
+            key="1"
+            tab="页签一"
+          >
+            内容一
+          </a-tab-pane>
+          <a-tab-pane
+            key="2"
+            tab="页签二"
+          >
+            内容二
+          </a-tab-pane>
+        </a-tabs>
+      </a-card>
+
       <a-card title="反馈与分页">
         <div class="flex flex-col gap-3">
           <a-alert
