@@ -15,8 +15,14 @@
   /* 错误与状态色（状态浅底与主色浅底同公式，见 semantic.ts） */
   --color-error: var(--bp-error);
   --color-error-text: var(--bp-error-text);
+  --color-error-bg: var(--bp-error-bg);
   --color-success: var(--bp-success);
+  --color-success-text: var(--bp-success-text);
   --color-warning: var(--bp-warning);
+  --color-warning-text: var(--bp-warning-text);
+  --color-info: var(--bp-info);
+  --color-info-bg: var(--bp-info-bg);
+  --color-info-text: var(--bp-info-text);
   --color-success-bg: var(--bp-success-bg);
   --color-warning-bg: var(--bp-warning-bg);
 

@@ -27,8 +27,20 @@ export const semantic = {
   // 文本红比描边红深一档：红字会落在激活行主色浅底上（#d92931 约 4.3:1 差一丝到文本
   // AA 4.5），描边走图形通道 3:1 可用原值；同色相仅加深，仍读作同一"红=异常"
   errorText: palette.red[700],
+  errorBg: withWhite(seed.error, 10),
   success: seed.success,
+  successText: palette.green[700],
   warning: seed.warning,
+  warningText: palette.amber[700],
+  // 信息色族：处理中/已提交等中性推进态，与 success/warning/error 同构，供组件库
+  // 状态槽位消费；infoText 取深一档保证浅底上的文字对比
+  info: palette.sky[600],
+  infoHover: palette.sky[500],
+  infoPressed: palette.sky[700],
+  infoBg: withWhite(palette.sky[600], 10),
+  infoText: palette.sky[700],
+  // 焦点环：2px 主色 30% 浅环（2026-10-05 定稿，组件库适配层直接消费）
+  focusRing: withAlpha(seed.primary, 30),
   // 状态浅底族（2026-10-07 语义收口补全）：与 primaryBg 同公式（状态色 10% 混白），
   // 状态签浅底/状态面板底归一，不再各自手选色阶
   successBg: withWhite(seed.success, 10),
@@ -59,6 +71,15 @@ export const semantic = {
   textFaint: palette.zinc[400],
   // 反白文字：深色/彩色底上的文字（行操作圆钮图标等）
   textInvert: '#ffffff',
+  // 图表固定色序（8 色子集，相邻系列色相分离；仅图表消费，页面不自选颜色）
+  chart1: palette.blue[600],
+  chart2: palette.teal[500],
+  chart3: palette.amber[500],
+  chart4: palette.red[500],
+  chart5: palette.sky[500],
+  chart6: palette.green[500],
+  chart7: palette.orange[500],
+  chart8: palette.zinc[500],
 } as const;
 
 // 停用态标签配色（NTag props 用，需具体色值）：弱化表达"不可用"，文字深于占位灰以免像空值。

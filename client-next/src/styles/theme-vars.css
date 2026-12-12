@@ -20,10 +20,31 @@
   --bp-error-hover: #b6001c;
   --bp-error-pressed: #8a0013;
   --bp-error-text: #b6001c;
+  --bp-error-bg: color-mix(in srgb, #d92931 10%, #fff);
   --bp-success: #00893d;
+  --bp-success-text: #007835;
   --bp-warning: #edaa00;
+  --bp-warning-text: #9a6d00;
+  --bp-info: #007eb0;
+  --bp-info-hover: #00abed;
+  --bp-info-pressed: #006c97;
+  --bp-info-bg: color-mix(in srgb, #007eb0 10%, #fff);
+  --bp-info-text: #006c97;
   --bp-success-bg: color-mix(in srgb, #00893d 10%, #fff);
   --bp-warning-bg: color-mix(in srgb, #edaa00 10%, #fff);
+
+  /* 图表色序（固定 8 色，色板子集；仅图表消费，不薄出工具类） */
+  --bp-chart-1: #2b6ef2;
+  --bp-chart-2: #00b8b9;
+  --bp-chart-3: #edaa00;
+  --bp-chart-4: #ea5e59;
+  --bp-chart-5: #00abed;
+  --bp-chart-6: #4fbf6e;
+  --bp-chart-7: #ff8950;
+  --bp-chart-8: #8f9298;
+
+  /* 焦点环（2px 主色 30% 浅环，仅组件库适配消费） */
+  --bp-focus-ring: color-mix(in srgb, #2b6ef2 30%, transparent);
 
   /* 中性面（画布/卡面/弱底/悬停两档/暗面） */
   --bp-bg-canvas: #f3f4f7;
