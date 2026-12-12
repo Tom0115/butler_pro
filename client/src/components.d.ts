@@ -18,6 +18,8 @@ declare module 'vue' {
     AInput: typeof import('antdv-next')['Input']
     APagination: typeof import('antdv-next')['Pagination']
     ASelect: typeof import('antdv-next')['Select']
+    ATabPane: typeof import('antdv-next')['TabPane']
+    ATabs: typeof import('antdv-next')['Tabs']
     ATag: typeof import('antdv-next')['Tag']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
