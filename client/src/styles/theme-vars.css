@@ -54,6 +54,9 @@
   --bp-surface-shade-strong: color-mix(in srgb, #e4e6ea 70%, transparent);
   --bp-surface-dark: #0e1217;
 
+  /* 控件边界（交互控件常态边框，比结构线深一档） */
+  --bp-control-border: #d3d6da;
+
   /* 分隔线两档（结构分隔 / 内部细线） */
   --bp-line: #e4e6ea;
   --bp-line-weak: #f3f4f7;

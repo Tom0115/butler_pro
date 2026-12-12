@@ -60,6 +60,7 @@ export const semantic = {
   // （数据行格线/分区间 hairline，2026-10-04 灰阶归一收编 #f0f0f0/#e8e8e8/#ededf0 全族）
   line: palette.zinc[200],
   lineWeak: palette.zinc[100],
+  controlBorder: palette.zinc[300],
   // 文字六档（zinc 阶）：strong 标题 → body 正文 → sub 次级交互文字（菜单项/图标
   // 悬停加深目标）→ muted 次级说明（表单标签/前导列）→ weak 弱文本/meta → faint
   // 占位/禁用/帮助。表格正文取 body，前导列/标签取 muted，"—"空值取 weak

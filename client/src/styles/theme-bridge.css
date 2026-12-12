@@ -34,6 +34,9 @@
   --color-surface-shade-strong: var(--bp-surface-shade-strong);
   --color-surface-dark: var(--bp-surface-dark);
 
+  /* 控件边界（交互控件常态边框，比结构线深一档） */
+  --color-control-border: var(--bp-control-border);
+
   /* 分隔线两档（结构分隔 / 内部细线） */
   --color-line: var(--bp-line);
   --color-line-weak: var(--bp-line-weak);

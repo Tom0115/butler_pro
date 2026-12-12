@@ -16,7 +16,9 @@ test('主题槽位映射到自有语义色', () => {
   assert.equal(token.colorInfoText, semantic.infoText);
   assert.equal(token.colorText, semantic.textBody);
   assert.equal(token.colorTextSecondary, semantic.textSub);
-  assert.equal(token.colorBorder, semantic.line);
+  assert.equal(token.colorBorder, semantic.controlBorder);
+  assert.equal(token.colorBorderSecondary, semantic.line);
+  assert.equal(token.colorBgContainerDisabled, semantic.surfaceShade);
   assert.equal(token.colorBgLayout, semantic.bgCanvas);
   assert.equal(token.colorBgContainer, semantic.surface);
   assert.equal(token.controlHeight, Number.parseFloat(seed.controlHeightMedium));

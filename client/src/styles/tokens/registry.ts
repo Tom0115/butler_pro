@@ -38,6 +38,10 @@ const colorGroupRules = [
     match: /^(?:bgCanvas|surface)/,
   },
   {
+    title: '控件边界（交互控件常态边框，比结构线深一档）',
+    match: /^controlBorder$/,
+  },
+  {
     title: '分隔线两档（结构分隔 / 内部细线）',
     match: /^line/,
   },

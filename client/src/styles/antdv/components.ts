@@ -11,7 +11,6 @@ export const componentTokens: NonNullable<ThemeConfig['components']> = {
     dangerShadow: 'none',
     defaultHoverBg: semantic.surfaceMuted,
     defaultActiveBg: semantic.surfaceShade,
-    defaultBgDisabled: semantic.surfaceMuted,
     contentFontSizeSM: px(fontSize.sm),
     paddingInline: '14px',
     paddingInlineSM: '10px',
