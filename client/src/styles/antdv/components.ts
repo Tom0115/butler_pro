@@ -9,7 +9,6 @@ export const componentTokens: NonNullable<ThemeConfig['components']> = {
     defaultShadow: 'none',
     primaryShadow: 'none',
     dangerShadow: 'none',
-    defaultHoverBg: semantic.controlHoverBg,
     defaultActiveBg: semantic.surfaceShade,
     textHoverBg: semantic.controlHoverBg,
     contentFontSizeSM: px(fontSize.sm),
