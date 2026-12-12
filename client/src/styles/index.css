@@ -27,6 +27,7 @@
    前者不带 layer() = 未分层，压过 @layer theme 默认值 */
 @import "./theme-vars.css";
 @import "./theme-bridge.css";
+@import "./antdv/overrides.css";
 
 @theme {
   /* 间距基准：4px——刻度类（p-4/gap-2/py-0.5）即精确 px，与任意值 [16px] 数值恒等

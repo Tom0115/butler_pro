@@ -45,6 +45,15 @@ const options = [
           >
             禁用
           </a-button>
+          <a-button loading>
+            加载
+          </a-button>
+          <a-button
+            type="primary"
+            loading
+          >
+            加载
+          </a-button>
         </div>
       </a-card>
 

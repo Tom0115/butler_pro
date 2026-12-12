@@ -80,6 +80,7 @@ const MONEY_ACCUM_RE = /reduce\(\s*\([^)]*\)\s*=>\s*[^;]*?[-+][^;]*?(?:Number|to
 const ANTD_PRESET_COLOR_RE = /\bcolor=["'](?:red|volcano|orange|gold|yellow|lime|green|cyan|blue|geekblue|purple|magenta|pink|grey|gray)["']/;
 const ANTD_COLORS_IMPORT_RE = /from\s+['"]@ant-design\/colors['"]/;
 const ANTD_TOKEN_NAME_RE = /\bcolor(?:Primary|Success|Warning|Error|Info|Bg|Text|Border|Fill|Split)[A-Za-z0-9]*\b/;
+const LINE_HEIGHT_ONE_RE = /line-height:\s*1(?:;|\s|$)/;
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -231,6 +232,10 @@ for (const client of CLIENTS) {
       const isComment = /^\s*(?:\/\/|\/\*|\*)/.test(line);
       if (!isComment && !line.includes('styles') && ANTD_TOKEN_NAME_RE.test(line)) {
         push(client, `${rel}:${i + 1} AntD token 名只允许出现在 styles/ 适配层: ${line.trim().slice(0, 90)}`);
+      }
+      const lhOne = line.match(LINE_HEIGHT_ONE_RE);
+      if (lhOne) {
+        push(client, `${rel}:${i + 1} line-height:1 只允许出现在 styles/ 的固定高度控件覆盖中: ${line.trim().slice(0, 90)}`);
       }
     });
     if (file.endsWith('.css')) {
