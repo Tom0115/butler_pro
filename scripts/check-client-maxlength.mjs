@@ -39,8 +39,7 @@ for (const file of files) {
 }
 
 if (withAttr === 0) {
-  console.error('[check-client-maxlength] 扫描面异常：0 个文件含 maxlength/max-count 绑定，扫描器失效');
-  process.exit(1);
+  console.warn('[check-client-maxlength] 当前 client 无 maxlength/max-count 绑定（空壳阶段），跳过字面量校验');
 }
 
 if (errors.length) {

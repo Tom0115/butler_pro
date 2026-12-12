@@ -63,7 +63,7 @@ pnpm dev / lint / gate / gate:full   # 三包并行：dev 起全栈；lint 提�
 | API 协议 / 契约模式 / 错误码 / 常量与枚举 / **文案单源**（跟决策走三级判据，不立字典）；**文本清洗与搜索归一**（哪类字段用哪个归一件、编码为何保符号）；**校验三层防线**（L1 契约形态 / L2 共享原语不变量 / L3 物理底线，按「违反产生什么」归位） | docs/conventions/backend.md（canonical） |
 | 前端通用约定（请求封装 / vue-query / 表单 / 页签 / toast / MoneyInput） | docs/conventions/frontend.md |
 | Tailwind CSS v4 与设计 token（推导规则 + 例外表 tokens/registry.ts / 两个生成物 / naive 主题 / 刻度表 / 禁写清单） | docs/conventions/frontend.md |
-| ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入；唯一表格物种，只读文书/mini 表走 display 最小配置） | client/src/components/ui/pro-table/README.md（canonical） |
+| ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入；唯一表格物种，只读文书/mini 表走 display 最小配置） | legacy-client/src/components/ui/pro-table/README.md（历史参考；新前端 ProTable 待接） |
 | 后端约定（Guard / 事务 / 库存入口 / 日志 / 配置 / 索引） | docs/conventions/backend.md |
 | **新增/改造任何增删改查**（写命令九段执行序 / 读四形态 / 防重复提交（DB 唯一键+CAS）/ 锁序 / 新增域验收清单） | docs/conventions/backend.md（canonical） |
 | 测试约定、验收证据标准（什么算"测过了"）与 e2e 护栏 | docs/conventions/testing.md |
@@ -73,6 +73,8 @@ pnpm dev / lint / gate / gate:full   # 三包并行：dev 起全栈；lint 提�
 | 金额域设计（口径 / wire 格式 / 分摊 / 对账） | docs/conventions/backend.md（内核 @butler/money-kernel / wire schema 在 api-contracts core/money-field.ts）；内核公共 API、公式、不变量与错误码 → `packages/money-kernel/README.md` |
 | 踩坑速览（现行，一行式） | docs/pitfalls-index.md |
 | 踩坑全文（历史归档，症状 / 根因 / 处置 / 教训） | docs/archive/pitfalls.md |
+
+> **旧前端已冻结**：`legacy-client/` 只读参考，禁止修改或 import；`docs/conventions/*` 中尚未迁移的 `client/src/*` 历史实现路径一律读作 `legacy-client/src/*`。新前端 `client/` 已接设计系统与 antdv-next，业务层待迁。
 | Naive UI 组件 API/示例存疑 | 官方文档 naiveui.com（中文）；写不熟的组件先查再写，注意 prop 名差异（allowClear→clearable、showSearch→filterable 等） |
 
 ## 用户直接约束（每次会话必守）

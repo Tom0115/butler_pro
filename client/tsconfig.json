@@ -4,10 +4,8 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "noEmit": true,
     "useDefineForClassFields": true,
-    "types": ["vite/client"],
-    // tokens 目录与 scripts 的文件间 import 一律带 .ts 后缀——node 原生
-    // strip-types（生成器 CLI）要求显式扩展名；noEmit 下开启无副作用
     "allowImportingTsExtensions": true,
+    "types": ["vite/client"],
     "paths": {
       "@/*": ["./src/*"]
     }

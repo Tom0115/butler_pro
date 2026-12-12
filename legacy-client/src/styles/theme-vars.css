@@ -1,10 +1,10 @@
 /* ===========================================================================
    本文件是生成物（GENERATED）——值源 src/styles/tokens/registry.ts，渲染器
-   client-next/scripts/theme-vars-lib.ts。勿手改：改 token 后跑 pnpm tokens:build
+   client/scripts/theme-vars-lib.ts。勿手改：改 token 后跑 pnpm tokens:build
    （dev 下 vite 插件已自动重生成，pre-commit 有新鲜度守护）。
    每 var 单行输出是为了 git diff 可读（改一个色只动一行）；压缩回单行会同时
    打断守护脚本规则五的变量清单解析。
-   暗色模式预留：届时在此追加 .dark {} 值集，架构不动。
+   暗色模式预留：届时在此追加 .dark {} 值集 + naive darkTheme，架构不动。
    =========================================================================== */
 
 :root {
@@ -20,31 +20,10 @@
   --bp-error-hover: #b6001c;
   --bp-error-pressed: #8a0013;
   --bp-error-text: #b6001c;
-  --bp-error-bg: color-mix(in srgb, #d92931 10%, #fff);
   --bp-success: #00893d;
-  --bp-success-text: #007835;
   --bp-warning: #edaa00;
-  --bp-warning-text: #9a6d00;
-  --bp-info: #007eb0;
-  --bp-info-hover: #00abed;
-  --bp-info-pressed: #006c97;
-  --bp-info-bg: color-mix(in srgb, #007eb0 10%, #fff);
-  --bp-info-text: #006c97;
   --bp-success-bg: color-mix(in srgb, #00893d 10%, #fff);
   --bp-warning-bg: color-mix(in srgb, #edaa00 10%, #fff);
-
-  /* 图表色序（固定 8 色，色板子集；仅图表消费，不薄出工具类） */
-  --bp-chart-1: #2b6ef2;
-  --bp-chart-2: #00b8b9;
-  --bp-chart-3: #edaa00;
-  --bp-chart-4: #ea5e59;
-  --bp-chart-5: #00abed;
-  --bp-chart-6: #4fbf6e;
-  --bp-chart-7: #ff8950;
-  --bp-chart-8: #8f9298;
-
-  /* 焦点环（2px 主色 30% 浅环，仅组件库适配消费） */
-  --bp-focus-ring: color-mix(in srgb, #2b6ef2 30%, transparent);
 
   /* 中性面（画布/卡面/弱底/悬停两档/暗面） */
   --bp-bg-canvas: #f3f4f7;
@@ -118,8 +97,10 @@
   --tbl-line-height: 20px;
 }
 
-/* 全局正文栈落地：html body 为无层级声明，压过 @layer theme 默认栈，且
-   不依赖运行时注入样式表的挂载顺序。 */
+/* naive 的 discrete API（toast）挂载 _styles/global 静态样式表给 body 写死默认栈
+   （v-sans…，不看 themeOverrides）——v-sans 系统不存在一直回退 system-ui，
+   Inter 从未真正落到正文。html body 同为无层级样式，特异性取胜压过它，且
+   不怕样式表重挂载。 */
 html body {
   font-family: var(--font-sans);
 }

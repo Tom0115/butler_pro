@@ -21,6 +21,7 @@ dist
 .github
 .vscode
 .idea
+legacy-client
 
 # 本地环境与密钥：绝不进镜像
 .env

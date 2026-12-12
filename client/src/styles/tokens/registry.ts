@@ -23,7 +23,15 @@ const colorGroupRules = [
   },
   {
     title: '错误与状态色（状态浅底与主色浅底同公式，见 semantic.ts）',
-    match: /^(?:error|success|warning)/,
+    match: /^(?:error|success|warning|info)/,
+  },
+  {
+    title: '图表色序（固定 8 色，色板子集；仅图表消费，不薄出工具类）',
+    match: /^chart\d+$/,
+  },
+  {
+    title: '焦点环（2px 主色 30% 浅环，仅组件库适配消费）',
+    match: /^focusRing$/,
   },
   {
     title: '中性面（画布/卡面/弱底/悬停两档/暗面）',
@@ -40,14 +48,18 @@ const colorGroupRules = [
 ];
 
 const utilOf = (key: string) => {
+  if (/^(?:focusRing|chart\d+)$/.test(key)) return undefined;
   if (/(?:Hover|Pressed|Suppl)$/.test(key)) return undefined;
   const stripped = key.replace(/^text(?=[A-Z])/, '').replace(/^bg(?=[A-Z])/, '');
   const bare = stripped.charAt(0).toLowerCase() + stripped.slice(1);
   return `--color-${kebab(bare)}`;
 };
 
+const varNameOf = (key: string) =>
+  /^chart\d+$/.test(key) ? `--bp-chart-${key.slice(5)}` : `--bp-${kebab(key)}`;
+
 const colorVar = (key: string, value: string): ThemeVar => ({
-  name: `--bp-${kebab(key)}`,
+  name: varNameOf(key),
   value,
   key: `semantic.${key}`,
   util: utilOf(key),

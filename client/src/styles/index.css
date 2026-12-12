@@ -10,11 +10,10 @@
      var(--bp-*) 引用而非内联值：bg-primary / text-error 等语义类、bg-primary/15
      透明度修饰（color-mix）运行时解析。中性面/线/文字全部有语义类；色板类
      （zinc-* 等）与 bg-white/text-white 在模板里禁用（守护规则六）。
-   - naive 侧覆盖在 styles/naive-theme.ts（需具体 hex 做 JS 色彩运算，故走 TS 单源
-     而非 var()）
+   - 组件库侧覆盖在 styles/antdv/ 适配层（AntD CSS-in-JS 需要具体色值，值仍来自 tokens）
    - px 体系：v4 默认 rem 族数值与旧 px 值等价走默认；节奏值用刻度类
      （p-4=16px），结构常量才用任意值（如侧栏 w-[100px]）
-   - 层叠：utilities 层 < 未分层样式（naive 运行时注入、打印 CSS）——被压时用
+   - 层叠：utilities 层 < 未分层样式（组件库 CSS-in-JS 运行时注入、打印 CSS）——被压时用
      important 后缀（如 `p-4!`）
    - 注意：CSS 注释内写 token 名时禁止「星号后紧跟斜杠」的连写——那会提前闭合
      注释、毒化后续规则；多个 token 并列用「与」或空格分隔

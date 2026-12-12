@@ -1,6 +1,5 @@
 packages:
   - client
-  - client-next
   - server
   - packages/*
 # zod 契约词条 z.config 全局生效依赖「全仓同一 zod 实例」：钉死单一版本，

@@ -6,8 +6,8 @@
 //   styles/theme-bridge.css  @theme inline 桥——工具类编译为 var(--bp-*) 引用而
 //                            非内联值，透明度修饰走 color-mix
 // 为什么是静态文件而非运行时注入：值在 CSS 里可见可 diff——故每 var 单行输出，
-// 勿退回单行压缩（文件头的"可 diff"承诺靠排版兑现）。暗色模式届时是 .dark {} 值集
-// + naive darkTheme，架构不动。
+// 勿退回单行压缩（文件头的"可 diff"承诺靠排版兑现）。暗色模式届时是 .dark {} 值集，
+// 架构不动。
 // 消费方：generate-theme-vars.ts（CLI，node 原生 strip-types）与
 // theme-vars-plugin.ts（vite dev 联动）。
 // 排版耦合提醒：守护脚本 check-design-tokens.mjs 规则五从 theme-vars.css 解析已声明
@@ -30,7 +30,7 @@ const VARS_HEADER = [
   '   （dev 下 vite 插件已自动重生成，pre-commit 有新鲜度守护）。',
   '   每 var 单行输出是为了 git diff 可读（改一个色只动一行）；压缩回单行会同时',
   '   打断守护脚本规则五的变量清单解析。',
-  '   暗色模式预留：届时在此追加 .dark {} 值集 + naive darkTheme，架构不动。',
+  '   暗色模式预留：届时在此追加 .dark {} 值集，架构不动。',
   '   =========================================================================== */',
 ].join('\n');
 
@@ -65,10 +65,8 @@ export function buildThemeVarsCss(): string {
     '',
     [':root {', renderGroups((v) => `  ${v.name}: ${v.value};`), '}'].join('\n'),
     '',
-    '/* naive 的 discrete API（toast）挂载 _styles/global 静态样式表给 body 写死默认栈',
-    '   （v-sans…，不看 themeOverrides）——v-sans 系统不存在一直回退 system-ui，',
-    '   Inter 从未真正落到正文。html body 同为无层级样式，特异性取胜压过它，且',
-    '   不怕样式表重挂载。 */',
+    '/* 全局正文栈落地：html body 为无层级声明，压过 @layer theme 默认栈，且',
+    '   不依赖运行时注入样式表的挂载顺序。 */',
     'html body {',
     '  font-family: var(--font-sans);',
     '}',

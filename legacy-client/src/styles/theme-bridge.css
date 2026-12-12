@@ -1,6 +1,6 @@
 /* ===========================================================================
    本文件是生成物（GENERATED）——值源 src/styles/tokens/registry.ts，渲染器
-   client-next/scripts/theme-vars-lib.ts。勿手改：改 token 后跑 pnpm tokens:build。
+   client/scripts/theme-vars-lib.ts。勿手改：改 token 后跑 pnpm tokens:build。
    @theme inline：工具类编译为 var(--bp-*) 引用而非内联值（bg-primary、
    text-error、bg-primary/15 的 color-mix 修饰都靠它运行时解析）。
    工具类名 = 键名去掉 --color- 前缀（坑 57：文字色键必须裸名，写 --color-text-
@@ -15,14 +15,8 @@
   /* 错误与状态色（状态浅底与主色浅底同公式，见 semantic.ts） */
   --color-error: var(--bp-error);
   --color-error-text: var(--bp-error-text);
-  --color-error-bg: var(--bp-error-bg);
   --color-success: var(--bp-success);
-  --color-success-text: var(--bp-success-text);
   --color-warning: var(--bp-warning);
-  --color-warning-text: var(--bp-warning-text);
-  --color-info: var(--bp-info);
-  --color-info-bg: var(--bp-info-bg);
-  --color-info-text: var(--bp-info-text);
   --color-success-bg: var(--bp-success-bg);
   --color-warning-bg: var(--bp-warning-bg);
 

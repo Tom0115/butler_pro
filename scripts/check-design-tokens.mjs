@@ -1,12 +1,12 @@
 // 设计 token 守护（挂 pnpm lint，防回潮闸；2026-10-07 架构重立后升 v2；
-// 2026-12-12 扩为双客户端：client 与 client-next 各扫各的 token 源与生成物）
-// 规则一：client/src 与 client-next/src 禁散写颜色 hex 与 black-alpha 阶——颜色唯一物理源是各自的 styles/tokens/
+// 2026-12-12 旧前端退场：只扫活动 client 的 token 源与生成物）
+// 规则一：client/src 禁散写颜色 hex 与 black-alpha 阶——颜色唯一物理源是 styles/tokens/
 // 规则二：禁 black 透明度阶工具类（text-black/45 等，应使用语义 token）
 // 规则三：.vue <style> 与 .css 禁「星号紧跟斜杠」的注释毒序列（提前闭合 CSS 注释、
 //          毒化后续整条规则——坑 53，e2e 空态用例曾靠它抓获）
-// 规则四：生成物新鲜度——各客户端 styles/theme-vars.css 必须与自己的 styles/tokens/ 派生结果一致
+// 规则四：生成物新鲜度——client 的 styles/theme-vars.css 必须与 styles/tokens/ 派生结果一致
 //          （改 tokens 忘了 pnpm tokens:build = 红；dev 下 vite 插件会自动再生成）
-// 规则五：var 名白名单——src 引用的 var(--bp-…) 与 var(--tbl-…) 必须在各自
+// 规则五：var 名白名单——src 引用的 var(--bp-…) 与 var(--tbl-…) 必须在其
 //          theme-vars.css 声明清单内（拼写错 = 静默失效、错色/错刻度难查）
 // 规则六：禁色板类与 white/black 亮色类——中性/状态一律语义类（bg-surface、
 //          text-body、border-line…）；色板是 tokens/ 的内部件，模板直写 = 绕过
@@ -19,13 +19,13 @@
 // 规则九：阴影字面量禁写——影四档封闭（xs/sm/md 微影三级 + overlay 弹层深投影），
 //          模板只写 shadow-* 语义类（任意值括号只许 var 消费），CSS box-shadow 一律
 //          var(--bp-shadow-*)；inset 结构性绘制与 none 豁免
-// 规则十：tokens 推导完备性——各自 registry.ts 的分类规则 + 例外表从 semantic.ts
+// 规则十：tokens 推导完备性——client 的 registry.ts 分类规则 + 例外表从 semantic.ts
 //          推导 --bp-*/--tbl-*。断言 tokens 各模块导出全部有 key 引用、key 可反向解析、
 //          var 名与工具类名不重复、无未归类键、推导非空、文字色键禁 --color-text-* 前缀
 // 规则十一：金额/数量的算术必须走 utils/money（Decimal），禁浮点取整与浮点累加
 // 规则十二（2026-12-12）：组件库色阶禁止绕过适配层——业务代码禁 AntD 预设色名，
 //          禁 @ant-design/colors，AntD token 名只允许出现在 styles/ 下
-// 白名单：各客户端 styles/ 目录（token 源头）；client 的打印体系（物理墨/宋体独立规则）
+// 白名单：client/src/styles/ 目录（token 源头）
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -39,26 +39,7 @@ const CLIENTS = [
     label: 'client',
     src: join(ROOT, 'client', 'src'),
     generator: 'client/scripts/generate-theme-vars.ts',
-    whitelist: [
-      join(ROOT, 'client', 'src', 'styles'),
-      join(ROOT, 'client', 'src', 'components', 'ui', 'print-paper-css.ts'),
-      join(ROOT, 'client', 'src', 'utils', 'print'),
-      join(ROOT, 'client', 'src', 'pages', 'sale', 'Print.vue'),
-      join(ROOT, 'client', 'src', 'pages', 'sale', 'PrintReturn.vue'),
-      join(ROOT, 'client', 'src', 'pages', 'inventory', 'StocktakePrint.vue'),
-      join(ROOT, 'client', 'src', 'pages', 'fund', 'Statement.vue'),
-      join(ROOT, 'client', 'src', 'pages', 'fund', 'StatementPrint.vue'),
-    ],
-    moneyExempt: [
-      join(ROOT, 'client', 'src', 'utils', 'money.ts'),
-      join(ROOT, 'client', 'src', 'pages', 'dev', 'ProTableDemo.vue'),
-    ],
-  },
-  {
-    label: 'client-next',
-    src: join(ROOT, 'client-next', 'src'),
-    generator: 'client-next/scripts/generate-theme-vars.ts',
-    whitelist: [join(ROOT, 'client-next', 'src', 'styles')],
+    whitelist: [join(ROOT, 'client', 'src', 'styles')],
     moneyExempt: [],
   },
 ];
