@@ -12,6 +12,23 @@ const options = [
     <div class="mx-auto flex max-w-3xl flex-col gap-4">
       <a-card title="Button">
         <div class="flex flex-wrap items-center gap-2">
+          <a-button
+            size="small"
+            data-size-probe="small"
+          >
+            小按钮
+          </a-button>
+          <a-button data-size-probe="medium">
+            中按钮
+          </a-button>
+          <a-button
+            size="large"
+            data-size-probe="large"
+          >
+            大按钮
+          </a-button>
+        </div>
+        <div class="mt-2 flex flex-wrap items-center gap-2">
           <a-button>默认</a-button>
           <a-button type="primary">
             主操作
