@@ -80,6 +80,7 @@ const MONEY_ACCUM_RE = /reduce\(\s*\([^)]*\)\s*=>\s*[^;]*?[-+][^;]*?(?:Number|to
 const ANTD_PRESET_COLOR_RE = /\bcolor=["'](?:red|volcano|orange|gold|yellow|lime|green|cyan|blue|geekblue|purple|magenta|pink|grey|gray)["']/;
 const ANTD_COLORS_IMPORT_RE = /from\s+['"]@ant-design\/colors['"]/;
 const ANTD_TOKEN_NAME_RE = /\bcolor(?:Primary|Success|Warning|Error|Info|Bg|Text|Border|Fill|Split)[A-Za-z0-9]*\b/;
+const ANTD_STATUS_TAG_RE = /<a-tag\b[^>]*\bcolor=["'](?:success|warning|error|processing)["']/;
 const LINE_HEIGHT_ONE_RE = /line-height:\s*1(?:;|\s|$)/;
 
 function walk(dir, out = []) {
@@ -196,6 +197,13 @@ for (const client of CLIENTS) {
     const rel = relative(ROOT, file);
     const moneyExempt =
       client.moneyExempt.some((w) => file === w) || file.endsWith('.test.ts');
+    if (file.endsWith('.vue')) {
+      const statusTag = ANTD_STATUS_TAG_RE.exec(text);
+      if (statusTag) {
+        const line = text.slice(0, statusTag.index).split(/\r?\n/).length;
+        push(client, `${rel}:${line} 业务状态标签必须用 StatusTag，a-tag 禁止状态预设色: ${statusTag[0].slice(0, 90)}`);
+      }
+    }
     text.split(/\r?\n/).forEach((line, i) => {
       if (HEX_RE.test(line)) push(client, `${rel}:${i + 1} 散写颜色 hex（颜色唯一源 = styles/tokens/）: ${line.trim().slice(0, 90)}`);
       if (BLACK_ALPHA_RE.test(line)) push(client, `${rel}:${i + 1} black 透明度阶（应使用语义 token）: ${line.trim().slice(0, 90)}`);
