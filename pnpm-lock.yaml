@@ -132,6 +132,9 @@ importers:
       '@fontsource-variable/inter':
         specifier: 5.3.0
         version: 5.3.0
+      antdv-next:
+        specifier: 1.8.5
+        version: 1.8.5(date-fns@4.4.0)(vue@3.5.47(typescript@5.9.3))
       pinia:
         specifier: 4.1.0
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3))
@@ -320,6 +323,33 @@ packages:
     resolution: {integrity: sha512-/PZmyAlb2NGWPikRRuiWLdfHQd8Wrx6lX4HqvTcaDhlU43M3T0ud4PH2T3QDp7BzHYY92xtD8iPxX2asg67G1A==}
     engines: {node: ^18.19.1 || ^20.11.1 || >=22.0.0, npm: ^6.11.0 || ^7.5.6 || >=8.0.0, yarn: '>= 1.13.0'}
 
+  '@ant-design/colors@7.2.1':
+    resolution: {integrity: sha512-lCHDcEzieu4GA3n8ELeZ5VQ8pKQAWcGGLRTQ50aQM2iqPpq2evTxER84jfdPvsPAtEcZ7m44NI45edFMo8oOYQ==}
+
+  '@ant-design/colors@8.0.1':
+    resolution: {integrity: sha512-foPVl0+SWIslGUtD/xBr1p9U4AKzPhNYEseXYRRo5QSzGACYZrQbe11AYJbYfAWnWSpGBx6JjBmSeugUsD9vqQ==}
+
+  '@ant-design/fast-color@2.0.6':
+    resolution: {integrity: sha512-y2217gk4NqL35giHl72o6Zzqji9O7vHh9YmhUVkPtAOpoTCH4uWxo/pr4VE8t0+ChEPs0qo4eJRC5Q1eXWo3vA==}
+    engines: {node: '>=8.x'}
+
+  '@ant-design/fast-color@3.0.1':
+    resolution: {integrity: sha512-esKJegpW4nckh0o6kV3Tkb7NPIZYbPnnFxmQDUmL08ukXZAvV85TZBr70eGuke/CIArLaP6aw8lt9KILjnWuOw==}
+    engines: {node: '>=8.x'}
+
+  '@ant-design/icons-svg@4.6.0':
+    resolution: {integrity: sha512-PRomU725ABMf/lnQp5HiB7my1kjEbFY0D10N4lXYxK6TIB1gKjIVD5MRThpDaezLgw1D774J8eOeeDB0M6wHrQ==}
+
+  '@antdv-next/cssinjs@1.2.1':
+    resolution: {integrity: sha512-mKFoVMjX9AwhX9pX3egpRr2Fk8Tap6nQ9TRwvq2JWJfa/ZU47YeghlDt7Me6sm8aGRH+M5rg0gBxF4PlR6rIBw==}
+    peerDependencies:
+      vue: '>=3.2.0'
+
+  '@antdv-next/icons@1.1.2':
+    resolution: {integrity: sha512-Ul4me4fx72VqA9xPYf9JVjlHq1PXO4JWGJGDtr9vPZfZYowFWDMjd7NeME1APYrJosVTMbJsArRMURbEGwbliA==}
+    peerDependencies:
+      vue: '>=3.2.0'
+
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
     engines: {node: '>=6.9.0'}
@@ -362,6 +392,10 @@ packages:
     resolution: {integrity: sha512-ewaBwtMMn8yE9QWL1HFqeLuUYn+x99czIYeK+zy0Be6RvVsSLbXf8T9/MO4u9WUHBtmAfjLbIBNbQUvPuDRE/Q==}
     engines: {node: ^22.18.0 || >=24.11.0}
     hasBin: true
+
+  '@babel/runtime@7.29.17':
+    resolution: {integrity: sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==}
+    engines: {node: '>=6.9.0'}
 
   '@babel/types@7.29.18':
     resolution: {integrity: sha512-mE7CnaDw8d6YZeACu9N6OVAI/XJ0G4QmWGBfQ0jC+1UOvZheAwPeygLhDZ1sCce9lR4q/NuCfa4r6Jqs86Mgcg==}
@@ -408,6 +442,9 @@ packages:
 
   '@emotion/hash@0.8.0':
     resolution: {integrity: sha512-kBJtf7PH6aWwZ6fka3zQ0p6SBYzx4fl1LoZXE2RrnYST9Xljm7WfKJrU4g/Xr3Beg72MLrp1AWNUmuYJTL7Cow==}
+
+  '@emotion/unitless@0.7.5':
+    resolution: {integrity: sha512-OWORNpfjMsSSUBVrRBVGECkhWcULOAJz9ZW8uK9qgxD+87M7jHRcvh/A96XXNhXTLmKcoYSQtBEX7lHMO7YRwg==}
 
   '@esbuild/aix-ppc64@0.27.7':
     resolution: {integrity: sha512-EKX3Qwmhz1eMdEJokhALr0YiD0lhQNwDqkPYyPhiSwKrh7/4KRjQc04sZ8db+5DVVnZ1LmbNDI1uAMPEUBnQPg==}
@@ -1915,6 +1952,225 @@ packages:
     resolution: {integrity: sha512-YR65gGdGvTUAWLldC3xLOvOzamdGzB4A5/N8rehEaHs3Zvoe39BhgY+u0SPch1OvrVTfLcc55wsSgK2NcnTS/A==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
+  '@v-c/async-validator@1.0.3':
+    resolution: {integrity: sha512-OyqCL5kHOincyHUVt4jrMV2PA+9Mu/jz2QEfNXtpbRiivju+IF6eRcVttOhiZJzheEGOfhfTdKUfcwTzcRYvnw==}
+
+  '@v-c/cascader@1.1.8':
+    resolution: {integrity: sha512-auZbKI94/Qbyc/Cm4mX5+0yB3x7a3CMxJBn9LstjSoDeOtGZQVsCV17CauNxA7hMW+4nSs2I85G26wYP4obPtA==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/checkbox@1.0.3':
+    resolution: {integrity: sha512-Wob3LXSt5UqFVVJIOYinCyyq4utzELV1VeCgx+wWWljJYprk5bP22tYFyw29JugYDj+3SRbcMAjB8opMmjqSmQ==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/collapse@1.0.4':
+    resolution: {integrity: sha512-87JWmQj3ZgqzNkiX/TFzbRYWp556QHTEwEFWz6otvuH/p2IofpEgkbwsSKEnBOoyE8JwWPii3KfNiVjO34qc9A==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/color-picker@1.1.1':
+    resolution: {integrity: sha512-dvIWF7oBk1Tsw3pNEaO7K/PEu79y56YAVvUzZWPKHHz+qNjupctixyNGvLwAWy39uBDGKqAt2IZD9zJ0TYvjaQ==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/dialog@1.2.4':
+    resolution: {integrity: sha512-UpT5YIB9K0VuGcGxp0b61uV9+jeQZZmIUPlPKnMHk/lh6GFNHdrxt886EOBZHCUQe0O6M1cUcMd7qI7+9AIUvQ==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/drawer@1.0.10':
+    resolution: {integrity: sha512-3htiremo3hG7dbNVrtFOs3shCohUmA4CiRG9XVvW3NkogSp5ygs3r/imQeoUtiAa9XpQkq9ezj1HCjxriYzWpA==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/dropdown@1.1.3':
+    resolution: {integrity: sha512-6qyNoW3EwoX72a9HcPZaBVm8WzD/Uw2PgF8xLbV4o6N/Kp2+EebM8oQsqjSZxN0xn6QVbIjABNT5UDOrFJrzmg==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/image@1.1.6':
+    resolution: {integrity: sha512-23P+6nYfLXQnsv6iFBIDSBM5ltzI/2P8NCJlkMYQU5SvIzkRiaNlzQpSICs1nyAO8WpUZcYzXsTp1jCVxtBSFQ==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/input-number@1.2.3':
+    resolution: {integrity: sha512-fKoQnaM6+r09hgQL32CCjG9BMR2Jsd/F5a0ZFQ0xGzopklRbW7BAXUXbH36btDFe/TXlDwmRnksxhEkwpVuM5g==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/input@1.3.3':
+    resolution: {integrity: sha512-zUaGdc79NDwKer3UOVNjs6nP/dBvZeAQUUDhpZgYqQsqW1WvCB5KKYKEg4sGVqEMOZFXZAPzs3lCSx/OPUoG0w==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/listy@1.2.2':
+    resolution: {integrity: sha512-f/L782qeniGTaOPg4LetYx+kKwrU5aAMD27T5uVtM8NX8169+7TbcDKDoM9uJUCF1Tf6HcinXgULtC6QxyD7Tw==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/mentions@1.3.1':
+    resolution: {integrity: sha512-DyYhRQuxLdRDDkoWK5FSTR8eKHfMy/4V3E5NGOgpEgkjMZkUbWWyYORfFtf9LylBujVS3ZhHMRIzhCQvX3F7DQ==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/menu@1.4.9':
+    resolution: {integrity: sha512-CKEnS72Q3IYw+9tBC7IeMA1ccdZ/+CeqgcLhzl3FYlhQtJfVHjkg8Xh1XupzEjwSalA4IrsGaes4Z1JyH2bm+Q==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/mini-decimal@1.0.3':
+    resolution: {integrity: sha512-Lsfj3X11kHplXbDQdbu33dDbXeTYBT3Clh3niA/6amB4bBmbmjONMshICmEY2jjApGPI2fJxcNehpN+ZN4sMOA==}
+
+  '@v-c/mutate-observer@1.0.4':
+    resolution: {integrity: sha512-+DYqU9LmK3lBtXbTzyAe1yVUeXmQyEtLJVBcEMrr4GyLMCoRdPgCv9GzQ6sA/rFM22mardRIJBzps0WqLUPXQQ==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/notification@2.0.8':
+    resolution: {integrity: sha512-L9VfG7/hdTX9i624+N86UkJphabwbLySWjy0oJEruwkOzw8WCwag/h9F/+DBrv1hmfjy6DCB5WShuIa1HmPzrQ==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/overflow@1.1.3':
+    resolution: {integrity: sha512-FpG1USVC+6HZKCLf8m2gsR2Jd1FBIsQjDkXLLxI4NSwLPEsWzFy1B6ZGjcWf4Cn/zFh4SZ/XADEwHo1hFMf77g==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/pagination@1.3.3':
+    resolution: {integrity: sha512-ytyhg7e9H4pE1FjNeGpYFXgfSp+ay0rrp5442ZNsVK7z72HpT43nkw2c67zsHtEri6CiAFr0+1n0lLhzs8x6XA==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/picker@1.7.4':
+    resolution: {integrity: sha512-2MWQr5jJ7THLpaAVjuaZiOBuT4xx0ScfxoU7+wAOdBH+8xdeWLHbgkUDQ2CO6okdMk33aby/Us9GZDJp9IowIQ==}
+    peerDependencies:
+      date-fns: '>= 2.x'
+      dayjs: '>= 1.x'
+      luxon: '>= 3.x'
+      moment: '>= 2.x'
+      vue: ^3.0.0
+    peerDependenciesMeta:
+      date-fns:
+        optional: true
+      dayjs:
+        optional: true
+      luxon:
+        optional: true
+      moment:
+        optional: true
+
+  '@v-c/portal@1.0.9':
+    resolution: {integrity: sha512-Pe0TX/hpw72txq7jIbUGh11IVGK9pGouqK1sVl7sc2IXcOHvXp8a0hkm7kxGm+6mHIG+B/Ldrc3S7F4nnRT1HQ==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/progress@1.1.1':
+    resolution: {integrity: sha512-5yfw8zqlu7KYzT6hZaDkHUBt2d802ftc997fLfFYSypX7xUSii1abRy25N16yd/+F3R2qEmf7AxY4ec9PT7Zfw==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/qrcode@1.0.3':
+    resolution: {integrity: sha512-YA0pXSbLmYO9Mo72aIS1xqqqssLFAlEKLTs9FyVryihXGdDWkTZo9KkBpl48bhJ8jkFHgBdS/rgPoGdDU57cWw==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/rate@1.0.2':
+    resolution: {integrity: sha512-9QfdBV/cEG1AtDIpi+oCJ3B3Ts7gmHRU/KpGtDnDm3he8sx4lcGn4FMx0qo4OGx7M+xutTejX4cSbg7FtP1jbA==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/resize-observer@1.1.5':
+    resolution: {integrity: sha512-lkM2VM+98//i0obCh3vdJ9bJStacvEvId7vClvjTVbuGyheh1V6DJ6oId0XUSoItT1h6wzOFDICpJAkVOkMEpw==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/segmented@1.0.7':
+    resolution: {integrity: sha512-kH5wBQCx8dT9hrxPo2k03BqigCSJK6U7yAYE+0IsPD3SlJTBMfCunAiNy3+8DkcjTtys/69hm7vco92MYGsEZg==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/select@1.3.5':
+    resolution: {integrity: sha512-B3P7v0VrPYwg54oVj3pwyeesfAh0gJ4X+YMRrG0SDstpKl6y/rmcbd8LFxekVH7sKhuZwY7Q/TsyfbZVKW5f/g==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/slick@1.0.4':
+    resolution: {integrity: sha512-5DO0Au6OwTze8CgzrmrmEah/ndjc9S2yXSZj6nZddgtK8TB6JO6scgpfFSNGm90WRuoAQ3MbjyBJ3ydzeVeWuw==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/slider@1.1.7':
+    resolution: {integrity: sha512-rsrGZgnc3gcioI4qrseudfBrbE/U+UnM8oisxRPC4MUdCNJyuj7qDmJHXj9Ev1laZAKqOdy+NdLfD12/dA3twg==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/steps@1.0.7':
+    resolution: {integrity: sha512-/vsQEhmd9eOuPKNwxnOcnHgDx4+vtbNfnUoeGUFemq0Sc/DByeM+N/Y9exN15qK7uSPrwYSp4HZVGDhQQvW6gw==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/switch@1.0.2':
+    resolution: {integrity: sha512-WDuDgZcwv93BDWQgV+blxvdUuNOmfkCCGSFFs3/Q6t6a6OYqCblenu0ydnP+UMHJowSwu4NZ6fTnSvvkI80DzQ==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/table@1.3.8':
+    resolution: {integrity: sha512-UlWMyEbVBLHhBddkuUqK+kPtTwyAHMosa7nV/Q62EkgH0bsMBLjU2tWk7BAmFLcUBLE4bAm8vKLv+TdHTH4mpw==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/tabs@1.4.6':
+    resolution: {integrity: sha512-rAjdEVsHHhYcfJzVEW2fuEGNsl/d0jBlJteT0qIpnuogWAjrExSMVHIpEiYPxBLu8WfeTYd46D8Ebjj2JjDgBw==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/textarea@1.2.2':
+    resolution: {integrity: sha512-atxVOb68OKUQpYRKvxfyHn+6NPDxXo057deBEEPupvNma765igDW+/TetfIHM7GDu9wVe2vqpgWK1guqnujmQQ==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/tooltip@1.1.5':
+    resolution: {integrity: sha512-AWq+MPU5p7NwyP4eqZ82O6AqhKHVmLgET/6jCZPfFll1tJUlTyrw/yNic6lb6mT9bdGSxYziip6dmoauM3E/+Q==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/tour@1.1.7':
+    resolution: {integrity: sha512-z36gN59ZcUsVUkPS5nbHG+Are8qfo2cEHoaMkFQxsJGvaCK9vX3HOKs0RpXj3ugKbhcHDpwXc01HvWhfd1UVuw==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/tree-select@1.1.4':
+    resolution: {integrity: sha512-HivoI1+CCT1roArVvlVwJC1BMyTQNDiWYgL/696eWCAEIPZw5QHfHOPsSr4c9jj6Bb9vlfU6kzkhYr1UqwR83A==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/tree@1.2.7':
+    resolution: {integrity: sha512-PxTovZ6qJvfdXRWa2Z/eWv8BKlILtLGY8LloAQLQ7xTVElRSaFRgIgHlDo/4rWW547FbtUbEMV3khWJcZzHy5A==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/trigger@1.1.9':
+    resolution: {integrity: sha512-fjM8KsE79usd7V6dJ+3hv2UwnTQqBq8rh3Zv3SHh04SXlMmIwmzBEFCN8tdwpTRa94QlDh646fzQt0OLIfxtJg==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/upload@1.1.3':
+    resolution: {integrity: sha512-KiPNBFEbLpsq5+O56HaGXaP4NIU6buu1JDPZ3tCyAZ2J3ItBHSvlpGJWliBBPOxHPtokjcBZ73ztJfVFcurn7Q==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/util@1.4.4':
+    resolution: {integrity: sha512-V06qwsCE4GZ7OtrQ486MwPVNlYEzNnv7ST/v2gBa0UPahuR/UoMUaOC0bk+zRDE1wXCCEuatKnP+K/rs3Kd2oA==}
+    peerDependencies:
+      vue: ^3.0.0
+
+  '@v-c/virtual-list@1.1.8':
+    resolution: {integrity: sha512-rRruWv7p7und70xfH0fQJdTRDQ7KG1PWKvI3yauziywkKWcmngdgyl+o5BKFx/6+aLu+CyV6AqHC2qFcRpm8Zg==}
+    peerDependencies:
+      vue: ^3.0.0
+
   '@visx/curve@4.0.1-alpha.0':
     resolution: {integrity: sha512-jRu61Uz274pV1zyioXmboyrLutYbnKsgjj4njSGCnhdXj5GkZvZbg+ThDb6oOzoAnJOBRLz4rzPlWvNJOzuVMg==}
 
@@ -2081,15 +2337,28 @@ packages:
   '@vue/shared@3.5.47':
     resolution: {integrity: sha512-MrIBiAoWPEs9NBg2ZElTghaUMDfpVL+Zbogw31saY9vmHXShBncOAUzuYkAVASRWB3AsDhgCcn8L9LDG7Lez2Q==}
 
+  '@vueuse/core@14.4.0':
+    resolution: {integrity: sha512-X4WHz1HlCzCBoYXesUkifzzWBAcZgXG8Fi5iNPQg/epdzOB3gu8Fawj3hvuwYR1nGcXGnvxwYYcUC/71++svtQ==}
+    peerDependencies:
+      vue: ^3.5.0
+
   '@vueuse/core@15.0.0':
     resolution: {integrity: sha512-Zv67h5mrk7YHDJsRObx+DXaCBz6RKBUpxqLesJ+3xZNPG6yuQs7ja7kg3veFrrouYLWAqydQ7CwGEbLVxB43Ng==}
     engines: {node: '>=22'}
     peerDependencies:
       vue: ^3.5.0
 
+  '@vueuse/metadata@14.4.0':
+    resolution: {integrity: sha512-swx/255R6JyHZFJhx845iz5CRWDZdCfvkZOpACWc5+c5WHcG24mv8gUT1WIdFQaHt6dq79rvILd9QnCWiyVm9g==}
+
   '@vueuse/metadata@15.0.0':
     resolution: {integrity: sha512-sfWE5LADAKJ0KnjtGliMdSN8Ij/L7uP6rXIZlgPloAI4zvvefbw6H5Lt7KJA6RqQOYgVqWF5Guj50HHMIzygBg==}
     engines: {node: '>=22'}
+
+  '@vueuse/shared@14.4.0':
+    resolution: {integrity: sha512-JRgY90Sz8DDtPMsaDflvPMp9xYk69JZAmbuDvAquUVXKr2gEjqtzGNTTthLfckH0BzBqvnu31gb4a8TGLRe79g==}
+    peerDependencies:
+      vue: ^3.5.0
 
   '@vueuse/shared@15.0.0':
     resolution: {integrity: sha512-vbNXhGrbV53xPOMSyOzMHQRvhMgZf7oNDw2RChUetVxwTIEkInQ1joZ9JbT0G3z2n2AJNjvmCWeM9ySYrnvogA==}
@@ -2234,6 +2503,9 @@ packages:
   ansis@4.2.0:
     resolution: {integrity: sha512-HqZ5rWlFjGiV0tDm3UxxgNRqsOTniqoKZu0pIAfh7TZQMGuZK+hH0drySty0si0QXj1ieop4+SkSfPZBPPkHig==}
     engines: {node: '>=14'}
+
+  antdv-next@1.8.5:
+    resolution: {integrity: sha512-ldn5BxG0fc1KUGhw0IQMYdIOGFxe0B0xpcv6IVIO3Nfpz09Z5LkPTFPXB0QochIPCbfIZ/kGxTOk6791APtKKQ==}
 
   any-promise@1.3.0:
     resolution: {integrity: sha512-7UvmKalWRt1wgjL1RrGxoSJW/0QZFIegpeGvZG9kjp8vrRu55XTHbwnqq2GpXm9uLbcuhxm3IqX9OB4MZR1b2A==}
@@ -2484,6 +2756,9 @@ packages:
   comment-json@5.0.0:
     resolution: {integrity: sha512-uiqLcOiVDJtBP8WGkZHEP+FZIhTzP1dxvn59EfoYUi9gqupjrBWVQkO2atDrbnKPwLeotFYDsuNb26uBMqB+hw==}
     engines: {node: '>= 6'}
+
+  compute-scroll-into-view@3.2.2:
+    resolution: {integrity: sha512-X+jf3y2j3TbtxA3fq3/kBNiSnD1QlIChiIQdAc2Yo1LtOc0yjO1TzgxWJf8PwtKPGgSvSfWUlVvrb7vGx1eYWA==}
 
   concat-map@0.0.1:
     resolution: {integrity: sha512-/Srv4dswyQNBfohGpz9o6Yb3Gz3SrUDqBH5rTuhGR7ahtlbYKnVxw2bCFMRljaA7EXHaXZ8wsHdodFvbkhKmqg==}
@@ -2800,6 +3075,9 @@ packages:
 
   es-toolkit@1.51.0:
     resolution: {integrity: sha512-zC2lQGkM7QX+Gm6iM3+WIdZJzthsEd14LvRNJneSO2hzyz/zNBENR8+YXWo1cKxgPBtV6ksPYHELbcwBRzmdCw==}
+
+  es-toolkit@1.52.0:
+    resolution: {integrity: sha512-XTNEJQh1tY1ZJVcf6ayP/2n4ZPyaHlW2FWs7xvw5ddPuhUVjLD3olQVQS7kf58JbAB48iL0uL/jerTrjtV3lDA==}
 
   esbuild@0.27.7:
     resolution: {integrity: sha512-IxpibTjyVnmrIQo5aqNpCgoACA/dTKLTlhMHihVHhdkxKyPO1uBBthumT0rdHmcsk9uMonIWS0m4FljWzILh3w==}
@@ -4217,6 +4495,9 @@ packages:
     resolution: {integrity: sha512-Xf0nWe6RseziFMu+Ap9biiUbmplq6S9/p+7w7YXP/JBHhrUDDUhwa+vANyubuqfZWTveU//DYVGsDG7RKL/vEw==}
     engines: {node: '>=0.10.0'}
 
+  resize-observer-polyfill@1.5.1:
+    resolution: {integrity: sha512-LwZrotdHOo12nQuZlHEmtuXdqGoOD0OhaxopaNFxWzInpEgaLWoVuAMbTzixuosCx2nEG58ngzW3vxdWoxIgdg==}
+
   resolve-from@4.0.0:
     resolution: {integrity: sha512-pb/MYmXstAkysRFx8piNI1tGFNQIFA3vkE3Gq4EuA1dF6gHp/+vgZqsCGJapvy8N3Q+4o7FwvquPJcnZ7RYy4g==}
     engines: {node: '>=4'}
@@ -4302,6 +4583,9 @@ packages:
   schema-utils@4.3.3:
     resolution: {integrity: sha512-eflK8wEtyOE6+hsaRVPxvUKYCpRgzLqDTb8krvAsRIwOGlHoSgYLgBXoubGgLd2fT41/OUYdb48v4k4WWHQurA==}
     engines: {node: '>= 10.13.0'}
+
+  scroll-into-view-if-needed@3.2.1:
+    resolution: {integrity: sha512-dgeJvJhSV9MY6hyhtsivbSxHoZVm+lumsWTObtUdAchJflwOGmKKHNkEpU8pVYMomZ8h/yrfzVQkcPlObQNDWQ==}
 
   scule@1.3.0:
     resolution: {integrity: sha512-6FtHJEvt+pVMIB9IBY+IcCJ6Z5f1iQnytgyfKMhDKgmzYG+TeH/wx1y3l27rshSbLiSanrR9ffZDrEsmjlQF2g==}
@@ -4466,6 +4750,9 @@ packages:
     resolution: {integrity: sha512-ki4hZQfh5rX0QDLLkOCj+h+CVNkqmp/CMf8v8kZpkNVK6jGQooMytqzLZYUVYIZcFZ6yDB70EfD8POcFXiF5oA==}
     engines: {node: '>=18'}
 
+  stylis@4.4.0:
+    resolution: {integrity: sha512-5Z9ZpRzfuH6l/UAvCPAPUo3665Nk2wLaZU3x+TLHKVzIz33+sbJqbtrYoC3KD4/uVOr2Zp+L0LySezP9OHV9yA==}
+
   sucrase@3.35.1:
     resolution: {integrity: sha512-DhuTmvZWux4H1UOnWMB3sk0sbaCVOoQZjv8u1rDoTV0HTdGem9hkAZtl4JZy8P2z4Bg0nT+YMeOFyVr4zcG5Tw==}
     engines: {node: '>=16 || 14 >=14.17'}
@@ -4555,6 +4842,10 @@ packages:
 
   thenify@3.3.1:
     resolution: {integrity: sha512-RVZSIV5IG10Hk3enotrhvz0T9em6cyHBLkH/YAZuKqd8hRkKhSfCGIcP2KUY0EPxndzANBmNllzWPwak+bheSw==}
+
+  throttle-debounce@5.0.2:
+    resolution: {integrity: sha512-B71/4oyj61iNH0KeCamLuE2rmKuTO5byTOSVwECM5FA7TiAiAW+UqTKZ9ERueC4qvgSttUhdmq1mXC3kJqGX7A==}
+    engines: {node: '>=12.22'}
 
   tinyexec@0.3.2:
     resolution: {integrity: sha512-KQQR9yN7R5+OSwaK0XQoj22pwHoTlgYqmUscPYoknOoWCWfj/5/ABTMRi69FrKU5ffPVh5QcFikpWJI/P1ocHA==}
@@ -5178,6 +5469,38 @@ snapshots:
     transitivePeerDependencies:
       - chokidar
 
+  '@ant-design/colors@7.2.1':
+    dependencies:
+      '@ant-design/fast-color': 2.0.6
+
+  '@ant-design/colors@8.0.1':
+    dependencies:
+      '@ant-design/fast-color': 3.0.1
+
+  '@ant-design/fast-color@2.0.6':
+    dependencies:
+      '@babel/runtime': 7.29.17
+
+  '@ant-design/fast-color@3.0.1': {}
+
+  '@ant-design/icons-svg@4.6.0': {}
+
+  '@antdv-next/cssinjs@1.2.1(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@emotion/hash': 0.8.0
+      '@emotion/unitless': 0.7.5
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      csstype: 3.2.4
+      stylis: 4.4.0
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@antdv-next/icons@1.1.2(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@ant-design/colors': 7.2.1
+      '@ant-design/icons-svg': 4.6.0
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
   '@babel/code-frame@7.29.7':
     dependencies:
       '@babel/helper-validator-identifier': 7.29.7
@@ -5207,6 +5530,8 @@ snapshots:
   '@babel/parser@8.1.6':
     dependencies:
       '@babel/types': 8.1.6
+
+  '@babel/runtime@7.29.17': {}
 
   '@babel/types@7.29.18':
     dependencies:
@@ -5247,6 +5572,8 @@ snapshots:
   '@electric-sql/pglite@0.4.3': {}
 
   '@emotion/hash@0.8.0': {}
+
+  '@emotion/unitless@0.7.5': {}
 
   '@esbuild/aix-ppc64@0.27.7':
     optional: true
@@ -6378,8 +6705,7 @@ snapshots:
 
   '@types/sortablejs@1.15.9': {}
 
-  '@types/web-bluetooth@0.0.21':
-    optional: true
+  '@types/web-bluetooth@0.0.21': {}
 
   '@typescript-eslint/eslint-plugin@8.68.0(@typescript-eslint/parser@8.68.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.9.3))(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.9.3)':
     dependencies:
@@ -6471,6 +6797,258 @@ snapshots:
     dependencies:
       '@typescript-eslint/types': 8.68.0
       eslint-visitor-keys: 5.0.1
+
+  '@v-c/async-validator@1.0.3': {}
+
+  '@v-c/cascader@1.1.8(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/select': 1.3.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/tree': 1.2.7(vue@3.5.47(typescript@5.9.3))
+      '@v-c/trigger': 1.1.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/checkbox@1.0.3(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/collapse@1.0.4(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/color-picker@1.1.1(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@ant-design/fast-color': 3.0.1
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/dialog@1.2.4(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/portal': 1.0.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/drawer@1.0.10(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/portal': 1.0.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/dropdown@1.1.3(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/trigger': 1.1.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/image@1.1.6(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/portal': 1.0.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/input-number@1.2.3(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/input': 1.3.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/mini-decimal': 1.0.3
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/input@1.3.3(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/listy@1.2.2(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/portal': 1.0.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/resize-observer': 1.1.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      '@v-c/virtual-list': 1.1.8(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/mentions@1.3.1(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/input': 1.3.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/menu': 1.4.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/textarea': 1.2.2(vue@3.5.47(typescript@5.9.3))
+      '@v-c/trigger': 1.1.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/menu@1.4.9(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/overflow': 1.1.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/trigger': 1.1.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/mini-decimal@1.0.3': {}
+
+  '@v-c/mutate-observer@1.0.4(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/resize-observer': 1.1.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/notification@2.0.8(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/overflow@1.1.3(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/resize-observer': 1.1.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/pagination@1.3.3(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/picker@1.7.4(date-fns@4.4.0)(dayjs@1.11.23)(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/overflow': 1.1.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/resize-observer': 1.1.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/trigger': 1.1.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+    optionalDependencies:
+      date-fns: 4.4.0
+      dayjs: 1.11.23
+
+  '@v-c/portal@1.0.9(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/progress@1.1.1(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/qrcode@1.0.3(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/rate@1.0.2(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/resize-observer@1.1.5(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      resize-observer-polyfill: 1.5.1
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/segmented@1.0.7(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/select@1.3.5(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/overflow': 1.1.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/trigger': 1.1.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      '@v-c/virtual-list': 1.1.8(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/slick@1.0.4(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      es-toolkit: 1.52.0
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/slider@1.1.7(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/steps@1.0.7(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/switch@1.0.2(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/table@1.3.8(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/resize-observer': 1.1.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      '@v-c/virtual-list': 1.1.8(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/tabs@1.4.6(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/dropdown': 1.1.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/menu': 1.4.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/overflow': 1.1.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/resize-observer': 1.1.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/textarea@1.2.2(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/input': 1.3.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/resize-observer': 1.1.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/tooltip@1.1.5(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/trigger': 1.1.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/tour@1.1.7(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/portal': 1.0.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/trigger': 1.1.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/tree-select@1.1.4(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/select': 1.3.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/tree': 1.2.7(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/tree@1.2.7(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      '@v-c/virtual-list': 1.1.8(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/trigger@1.1.9(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/portal': 1.0.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/resize-observer': 1.1.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/upload@1.1.3(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/util@1.4.4(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      vue: 3.5.47(typescript@5.9.3)
+
+  '@v-c/virtual-list@1.1.8(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@v-c/resize-observer': 1.1.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
 
   '@visx/curve@4.0.1-alpha.0':
     dependencies:
@@ -6762,6 +7340,13 @@ snapshots:
 
   '@vue/shared@3.5.47': {}
 
+  '@vueuse/core@14.4.0(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@types/web-bluetooth': 0.0.21
+      '@vueuse/metadata': 14.4.0
+      '@vueuse/shared': 14.4.0(vue@3.5.47(typescript@5.9.3))
+      vue: 3.5.47(typescript@5.9.3)
+
   '@vueuse/core@15.0.0(vue@3.5.42(typescript@5.9.3))':
     dependencies:
       '@types/web-bluetooth': 0.0.21
@@ -6770,8 +7355,14 @@ snapshots:
       vue: 3.5.42(typescript@5.9.3)
     optional: true
 
+  '@vueuse/metadata@14.4.0': {}
+
   '@vueuse/metadata@15.0.0':
     optional: true
+
+  '@vueuse/shared@14.4.0(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      vue: 3.5.47(typescript@5.9.3)
 
   '@vueuse/shared@15.0.0(vue@3.5.42(typescript@5.9.3))':
     dependencies:
@@ -6932,6 +7523,62 @@ snapshots:
       color-convert: 2.0.1
 
   ansis@4.2.0: {}
+
+  antdv-next@1.8.5(date-fns@4.4.0)(vue@3.5.47(typescript@5.9.3)):
+    dependencies:
+      '@ant-design/colors': 8.0.1
+      '@ant-design/fast-color': 3.0.1
+      '@antdv-next/cssinjs': 1.2.1(vue@3.5.47(typescript@5.9.3))
+      '@antdv-next/icons': 1.1.2(vue@3.5.47(typescript@5.9.3))
+      '@v-c/async-validator': 1.0.3
+      '@v-c/cascader': 1.1.8(vue@3.5.47(typescript@5.9.3))
+      '@v-c/checkbox': 1.0.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/collapse': 1.0.4(vue@3.5.47(typescript@5.9.3))
+      '@v-c/color-picker': 1.1.1(vue@3.5.47(typescript@5.9.3))
+      '@v-c/dialog': 1.2.4(vue@3.5.47(typescript@5.9.3))
+      '@v-c/drawer': 1.0.10(vue@3.5.47(typescript@5.9.3))
+      '@v-c/dropdown': 1.1.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/image': 1.1.6(vue@3.5.47(typescript@5.9.3))
+      '@v-c/input': 1.3.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/input-number': 1.2.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/listy': 1.2.2(vue@3.5.47(typescript@5.9.3))
+      '@v-c/mentions': 1.3.1(vue@3.5.47(typescript@5.9.3))
+      '@v-c/menu': 1.4.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/mutate-observer': 1.0.4(vue@3.5.47(typescript@5.9.3))
+      '@v-c/notification': 2.0.8(vue@3.5.47(typescript@5.9.3))
+      '@v-c/pagination': 1.3.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/picker': 1.7.4(date-fns@4.4.0)(dayjs@1.11.23)(vue@3.5.47(typescript@5.9.3))
+      '@v-c/progress': 1.1.1(vue@3.5.47(typescript@5.9.3))
+      '@v-c/qrcode': 1.0.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/rate': 1.0.2(vue@3.5.47(typescript@5.9.3))
+      '@v-c/resize-observer': 1.1.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/segmented': 1.0.7(vue@3.5.47(typescript@5.9.3))
+      '@v-c/select': 1.3.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/slick': 1.0.4(vue@3.5.47(typescript@5.9.3))
+      '@v-c/slider': 1.1.7(vue@3.5.47(typescript@5.9.3))
+      '@v-c/steps': 1.0.7(vue@3.5.47(typescript@5.9.3))
+      '@v-c/switch': 1.0.2(vue@3.5.47(typescript@5.9.3))
+      '@v-c/table': 1.3.8(vue@3.5.47(typescript@5.9.3))
+      '@v-c/tabs': 1.4.6(vue@3.5.47(typescript@5.9.3))
+      '@v-c/textarea': 1.2.2(vue@3.5.47(typescript@5.9.3))
+      '@v-c/tooltip': 1.1.5(vue@3.5.47(typescript@5.9.3))
+      '@v-c/tour': 1.1.7(vue@3.5.47(typescript@5.9.3))
+      '@v-c/tree': 1.2.7(vue@3.5.47(typescript@5.9.3))
+      '@v-c/tree-select': 1.1.4(vue@3.5.47(typescript@5.9.3))
+      '@v-c/trigger': 1.1.9(vue@3.5.47(typescript@5.9.3))
+      '@v-c/upload': 1.1.3(vue@3.5.47(typescript@5.9.3))
+      '@v-c/util': 1.4.4(vue@3.5.47(typescript@5.9.3))
+      '@v-c/virtual-list': 1.1.8(vue@3.5.47(typescript@5.9.3))
+      '@vueuse/core': 14.4.0(vue@3.5.47(typescript@5.9.3))
+      dayjs: 1.11.23
+      es-toolkit: 1.52.0
+      scroll-into-view-if-needed: 3.2.1
+      throttle-debounce: 5.0.2
+    transitivePeerDependencies:
+      - date-fns
+      - luxon
+      - moment
+      - vue
 
   any-promise@1.3.0: {}
 
@@ -7211,6 +7858,8 @@ snapshots:
     dependencies:
       array-timsort: 1.0.3
       esprima: 4.0.1
+
+  compute-scroll-into-view@3.2.2: {}
 
   concat-map@0.0.1: {}
 
@@ -7548,6 +8197,8 @@ snapshots:
       is-symbol: 1.1.1
 
   es-toolkit@1.51.0: {}
+
+  es-toolkit@1.52.0: {}
 
   esbuild@0.27.7:
     optionalDependencies:
@@ -8984,6 +9635,8 @@ snapshots:
 
   require-from-string@2.0.2: {}
 
+  resize-observer-polyfill@1.5.1: {}
+
   resolve-from@4.0.0: {}
 
   resolve-from@5.0.0: {}
@@ -9142,6 +9795,10 @@ snapshots:
       ajv: 8.20.0
       ajv-formats: 2.1.1(ajv@8.20.0)
       ajv-keywords: 5.1.0(ajv@8.20.0)
+
+  scroll-into-view-if-needed@3.2.1:
+    dependencies:
+      compute-scroll-into-view: 3.2.2
 
   scule@1.3.0: {}
 
@@ -9326,6 +9983,8 @@ snapshots:
     dependencies:
       '@tokenizer/token': 0.3.0
 
+  stylis@4.4.0: {}
+
   sucrase@3.35.1:
     dependencies:
       '@jridgewell/gen-mapping': 0.3.13
@@ -9382,6 +10041,8 @@ snapshots:
   thenify@3.3.1:
     dependencies:
       any-promise: 1.3.0
+
+  throttle-debounce@5.0.2: {}
 
   tinyexec@0.3.2: {}
 
