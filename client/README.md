@@ -25,6 +25,7 @@ pnpm --filter @butler/client test
 - 端口 5700，`strictPort: true`
 - `/api` 代理到 `http://localhost:3300`，可用 `VITE_API_TARGET` 覆盖
 - 设计 token 改动后跑 `pnpm tokens:build`，守卫会检查生成物新鲜度
+- 弱填充用 `surfaceMuted` / `colorFillTertiary`；交互 hover 用 `controlHoverBg` / `controlItemBgHover`，禁止把弱填充当 hover
 - 业务状态标签统一走 `src/components/status/StatusTag.vue`，不要使用 AntD 预设状态色名
 
 ## 后续

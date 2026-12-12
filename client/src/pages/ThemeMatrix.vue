@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import StatusTag from '@/components/status/StatusTag.vue';
 
 const modalOpen = ref(false);
+const drawerOpen = ref(false);
 
 const options = [
   { label: '选项一', value: 'a' },
@@ -135,6 +136,20 @@ const options = [
             弹窗内容
           </p>
         </a-modal>
+      </a-card>
+
+      <a-card title="Drawer">
+        <a-button @click="drawerOpen = true">
+          打开抽屉
+        </a-button>
+        <a-drawer
+          v-model:open="drawerOpen"
+          title="示例抽屉"
+        >
+          <p>
+            抽屉内容
+          </p>
+        </a-drawer>
       </a-card>
 
       <a-card title="反馈与分页">

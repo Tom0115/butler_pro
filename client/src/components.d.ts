@@ -15,6 +15,7 @@ declare module 'vue' {
     AButton: typeof import('antdv-next')['Button']
     ACard: typeof import('antdv-next')['Card']
     AConfigProvider: typeof import('antdv-next')['ConfigProvider']
+    ADrawer: typeof import('antdv-next')['Drawer']
     AInput: typeof import('antdv-next')['Input']
     AModal: typeof import('antdv-next')['Modal']
     APagination: typeof import('antdv-next')['Pagination']
