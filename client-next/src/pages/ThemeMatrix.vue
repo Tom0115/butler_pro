@@ -1,13 +1,4 @@
 <script setup lang="ts">
-import {
-  Alert as AntAlert,
-  Button as AntButton,
-  Card as AntCard,
-  Input as AntInput,
-  Pagination as AntPagination,
-  Select as AntSelect,
-  Tag as AntTag,
-} from 'antdv-next';
 import StatusTag from '@/components/status/StatusTag.vue';
 
 const options = [
@@ -19,30 +10,30 @@ const options = [
 <template>
   <main class="min-h-screen bg-canvas p-6 text-body">
     <div class="mx-auto flex max-w-3xl flex-col gap-4">
-      <ant-card title="Button">
+      <a-card title="Button">
         <div class="flex flex-wrap items-center gap-2">
-          <ant-button>默认</ant-button>
-          <ant-button type="primary">
+          <a-button>默认</a-button>
+          <a-button type="primary">
             主操作
-          </ant-button>
-          <ant-button danger>
+          </a-button>
+          <a-button danger>
             危险
-          </ant-button>
-          <ant-button type="text">
+          </a-button>
+          <a-button type="text">
             文字
-          </ant-button>
-          <ant-button
+          </a-button>
+          <a-button
             type="primary"
             disabled
           >
             禁用
-          </ant-button>
+          </a-button>
         </div>
-      </ant-card>
+      </a-card>
 
-      <ant-card title="Tag 与状态标签">
+      <a-card title="Tag 与状态标签">
         <div class="flex flex-wrap items-center gap-2">
-          <ant-tag>默认</ant-tag>
+          <a-tag>默认</a-tag>
         </div>
         <div class="mt-3 flex flex-wrap items-center gap-2">
           <status-tag tone="neutral">
@@ -64,35 +55,35 @@ const options = [
             进行中
           </status-tag>
         </div>
-      </ant-card>
+      </a-card>
 
-      <ant-card title="输入">
+      <a-card title="输入">
         <div class="flex flex-col gap-3">
-          <ant-input placeholder="请输入" />
-          <ant-select
+          <a-input placeholder="请输入" />
+          <a-select
             :options="options"
             placeholder="请选择"
           />
         </div>
-      </ant-card>
+      </a-card>
 
-      <ant-card title="反馈与分页">
+      <a-card title="反馈与分页">
         <div class="flex flex-col gap-3">
-          <ant-alert
+          <a-alert
             type="success"
             message="库存正常"
           />
-          <ant-alert
+          <a-alert
             type="warning"
             message="低于库存下限"
           />
-          <ant-alert
+          <a-alert
             type="error"
             message="负库存"
           />
-          <ant-pagination :total="50" />
+          <a-pagination :total="50" />
         </div>
-      </ant-card>
+      </a-card>
     </div>
   </main>
 </template>
