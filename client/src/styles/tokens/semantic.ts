@@ -54,6 +54,7 @@ export const semantic = {
   surface: '#ffffff',
   surfaceMuted: palette.zinc[50],
   surfaceShade: palette.zinc[100],
+  controlHoverBg: palette.zinc[100],
   surfaceShadeStrong: withAlpha(palette.zinc[200], 70),
   surfaceDark: palette.zinc[950],
   // 分隔线两档：line = 结构分隔（表格外框/卡片边/卡片下缘），lineWeak = 内部细线

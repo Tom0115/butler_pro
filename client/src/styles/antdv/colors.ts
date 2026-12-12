@@ -79,4 +79,5 @@ export const colorTokens: NonNullable<ThemeConfig['token']> = {
   colorFillTertiary: semantic.surfaceMuted,
   colorFillQuaternary: semantic.bgCanvas,
   colorFillAlter: semantic.surfaceMuted,
+  controlItemBgHover: semantic.controlHoverBg,
 };

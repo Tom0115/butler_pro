@@ -38,6 +38,10 @@ const colorGroupRules = [
     match: /^(?:bgCanvas|surface)/,
   },
   {
+    title: '控件交互底色（下拉/菜单选项悬浮）',
+    match: /^controlHoverBg$/,
+  },
+  {
     title: '控件边界（交互控件常态边框，比结构线深一档）',
     match: /^controlBorder$/,
   },

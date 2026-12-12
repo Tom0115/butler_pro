@@ -31,7 +31,7 @@ export const componentTokens: NonNullable<ThemeConfig['components']> = {
   Select: {
     optionSelectedBg: semantic.primaryBg,
     optionSelectedColor: semantic.primary,
-    optionActiveBg: semantic.surfaceMuted,
+    optionActiveBg: semantic.controlHoverBg,
     optionFontSize: px(fontSize.base),
     optionLineHeight: ratio(lineHeight.base, fontSize.base),
     optionHeight: px(seed.controlHeightMedium),
@@ -58,7 +58,7 @@ export const componentTokens: NonNullable<ThemeConfig['components']> = {
   Menu: {
     itemSelectedBg: semantic.primaryBg,
     itemSelectedColor: semantic.primary,
-    itemHoverBg: semantic.surfaceMuted,
+    itemHoverBg: semantic.controlHoverBg,
     itemColor: semantic.textSub,
     itemHeight: px(seed.controlHeightMedium),
     itemBorderRadius: px(radius.md),

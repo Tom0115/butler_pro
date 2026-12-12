@@ -54,6 +54,9 @@
   --bp-surface-shade-strong: color-mix(in srgb, #e4e6ea 70%, transparent);
   --bp-surface-dark: #0e1217;
 
+  /* 控件交互底色（下拉/菜单选项悬浮） */
+  --bp-control-hover-bg: #f3f4f7;
+
   /* 控件边界（交互控件常态边框，比结构线深一档） */
   --bp-control-border: #d3d6da;
 
