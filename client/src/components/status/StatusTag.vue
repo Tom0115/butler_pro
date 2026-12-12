@@ -14,7 +14,7 @@ const toneStyle = computed(() => ({
 
 <template>
   <div
-    class="inline-flex h-5 items-center justify-center rounded-xs px-2 text-xs"
+    class="inline-flex h-5 items-center justify-center rounded-xs px-2 text-xs leading-none"
     :style="toneStyle"
   >
     <span>
