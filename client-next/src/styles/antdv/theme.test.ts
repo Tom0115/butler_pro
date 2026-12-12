@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { themeConfig } from './index.ts';
+import { radius, seed, semantic } from '../tokens/index.ts';
+
+test('主题槽位映射到自有语义色', () => {
+  const token = themeConfig.token as NonNullable<typeof themeConfig.token>;
+  assert.equal(token.colorPrimary, semantic.primary);
+  assert.equal(token.colorSuccess, semantic.success);
+  assert.equal(token.colorWarning, semantic.warning);
+  assert.equal(token.colorError, semantic.error);
+  assert.equal(token.colorInfo, semantic.info);
+  assert.equal(token.colorSuccessText, semantic.successText);
+  assert.equal(token.colorWarningText, semantic.warningText);
+  assert.equal(token.colorErrorText, semantic.errorText);
+  assert.equal(token.colorInfoText, semantic.infoText);
+  assert.equal(token.colorText, semantic.textBody);
+  assert.equal(token.colorTextSecondary, semantic.textSub);
+  assert.equal(token.colorBorder, semantic.line);
+  assert.equal(token.colorBgLayout, semantic.bgCanvas);
+  assert.equal(token.colorBgContainer, semantic.surface);
+  assert.equal(token.controlHeight, Number.parseFloat(seed.controlHeightMedium));
+  assert.equal(token.borderRadius, Number.parseFloat(radius.md));
+});
+
+test('主题配置不包含 AntD 默认色板值', () => {
+  const serialized = JSON.stringify(themeConfig);
+  for (const value of ['#1677ff', '#52c41a', '#faad14', '#ff4d4f']) {
+    assert.ok(!serialized.includes(value), `${value} 不应进入主题配置`);
+  }
+});
