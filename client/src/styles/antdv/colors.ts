@@ -67,6 +67,7 @@ export const colorTokens: NonNullable<ThemeConfig['token']> = {
   colorIconHover: semantic.textBody,
   colorBorder: semantic.line,
   colorBorderSecondary: semantic.lineWeak,
+  colorBorderDisabled: semantic.lineWeak,
   colorSplit: semantic.lineWeak,
   colorBgLayout: semantic.bgCanvas,
   colorBgContainer: semantic.surface,

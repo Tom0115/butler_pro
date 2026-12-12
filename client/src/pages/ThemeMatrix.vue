@@ -86,6 +86,10 @@ const options = [
       <a-card title="输入">
         <div class="flex flex-col gap-3">
           <a-input placeholder="请输入" />
+          <a-input
+            disabled
+            placeholder="禁用"
+          />
           <a-select
             :options="options"
             placeholder="请选择"
