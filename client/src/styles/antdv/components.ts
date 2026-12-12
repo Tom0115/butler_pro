@@ -1,5 +1,5 @@
 import type { ThemeConfig } from 'antdv-next';
-import { fontSize, lineHeight, radius, seed, semantic } from '../tokens/index.ts';
+import { fontSize, lineHeight, palette, radius, seed, semantic } from '../tokens/index.ts';
 
 const px = (value: string) => Number.parseFloat(value);
 const ratio = (line: string, size: string) => px(line) / px(size);
@@ -88,5 +88,12 @@ export const componentTokens: NonNullable<ThemeConfig['components']> = {
   },
   Alert: {
     containerBorderRadius: px(radius.md),
+  },
+  DatePicker: {
+    cellHoverBg: semantic.controlHoverBg,
+    cellActiveWithRangeBg: semantic.primaryBg,
+    cellHoverWithRangeBg: semantic.primaryBg,
+    cellRangeBorderColor: palette.blue[300],
+    cellBgDisabled: semantic.surfaceShade,
   },
 };

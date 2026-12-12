@@ -34,3 +34,7 @@
 .ant-form-item-explain-error {
   color: var(--bp-error-text) !important;
 }
+
+.ant-form-item-explain-warning {
+  color: var(--bp-warning-text) !important;
+}

@@ -107,6 +107,48 @@ const options = [
         </div>
       </a-card>
 
+      <a-card title="Form">
+        <a-form layout="vertical">
+          <a-form-item
+            label="商品名称"
+            required
+          >
+            <a-input placeholder="请输入" />
+          </a-form-item>
+          <a-form-item
+            label="库存下限"
+            validate-status="error"
+            help="不能小于 0"
+          >
+            <a-input value="-1" />
+          </a-form-item>
+          <a-form-item
+            label="备注"
+            validate-status="warning"
+            help="接近最大长度"
+          >
+            <a-input placeholder="选填" />
+          </a-form-item>
+          <a-form-item label="禁用项">
+            <a-input
+              disabled
+              value="禁用"
+            />
+          </a-form-item>
+        </a-form>
+      </a-card>
+
+      <a-card title="DatePicker">
+        <div class="flex flex-col gap-3">
+          <a-date-picker placeholder="选择日期" />
+          <a-date-picker
+            disabled
+            placeholder="禁用"
+          />
+          <a-range-picker />
+        </div>
+      </a-card>
+
       <a-card title="Tabs">
         <a-tabs default-active-key="1">
           <a-tab-pane

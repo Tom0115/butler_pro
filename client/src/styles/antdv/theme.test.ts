@@ -44,6 +44,15 @@ test('主题槽位映射到自有语义色', () => {
   assert.equal(token.borderRadius, Number.parseFloat(radius.md));
 });
 
+test('DatePicker 组件 token 映射到语义色', () => {
+  const components = themeConfig.components as NonNullable<typeof themeConfig.components>;
+  assert.equal(components.DatePicker?.cellHoverBg, semantic.controlHoverBg);
+  assert.equal(components.DatePicker?.cellActiveWithRangeBg, semantic.primaryBg);
+  assert.equal(components.DatePicker?.cellHoverWithRangeBg, semantic.primaryBg);
+  assert.equal(components.DatePicker?.cellRangeBorderColor, palette.blue[300]);
+  assert.equal(components.DatePicker?.cellBgDisabled, semantic.surfaceShade);
+});
+
 test('主题配置不包含 AntD 默认色板值', () => {
   const serialized = JSON.stringify(themeConfig);
   for (const value of ['#1677ff', '#52c41a', '#faad14', '#ff4d4f']) {
