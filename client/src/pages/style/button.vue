@@ -593,13 +593,63 @@
           面板圆角走 common 控件档 8px（与 Select 面板同档同值）；选项 hover 高亮 4px（naive-patches 分化，::before 左右内缩 4px 同心）。壳层账号菜单接线契约：trigger="click" placement="bottom-end"，options 用 个人中心 / divider / 退出登录 结构，onSelect 分发 profile / logout。
         </p>
       </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          浮层提示 · Popover / Tooltip
+        </h2>
+        <div class="flex flex-wrap items-center gap-3">
+          <n-popover trigger="hover" placement="top">
+            <template #trigger>
+              <n-button>Popover · hover（标题 + 正文）</n-button>
+            </template>
+            <template #header>
+              <span class="text-13 font-semibold text-strong">批次效期</span>
+            </template>
+            <span class="text-13 text-body">展示商品批次与效期明细，用于入库与出库的效期校验。</span>
+          </n-popover>
+          <n-popover trigger="click" placement="bottom">
+            <template #trigger>
+              <n-button>Popover · click（富内容）</n-button>
+            </template>
+            <div class="w-70 space-y-2">
+              <p class="text-13 font-semibold text-strong">采购单 CG-20261213-001</p>
+              <p class="text-13 text-body">供应商「华南五金批发」共 6 行明细，含 2 行待入库；金额合计 ¥12,480.00。</p>
+              <n-button size="tiny" type="primary">查看完整单据</n-button>
+            </div>
+          </n-popover>
+          <n-tooltip placement="top">
+            <template #trigger>
+              <n-button>Tooltip · top</n-button>
+            </template>
+            截断文本的完整内容提示
+          </n-tooltip>
+          <n-tooltip placement="right">
+            <template #trigger>
+              <n-button>Tooltip · right</n-button>
+            </template>
+            图标按钮的功能提示
+          </n-tooltip>
+          <n-tooltip placement="bottom">
+            <template #trigger>
+              <span class="inline-flex">
+                <n-button disabled>禁用按钮挂提示</n-button>
+              </span>
+            </template>
+            禁用元素外包 span 承接 hover
+          </n-tooltip>
+        </div>
+        <p class="text-13 text-secondary">
+          Popover 面板 = surface.card + 控件档 8px，用于表格列说明与摘要预览；Tooltip 为 naive 原生反色（黑底白字）+ 8px + 影 md，用于截断文本与图标提示，配色不属五色语义族不调；NPopconfirm 裁掉——确认类统一 dialog confirmWithReason；禁用元素挂 Tooltip 必须外包 span（禁用元素不冒泡 hover）。
+        </p>
+      </section>
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { NButton, NCheckbox, NCheckboxGroup, NDatePicker, NDrawer, NDrawerContent, NDropdown, NInput, NInputNumber, NModal, NPagination, NRadio, NRadioGroup, NSelect, NSwitch } from 'naive-ui';
+import { NButton, NCheckbox, NCheckboxGroup, NDatePicker, NDrawer, NDrawerContent, NDropdown, NInput, NInputNumber, NModal, NPagination, NPopover, NRadio, NRadioGroup, NSelect, NSwitch, NTooltip } from 'naive-ui';
 import type { DropdownOption, GlobalThemeOverrides } from 'naive-ui';
 import { message, notification } from '@/api/toast';
 import { error, info, primary, success, warning, withAlpha } from '@/styles/tokens';
