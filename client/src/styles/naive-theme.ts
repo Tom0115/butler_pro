@@ -75,6 +75,7 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       peers: {
         InternalSelection: {
           textColor: palette.neutral[800],
+          textColorDisabled: ink.secondary,
         },
         InternalSelectMenu: {
           optionTextColor: palette.neutral[800],
