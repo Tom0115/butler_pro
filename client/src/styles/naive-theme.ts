@@ -98,7 +98,7 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       arrowColor: palette.neutral[800],
     },
     Form: {
-      labelTextColor: ink.secondary,
+      labelTextColor: ink.body,
     },
     Checkbox: {
       textColor: palette.neutral[800],
