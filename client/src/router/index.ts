@@ -9,5 +9,10 @@ export const router = createRouter({
       name: 'Placeholder',
       component: Placeholder,
     },
+    {
+      path: '/style/button',
+      name: 'StyleButton',
+      component: () => import('@/pages/style/button.vue'),
+    },
   ],
 });
