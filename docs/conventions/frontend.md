@@ -100,7 +100,7 @@
 
 ```
 styles/tokens/
-  oklch.ts      参数源（唯一改色入口）：六阶 hue/chroma + 锚点亮度（50-300/900-950 固定、400-800 按对白对比度 2.4/3.5/4.7/7.2/10 解算）
+  oklch.ts      参数源（唯一改色入口）：六阶 hue/chroma + 锚点亮度（50-300/900-950 固定、400-800 按对白对比度 2.4/3.5/4.7/7.2/10 解算，neutral 阶覆写 {500:4.6, 600:5.8} 达 AA——坑 246）
                 + 生成期断言（600≥4.5 / 700≥7.0 / 800≥9.5 / 500≥3.3 / 700-on-100≥5.9 / 零降色度越限，违例 tokens:build 即红）
   palette.gen.ts  生成物：六阶 hex（L0 色阶）——naive 主题与图表消费具体 hex（naive 对颜色做 JS 运算，不能传 var()）
   tiers.ts      L1 档位：字体双族（system-ui 栈 + mono 栈）、字号 11-30 十档（行高成对）、间距 2-48、
@@ -114,7 +114,7 @@ styles/tokens/
     │     styles/theme-vars.css   :root --bp-* 全量值集——未分层声明压过 @layer theme；:root 继承使 teleport 浮层同饮一源；每 var 单行（git diff 可读）
     │     styles/theme-bridge.css @theme inline 桥——工具类编译为 var(--bp-*) 引用而非内联值（透明度修饰走 color-mix）
     │     生成 = pnpm --filter @butler/client tokens:build；dev 下 vite 插件 butlerThemeVars 在 tokens 变更时自动重生成
-    ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides（已落地：common 五色四态/文字三级/baseColor/滚动条刻度（仅 naive 定制滚动条消费，原生滚动条留浏览器默认）/表面/影三档/圆角两档全量钉死 + DataTable 密表 13px·td 墨字 + Empty=secondary；圆角 Card 12 / Modal·Dialog 16 / Notification 12 / 关闭钮 4px 六槽（Card/Modal/Dialog/Drawer/Notification/Message）/ Pagination 页码 chip / Button 分档 tiny4·small6；控件墨字 neutral-800：Button.textColor / Input（含 DatePicker·InputNumber 触发器）/ Select 嵌 peers（坑 247）/ Checkbox·Radio / Pagination·图标 / Dropdown 选项；Tag 不另钉（坑 245）；Input/Select hover/focus 不覆盖，走 naive 原生主色描边+2px 环，success 无视觉；App.vue NConfigProvider 已接线，api/toast.ts 共用同一 overrides 单例）
+    ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides（已落地：common 五色四态/文字三级/baseColor/滚动条半透明墨（仅 naive 定制滚动条消费）/表面/影三档/圆角两档 + DataTable 密表 13px·td 墨字 + Empty=secondary + placeholder=400（affordance 豁免）；圆角分层 Card 12 / Modal·Dialog 16 / Notification 12 / 关闭钮 4px 六槽 / Pagination chip / Button tiny4·small6；控件墨字 neutral-800：Button 三字槽 textColor·textColorText·textColorGhost（text/dashed 变体与 InputNumber 步进图标走后两槽）/ Input（含 DatePicker·InputNumber 触发器）/ Select·Popselect 嵌 peers（坑 247）/ Checkbox·Radio / Pagination·图标 / Dropdown 选项 / Tag 四槽；禁用 doctrine 承载数据=次级墨（Input·InternalSelection 触发值·Checkbox/Radio 标签）、纯操作件=400；星期表头 naive 绑 itemTextColor 同通道→naive-patches 重声明次级墨（坑 244 同款一槽双吃）；Input/Select hover/focus 不覆盖走 naive 原生主色描边+2px 环，success 无视觉；App.vue 与 api/toast.ts 同吃这份 overrides）
     └─→ styles/index.css 手写部分：@import tailwindcss + 两 CSS 生成物 + --spacing/--container-*
 ```
 
