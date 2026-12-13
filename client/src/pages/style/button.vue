@@ -519,6 +519,31 @@
           Modal 卡片圆角走 corner.overlay 16px（naive-theme Modal 分层），Dialog 复合值由 common 五色推导；生产上 toast/confirm 走 api/toast discrete API，此处为形态定格。
         </p>
       </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          反馈族 · Message / Notification
+        </h2>
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="w-60 shrink-0 text-12 text-aux">message（顶部居中）</span>
+            <n-button @click="message.success('保存成功')">成功</n-button>
+            <n-button @click="message.warning('库存不足，请核对')">警告</n-button>
+            <n-button @click="message.error('作废失败：单据已被锁定')">错误</n-button>
+            <n-button @click="message.info('数据已同步')">信息</n-button>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="w-60 shrink-0 text-12 text-aux">notification（右上角）</span>
+            <n-button @click="notify('success')">成功</n-button>
+            <n-button @click="notify('warning')">警告</n-button>
+            <n-button @click="notify('error')">错误</n-button>
+            <n-button @click="notify('info')">信息</n-button>
+          </div>
+        </div>
+        <p class="text-13 text-secondary">
+          走 api/toast discrete API（生产同源：同一 overrides 单例 + zhCN locale），不依赖页面 Provider；notification 右上角堆叠、默认可关闭，四色由 common 单供。
+        </p>
+      </section>
     </div>
   </main>
 </template>
@@ -527,6 +552,7 @@
 import { ref } from 'vue';
 import { NButton, NCheckbox, NCheckboxGroup, NDatePicker, NDrawer, NDrawerContent, NInput, NInputNumber, NModal, NRadio, NRadioGroup, NSelect, NSwitch } from 'naive-ui';
 import type { GlobalThemeOverrides } from 'naive-ui';
+import { message, notification } from '@/api/toast';
 import { error, info, primary, success, warning, withAlpha } from '@/styles/tokens';
 
 defineOptions({ name: 'StyleButton' });
@@ -550,6 +576,17 @@ const switchLocked = ref(true);
 const showCardModal = ref(false);
 const showConfirmModal = ref(false);
 const showDrawer = ref(false);
+
+const noticeCopy = {
+  success: { title: '入库完成', content: '采购单 CG-20261213-001 已入库，库存与金额已更新。' },
+  warning: { title: '批号即将到期', content: '商品「不锈钢货架 A 型」有 3 件库存将于 7 天内到期，请及时处理。' },
+  error: { title: '作废失败', content: '单据已被下游引用，无法作废；请先处理关联单据。' },
+  info: { title: '数据已同步', content: '基础资料变更已同步至全部页签。' },
+} as const;
+
+function notify(type: keyof typeof noticeCopy) {
+  notification[type]({ ...noticeCopy[type], duration: 6000 });
+}
 
 const categoryOptions = [
   { label: '五金', value: '五金' },
