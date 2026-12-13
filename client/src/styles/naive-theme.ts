@@ -58,6 +58,10 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       boxShadow2: tiers.shadow.md,
       boxShadow3: tiers.shadow.lg,
     },
+    Button: {
+      borderRadiusTiny: corner.minor,
+      borderRadiusSmall: corner.chip,
+    },
     DataTable: {
       thColor: surface.sunken,
       thTextColor: ink.secondary,
