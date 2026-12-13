@@ -54,6 +54,8 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       fontFamily: tiers.font.sans,
       fontFamilyMono: tiers.font.mono,
       baseColor: ink.inverse,
+      scrollbarColor: palette.neutral[300],
+      scrollbarColorHover: palette.neutral[400],
       fontWeightStrong: '600',
       boxShadow1: tiers.shadow.xs,
       boxShadow2: tiers.shadow.md,
@@ -93,10 +95,17 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       buttonIconColor: palette.neutral[800],
       buttonIconColorHover: palette.neutral[800],
       buttonIconColorPressed: palette.neutral[800],
+      itemBorderRadius: corner.chip,
     },
     Dropdown: {
       optionTextColor: palette.neutral[800],
       optionTextColorHover: palette.neutral[800],
+    },
+    Message: {
+      closeBorderRadius: corner.minor,
+    },
+    Empty: {
+      textColor: ink.secondary,
     },
     DataTable: {
       thColor: surface.sunken,
@@ -128,6 +137,7 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     },
     Notification: {
       borderRadius: corner.container,
+      closeBorderRadius: corner.minor,
     },
   };
 }

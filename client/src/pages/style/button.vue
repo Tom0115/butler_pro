@@ -640,7 +640,42 @@
           </n-tooltip>
         </div>
         <p class="text-13 text-secondary">
-          Popover 面板 = surface.card + 控件档 8px，用于表格列说明与摘要预览；Tooltip 为 naive 原生反色（黑底白字）+ 8px + 影 md，用于截断文本与图标提示，配色不属五色语义族不调；NPopconfirm 裁掉——确认类统一 dialog confirmWithReason；禁用元素挂 Tooltip 必须外包 span（禁用元素不冒泡 hover）。
+          走 api/toast discrete API（生产同源：同一 overrides 单例 + zhCN locale），不依赖页面 Provider；notification 右上角堆叠、默认可关闭，四色由 common 单供。
+        </p>
+      </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          空态与滚动条 · 裁量定格
+        </h2>
+        <div class="flex flex-wrap items-start gap-8">
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">空态（文字=secondary 4.69:1）</span>
+            <n-empty description="暂无数据" />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">定制滚动条（thumb=neutral-300）</span>
+            <div class="h-32">
+              <n-scrollbar>
+                <div class="space-y-2 p-3">
+                  <p v-for="i in 12" :key="i" class="text-13 text-body">
+                    滚动内容行 {{ i }}——滚动条 thumb 已从 naive 硬编码透明黑改为刻度 neutral-300 / hover neutral-400。
+                  </p>
+                </div>
+              </n-scrollbar>
+            </div>
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">原生滚动条（浏览器默认，留档对照）</span>
+            <div class="h-32 overflow-y-auto rounded-container border border-divider p-3">
+              <p v-for="i in 12" :key="i" class="text-13 text-body">
+                原生滚动内容行 {{ i }}——原生滚动条走浏览器默认样式，不接刻度；naive 定制滚动条（下拉/NScrollbar）才吃 scrollbarColor。
+              </p>
+            </div>
+          </div>
+        </div>
+        <p class="text-13 text-secondary">
+          裁量定格：空态文字从 disabled 2.40 提到 secondary 4.69（达 AA，列表页空态高频）；滚动条 thumb 从硬编码透明黑接入刻度 neutral-300 / hover neutral-400（仅 naive 定制滚动条消费，原生滚动条留浏览器默认）；两者均为可回调的设计裁量。
         </p>
       </section>
     </div>
@@ -649,7 +684,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { NButton, NCheckbox, NCheckboxGroup, NDatePicker, NDrawer, NDrawerContent, NDropdown, NInput, NInputNumber, NModal, NPagination, NPopover, NRadio, NRadioGroup, NSelect, NSwitch, NTooltip } from 'naive-ui';
+import { NButton, NCheckbox, NCheckboxGroup, NDatePicker, NDrawer, NDrawerContent, NDropdown, NEmpty, NInput, NInputNumber, NModal, NPagination, NPopover, NRadio, NRadioGroup, NScrollbar, NSelect, NSwitch, NTooltip } from 'naive-ui';
 import type { DropdownOption, GlobalThemeOverrides } from 'naive-ui';
 import { message, notification } from '@/api/toast';
 import { error, info, primary, success, warning, withAlpha } from '@/styles/tokens';

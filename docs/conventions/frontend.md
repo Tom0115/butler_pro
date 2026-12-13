@@ -114,7 +114,7 @@ styles/tokens/
     │     styles/theme-vars.css   :root --bp-* 全量值集——未分层声明压过 @layer theme；:root 继承使 teleport 浮层同饮一源；每 var 单行（git diff 可读）
     │     styles/theme-bridge.css @theme inline 桥——工具类编译为 var(--bp-*) 引用而非内联值（透明度修饰走 color-mix）
     │     生成 = pnpm --filter @butler/client tokens:build；dev 下 vite 插件 butlerThemeVars 在 tokens 变更时自动重生成
-    ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides（已落地：common 五色四态/文字三级/baseColor/表面/影三档/圆角两档全量钉死 + DataTable 密表 13px·td 墨字；圆角分层 Card 12 / Modal·Dialog 16 / Notification 12 / Drawer·四槽关闭钮 4 / Button 分档 tiny4·small6；控件墨字 neutral-800：Button.textColor / Input（含 DatePicker·InputNumber 触发器）/ Select 嵌 peers（坑 247）/ Checkbox·Radio / Pagination·图标 / Dropdown 选项 / DataTable td；Tag 不另钉（坑 245）；Input/Select hover/focus 不覆盖，走 naive 原生主色描边+2px 环，success 无视觉；App.vue NConfigProvider 已接线，api/toast.ts 共用同一 overrides 单例）
+    ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides（已落地：common 五色四态/文字三级/baseColor/滚动条刻度（仅 naive 定制滚动条消费，原生滚动条留浏览器默认）/表面/影三档/圆角两档全量钉死 + DataTable 密表 13px·td 墨字 + Empty=secondary；圆角 Card 12 / Modal·Dialog 16 / Notification 12 / 关闭钮 4px 六槽（Card/Modal/Dialog/Drawer/Notification/Message）/ Pagination 页码 chip / Button 分档 tiny4·small6；控件墨字 neutral-800：Button.textColor / Input（含 DatePicker·InputNumber 触发器）/ Select 嵌 peers（坑 247）/ Checkbox·Radio / Pagination·图标 / Dropdown 选项；Tag 不另钉（坑 245）；Input/Select hover/focus 不覆盖，走 naive 原生主色描边+2px 环，success 无视觉；App.vue NConfigProvider 已接线，api/toast.ts 共用同一 overrides 单例）
     └─→ styles/index.css 手写部分：@import tailwindcss + 两 CSS 生成物 + --spacing/--container-*
 ```
 
