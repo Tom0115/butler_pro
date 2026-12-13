@@ -573,14 +573,34 @@
           ProTable 接入前的独立定格；页码项圆角走 common 控件档 8px，选中项 primary-600，页大小选择器为内置 NSelect。
         </p>
       </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          下拉菜单 · Dropdown
+        </h2>
+        <div class="flex flex-wrap items-center gap-3">
+          <n-dropdown trigger="click" placement="bottom-start" :options="menuOptions" @select="onMenuSelect">
+            <n-button>常规菜单</n-button>
+          </n-dropdown>
+          <n-dropdown trigger="click" placement="bottom-start" :options="dividerOptions" @select="onMenuSelect">
+            <n-button>分割线 + 禁用项</n-button>
+          </n-dropdown>
+          <n-dropdown trigger="click" placement="bottom-start" :options="groupedOptions" @select="onMenuSelect">
+            <n-button>分组标题</n-button>
+          </n-dropdown>
+        </div>
+        <p class="text-13 text-secondary">
+          面板圆角走 common 控件档 8px（与 Select 面板同档同值）；选项 hover 高亮 4px（naive-patches 分化，::before 左右内缩 4px 同心）。壳层账号菜单接线契约：trigger="click" placement="bottom-end"，options 用 个人中心 / divider / 退出登录 结构，onSelect 分发 profile / logout。
+        </p>
+      </section>
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { NButton, NCheckbox, NCheckboxGroup, NDatePicker, NDrawer, NDrawerContent, NInput, NInputNumber, NModal, NPagination, NRadio, NRadioGroup, NSelect, NSwitch } from 'naive-ui';
-import type { GlobalThemeOverrides } from 'naive-ui';
+import { NButton, NCheckbox, NCheckboxGroup, NDatePicker, NDrawer, NDrawerContent, NDropdown, NInput, NInputNumber, NModal, NPagination, NRadio, NRadioGroup, NSelect, NSwitch } from 'naive-ui';
+import type { DropdownOption, GlobalThemeOverrides } from 'naive-ui';
 import { message, notification } from '@/api/toast';
 import { error, info, primary, success, warning, withAlpha } from '@/styles/tokens';
 
@@ -599,6 +619,38 @@ const dateValue = ref('2026-12-13');
 const numberValue = ref(24);
 const pageValue = ref(3);
 const pageSizeValue = ref(20);
+
+const menuOptions: DropdownOption[] = [
+  { label: '查看详情', key: 'view' },
+  { label: '编辑', key: 'edit' },
+  { label: '导出', key: 'export' },
+];
+const dividerOptions: DropdownOption[] = [
+  { label: '查看详情', key: 'view' },
+  { type: 'divider', key: 'd1' },
+  { label: '作废单据', key: 'void', disabled: true },
+];
+const groupedOptions: DropdownOption[] = [
+  {
+    type: 'group',
+    label: '基础操作',
+    key: 'base',
+    children: [
+      { label: '查看详情', key: 'view' },
+      { label: '编辑', key: 'edit' },
+    ],
+  },
+  {
+    type: 'group',
+    label: '危险操作',
+    key: 'risk',
+    children: [{ label: '作废单据', key: 'void', disabled: true }],
+  },
+];
+
+function onMenuSelect(key: string | number) {
+  message.info(`onSelect: ${key}`);
+}
 const radioValue = ref('主仓');
 const checkValues = ref(['批次管理']);
 const switchOn = ref(true);

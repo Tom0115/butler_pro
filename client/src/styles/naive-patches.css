@@ -1,3 +1,7 @@
 .n-base-select-option {
   --n-border-radius: var(--bp-corner-minor);
 }
+
+.n-dropdown-option-body {
+  --n-border-radius: var(--bp-corner-minor);
+}
