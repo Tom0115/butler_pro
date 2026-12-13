@@ -9,10 +9,5 @@ export const router = createRouter({
       name: 'Placeholder',
       component: Placeholder,
     },
-    {
-      path: '/dev/theme',
-      name: 'ThemeMatrix',
-      component: () => import('@/pages/ThemeMatrix.vue'),
-    },
   ],
 });

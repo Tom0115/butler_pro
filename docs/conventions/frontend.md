@@ -1,6 +1,8 @@
 # 前端约定（请求 / 状态 / 表单 / 表格 / Tailwind token）
 
 > 本文件合并原 frontend.md 与 tailwind.md；前端通用约定与设计 token 唯一登记。
+>
+> 2026-12-13：新前端 `client/` 已重置为纯空壳；本文件的 Tailwind/token 章节作为历史设计参考，实现见 `legacy-client/` 与 git 历史。
 
 ## A. 前端通用约定（原 frontend.md）
 

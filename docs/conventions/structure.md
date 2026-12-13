@@ -89,8 +89,6 @@ pnpm e2e:unit-rules   # 单位壳层语义（空保存/差量启停/冲突两条
 ```bash
 pnpm db:up            # 起开发库 PostgreSQL 17（docker-compose.dev.yml）
 pnpm db:down          # 停开发库
-pnpm tokens:build     # tokens/registry.ts → theme-vars.css + theme-bridge.css
-                      #（dev 下 vite 插件已自动跑；忘跑会被 lint 拦）
 pnpm -r build         # 全量构建（kernel → api-contracts → server/client；契约包改动后用，server 需重启）
 cd server && pnpm exec prisma migrate dev --create-only --name add_xxx  # 建表/改表：只导出 SQL
 cd server && pnpm exec prisma migrate status           # 迁移状态（按域拆分后共 11 个）
@@ -145,7 +143,7 @@ butler-pro/
 ## monorepo 与包规则
 
 - **纯 pnpm workspace，不用 Turborepo/nx**——包数少、全量构建秒级、单人开发，编排工具的缓存与任务图无收益；`pnpm -r build` 原生拓扑序自动保证 money-kernel → api-contracts 先构建。升级触发条件（任一满足再引入 Turborepo，迁移仅需加 turbo.json、零结构改动）：包数 > 5、全量构建 > 1 分钟、多人协作。
-- 根 `package.json` 聚合脚本：`dev`（`pnpm -r --parallel dev`，契约包 watch + server + client 并行）/ `build` / `build:packages` / `lint` / `typecheck` / `test` / `tokens:build` / `db:up` / `db:down` / `e2e*`。
+- 根 `package.json` 聚合脚本：`dev`（`pnpm -r --parallel dev`，契约包 watch + server + client 并行）/ `build` / `build:packages` / `lint` / `typecheck` / `test` / `db:up` / `db:down` / `e2e*`。
 - 包 scope 统一 `@butler/*`，包间依赖用 `workspace:*` 协议；TypeScript strict 全局开启；ESLint + Prettier 统一风格；`.gitignore` 覆盖 node_modules / dist / .env。
 - **watch 边界**：packages/* 变更后 client（Vite）热更自动生效；server 需手动重启（契约变更低频，接受此成本）。
 - **两个契约包都是标准预构建包**（`tsup` 输出 dist，main/types 指向 dist）——server 的 NestJS 构建只认编译产物，不预构建会导致类型解析失败；开发用 `pnpm -r --parallel dev`。
