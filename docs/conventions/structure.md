@@ -110,7 +110,7 @@ butler-pro/
 ├── tsconfig.base.json       # 共享 TS 配置（strict 等），各包 extends
 ├── docs/                    # REQUIREMENTS + conventions/ + archive/ + pitfalls + DEPLOY
 ├── deploy/nginx.conf        # 生产反代（静态长缓存 + /api 反代 + SPA 回退）
-├── scripts/                 # backup / check-*.mjs 守护族（design-tokens、deploy-artifacts、contract-drift、comment-style=server 注释风格）
+├── scripts/                 # backup / check-*.mjs 守护族（client-tokens、deploy-artifacts、contract-drift、comment-style=server 注释风格）
 ├── packages/
 │   ├── money-kernel/        # @butler/money-kernel：Decimal 内核（值对象/公式/错误码），零框架依赖
 │   ├── api-contracts/       # @butler/api-contracts：全部 API 契约（zod schema + 端点 + 错误码/权限码常量）

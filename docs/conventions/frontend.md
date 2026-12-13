@@ -94,64 +94,65 @@
 ## B. Tailwind CSS v4 与设计 token（原 tailwind.md）
 
 
-> 锚 = 本系统密度诉求 + naive-ui 组件引擎（非 shadcn 参照系）：token 三层分层 +
-> 构建期生成静态 CSS + 语义词汇收口（色板禁入模板）。
+> 锚 = OKLCH 参数源（唯一改色入口）+ naive-ui 组件引擎：token 三层分层 + 构建期生成静态 CSS + 语义词汇收口（色板禁入模板）。
 
-### 架构：tokens/ 三层 + 登记表 → 双消费端 + 两生成物
+### 架构：tokens/ 参数源与三层 → 双消费端 + 三生成物
 
 ```
 styles/tokens/
-  palette.ts   L0 原始色阶（zinc/blue/red/green/amber 梯）——内部件，模板/组件禁止直接消费
-  seed.ts      L1 种子：品牌色链 + 密度组（控件三档 32/28/36、表格标准 44 / 紧凑 36 / 宽松 52、格距 12/8/16——密度是一等公民，新密度值必须先入种子）
-  derive.ts    派生公式：withWhite（全站浅底唯一公式，10% 混白）、withAlpha（半透明罩灰）
-  semantic.ts  L2 语义层：面/线/字/状态 + 圆角/阴影/字号 + 表格刻度 + tagDisabled 常量
-  registry.ts  推导规则 + 例外表：颜色/圆角/阴影/字号按 semantic.ts 键名推导
-               --bp-*/--tbl-*（util 取裸名规则），不规整命名（表格别名/字体栈/
-               字号 2xl·3xl）手写例外；未归类键由守护规则十拦
-  index.ts     汇出口（'@/styles/tokens' 解析目标）
-    ├─→ client/scripts/theme-vars-lib.ts 渲染两生成物（committed，头部 GENERATED）：
-    │     styles/theme-vars.css    :root 值集——未分层声明压过 @layer theme；:root 继承
-    │                              使 teleport 浮层同饮一源；每 var 单行（git diff 可读）
-    │     styles/theme-bridge.css  @theme inline 桥——工具类编译为 var(--bp-*) 引用而非
-    │                              内联值（透明度修饰走 color-mix）
-    │     生成 = pnpm tokens:build（node 24 原生跑 .ts）；dev 下 vite 插件 butlerThemeVars
-    │     在 tokens 变更时自动重生成——改 tokens 即全页联动，与旧运行时注入体验等价
-    ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides（具体 hex：naive 对颜色做
-    │     JS 运算，不能传 var()；App.vue 与 api/toast.ts discrete API 共用）
-    └─→ styles/index.css 只留手写部分：间距基准 --spacing、内容限宽 --container-*、动画
+  oklch.ts      参数源（唯一改色入口）：六阶 hue/chroma + 锚点亮度（50-300/900-950 固定、400-800 按对白对比度 2.4/3.5/4.7/7.2/10 解算）
+                + 生成期断言（600≥4.5 / 700≥7.0 / 800≥9.5 / 500≥3.3 / 700-on-100≥5.9 / 零降色度越限，违例 tokens:build 即红）
+  palette.gen.ts  生成物：六阶 hex（L0 色阶）——naive 主题与图表消费具体 hex（naive 对颜色做 JS 运算，不能传 var()）
+  tiers.ts      L1 档位：字体双族（system-ui 栈 + mono 栈）、字号 11-30 十档（行高成对）、间距 2-48、
+                圆角 xs/sm/md/lg/xl = 4/6/8/12/16、影四档 none/xs/sm/md/lg、动效 120/200/300 + ease、层级五档（密度组/表格刻度随组件接入补入）
+  derive.ts     withAlpha（surface-mask = 950@50%、focusRing = primary-400@40% 两处派生；旧 withWhite 10% 混白随新色阶退役）
+  semantic.ts   L2 语义层：surface / ink / line / 五 hue 四态（base 600·hover 500·pressed 700·bg 100·surface 50·border 200·text 700）/ focusRing / elevation / corner
+  registry.ts   登记表：semantic → --color-* 工具类名（坑 57：文字色裸名 --color-strong→text-strong；hue 四态 base 取裸名 --color-primary→bg-primary）
+  index.ts      汇出口（'@/styles/tokens' 解析目标）
+    ├─→ scripts/theme-vars-cli.ts（node 24 原生跑 .ts）驱动 scripts/theme-vars-lib.ts 渲染三生成物（committed）：
+    │     tokens/palette.gen.ts   L0 色阶 TS
+    │     styles/theme-vars.css   :root --bp-* 全量值集——未分层声明压过 @layer theme；:root 继承使 teleport 浮层同饮一源；每 var 单行（git diff 可读）
+    │     styles/theme-bridge.css @theme inline 桥——工具类编译为 var(--bp-*) 引用而非内联值（透明度修饰走 color-mix）
+    │     生成 = pnpm --filter @butler/client tokens:build；dev 下 vite 插件 butlerThemeVars 在 tokens 变更时自动重生成
+    ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides ——随 naive 组件接入落地
+    └─→ styles/index.css 手写部分：@import tailwindcss + 两 CSS 生成物 + --spacing/--container-*
 ```
 
-- 改色/改刻度：只改 `styles/tokens/`。新增常规 token 只改 `semantic.ts`（var 名与 `util` 按命名约定自动推导）；不规整命名才在 `registry.ts` 例外表加一行；无法归类的键会被 `pnpm lint` 守护规则十拦下。
-- 忘跑 tokens:build 会被新鲜度守护拦下（规则四，两个生成物都查）；两个生成物勿手改（头部 GENERATED 标记）。
-- **坑 57（必记）**：`@theme` 键名去掉 `--color-` 前缀后即工具类后缀——文字色键名必须裸名（`--color-strong`→`text-strong`；写 `--color-text-strong` 会生成 `text-text-strong`，模板里的类静默不存在）。守护规则十拦截该前缀。
-- 暗色模式预留：届时生成器补发 `.dark {}` 值集 + naive darkTheme，架构不动。
-- 已知代价：桥放在被 `@import` 的文件里时，Tailwind 仍会把 42 条映射变量发射进 theme 层（放在入口文件时纯 `inline` 不发射）——约 +1.5KB minified、define-only 无消费方，A/B 已验证零功能差异；若要抠掉得把桥退回入口文件内联生成，不值。
+- 改色只改 oklch.ts 参数、改档位只改 tiers.ts、改语义只改 semantic.ts/registry.ts，重新 tokens:build 提交三生成物；对比度断言挂生成期，改参数破坏步号等价即红。
+- 新鲜度守护：忘跑 tokens:build 被 `pnpm --filter @butler/client tokens:check`（挂根 lint）拦下；三生成物勿手改（手改会被 check 比对出来）。
+- 禁写守护 `scripts/check-client-tokens.mjs`（挂根 lint）：hex 唯一合法位置 `styles/`（tokens/ 为参数源）；色板族类（zinc-/blue-…数字阶）与 bg-white/text-white 禁用；shadow-[ 字面量与 box-shadow: 字面量禁用（任意值括号只许 var 消费）；text-[Npx] 字号任意值禁用（40px hero 例外）；p/m/gap-[Npx] 节奏任意值禁用（结构常量 w-[Npx] 放行）。打印体系豁免。
+- **坑 57（必记）**：`@theme` 键名去掉 `--color-` 前缀即工具类后缀——文字色必须裸名（`--color-strong`→`text-strong`；写 `--color-text-strong` 会生成 `text-text-strong`，模板里的类静默不存在）。
+- 暗色模式预留：oklch 引擎补 `.dark` 值集 + naive darkTheme，架构不动。
+- 已知代价：桥放在被 `@import` 的文件里时，Tailwind 会把映射变量发射进 theme 层（+~1.5KB minified、define-only 无消费方）；若要抠掉得把桥退回入口文件内联生成，不值。
 
 ### Token 速查（值见 tokens/，此处只列语义与工具类）
 
-| 族 | token（--bp-*） | 工具类 |
+| 族 | var（--bp-*） | 工具类 |
 |---|---|---|
-| 面 | bg-canvas、surface、surface-muted、surface-shade、surface-shade-strong、surface-dark | bg-canvas、bg-surface、bg-surface-muted、hover:bg-surface-shade（-strong）、bg-surface-dark |
-| 线 | line、line-weak | border-line、border-line-weak |
-| 字 | text-strong/body/sub/muted/weak/faint/invert | text-strong、text-body、text-sub、text-muted、text-weak、text-faint、text-invert |
-| 交互 | primary(-hover/-pressed/-bg) | bg-primary、bg-primary-bg、bg-primary/15（color-mix 修饰） |
-| 状态 | error(-hover/-pressed/-text)、success(-bg)、warning(-bg) | text-error、text-error-text、bg-success-bg、bg-warning-bg |
-| 圆角 | radius-xs/md/lg/xl/inner-xl = 4/8/12/16/15 | rounded-xs…（四档：4 标签 / 8 控件 / 12 卡片·弹层 / 16 大容器 + 岛内径派生档；xs 为固定值档不随全局缩放） |
-| 阴影 | shadow-xs/sm/md/overlay | shadow-xs…、shadow-overlay（四档更轻；xs/sm/md 与 naive boxShadow1/2/3 同源；overlay 弹层深投影——悬浮卡/拖拽克隆同饮此档） |
-| 字号 | text-xs…2xl = 12/13/14/16/20/28（3xl 暂为 28 兼容别名） | text-xs…text-2xl（行高 16/20/22/24/28/36 成对；节标题 lg、大数字 2xl） |
-| 表格 | --tbl-*（border/border-weak/header-bg/row-h(44)/row-h-compact(36)/row-h-relaxed(52)/header-h(36)/cell-pad-x(12)/cell-pad-x-compact(8)/cell-pad-x-relaxed(16)/row-hover/font-size(14)/line-height(20)） | 仅 CSS 消费（ProTable `--pt-*` 别名；表格唯一物种 = ProTable；display 形态当前仍硬编码 40/12，消费迁移下一阶段） |
+| 面 | surface-canvas(50)/surface(白卡)/surface-sunken(100)/surface-hover(100)/selected(primary-100)/surface-disabled(100)/surface-dark(900)/dark-deep(950)/surface-mask | bg-canvas、bg-surface、bg-surface-sunken、bg-surface-hover、bg-surface-selected、bg-surface-disabled、bg-surface-dark、bg-surface-dark-deep、bg-surface-mask |
+| 线 | line-divider(200)/line-control(300)/line-control-hover(400)/line-interactive(primary-600) | border-divider、border-control、border-control-hover、border-interactive |
+| 字 | strong(900)/body(700)/secondary(600)/aux(500)/placeholder(500)/disabled(400)/inverse/inverse-weak(300) | text-strong、text-body、text-secondary、text-aux、text-placeholder、text-disabled、text-inverse、text-inverse-weak |
+| 状态 | 五 hue 四态七槽：primary/success/warning/error/info 的 base(600)/hover(500)/pressed(700)/bg(100)/surface(50)/border(200)/text(700) | bg-primary(-hover/-pressed/-bg/-surface/-border)、text-primary-text、border-primary-border（五 hue 同构） |
+| 焦点环 | ring = primary-400@40%、3px 外扩 | CSS var(--bp-ring)（naive Input activeShadow 同源） |
+| 圆角 | radius-xs/sm/md/lg/xl = 4/6/8/12/16（rounded-full 内置 999） | rounded-xs…rounded-xl |
+| 阴影 | shadow-none/xs/sm/md/lg（影色唯一近黑 950@5-12%，lg=模态深投影） | shadow-none…shadow-lg |
+| 字号 | text-11…30 十档，行高 16/18/20/22/22/24/26/28/32/38 成对 | text-11…text-30 |
+| 间距 | --spacing: 4px 基准（index.css 手写） | p-4=16、gap-2=8、py-0.5=2 |
+| 动效 | dur-fast/base/slow = 120/200/300 + ease-standard/exit | duration-120…、ease-standard、ease-exit |
+| 层级 | z-dropdown(1000)/sticky(1020)/drawer(1040)/modal(1060)/toast(1080) | z-1000…（CSS 用 var(--bp-z-*)） |
+| 字体 | font-sans（system-ui 栈）/ font-mono（金额、数量、单号一律 mono） | font-sans、font-mono |
 
 ### 使用规则
 
-- **颜色禁散写**：模板只写语义类或 `var(--bp-*)`。色板类（zinc-* 等 tailwind 全色系族）与 bg-white/text-white **禁用**（守护规则六）——色板是 tokens/ 内部件，直写即绕过语义层，暗色/换肤会全站漏改。hex 唯一合法位置 `styles/tokens/`。
-- **间距一律刻度类**：`--spacing: 4px` 基准下刻度类即精确 px（p-4=16、gap-2=8、py-0.5=2）——布局节奏 4/8/12/16/20/24/32/40/48，2/6/10 只作光学微调；节奏值禁任意值写法（守护规则七）；结构常量（侧栏 100、头 64、页签 40/30 等）用任意值 `w-[100px]` 并注释用途。
-- **字号只用六档命名类 + 行高配对**，不写 `text-[15px]` 任意值（40px 登录 hero 例外）；字重只用 400/500/600；black 透明度阶（text-black/45）禁用。
-- **阴影禁字面量**（守护规则九）：影四档封闭（xs/sm/md 微影三级 + overlay 弹层深投影），模板写 `shadow-xs…shadow-overlay` 语义类、CSS 写 `var(--bp-shadow-*)`；`shadow-[0 4px…]` 字面量与 `box-shadow: 0…` 字面量禁用，任意值括号只许 var 消费（`shadow-(--bp-*)`）；inset 结构性绘制（选中环/固定列渐隐缘）豁免——几何私有不属影档语义。工具类同名同源靠 `@theme inline` 映射（漏映射会让 shadow-xs/sm 静默回落 Tailwind 默认值）。
-- **canvas 渲染不吃 CSS var**：运行时 `getComputedStyle` 读取（echarts 已移除，如需 canvas 图表照此处理），兜底 import tokens 同值。
-- 类名静态可扫描（禁运行时拼接）；父级悬停显显隐用 group/group-hover；被未分层样式（naive 运行时注入/打印 CSS）压制时用 `!` 后缀。
-- **反向：源码里别写「类名形态的字面量」**（坑 67）——扫描器按全文抽候选，不分注释/字符串，注释里写 `shadow-xs/sm` 会凭空编译出真规则；并列说明用「与」分隔。
+- **颜色禁散写**：模板只写语义类或 `var(--bp-*)`。色板族（zinc-/blue-…数字阶）与 bg-white/text-white **禁用**（check-client-tokens 规则二/三）——直写即绕过语义层，暗色/换肤全站漏改。hex 唯一合法位置 `styles/`（tokens/ 为参数源）。
+- **间距一律刻度类**：`--spacing: 4px` 基准下 p-4=16、gap-2=8、py-0.5=2——布局节奏 4/8/12/16/20/24/32/40/48，2 只作光学微调；节奏任意值禁用（规则六）；结构常量（侧栏宽、头部高等）用任意值 `w-[Npx]` 放行。
+- **字号只用十档 text-11…30**（行高自动成对），不写 `text-[Npx]`（40px 登录 hero 例外）；字重只用 400/500/600/800。
+- **阴影禁字面量**：影四档封闭（xs/sm/md/lg，lg=模态深投影），写 `shadow-xs…shadow-lg` 或 CSS `var(--bp-shadow-*)`；`shadow-[` 字面量与 `box-shadow: 0…` 字面量禁用，任意值括号只许 var 消费（`shadow-(--bp-ring)`）；inset 结构性绘制（选中环/固定列渐隐缘）豁免。
+- **金额/数量/单号一律 font-mono 右对齐**——MoneyText/ProTable 收口（组件接入时落地），页面不直写。
+- 类名静态可扫描（禁运行时拼接）；被 naive 运行时注入样式压制时用 `!` 后缀。
+- **反向：源码里别写「类名形态的字面量」**（坑 67）——扫描器按全文抽候选，不分注释/字符串；并列说明用「与」分隔。
 - **CSS 注释内禁「星号紧跟斜杠」连写**（坑 53）；编辑器装 Tailwind CSS IntelliSense。
-- 新增语义词汇的验证法：探测供应 CSS（dev 下 `/src/styles/index.css`）里 `.类名 ` 规则真存在——子串探测要带点号，裸名会被 `--bp-*` 变量声明干扰。守护规则十已自动断言登记完备性，手工探测只作复核。
+- canvas 渲染不吃 CSS var：`getComputedStyle` 读取或 import tokens 同值（echarts 接入时照此处理）。
 
 ### 壳分型与页面骨架
 

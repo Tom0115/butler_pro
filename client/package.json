@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "tokens:build": "node scripts/theme-vars-cli.ts",
+    "tokens:check": "node scripts/theme-vars-cli.ts --check",
     "build": "vue-tsc --noEmit && vite build",
     "typecheck": "vue-tsc --noEmit",
     "lint": "eslint src",

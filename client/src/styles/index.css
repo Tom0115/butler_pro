@@ -1,0 +1,10 @@
+@import 'tailwindcss';
+@import './theme-vars.css';
+@import './theme-bridge.css';
+
+@theme {
+  --spacing: 4px;
+  --container-form: 1040px;
+  --container-form-narrow: 720px;
+  --container-doc: 1160px;
+}

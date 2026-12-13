@@ -1,10 +1,28 @@
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+import { renderThemeFiles } from './scripts/theme-vars-lib.ts';
+
+function butlerThemeVars(): Plugin {
+  const tokensDir = fileURLToPath(new URL('./src/styles/tokens', import.meta.url));
+  return {
+    name: 'butler-theme-vars',
+    buildStart: async () => {
+      await renderThemeFiles();
+    },
+    configureServer(server) {
+      const touched = (file: string) => {
+        if (file.startsWith(tokensDir)) void renderThemeFiles();
+      };
+      server.watcher.on('add', touched);
+      server.watcher.on('change', touched);
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [tailwindcss(), vue()],
+  plugins: [butlerThemeVars(), tailwindcss(), vue()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
