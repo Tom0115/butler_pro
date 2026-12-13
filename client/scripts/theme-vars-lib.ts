@@ -45,7 +45,6 @@ function renderVars(palette: Palette, semantic: Semantic): string {
   for (const hue of ['primary', 'success', 'warning', 'error', 'info'] as const) {
     for (const [k, v] of Object.entries(semantic[hue])) push(`--bp-${hue}${k === 'base' ? '' : `-${k}`}`, v);
   }
-  push('--bp-ring', semantic.focusRing);
   for (const [k, v] of Object.entries(semantic.elevation)) push(`--bp-shadow-${k}`, v);
   for (const [k, v] of Object.entries(semantic.corner)) push(`--bp-corner-${k}`, v);
 

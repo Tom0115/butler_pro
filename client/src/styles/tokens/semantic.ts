@@ -32,8 +32,6 @@ export const line = {
   interactive: palette.primary[600],
 } as const;
 
-export const focusRing = withAlpha(palette.primary[400], 0.4);
-
 type HueRamp = Record<'50' | '100' | '200' | '500' | '600' | '700', string>;
 
 function hueTier(ramp: HueRamp) {

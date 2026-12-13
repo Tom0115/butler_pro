@@ -1,7 +1,7 @@
 import type { GlobalThemeOverrides } from 'naive-ui';
 import { palette } from './tokens/palette.gen.ts';
 import { tiers } from './tokens/tiers.ts';
-import { corner, error, focusRing, ink, info, line, primary, success, surface, warning } from './tokens/semantic.ts';
+import { corner, error, ink, info, line, primary, success, surface, warning } from './tokens/semantic.ts';
 
 export const naiveThemeOverrides = buildNaiveThemeOverrides();
 
@@ -57,21 +57,6 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       boxShadow1: tiers.shadow.xs,
       boxShadow2: tiers.shadow.md,
       boxShadow3: tiers.shadow.lg,
-    },
-    Input: {
-      borderHover: `1px solid ${line.controlHover}`,
-      borderFocus: `1px solid ${line.interactive}`,
-      boxShadowFocus: focusRing,
-      caretColor: primary.base,
-    },
-    Select: {
-      peers: {
-        InternalSelection: {
-          borderHover: `1px solid ${line.controlHover}`,
-          borderFocus: `1px solid ${line.interactive}`,
-          boxShadowFocus: focusRing,
-        },
-      },
     },
     DataTable: {
       thColor: surface.sunken,

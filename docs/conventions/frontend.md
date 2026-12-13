@@ -105,8 +105,8 @@ styles/tokens/
   palette.gen.ts  生成物：六阶 hex（L0 色阶）——naive 主题与图表消费具体 hex（naive 对颜色做 JS 运算，不能传 var()）
   tiers.ts      L1 档位：字体双族（system-ui 栈 + mono 栈）、字号 11-30 十档（行高成对）、间距 2-48、
                 圆角 xs/sm/md/lg/xl = 4/6/8/12/16、影四档 none/xs/sm/md/lg、动效 120/200/300 + ease、层级五档（密度组/表格刻度随组件接入补入）
-  derive.ts     withAlpha（surface-mask = 950@50%、focusRing = primary-400@40% 两处派生；旧 withWhite 10% 混白随新色阶退役）
-  semantic.ts   L2 语义层：surface / ink / line / 五 hue 四态（base 600·hover 500·pressed 700·bg 100·surface 50·border 200·text 700）/ focusRing / elevation / corner
+  derive.ts     withAlpha（surface-mask = 950@50% 一处派生；旧 focusRing 与 withWhite 10% 混白均已退役）
+  semantic.ts   L2 语义层：surface / ink / line / 五 hue 四态（base 600·hover 500·pressed 700·bg 100·surface 50·border 200·text 700）/ elevation / corner
   registry.ts   登记表：semantic → --color-* 工具类名（坑 57：文字色裸名 --color-strong→text-strong；hue 四态 base 取裸名 --color-primary→bg-primary）
   index.ts      汇出口（'@/styles/tokens' 解析目标）
     ├─→ scripts/theme-vars-cli.ts（node 24 原生跑 .ts）驱动 scripts/theme-vars-lib.ts 渲染三生成物（committed）：
@@ -114,7 +114,7 @@ styles/tokens/
     │     styles/theme-vars.css   :root --bp-* 全量值集——未分层声明压过 @layer theme；:root 继承使 teleport 浮层同饮一源；每 var 单行（git diff 可读）
     │     styles/theme-bridge.css @theme inline 桥——工具类编译为 var(--bp-*) 引用而非内联值（透明度修饰走 color-mix）
     │     生成 = pnpm --filter @butler/client tokens:build；dev 下 vite 插件 butlerThemeVars 在 tokens 变更时自动重生成
-    ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides（已落地：common 五色四态/文字三级/表面/影三档/圆角两档全量钉死 + Input·InternalSelection 焦点环 + DataTable 密表 13px + Card 12/Modal 16 圆角分层；App.vue NConfigProvider 已接线，api/toast.ts discrete API 共用同一 overrides 单例）
+    ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides（已落地：common 五色四态/文字三级/表面/影三档/圆角两档全量钉死 + DataTable 密表 13px + Card 12/Modal 16 圆角分层；Input/Select 的 hover/focus 不做覆盖，走 naive 原生规则——描边上主色 + 2px 同色环，success status 无视觉；App.vue NConfigProvider 已接线，api/toast.ts discrete API 共用同一 overrides 单例）
     └─→ styles/index.css 手写部分：@import tailwindcss + 两 CSS 生成物 + --spacing/--container-*
 ```
 

@@ -6,7 +6,7 @@
           控件规格 · 按钮 / 输入框 / 下拉
         </h1>
         <p class="text-13 text-secondary">
-          Naive UI 经 naive-theme 钉色：五色 base 600 / hover 500 / pressed 700，输入与下拉走焦点环（border 600 + ring），圆角走控件档 8px，禁用为 Naive 原生透明度衰减。
+          Naive UI 经 naive-theme 钉色：五色 base 600 / hover 500 / pressed 700，输入与下拉的 hover/focus 不做覆盖、走 Naive 原生规则（悬停描边上主色 500，聚焦描边 500 + 2px 主色环），圆角走控件档 8px，禁用为 Naive 原生透明度衰减。
         </p>
       </header>
 
@@ -198,7 +198,7 @@
             />
           </div>
           <div class="flex w-60 shrink-0 flex-col gap-2">
-            <span class="text-12 text-aux">hover 定格 400</span>
+            <span class="text-12 text-aux">hover 定格 500</span>
             <n-input
               v-model:value="filledValue"
 
@@ -206,7 +206,7 @@
             />
           </div>
           <div class="flex w-60 shrink-0 flex-col gap-2">
-            <span class="text-12 text-aux">focus 定格 600 + 环</span>
+            <span class="text-12 text-aux">focus 定格 500 + 环</span>
             <n-input
               v-model:value="filledValue"
 
@@ -223,7 +223,7 @@
           </div>
         </div>
         <p class="text-13 text-secondary">
-          真实交互请直接点进第一个输入框（聚焦出现 border 600 + 3px 焦点环，悬停描边加深 400）。
+          真实交互请直接点进第一个输入框（悬停描边上主色 500，聚焦描边 500 + 2px 主色环；定格列只能钉住描边，环需实际聚焦查看）。
         </p>
       </section>
 
@@ -278,6 +278,9 @@
           type="textarea"
           placeholder="多行备注…"
         />
+        <p class="text-13 text-secondary">
+          status=success 无视觉是 Naive 原生行为（Input 仅实现 warning/error 两档 status），非主题缺失。
+        </p>
       </section>
 
       <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
@@ -303,7 +306,7 @@
             />
           </div>
           <div class="flex w-60 shrink-0 flex-col gap-2">
-            <span class="text-12 text-aux">hover 定格 400</span>
+            <span class="text-12 text-aux">hover 定格 500</span>
             <n-select
               v-model:value="singleSelect"
 
@@ -312,7 +315,7 @@
             />
           </div>
           <div class="flex w-60 shrink-0 flex-col gap-2">
-            <span class="text-12 text-aux">focus 定格 600 + 环</span>
+            <span class="text-12 text-aux">focus 定格 500 + 环</span>
             <n-select
               v-model:value="singleSelect"
 
@@ -378,6 +381,9 @@
             />
           </div>
         </div>
+        <p class="text-13 text-secondary">
+          status=success 无视觉是 Naive 原生行为（InternalSelection 仅实现 warning/error 两档 status），非主题缺失。
+        </p>
       </section>
     </div>
   </main>
@@ -387,7 +393,7 @@
 import { ref } from 'vue';
 import { NButton, NInput, NSelect } from 'naive-ui';
 import type { GlobalThemeOverrides } from 'naive-ui';
-import { error, focusRing, info, line, primary, success, warning } from '@/styles/tokens';
+import { error, info, primary, success, warning, withAlpha } from '@/styles/tokens';
 
 defineOptions({ name: 'StyleButton' });
 
@@ -409,26 +415,26 @@ const categoryOptions = [
 ];
 
 const inputHoverPin: NonNullable<GlobalThemeOverrides['Input']> = {
-  border: `1px solid ${line.controlHover}`,
+  border: `1px solid ${primary.hover}`,
 };
 const inputFocusPin: NonNullable<GlobalThemeOverrides['Input']> = {
-  border: `1px solid ${line.interactive}`,
-  borderFocus: `1px solid ${line.interactive}`,
-  boxShadowFocus: focusRing,
+  border: `1px solid ${primary.hover}`,
+  borderFocus: `1px solid ${primary.hover}`,
+  boxShadowFocus: `0 0 0 2px ${withAlpha(primary.base, 0.2)}`,
 };
 const selectHoverPin: NonNullable<GlobalThemeOverrides['Select']> = {
   peers: {
     InternalSelection: {
-      border: `1px solid ${line.controlHover}`,
+      border: `1px solid ${primary.hover}`,
     },
   },
 };
 const selectFocusPin: NonNullable<GlobalThemeOverrides['Select']> = {
   peers: {
     InternalSelection: {
-      border: `1px solid ${line.interactive}`,
-      borderFocus: `1px solid ${line.interactive}`,
-      boxShadowFocus: focusRing,
+      border: `1px solid ${primary.hover}`,
+      borderFocus: `1px solid ${primary.hover}`,
+      boxShadowFocus: `0 0 0 2px ${withAlpha(primary.base, 0.2)}`,
     },
   },
 };
@@ -457,17 +463,10 @@ function stuckHue(key: HueKey, color: string): GlobalThemeOverrides {
   } as GlobalThemeOverrides;
 }
 
-const focusOverrides: GlobalThemeOverrides = {
-  Button: {
-    boxShadowFocus: focusRing,
-    borderFocus: `1px solid ${line.interactive}`,
-  },
-};
-
 const primaryStates: Array<{ label: string; overrides: GlobalThemeOverrides | undefined }> = [
   { label: '常规 600', overrides: undefined },
   { label: 'hover 定格 500', overrides: stuckHue('primary', primary.hover) },
   { label: 'pressed 定格 700', overrides: stuckHue('primary', primary.pressed) },
-  { label: 'focus 定格 环', overrides: focusOverrides },
+  { label: 'focus 定格（naive 无环，观感同 hover）', overrides: stuckHue('primary', primary.hover) },
 ];
 </script>
