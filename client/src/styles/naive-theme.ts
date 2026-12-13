@@ -62,6 +62,7 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     Button: {
       borderRadiusTiny: corner.minor,
       borderRadiusSmall: corner.chip,
+      textColor: ink.strong,
     },
     DataTable: {
       thColor: surface.sunken,
