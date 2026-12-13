@@ -82,5 +82,8 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     Notification: {
       borderRadius: corner.container,
     },
+    Tag: {
+      borderRadius: corner.chip,
+    },
   };
 }
