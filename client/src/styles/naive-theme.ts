@@ -110,6 +110,9 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     Empty: {
       textColor: ink.secondary,
     },
+    Tag: {
+      textColor: palette.neutral[800],
+    },
     DataTable: {
       thColor: surface.sunken,
       thTextColor: ink.secondary,
