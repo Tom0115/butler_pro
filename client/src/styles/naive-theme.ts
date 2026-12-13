@@ -79,5 +79,8 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     Dialog: {
       borderRadius: corner.overlay,
     },
+    Notification: {
+      borderRadius: corner.container,
+    },
   };
 }
