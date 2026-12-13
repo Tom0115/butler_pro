@@ -114,7 +114,7 @@ styles/tokens/
     │     styles/theme-vars.css   :root --bp-* 全量值集——未分层声明压过 @layer theme；:root 继承使 teleport 浮层同饮一源；每 var 单行（git diff 可读）
     │     styles/theme-bridge.css @theme inline 桥——工具类编译为 var(--bp-*) 引用而非内联值（透明度修饰走 color-mix）
     │     生成 = pnpm --filter @butler/client tokens:build；dev 下 vite 插件 butlerThemeVars 在 tokens 变更时自动重生成
-    ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides ——随 naive 组件接入落地
+    ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides（已落地：common 五色四态/文字三级/表面/影三档/圆角两档全量钉死 + Input·InternalSelection 焦点环 + DataTable 密表 13px + Card 12/Modal 16 圆角分层；App.vue NConfigProvider 接线随组件阶段）
     └─→ styles/index.css 手写部分：@import tailwindcss + 两 CSS 生成物 + --spacing/--container-*
 ```
 
@@ -153,6 +153,7 @@ styles/tokens/
 - **反向：源码里别写「类名形态的字面量」**（坑 67）——扫描器按全文抽候选，不分注释/字符串；并列说明用「与」分隔。
 - **CSS 注释内禁「星号紧跟斜杠」连写**（坑 53）；编辑器装 Tailwind CSS IntelliSense。
 - canvas 渲染不吃 CSS var：`getComputedStyle` 读取或 import tokens 同值（echarts 接入时照此处理）。
+- **naive 外观只进 naive-theme.ts**：业务代码禁止散写 theme-overrides 与 --n-* 变量（坑 ㉞ naive DOM 不吃 scoped 样式不变）；新增覆盖先查 GlobalThemeOverrides 槽位，取值一律引用 semantic。
 
 ### 壳分型与页面骨架
 

@@ -1,0 +1,93 @@
+import type { GlobalThemeOverrides } from 'naive-ui';
+import { palette } from './tokens/palette.gen.ts';
+import { tiers } from './tokens/tiers.ts';
+import { corner, error, focusRing, ink, info, line, primary, success, surface, warning } from './tokens/semantic.ts';
+
+export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
+  return {
+    common: {
+      primaryColor: primary.base,
+      primaryColorHover: primary.hover,
+      primaryColorPressed: primary.pressed,
+      primaryColorSuppl: primary.base,
+      successColor: success.base,
+      successColorHover: success.hover,
+      successColorPressed: success.pressed,
+      successColorSuppl: success.base,
+      warningColor: warning.base,
+      warningColorHover: warning.hover,
+      warningColorPressed: warning.pressed,
+      warningColorSuppl: warning.base,
+      errorColor: error.base,
+      errorColorHover: error.hover,
+      errorColorPressed: error.pressed,
+      errorColorSuppl: error.base,
+      infoColor: info.base,
+      infoColorHover: info.hover,
+      infoColorPressed: info.pressed,
+      infoColorSuppl: info.base,
+      bodyColor: surface.canvas,
+      cardColor: surface.card,
+      modalColor: surface.card,
+      popoverColor: surface.card,
+      tableColor: surface.card,
+      tableHeaderColor: surface.sunken,
+      inputColor: surface.card,
+      inputColorDisabled: surface.disabled,
+      actionColor: surface.sunken,
+      hoverColor: surface.hover,
+      pressedColor: palette.neutral[200],
+      borderColor: line.control,
+      dividerColor: line.divider,
+      textColorBase: ink.body,
+      textColor1: ink.strong,
+      textColor2: ink.body,
+      textColor3: ink.secondary,
+      textColorDisabled: ink.disabled,
+      placeholderColor: ink.placeholder,
+      iconColor: ink.secondary,
+      iconColorHover: ink.body,
+      borderRadius: corner.control,
+      borderRadiusSmall: corner.minor,
+      fontFamily: tiers.font.sans,
+      fontFamilyMono: tiers.font.mono,
+      fontWeightStrong: '600',
+      boxShadow1: tiers.shadow.xs,
+      boxShadow2: tiers.shadow.md,
+      boxShadow3: tiers.shadow.lg,
+    },
+    Input: {
+      borderHover: `1px solid ${line.controlHover}`,
+      borderFocus: `1px solid ${line.interactive}`,
+      boxShadowFocus: focusRing,
+      caretColor: primary.base,
+    },
+    Select: {
+      peers: {
+        InternalSelection: {
+          borderHover: `1px solid ${line.controlHover}`,
+          borderFocus: `1px solid ${line.interactive}`,
+          boxShadowFocus: focusRing,
+        },
+      },
+    },
+    DataTable: {
+      thColor: surface.sunken,
+      thTextColor: ink.secondary,
+      thFontWeight: '600',
+      tdColorHover: surface.hover,
+      borderColor: line.divider,
+      fontSizeMedium: '13px',
+    },
+    Card: {
+      borderRadius: corner.container,
+    },
+    Modal: {
+      peers: {
+        Card: {
+          borderRadius: corner.overlay,
+        },
+      },
+    },
+  };
+}
