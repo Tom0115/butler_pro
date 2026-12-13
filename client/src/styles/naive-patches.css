@@ -5,3 +5,7 @@
 .n-dropdown-option-body {
   --n-border-radius: var(--bp-corner-minor);
 }
+
+.n-date-panel .n-date-panel-calendar .n-date-panel-weekdays .n-date-panel-weekdays__day {
+  color: var(--bp-ink-secondary);
+}

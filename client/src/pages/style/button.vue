@@ -184,7 +184,7 @@
         </h2>
         <div class="flex flex-wrap items-start gap-8">
           <div class="flex w-60 shrink-0 flex-col gap-2">
-            <span class="text-12 text-aux">常规（placeholder 500）</span>
+            <span class="text-12 text-aux">常规（placeholder 400）</span>
             <n-input
               v-model:value="emptyValue"
 
@@ -289,7 +289,7 @@
         </h2>
         <div class="flex flex-wrap items-start gap-8">
           <div class="flex w-60 shrink-0 flex-col gap-2">
-            <span class="text-12 text-aux">常规（placeholder 500）</span>
+            <span class="text-12 text-aux">常规（placeholder 400）</span>
             <n-select
               v-model:value="emptySelect"
 
@@ -432,6 +432,7 @@
             <n-radio-group v-model:value="radioValue">
               <n-radio value="主仓">主仓</n-radio>
               <n-radio value="次仓">次仓</n-radio>
+              <n-radio value="在途仓" disabled>在途仓</n-radio>
             </n-radio-group>
           </div>
           <div class="flex w-60 shrink-0 flex-col gap-2">
@@ -441,6 +442,7 @@
                 <n-checkbox value="批次管理">批次管理</n-checkbox>
                 <n-checkbox value="效期管理">效期管理</n-checkbox>
                 <n-checkbox value="序列号">序列号</n-checkbox>
+                <n-checkbox value="已锁库位" disabled>已锁库位</n-checkbox>
               </div>
             </n-checkbox-group>
           </div>
@@ -570,7 +572,7 @@
           </div>
         </div>
         <p class="text-13 text-secondary">
-          ProTable 接入前的独立定格；页码项圆角走 common 控件档 8px，选中项 primary-600，页大小选择器为内置 NSelect。
+          ProTable 接入前的独立定格；页码项圆角走 chip 档 6px，选中项 primary-600，页大小选择器吃全局 Select 钉档、省略号「…」菜单吃 Popselect 钉档（坑 247 内件嵌 peers 同款）。
         </p>
       </section>
 
@@ -650,16 +652,16 @@
         </h2>
         <div class="flex flex-wrap items-start gap-8">
           <div class="flex w-60 shrink-0 flex-col gap-2">
-            <span class="text-12 text-aux">空态（文字=secondary 4.69:1）</span>
+            <span class="text-12 text-aux">空态（文字=secondary 5.82:1）</span>
             <n-empty description="暂无数据" />
           </div>
           <div class="flex w-60 shrink-0 flex-col gap-2">
-            <span class="text-12 text-aux">定制滚动条（thumb=neutral-300）</span>
+            <span class="text-12 text-aux">定制滚动条（thumb=半透明墨 strong 20%）</span>
             <div class="h-32">
               <n-scrollbar>
                 <div class="space-y-2 p-3">
                   <p v-for="i in 12" :key="i" class="text-13 text-body">
-                    滚动内容行 {{ i }}——滚动条 thumb 已从 naive 硬编码透明黑改为刻度 neutral-300 / hover neutral-400。
+                    滚动内容行 {{ i }}——滚动条 thumb 已从 naive 硬编码透明黑改为半透明墨（strong 20% / hover 35%）。
                   </p>
                 </div>
               </n-scrollbar>
@@ -675,7 +677,7 @@
           </div>
         </div>
         <p class="text-13 text-secondary">
-          裁量定格：空态文字从 disabled 2.40 提到 secondary 4.69（达 AA，列表页空态高频）；滚动条 thumb 从硬编码透明黑接入刻度 neutral-300 / hover neutral-400（仅 naive 定制滚动条消费，原生滚动条留浏览器默认）；两者均为可回调的设计裁量。
+          裁量定格：空态文字从 disabled 2.40 提到 secondary 5.82（达 AA，列表页空态高频）；滚动条 thumb 从硬编码透明黑改为半透明墨（strong 20%/35%，仅 naive 定制滚动条消费，原生滚动条留浏览器默认）；两者均为可回调的设计裁量。
         </p>
       </section>
     </div>

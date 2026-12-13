@@ -66,6 +66,8 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       borderRadiusTiny: corner.minor,
       borderRadiusSmall: corner.chip,
       textColor: palette.neutral[800],
+      textColorText: palette.neutral[800],
+      textColorGhost: palette.neutral[800],
     },
     Input: {
       textColor: palette.neutral[800],
@@ -88,9 +90,11 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     },
     Checkbox: {
       textColor: palette.neutral[800],
+      textColorDisabled: ink.secondary,
     },
     Radio: {
       textColor: palette.neutral[800],
+      textColorDisabled: ink.secondary,
     },
     Pagination: {
       itemTextColor: palette.neutral[800],
@@ -104,6 +108,13 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       optionTextColor: palette.neutral[800],
       optionTextColorHover: palette.neutral[800],
     },
+    Popselect: {
+      peers: {
+        InternalSelectMenu: {
+          optionTextColor: palette.neutral[800],
+        },
+      },
+    },
     Message: {
       closeBorderRadius: corner.minor,
     },
@@ -112,6 +123,9 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     },
     Tag: {
       textColor: palette.neutral[800],
+      textColorCheckable: palette.neutral[800],
+      textColorHoverCheckable: palette.neutral[800],
+      textColorPressedCheckable: palette.neutral[800],
     },
     DataTable: {
       thColor: surface.sunken,
