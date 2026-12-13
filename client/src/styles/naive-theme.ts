@@ -3,6 +3,8 @@ import { palette } from './tokens/palette.gen.ts';
 import { tiers } from './tokens/tiers.ts';
 import { corner, error, focusRing, ink, info, line, primary, success, surface, warning } from './tokens/semantic.ts';
 
+export const naiveThemeOverrides = buildNaiveThemeOverrides();
+
 export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
   return {
     common: {

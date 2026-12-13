@@ -8,3 +8,9 @@
   --container-form-narrow: 720px;
   --container-doc: 1160px;
 }
+
+@layer base {
+  body {
+    background-color: var(--bp-surface-canvas);
+  }
+}
