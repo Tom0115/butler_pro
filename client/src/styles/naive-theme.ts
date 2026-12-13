@@ -72,6 +72,9 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
         InternalSelection: {
           textColor: palette.neutral[800],
         },
+        InternalSelectMenu: {
+          optionTextColor: palette.neutral[800],
+        },
       },
     },
     DatePicker: {

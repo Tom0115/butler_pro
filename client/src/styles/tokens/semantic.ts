@@ -19,7 +19,7 @@ export const ink = {
   body: palette.neutral[700],
   secondary: palette.neutral[600],
   aux: palette.neutral[500],
-  placeholder: palette.neutral[500],
+  placeholder: palette.neutral[400],
   disabled: palette.neutral[400],
   inverse: palette.white,
   inverseWeak: palette.neutral[300],
