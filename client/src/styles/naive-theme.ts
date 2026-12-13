@@ -53,6 +53,7 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       borderRadiusSmall: corner.minor,
       fontFamily: tiers.font.sans,
       fontFamilyMono: tiers.font.mono,
+      baseColor: ink.inverse,
       fontWeightStrong: '600',
       boxShadow1: tiers.shadow.xs,
       boxShadow2: tiers.shadow.md,
