@@ -133,7 +133,6 @@ styles/tokens/
 | 线 | line-divider(200)/line-control(300)/line-control-hover(400)/line-interactive(primary-600) | border-divider、border-control、border-control-hover、border-interactive |
 | 字 | strong(900)/body(700)/secondary(600)/aux(500)/placeholder(500)/disabled(400)/inverse/inverse-weak(300) | text-strong、text-body、text-secondary、text-aux、text-placeholder、text-disabled、text-inverse、text-inverse-weak |
 | 状态 | 五 hue 四态七槽：primary/success/warning/error/info 的 base(600)/hover(500)/pressed(700)/bg(100)/surface(50)/border(200)/text(700) | bg-primary(-hover/-pressed/-bg/-surface/-border)、text-primary-text、border-primary-border（五 hue 同构） |
-| 焦点环 | ring = primary-400@40%、3px 外扩 | CSS var(--bp-ring)（naive Input activeShadow 同源） |
 | 圆角 | radius-xs/sm/md/lg/xl = 4/6/8/12/16（rounded-full 内置 999） | rounded-xs…rounded-xl |
 | 阴影 | shadow-none/xs/sm/md/lg（影色唯一近黑 950@5-12%，lg=模态深投影） | shadow-none…shadow-lg |
 | 字号 | text-11…30 十档，行高 16/18/20/22/22/24/26/28/32/38 成对 | text-11…text-30 |
@@ -148,13 +147,13 @@ styles/tokens/
 - **宽度写在包装层**：naive 自身样式是未分层 CSS（.n-select 自带 width:100%），压过 @layer utilities 的宽度类——n-select 等组件上直接写 w-* 会静默失效（坑 237）；宽度一律写在包装 div。
 - **间距一律刻度类**：`--spacing: 4px` 基准下 p-4=16、gap-2=8、py-0.5=2——布局节奏 4/8/12/16/20/24/32/40/48，2 只作光学微调；节奏任意值禁用（规则六）；结构常量（侧栏宽、头部高等）用任意值 `w-[Npx]` 放行。
 - **字号只用十档 text-11…30**（行高自动成对），不写 `text-[Npx]`（40px 登录 hero 例外）；字重只用 400/500/600/800。
-- **阴影禁字面量**：影四档封闭（xs/sm/md/lg，lg=模态深投影），写 `shadow-xs…shadow-lg` 或 CSS `var(--bp-shadow-*)`；`shadow-[` 字面量与 `box-shadow: 0…` 字面量禁用，任意值括号只许 var 消费（`shadow-(--bp-ring)`）；inset 结构性绘制（选中环/固定列渐隐缘）豁免。
+- **阴影禁字面量**：影四档封闭（xs/sm/md/lg，lg=模态深投影），写 `shadow-xs…shadow-lg` 或 CSS `var(--bp-shadow-*)`；`shadow-[` 字面量与 `box-shadow: 0…` 字面量禁用，任意值括号只许 var 消费（如 `shadow-(--bp-shadow-md)`）；inset 结构性绘制（选中环/固定列渐隐缘）豁免。
 - **金额/数量/单号一律 font-mono 右对齐**——MoneyText/ProTable 收口（组件接入时落地），页面不直写。
 - 类名静态可扫描（禁运行时拼接）；被 naive 运行时注入样式压制时用 `!` 后缀。
 - **反向：源码里别写「类名形态的字面量」**（坑 67）——扫描器按全文抽候选，不分注释/字符串；并列说明用「与」分隔。
 - **CSS 注释内禁「星号紧跟斜杠」连写**（坑 53）；编辑器装 Tailwind CSS IntelliSense。
 - canvas 渲染不吃 CSS var：`getComputedStyle` 读取或 import tokens 同值（echarts 接入时照此处理）。
-- **naive 外观只进 naive-theme.ts**：业务代码禁止散写 theme-overrides 与 --n-* 变量（坑 ㉞ naive DOM 不吃 scoped 样式不变）；新增覆盖先查 GlobalThemeOverrides 槽位，取值一律引用 semantic。
+- **naive 外观只进 naive-theme.ts**：业务代码禁止散写 theme-overrides 与 --n-* 变量（坑 ㉞ naive DOM 不吃 scoped 样式不变）；新增覆盖先查 GlobalThemeOverrides 槽位，取值一律引用 semantic。**槽位纪律（2026-12-13 用户定夺）**：只钉纯值槽位——xxxColor / 圆角 / 字号字重 / 阴影档；复合表达式槽位（`border*` = `1px solid 色`、`boxShadow*` = `0 0 0 Npx 色` 这类）一律不碰，它们承载交互态语义——钉灰阶 = 改写 hover 语义、传裸色 = 环静默消失（坑 242）；想改控件交互态 = 钉 common 五色让 naive 公式推导（borderHover/borderFocus/boxShadowFocus 全系由 common 五色派生，钉 common 即钉全套交互态且格式天然正确）。
 
 ### 壳分型与页面骨架
 
