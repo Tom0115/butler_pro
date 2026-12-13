@@ -74,8 +74,9 @@ pnpm dev / lint / gate / gate:full   # 三包并行：dev 起全栈；lint 提�
 | 踩坑速览（现行，一行式） | docs/pitfalls-index.md |
 | 踩坑全文（历史归档，症状 / 根因 / 处置 / 教训） | docs/archive/pitfalls.md |
 
+| Naive UI 组件 API/示例存疑 | 本地全量镜像 `docs/reference/naive-ui/`（docs/ 指南、components/<组件>.md，抓自官方 llms.txt，版本口径见其 VERSION.md）；写不熟的组件先查再写，注意 prop 名差异（allowClear→clearable、showSearch→filterable 等）；官网 SPA 路由直接抓是 404，更新镜像用 zh-CN 下的 `.md` 直链且禁连发（会被限流） |
+
 > **旧前端已冻结**：`legacy-client/` 只读参考，禁止修改或 import；`docs/conventions/*` 中尚未迁移的 `client/src/*` 历史实现路径一律读作 `legacy-client/src/*`。新前端 `client/` 已重置为纯空壳；设计系统与 antdv-next 适配历史见 `legacy-client/` 与 git 历史。
-| Naive UI 组件 API/示例存疑 | 官方文档 naiveui.com（中文）；写不熟的组件先查再写，注意 prop 名差异（allowClear→clearable、showSearch→filterable 等） |
 
 ## 用户直接约束（每次会话必守）
 
