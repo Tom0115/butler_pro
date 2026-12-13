@@ -2,6 +2,7 @@ import type { GlobalThemeOverrides } from 'naive-ui';
 import { palette } from './tokens/palette.gen.ts';
 import { tiers } from './tokens/tiers.ts';
 import { corner, error, ink, info, line, primary, success, surface, warning } from './tokens/semantic.ts';
+import { withAlpha } from './tokens/index.ts';
 
 export const naiveThemeOverrides = buildNaiveThemeOverrides();
 
@@ -54,8 +55,8 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       fontFamily: tiers.font.sans,
       fontFamilyMono: tiers.font.mono,
       baseColor: ink.inverse,
-      scrollbarColor: palette.neutral[300],
-      scrollbarColorHover: palette.neutral[400],
+      scrollbarColor: withAlpha(ink.strong, 0.2),
+      scrollbarColorHover: withAlpha(ink.strong, 0.35),
       fontWeightStrong: '600',
       boxShadow1: tiers.shadow.xs,
       boxShadow2: tiers.shadow.md,
@@ -68,6 +69,7 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     },
     Input: {
       textColor: palette.neutral[800],
+      textColorDisabled: ink.secondary,
     },
     Select: {
       peers: {
