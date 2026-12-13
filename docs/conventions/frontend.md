@@ -114,7 +114,10 @@ styles/tokens/
     │     styles/theme-vars.css   :root --bp-* 全量值集——未分层声明压过 @layer theme；:root 继承使 teleport 浮层同饮一源；每 var 单行（git diff 可读）
     │     styles/theme-bridge.css @theme inline 桥——工具类编译为 var(--bp-*) 引用而非内联值（透明度修饰走 color-mix）
     │     生成 = pnpm --filter @butler/client tokens:build；dev 下 vite 插件 butlerThemeVars 在 tokens 变更时自动重生成
-    ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides（已落地：common 五色四态/文字三级/baseColor/滚动条半透明墨（仅 naive 定制滚动条消费）/表面/影三档/圆角两档 + DataTable 密表 13px·td 墨字 + Empty=secondary + placeholder=400（affordance 豁免）；圆角分层 Card 12 / Modal·Dialog 16 / Notification 12 / 关闭钮 4px 六槽 / Pagination chip / Button tiny4·small6；控件墨字 neutral-800：Button 三字槽 textColor·textColorText·textColorGhost（text/dashed 变体与 InputNumber 步进图标走后两槽）/ Input（含 DatePicker·InputNumber 触发器）/ Select·Popselect 嵌 peers（坑 247）/ Checkbox·Radio / Pagination·图标 / Dropdown 选项 / Tag 四槽；禁用 doctrine 承载数据=次级墨（Input·InternalSelection 触发值·Checkbox/Radio 标签）、纯操作件=400；星期表头 naive 绑 itemTextColor 同通道→naive-patches 重声明次级墨（坑 244 同款一槽双吃）；Input/Select hover/focus 不覆盖走 naive 原生主色描边+2px 环，success 无视觉；App.vue 与 api/toast.ts 同吃这份 overrides）
+    ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides，两段 doctrine + 基础件：
+    │     文字档（标题 900/值 800/正文 700/说明 600/退场 400）：控件墨字 neutral-800 全量收口——Button 三字槽（text/dashed 变体与 InputNumber 步进走 textColorText·textColorGhost）/ Input（含 DatePicker·InputNumber 触发器）/ Select·Popselect 嵌 peers（坑 247）/ Checkbox·Radio / Pagination 字与图标 / Dropdown 选项 / Tag 四槽 / DataTable td；说明档 secondary=表头·Form label（naive 默认钉标题墨 900，已钉回）·校验反馈非状态·Empty；禁用承载数据=次级墨（Input·触发值·Checkbox/Radio 标签）、纯操作件=400；placeholder=400 affordance 豁免；星期表头 naive 绑 itemTextColor 同通道→naive-patches 四档特异度重声明（坑 244 同款一槽双吃）
+    │     图标档（判定：整个点击目标是不是图标本身）：操控把手=控件墨 800——InternalSelection·DatePicker 箭头（与 Pagination·步进同族）；伴随指示=次级墨 600——common.iconColor（前后缀/空态/排序箭头跟随宿主表头档）+ closeIconColor·Input suffixTextColor（naive 硬编码 rgba(0,0,0,.6) 接入刻度，滚动条先例）；清除钮 clearColor=占位 400/hover 次级；语义图标（消息/反馈）走五色不入中性阶
+    │     基础件：common 五色四态/baseColor/滚动条半透明墨/表面/影三档；圆角 Card 12 / Modal·Dialog 16 / Notification 12 / 关闭钮 4px 六槽 / Pagination chip / Button tiny4·small6；DataTable 密表 13px；Input/Select hover/focus 不覆盖走 naive 原生主色描边+2px 环，success 无视觉；App.vue 与 api/toast.ts 同吃这份 overrides
     └─→ styles/index.css 手写部分：@import tailwindcss + 两 CSS 生成物 + --spacing/--container-*
 ```
 
