@@ -154,6 +154,7 @@ styles/tokens/
 - **CSS 注释内禁「星号紧跟斜杠」连写**（坑 53）；编辑器装 Tailwind CSS IntelliSense。
 - canvas 渲染不吃 CSS var：`getComputedStyle` 读取或 import tokens 同值（echarts 接入时照此处理）。
 - **naive 外观只进 naive-theme.ts**：业务代码禁止散写 theme-overrides 与 --n-* 变量（坑 ㉞ naive DOM 不吃 scoped 样式不变）；新增覆盖先查 GlobalThemeOverrides 槽位，取值一律引用 semantic。**槽位纪律（2026-12-13 用户定夺）**：只钉纯值槽位——xxxColor / 圆角 / 字号字重 / 阴影档；复合表达式槽位（`border*` = `1px solid 色`、`boxShadow*` = `0 0 0 Npx 色` 这类）一律不碰，它们承载交互态语义——钉灰阶 = 改写 hover 语义、传裸色 = 环静默消失（坑 242）；想改控件交互态 = 钉 common 五色让 naive 公式推导（borderHover/borderFocus/boxShadowFocus 全系由 common 五色派生，钉 common 即钉全套交互态且格式天然正确）。
+- **naive-patches.css（styles/）**：只收「GlobalThemeOverrides 槽位表达不了、经裁定」的集中 --n-* 变量重声明（走上方「自有 --n-* 变量」通道），取值一律 `var(--bp-*)`，业务代码禁止往里加规则；现行一条——Select/Popselect 选项高亮圆角 4px：`.n-base-select-option` 上重声明 `--n-border-radius` 为 corner.minor（坑 244：InternalSelectMenu 面板与选项高亮共用同一圆角变量，overrides 分化不了；面板/触发器仍 8px；NDropdown 自有 menu 不受影响；naive 升级弃用该 var 时规则静默退回 8px）。
 
 ### 壳分型与页面骨架
 

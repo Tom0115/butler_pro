@@ -44,6 +44,7 @@
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 ## 前端（Vue / naive / ProTable）
+- 244 InternalSelectMenu（Select/Popselect 下拉面板）的 `--n-border-radius` 同时喂面板圆角和选项高亮 ::before，GlobalThemeOverrides 只有一个 borderRadius 槽位、分化不了面板/选项；全局 common.borderRadius 提到 8px 后选项高亮成 34px 高胶囊 → styles/naive-patches.css 在 `.n-base-select-option` 上重声明该 var 为 `var(--bp-corner-minor)`（4px，同心：面板 8 − 高亮内缩 4），面板/触发器仍 8px；走 frontend.md「自有 --n-* 变量」合法通道，同类「槽位表达不了」的分化需求先进 naive-patches 再登记（2026-12-13，select 圆角分化实测）
 - 243 naive 2.45.3 两条原生边界：Input/InternalSelection 的 status 只实现 warning/error 两档（status=success 无任何视觉、聚焦走默认主色档，别当主题 bug 排查）；Button 全组件无任何 box-shadow 变量（聚焦只变边框/底色，主题层钉 Button.boxShadowFocus 是死变量）→ 控件交互态按 naive 原生规则走（hover/focus 描边上主色 + 2px 同色环，由 common 五色自动推导），不覆盖 status success、不给按钮造环（2026-12-13，控件规格页实测）
 - 242 把纯颜色 token 当 naive 的 boxShadowFocus 这类复合变量传：naive 这些变量的默认值是完整表达式（`0 0 0 2px <色>`、`1px solid <色>`），裸色值 = 零偏移零扩散阴影，环静默消失（焦点环从未渲染过却没人发现）→ 主题层传值前先对 naive 对应 light.mjs 的默认格式；环/描边这类复合值不拆成裸色 token 单源（focusRing token 已退役，控件 hover/focus 回归 naive 原生；守则见 frontend.md「naive 外观只进 naive-theme.ts」槽位纪律）（2026-12-13，控件规格页实测）
 - 237 naive 自身样式是未分层 CSS，压过 @layer utilities 的 Tailwind 宽度类——.n-select 自带 width:100%，组件上直接写 w-60 静默失效（宽度塌成内容宽 66px，下拉面板同宽变窄、选项被截断），flex 行内还会被 flex-shrink 二次挤压 → 控件宽度一律写在包装 div（包装层无 naive 规则，w-60 正常生效）；判据 getComputedStyle(.n-select).width，诊断法：递归遍历 CSSOM（含 @layer 嵌套）找命中元素的 width 声明（2026-12-13，控件规格页实测）

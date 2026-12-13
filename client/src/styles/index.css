@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import './theme-vars.css';
 @import './theme-bridge.css';
+@import './naive-patches.css';
 
 @theme {
   --spacing: 4px;

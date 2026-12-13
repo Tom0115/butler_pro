@@ -344,7 +344,7 @@
           </div>
         </div>
         <p class="text-13 text-secondary">
-          下拉面板与菜单项颜色由 theme-vars 全量供源，选中项为 primary-600；真实交互请直接点开面板。
+          下拉面板与菜单项颜色由 theme-vars 全量供源，选中项为 primary-600；面板圆角 8px、选项高亮 4px（naive-patches 分化，见 frontend.md）；真实交互请直接点开面板。
         </p>
       </section>
 
