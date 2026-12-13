@@ -544,13 +544,42 @@
           走 api/toast discrete API（生产同源：同一 overrides 单例 + zhCN locale），不依赖页面 Provider；notification 右上角堆叠、默认可关闭，四色由 common 单供。
         </p>
       </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          分页 · Pagination
+        </h2>
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="w-60 shrink-0 text-12 text-aux">常规（页码模式）</span>
+            <n-pagination v-model:page="pageValue" :page-count="12" />
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="w-60 shrink-0 text-12 text-aux">条数模式 + 页大小</span>
+            <n-pagination
+              v-model:page="pageValue"
+              v-model:page-size="pageSizeValue"
+              :item-count="137"
+              :page-sizes="[20, 50, 100]"
+              show-size-picker
+            />
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="w-60 shrink-0 text-12 text-aux">禁用</span>
+            <n-pagination :page="3" :page-count="12" disabled />
+          </div>
+        </div>
+        <p class="text-13 text-secondary">
+          ProTable 接入前的独立定格；页码项圆角走 common 控件档 8px，选中项 primary-600，页大小选择器为内置 NSelect。
+        </p>
+      </section>
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { NButton, NCheckbox, NCheckboxGroup, NDatePicker, NDrawer, NDrawerContent, NInput, NInputNumber, NModal, NRadio, NRadioGroup, NSelect, NSwitch } from 'naive-ui';
+import { NButton, NCheckbox, NCheckboxGroup, NDatePicker, NDrawer, NDrawerContent, NInput, NInputNumber, NModal, NPagination, NRadio, NRadioGroup, NSelect, NSwitch } from 'naive-ui';
 import type { GlobalThemeOverrides } from 'naive-ui';
 import { message, notification } from '@/api/toast';
 import { error, info, primary, success, warning, withAlpha } from '@/styles/tokens';
@@ -568,6 +597,8 @@ const singleSelect = ref('五金');
 const multiSelect = ref(['五金', '耗材', '玻璃器皿']);
 const dateValue = ref('2026-12-13');
 const numberValue = ref(24);
+const pageValue = ref(3);
+const pageSizeValue = ref(20);
 const radioValue = ref('主仓');
 const checkValues = ref(['批次管理']);
 const switchOn = ref(true);
