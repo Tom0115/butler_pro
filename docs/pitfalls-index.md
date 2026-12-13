@@ -44,6 +44,7 @@
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 ## 前端（Vue / naive / ProTable）
+- 237 naive 自身样式是未分层 CSS，压过 @layer utilities 的 Tailwind 宽度类——.n-select 自带 width:100%，组件上直接写 w-60 静默失效（宽度塌成内容宽 66px，下拉面板同宽变窄、选项被截断），flex 行内还会被 flex-shrink 二次挤压 → 控件宽度一律写在包装 div（包装层无 naive 规则，w-60 正常生效）；判据 getComputedStyle(.n-select).width，诊断法：递归遍历 CSSOM（含 @layer 嵌套）找命中元素的 width 声明（2026-12-13，控件规格页实测）
 - 241 视觉基线落后于页面文案改动：e2e/visual 基线停在 2026-10-10，Login.vue 等页面 2026-11-22 已改文案，HEAD 上 16 例里 14 例红（登录页标题「往来→客户」等），极易误判为本次改动回归 → 等价重构验收前先用 HEAD 重采对比集（`--update-snapshots --grep` 后 `git checkout --` 还原基线）再用改动版跑同集；前置判断：基线文件最后提交时间是否晚于涉及页面最后一次提交（2026-12-11，registry 推导重构实测）
 - 236 keep-alive 页签 + `refetchOnWindowFocus:false` 下，ProTable 搜索按 queryKey 缓存：写操作（作废冲正回滚库存）后**同一关键词再点「搜索」不发新请求**，实时库存显示旧值（实测 45.00 而非刚回滚的 50.00），极易误判「写没生效」；出入库流水页无搜索按钮（回车触发）同理吃同 key 缓存 → GUI 自检验证写结果一律**换关键词破缓存**（多输一个字符即新 key）或直接读出入库流水（Σ流水=结存恒等式是权威判据），别对同词重搜结果下结论；本轮作废回滚被误判失败一轮，流水揭示 13:18:25 冲正记录已落（2026-12-09，sale-stock 重构 GUI 自检实测）
 - 232 POS 提交被客户端契约 `parseBody` 的 ZodError 拦下时**全程静默**：`saleCellMarks` 只认 `RequestError + VALIDATION.FAILED`，ZodError 走 onError 后直接 return——无 toast、无单元格标记、performance 里零请求，症状就是「点保存没反应」（自定义行单位留空实测复现）→ GUI/接口自检遇到「点击无反应先查三件事：行必填（自定义行 name/unit/qty>0）、performance resource 有无 `sale/create`、网络面板；根治（ZodError 也映射成 cell 标记）属前端待办非本行范围（2026-12-07，sale 重构 GUI 自检实测）

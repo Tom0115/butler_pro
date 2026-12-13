@@ -3,10 +3,10 @@
     <div class="mx-auto max-w-form space-y-6 px-8 py-8">
       <header class="space-y-2">
         <h1 class="text-20 font-extrabold text-strong">
-          按钮规格 · 全状态
+          控件规格 · 按钮 / 输入框 / 下拉
         </h1>
         <p class="text-13 text-secondary">
-          Naive UI 按钮经 naive-theme 钉色：五色 base 600 / hover 500 / pressed 700，圆角走控件档 8px，禁用为 Naive 原生透明度衰减。
+          Naive UI 经 naive-theme 钉色：五色 base 600 / hover 500 / pressed 700，输入与下拉走焦点环（border 600 + ring），圆角走控件档 8px，禁用为 Naive 原生透明度衰减。
         </p>
       </header>
 
@@ -178,16 +178,260 @@
           </n-button>
         </div>
       </section>
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          输入框 · 基础态（定格列 = 实例级 overrides 钉成常驻外观）
+        </h2>
+        <div class="flex flex-wrap items-start gap-8">
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">常规（placeholder 500）</span>
+            <n-input
+              v-model:value="emptyValue"
+
+              placeholder="输入 SKU / 名称"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">有值</span>
+            <n-input
+              v-model:value="filledValue"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">hover 定格 400</span>
+            <n-input
+              v-model:value="filledValue"
+
+              :theme-overrides="inputHoverPin"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">focus 定格 600 + 环</span>
+            <n-input
+              v-model:value="filledValue"
+
+              :theme-overrides="inputFocusPin"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">禁用</span>
+            <n-input
+              value="不锈钢货架 A 型"
+
+              disabled
+            />
+          </div>
+        </div>
+        <p class="text-13 text-secondary">
+          真实交互请直接点进第一个输入框（聚焦出现 border 600 + 3px 焦点环，悬停描边加深 400）。
+        </p>
+      </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          输入框 · 校验态 / 尺寸 / 多行
+        </h2>
+        <div class="flex flex-wrap items-start gap-8">
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">status=error</span>
+            <n-input
+              v-model:value="errorValue"
+
+              status="error"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">status=warning</span>
+            <n-input
+              v-model:value="warningValue"
+
+              status="warning"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">status=success</span>
+            <n-input
+              v-model:value="successValue"
+
+              status="success"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">size=small</span>
+            <n-input
+              v-model:value="filledValue"
+
+              size="small"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">size=large</span>
+            <n-input
+              v-model:value="filledValue"
+
+              size="large"
+            />
+          </div>
+        </div>
+        <n-input
+          v-model:value="longValue"
+          type="textarea"
+          placeholder="多行备注…"
+        />
+      </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          下拉选择 · 基础态（定格列 = 实例级 overrides 钉成常驻外观）
+        </h2>
+        <div class="flex flex-wrap items-start gap-8">
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">常规（placeholder 500）</span>
+            <n-select
+              v-model:value="emptySelect"
+
+              :options="categoryOptions"
+              placeholder="选择分类"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">单选有值</span>
+            <n-select
+              v-model:value="singleSelect"
+
+              :options="categoryOptions"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">hover 定格 400</span>
+            <n-select
+              v-model:value="singleSelect"
+
+              :options="categoryOptions"
+              :theme-overrides="selectHoverPin"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">focus 定格 600 + 环</span>
+            <n-select
+              v-model:value="singleSelect"
+
+              :options="categoryOptions"
+              :theme-overrides="selectFocusPin"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">禁用</span>
+            <n-select
+              value="五金"
+
+              :options="categoryOptions"
+              disabled
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">多选标签（max 2）</span>
+            <n-select
+              v-model:value="multiSelect"
+
+              :options="categoryOptions"
+              multiple
+              :max-tag-count="2"
+            />
+          </div>
+        </div>
+        <p class="text-13 text-secondary">
+          下拉面板与菜单项颜色由 theme-vars 全量供源，选中项为 primary-600；真实交互请直接点开面板。
+        </p>
+      </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          下拉选择 · 校验态
+        </h2>
+        <div class="flex flex-wrap items-start gap-8">
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">status=error</span>
+            <n-select
+              v-model:value="singleSelect"
+
+              :options="categoryOptions"
+              status="error"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">status=warning</span>
+            <n-select
+              v-model:value="singleSelect"
+
+              :options="categoryOptions"
+              status="warning"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">status=success</span>
+            <n-select
+              v-model:value="singleSelect"
+
+              :options="categoryOptions"
+              status="success"
+            />
+          </div>
+        </div>
+      </section>
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
-import { NButton } from 'naive-ui';
+import { ref } from 'vue';
+import { NButton, NInput, NSelect } from 'naive-ui';
 import type { GlobalThemeOverrides } from 'naive-ui';
 import { error, focusRing, info, line, primary, success, warning } from '@/styles/tokens';
 
 defineOptions({ name: 'StyleButton' });
+
+const emptyValue = ref('');
+const filledValue = ref('不锈钢货架 A 型');
+const errorValue = ref('HW-0000');
+const warningValue = ref('批号即将到期');
+const successValue = ref('校验通过');
+const longValue = ref('');
+const emptySelect = ref(null);
+const singleSelect = ref('五金');
+const multiSelect = ref(['五金', '耗材', '玻璃器皿']);
+
+const categoryOptions = [
+  { label: '五金', value: '五金' },
+  { label: '耗材', value: '耗材' },
+  { label: '玻璃器皿', value: '玻璃器皿' },
+  { label: '包装', value: '包装' },
+];
+
+const inputHoverPin: NonNullable<GlobalThemeOverrides['Input']> = {
+  border: `1px solid ${line.controlHover}`,
+};
+const inputFocusPin: NonNullable<GlobalThemeOverrides['Input']> = {
+  border: `1px solid ${line.interactive}`,
+  borderFocus: `1px solid ${line.interactive}`,
+  boxShadowFocus: focusRing,
+};
+const selectHoverPin: NonNullable<GlobalThemeOverrides['Select']> = {
+  peers: {
+    InternalSelection: {
+      border: `1px solid ${line.controlHover}`,
+    },
+  },
+};
+const selectFocusPin: NonNullable<GlobalThemeOverrides['Select']> = {
+  peers: {
+    InternalSelection: {
+      border: `1px solid ${line.interactive}`,
+      borderFocus: `1px solid ${line.interactive}`,
+      boxShadowFocus: focusRing,
+    },
+  },
+};
 
 type HueKey = 'primary' | 'info' | 'success' | 'warning' | 'error';
 type HueTier = Record<'base' | 'hover' | 'pressed' | 'bg' | 'surface' | 'border' | 'text', string>;

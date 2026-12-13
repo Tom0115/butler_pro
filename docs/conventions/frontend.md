@@ -145,6 +145,7 @@ styles/tokens/
 ### 使用规则
 
 - **颜色禁散写**：模板只写语义类或 `var(--bp-*)`。色板族（zinc-/blue-…数字阶）与 bg-white/text-white **禁用**（check-client-tokens 规则二/三）——直写即绕过语义层，暗色/换肤全站漏改。hex 唯一合法位置 `styles/`（tokens/ 为参数源）。
+- **宽度写在包装层**：naive 自身样式是未分层 CSS（.n-select 自带 width:100%），压过 @layer utilities 的宽度类——n-select 等组件上直接写 w-* 会静默失效（坑 237）；宽度一律写在包装 div。
 - **间距一律刻度类**：`--spacing: 4px` 基准下 p-4=16、gap-2=8、py-0.5=2——布局节奏 4/8/12/16/20/24/32/40/48，2 只作光学微调；节奏任意值禁用（规则六）；结构常量（侧栏宽、头部高等）用任意值 `w-[Npx]` 放行。
 - **字号只用十档 text-11…30**（行高自动成对），不写 `text-[Npx]`（40px 登录 hero 例外）；字重只用 400/500/600/800。
 - **阴影禁字面量**：影四档封闭（xs/sm/md/lg，lg=模态深投影），写 `shadow-xs…shadow-lg` 或 CSS `var(--bp-shadow-*)`；`shadow-[` 字面量与 `box-shadow: 0…` 字面量禁用，任意值括号只许 var 消费（`shadow-(--bp-ring)`）；inset 结构性绘制（选中环/固定列渐隐缘）豁免。
