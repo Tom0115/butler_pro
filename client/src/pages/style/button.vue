@@ -6,7 +6,7 @@
           控件规格 · 按钮 / 输入框 / 下拉 / 表单 / 反馈
         </h1>
         <p class="text-13 text-secondary">
-          Naive UI 经 naive-theme 钉色：五色 base 600 / hover 500 / pressed 700，输入与下拉的 hover/focus 不做覆盖、走 Naive 原生规则（悬停描边上主色 500，聚焦描边 500 + 2px 主色环），圆角走控件档 8px，禁用为 Naive 原生透明度衰减。
+          Naive UI 经 naive-theme 钉色：五色 base 600 / hover 500 / pressed 700，输入与下拉的 hover/focus 不做覆盖、走 Naive 原生规则（悬停描边上主色 500，聚焦描边 500 + 2px 主色环），圆角走控件档 8px，禁用为 Naive 原生透明度衰减。文字档：标题 900 / 值与控件字 800 / 正文 700 / 说明 600 / 退场与占位 400；图标档：操控把手 800、伴随与关闭 600；表单标签=说明档 600。
         </p>
       </header>
 
@@ -410,11 +410,18 @@
           </div>
           <div class="flex w-60 shrink-0 flex-col gap-2">
             <span class="text-12 text-aux">数量（InputNumber）</span>
-            <n-input-number v-model:value="numberValue" :min="0" />
+            <n-input-number
+              v-model:value="numberValue"
+              :min="0"
+            />
           </div>
           <div class="flex w-60 shrink-0 flex-col gap-2">
             <span class="text-12 text-aux">数量禁用</span>
-            <n-input-number v-model:value="numberValue" :min="0" disabled />
+            <n-input-number
+              v-model:value="numberValue"
+              :min="0"
+              disabled
+            />
           </div>
         </div>
         <p class="text-13 text-secondary">
@@ -430,19 +437,39 @@
           <div class="flex w-60 shrink-0 flex-col gap-2">
             <span class="text-12 text-aux">单选组</span>
             <n-radio-group v-model:value="radioValue">
-              <n-radio value="主仓">主仓</n-radio>
-              <n-radio value="次仓">次仓</n-radio>
-              <n-radio value="在途仓" disabled>在途仓</n-radio>
+              <n-radio value="主仓">
+                主仓
+              </n-radio>
+              <n-radio value="次仓">
+                次仓
+              </n-radio>
+              <n-radio
+                value="在途仓"
+                disabled
+              >
+                在途仓
+              </n-radio>
             </n-radio-group>
           </div>
           <div class="flex w-60 shrink-0 flex-col gap-2">
             <span class="text-12 text-aux">复选组</span>
             <n-checkbox-group v-model:value="checkValues">
               <div class="flex flex-col gap-2">
-                <n-checkbox value="批次管理">批次管理</n-checkbox>
-                <n-checkbox value="效期管理">效期管理</n-checkbox>
-                <n-checkbox value="序列号">序列号</n-checkbox>
-                <n-checkbox value="已锁库位" disabled>已锁库位</n-checkbox>
+                <n-checkbox value="批次管理">
+                  批次管理
+                </n-checkbox>
+                <n-checkbox value="效期管理">
+                  效期管理
+                </n-checkbox>
+                <n-checkbox value="序列号">
+                  序列号
+                </n-checkbox>
+                <n-checkbox
+                  value="已锁库位"
+                  disabled
+                >
+                  已锁库位
+                </n-checkbox>
               </div>
             </n-checkbox-group>
           </div>
@@ -458,7 +485,10 @@
                 <span class="text-13 text-body">关闭</span>
               </div>
               <div class="flex items-center gap-3">
-                <n-switch v-model:value="switchLocked" disabled />
+                <n-switch
+                  v-model:value="switchLocked"
+                  disabled
+                />
                 <span class="text-13 text-body">禁用</span>
               </div>
             </div>
@@ -474,9 +504,15 @@
           反馈族 · Modal / Dialog / Drawer
         </h2>
         <div class="flex flex-wrap items-center gap-3">
-          <n-button @click="showCardModal = true">打开卡片弹窗</n-button>
-          <n-button @click="showConfirmModal = true">打开作废确认</n-button>
-          <n-button @click="showDrawer = true">打开侧抽屉</n-button>
+          <n-button @click="showCardModal = true">
+            打开卡片弹窗
+          </n-button>
+          <n-button @click="showConfirmModal = true">
+            打开作废确认
+          </n-button>
+          <n-button @click="showDrawer = true">
+            打开侧抽屉
+          </n-button>
         </div>
         <n-modal
           v-model:show="showCardModal"
@@ -490,8 +526,15 @@
           </div>
           <template #footer>
             <div class="flex justify-end gap-3">
-              <n-button @click="showCardModal = false">取消</n-button>
-              <n-button type="primary" @click="showCardModal = false">确认</n-button>
+              <n-button @click="showCardModal = false">
+                取消
+              </n-button>
+              <n-button
+                type="primary"
+                @click="showCardModal = false"
+              >
+                确认
+              </n-button>
             </div>
           </template>
         </n-modal>
@@ -505,14 +548,22 @@
           negative-text="取消"
           @positive-click="showConfirmModal = false"
         />
-        <n-drawer v-model:show="showDrawer" :width="420">
-          <n-drawer-content title="单据详情" closable>
+        <n-drawer
+          v-model:show="showDrawer"
+          :width="420"
+        >
+          <n-drawer-content
+            title="单据详情"
+            closable
+          >
             <div class="space-y-3 text-13 text-body">
               <p>抽屉宽度为结构常量 420px；表面、分隔线与关闭按钮均由 common 供源。</p>
             </div>
             <template #footer>
               <div class="flex justify-end gap-3">
-                <n-button @click="showDrawer = false">关闭</n-button>
+                <n-button @click="showDrawer = false">
+                  关闭
+                </n-button>
               </div>
             </template>
           </n-drawer-content>
@@ -529,17 +580,33 @@
         <div class="space-y-3">
           <div class="flex flex-wrap items-center gap-3">
             <span class="w-60 shrink-0 text-12 text-aux">message（顶部居中）</span>
-            <n-button @click="message.success('保存成功')">成功</n-button>
-            <n-button @click="message.warning('库存不足，请核对')">警告</n-button>
-            <n-button @click="message.error('作废失败：单据已被锁定')">错误</n-button>
-            <n-button @click="message.info('数据已同步')">信息</n-button>
+            <n-button @click="message.success('保存成功')">
+              成功
+            </n-button>
+            <n-button @click="message.warning('库存不足，请核对')">
+              警告
+            </n-button>
+            <n-button @click="message.error('作废失败：单据已被锁定')">
+              错误
+            </n-button>
+            <n-button @click="message.info('数据已同步')">
+              信息
+            </n-button>
           </div>
           <div class="flex flex-wrap items-center gap-3">
             <span class="w-60 shrink-0 text-12 text-aux">notification（右上角）</span>
-            <n-button @click="notify('success')">成功</n-button>
-            <n-button @click="notify('warning')">警告</n-button>
-            <n-button @click="notify('error')">错误</n-button>
-            <n-button @click="notify('info')">信息</n-button>
+            <n-button @click="notify('success')">
+              成功
+            </n-button>
+            <n-button @click="notify('warning')">
+              警告
+            </n-button>
+            <n-button @click="notify('error')">
+              错误
+            </n-button>
+            <n-button @click="notify('info')">
+              信息
+            </n-button>
           </div>
         </div>
         <p class="text-13 text-secondary">
@@ -554,7 +621,10 @@
         <div class="space-y-3">
           <div class="flex flex-wrap items-center gap-3">
             <span class="w-60 shrink-0 text-12 text-aux">常规（页码模式）</span>
-            <n-pagination v-model:page="pageValue" :page-count="12" />
+            <n-pagination
+              v-model:page="pageValue"
+              :page-count="12"
+            />
           </div>
           <div class="flex flex-wrap items-center gap-3">
             <span class="w-60 shrink-0 text-12 text-aux">条数模式 + 页大小</span>
@@ -568,7 +638,11 @@
           </div>
           <div class="flex flex-wrap items-center gap-3">
             <span class="w-60 shrink-0 text-12 text-aux">禁用</span>
-            <n-pagination :page="3" :page-count="12" disabled />
+            <n-pagination
+              :page="3"
+              :page-count="12"
+              disabled
+            />
           </div>
         </div>
         <p class="text-13 text-secondary">
@@ -581,13 +655,28 @@
           下拉菜单 · Dropdown
         </h2>
         <div class="flex flex-wrap items-center gap-3">
-          <n-dropdown trigger="click" placement="bottom-start" :options="menuOptions" @select="onMenuSelect">
+          <n-dropdown
+            trigger="click"
+            placement="bottom-start"
+            :options="menuOptions"
+            @select="onMenuSelect"
+          >
             <n-button>常规菜单</n-button>
           </n-dropdown>
-          <n-dropdown trigger="click" placement="bottom-start" :options="dividerOptions" @select="onMenuSelect">
+          <n-dropdown
+            trigger="click"
+            placement="bottom-start"
+            :options="dividerOptions"
+            @select="onMenuSelect"
+          >
             <n-button>分割线 + 禁用项</n-button>
           </n-dropdown>
-          <n-dropdown trigger="click" placement="bottom-start" :options="groupedOptions" @select="onMenuSelect">
+          <n-dropdown
+            trigger="click"
+            placement="bottom-start"
+            :options="groupedOptions"
+            @select="onMenuSelect"
+          >
             <n-button>分组标题</n-button>
           </n-dropdown>
         </div>
@@ -601,7 +690,10 @@
           浮层提示 · Popover / Tooltip
         </h2>
         <div class="flex flex-wrap items-center gap-3">
-          <n-popover trigger="hover" placement="top">
+          <n-popover
+            trigger="hover"
+            placement="top"
+          >
             <template #trigger>
               <n-button>Popover · hover（标题 + 正文）</n-button>
             </template>
@@ -610,14 +702,26 @@
             </template>
             <span class="text-13 text-body">展示商品批次与效期明细，用于入库与出库的效期校验。</span>
           </n-popover>
-          <n-popover trigger="click" placement="bottom">
+          <n-popover
+            trigger="click"
+            placement="bottom"
+          >
             <template #trigger>
               <n-button>Popover · click（富内容）</n-button>
             </template>
             <div class="w-70 space-y-2">
-              <p class="text-13 font-semibold text-strong">采购单 CG-20261213-001</p>
-              <p class="text-13 text-body">供应商「华南五金批发」共 6 行明细，含 2 行待入库；金额合计 ¥12,480.00。</p>
-              <n-button size="tiny" type="primary">查看完整单据</n-button>
+              <p class="text-13 font-semibold text-strong">
+                采购单 CG-20261213-001
+              </p>
+              <p class="text-13 text-body">
+                供应商「华南五金批发」共 6 行明细，含 2 行待入库；金额合计 ¥12,480.00。
+              </p>
+              <n-button
+                size="tiny"
+                type="primary"
+              >
+                查看完整单据
+              </n-button>
             </div>
           </n-popover>
           <n-tooltip placement="top">
@@ -660,7 +764,11 @@
             <div class="h-32">
               <n-scrollbar>
                 <div class="space-y-2 p-3">
-                  <p v-for="i in 12" :key="i" class="text-13 text-body">
+                  <p
+                    v-for="i in 12"
+                    :key="i"
+                    class="text-13 text-body"
+                  >
                     滚动内容行 {{ i }}——滚动条 thumb 已从 naive 硬编码透明黑改为半透明墨（strong 20% / hover 35%）。
                   </p>
                 </div>
@@ -670,7 +778,11 @@
           <div class="flex w-60 shrink-0 flex-col gap-2">
             <span class="text-12 text-aux">原生滚动条（浏览器默认，留档对照）</span>
             <div class="h-32 overflow-y-auto rounded-container border border-divider p-3">
-              <p v-for="i in 12" :key="i" class="text-13 text-body">
+              <p
+                v-for="i in 12"
+                :key="i"
+                class="text-13 text-body"
+              >
                 原生滚动内容行 {{ i }}——原生滚动条走浏览器默认样式，不接刻度；naive 定制滚动条（下拉/NScrollbar）才吃 scrollbarColor。
               </p>
             </div>
@@ -680,18 +792,228 @@
           裁量定格：空态文字从 disabled 2.40 提到 secondary 5.82（达 AA，列表页空态高频）；滚动条 thumb 从硬编码透明黑改为半透明墨（strong 20%/35%，仅 naive 定制滚动条消费，原生滚动条留浏览器默认）；两者均为可回调的设计裁量。
         </p>
       </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          标签 · Tag（文字档对应）
+        </h2>
+        <div class="flex flex-wrap items-center gap-3">
+          <n-tag>默认标签（墨字 800）</n-tag>
+          <n-tag type="primary">
+            在途
+          </n-tag>
+          <n-tag type="success">
+            入库完成
+          </n-tag>
+          <n-tag type="warning">
+            效期预警
+          </n-tag>
+          <n-tag type="error">
+            已作废
+          </n-tag>
+          <n-tag closable>
+            可关闭（关闭图标 600）
+          </n-tag>
+          <n-tag
+            checkable
+            :checked="true"
+          >
+            可勾选已选
+          </n-tag>
+          <n-tag checkable>
+            可勾选未选（墨字 800）
+          </n-tag>
+        </div>
+        <p class="text-13 text-secondary">
+          无 type 的默认标签=值=控件墨 800（多选触发器标签/DynamicTags 同源）；带 type 走各自语义槽不入中性阶；可勾选三槽同钉 800，选中态走 primary 底反白。
+        </p>
+      </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          密表 · DataTable（文字档对应）
+        </h2>
+        <n-data-table
+          :columns="tableColumns"
+          :data="tableRows"
+          size="small"
+        />
+        <p class="text-13 text-secondary">
+          表头=次级墨 600（结构说明退位，sunken 底）；单元格=控件墨 800（数据主角）；排序箭头跟表头 600 同档（宿主内嵌指示，不与数据争墨）；行 hover=surface-hover。
+        </p>
+      </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          表单档 · Form（标签/必填/反馈）
+        </h2>
+        <n-form
+          label-width="88"
+          label-placement="left"
+        >
+          <n-form-item
+            label="供应商"
+            required
+            validation-status="error"
+            feedback="请选择供应商"
+          >
+            <n-input
+              v-model:value="formSupplier"
+              placeholder="选择或输入供应商"
+            />
+          </n-form-item>
+          <n-form-item
+            label="入库数量"
+            validation-status="warning"
+            feedback="超过当前安全库存上限"
+          >
+            <n-input-number
+              v-model:value="formQty"
+              :min="0"
+            />
+          </n-form-item>
+          <n-form-item
+            label="单据号"
+            feedback="禁用只读数据=次级墨"
+          >
+            <n-input
+              value="CG-20261213-001"
+              disabled
+            />
+          </n-form-item>
+          <n-form-item label="备注">
+            <n-input
+              v-model:value="formRemark"
+              placeholder="可留空"
+            />
+          </n-form-item>
+        </n-form>
+        <p class="text-13 text-secondary">
+          标签=说明档 600（naive 默认钉在标题墨 900 比值还黑，已钉回次级墨——标签退位、值做主角，与表头同族）；必填星=error 语义色；反馈文字非状态=次级 600、错误/警告=语义色。
+        </p>
+      </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          图标档 · 四类定格
+        </h2>
+        <div class="flex flex-wrap items-start gap-8">
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">操控把手（控件墨 800）</span>
+            <n-select
+              v-model:value="iconSelect"
+              :options="categoryOptions"
+              clearable
+            />
+            <n-pagination
+              v-model:page="iconPage"
+              :page-count="5"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">伴随指示（次级墨 600）</span>
+            <n-input
+              v-model:value="iconSearch"
+              placeholder="搜索 SKU / 名称"
+            >
+              <template #prefix>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                >
+                  <circle
+                    cx="11"
+                    cy="11"
+                    r="7"
+                  />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+              </template>
+            </n-input>
+            <n-empty
+              description="空态插画（次级墨）"
+              size="small"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">关闭钮（次级墨 600）</span>
+            <n-tag closable>
+              标签关闭钮
+            </n-tag>
+            <n-button @click="showIconDialog = true">
+              弹层关闭钮
+            </n-button>
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">语义图标（hue 色）</span>
+            <div class="flex flex-wrap gap-3">
+              <n-button
+                size="tiny"
+                @click="message.success('保存成功')"
+              >
+                success
+              </n-button>
+              <n-button
+                size="tiny"
+                @click="message.error('作废失败')"
+              >
+                error
+              </n-button>
+            </div>
+            <span class="text-12 text-aux">清除钮（占位 400 / hover 次级）——选中下拉或输入后悬停可见</span>
+          </div>
+        </div>
+        <p class="text-13 text-secondary">
+          操控把手=控件墨 800（下拉展开箭头/翻页/步进/日期翻月——整个点击目标就是图标，与分页图标先例同族）；伴随指示=次级墨 600（前后缀/空态插画/排序箭头跟随宿主档）；关闭钮=次级墨 600（chrome，naive 硬编码 rgba(0,0,0,.6) 已接入刻度）；语义图标走五色不入中性阶。
+        </p>
+        <n-modal
+          v-model:show="showIconDialog"
+          preset="card"
+          title="弹层关闭钮定格"
+          :style="{ width: '360px' }"
+        >
+          <div class="text-13 text-body">
+            右上角关闭钮走 common.closeIconColor=次级墨 600，圆角 corner.minor。
+          </div>
+        </n-modal>
+      </section>
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { NButton, NCheckbox, NCheckboxGroup, NDatePicker, NDrawer, NDrawerContent, NDropdown, NEmpty, NInput, NInputNumber, NModal, NPagination, NPopover, NRadio, NRadioGroup, NScrollbar, NSelect, NSwitch, NTooltip } from 'naive-ui';
-import type { DropdownOption, GlobalThemeOverrides } from 'naive-ui';
+import { NButton, NCheckbox, NCheckboxGroup, NDataTable, NDatePicker, NDrawer, NDrawerContent, NDropdown, NEmpty, NForm, NFormItem, NInput, NInputNumber, NModal, NPagination, NPopover, NRadio, NRadioGroup, NScrollbar, NSelect, NSwitch, NTag, NTooltip } from 'naive-ui';
+import type { DataTableColumns, DropdownOption, GlobalThemeOverrides } from 'naive-ui';
 import { message, notification } from '@/api/toast';
 import { error, info, primary, success, warning, withAlpha } from '@/styles/tokens';
 
 defineOptions({ name: 'StyleButton' });
+
+const formSupplier = ref('');
+const formQty = ref(12);
+const formRemark = ref('');
+const iconSelect = ref('五金');
+const iconPage = ref(4);
+const iconSearch = ref('');
+const showIconDialog = ref(false);
+
+const tableColumns: DataTableColumns<{ name: string; spec: string; qty: number; price: string }> = [
+  { title: '商品', key: 'name' },
+  { title: '规格', key: 'spec' },
+  { title: '数量', key: 'qty', sorter: (a, b) => a.qty - b.qty },
+  { title: '单价（元）', key: 'price' },
+];
+const tableRows = [
+  { name: '不锈钢货架 A 型', spec: '120×45×180', qty: 24, price: '128.00' },
+  { name: '五金挂件包', spec: '50 枚/包', qty: 130, price: '6.50' },
+  { name: '玻璃器皿箱', spec: '24 只/箱', qty: 8, price: '45.00' },
+];
 
 const emptyValue = ref('');
 const filledValue = ref('不锈钢货架 A 型');

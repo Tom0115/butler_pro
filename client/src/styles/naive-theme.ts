@@ -50,6 +50,12 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       placeholderColor: ink.placeholder,
       iconColor: ink.secondary,
       iconColorHover: ink.body,
+      closeIconColor: ink.secondary,
+      closeIconColorHover: ink.secondary,
+      closeIconColorPressed: ink.secondary,
+      clearColor: ink.placeholder,
+      clearColorHover: ink.secondary,
+      clearColorPressed: ink.secondary,
       borderRadius: corner.control,
       borderRadiusSmall: corner.minor,
       fontFamily: tiers.font.sans,
@@ -72,12 +78,14 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     Input: {
       textColor: palette.neutral[800],
       textColorDisabled: ink.secondary,
+      suffixTextColor: ink.secondary,
     },
     Select: {
       peers: {
         InternalSelection: {
           textColor: palette.neutral[800],
           textColorDisabled: ink.secondary,
+          arrowColor: palette.neutral[800],
         },
         InternalSelectMenu: {
           optionTextColor: palette.neutral[800],
@@ -87,6 +95,10 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     DatePicker: {
       itemTextColor: palette.neutral[800],
       panelTextColor: palette.neutral[800],
+      arrowColor: palette.neutral[800],
+    },
+    Form: {
+      labelTextColor: ink.secondary,
     },
     Checkbox: {
       textColor: palette.neutral[800],
