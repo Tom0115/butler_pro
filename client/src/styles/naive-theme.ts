@@ -72,16 +72,22 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     },
     Card: {
       borderRadius: corner.container,
+      closeBorderRadius: corner.minor,
     },
     Modal: {
       peers: {
         Card: {
           borderRadius: corner.overlay,
+          closeBorderRadius: corner.minor,
         },
       },
     },
     Dialog: {
       borderRadius: corner.overlay,
+      closeBorderRadius: corner.minor,
+    },
+    Drawer: {
+      closeBorderRadius: corner.minor,
     },
     Notification: {
       borderRadius: corner.container,
