@@ -3,7 +3,7 @@
     <div class="mx-auto max-w-form space-y-6 px-8 py-8">
       <header class="space-y-2">
         <h1 class="text-20 font-extrabold text-strong">
-          控件规格 · 按钮 / 输入框 / 下拉
+          控件规格 · 按钮 / 输入框 / 下拉 / 表单 / 反馈
         </h1>
         <p class="text-13 text-secondary">
           Naive UI 经 naive-theme 钉色：五色 base 600 / hover 500 / pressed 700，输入与下拉的 hover/focus 不做覆盖、走 Naive 原生规则（悬停描边上主色 500，聚焦描边 500 + 2px 主色环），圆角走控件档 8px，禁用为 Naive 原生透明度衰减。
@@ -385,13 +385,147 @@
           status=success 无视觉是 Naive 原生行为（InternalSelection 仅实现 warning/error 两档 status），非主题缺失。
         </p>
       </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          表单族 · 日期与数量
+        </h2>
+        <div class="flex flex-wrap items-start gap-8">
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">日期（formatted-value）</span>
+            <n-date-picker
+              v-model:formatted-value="dateValue"
+              type="date"
+              value-format="yyyy-MM-dd"
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">日期禁用</span>
+            <n-date-picker
+              v-model:formatted-value="dateValue"
+              type="date"
+              value-format="yyyy-MM-dd"
+              disabled
+            />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">数量（InputNumber）</span>
+            <n-input-number v-model:value="numberValue" :min="0" />
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">数量禁用</span>
+            <n-input-number v-model:value="numberValue" :min="0" disabled />
+          </div>
+        </div>
+        <p class="text-13 text-secondary">
+          日期按坑 50 用 formatted-value + value-format="yyyy-MM-dd"（naive 格式 token 是 date-fns 风格小写）；面板与聚焦环由 common 五色推导，预期零适配。
+        </p>
+      </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          表单族 · 单选 / 复选 / 开关
+        </h2>
+        <div class="flex flex-wrap items-start gap-8">
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">单选组</span>
+            <n-radio-group v-model:value="radioValue">
+              <n-radio value="主仓">主仓</n-radio>
+              <n-radio value="次仓">次仓</n-radio>
+            </n-radio-group>
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">复选组</span>
+            <n-checkbox-group v-model:value="checkValues">
+              <div class="flex flex-col gap-2">
+                <n-checkbox value="批次管理">批次管理</n-checkbox>
+                <n-checkbox value="效期管理">效期管理</n-checkbox>
+                <n-checkbox value="序列号">序列号</n-checkbox>
+              </div>
+            </n-checkbox-group>
+          </div>
+          <div class="flex w-60 shrink-0 flex-col gap-2">
+            <span class="text-12 text-aux">开关三态</span>
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center gap-3">
+                <n-switch v-model:value="switchOn" />
+                <span class="text-13 text-body">开启</span>
+              </div>
+              <div class="flex items-center gap-3">
+                <n-switch v-model:value="switchOff" />
+                <span class="text-13 text-body">关闭</span>
+              </div>
+              <div class="flex items-center gap-3">
+                <n-switch v-model:value="switchLocked" disabled />
+                <span class="text-13 text-body">禁用</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="text-13 text-secondary">
+          选中/勾选/开启态均为 primary 600（common 单源推导），radio / checkbox / switch 预期零适配。
+        </p>
+      </section>
+
+      <section class="space-y-4 rounded-container border border-divider bg-surface p-5">
+        <h2 class="text-16 font-semibold text-strong">
+          反馈族 · Modal / Dialog / Drawer
+        </h2>
+        <div class="flex flex-wrap items-center gap-3">
+          <n-button @click="showCardModal = true">打开卡片弹窗</n-button>
+          <n-button @click="showConfirmModal = true">打开作废确认</n-button>
+          <n-button @click="showDrawer = true">打开侧抽屉</n-button>
+        </div>
+        <n-modal
+          v-model:show="showCardModal"
+          preset="card"
+          title="新增基础资料"
+          :style="{ width: '520px' }"
+        >
+          <div class="space-y-3 text-13 text-body">
+            <p>表单内容区占位：弹层内边距为 naive Card 原生，页面壳不干预。</p>
+            <p>弹窗卡片圆角实测 corner.overlay 16px（naive-theme Modal 分层），遮罩与表面由 common 供源。</p>
+          </div>
+          <template #footer>
+            <div class="flex justify-end gap-3">
+              <n-button @click="showCardModal = false">取消</n-button>
+              <n-button type="primary" @click="showCardModal = false">确认</n-button>
+            </div>
+          </template>
+        </n-modal>
+        <n-modal
+          v-model:show="showConfirmModal"
+          preset="dialog"
+          type="warning"
+          title="作废单据"
+          content="作废即反向冲正：库存回滚、操作留痕，单据状态置为已作废。"
+          positive-text="作废"
+          negative-text="取消"
+          @positive-click="showConfirmModal = false"
+        />
+        <n-drawer v-model:show="showDrawer" :width="420">
+          <n-drawer-content title="单据详情" closable>
+            <div class="space-y-3 text-13 text-body">
+              <p>抽屉宽度为结构常量 420px；表面、分隔线与关闭按钮均由 common 供源。</p>
+            </div>
+            <template #footer>
+              <div class="flex justify-end gap-3">
+                <n-button @click="showDrawer = false">关闭</n-button>
+              </div>
+            </template>
+          </n-drawer-content>
+        </n-drawer>
+        <p class="text-13 text-secondary">
+          Modal 卡片圆角走 corner.overlay 16px（naive-theme Modal 分层），Dialog 复合值由 common 五色推导；生产上 toast/confirm 走 api/toast discrete API，此处为形态定格。
+        </p>
+      </section>
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { NButton, NInput, NSelect } from 'naive-ui';
+import { NButton, NCheckbox, NCheckboxGroup, NDatePicker, NDrawer, NDrawerContent, NInput, NInputNumber, NModal, NRadio, NRadioGroup, NSelect, NSwitch } from 'naive-ui';
 import type { GlobalThemeOverrides } from 'naive-ui';
 import { error, info, primary, success, warning, withAlpha } from '@/styles/tokens';
 
@@ -406,6 +540,16 @@ const longValue = ref('');
 const emptySelect = ref(null);
 const singleSelect = ref('五金');
 const multiSelect = ref(['五金', '耗材', '玻璃器皿']);
+const dateValue = ref('2026-12-13');
+const numberValue = ref(24);
+const radioValue = ref('主仓');
+const checkValues = ref(['批次管理']);
+const switchOn = ref(true);
+const switchOff = ref(false);
+const switchLocked = ref(true);
+const showCardModal = ref(false);
+const showConfirmModal = ref(false);
+const showDrawer = ref(false);
 
 const categoryOptions = [
   { label: '五金', value: '五金' },
