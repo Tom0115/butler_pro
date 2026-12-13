@@ -23,10 +23,11 @@ type RampParams = {
   key: 'neutral' | 'primary' | 'info' | 'success' | 'warning' | 'danger';
   hue: [number, number];
   chroma: [number, number, number, number, number, number, number, number, number, number, number];
+  targets?: Partial<Record<Step, number>>;
 };
 
 const RAMP_DEFS: RampParams[] = [
-  { key: 'neutral', hue: [250, 246], chroma: [0.004, 0.005, 0.007, 0.01, 0.013, 0.015, 0.017, 0.018, 0.02, 0.024, 0.027] },
+  { key: 'neutral', hue: [250, 246], chroma: [0.004, 0.005, 0.007, 0.01, 0.013, 0.015, 0.017, 0.018, 0.02, 0.024, 0.027], targets: { 500: 4.6, 600: 5.8 } },
   { key: 'primary', hue: [254, 262], chroma: [0.012, 0.026, 0.046, 0.078, 0.135, 0.155, 0.163, 0.15, 0.128, 0.102, 0.068] },
   { key: 'info', hue: [224, 220], chroma: [0.016, 0.036, 0.06, 0.08, 0.098, 0.108, 0.098, 0.08, 0.066, 0.048, 0.033] },
   { key: 'success', hue: [152, 146], chroma: [0.03, 0.048, 0.075, 0.1, 0.118, 0.128, 0.132, 0.122, 0.105, 0.085, 0.055] },
@@ -102,7 +103,8 @@ function buildRamp(def: RampParams): ResolvedRamp {
     const t = index / (STEP_LIST.length - 1);
     const H = def.hue[0] + (def.hue[1] - def.hue[0]) * t;
     const C = def.chroma[index];
-    const L = step in ANCHOR_L ? (ANCHOR_L[step] as number) : solveL(C, H, CONTRAST_TARGETS[step] as number);
+    const target = def.targets && step in def.targets ? (def.targets[step] as number) : (CONTRAST_TARGETS[step] as number);
+    const L = step in ANCHOR_L ? (ANCHOR_L[step] as number) : solveL(C, H, target);
     const { hex, y, chroma } = resolveOklch(L, C, H);
     return { step, hex, y, chroma };
   });

@@ -62,7 +62,38 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     Button: {
       borderRadiusTiny: corner.minor,
       borderRadiusSmall: corner.chip,
-      textColor: ink.strong,
+      textColor: palette.neutral[800],
+    },
+    Input: {
+      textColor: palette.neutral[800],
+    },
+    Select: {
+      peers: {
+        InternalSelection: {
+          textColor: palette.neutral[800],
+        },
+      },
+    },
+    DatePicker: {
+      itemTextColor: palette.neutral[800],
+      panelTextColor: palette.neutral[800],
+    },
+    Checkbox: {
+      textColor: palette.neutral[800],
+    },
+    Radio: {
+      textColor: palette.neutral[800],
+    },
+    Pagination: {
+      itemTextColor: palette.neutral[800],
+      jumperTextColor: palette.neutral[800],
+      buttonIconColor: palette.neutral[800],
+      buttonIconColorHover: palette.neutral[800],
+      buttonIconColorPressed: palette.neutral[800],
+    },
+    Dropdown: {
+      optionTextColor: palette.neutral[800],
+      optionTextColorHover: palette.neutral[800],
     },
     DataTable: {
       thColor: surface.sunken,
@@ -71,6 +102,7 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       tdColorHover: surface.hover,
       borderColor: line.divider,
       fontSizeMedium: '13px',
+      tdTextColor: palette.neutral[800],
     },
     Card: {
       borderRadius: corner.container,
