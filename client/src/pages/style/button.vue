@@ -6,7 +6,7 @@
           控件规格 · 按钮 / 输入框 / 下拉 / 表单 / 反馈
         </h1>
         <p class="text-13 text-secondary">
-          Naive UI 经 naive-theme 钉色：五色 base 600 / hover 500 / pressed 700，输入与下拉的 hover/focus 不做覆盖、走 Naive 原生规则（悬停描边上主色 500，聚焦描边 500 + 2px 主色环），圆角走控件档 8px，禁用为 Naive 原生透明度衰减。文字档：标题 900 / 值与控件字 800 / 正文与表单标签 700 / 说明 600 / 退场与占位 400；图标档：操控把手 800、伴随与关闭 600。
+          Naive UI 经 naive-theme 钉色：五色 base 600 / hover 500 / pressed 700，输入与下拉的 hover/focus 不做覆盖、走 Naive 原生规则（悬停描边上主色 500，聚焦描边 500 + 2px 主色环），圆角走控件档 8px，禁用为 Naive 原生透明度衰减。文字档：主墨 900（数据·控件字·正文·标题同墨）/ 说明 600 / 占位 500（4.6:1 过 AA）/ 禁用 400，四档收口；选中态文字走 hue text 槽 primary 700；图标档：操控把手 900、伴随与关闭 600。
         </p>
       </header>
 
@@ -344,7 +344,7 @@
           </div>
         </div>
         <p class="text-13 text-secondary">
-          下拉面板与菜单项颜色由 theme-vars 全量供源，选中项为 primary-600；面板圆角 8px、选项高亮 4px（naive-patches 分化，见 frontend.md）；真实交互请直接点开面板。
+          下拉面板与菜单项颜色由 theme-vars 全量供源，选中项为 hue text 槽 primary-700；面板圆角 8px、选项高亮 4px（naive-patches 分化，见 frontend.md）；真实交互请直接点开面板。
         </p>
       </section>
 
@@ -646,7 +646,7 @@
           </div>
         </div>
         <p class="text-13 text-secondary">
-          ProTable 接入前的独立定格；页码项圆角走 chip 档 6px，选中项 primary-600，页大小选择器吃全局 Select 钉档、省略号「…」菜单吃 Popselect 钉档（坑 247 内件嵌 peers 同款）。
+          ProTable 接入前的独立定格；页码项圆角走 chip 档 6px，选中项 primary-600，页大小选择器吃全局 Select 钉档、省略号「…」菜单吃 Popselect 钉档（坑 247 内件嵌 peers 同款）。字与图标=主墨 900。
         </p>
       </section>
 
@@ -798,7 +798,7 @@
           标签 · Tag（文字档对应）
         </h2>
         <div class="flex flex-wrap items-center gap-3">
-          <n-tag>默认标签（墨字 800）</n-tag>
+          <n-tag>默认标签（墨字 900）</n-tag>
           <n-tag type="primary">
             在途
           </n-tag>
@@ -821,11 +821,11 @@
             可勾选已选
           </n-tag>
           <n-tag checkable>
-            可勾选未选（墨字 800）
+            可勾选未选（墨字 900）
           </n-tag>
         </div>
         <p class="text-13 text-secondary">
-          无 type 的默认标签=值=控件墨 800（多选触发器标签/DynamicTags 同源）；带 type 走各自语义槽不入中性阶；可勾选三槽同钉 800，选中态走 primary 底反白。
+          无 type 的默认标签=值=控件墨 900（多选触发器标签/DynamicTags 同源）；带 type 走各自语义槽不入中性阶；可勾选三槽同钉 900，选中态走 primary 底反白。
         </p>
       </section>
 
@@ -839,7 +839,7 @@
           size="small"
         />
         <p class="text-13 text-secondary">
-          表头=次级墨 600（结构说明退位，sunken 底）；单元格=控件墨 800（数据主角）；排序箭头跟表头 600 同档（宿主内嵌指示，不与数据争墨）；行 hover=surface-hover。
+          表头=次级墨 600（结构说明退位，sunken 底）；单元格=控件墨 900（数据主角）；排序箭头跟表头 600 同档（宿主内嵌指示，不与数据争墨）；行 hover=surface-hover。
         </p>
       </section>
 
@@ -889,7 +889,7 @@
           </n-form-item>
         </n-form>
         <p class="text-13 text-secondary">
-          标签=正文档 700（naive 默认钉在标题墨 900 比值还黑；先钉说明档 600 用户目验偏轻，改钉正文档——值 800 仍压标签一头，表头仍守说明档 600）；必填星=error 语义色；反馈文字非状态=次级 600、错误/警告=语义色。
+          标签=说明档 600（值=主墨 900，13:1 压 5.8:1 两倍余，同字号也分层）；必填星=error 语义色；反馈文字非状态=次级 600、错误/警告=语义色。
         </p>
       </section>
 
@@ -899,7 +899,7 @@
         </h2>
         <div class="flex flex-wrap items-start gap-8">
           <div class="flex w-60 shrink-0 flex-col gap-2">
-            <span class="text-12 text-aux">操控把手（控件墨 800）</span>
+            <span class="text-12 text-aux">操控把手（控件墨 900）</span>
             <n-select
               v-model:value="iconSelect"
               :options="categoryOptions"
@@ -965,11 +965,11 @@
                 error
               </n-button>
             </div>
-            <span class="text-12 text-aux">清除钮（占位 400 / hover 次级）——选中下拉或输入后悬停可见</span>
+            <span class="text-12 text-aux">清除钮（占位 500 / hover 次级）——选中下拉或输入后悬停可见</span>
           </div>
         </div>
         <p class="text-13 text-secondary">
-          操控把手=控件墨 800（下拉展开箭头/翻页/步进/日期翻月——整个点击目标就是图标，与分页图标先例同族）；伴随指示=次级墨 600（前后缀/空态插画/排序箭头跟随宿主档）；关闭钮=次级墨 600（chrome，naive 硬编码 rgba(0,0,0,.6) 已接入刻度）；语义图标走五色不入中性阶。
+          操控把手=控件墨 900（下拉展开箭头/翻页/步进/日期翻月——整个点击目标就是图标，与分页图标先例同族）；伴随指示=次级墨 600（前后缀/空态插画/排序箭头跟随宿主档）；关闭钮=次级墨 600（chrome，naive 硬编码 rgba(0,0,0,.6) 已接入刻度）；语义图标走五色不入中性阶。
         </p>
         <n-modal
           v-model:show="showIconDialog"

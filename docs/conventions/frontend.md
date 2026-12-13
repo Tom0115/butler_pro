@@ -115,8 +115,8 @@ styles/tokens/
     │     styles/theme-bridge.css @theme inline 桥——工具类编译为 var(--bp-*) 引用而非内联值（透明度修饰走 color-mix）
     │     生成 = pnpm --filter @butler/client tokens:build；dev 下 vite 插件 butlerThemeVars 在 tokens 变更时自动重生成
     ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides，两段 doctrine + 基础件：
-    │     文字档（标题 900/值 800/正文 700/说明 600/退场 400）：控件墨字 neutral-800 全量收口——Button 三字槽（text/dashed 变体与 InputNumber 步进走 textColorText·textColorGhost）/ Input（含 DatePicker·InputNumber 触发器）/ Select·Popselect 嵌 peers（坑 247）/ Checkbox·Radio / Pagination 字与图标 / Dropdown 选项 / Tag 四槽 / DataTable td；说明档 secondary=表头·校验反馈非状态·Empty；Form label=正文档 body（naive 默认钉标题墨 900 比值还黑；先钉 600 用户目验偏轻改钉 700，值 800 仍压标签）；禁用承载数据=次级墨（Input·触发值·Checkbox/Radio 标签）、纯操作件=400；placeholder=400 affordance 豁免；星期表头 naive 绑 itemTextColor 同通道→naive-patches 四档特异度重声明（坑 244 同款一槽双吃）
-    │     图标档（判定：整个点击目标是不是图标本身）：操控把手=控件墨 800——InternalSelection·DatePicker 箭头（与 Pagination·步进同族）；伴随指示=次级墨 600——common.iconColor（前后缀/空态/排序箭头跟随宿主表头档）+ closeIconColor·Input suffixTextColor（naive 硬编码 rgba(0,0,0,.6) 接入刻度，滚动条先例）；清除钮 clearColor=占位 400/hover 次级；语义图标（消息/反馈）走五色不入中性阶
+    │     文字档（主墨 900/说明 600/占位 500/禁用 400，四档收口；700·800 已退出文字通道）：控件墨字=主墨 neutral-900（13:1）全量收口——Button 三字槽（text/dashed 变体与 InputNumber 步进走 textColorText·textColorGhost）/ Input（含 DatePicker·InputNumber 触发器）/ Select·Popselect 嵌 peers（坑 247）/ Checkbox·Radio / Pagination 字与图标 / Dropdown 选项 / Tag 四槽 / DataTable td，正文与标题同墨、层级交字号字重；说明档 secondary=表头·校验反馈非状态·Empty·Form label（值 13:1 压 label 5.8:1 两倍余）；占位档 placeholder=neutral-500（4.6:1 过 AA，坑 246 覆写值）；禁用承载数据=次级墨（Input·触发值·Checkbox/Radio 标签）、纯操作件=400；星期表头 naive 绑 itemTextColor 同通道→naive-patches 四档特异度重声明（坑 244 同款一槽双吃）；命令族（Button）hover/pressed 不钉——飞主色=affordance（naive 从 common 五色派生）；选中态四槽钉 hue text 槽 primary-700：Select/Popselect 菜单 optionTextColorActive/Pressed、Dropdown optionTextColorActive/ChildActive
+    │     图标档（判定：整个点击目标是不是图标本身）：操控把手=控件墨 900——InternalSelection·DatePicker 箭头（与 Pagination·步进同族）；伴随指示=次级墨 600——common.iconColor（前后缀/空态/排序箭头跟随宿主表头档；hover 主墨）+ closeIconColor·Input suffixTextColor（naive 硬编码 rgba(0,0,0,.6) 接入刻度，滚动条先例）；清除钮 clearColor=占位 500/hover 次级；语义图标（消息/反馈）走五色不入中性阶
     │     基础件：common 五色四态/baseColor/滚动条半透明墨/表面/影三档；圆角 Card 12 / Modal·Dialog 16 / Notification 12 / 关闭钮 4px 六槽 / Pagination chip / Button tiny4·small6；DataTable 密表 13px；Input/Select hover/focus 不覆盖走 naive 原生主色描边+2px 环，success 无视觉；App.vue 与 api/toast.ts 同吃这份 overrides
     └─→ styles/index.css 手写部分：@import tailwindcss + 两 CSS 生成物 + --spacing/--container-*
 ```
@@ -134,7 +134,7 @@ styles/tokens/
 |---|---|---|
 | 面 | surface-canvas(50)/surface(白卡)/surface-sunken(100)/surface-hover(100)/selected(primary-100)/surface-disabled(100)/surface-dark(900)/dark-deep(950)/surface-mask | bg-canvas、bg-surface、bg-surface-sunken、bg-surface-hover、bg-surface-selected、bg-surface-disabled、bg-surface-dark、bg-surface-dark-deep、bg-surface-mask |
 | 线 | line-divider(200)/line-control(300)/line-control-hover(400)/line-interactive(primary-600) | border-divider、border-control、border-control-hover、border-interactive |
-| 字 | strong(900)/body(700)/secondary(600)/aux(500)/placeholder(500)/disabled(400)/inverse/inverse-weak(300) | text-strong、text-body、text-secondary、text-aux、text-placeholder、text-disabled、text-inverse、text-inverse-weak |
+| 字 | strong(900)/body(900)/secondary(600)/aux(500)/placeholder(500)/disabled(400)/inverse/inverse-weak(300) | text-strong、text-body、text-secondary、text-aux、text-placeholder、text-disabled、text-inverse、text-inverse-weak |
 | 状态 | 五 hue 四态七槽：primary/success/warning/error/info 的 base(600)/hover(500)/pressed(700)/bg(100)/surface(50)/border(200)/text(700) | bg-primary(-hover/-pressed/-bg/-surface/-border)、text-primary-text、border-primary-border（五 hue 同构） |
 | 圆角 | radius-xs/sm/md/lg/xl = 4/6/8/12/16（rounded-full 内置 999） | rounded-xs…rounded-xl |
 | 阴影 | shadow-none/xs/sm/md/lg（影色唯一近黑 950@5-12%，lg=模态深投影） | shadow-none…shadow-lg |

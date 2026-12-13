@@ -76,10 +76,10 @@
   --bp-surface-darkDeep: #09151f;
   --bp-surface-mask: rgba(9, 21, 31, 0.5);
   --bp-ink-strong: #1f2a34;
-  --bp-ink-body: #4f5861;
+  --bp-ink-body: #1f2a34;
   --bp-ink-secondary: #5e666f;
   --bp-ink-aux: #6e767e;
-  --bp-ink-placeholder: #a1a8af;
+  --bp-ink-placeholder: #6e767e;
   --bp-ink-disabled: #a1a8af;
   --bp-ink-inverse: #ffffff;
   --bp-ink-inverseWeak: #c7cdd2;

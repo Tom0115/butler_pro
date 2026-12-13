@@ -16,10 +16,10 @@ export const surface = {
 
 export const ink = {
   strong: palette.neutral[900],
-  body: palette.neutral[700],
+  body: palette.neutral[900],
   secondary: palette.neutral[600],
   aux: palette.neutral[500],
-  placeholder: palette.neutral[400],
+  placeholder: palette.neutral[500],
   disabled: palette.neutral[400],
   inverse: palette.white,
   inverseWeak: palette.neutral[300],
