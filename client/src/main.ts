@@ -1,5 +1,8 @@
 import App from './App.vue';
-import { router } from './router';
+import { assertNavRegistry } from './app/nav-registry';
+import { router } from './app/routes';
 import './styles/index.css';
+
+assertNavRegistry();
 
 createApp(App).use(createPinia()).use(router).mount('#app');
