@@ -117,13 +117,13 @@ styles/tokens/
     ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides，两段 doctrine + 基础件：
     │     文字档（主墨 900/说明 600/占位 500/禁用 400，四档收口；700·800 已退出文字通道）：控件墨字=主墨 neutral-900（13:1）全量收口——Button 三字槽（text/dashed 变体与 InputNumber 步进走 textColorText·textColorGhost）/ Input（含 DatePicker·InputNumber 触发器）/ Select·Popselect 嵌 peers（坑 247）/ Checkbox·Radio / Pagination 字与图标 / Dropdown 选项 / Tag 四槽 / DataTable td，正文与标题同墨、层级交字号字重；说明档 secondary=表头·校验反馈非状态·Empty·Form label（值 13:1 压 label 5.8:1 两倍余）；占位档 placeholder=neutral-500（4.6:1 过 AA，坑 246 覆写值）；禁用承载数据=次级墨（Input·触发值·Checkbox/Radio 标签）、纯操作件=400；星期表头 naive 绑 itemTextColor 同通道→naive-patches 四档特异度重声明（坑 244 同款一槽双吃）；命令族（Button）hover/pressed 不钉——飞主色=affordance（naive 从 common 五色派生）；选中态四槽钉 hue text 槽 primary-700：Select/Popselect 菜单 optionTextColorActive/Pressed、Dropdown optionTextColorActive/ChildActive
     │     图标档（判定：整个点击目标是不是图标本身）：操控把手=控件墨 900——InternalSelection·DatePicker 箭头（与 Pagination·步进同族）；伴随指示=次级墨 600——common.iconColor（前后缀/空态/排序箭头跟随宿主表头档；hover 主墨）+ closeIconColor·Input suffixTextColor（naive 硬编码 rgba(0,0,0,.6) 接入刻度，滚动条先例）；清除钮 clearColor=占位 500/hover 次级；语义图标（消息/反馈）走五色不入中性阶
-    │     基础件：common 五色四态/baseColor/滚动条半透明墨/表面/影三档；圆角 Card 12 / Modal·Dialog 16 / Notification 12 / 关闭钮 4px 六槽 / Pagination chip / Button tiny4·small6；DataTable 密表 13px；Input/Select hover/focus 不覆盖走 naive 原生主色描边+2px 环，success 无视觉；App.vue 与 api/toast.ts 同吃这份 overrides
+    │     基础件：common 五色四态/baseColor/滚动条半透明墨/表面/影三档；圆角 Card 8 / Modal·Dialog 12 / Notification 8 / 关闭钮 2px 六槽 / Pagination chip / Button tiny2·small4；DataTable 密表 13px；Input/Select hover/focus 不覆盖走 naive 原生主色描边+2px 环，success 无视觉；App.vue 与 api/toast.ts 同吃这份 overrides
     └─→ styles/index.css 手写部分：@import tailwindcss + 两 CSS 生成物 + --spacing/--container-*
 ```
 
 - 改色只改 oklch.ts 参数、改档位只改 tiers.ts、改语义只改 semantic.ts/registry.ts，重新 tokens:build 提交三生成物；对比度断言挂生成期，改参数破坏步号等价即红。
 - 新鲜度守护：忘跑 tokens:build 被 `pnpm --filter @butler/client tokens:check`（挂根 lint）拦下；三生成物勿手改（手改会被 check 比对出来）。
-- 禁写守护 `scripts/check-client-tokens.mjs`（挂根 lint）：hex 唯一合法位置 `styles/`（tokens/ 为参数源）；色板族类（zinc-/blue-…数字阶）与 bg-white/text-white 禁用；shadow-[ 字面量与 box-shadow: 字面量禁用（任意值括号只许 var 消费）；text-[Npx] 字号任意值禁用（40px hero 例外）；p/m/gap-[Npx] 节奏任意值禁用（结构常量 w-[Npx] 放行）。打印体系豁免。
+- 禁写守护 `scripts/check-client-tokens.mjs`（挂根 lint）：hex 唯一合法位置 `styles/`（tokens/ 为参数源）；色板族类（zinc-/blue-…数字阶）与 bg-white/text-white 禁用；shadow-[ 字面量与 box-shadow: 字面量禁用（任意值括号只许 var 消费）；text-[Npx] 字号任意值禁用（40px hero 例外）；p/m/gap-[Npx] 节奏任意值禁用（结构常量 w-[Npx] 放行）；rounded 只许语义五名（含单侧变体）与内置 full/none，raw 刻度名与 rounded-[ 任意值禁用（规则七）。打印体系豁免。
 - **坑 57（必记）**：`@theme` 键名去掉 `--color-` 前缀即工具类后缀——文字色必须裸名（`--color-strong`→`text-strong`；写 `--color-text-strong` 会生成 `text-text-strong`，模板里的类静默不存在）。
 - 暗色模式预留：oklch 引擎补 `.dark` 值集 + naive darkTheme，架构不动。
 - 已知代价：桥放在被 `@import` 的文件里时，Tailwind 会把映射变量发射进 theme 层（+~1.5KB minified、define-only 无消费方）；若要抠掉得把桥退回入口文件内联生成，不值。
@@ -136,7 +136,7 @@ styles/tokens/
 | 线 | line-divider(200)/line-control(300)/line-control-hover(400)/line-interactive(primary-600) | border-divider、border-control、border-control-hover、border-interactive |
 | 字 | strong(900)/body(900)/secondary(600)/aux(500)/placeholder(500)/disabled(400)/inverse/inverse-weak(300) | text-strong、text-body、text-secondary、text-aux、text-placeholder、text-disabled、text-inverse、text-inverse-weak |
 | 状态 | 五 hue 四态七槽：primary/success/warning/error/info 的 base(600)/hover(500)/pressed(700)/bg(100)/surface(50)/border(200)/text(700) | bg-primary(-hover/-pressed/-bg/-surface/-border)、text-primary-text、border-primary-border（五 hue 同构） |
-| 圆角 | radius-xs/sm/md/lg/xl = 4/6/8/12/16（rounded-full 内置 999） | rounded-xs…rounded-xl |
+| 圆角 | corner 语义五档封闭：minor 2/chip 4/control 6/container 8/overlay 12（rounded-full/none 内置；Tailwind 默认刻度 --radius-* 已封口） | rounded-minor/chip/control/container/overlay（单侧变体 rounded-t-control 同源） |
 | 阴影 | shadow-none/xs/sm/md/lg（影色唯一近黑 950@5-12%，lg=模态深投影） | shadow-none…shadow-lg |
 | 字号 | text-11…30 十档，行高 16/18/20/22/22/24/26/28/32/38 成对 | text-11…text-30 |
 | 间距 | --spacing: 4px 基准（index.css 手写） | p-4=16、gap-2=8、py-0.5=2 |
@@ -150,6 +150,7 @@ styles/tokens/
 - **宽度写在包装层**：naive 自身样式是未分层 CSS（.n-select 自带 width:100%），压过 @layer utilities 的宽度类——n-select 等组件上直接写 w-* 会静默失效（坑 237）；宽度一律写在包装 div。
 - **间距一律刻度类**：`--spacing: 4px` 基准下 p-4=16、gap-2=8、py-0.5=2——布局节奏 4/8/12/16/20/24/32/40/48，2 只作光学微调；节奏任意值禁用（规则六）；结构常量（侧栏宽、头部高等）用任意值 `w-[Npx]` 放行。
 - **字号只用十档 text-11…30**（行高自动成对），不写 `text-[Npx]`（40px 登录 hero 例外）；字重只用 400/500/600/800。
+- **圆角只说语义五名**：`rounded-minor/chip/control/container/overlay` + 内置 `rounded-full/none`；落点：内件（Tag/Checkbox/选项高亮/关闭钮/tiny 钮）=minor、紧凑小件（页码/small 钮）=chip、控件与浮层面板=control、卡/分区/侧栏项=container、弹窗=overlay；raw 刻度名（rounded-xs…xl、2xl/3xl/4xl）已随封口退役、`rounded-[` 任意值禁用（规则七）——桥里没发射的类名 Tailwind 静默丢弃成死类（坑 248）。
 - **阴影禁字面量**：影四档封闭（xs/sm/md/lg，lg=模态深投影），写 `shadow-xs…shadow-lg` 或 CSS `var(--bp-shadow-*)`；`shadow-[` 字面量与 `box-shadow: 0…` 字面量禁用，任意值括号只许 var 消费（如 `shadow-(--bp-shadow-md)`）；inset 结构性绘制（选中环/固定列渐隐缘）豁免。
 - **金额/数量/单号一律 font-mono 右对齐**——MoneyText/ProTable 收口（组件接入时落地），页面不直写。
 - 类名静态可扫描（禁运行时拼接）；被 naive 运行时注入样式压制时用 `!` 后缀。
@@ -157,7 +158,7 @@ styles/tokens/
 - **CSS 注释内禁「星号紧跟斜杠」连写**（坑 53）；编辑器装 Tailwind CSS IntelliSense。
 - canvas 渲染不吃 CSS var：`getComputedStyle` 读取或 import tokens 同值（echarts 接入时照此处理）。
 - **naive 外观只进 naive-theme.ts**：业务代码禁止散写 theme-overrides 与 --n-* 变量（坑 ㉞ naive DOM 不吃 scoped 样式不变）；新增覆盖先查 GlobalThemeOverrides 槽位，取值一律引用 semantic。**槽位纪律（2026-12-13 用户定夺）**：只钉纯值槽位——xxxColor / 圆角 / 字号字重 / 阴影档；复合表达式槽位（`border*` = `1px solid 色`、`boxShadow*` = `0 0 0 Npx 色` 这类）一律不碰，它们承载交互态语义——钉灰阶 = 改写 hover 语义、传裸色 = 环静默消失（坑 242）；想改控件交互态 = 钉 common 五色让 naive 公式推导（borderHover/borderFocus/boxShadowFocus 全系由 common 五色派生，钉 common 即钉全套交互态且格式天然正确）。
-- **naive-patches.css（styles/）**：只收「GlobalThemeOverrides 槽位表达不了、经裁定」的集中 --n-* 变量重声明（走上方「自有 --n-* 变量」通道），取值一律 `var(--bp-*)`，业务代码禁止往里加规则；现行一条——Select/Popselect 选项高亮圆角 4px：`.n-base-select-option` 上重声明 `--n-border-radius` 为 corner.minor（坑 244：InternalSelectMenu 面板与选项高亮共用同一圆角变量，overrides 分化不了；面板/触发器仍 8px；NDropdown 自有 menu 不受影响；naive 升级弃用该 var 时规则静默退回 8px）。
+- **naive-patches.css（styles/）**：只收「GlobalThemeOverrides 槽位表达不了、经裁定」的集中 --n-* 变量重声明（走上方「自有 --n-* 变量」通道），取值一律 `var(--bp-*)`，业务代码禁止往里加规则；现行一条——Select/Popselect 选项高亮圆角走 corner.minor（面板 control − 内缩 4 同心）：`.n-base-select-option` 上重声明 `--n-border-radius` 为 corner.minor（坑 244：InternalSelectMenu 面板与选项高亮共用同一圆角变量，overrides 分化不了；面板/触发器仍 control 档；NDropdown 自有 menu 不受影响；naive 升级弃用该 var 时规则静默退回 control 档）。
 
 ### 壳分型与页面骨架
 
