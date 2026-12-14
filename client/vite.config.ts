@@ -1,6 +1,9 @@
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
+import AutoImport from 'unplugin-auto-import/vite';
+import Components from 'unplugin-vue-components/vite';
+import { NaiveUiResolver } from 'unplugin-vue-components/resolvers';
 import { defineConfig, type Plugin } from 'vite';
 import { renderThemeFiles } from './scripts/theme-vars-lib.ts';
 
@@ -25,7 +28,20 @@ function butlerThemeVars(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [butlerThemeVars(), tailwindcss(), vue()],
+  plugins: [
+    butlerThemeVars(),
+    AutoImport({
+      imports: ['vue', 'pinia', 'vue-router'],
+      dtsMode: 'overwrite',
+      dts: 'src/auto-imports.d.ts',
+    }),
+    Components({
+      resolvers: [NaiveUiResolver()],
+      dts: 'src/components.d.ts',
+    }),
+    tailwindcss(),
+    vue(),
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

@@ -12,7 +12,6 @@
 </template>
 
 <script setup lang="ts">
-import { NConfigProvider, NDialogProvider, NGlobalStyle, NMessageProvider, NNotificationProvider } from 'naive-ui';
 import { configProviderProps } from './api/toast';
 
 defineOptions({ name: 'App' });
