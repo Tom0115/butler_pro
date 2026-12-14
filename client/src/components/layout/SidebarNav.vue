@@ -17,6 +17,7 @@
 <script setup lang="ts">
 import { NAV_ENTRIES } from '@/app/nav-registry';
 import { toMenuOptions } from '@/app/nav-adapter';
+import { ROUTE_DEFS } from '@/app/route-defs';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
 
 const route = useRoute();
@@ -30,6 +31,7 @@ const activeKey = computed(() => {
 });
 
 function onSelect(key: string) {
+  if (!Object.hasOwn(ROUTE_DEFS, key)) return;
   void router.push({ name: key });
 }
 </script>
