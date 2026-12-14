@@ -7,11 +7,11 @@ export const palette = {
     "300": "#c7cdd2",
     "400": "#a1a8af",
     "500": "#6e767e",
-    "600": "#5e666f",
-    "700": "#4f5861",
-    "800": "#3a434d",
-    "900": "#1f2a34",
-    "950": "#09151f"
+    "600": "#5e666e",
+    "700": "#51585f",
+    "800": "#3c434a",
+    "900": "#232a30",
+    "950": "#0d151b"
   },
   "primary": {
     "50": "#f1f7ff",
@@ -53,30 +53,30 @@ export const palette = {
     "950": "#011a04"
   },
   "warning": {
-    "50": "#fef5ed",
-    "100": "#fde9d9",
-    "200": "#fdd8bb",
-    "300": "#ffbc89",
-    "400": "#f7923e",
-    "500": "#ee8122",
-    "600": "#db7522",
-    "700": "#8d4300",
-    "800": "#6b3309",
-    "900": "#431c03",
-    "950": "#240c01"
+    "50": "#fdf5ed",
+    "100": "#fce9d8",
+    "200": "#fad9b9",
+    "300": "#fbbe84",
+    "400": "#ef9636",
+    "500": "#e4871d",
+    "600": "#d17b1d",
+    "700": "#844803",
+    "800": "#673603",
+    "900": "#411e00",
+    "950": "#220d01"
   },
   "error": {
-    "50": "#fff4f3",
-    "100": "#ffe6e4",
-    "200": "#ffd4d1",
-    "300": "#ffb7b4",
-    "400": "#f88686",
-    "500": "#df6065",
-    "600": "#cb4450",
-    "700": "#a32839",
-    "800": "#801b2b",
-    "900": "#510315",
-    "950": "#2c0209"
+    "50": "#fff4f2",
+    "100": "#ffe7e3",
+    "200": "#ffd4ce",
+    "300": "#ffb8af",
+    "400": "#f8877c",
+    "500": "#df6159",
+    "600": "#cb4542",
+    "700": "#a32a2a",
+    "800": "#801c1e",
+    "900": "#52040a",
+    "950": "#2c0204"
   }
 } as const;
 export const semantic = {
@@ -89,14 +89,14 @@ export const semantic = {
     "pressed": "#dce0e4",
     "selected": "#e1eeff",
     "disabled": "#eaedf0",
-    "inverse": "#1f2a34",
-    "inverseDeep": "#09151f",
-    "mask": "rgba(9, 21, 31, 0.5)"
+    "inverse": "#232a30",
+    "inverseDeep": "#0d151b",
+    "mask": "rgba(13, 21, 27, 0.5)"
   },
   "ink": {
-    "strong": "#1f2a34",
-    "body": "#1f2a34",
-    "secondary": "#5e666f",
+    "strong": "#232a30",
+    "body": "#232a30",
+    "secondary": "#5e666e",
     "aux": "#6e767e",
     "placeholder": "#6e767e",
     "disabled": "#a1a8af",
@@ -129,22 +129,22 @@ export const semantic = {
     "text": "#0f6528"
   },
   "warning": {
-    "base": "#db7522",
-    "hover": "#ee8122",
-    "pressed": "#8d4300",
-    "bg": "#fde9d9",
-    "tint": "#fef5ed",
-    "border": "#fdd8bb",
-    "text": "#8d4300"
+    "base": "#d17b1d",
+    "hover": "#e4871d",
+    "pressed": "#844803",
+    "bg": "#fce9d8",
+    "tint": "#fdf5ed",
+    "border": "#fad9b9",
+    "text": "#844803"
   },
   "error": {
-    "base": "#cb4450",
-    "hover": "#df6065",
-    "pressed": "#a32839",
-    "bg": "#ffe6e4",
-    "tint": "#fff4f3",
-    "border": "#ffd4d1",
-    "text": "#a32839"
+    "base": "#cb4542",
+    "hover": "#df6159",
+    "pressed": "#a32a2a",
+    "bg": "#ffe7e3",
+    "tint": "#fff4f2",
+    "border": "#ffd4ce",
+    "text": "#a32a2a"
   },
   "info": {
     "base": "#107e9a",
@@ -157,10 +157,10 @@ export const semantic = {
   },
   "elevation": {
     "none": "none",
-    "subtle": "0 1px 2px rgba(9, 21, 31, 0.05)",
-    "card": "0 1px 3px rgba(9, 21, 31, 0.08), 0 1px 2px rgba(9, 21, 31, 0.04)",
-    "overlay": "0 4px 12px rgba(9, 21, 31, 0.1)",
-    "modal": "0 8px 24px rgba(9, 21, 31, 0.12)"
+    "subtle": "0 1px 2px rgba(13, 21, 27, 0.05)",
+    "card": "0 1px 3px rgba(13, 21, 27, 0.08), 0 1px 2px rgba(13, 21, 27, 0.04)",
+    "overlay": "0 4px 12px rgba(13, 21, 27, 0.1)",
+    "modal": "0 8px 24px rgba(13, 21, 27, 0.12)"
   },
   "corner": {
     "minor": "2px",
