@@ -50,6 +50,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     label: '销售',
     icon: 'shopping-cart',
     children: [
+      { phase: 'live', route: 'SaleNew' },
       { phase: 'live', route: 'SaleList' },
       { phase: 'live', route: 'SaleReturn' },
     ],
