@@ -16,7 +16,7 @@ export const tiers = {
     30: { size: '30px', lineHeight: '38px' },
   },
   spacing: { 2: '2px', 4: '4px', 8: '8px', 12: '12px', 16: '16px', 20: '20px', 24: '24px', 32: '32px', 40: '40px', 48: '48px' },
-  radius: { xs: '4px', sm: '6px', md: '8px', lg: '12px', xl: '16px' },
+  radius: { xs: '2px', sm: '4px', md: '6px', lg: '8px', xl: '12px' },
   shadow: {
     none: 'none',
     xs: '0 1px 2px rgba(9, 21, 31, 0.05)',

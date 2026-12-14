@@ -77,11 +77,12 @@
   --text-24--line-height: var(--bp-text-24-lh);
   --text-30: var(--bp-text-30);
   --text-30--line-height: var(--bp-text-30-lh);
-  --radius-xs: var(--bp-radius-xs);
-  --radius-sm: var(--bp-radius-sm);
-  --radius-md: var(--bp-radius-md);
-  --radius-lg: var(--bp-radius-lg);
-  --radius-xl: var(--bp-radius-xl);
+  --radius-*: initial;
+  --radius-minor: var(--bp-corner-minor);
+  --radius-chip: var(--bp-corner-chip);
+  --radius-control: var(--bp-corner-control);
+  --radius-container: var(--bp-corner-container);
+  --radius-overlay: var(--bp-corner-overlay);
   --shadow-xs: var(--bp-shadow-xs);
   --shadow-sm: var(--bp-shadow-sm);
   --shadow-md: var(--bp-shadow-md);

@@ -55,7 +55,6 @@ function renderVars(palette: Palette, semantic: Semantic): string {
     push(`--bp-text-${k}-lh`, v.lineHeight);
   }
   for (const [k, v] of Object.entries(tiers.spacing)) push(`--bp-sp-${k}`, v);
-  for (const [k, v] of Object.entries(tiers.radius)) push(`--bp-radius-${k}`, v);
   for (const [k, v] of Object.entries(tiers.shadow)) push(`--bp-shadow-${k}`, v);
   for (const [k, v] of Object.entries(tiers.motion)) push(`--bp-${k.replace('ease', 'ease-').toLowerCase()}`, v);
   for (const [k, v] of Object.entries(tiers.zIndex)) push(`--bp-z-${k}`, String(v));
@@ -64,7 +63,7 @@ function renderVars(palette: Palette, semantic: Semantic): string {
   return lines.join('\n') + '\n';
 }
 
-function renderBridge(): string {
+function renderBridge(semantic: Semantic): string {
   const lines: string[] = ['@theme inline {'];
   for (const [utility, variable] of colorBridge) {
     lines.push(`  ${utility}: var(${variable});`);
@@ -75,8 +74,9 @@ function renderBridge(): string {
     lines.push(`  --text-${k}: var(--bp-text-${k});`);
     lines.push(`  --text-${k}--line-height: var(--bp-text-${k}-lh);`);
   }
-  for (const k of Object.keys(tiers.radius)) {
-    lines.push(`  --radius-${k}: var(--bp-radius-${k});`);
+  lines.push('  --radius-*: initial;');
+  for (const k of Object.keys(semantic.corner)) {
+    lines.push(`  --radius-${k}: var(--bp-corner-${k});`);
   }
   for (const k of ['xs', 'sm', 'md', 'lg']) {
     lines.push(`  --shadow-${k}: var(--bp-shadow-${k});`);
@@ -107,7 +107,7 @@ export async function renderThemeFiles(options?: { check?: boolean }): Promise<s
   const varsPath = join(stylesDir, 'theme-vars.css');
   const bridgePath = join(stylesDir, 'theme-bridge.css');
   const varsContent = renderVars(palette, semantic);
-  const bridgeContent = renderBridge();
+  const bridgeContent = renderBridge(semantic);
 
   for (const [path, content] of [
     [varsPath, varsContent],

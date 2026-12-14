@@ -6,7 +6,7 @@
           控件规格 · 按钮 / 输入框 / 下拉 / 表单 / 反馈
         </h1>
         <p class="text-13 text-secondary">
-          Naive UI 经 naive-theme 钉色：五色 base 600 / hover 500 / pressed 700，输入与下拉的 hover/focus 不做覆盖、走 Naive 原生规则（悬停描边上主色 500，聚焦描边 500 + 2px 主色环），圆角走控件档 8px，禁用为 Naive 原生透明度衰减。文字档：主墨 900（数据·控件字·正文·标题同墨）/ 说明 600 / 占位 500（4.6:1 过 AA）/ 禁用 400，四档收口；选中态文字走 hue text 槽 primary 700；图标档：操控把手 900、伴随与关闭 600。
+          Naive UI 经 naive-theme 钉色：五色 base 600 / hover 500 / pressed 700，输入与下拉的 hover/focus 不做覆盖、走 Naive 原生规则（悬停描边上主色 500，聚焦描边 500 + 2px 主色环），圆角走控件档 6px，禁用为 Naive 原生透明度衰减。文字档：主墨 900（数据·控件字·正文·标题同墨）/ 说明 600 / 占位 500（4.6:1 过 AA）/ 禁用 400，四档收口；选中态文字走 hue text 槽 primary 700；图标档：操控把手 900、伴随与关闭 600。
         </p>
       </header>
 
@@ -344,7 +344,7 @@
           </div>
         </div>
         <p class="text-13 text-secondary">
-          下拉面板与菜单项颜色由 theme-vars 全量供源，选中项为 hue text 槽 primary-700；面板圆角 8px、选项高亮 4px（naive-patches 分化，见 frontend.md）；真实交互请直接点开面板。
+          下拉面板与菜单项颜色由 theme-vars 全量供源，选中项为 hue text 槽 primary-700；面板圆角 6px、选项高亮 2px（naive-patches 分化，见 frontend.md）；真实交互请直接点开面板。
         </p>
       </section>
 
@@ -522,7 +522,7 @@
         >
           <div class="space-y-3 text-13 text-body">
             <p>表单内容区占位：弹层内边距为 naive Card 原生，页面壳不干预。</p>
-            <p>弹窗卡片圆角实测 corner.overlay 16px（naive-theme Modal 分层），遮罩与表面由 common 供源。</p>
+            <p>弹窗卡片圆角实测 corner.overlay 12px（naive-theme Modal 分层），遮罩与表面由 common 供源。</p>
           </div>
           <template #footer>
             <div class="flex justify-end gap-3">
@@ -569,7 +569,7 @@
           </n-drawer-content>
         </n-drawer>
         <p class="text-13 text-secondary">
-          Modal 卡片圆角走 corner.overlay 16px（naive-theme Modal 分层），Dialog 复合值由 common 五色推导；生产上 toast/confirm 走 api/toast discrete API，此处为形态定格。
+          Modal 卡片圆角走 corner.overlay 12px（naive-theme Modal 分层），Dialog 复合值由 common 五色推导；生产上 toast/confirm 走 api/toast discrete API，此处为形态定格。
         </p>
       </section>
 
@@ -646,7 +646,7 @@
           </div>
         </div>
         <p class="text-13 text-secondary">
-          ProTable 接入前的独立定格；页码项圆角走 chip 档 6px，选中项 primary-600，页大小选择器吃全局 Select 钉档、省略号「…」菜单吃 Popselect 钉档（坑 247 内件嵌 peers 同款）。字与图标=主墨 900。
+          ProTable 接入前的独立定格；页码项圆角走 chip 档 4px，选中项 primary-600，页大小选择器吃全局 Select 钉档、省略号「…」菜单吃 Popselect 钉档（坑 247 内件嵌 peers 同款）。字与图标=主墨 900。
         </p>
       </section>
 
@@ -681,7 +681,7 @@
           </n-dropdown>
         </div>
         <p class="text-13 text-secondary">
-          面板圆角走 common 控件档 8px（与 Select 面板同档同值）；选项 hover 高亮 4px（naive-patches 分化，::before 左右内缩 4px 同心）。壳层账号菜单接线契约：trigger="click" placement="bottom-end"，options 用 个人中心 / divider / 退出登录 结构，onSelect 分发 profile / logout。
+          面板圆角走 common 控件档 6px（与 Select 面板同档同值）；选项 hover 高亮 2px（naive-patches 分化，::before 左右内缩 4px 同心）。壳层账号菜单接线契约：trigger="click" placement="bottom-end"，options 用 个人中心 / divider / 退出登录 结构，onSelect 分发 profile / logout。
         </p>
       </section>
 

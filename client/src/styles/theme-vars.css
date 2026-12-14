@@ -125,11 +125,11 @@
   --bp-shadow-card: 0 1px 3px rgba(9, 21, 31, 0.08), 0 1px 2px rgba(9, 21, 31, 0.04);
   --bp-shadow-overlay: 0 4px 12px rgba(9, 21, 31, 0.1);
   --bp-shadow-modal: 0 8px 24px rgba(9, 21, 31, 0.12);
-  --bp-corner-minor: 4px;
-  --bp-corner-chip: 6px;
-  --bp-corner-control: 8px;
-  --bp-corner-container: 12px;
-  --bp-corner-overlay: 16px;
+  --bp-corner-minor: 2px;
+  --bp-corner-chip: 4px;
+  --bp-corner-control: 6px;
+  --bp-corner-container: 8px;
+  --bp-corner-overlay: 12px;
   --bp-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   --bp-font-mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, "Liberation Mono", monospace;
   --bp-text-11: 11px;
@@ -162,11 +162,6 @@
   --bp-sp-32: 32px;
   --bp-sp-40: 40px;
   --bp-sp-48: 48px;
-  --bp-radius-xs: 4px;
-  --bp-radius-sm: 6px;
-  --bp-radius-md: 8px;
-  --bp-radius-lg: 12px;
-  --bp-radius-xl: 16px;
   --bp-shadow-none: none;
   --bp-shadow-xs: 0 1px 2px rgba(9, 21, 31, 0.05);
   --bp-shadow-sm: 0 1px 3px rgba(9, 21, 31, 0.08), 0 1px 2px rgba(9, 21, 31, 0.04);
