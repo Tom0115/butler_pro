@@ -4,12 +4,6 @@
 @import './adapters/naive/patches.css';
 
 @layer base {
-  html,
-  body,
-  #app {
-    height: 100%;
-  }
-
   body {
     background-color: var(--bp-surface-canvas);
   }
