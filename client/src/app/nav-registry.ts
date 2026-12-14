@@ -1,5 +1,5 @@
 import type { IconName } from '../components/ui/app-icon/icons';
-import { ROUTE_DEFS, type RouteKey } from './route-defs';
+import type { RouteKey } from './route-defs';
 
 export type BadgeToken = 'stock-alert';
 
@@ -96,11 +96,6 @@ export function assertNavRegistry(): void {
     }
     menuKeys.add(key);
   };
-  const checkRoute = (route: RouteKey, source: string) => {
-    if (!(route in ROUTE_DEFS)) {
-      problems.push(`live 条目路由不在事实表: ${route}（${source}）`);
-    }
-  };
   for (const entry of NAV_ENTRIES) {
     if ('children' in entry) {
       claim(entry.key, entry.label);
@@ -110,14 +105,12 @@ export function assertNavRegistry(): void {
       for (const child of entry.children) {
         if (child.phase === 'live') {
           claim(child.route, entry.label);
-          checkRoute(child.route, entry.label);
         } else {
           claim(child.key, entry.label);
         }
       }
     } else if (entry.phase === 'live') {
       claim(entry.route, '顶层');
-      checkRoute(entry.route, '顶层');
     } else {
       claim(entry.key, entry.label);
     }

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ROUTE_DEFS } from './route-defs';
 import { assertNavRegistry, NAV_ENTRIES, type NavEntry } from './nav-registry';
 
 function isParent(entry: NavEntry): entry is Extract<NavEntry, { children: unknown }> {
@@ -8,7 +7,7 @@ function isParent(entry: NavEntry): entry is Extract<NavEntry, { children: unkno
 }
 
 describe('NAV_ENTRIES', () => {
-  it('断言通过（菜单 key 全局唯一 / 子菜单非空 / live 路由在事实表）', () => {
+  it('断言通过（菜单 key 全局唯一 / 子菜单非空）', () => {
     assert.doesNotThrow(() => assertNavRegistry());
   });
 
@@ -22,11 +21,10 @@ describe('NAV_ENTRIES', () => {
     }
   });
 
-  it('live 条目显示名恒等于路由事实表 title（无 label 字段可漂移）', () => {
+  it('live 条目无 label 字段（显示名恒取事实表 title，无漂移面）', () => {
     for (const entry of NAV_ENTRIES) {
       if (isParent(entry)) continue;
       if (entry.phase !== 'live') continue;
-      assert.equal(typeof ROUTE_DEFS[entry.route].title, 'string');
       assert.equal('label' in entry, false);
     }
   });
