@@ -44,6 +44,7 @@
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 ## 前端（Vue / naive / ProTable）
+- 251 naive 根节点的 cssVars 是**内联 style**（normalizeStyle 挂 style attr），`--n-*` 变量在根上重声明必败——能压的是样式表里的**属性层**（`.n-input{border-radius:var(--n-border-radius)}` 声明在 cssr 而非内联，高特异度覆盖 border-radius 属性即生效，子元素 inherit 自动跟随）；组件根无尺寸类时（InternalSelection 没有 size class，尺寸全在内联 vars）用 style attr 子串钩 `[style*="--n-height: 28px"]`（Vue setProperty 序列化恒为冒号+空格，28/34/40 三档互不撞）——naive 改序列化或高度定格变化即静默退回原生值，属可接受降级（2026-12-14，small 描边控件圆角分档实测）
 - 250 e2e:visual 的 14 条路由（/login、/dev/pro-table、/sale/*…）是冻结前旧前端的：新前端空壳接位（12-12/13）后套件结构性不可跑，auth setup 在 /login 找不到输入框 90s 超时——不是样式回归，别按坑 241 的基线流程排查 → 空壳阶段样式验证走规格页 + getComputedStyle 实测（本轮按钮 6/面板 6/高亮 2/页码 4/Tag 2/Checkbox 2/卡 8/弹窗 12 全实测）；页面重建后先重立路由集与基线再启用套件（2026-12-14，圆角档重构实测）
 - 249 Tailwind 默认圆角刻度未封口：rounded-2xl/3xl/4xl（16/24/32px）绕过项目五档静默生效（2xl=16px 与 xl 撞值纯属巧合，24/32 是真档外值）；任意值 rounded-[ 不受 --radius-*: initial 封口影响（函数式工具类不走主题键）→ 桥 @theme 首行 --radius-*: initial 封口、只发射语义五名 rounded-minor/chip/control/container/overlay；rounded-[ 与档外名由守护规则七白名单拦（2026-12-14，圆角档重构实测）
 - 248 Tailwind 工具类名不存在时静默丢弃成死类：语义圆角档（corner.*）没进 @theme 桥时模板写 rounded-container 全部无效——规格页 23 处分区卡实渲染直角，lint/typecheck/构建全绿零守护可拦（坑 57 同型「类名静默不存在」；死活判据 = 编译产物 grep .rounded-*，模板「写了类」≠「有样式」）→ 语义档圆角由 theme-vars-lib 发射 --radius-minor…overlay（消费 --bp-corner-*）+ 守护规则七；新语义族上桥必须编译验证类真生成（2026-12-14，圆角档重构实测）
