@@ -193,10 +193,6 @@ export const scale = {
       "size": "14px",
       "lineHeight": "22px"
     },
-    "15": {
-      "size": "15px",
-      "lineHeight": "22px"
-    },
     "16": {
       "size": "16px",
       "lineHeight": "24px"

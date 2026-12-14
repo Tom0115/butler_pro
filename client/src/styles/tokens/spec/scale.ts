@@ -11,7 +11,6 @@ export const scaleSpec = {
     12: { size: '12px', lineHeight: '18px' },
     13: { size: '13px', lineHeight: '20px' },
     14: { size: '14px', lineHeight: '22px' },
-    15: { size: '15px', lineHeight: '22px' },
     16: { size: '16px', lineHeight: '24px' },
     18: { size: '18px', lineHeight: '26px' },
     20: { size: '20px', lineHeight: '28px' },
