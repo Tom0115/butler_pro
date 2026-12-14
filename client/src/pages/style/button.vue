@@ -6,7 +6,7 @@
           控件规格 · 按钮 / 输入框 / 下拉 / 表单 / 反馈
         </h1>
         <p class="text-13 text-secondary">
-          Naive UI 经 naive-theme 钉色：五色 base 600 / hover 500 / pressed 700，输入与下拉的 hover/focus 不做覆盖、走 Naive 原生规则（悬停描边上主色 500，聚焦描边 500 + 2px 主色环），圆角走控件档 6px，禁用为 Naive 原生透明度衰减。文字档：主墨 900（数据·控件字·正文·标题同墨）/ 说明 600 / 占位 500（4.6:1 过 AA）/ 禁用 400，四档收口；选中态文字走 hue text 槽 primary 700；图标档：操控把手 900、伴随与关闭 600。
+          Naive UI 经 naive-theme 钉色：五色 base 600 / hover 500 / pressed 700，输入与下拉的 hover/focus 不做覆盖、走 Naive 原生规则（悬停描边上主色 500，聚焦描边 500 + 2px 主色环），圆角走控件档 6px、small 描边控件 chip 档 4px；按钮实心不落 minor：tiny 4 / small 6 / 常规 6，禁用为 Naive 原生透明度衰减。文字档：主墨 900（数据·控件字·正文·标题同墨）/ 说明 600 / 占位 500（4.6:1 过 AA）/ 禁用 400，四档收口；选中态文字走 hue text 槽 primary 700；图标档：操控把手 900、伴随与关闭 600。
         </p>
       </header>
 

@@ -69,8 +69,8 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       boxShadow3: tiers.shadow.lg,
     },
     Button: {
-      borderRadiusTiny: corner.minor,
-      borderRadiusSmall: corner.chip,
+      borderRadiusTiny: corner.chip,
+      borderRadiusSmall: corner.control,
       textColor: ink.body,
       textColorText: ink.body,
       textColorGhost: ink.body,

@@ -6,6 +6,11 @@
   --n-border-radius: var(--bp-corner-minor);
 }
 
+.n-input.n-input--small-size,
+.n-base-selection[style*="--n-height: 28px"] {
+  border-radius: var(--bp-corner-chip);
+}
+
 .n-date-panel .n-date-panel-calendar .n-date-panel-weekdays .n-date-panel-weekdays__day {
   color: var(--bp-ink-secondary);
 }
