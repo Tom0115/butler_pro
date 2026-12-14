@@ -1,5 +1,5 @@
 <template>
-  <main class="grid min-h-screen place-items-center">
+  <div class="grid h-full w-full place-items-center overflow-auto">
     <div class="flex flex-col items-center gap-2">
       <app-icon
         name="sparkles"
@@ -9,5 +9,5 @@
         Butler Pro 新前端空壳
       </p>
     </div>
-  </main>
+  </div>
 </template>

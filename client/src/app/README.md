@@ -17,6 +17,10 @@
 
 `n-menu` 直喂 `:options`，`:value = route.meta.activeNav ?? route.name`，`accordion` 手风琴（同级互斥展开），`@update:value → Object.hasOwn(ROUTE_DEFS, key) 通过才 router.push({ name: key })`。父菜单 key 仅作折叠标识、永不做导航目标。
 
+## 布局契约（AppLayout）
+
+布局容器不滚动：AppLayout 的 `<main>` 是 `flex` 有界区（无 overflow），滚动由页面根自持——页面根 = `flex-1 min-h-0` 的岛、内部滚动区自管（对齐 legacy shells 范式）。容器一旦自滚，迁移壳的岛拿不到有界高度（`min-h-0` 失效）、KeepAlive 落地后的按页滚动也随之报废；页面滚出根节点即写成整页滚，属违约。
+
 ## 扩展剧本：新增页面
 
 1. `route-defs.ts` 加一行 `{ path, title }`

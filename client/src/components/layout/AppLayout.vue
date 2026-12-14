@@ -1,7 +1,7 @@
 <template>
   <div class="flex h-screen overflow-hidden">
     <sidebar-nav />
-    <main class="min-w-0 flex-1 overflow-auto">
+    <main class="flex min-w-0 flex-1">
       <router-view />
     </main>
   </div>
