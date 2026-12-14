@@ -1,0 +1,70 @@
+import { withAlpha } from '../engine/color-utils.ts';
+import type { Palette, Ramp } from '../engine/oklch.ts';
+import type { ScaleTokens } from './scale.ts';
+
+function buildHueTokens(ramp: Ramp) {
+  return {
+    base: ramp[600],
+    hover: ramp[500],
+    pressed: ramp[700],
+    bg: ramp[100],
+    surface: ramp[50],
+    border: ramp[200],
+    text: ramp[700],
+  } as const;
+}
+
+export function createSemantic(palette: Palette, scale: ScaleTokens) {
+  const shadowBase = palette.neutral[950];
+  return {
+    surface: {
+      canvas: palette.neutral[50],
+      card: palette.white,
+      sunken: palette.neutral[100],
+      hover: palette.neutral[100],
+      pressed: palette.neutral[200],
+      selected: palette.primary[100],
+      disabled: palette.neutral[100],
+      dark: palette.neutral[900],
+      darkDeep: palette.neutral[950],
+      mask: withAlpha(shadowBase, 0.5),
+    },
+    ink: {
+      strong: palette.neutral[900],
+      body: palette.neutral[900],
+      secondary: palette.neutral[600],
+      aux: palette.neutral[500],
+      placeholder: palette.neutral[500],
+      disabled: palette.neutral[400],
+      inverse: palette.white,
+      inverseWeak: palette.neutral[300],
+    },
+    line: {
+      divider: palette.neutral[200],
+      control: palette.neutral[300],
+      controlHover: palette.neutral[400],
+      interactive: palette.primary[600],
+    },
+    primary: buildHueTokens(palette.primary),
+    success: buildHueTokens(palette.success),
+    warning: buildHueTokens(palette.warning),
+    error: buildHueTokens(palette.error),
+    info: buildHueTokens(palette.info),
+    elevation: {
+      none: 'none',
+      subtle: `0 1px 2px ${withAlpha(shadowBase, 0.05)}`,
+      card: `0 1px 3px ${withAlpha(shadowBase, 0.08)}, 0 1px 2px ${withAlpha(shadowBase, 0.04)}`,
+      overlay: `0 4px 12px ${withAlpha(shadowBase, 0.1)}`,
+      modal: `0 8px 24px ${withAlpha(shadowBase, 0.12)}`,
+    },
+    corner: {
+      minor: scale.radius.xs,
+      chip: scale.radius.sm,
+      control: scale.radius.md,
+      container: scale.radius.lg,
+      overlay: scale.radius.xl,
+    },
+  } as const;
+}
+
+export type SemanticTokens = ReturnType<typeof createSemantic>;

@@ -1,5 +1,5 @@
 import { createDiscreteApi, dateZhCN, zhCN } from 'naive-ui';
-import { naiveThemeOverrides } from '@/styles/naive-theme';
+import { naiveThemeOverrides } from '@/styles/adapters/naive/theme';
 
 export const configProviderProps = {
   themeOverrides: naiveThemeOverrides,

@@ -1,14 +1,7 @@
 @import 'tailwindcss';
-@import './theme-vars.css';
-@import './theme-bridge.css';
-@import './naive-patches.css';
-
-@theme {
-  --spacing: 4px;
-  --container-form: 1040px;
-  --container-form-narrow: 720px;
-  --container-doc: 1160px;
-}
+@import './tokens/generated/vars.gen.css';
+@import './tokens/generated/tailwind.gen.css';
+@import './adapters/naive/patches.css';
 
 @layer base {
   body {

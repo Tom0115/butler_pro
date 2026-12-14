@@ -1,8 +1,5 @@
 import type { GlobalThemeOverrides } from 'naive-ui';
-import { palette } from './tokens/palette.gen.ts';
-import { tiers } from './tokens/tiers.ts';
-import { corner, error, ink, info, line, primary, success, surface, warning } from './tokens/semantic.ts';
-import { withAlpha } from './tokens/index.ts';
+import { corner, elevation, error, info, ink, line, primary, scale, success, surface, warning, withAlpha } from '../../tokens/index.ts';
 
 export const naiveThemeOverrides = buildNaiveThemeOverrides();
 
@@ -39,7 +36,7 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       inputColorDisabled: surface.disabled,
       actionColor: surface.sunken,
       hoverColor: surface.hover,
-      pressedColor: palette.neutral[200],
+      pressedColor: surface.pressed,
       borderColor: line.control,
       dividerColor: line.divider,
       textColorBase: ink.body,
@@ -58,15 +55,15 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       clearColorPressed: ink.secondary,
       borderRadius: corner.control,
       borderRadiusSmall: corner.minor,
-      fontFamily: tiers.font.sans,
-      fontFamilyMono: tiers.font.mono,
+      fontFamily: scale.font.sans,
+      fontFamilyMono: scale.font.mono,
       baseColor: ink.inverse,
       scrollbarColor: withAlpha(ink.strong, 0.2),
       scrollbarColorHover: withAlpha(ink.strong, 0.35),
-      fontWeightStrong: '600',
-      boxShadow1: tiers.shadow.xs,
-      boxShadow2: tiers.shadow.md,
-      boxShadow3: tiers.shadow.lg,
+      fontWeightStrong: scale.fontWeight.strong,
+      boxShadow1: elevation.subtle,
+      boxShadow2: elevation.overlay,
+      boxShadow3: elevation.modal,
     },
     Button: {
       borderRadiusTiny: corner.chip,
@@ -158,10 +155,10 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     DataTable: {
       thColor: surface.sunken,
       thTextColor: ink.secondary,
-      thFontWeight: '600',
+      thFontWeight: scale.fontWeight.strong,
       tdColorHover: surface.hover,
       borderColor: line.divider,
-      fontSizeMedium: '13px',
+      fontSizeMedium: scale.text[13].size,
       tdTextColor: ink.body,
     },
     Card: {

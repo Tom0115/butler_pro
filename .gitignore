@@ -1,6 +1,7 @@
 node_modules/
 dist/
 generated/
+!client/src/styles/tokens/generated/
 *.tsbuildinfo
 .env
 .env.local

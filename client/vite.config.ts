@@ -5,15 +5,18 @@ import { defineConfig, type Plugin } from 'vite';
 import { renderThemeFiles } from './scripts/theme-vars-lib.ts';
 
 function butlerThemeVars(): Plugin {
-  const tokensDir = fileURLToPath(new URL('./src/styles/tokens', import.meta.url));
+  const specDir = fileURLToPath(new URL('./src/styles/tokens/spec', import.meta.url));
+  const engineDir = fileURLToPath(new URL('./src/styles/tokens/engine', import.meta.url));
   return {
     name: 'butler-theme-vars',
-    buildStart: async () => {
-      await renderThemeFiles();
+    buildStart() {
+      renderThemeFiles();
     },
     configureServer(server) {
       const touched = (file: string) => {
-        if (file.startsWith(tokensDir)) void renderThemeFiles();
+        if (file.startsWith(specDir) || file.startsWith(engineDir)) {
+          renderThemeFiles();
+        }
       };
       server.watcher.on('add', touched);
       server.watcher.on('change', touched);

@@ -1,7 +1,10 @@
-export const tiers = {
+export const scaleSpec = {
   font: {
     sans: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif',
     mono: 'ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, "Liberation Mono", monospace',
+  },
+  fontWeight: {
+    strong: '600',
   },
   text: {
     11: { size: '11px', lineHeight: '16px' },
@@ -15,14 +18,30 @@ export const tiers = {
     24: { size: '24px', lineHeight: '32px' },
     30: { size: '30px', lineHeight: '38px' },
   },
-  spacing: { 2: '2px', 4: '4px', 8: '8px', 12: '12px', 16: '16px', 20: '20px', 24: '24px', 32: '32px', 40: '40px', 48: '48px' },
-  radius: { xs: '2px', sm: '4px', md: '6px', lg: '8px', xl: '12px' },
-  shadow: {
-    none: 'none',
-    xs: '0 1px 2px rgba(9, 21, 31, 0.05)',
-    sm: '0 1px 3px rgba(9, 21, 31, 0.08), 0 1px 2px rgba(9, 21, 31, 0.04)',
-    md: '0 4px 12px rgba(9, 21, 31, 0.1)',
-    lg: '0 8px 24px rgba(9, 21, 31, 0.12)',
+  spacingUnit: '4px',
+  spacing: {
+    2: '2px',
+    4: '4px',
+    8: '8px',
+    12: '12px',
+    16: '16px',
+    20: '20px',
+    24: '24px',
+    32: '32px',
+    40: '40px',
+    48: '48px',
+  },
+  container: {
+    form: '1040px',
+    formNarrow: '720px',
+    doc: '1160px',
+  },
+  radius: {
+    xs: '2px',
+    sm: '4px',
+    md: '6px',
+    lg: '8px',
+    xl: '12px',
   },
   motion: {
     fast: '120ms',
@@ -31,5 +50,13 @@ export const tiers = {
     easeStandard: 'cubic-bezier(0.2, 0, 0, 1)',
     easeExit: 'cubic-bezier(0.4, 0, 1, 1)',
   },
-  zIndex: { dropdown: 1000, sticky: 1020, drawer: 1040, modal: 1060, toast: 1080 },
+  zIndex: {
+    dropdown: 1000,
+    sticky: 1020,
+    drawer: 1040,
+    modal: 1060,
+    toast: 1080,
+  },
 } as const;
+
+export type ScaleTokens = typeof scaleSpec;

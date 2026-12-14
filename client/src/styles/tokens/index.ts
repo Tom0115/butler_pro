@@ -1,4 +1,5 @@
-export { surface, ink, line, primary, success, warning, error, info, elevation, corner } from './semantic.ts';
-export { tiers } from './tiers.ts';
-export { withAlpha } from './derive.ts';
-export { colorBridge } from './registry.ts';
+import { scale, semantic } from './generated/tokens.gen.ts';
+
+export const { surface, ink, line, primary, success, warning, error, info, elevation, corner } = semantic;
+export { scale };
+export { withAlpha } from './engine/color-utils.ts';
