@@ -1,7 +1,7 @@
 import type { MenuOption } from 'naive-ui';
 import type { IconName } from '../components/ui/app-icon/icons';
 import type { NavChild, NavEntry, NavLeaf } from './nav-registry';
-import { ROUTE_DEFS } from './route-keys';
+import { ROUTE_DEFS } from './route-defs';
 
 export type NavIconRenderer = (name: IconName) => NonNullable<MenuOption['icon']>;
 

@@ -16,7 +16,7 @@
 
 <script setup lang="ts">
 import { NAV_ENTRIES } from '@/app/nav-registry';
-import { toMenuOptions } from '@/app/to-menu-options';
+import { toMenuOptions } from '@/app/nav-adapter';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
 
 const route = useRoute();

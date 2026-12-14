@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { NAV_ENTRIES } from './nav-registry';
-import { toMenuOptions } from './to-menu-options';
-import { ROUTE_DEFS } from './route-keys';
+import { toMenuOptions } from './nav-adapter';
+import { ROUTE_DEFS } from './route-defs';
 
 describe('toMenuOptions', () => {
   const options = toMenuOptions(NAV_ENTRIES);

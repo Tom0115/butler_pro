@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import AppLayout from '@/components/layout/AppLayout.vue';
 import Placeholder from '@/pages/Placeholder.vue';
-import { ROUTE_DEFS, type RouteKey } from './route-keys';
+import { ROUTE_DEFS, type RouteKey } from './route-defs';
 
 declare module 'vue-router' {
   interface RouteMeta {

@@ -1,5 +1,5 @@
 import type { IconName } from '../components/ui/app-icon/icons';
-import { ROUTE_DEFS, type RouteKey } from './route-keys';
+import { ROUTE_DEFS, type RouteKey } from './route-defs';
 
 export type BadgeToken = 'stock-alert';
 
