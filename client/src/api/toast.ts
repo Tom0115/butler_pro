@@ -1,18 +1,8 @@
-import { createDiscreteApi, dateZhCN, zhCN } from 'naive-ui';
-import { naiveThemeOverrides } from '@/styles/adapters/naive/theme';
-
-export const configProviderProps = {
-  themeOverrides: naiveThemeOverrides,
-  locale: zhCN,
-  dateLocale: dateZhCN,
-};
+import { createDiscreteApi } from 'naive-ui';
+import { naiveProviderProps } from '@/styles/adapters/naive/provider-props';
 
 const discrete = createDiscreteApi(['message', 'dialog', 'notification'], {
-  configProviderProps: {
-    themeOverrides: naiveThemeOverrides,
-    locale: zhCN,
-    dateLocale: dateZhCN,
-  },
+  configProviderProps: naiveProviderProps,
 });
 
 export const message = discrete.message;

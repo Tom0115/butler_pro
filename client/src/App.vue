@@ -1,5 +1,5 @@
 <template>
-  <n-config-provider v-bind="configProviderProps">
+  <n-config-provider v-bind="naiveProviderProps">
     <n-global-style />
     <n-message-provider>
       <n-dialog-provider>
@@ -12,7 +12,7 @@
 </template>
 
 <script setup lang="ts">
-import { configProviderProps } from './api/toast';
+import { naiveProviderProps } from './styles/adapters/naive/provider-props';
 
 defineOptions({ name: 'App' });
 </script>
