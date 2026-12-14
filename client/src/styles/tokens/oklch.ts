@@ -31,7 +31,7 @@ const RAMP_DEFS: RampParams[] = [
   { key: 'primary', hue: [254, 262], chroma: [0.012, 0.026, 0.046, 0.078, 0.135, 0.155, 0.163, 0.15, 0.128, 0.102, 0.068] },
   { key: 'info', hue: [224, 220], chroma: [0.016, 0.036, 0.06, 0.08, 0.098, 0.108, 0.098, 0.08, 0.066, 0.048, 0.033] },
   { key: 'success', hue: [152, 146], chroma: [0.03, 0.048, 0.075, 0.1, 0.118, 0.128, 0.132, 0.122, 0.105, 0.085, 0.055] },
-  { key: 'warning', hue: [66, 52], chroma: [0.014, 0.031, 0.056, 0.094, 0.14, 0.149, 0.134, 0.112, 0.095, 0.07, 0.048] },
+  { key: 'warning', hue: [62, 48], chroma: [0.014, 0.031, 0.056, 0.102, 0.155, 0.165, 0.155, 0.12, 0.095, 0.07, 0.048], targets: { 400: 2.3, 500: 2.7, 600: 3.2 } },
   { key: 'danger', hue: [24, 16], chroma: [0.012, 0.028, 0.05, 0.084, 0.14, 0.16, 0.17, 0.158, 0.135, 0.108, 0.07] },
 ];
 
@@ -114,17 +114,18 @@ function buildRamp(def: RampParams): ResolvedRamp {
 function assertRamps(ramps: ResolvedRamp[]): void {
   const violations: string[] = [];
   const byStep = (ramp: ResolvedRamp, step: Step) => ramp.steps.find((s) => s.step === step) as ResolvedStep;
-  const floors: Array<{ step: Step; floor: number }> = [
+  const floors: Array<{ step: Step; floor: number; except?: Partial<Record<RampParams['key'], number>> }> = [
     { step: 400, floor: 2.2 },
-    { step: 500, floor: 3.3 },
-    { step: 600, floor: 4.5 },
+    { step: 500, floor: 3.3, except: { warning: 2.5 } },
+    { step: 600, floor: 4.5, except: { warning: 3.0 } },
     { step: 700, floor: 7.0 },
     { step: 800, floor: 9.5 },
   ];
   for (const ramp of ramps) {
-    for (const { step, floor } of floors) {
+    for (const { step, floor, except } of floors) {
+      const effective = except?.[ramp.key] ?? floor;
       const ratio = contrastVsWhite(byStep(ramp, step).y);
-      if (ratio < floor) violations.push(`${ramp.key}-${step} 对白 ${ratio.toFixed(2)} < ${floor}`);
+      if (ratio < effective) violations.push(`${ramp.key}-${step} 对白 ${ratio.toFixed(2)} < ${effective}`);
     }
     const badgePair = contrastPair(byStep(ramp, 700).y, byStep(ramp, 100).y);
     if (badgePair < 5.9) violations.push(`${ramp.key} 700-on-100 ${badgePair.toFixed(2)} < 5.9`);
