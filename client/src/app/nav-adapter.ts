@@ -5,22 +5,17 @@ import { ROUTE_DEFS } from './route-defs';
 
 export type NavIconRenderer = (name: IconName) => NonNullable<MenuOption['icon']>;
 
-function leafOption(leaf: NavLeaf, renderIcon?: NavIconRenderer): MenuOption {
-  if (leaf.phase === 'reserved') {
-    const option: MenuOption = { key: leaf.key, label: leaf.label, disabled: true };
-    if (leaf.icon && renderIcon) option.icon = renderIcon(leaf.icon);
+type NavNode = NavLeaf | NavChild;
+
+function nodeOption(node: NavNode, renderIcon?: NavIconRenderer): MenuOption {
+  if (node.phase === 'reserved') {
+    const option: MenuOption = { key: node.key, label: node.label, disabled: true };
+    if ('icon' in node && node.icon && renderIcon) option.icon = renderIcon(node.icon);
     return option;
   }
-  const option: MenuOption = { key: leaf.route, label: ROUTE_DEFS[leaf.route].title };
-  if (renderIcon) option.icon = renderIcon(leaf.icon);
+  const option: MenuOption = { key: node.route, label: ROUTE_DEFS[node.route].title };
+  if ('icon' in node && renderIcon) option.icon = renderIcon(node.icon);
   return option;
-}
-
-function childOption(child: NavChild): MenuOption {
-  if (child.phase === 'reserved') {
-    return { key: child.key, label: child.label, disabled: true };
-  }
-  return { key: child.route, label: ROUTE_DEFS[child.route].title };
 }
 
 export function toMenuOptions(entries: readonly NavEntry[], renderIcon?: NavIconRenderer): MenuOption[] {
@@ -29,11 +24,11 @@ export function toMenuOptions(entries: readonly NavEntry[], renderIcon?: NavIcon
       const option: MenuOption = {
         key: entry.key,
         label: entry.label,
-        children: entry.children.map(childOption),
+        children: entry.children.map((child) => nodeOption(child, renderIcon)),
       };
       if (renderIcon) option.icon = renderIcon(entry.icon);
       return option;
     }
-    return leafOption(entry, renderIcon);
+    return nodeOption(entry, renderIcon);
   });
 }

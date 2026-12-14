@@ -34,6 +34,15 @@ describe('toMenuOptions', () => {
     }
   });
 
+  it('reserved 顶层叶子（含可选 icon）同样走 reserved 分支', () => {
+    const reserved = toMenuOptions(
+      [{ phase: 'reserved', key: 'future', label: '占位', icon: 'home' }],
+      () => () => 'icon',
+    );
+    assert.equal(reserved[0]?.disabled, true);
+    assert.equal(typeof reserved[0]?.icon, 'function');
+  });
+
   it('icon 渲染器注入后父/顶层叶子有 icon、子项无 icon', () => {
     const withIcons = toMenuOptions(NAV_ENTRIES, () => () => 'icon');
     assert.equal(typeof withIcons[0]?.icon, 'function');
