@@ -1,22 +1,26 @@
-# 导航数据契约（canonical）
+# 应用骨架层（canonical）
 
-RouteKey 是全系统唯一导航标识符：路由 `name`、n-menu 的 `key`、高亮 `value`、`router.push` 参数、页签 key 全是它。菜单 key 空间全局唯一（父菜单 key / reserved key / RouteKey 共用）。
+两层边界：**数据层**（route-defs / nav-registry，零 vue-router 与 naive 依赖，纯数据 + 纯函数，node:test 直测）与**装配层**（router.ts 路由工厂、nav-adapter 唯一 naive 菜单适配）。RouteKey 是全系统唯一导航标识符：路由 `name`、n-menu 的 `key`、高亮 `value`、`router.push` 参数、页签 key 全是它。菜单 key 空间全局唯一（父菜单 key / reserved key / RouteKey 共用）；非路由成员（父 key、reserved key）永不成为导航目标——由消费端 `Object.hasOwn(ROUTE_DEFS, key)` 守卫保证，不依赖 naive 对父/disabled 节点的触发行为。
 
-## 分层
+## 数据层
 
-- `route-keys.ts` 路由事实表：`ROUTE_DEFS: key → { path, title }`，**显示名单源**。只收可导航路由；详情/编辑类非导航路由在 `routes.ts` 显式追加，带 `meta.activeNav` 指回所属列表项（缺省高亮自身）。
-- `nav-registry.ts` 导航事实表：`NAV_ENTRIES` 有序树，判别联合——顶层 `NavLeaf`（live 必带图标、显示名恒等于事实表 title，**无 label 字段防漂移**）与 `NavParent`（key/label/icon/children）；`NavChild` 无 children 字段，**两层封顶由类型保证**。reserved 条目无路由、灰置占位。
-- `to-menu-options.ts` 唯一 naive 耦合点：纯函数 `(entries, renderIcon?) → MenuOption[]`。图标渲染器注入式——适配层不 import 任何组件/图标，纯数据 node 可测；reserved → `disabled: true`。
-- badge 只声明槽位（`badge?: BadgeToken`），数值由运行时 store 提供 map，接入时在消费端经 render-label 呈现。
+- `route-defs.ts` 路由事实表：`ROUTE_DEFS: RouteKey → { path, title }`，**显示名单源**（每个键必有路由记录与菜单可见面）。只收可导航路由；详情/编辑类非导航路由在 `router.ts` 显式追加，带 `meta.activeNav` 指回所属列表项（缺省高亮自身）。
+- `nav-registry.ts` 导航事实表：`NAV_ENTRIES` 有序树，判别联合——顶层 `NavLeaf`（live 必带图标、显示名恒等于事实表 title，**无 label 字段防漂移**）与 `NavParent`（key/label/icon/children）；`NavChild` 无 children 字段，**两层封顶由类型保证**。reserved 条目无路由、灰置占位。badge 只声明槽位（`badge?: BadgeToken`），数值由运行时 store 提供 map，接入时在消费端经 render-label 呈现。
+- `assertNavRegistry()` 只守类型无法保证的两条——菜单 key 全局唯一（父/reserved 是裸 string，可与 RouteKey 碰撞）、子菜单非空；live 路由合法性由 `RouteKey = keyof ROUTE_DEFS` 编译期保证，不设运行时检查。`main.ts` 启动显式调用 fail-fast，单测兜全量（变异验证：重复 key 用例变红）。
+
+## 装配层
+
+- `router.ts` 路由工厂：子路由由 ROUTE_DEFS 派生（path/name/meta.title 一表三用）；`pageComponents: Partial<Record<RouteKey, Component>>` 缺省 Placeholder，真实页面就绪逐键替换（可懒加载）；顶层 catch-all `/:pathMatch(.*)*` 重定向 Dashboard（未知路径不留空白主区）；`afterEach` 同步 `document.title`（有 meta.title 取「页名 · 管家进销存」，否则品牌名）。登录守卫落地时独立成 `guards.ts` 并在 router 上注册，不进本文件。
+- `nav-adapter.ts`：纯函数 `toMenuOptions(entries, renderIcon?) → MenuOption[]`，单一 `nodeOption` 构建器处理 NavLeaf|NavChild（`'icon' in node` 类型收窄），reserved → `disabled: true`。图标渲染器注入式——适配层不 import 任何组件/图标，纯数据 node 可测。
 
 ## 消费契约（SidebarNav）
 
-`n-menu` 直喂 `:options`，`:value = route.meta.activeNav ?? route.name`，`accordion` 手风琴（同级互斥展开），`@update:value → router.push({ name: key })`。父菜单 key 仅作折叠标识、永不做导航目标。
+`n-menu` 直喂 `:options`，`:value = route.meta.activeNav ?? route.name`，`accordion` 手风琴（同级互斥展开），`@update:value → Object.hasOwn(ROUTE_DEFS, key) 通过才 router.push({ name: key })`。父菜单 key 仅作折叠标识、永不做导航目标。
 
 ## 扩展剧本：新增页面
 
-1. `route-keys.ts` 加一行 `{ path, title }`
+1. `route-defs.ts` 加一行 `{ path, title }`
 2. `nav-registry.ts` 对应位置加条目（route/icon/group 全编译期受检；新图标先入 AppIcon 注册表）
-3. 组内顺序 = 数组顺序；子菜单展开态与手风琴由 n-menu 自管
+3. 页面实现就绪时 `router.ts` 的 `pageComponents` 该键替换为（懒加载）组件，此前占位 Placeholder
 
-断言 `assertNavRegistry()` 在 `main.ts` 显式调用（key 全局唯一、子菜单非空、live 路由在事实表），单测兜全量。
+组内顺序 = 数组顺序；子菜单展开态与手风琴由 n-menu 自管。

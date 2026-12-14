@@ -121,14 +121,13 @@ butler-pro/
 │   │       └── *.ts         # 单实体域：auth / health / customer / system + 包根 index
 ├── client/                  # @butler/client：Vue 3 前端
 │   └── src/                 #  App.vue / main.ts 在根
-│       ├── api/             # 类型化 apiClient + define-api + 按域 API 模块（auth/product/sales…）+ toast
+│       ├── api/             # 类型化 apiClient + define-api + 按域 API 模块（auth/product/sales…）+ toast（discrete 三件）
+│       ├── app/             # 应用骨架层：route-defs.ts 事实表 + nav-registry.ts 导航树 + router.ts 路由装配（component map / catch-all / title 同步）+ nav-adapter.ts 唯一 naive 菜单适配（契约见 client/src/app/README.md；登录守卫落地时加 guards.ts）
 │       ├── components/      # 全局复用件四桶：domain / layout / shells / ui（见下）
 │       ├── composables/     # 通用组合式（usePermission / usePagination / confirmWithReason / tabGuard 等）
-│       ├── config/          # menu.ts 侧栏菜单 + menu-types.ts
 │       ├── pages/           # 路由页（SFC），按菜单模块分目录；页面私有件留在页面目录内
-│       ├── router/index.ts  # 路由表 + 守卫
 │       ├── store/           # pinia（auth / tabbar）
-│       ├── styles/          # 设计 token 三层 + 两生成物（见 frontend.md）
+│       ├── styles/          # 设计 token 三层 + 两生成物 + naive 适配（theme / provider-props / patches，见 frontend.md）
 │       └── utils/           # 框架无关纯函数（format / money / money-input / capital / collect-pages / chunk-reload / global-errors）+ print/ 打印体系
 │   # 不建 types/（业务类型一律 import 自 @butler/api-contracts）；纯函数单测与实现同目录（`*.test.ts`，node:test + tsx，`pnpm test:client`），UI 质量仍靠 Playwright
 └── server/                  # @butler/server：NestJS 后端
