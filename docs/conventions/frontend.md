@@ -117,7 +117,7 @@ styles/tokens/
     ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides，两段 doctrine + 基础件：
     │     文字档（主墨 900/说明 600/占位 500/禁用 400，四档收口；700·800 已退出文字通道）：控件墨字=主墨 neutral-900（13:1）全量收口——Button 三字槽（text/dashed 变体与 InputNumber 步进走 textColorText·textColorGhost）/ Input（含 DatePicker·InputNumber 触发器）/ Select·Popselect 嵌 peers（坑 247）/ Checkbox·Radio / Pagination 字与图标 / Dropdown 选项 / Tag 四槽 / DataTable td，正文与标题同墨、层级交字号字重；说明档 secondary=表头·校验反馈非状态·Empty·Form label（值 13:1 压 label 5.8:1 两倍余）；占位档 placeholder=neutral-500（4.6:1 过 AA，坑 246 覆写值）；禁用承载数据=次级墨（Input·触发值·Checkbox/Radio 标签）、纯操作件=400；星期表头 naive 绑 itemTextColor 同通道→naive-patches 四档特异度重声明（坑 244 同款一槽双吃）；命令族（Button）hover/pressed 不钉——飞主色=affordance（naive 从 common 五色派生）；选中态四槽钉 hue text 槽 primary-700：Select/Popselect 菜单 optionTextColorActive/Pressed、Dropdown optionTextColorActive/ChildActive
     │     图标档（判定：整个点击目标是不是图标本身）：操控把手=控件墨 900——InternalSelection·DatePicker 箭头（与 Pagination·步进同族）；伴随指示=次级墨 600——common.iconColor（前后缀/空态/排序箭头跟随宿主表头档；hover 主墨）+ closeIconColor·Input suffixTextColor（naive 硬编码 rgba(0,0,0,.6) 接入刻度，滚动条先例）；清除钮 clearColor=占位 500/hover 次级；语义图标（消息/反馈）走五色不入中性阶
-    │     基础件：common 五色四态/baseColor/滚动条半透明墨/表面/影三档；圆角 Card 8 / Modal·Dialog 12 / Notification 8 / 关闭钮 2px 六槽 / Pagination chip / Button tiny2·small4；DataTable 密表 13px；Input/Select hover/focus 不覆盖走 naive 原生主色描边+2px 环，success 无视觉；App.vue 与 api/toast.ts 同吃这份 overrides
+    │     基础件：common 五色四态/baseColor/滚动条半透明墨/表面/影三档；圆角 Card 8 / Modal·Dialog 12 / Notification 8 / 关闭钮 2px 六槽 / Pagination 与其大小选择器（peers）chip / Tag chip / Button tiny2·small4；DataTable 密表 13px；Input/Select hover/focus 不覆盖走 naive 原生主色描边+2px 环，success 无视觉；App.vue 与 api/toast.ts 同吃这份 overrides
     └─→ styles/index.css 手写部分：@import tailwindcss + 两 CSS 生成物 + --spacing/--container-*
 ```
 
@@ -150,7 +150,7 @@ styles/tokens/
 - **宽度写在包装层**：naive 自身样式是未分层 CSS（.n-select 自带 width:100%），压过 @layer utilities 的宽度类——n-select 等组件上直接写 w-* 会静默失效（坑 237）；宽度一律写在包装 div。
 - **间距一律刻度类**：`--spacing: 4px` 基准下 p-4=16、gap-2=8、py-0.5=2——布局节奏 4/8/12/16/20/24/32/40/48，2 只作光学微调；节奏任意值禁用（规则六）；结构常量（侧栏宽、头部高等）用任意值 `w-[Npx]` 放行。
 - **字号只用十档 text-11…30**（行高自动成对），不写 `text-[Npx]`（40px 登录 hero 例外）；字重只用 400/500/600/800。
-- **圆角只说语义五名**：`rounded-minor/chip/control/container/overlay` + 内置 `rounded-full/none`；落点：内件（Tag/Checkbox/选项高亮/关闭钮/tiny 钮）=minor、紧凑小件（页码/small 钮）=chip、控件与浮层面板=control、卡/分区/侧栏项=container、弹窗=overlay；raw 刻度名（rounded-xs…xl、2xl/3xl/4xl）已随封口退役、`rounded-[` 任意值禁用（规则七）——桥里没发射的类名 Tailwind 静默丢弃成死类（坑 248）。
+- **圆角只说语义五名**：`rounded-minor/chip/control/container/overlay` + 内置 `rounded-full/none`；落点：内件（Checkbox/选项高亮/关闭钮/tiny 钮）=minor、紧凑小件（页码/small 钮/Tag）=chip、控件与浮层面板=control、卡/分区/侧栏项=container、弹窗=overlay；raw 刻度名（rounded-xs…xl、2xl/3xl/4xl）已随封口退役、`rounded-[` 任意值禁用（规则七）——桥里没发射的类名 Tailwind 静默丢弃成死类（坑 248）。
 - **阴影禁字面量**：影四档封闭（xs/sm/md/lg，lg=模态深投影），写 `shadow-xs…shadow-lg` 或 CSS `var(--bp-shadow-*)`；`shadow-[` 字面量与 `box-shadow: 0…` 字面量禁用，任意值括号只许 var 消费（如 `shadow-(--bp-shadow-md)`）；inset 结构性绘制（选中环/固定列渐隐缘）豁免。
 - **金额/数量/单号一律 font-mono 右对齐**——MoneyText/ProTable 收口（组件接入时落地），页面不直写。
 - 类名静态可扫描（禁运行时拼接）；被 naive 运行时注入样式压制时用 `!` 后缀。
