@@ -4,7 +4,20 @@
 @import './adapters/naive/patches.css';
 
 @layer base {
+  html {
+    color-scheme: light;
+    scrollbar-gutter: stable;
+  }
+
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
   body {
     background-color: var(--bp-surface-canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 }
