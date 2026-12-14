@@ -1113,7 +1113,7 @@ const selectFocusPin: NonNullable<GlobalThemeOverrides['Select']> = {
 };
 
 type HueKey = 'primary' | 'info' | 'success' | 'warning' | 'error';
-type HueTier = Record<'base' | 'hover' | 'pressed' | 'bg' | 'surface' | 'border' | 'text', string>;
+type HueTier = Record<'base' | 'hover' | 'pressed' | 'bg' | 'tint' | 'border' | 'text', string>;
 
 type HueDef = { key: HueKey; label: string; tier: HueTier };
 

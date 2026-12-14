@@ -83,13 +83,14 @@ export const semantic = {
   "surface": {
     "canvas": "#f5f7f9",
     "card": "#ffffff",
+    "elevated": "#ffffff",
     "sunken": "#eaedf0",
     "hover": "#eaedf0",
     "pressed": "#dce0e4",
     "selected": "#e1eeff",
     "disabled": "#eaedf0",
-    "dark": "#1f2a34",
-    "darkDeep": "#09151f",
+    "inverse": "#1f2a34",
+    "inverseDeep": "#09151f",
     "mask": "rgba(9, 21, 31, 0.5)"
   },
   "ink": {
@@ -106,14 +107,15 @@ export const semantic = {
     "divider": "#dce0e4",
     "control": "#c7cdd2",
     "controlHover": "#a1a8af",
-    "interactive": "#3272d3"
+    "interactive": "#3272d3",
+    "focusRing": "rgba(50, 114, 211, 0.2)"
   },
   "primary": {
     "base": "#3272d3",
     "hover": "#4989e6",
     "pressed": "#1e54ab",
     "bg": "#e1eeff",
-    "surface": "#f1f7ff",
+    "tint": "#f1f7ff",
     "border": "#cce2ff",
     "text": "#1e54ab"
   },
@@ -122,7 +124,7 @@ export const semantic = {
     "hover": "#459a58",
     "pressed": "#0f6528",
     "bg": "#d6f7dd",
-    "surface": "#e9fded",
+    "tint": "#e9fded",
     "border": "#bceec6",
     "text": "#0f6528"
   },
@@ -131,7 +133,7 @@ export const semantic = {
     "hover": "#ee8122",
     "pressed": "#8d4300",
     "bg": "#fde9d9",
-    "surface": "#fef5ed",
+    "tint": "#fef5ed",
     "border": "#fdd8bb",
     "text": "#8d4300"
   },
@@ -140,7 +142,7 @@ export const semantic = {
     "hover": "#df6065",
     "pressed": "#a32839",
     "bg": "#ffe6e4",
-    "surface": "#fff4f3",
+    "tint": "#fff4f3",
     "border": "#ffd4d1",
     "text": "#a32839"
   },
@@ -149,7 +151,7 @@ export const semantic = {
     "hover": "#1e95b5",
     "pressed": "#0a5f75",
     "bg": "#d4f3ff",
-    "surface": "#ecf9ff",
+    "tint": "#ecf9ff",
     "border": "#b5e9fd",
     "text": "#0a5f75"
   },

@@ -8,7 +8,7 @@ function buildHueTokens(ramp: Ramp) {
     hover: ramp[500],
     pressed: ramp[700],
     bg: ramp[100],
-    surface: ramp[50],
+    tint: ramp[50],
     border: ramp[200],
     text: ramp[700],
   } as const;
@@ -20,13 +20,14 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
     surface: {
       canvas: palette.neutral[50],
       card: palette.white,
+      elevated: palette.white,
       sunken: palette.neutral[100],
       hover: palette.neutral[100],
       pressed: palette.neutral[200],
       selected: palette.primary[100],
       disabled: palette.neutral[100],
-      dark: palette.neutral[900],
-      darkDeep: palette.neutral[950],
+      inverse: palette.neutral[900],
+      inverseDeep: palette.neutral[950],
       mask: withAlpha(shadowBase, 0.5),
     },
     ink: {
@@ -44,6 +45,7 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
       control: palette.neutral[300],
       controlHover: palette.neutral[400],
       interactive: palette.primary[600],
+      focusRing: withAlpha(palette.primary[600], 0.2),
     },
     primary: buildHueTokens(palette.primary),
     success: buildHueTokens(palette.success),

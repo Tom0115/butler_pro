@@ -132,10 +132,10 @@ styles/tokens/
 
 | 族 | var（--bp-*） | 工具类 |
 |---|---|---|
-| 面 | surface-canvas(50)/surface(白卡)/surface-sunken(100)/surface-hover(100)/selected(primary-100)/surface-disabled(100)/surface-dark(900)/dark-deep(950)/surface-mask | bg-canvas、bg-surface、bg-surface-sunken、bg-surface-hover、bg-surface-selected、bg-surface-disabled、bg-surface-dark、bg-surface-dark-deep、bg-surface-mask |
-| 线 | line-divider(200)/line-control(300)/line-control-hover(400)/line-interactive(primary-600) | border-divider、border-control、border-control-hover、border-interactive |
+| 面 | surface-canvas(50)/surface(白卡)/surface-elevated(浮层白)/surface-sunken(100)/surface-hover(100)/surface-pressed(200)/surface-selected(primary-100)/surface-disabled(100)/surface-inverse(900)/surface-inverse-deep(950)/surface-mask | bg-canvas、bg-surface、bg-surface-elevated、bg-surface-sunken、bg-surface-hover、bg-surface-pressed、bg-surface-selected、bg-surface-disabled、bg-surface-inverse、bg-surface-inverse-deep、bg-surface-mask |
+| 线 | line-divider(200)/line-control(300)/line-control-hover(400)/line-interactive(primary-600)/line-focus-ring(primary-600@20%) | border-divider、border-control、border-control-hover、border-interactive、ring-focus-ring |
 | 字 | strong(900)/body(900)/secondary(600)/aux(500)/placeholder(500)/disabled(400)/inverse/inverse-weak(300) | text-strong、text-body、text-secondary、text-aux、text-placeholder、text-disabled、text-inverse、text-inverse-weak |
-| 状态 | 五 hue 四态七槽：primary/success/warning/error/info 的 base(600)/hover(500)/pressed(700)/bg(100)/surface(50)/border(200)/text(700) | bg-primary(-hover/-pressed/-bg/-surface/-border)、text-primary-text、border-primary-border（五 hue 同构） |
+| 状态 | 五 hue 四态七槽：primary/success/warning/error/info 的 base(600)/hover(500)/pressed(700)/bg(100)/tint(50)/border(200)/text(700) | bg-primary(-hover/-pressed/-bg/-tint/-border)、text-primary-text、border-primary-border（五 hue 同构） |
 | 圆角 | corner 语义五档封闭：minor 2/chip 4/control 6/container 8/overlay 12（rounded-full/none 内置；Tailwind 默认刻度 --radius-* 已封口） | rounded-minor/chip/control/container/overlay（单侧变体 rounded-t-control 同源） |
 | 阴影 | shadow-none/xs/sm/md/lg（影色唯一近黑 950@5-12%，lg=模态深投影） | shadow-none…shadow-lg |
 | 字号 | text-11…30 九档（11/12/13/14/16/18/20/24/30），行高 16/18/20/22/24/26/28/32/38 成对 | text-11…text-30 |
