@@ -28,11 +28,9 @@ export const router = createRouter({
       component: AppLayout,
       children: [{ path: '', redirect: { name: 'Dashboard' } }, ...navChildren],
     },
-    {
-      path: '/style/button',
-      name: 'StyleButton',
-      component: () => import('@/pages/style/button.vue'),
-    },
+    ...(import.meta.env.DEV
+      ? [{ path: '/style/button', name: 'StyleButton', component: () => import('@/pages/style/button.vue') } satisfies RouteRecordRaw]
+      : []),
     { path: '/:pathMatch(.*)*', redirect: { name: 'Dashboard' } },
   ],
 });
