@@ -1,3 +1,4 @@
+import type { Component } from 'vue';
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import AppLayout from '@/components/layout/AppLayout.vue';
 import Placeholder from '@/pages/Placeholder.vue';
@@ -10,10 +11,12 @@ declare module 'vue-router' {
   }
 }
 
+const pageComponents: Partial<Record<RouteKey, Component>> = {};
+
 const navChildren: RouteRecordRaw[] = (Object.keys(ROUTE_DEFS) as RouteKey[]).map((key) => ({
   path: ROUTE_DEFS[key].path,
   name: key,
-  component: Placeholder,
+  component: pageComponents[key] ?? Placeholder,
   meta: { title: ROUTE_DEFS[key].title },
 }));
 
@@ -30,5 +33,10 @@ export const router = createRouter({
       name: 'StyleButton',
       component: () => import('@/pages/style/button.vue'),
     },
+    { path: '/:pathMatch(.*)*', redirect: { name: 'Dashboard' } },
   ],
+});
+
+router.afterEach((to) => {
+  document.title = to.meta.title ? `${to.meta.title} · 管家进销存` : '管家进销存';
 });
