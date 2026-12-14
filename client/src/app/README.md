@@ -28,3 +28,21 @@
 3. 页面实现就绪时 `router.ts` 的 `pageComponents` 该键替换为（懒加载）组件，此前占位 Placeholder
 
 组内顺序 = 数组顺序；子菜单展开态与手风琴由 n-menu 自管。
+
+## 页面与 KeepAlive 契约（页签落地前先生效）
+
+- 缓存钥匙 `cacheName = meta.cacheName ?? 路由 name`，必须等于页面组件 `defineOptions({ name })` 的 name——缺一不缓存（KeepAlive `:include` 数据源 = 开启页签集合的 cacheName 去重）。同一组件挂多条路由（新增/编辑共用表单）时各路由 name 唯一、`meta.cacheName` 指向组件名。
+- `meta.tabKey` 归一签（legacy 2026-10-09 定稿）：同键路由共享一个页签与一个 KeepAlive 实例，换路由参数 = 原位替换内容不新开签——适用编辑/工作台类页面（销售开单、编辑商品）；只读详情页不用（fullPath 多签并行，对比场景成立）。组件须自行响应路由参数变化重装载（watch route 回填）。
+- `meta.hideTab`：不入页签、不入 KeepAlive 缓存（/dev 演示页等工具路由）。
+- 字段语义定稿自 legacy（frontend.md / store/tabbar.ts），新前端随页签里程碑平移行为；类型已先行，页面从第一行就按契约命名。
+
+## 待建触发器清单（设计已定稿，到点即建不重议）
+
+| 触发器 | 建什么 | 设计要点 |
+| --- | --- | --- |
+| 第一个详情/编辑/打印页 | route-defs.ts 双表 `EXTRA_ROUTE_DEFS` | `{ path, title, activeNav, layout?: 'app' \| 'bare' }`；键防撞类型 `{ [K in string]: ExtraDef } & { [K in RouteKey]: never }`（编译期拒绝 RouteKey 撞名，已验证可行）；派生 `RouteName` 联合 + `pushName(name)` 类型化导航收口；`assertRouteFacts` 只守全表 path 唯一（类型证明不了的） |
+| request 层 + token store | 守卫 + 登录路由 | `/login` 布局外；beforeEach 仅判 token（无权限码口径）；未登录带 `?redirect=` 回跳；启动 me() 隔离成可 mock 单点（坑 71） |
+| 第一个真实列表页 | 页签系统 | 平移 legacy tabbar store + reconcileTabs 水合自愈（坑 126）+ KeepAlive include + MRU 关签回跳 + tabGuard（随第一个 tabKey 页落地） |
+| request 层里程碑 | 发版白屏防线全家桶 | main.ts 内联 preloadError 闸门原位替换为 legacy `utils/chunk-reload.ts`（node 可测）+ global-errors 家族三接线（router.onError / errorHandler / unhandledrejection） |
+| 页签里程碑 | 动态标题 | 详情页页签带实体名 |
+| 登录页（第三个消费点出现） | APP_TITLE 单源 | 品牌名现散布 router.ts + SidebarNav 两处，暂不抽 |

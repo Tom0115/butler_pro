@@ -8,6 +8,9 @@ declare module 'vue-router' {
   interface RouteMeta {
     title?: string;
     activeNav?: RouteKey;
+    cacheName?: string;
+    tabKey?: string;
+    hideTab?: boolean;
   }
 }
 
