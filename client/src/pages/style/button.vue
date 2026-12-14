@@ -646,7 +646,7 @@
           </div>
         </div>
         <p class="text-13 text-secondary">
-          ProTable 接入前的独立定格；页码项圆角走 chip 档 4px，选中项 primary-600，页大小选择器吃全局 Select 钉档、省略号「…」菜单吃 Popselect 钉档（坑 247 内件嵌 peers 同款）。字与图标=主墨 900。
+          ProTable 接入前的独立定格；页码项圆角走 chip 档 4px，选中项 primary-600，页大小选择器触发器钉 Pagination.peers.Select.peers.InternalSelection 同 chip（簇内统一；大小选择器走两跳 Select peers，坑 247 同型）、省略号「…」菜单吃 Popselect 钉档。字与图标=主墨 900。
         </p>
       </section>
 
@@ -825,7 +825,7 @@
           </n-tag>
         </div>
         <p class="text-13 text-secondary">
-          无 type 的默认标签=值=控件墨 900（多选触发器标签/DynamicTags 同源）；带 type 走各自语义槽不入中性阶；可勾选三槽同钉 900，选中态走 primary 底反白。
+          无 type 的默认标签=值=控件墨 900（多选触发器标签/DynamicTags 同源）；带 type 走各自语义槽不入中性阶；可勾选三槽同钉 900，选中态走 primary 底反白；圆角钉 chip 档 4px（勾选框仍 minor 2px）。
         </p>
       </section>
 

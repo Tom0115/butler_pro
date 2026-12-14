@@ -117,6 +117,15 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       buttonIconColorHover: ink.body,
       buttonIconColorPressed: ink.body,
       itemBorderRadius: corner.chip,
+      peers: {
+        Select: {
+          peers: {
+            InternalSelection: {
+              borderRadius: corner.chip,
+            },
+          },
+        },
+      },
     },
     Dropdown: {
       optionTextColor: ink.body,
@@ -140,6 +149,7 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       textColor: ink.secondary,
     },
     Tag: {
+      borderRadius: corner.chip,
       textColor: ink.body,
       textColorCheckable: ink.body,
       textColorHoverCheckable: ink.body,
