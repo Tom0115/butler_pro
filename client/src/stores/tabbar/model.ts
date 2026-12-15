@@ -1,6 +1,4 @@
-import { ROUTE_DEFS, type RouteKey } from '@/app/route-defs';
-
-export const HOME_ROUTE_KEY: RouteKey = 'Dashboard';
+import { HOME_ROUTE_KEY, ROUTE_DEFS } from '@/app/route-defs';
 
 export interface TabRecord {
   fullPath: string;

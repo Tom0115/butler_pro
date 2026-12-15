@@ -14,3 +14,5 @@ export const ROUTE_DEFS = {
 } as const;
 
 export type RouteKey = keyof typeof ROUTE_DEFS;
+
+export const HOME_ROUTE_KEY: RouteKey = 'Dashboard';

@@ -12,7 +12,11 @@
 </template>
 
 <script setup lang="ts">
-import { naiveProviderProps } from './styles/adapters/naive/provider-props';
+import { router } from '@/app/router';
+import { naiveProviderProps } from '@/styles/adapters/naive/provider-props';
+import { useTabbarStore } from '@/stores/tabbar';
 
 defineOptions({ name: 'App' });
+
+useTabbarStore().init(router);
 </script>

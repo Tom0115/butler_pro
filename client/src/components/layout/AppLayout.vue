@@ -5,12 +5,28 @@
       <app-header />
       <app-tab-bar />
       <div class="min-h-0 flex-1">
-        <router-view />
+        <router-view v-slot="{ Component }">
+          <keep-alive :include="tabbar.cachedNames">
+            <component
+              :is="Component"
+              :key="renderKey"
+            />
+          </keep-alive>
+        </router-view>
       </div>
     </main>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useTabbarStore } from '@/stores/tabbar';
+
 defineOptions({ name: 'AppLayout' });
+
+const route = useRoute();
+const tabbar = useTabbarStore();
+
+const renderKey = computed(
+  () => `${route.meta.tabKey ?? route.fullPath}:${tabbar.refreshTickFor(route.fullPath)}`,
+);
 </script>

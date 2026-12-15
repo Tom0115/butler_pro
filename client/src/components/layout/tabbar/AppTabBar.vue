@@ -64,13 +64,14 @@ function scrollActiveIntoView() {
   else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth;
 }
 
+onMounted(() => {
+  void nextTick(scrollActiveIntoView);
+});
+
 watch(
   () => route.fullPath,
-  () => {
-    store.openTab(route);
-    scrollActiveIntoView();
-  },
-  { immediate: true, flush: 'post' },
+  scrollActiveIntoView,
+  { flush: 'post' },
 );
 
 function close(tab: TabRecord) {

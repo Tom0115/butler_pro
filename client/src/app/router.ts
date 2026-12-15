@@ -2,7 +2,8 @@ import type { Component } from 'vue';
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import AppLayout from '@/components/layout/AppLayout.vue';
 import Placeholder from '@/pages/Placeholder.vue';
-import { ROUTE_DEFS, type RouteKey } from './route-defs';
+import { useTabbarStore } from '@/stores/tabbar';
+import { HOME_ROUTE_KEY, ROUTE_DEFS, type RouteKey } from './route-defs';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -11,6 +12,7 @@ declare module 'vue-router' {
     cacheName?: string;
     tabKey?: string;
     hideTab?: boolean;
+    affix?: boolean;
   }
 }
 
@@ -20,7 +22,7 @@ const navChildren: RouteRecordRaw[] = (Object.keys(ROUTE_DEFS) as RouteKey[]).ma
   path: ROUTE_DEFS[key].path,
   name: key,
   component: pageComponents[key] ?? Placeholder,
-  meta: { title: ROUTE_DEFS[key].title },
+  meta: { title: ROUTE_DEFS[key].title, affix: key === HOME_ROUTE_KEY },
 }));
 
 export const router = createRouter({
@@ -37,4 +39,5 @@ export const router = createRouter({
 
 router.afterEach((to) => {
   document.title = to.meta.title ? `${to.meta.title} · 管家进销存` : '管家进销存';
+  useTabbarStore().openTab(to);
 });
