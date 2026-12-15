@@ -31,7 +31,7 @@
         >
           <app-icon
             name="x"
-            class="text-12"
+            class="text-14"
           />
         </span>
       </div>
