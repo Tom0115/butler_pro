@@ -13,6 +13,7 @@
     "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
+    "@butler/api-contracts": "workspace:*",
     "@lucide/vue": "^1.91.0",
     "naive-ui": "^2.45.3",
     "pinia": "4.1.0",

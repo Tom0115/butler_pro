@@ -44,6 +44,9 @@ importers:
 
   client:
     dependencies:
+      '@butler/api-contracts':
+        specifier: workspace:*
+        version: link:../packages/api-contracts
       '@lucide/vue':
         specifier: ^1.91.0
         version: 1.91.0(vue@3.5.47(typescript@5.9.3))
