@@ -3,6 +3,7 @@
     <sidebar-nav />
     <main class="flex min-w-0 flex-1 flex-col">
       <app-header />
+      <app-tab-bar />
       <div class="min-h-0 flex-1">
         <router-view />
       </div>

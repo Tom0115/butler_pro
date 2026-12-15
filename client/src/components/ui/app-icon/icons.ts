@@ -17,6 +17,7 @@ import {
   Truck,
   User,
   Users,
+  X,
 } from '@lucide/vue';
 
 export const iconRegistry = {
@@ -38,6 +39,7 @@ export const iconRegistry = {
   settings: Settings,
   'chevrons-left': ChevronsLeft,
   'chevrons-right': ChevronsRight,
+  x: X,
 } as const;
 
 export type IconName = keyof typeof iconRegistry;

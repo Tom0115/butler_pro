@@ -15,6 +15,7 @@ declare module 'vue' {
     AppIcon: typeof import('./components/ui/app-icon/AppIcon.vue')['default']
     AppIconButton: typeof import('./components/ui/app-icon-button/AppIconButton.vue')['default']
     AppLayout: typeof import('./components/layout/AppLayout.vue')['default']
+    AppTabBar: typeof import('./components/layout/tabbar/AppTabBar.vue')['default']
     NButton: typeof import('naive-ui')['NButton']
     NCheckbox: typeof import('naive-ui')['NCheckbox']
     NCheckboxGroup: typeof import('naive-ui')['NCheckboxGroup']
