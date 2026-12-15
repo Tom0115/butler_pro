@@ -14,8 +14,21 @@ function buildHueTokens(ramp: Ramp) {
   } as const;
 }
 
+const buildInk = (palette: Palette) =>
+  ({
+    strong: palette.neutral[900],
+    body: palette.neutral[900],
+    secondary: palette.neutral[600],
+    aux: palette.neutral[500],
+    placeholder: palette.neutral[500],
+    disabled: palette.neutral[400],
+    inverse: palette.white,
+    inverseWeak: palette.neutral[300],
+  }) as const;
+
 export function createSemantic(palette: Palette, scale: ScaleTokens) {
   const shadowBase = palette.neutral[950];
+  const ink = buildInk(palette);
   return {
     surface: {
       canvas: palette.neutral[50],
@@ -30,16 +43,8 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
       inverseDeep: palette.neutral[950],
       mask: withAlpha(shadowBase, 0.5),
     },
-    ink: {
-      strong: palette.neutral[900],
-      body: palette.neutral[900],
-      secondary: palette.neutral[600],
-      aux: palette.neutral[500],
-      placeholder: palette.neutral[500],
-      disabled: palette.neutral[400],
-      inverse: palette.white,
-      inverseWeak: palette.neutral[300],
-    },
+    ink,
+    icon: { ...ink },
     line: {
       divider: palette.neutral[200],
       control: palette.neutral[300],

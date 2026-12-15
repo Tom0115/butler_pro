@@ -103,6 +103,16 @@ export const semantic = {
     "inverse": "#ffffff",
     "inverseWeak": "#c7cdd2"
   },
+  "icon": {
+    "strong": "#232a30",
+    "body": "#232a30",
+    "secondary": "#5e666e",
+    "aux": "#6e767e",
+    "placeholder": "#6e767e",
+    "disabled": "#a1a8af",
+    "inverse": "#ffffff",
+    "inverseWeak": "#c7cdd2"
+  },
   "line": {
     "divider": "#dce0e4",
     "control": "#c7cdd2",

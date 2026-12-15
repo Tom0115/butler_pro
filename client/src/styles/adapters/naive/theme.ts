@@ -1,5 +1,5 @@
 import type { GlobalThemeOverrides } from 'naive-ui';
-import { corner, elevation, error, info, ink, line, primary, scale, success, surface, warning, withAlpha } from '../../tokens/index.ts';
+import { corner, elevation, error, icon, info, ink, line, primary, scale, success, surface, warning, withAlpha } from '../../tokens/index.ts';
 
 export const naiveThemeOverrides = buildNaiveThemeOverrides();
 
@@ -45,14 +45,14 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       textColor3: ink.secondary,
       textColorDisabled: ink.disabled,
       placeholderColor: ink.placeholder,
-      iconColor: ink.secondary,
-      iconColorHover: ink.body,
-      closeIconColor: ink.secondary,
-      closeIconColorHover: ink.secondary,
-      closeIconColorPressed: ink.secondary,
-      clearColor: ink.placeholder,
-      clearColorHover: ink.secondary,
-      clearColorPressed: ink.secondary,
+      iconColor: icon.secondary,
+      iconColorHover: icon.body,
+      closeIconColor: icon.secondary,
+      closeIconColorHover: icon.secondary,
+      closeIconColorPressed: icon.secondary,
+      clearColor: icon.placeholder,
+      clearColorHover: icon.secondary,
+      clearColorPressed: icon.secondary,
       borderRadius: corner.control,
       borderRadiusSmall: corner.minor,
       fontFamily: scale.font.sans,

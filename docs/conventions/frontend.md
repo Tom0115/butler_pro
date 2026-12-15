@@ -85,7 +85,7 @@
 - **列表查询参数**：分页/日期窗/空串三件机械转换走 `utils/list-query.ts` 的 `pageParams()` / `dateWindowParams()` / `optionalText()`；**字段映射仍写在各页 `listQueryParams`**（各页筛选项本就不同，硬合并成万能工厂是假抽象）。列表查询与导出必须共用同一个 `listQueryParams`，不许各写一套。搜索无命中的引导文案统一取 `utils/empty-hint.ts` 的 `EMPTY_SEARCH_HINT`（`e2e/pro-table.spec.ts` 有断言直读这句，改文案须同步护栏）。
 - **自定义格**：一律 `slot` 列 + 模板 slot（`cellRendererFn`/`gridOptions`/`apiRef` 等旧通道已无；样例 `pages/product/List.vue` 的操作列/状态列/改价格）。
 - **行内色与对齐**：正负数/状态色用语义 token（`--bp-success/--bp-warning/--bp-error` → `text-success` 等工具类，与 NTag type 同源）；数字列右对齐 + `tabular-nums`、表头 500 字重、空值降噪"—"。token 刻度见 `frontend.md`。**单据状态 → 标签色的映射唯一来源是 `utils/status-color.ts`**（`SALES/PAYMENT/PURCHASE/STOCKTAKE_STATUS_COLOR` + `statusTag(value, colors, names)` 出 `{ type, text }`），页面禁止再写 `const STATUS_COLOR = {...}`；色调属纯前端观感、不上 wire，故不进契约包。
-- **图标**：一律 `<ui-icon name="..." :size="n" />`（注册表 `components/ui/ui-icon/icons.ts`，禁止直接 import lucide）。
+- **图标**：一律 `<app-icon name="..." />`（新前端注册表 `components/ui/app-icon/icons.ts`；legacy `ui-icon` 路径读作 `legacy-client/src/components/ui/ui-icon/`），禁止直接 import lucide。**图标档（canonical）**：值一律出自 ink/hue 刻度，调用点只写 icon 意图名——伴随图标**不写色类**继承宿主 currentColor；图标即整个点击目标（图标钮）`text-icon-secondary`→hover `text-icon-strong`、禁用 `text-icon-disabled`；退占/清除钮 `text-icon-placeholder`→hover `text-icon-secondary`；反白面板图标 `text-icon-inverse`；语义图标（消息/反馈/状态）走五 hue `*-text` 不入中性阶。判定口径：图标随宿主文字走就吃宿主档，只有图标自身是操作目标才自取图标档（naive 槽位侧同饮 icon 组，见 §B naive 段）。
 - **开单页键盘流**：搜索格回车 = 选中首个结果填充行 → 焦点跳数量框可直改，全程可不碰鼠标；异步候选未高亮时的"回车选首条"兜底见 `../archive/pitfalls.md` ⑭。
 - **打印表豁免**：打印视图保留原生 table（物理墨/黑框/mm 规则不同）。
 
@@ -106,7 +106,7 @@ styles/tokens/
   tiers.ts      L1 档位：字体双族（system-ui 栈 + mono 栈）、字号 11-30 十档（行高成对）、间距 2-48、
                 圆角 xs/sm/md/lg/xl = 4/6/8/12/16、影四档 none/xs/sm/md/lg、动效 120/200/300 + ease、层级五档（密度组/表格刻度随组件接入补入）
   derive.ts     withAlpha（surface-mask = 950@50% 一处派生；旧 focusRing 与 withWhite 10% 混白均已退役）
-  semantic.ts   L2 语义层：surface / ink / line / 五 hue 四态（base 600·hover 500·pressed 700·bg 100·surface 50·border 200·text 700）/ elevation / corner
+  semantic.ts   L2 语义层：surface / ink / icon（ink 镜像意图名，值同 ink）/ line / 五 hue 四态（base 600·hover 500·pressed 700·bg 100·surface 50·border 200·text 700）/ elevation / corner
   registry.ts   登记表：semantic → --color-* 工具类名（坑 57：文字色裸名 --color-strong→text-strong；hue 四态 base 取裸名 --color-primary→bg-primary）
   index.ts      汇出口（'@/styles/tokens' 解析目标）
     ├─→ scripts/theme-vars-cli.ts（node 24 原生跑 .ts）驱动 scripts/theme-vars-lib.ts 渲染三生成物（committed）：
@@ -116,7 +116,7 @@ styles/tokens/
     │     生成 = pnpm --filter @butler/client tokens:build；dev 下 vite 插件 butlerThemeVars 在 tokens 变更时自动重生成
     ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides，两段 doctrine + 基础件：
     │     文字档（主墨 900/说明 600/占位 500/禁用 400，四档收口；700·800 已退出文字通道）：控件墨字=主墨 neutral-900（13:1）全量收口——Button 三字槽（text/dashed 变体与 InputNumber 步进走 textColorText·textColorGhost）/ Input（含 DatePicker·InputNumber 触发器）/ Select·Popselect 嵌 peers（坑 247）/ Checkbox·Radio / Pagination 字与图标 / Dropdown 选项 / Tag 四槽 / DataTable td，正文与标题同墨、层级交字号字重；说明档 secondary=表头·校验反馈非状态·Empty·Form label（值 13:1 压 label 5.8:1 两倍余）；占位档 placeholder=neutral-500（4.6:1 过 AA，坑 246 覆写值）；禁用承载数据=次级墨（Input·触发值·Checkbox/Radio 标签）、纯操作件=400；星期表头 naive 绑 itemTextColor 同通道→naive-patches 四档特异度重声明（坑 244 同款一槽双吃）；命令族（Button）hover/pressed 不钉——飞主色=affordance（naive 从 common 五色派生）；选中态四槽钉 hue text 槽 primary-700：Select/Popselect 菜单 optionTextColorActive/Pressed、Dropdown optionTextColorActive/ChildActive
-    │     图标档（判定：整个点击目标是不是图标本身）：操控把手=控件墨 900——InternalSelection·DatePicker 箭头（与 Pagination·步进同族）；伴随指示=次级墨 600——common.iconColor（前后缀/空态/排序箭头跟随宿主表头档；hover 主墨）+ closeIconColor·Input suffixTextColor（naive 硬编码 rgba(0,0,0,.6) 接入刻度，滚动条先例）；清除钮 clearColor=占位 500/hover 次级；语义图标（消息/反馈）走五色不入中性阶
+    │     图标档（判定与档位 canonical 见 §A「图标」；naive 槽位同饮 icon 意图组）：操控把手=控件墨 900 常驻——InternalSelection·DatePicker 箭头（与 Pagination·步进同族）；伴随指示=icon.secondary 600——common.iconColor（前后缀/空态/排序箭头跟随宿主表头档；hover 主墨）+ closeIconColor·Input suffixTextColor（naive 硬编码 rgba(0,0,0,.6) 接入刻度，滚动条先例）；清除钮 clearColor=icon.placeholder 500/hover icon.secondary；语义图标（消息/反馈）走五色不入中性阶
     │     基础件：common 五色四态/baseColor/滚动条半透明墨/表面/影三档；圆角 Card 8 / Modal·Dialog 12 / Notification 8 / 关闭钮 2px 六槽 / Pagination 与其大小选择器（peers）chip / Tag chip / Button tiny4·small6·常规6 / small 描边控件 chip（naive-patches）；DataTable 密表 13px；Input/Select hover/focus 不覆盖走 naive 原生主色描边+2px 环，success 无视觉；App.vue 与 api/toast.ts 同吃这份 overrides
     └─→ styles/index.css 手写部分：@import tailwindcss + 两 CSS 生成物 + --spacing/--container-*
 ```
@@ -135,6 +135,7 @@ styles/tokens/
 | 面 | surface-canvas(50)/surface(白卡)/surface-elevated(浮层白)/surface-sunken(100)/surface-hover(100)/surface-pressed(200)/surface-selected(primary-100)/surface-disabled(100)/surface-inverse(900)/surface-inverse-deep(950)/surface-mask | bg-canvas、bg-surface、bg-surface-elevated、bg-surface-sunken、bg-surface-hover、bg-surface-pressed、bg-surface-selected、bg-surface-disabled、bg-surface-inverse、bg-surface-inverse-deep、bg-surface-mask |
 | 线 | line-divider(200)/line-control(300)/line-control-hover(400)/line-interactive(primary-600)/line-focus-ring(primary-600@20%) | border-divider、border-control、border-control-hover、border-interactive、ring-focus-ring |
 | 字 | strong(900)/body(900)/secondary(600)/aux(500)/placeholder(500)/disabled(400)/inverse/inverse-weak(300) | text-strong、text-body、text-secondary、text-aux、text-placeholder、text-disabled、text-inverse、text-inverse-weak |
+| 图标 | icon 镜像 ink 八档逐名同值；语义图标=五 hue text 槽（判定与档位见 §A「图标」） | text-icon-strong、text-icon-secondary、text-icon-placeholder、text-icon-disabled、text-icon-inverse、text-icon-inverse-weak |
 | 状态 | 五 hue 四态七槽：primary/success/warning/error/info 的 base(600)/hover(500)/pressed(700)/bg(100)/tint(50)/border(200)/text(700) | bg-primary(-hover/-pressed/-bg/-tint/-border)、text-primary-text、border-primary-border（五 hue 同构） |
 | 圆角 | corner 语义五档封闭：minor 2/chip 4/control 6/container 8/overlay 12（rounded-full/none 内置；Tailwind 默认刻度 --radius-* 已封口） | rounded-minor/chip/control/container/overlay（单侧变体 rounded-t-control 同源） |
 | 阴影 | shadow-none/xs/sm/md/lg（影色唯一近黑 950@5-12%，lg=模态深投影） | shadow-none…shadow-lg |

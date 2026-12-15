@@ -4,7 +4,7 @@
 
 - **用法**：`<app-icon name="xxx" />`，全站免导入（unplugin 本地组件扫描）。
 - **尺寸**：继承宿主字号（svg 恒 1em，与 n-icon 同律）；显式尺寸写字号刻度类（`text-12`…`text-30`），禁 px 字面量。
-- **颜色**：恒 `currentColor` 继承宿主墨度，无 color prop。墨度语义按图标档——操控把手 900（主墨）、伴随/关闭 600（说明档 `text-aux`）、语义图标走五色不入中性阶。
+- **颜色**：恒 `currentColor` 继承宿主墨度，无 color prop。**图标档**（判定与档位 canonical 见 `docs/conventions/frontend.md` §A「图标」）：伴随图标不写色类随宿主；图标钮 `text-icon-secondary`→hover `text-icon-strong`；退占/清除 `text-icon-placeholder`→hover `text-icon-secondary`；语义图标走五 hue `*-text` 不入中性阶。
 - **恒装饰件**：默认输出 `aria-hidden="true"`；纯图标控件的语义写在宿主控件的 aria-label 上，AppIcon 永不自带 label（防读屏重复）。
 - **spin**：Loader 等旋转场景传 `spin`；`prefers-reduced-motion` 下自动关停。
 - **name 缺失降级**（数据驱动字符串谎报 `as IconName` 时）：dev `console.error` 列合法名单；prod 渲染空、同名只 warn 一次，不白屏。

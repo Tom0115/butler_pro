@@ -26,6 +26,14 @@
   --color-disabled: var(--bp-ink-disabled);
   --color-inverse: var(--bp-ink-inverse);
   --color-inverse-weak: var(--bp-ink-inverse-weak);
+  --color-icon-strong: var(--bp-icon-strong);
+  --color-icon-body: var(--bp-icon-body);
+  --color-icon-secondary: var(--bp-icon-secondary);
+  --color-icon-aux: var(--bp-icon-aux);
+  --color-icon-placeholder: var(--bp-icon-placeholder);
+  --color-icon-disabled: var(--bp-icon-disabled);
+  --color-icon-inverse: var(--bp-icon-inverse);
+  --color-icon-inverse-weak: var(--bp-icon-inverse-weak);
   --color-divider: var(--bp-line-divider);
   --color-control: var(--bp-line-control);
   --color-control-hover: var(--bp-line-control-hover);
