@@ -1,6 +1,8 @@
 import {
   Archive,
   Award,
+  ChevronsLeft,
+  ChevronsRight,
   CornerUpLeft,
   FileText,
   Home,
@@ -34,6 +36,8 @@ export const iconRegistry = {
   archive: Archive,
   truck: Truck,
   settings: Settings,
+  'chevrons-left': ChevronsLeft,
+  'chevrons-right': ChevronsRight,
 } as const;
 
 export type IconName = keyof typeof iconRegistry;

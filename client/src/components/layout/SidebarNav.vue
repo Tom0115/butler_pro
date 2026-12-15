@@ -1,16 +1,45 @@
 <template>
-  <aside class="flex h-full w-[208px] shrink-0 flex-col border-r border-divider bg-surface">
-    <div class="flex h-12 shrink-0 items-center px-4 text-14 font-semibold text-strong">
-      管家进销存
+  <aside
+    class="flex h-full shrink-0 flex-col border-r border-divider bg-surface transition-[width] duration-200"
+    :class="collapsed ? 'w-16' : 'w-[208px]'"
+  >
+    <div
+      class="flex h-12 shrink-0 items-center px-4 text-14 font-semibold text-strong"
+      :class="collapsed ? 'justify-center' : ''"
+    >
+      <app-icon
+        v-if="collapsed"
+        name="sparkles"
+        class="text-24"
+      />
+      <span v-else>管家进销存</span>
     </div>
-    <nav class="min-h-0 flex-1 overflow-y-auto">
+    <nav
+      id="sidebar-nav-menu"
+      class="min-h-0 flex-1 overflow-y-auto"
+    >
       <n-menu
         :value="activeKey"
         :options="menuOptions"
+        :collapsed="collapsed"
+        :collapsed-width="64"
+        :collapsed-icon-size="22"
         accordion
         @update:value="onSelect"
       />
     </nav>
+    <div class="flex h-12 shrink-0 items-center border-t border-divider px-4">
+      <button
+        type="button"
+        class="flex h-8 w-8 items-center justify-center rounded-chip text-16 text-secondary hover:bg-surface-hover hover:text-strong"
+        :aria-label="collapsed ? '展开侧栏' : '收起侧栏'"
+        :aria-expanded="!collapsed"
+        aria-controls="sidebar-nav-menu"
+        @click="layout.toggleSidebar()"
+      >
+        <app-icon :name="collapsed ? 'chevrons-right' : 'chevrons-left'" />
+      </button>
+    </div>
   </aside>
 </template>
 
@@ -19,9 +48,12 @@ import { NAV_ENTRIES } from '@/app/nav-registry';
 import { toMenuOptions } from '@/app/nav-adapter';
 import { ROUTE_DEFS } from '@/app/route-defs';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
+import { useLayoutStore } from '@/stores/layout';
 
 const route = useRoute();
 const router = useRouter();
+const layout = useLayoutStore();
+const collapsed = computed(() => layout.sidebarCollapsed);
 
 const menuOptions = toMenuOptions(NAV_ENTRIES, (name) => () => h(AppIcon, { name }));
 

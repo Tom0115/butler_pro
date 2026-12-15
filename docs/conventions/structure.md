@@ -126,7 +126,7 @@ butler-pro/
 │       ├── components/      # 全局复用件四桶：domain / layout / shells / ui（见下）
 │       ├── composables/     # 通用组合式（usePermission / usePagination / confirmWithReason / tabGuard 等）
 │       ├── pages/           # 路由页（SFC），按菜单模块分目录；页面私有件留在页面目录内
-│       ├── store/           # pinia（auth / tabbar）
+│       ├── stores/          # pinia：layout（侧栏折叠态）；auth / tabbar 随对应里程碑平移
 │       ├── styles/          # 设计 token 三层 + 两生成物 + naive 适配（theme / provider-props / patches，见 frontend.md）
 │       └── utils/           # 框架无关纯函数（format / money / money-input / capital / collect-pages / chunk-reload / global-errors）+ print/ 打印体系
 │   # 不建 types/（业务类型一律 import 自 @butler/api-contracts）；纯函数单测与实现同目录（`*.test.ts`，node:test + tsx，`pnpm test:client`），UI 质量仍靠 Playwright

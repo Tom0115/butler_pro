@@ -17,6 +17,8 @@
 
 `n-menu` 直喂 `:options`，`:value = route.meta.activeNav ?? route.name`，`accordion` 手风琴（同级互斥展开），`@update:value → Object.hasOwn(ROUTE_DEFS, key) 通过才 router.push({ name: key })`。父菜单 key 仅作折叠标识、永不做导航目标。
 
+折叠态由 `stores/layout.ts` 驱动（`sidebarCollapsed` / `toggleSidebar`，会话内状态不持久化）：aside 宽 208px↔64px 过渡、品牌区缩为占位图标、footer 收放按钮（chevrons 方向随态），`n-menu` 吃 `collapsed / collapsed-width / collapsed-icon-size` 三件套，折叠态父组走 naive 浮层子菜单、叶子出 tooltip。
+
 ## 布局契约（AppLayout）
 
 布局容器不滚动：AppLayout 的 `<main>` 是 `flex` 有界区（无 overflow），滚动由页面根自持——页面根 = `flex-1 min-h-0` 的岛、内部滚动区自管（对齐 legacy shells 范式）。容器一旦自滚，迁移壳的岛拿不到有界高度（`min-h-0` 失效）、KeepAlive 落地后的按页滚动也随之报废；页面滚出根节点即写成整页滚，属违约。
