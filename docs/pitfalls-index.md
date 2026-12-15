@@ -44,6 +44,8 @@
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 ## 前端（Vue / naive / ProTable）
+- 257 scroll-driven animation 的 scroll timeline 在**无溢出**时 Chrome 按 progress=1 处理、fill both 残留末帧：`@property` 变量动画在容器刚失去溢出（拉宽窗口）后渐隐带宽停在上次末态不归零，官方指南宣称的「timeline inactive 即无 fade」实机不成立（2026-12-15，tabbar 渐隐 mask 重做实测）→ 无溢出态必须整体摘 mask/animation（ResizeObserver + 开关签 watch 门控挂载类）；一切「随滚动条件出现」的 scroll-driven 视觉都要带同一道溢出门控
+- 258 合成 DragEvent 验原生 DnD handler：事件同步 dispatch，moveTab 后 Vue 渲染是异步微任务，dispatch 完立即读 DOM 恒「没生效」假红（2026-12-15，tabbar 换位 GUI 自检实测两轮）→ 断言前等一拍（~100ms）再读 DOM，localStorage 落盘可作旁证；dragover 只有视口 clientX，与 offsetLeft 中点比较前必须换算布局系（`-rect.left+scrollLeft`），裸比恒偏移
 - 256 naive NDataTable `flex-height` 不带高度：根元素只改成 flex 列，使用方不给表格高度就塌成仅表头（~47px），行溢出裁剪但仍在 DOM——ARIA 快照照常读得到行，「渲染成功」是假象（2026-12-15，品牌列表 GUI 实测）→ 表格补 `h-full` 类（naive 自身不钉 height，工具类直接生效，坑 237 同源）；样板 pages/product/Brand.vue
 - 255 KeepAlive 缓存组件失活后 watcher 仍存活：tabKey 归一签页面 watch 全局路由参数，切到别的页签瞬间 query.id 变 undefined 触发 loadFor(null) 清空草稿、切回又重拉覆盖——草稿丢失伪装成「KeepAlive 没生效」（缓存实例其实活着，是被自己的 watcher 洗掉的）（2026-12-15，品牌编辑页 GUI 实测）→ watcher 回调双守卫：`route.name !== 本页路由名` 直接 return（不在场不响应他页路由）；`id === 上次已装载 id` 直接 return（回签且参数未变 = 缓存恢复，不重装载）；样板 pages/product/BrandEdit.vue
 - 254 pinia setup store 的 `watch` 副作用（落盘/同步派生）默认 pre-flush 异步微任务：node:test 里同步断言 storage 内容恒空、恒假红（2026-12-15，tabbar 落盘测试实踩一轮）→ 断言副作用前先 `await nextTick()`；写操作与断言同拍的场景别指望 watch 即时生效，要即时就显式函数收口（如 computed 派生）而非 watch

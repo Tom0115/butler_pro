@@ -2,11 +2,10 @@
   <div class="flex h-tabbar flex-none items-center gap-1 border-b border-divider bg-surface px-2">
     <div
       ref="stripRef"
-      class="relative flex min-w-0 flex-1 select-none items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      :class="maskClass"
+      class="strip relative flex min-w-0 flex-1 select-none items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      :class="SCROLL_TIMELINE_SUPPORTED && overflowed ? 'strip--scroll-fade' : undefined"
       @wheel.prevent="onWheel"
       @dragover.prevent="onStripDragOver"
-      @scroll.passive="updateOverflow"
     >
       <div
         v-for="tab in store.tabs"
@@ -94,45 +93,60 @@ function scrollActiveIntoView() {
   const el = stripRef.value;
   const active = el?.querySelector<HTMLElement>('[data-active="true"]');
   if (!el || !active) return;
+  const fadeSize = parseFloat(getComputedStyle(el).getPropertyValue('--tabbar-fade-size')) || 0;
   const left = active.offsetLeft;
   const right = left + active.offsetWidth;
-  if (left < el.scrollLeft) el.scrollLeft = left;
-  else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth;
+  if (left - fadeSize < el.scrollLeft) el.scrollLeft = Math.max(left - fadeSize, 0);
+  else if (right + fadeSize > el.scrollLeft + el.clientWidth)
+    el.scrollLeft = Math.min(right - el.clientWidth + fadeSize, el.scrollWidth - el.clientWidth);
 }
 
-const overflow = reactive({ left: false, right: false });
+const SCROLL_TIMELINE_SUPPORTED = CSS.supports('animation-timeline', 'scroll()');
 
-function updateOverflow() {
+const overflowed = ref(false);
+let fadeObserver: IntersectionObserver | null = null;
+let boxObserver: ResizeObserver | null = null;
+
+function updateOverflowState() {
   const el = stripRef.value;
-  if (!el) {
-    overflow.left = false;
-    overflow.right = false;
-    return;
-  }
-  const max = el.scrollWidth - el.clientWidth;
-  overflow.left = el.scrollLeft > 1;
-  overflow.right = max > 1 && el.scrollLeft < max - 1;
+  if (el) overflowed.value = el.scrollWidth > el.clientWidth;
 }
 
-const maskClass = computed(() => {
-  if (overflow.left && overflow.right) return 'strip-mask-both';
-  if (overflow.left) return 'strip-mask-left';
-  if (overflow.right) return 'strip-mask-right';
-  return undefined;
-});
+function rebindFadeObserver() {
+  const el = stripRef.value;
+  if (!el) return;
+  fadeObserver?.disconnect();
+  const first = el.firstElementChild;
+  const last = el.lastElementChild;
+  if (!first || !last) return;
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        el.classList.toggle(entry.target === first ? 'strip-more-start' : 'strip-more-end', entry.intersectionRatio < 1);
+      }
+    },
+    { root: el, threshold: 1, rootMargin: '1px' },
+  );
+  observer.observe(first);
+  observer.observe(last);
+  fadeObserver = observer;
+}
 
 onMounted(() => {
   void nextTick(() => {
     scrollActiveIntoView();
-    updateOverflow();
+    updateOverflowState();
+    if (!SCROLL_TIMELINE_SUPPORTED) rebindFadeObserver();
   });
+  boxObserver = new ResizeObserver(updateOverflowState);
+  if (stripRef.value) boxObserver.observe(stripRef.value);
 });
 
 watch(
   () => route.fullPath,
   () => {
     scrollActiveIntoView();
-    updateOverflow();
+    updateOverflowState();
   },
   { flush: 'post' },
 );
@@ -140,10 +154,18 @@ watch(
 watch(
   () => store.tabs.length,
   () => {
-    updateOverflow();
+    updateOverflowState();
+    if (!SCROLL_TIMELINE_SUPPORTED) rebindFadeObserver();
   },
   { flush: 'post' },
 );
+
+onBeforeUnmount(() => {
+  boxObserver?.disconnect();
+  fadeObserver?.disconnect();
+  boxObserver = null;
+  fadeObserver = null;
+});
 
 async function closeAndNavigate(tab: TabRecord) {
   if (!isClosable(tab)) return;
@@ -216,15 +238,56 @@ function onDragEnd() {
 </script>
 
 <style scoped>
-.strip-mask-left {
-  mask-image: linear-gradient(to right, transparent, black 24px);
+@property --tabbar-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
 }
 
-.strip-mask-right {
-  mask-image: linear-gradient(to left, transparent, black 24px);
+@property --tabbar-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
 }
 
-.strip-mask-both {
-  mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
+.strip {
+  --tabbar-fade-size: 24px;
+  scroll-padding-inline: var(--tabbar-fade-size);
+}
+
+.strip--scroll-fade {
+  mask:
+    linear-gradient(black, black) no-clip subtract,
+    linear-gradient(to right, black, transparent) 0 0 / var(--tabbar-fade-start) 100% no-repeat no-clip,
+    linear-gradient(to right, transparent, black) 100% 0 / var(--tabbar-fade-end) 100% no-repeat no-clip;
+  animation: tabbar-reveal-fade-start linear both, tabbar-hide-fade-end linear both;
+  animation-timeline: scroll(self inline);
+  animation-range: 0 var(--tabbar-fade-size), calc(100% - var(--tabbar-fade-size)) 100%;
+}
+
+@keyframes tabbar-reveal-fade-start {
+  to {
+    --tabbar-fade-start: var(--tabbar-fade-size);
+  }
+}
+
+@keyframes tabbar-hide-fade-end {
+  from {
+    --tabbar-fade-end: var(--tabbar-fade-size);
+  }
+}
+
+@supports not (animation-timeline: scroll()) {
+  .strip {
+    transition: --tabbar-fade-start 0.2s, --tabbar-fade-end 0.2s;
+  }
+
+  .strip.strip-more-start {
+    --tabbar-fade-start: var(--tabbar-fade-size);
+  }
+
+  .strip.strip-more-end {
+    --tabbar-fade-end: var(--tabbar-fade-size);
+  }
 }
 </style>
