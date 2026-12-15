@@ -15,7 +15,7 @@
 
 ## 消费契约（SidebarNav）
 
-`n-menu` 直喂 `:options`，`:value = route.meta.activeNav ?? route.name`，`accordion` 手风琴（同级互斥展开），`@update:value → Object.hasOwn(ROUTE_DEFS, key) 通过才 router.push({ name: key })`。父菜单 key 仅作折叠标识、永不做导航目标。
+`n-menu` 直喂 `:options`，`:value = route.meta.activeNav ?? route.name`，`@update:value → Object.hasOwn(ROUTE_DEFS, key) 通过才 router.push({ name: key })`。父菜单 key 仅作折叠标识、永不做导航目标。
 
 折叠态由 `stores/layout.ts` 驱动（`sidebarCollapsed` / `toggleSidebar`，会话内状态不持久化）：aside 宽 208px↔64px 过渡、品牌区缩为占位图标、footer 收放按钮（chevrons 方向随态），`n-menu` 吃 `collapsed / collapsed-width / collapsed-icon-size` 三件套，折叠态父组走 naive 浮层子菜单、叶子出 tooltip。
 

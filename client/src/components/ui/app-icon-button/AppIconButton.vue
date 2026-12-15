@@ -1,10 +1,9 @@
 <template>
   <button
     type="button"
-    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-chip text-16 text-secondary transition-colors hover:bg-surface-hover hover:text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:text-disabled"
+    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-chip text-16 text-secondary transition-colors cursor-pointer hover:bg-surface-hover hover:text-strong active:bg-surface-pressed disabled:text-disabled"
     :disabled="disabled"
     :aria-label="label"
-    :title="label"
   >
     <app-icon :name="name" />
   </button>

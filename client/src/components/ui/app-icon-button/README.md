@@ -4,12 +4,12 @@
 
 ## 形态（组件独占，消费方禁改）
 
-32×32 图标块（h-8 w-8）、rounded-chip、text-16 图标（AppIcon 1em 跟随字号）、text-secondary 墨、hover `bg-surface-hover + text-strong`、`focus-visible` 环 = `line.focusRing` token（outline 2px / offset 2px）。环只作用于本组件的原生 button 元素，与 naive 控件自身的 naive 环互不干涉——**两环各归其位是既定决策**（表单控件走 naive 原生主色描边，theme.ts 不钉 focus 色键即放行）。
+32×32 图标块（h-8 w-8）、rounded-chip、text-16 图标（AppIcon 1em 跟随字号）、text-secondary 墨、cursor-pointer；hover `bg-surface-hover + text-strong`、按住（active）`bg-surface-pressed`——浅→深两档与 naive 按钮同款逻辑，色板来自 surface.hover / surface.pressed token；不做焦点环（骨架控件不特殊指示焦点，命令按钮的 naive 环不适用于本物种）。
 
 ## API
 
 - `name: IconName` 必填——AppIcon 注册表闭合键，写错编译期红
-- `label: string` 必填——同时是 `aria-label`（图标钮可访问名，缺失编译期拦截）与原生 `title`（悬浮提示，不引 n-tooltip）
+- `label: string` 必填——`aria-label`（图标钮可访问名，缺失编译期拦截）
 - `disabled?: boolean`——原生 disabled + text-disabled 墨
 - `type="button"` 恒定——防表单误提交；要提交/loading/语义色归 n-button，本组件不做
 - 透传（attr fallthrough）：`@click`、`aria-expanded`、`aria-controls`、`id`、定位类 class
