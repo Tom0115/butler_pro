@@ -2,7 +2,7 @@
 
 > 本文件合并原 frontend.md 与 tailwind.md；前端通用约定与设计 token 唯一登记。
 >
-> 2026-12-13：新前端 `client/` 已重置为纯空壳；本文件的 Tailwind/token 章节作为历史设计参考，实现见 `legacy-client/` 与 git 历史。
+> 2026-12-13：新前端 `client/` 重置重建。token 体系（§B）与壳层（页签栏/导航/品牌页）已在 `client/` 落地——§B 即现行实现；§A 所列通用组件层（ProTable/SearchInput/ModalForm 等）尚未迁移，其 `client/src/*` 路径读作 `legacy-client/src/*`；页签栏机制见「页签栏与 KeepAlive」段（已随 `client/` 落地，该段 canonical）。
 
 ## A. 前端通用约定（原 frontend.md）
 
@@ -69,13 +69,17 @@
 - **编辑页差量提交抽纯函数**：页面同目录 `<域>-patch.ts`（样板 `utils/brand-patch.ts`、`pages/customer/customer-patch.ts`），可编辑字段面一律由契约常量派生（如 `CUSTOMER_SAVE_FIELDS`）——禁手抄字段清单（漏登记 = 编辑态该字段静默不保存），配字段面对账单测。
 - **筛选下拉的"无筛选"态**：一律显式"全部"选项（value `'all'`，查询构建出口折叠为 undefined——样板 sale/List 业务员、product/List 品牌库存状态），禁"不限"占位符 + clearable（空态语义要可见可点）；远程搜索型选择器例外（如客户——选项区被搜索结果占据），保留"全部××"占位 + allow-clear。
 
-### 页签栏与 KeepAlive
+### 页签栏与 KeepAlive（client/ 已落地，canonical）
 
-- **机制**：`components/layout/tabbar/AppTabBar.vue` + `store/tabbar.ts`（localStorage key `butler-tabbar`，只持久化 tabs）——打开页面即建签（身份 = fullPath）、已开跳转、按签保活（KeepAlive include 随签增删）、可拖拽换位（首页钉首位）、右键卡片（关闭当前/其他/全部）。
-- **关闭激活签 = MRU**：跳转目标 = 访问序里最近的幸存签（从哪来回哪去——位置邻接会把人丢进无关上下文）；访问序是内存态不持久化（刷新后由路由同步重建），空序退化位置邻接（右 → 左）→ 调用方兜底首页；关闭后台签激活不动。数据新鲜度由 vue-query 层解决（写后按模块失效 + 切回页签重拉），状态复位走关签重开。
-- **新增路由页两件套**：①路由 `name` 全局唯一（同名会顶掉先注册的）+ `meta.title` 页面名（**页面名单一事实源**：页签/侧栏菜单/悬浮卡片/document.title 全从此派生——menu.ts 的 action/plus 不写 label 自动取路由 title；显式 label 仅限入口文案确需不同于页面名的场景，dev 下不一致会告警）；②页面组件 `defineOptions({ name })` = 缓存钥匙（默认取路由 name；同一组件挂多条路由时各路由用 `meta.cacheName` 指向它）。缺 ② 页面可开但不保活。隐藏页签用 `meta.hideTab`（/dev 演示页在用）。
-- **页签归一 `meta.tabKey`**：声明了 tabKey 的路由（编辑商品/客户、销售开单）以 tabKey 为页签身份与 KeepAlive 渲染键（`tabKey ?? fullPath`）——同键换参数 = **原位替换内容不裂签**；组件须自行 watch 路由参数重装载（样板 `pages/product/form/use-product-form.ts` 的 loadFor），换单前有未保存修改走 `onBeforeRouteUpdate` 确认（样板 `pages/product/Form.vue`）。只读详情页**不声明** tabKey（fullPath 多签保留，对比场景成立）。
-- **启动期校正持久化签**：`localStorage` 里的 `tabs[].cacheName` 是建签当时的**快照**，页面改名（路由 name / `meta.cacheName` / 组件 `defineOptions.name`）后老签指向不存在的组件名 —— 页面照常打开、但进不了 KeepAlive `:include`，切走再回来输入全丢且零报错。`App.vue` setup 内同步调 `useTabbarStore().reconcileTabs(router)`（早于首屏渲染）按当前路由表重算 cacheName/title/tabKey、丢弃路由表里已不存在的路径（判据「命中链为空 或 解析后 fullPath 与记录不一致」，catch-all 会把它解析成 `/`）、同 tabKey/同 fullPath 去重；`openTab` 的归一签分支同时刷新 cacheName/title（否则同一会话内改名仍不保活）。规则在 `store/tabbar-reconcile.ts`（纯函数，`tabbar-reconcile.test.ts` 覆盖四种失效形态）。
+- **机制**：`components/layout/tabbar/AppTabBar.vue`（纯视图壳）+ `stores/tabbar/`（model / actions / reconcile / persistence 四纯模块 + index 薄壳，全部可 node:test）。路由接线在 `app/router.ts` 的 `afterEach`（openTab 与 document.title 同址）——store 状态机不依赖任何视图挂载。打开页面即建签（身份 = fullPath）、已开跳转；`cachedNames` 是 tabs 的 **computed 派生**（KeepAlive :include 数据源），禁改回手动 sync（脱步 = 接保活即全签静默丢状态）。激活真相单一来源 = `store.activeFullPath`（afterEach 唯一写入），组件禁再自比 route.fullPath。
+- **交互**：单击跳转；× 关闭（激活签按 MRU 访问序回最近访问的签——「从哪来回哪去」，空序退化位置邻接右→左，访问序内存态不持久化）；滚轮横移（deltaY/deltaX 择大）与按住左键拖移整条（`use-tabbar-pan`，4px 意图阈值区分点击、pan 吞残留 click、pan 抢占换位拖拽）；拖拽换位（dragover 实时 moveTab，钉住签锚点钳制）；右键三项菜单（关闭当前/其他/全部，disabled 按可关签实时推导，NDropdown manual x/y）；条最右**刷新当前页签按钮**；溢出边缘渐隐 mask（scrollLeft/scrollWidth 派生左右态，纯 CSS mask-image）。
+- **关闭族契约**：closeTab / closeOthers / closeAll 一律**返回跳转目标**（`next: TabRecord | null`，null = 激活未动或无签可去），调用方唯一分发点 `closeAndNavigate`（× 钮 / 菜单同路）；批量关闭不做逐签守卫（设计如此）。
+- **脏现场守卫三消费方同一注册表**（`composables/tab-guard.ts`：registerTabGuard / tabGuardOf / tabGuardKeyOf，key = tabKey ?? fullPath）：①关签（closeAndNavigate 先查，拒绝即不动）；②刷新当前页签（重挂载会丢草稿，同样先查）；③tabKey 归一签的**换参替换**（`router.beforeEach` to-based：目标为 tabKey 路由且同键签 fullPath 不同 = 替换语义，回访自己 fullPath 直接放行）。页面组件 registerTabGuard 上报「现场是否可放弃」（样板 `pages/product/BrandEdit.vue`）。
+- **首页签 = meta.affix**：route-defs `HOME_ROUTE_KEY` 单源，路由带 `affix: true`；closable = !affix 纯派生不入记录，首页图标/菜单 disabled/moveTab 锚点全绑 affix——禁止 index===0 与散写 'Dashboard' 字符串。
+- **新增路由页两件套**：①路由 name 全局唯一 + `meta.title` 页面名（页签/侧栏/document.title 全从此派生）；②页面组件 `defineOptions({ name })` = 缓存钥匙（默认取路由 name；同组件多路由用 `meta.cacheName` 指向）。缺 ② 页面可开但不保活。隐藏页签 `meta.hideTab`（不入签也不入访问序）。KeepAlive 渲染键 = `` `${meta.tabKey ?? fullPath}:${refreshTick}` ``。
+- **页签归一 meta.tabKey**：归一签以 tabKey 为页签身份——同键换参数 = 原位替换内容不裂签（KeepAlive 单实例）；组件自行 watch 路由参数重装载（样板 `pages/product/BrandEdit.vue` 的 loadFor）；保存成功后 `router.replace` 换 fullPath 走同一归一签。只读详情页不声明 tabKey（fullPath 多签保留，对比场景成立）。
+- **持久化与启动校正**：手写适配器 `stores/tabbar/persistence.ts`（key `butler-tabbar`，版本信封，只存 tabs 白名单字段，损坏/版本不符/隐私模式静默降级），watch(tabs) 即存，不引 pinia 持久化插件（水合必须过校正，通用 restore 不懂）。App.vue setup 内 `init(router)`（早于首屏渲染）→ `stores/tabbar/reconcile.ts` 按当前路由表重算 cacheName/title/tabKey/affix、弃死签（判据「命中链为空或解析 fullPath 与记录不一致」）、同 fullPath/tabKey 去重；归一签 openTab 分支同步刷新 cacheName/title（改名不静默失保活）。
+- **刷新页签**：per-tab refreshTick 进渲染键 + 独占缓存名时短暂摘除 include 触发 KeepAlive 旧实例剪枝（共享缓存名不动 include，防殃及同组件其他签）；刷新前过 tab-guard。样板：`pages/product/`（ProductBrand 列表 + ProductBrandEdit 归一签 + mock 数据层 `api/dictionaries.ts`——接真 api 只换数据模块页面零改动）。
 
 ### 表格
 
