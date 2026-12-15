@@ -46,7 +46,7 @@ export const scaleSpec = {
     fast: '120ms',
     base: '200ms',
     slow: '300ms',
-    easeStandard: 'cubic-bezier(0.2, 0, 0, 1)',
+    easeStandard: 'cubic-bezier(0.4, 0, 0.2, 1)',
     easeExit: 'cubic-bezier(0.4, 0, 1, 1)',
   },
   zIndex: {

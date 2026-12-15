@@ -95,4 +95,6 @@
   --shadow-modal: var(--bp-elevation-modal);
   --ease-standard: var(--bp-ease-standard);
   --ease-exit: var(--bp-ease-exit);
+  --default-transition-duration: var(--bp-slow);
+  --default-transition-timing-function: var(--bp-ease-standard);
 }

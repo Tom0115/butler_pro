@@ -1,23 +1,16 @@
 <template>
   <aside
-    class="flex h-full shrink-0 flex-col border-r border-divider bg-surface transition-[width] duration-200"
+    class="flex h-full shrink-0 flex-col border-r border-divider bg-surface transition-[width]"
     :class="collapsed ? 'w-16' : 'w-[208px]'"
   >
     <div
       class="flex h-12 shrink-0 items-center px-4 text-14 font-semibold text-strong"
       :class="collapsed ? 'justify-center' : ''"
     >
-      <app-icon
-        v-if="collapsed"
-        name="sparkles"
-        class="text-24"
-      />
+      <app-icon v-if="collapsed" name="sparkles" class="text-24" />
       <span v-else>管家进销存</span>
     </div>
-    <nav
-      id="sidebar-nav-menu"
-      class="min-h-0 flex-1"
-    >
+    <nav id="sidebar-nav-menu" class="min-h-0 flex-1">
       <n-scrollbar class="h-full">
         <n-menu
           :value="activeKey"
@@ -25,7 +18,7 @@
           :collapsed="collapsed"
           :collapsed-width="64"
           :collapsed-icon-size="22"
-
+          accordion
           @update:value="onSelect"
         />
       </n-scrollbar>

@@ -140,7 +140,7 @@ styles/tokens/
 | 阴影 | shadow-none/xs/sm/md/lg（影色唯一近黑 950@5-12%，lg=模态深投影） | shadow-none…shadow-lg |
 | 字号 | text-11…30 九档（11/12/13/14/16/18/20/24/30），行高 16/18/20/22/24/26/28/32/38 成对 | text-11…text-30 |
 | 间距 | --spacing: 4px 基准（index.css 手写） | p-4=16、gap-2=8、py-0.5=2 |
-| 动效 | dur-fast/base/slow = 120/200/300 + ease-standard/exit | duration-120…、ease-standard、ease-exit |
+| 动效 | dur-fast/base/slow = 120/200/300 + ease-standard（=naive 标准曲线 .4,0,.2,1）/exit（.4,0,1,1）；**transition 工具类默认节拍已桥接 = slow 300ms + ease-standard**（compiler 显式 default-transition 桥，显式 duration-N 可覆盖） | duration-120…、ease-standard、ease-exit（不写 duration 即默认节拍） |
 | 层级 | z-dropdown(1000)/sticky(1020)/drawer(1040)/modal(1060)/toast(1080) | z-1000…（CSS 用 var(--bp-z-*)） |
 | 字体 | font-sans（system-ui 栈）/ font-mono（金额、数量、单号一律 mono） | font-sans、font-mono |
 

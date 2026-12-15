@@ -146,6 +146,8 @@ export function compileTokens(): CompiledTokens {
   }
   twLines.push('  --ease-standard: var(--bp-ease-standard);');
   twLines.push('  --ease-exit: var(--bp-ease-exit);');
+  twLines.push('  --default-transition-duration: var(--bp-slow);');
+  twLines.push('  --default-transition-timing-function: var(--bp-ease-standard);');
   twLines.push('}', '');
 
   const tailwindCss = twLines.join('\n');

@@ -171,7 +171,7 @@
   --bp-fast: 120ms;
   --bp-base: 200ms;
   --bp-slow: 300ms;
-  --bp-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --bp-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --bp-ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --bp-z-dropdown: 1000;
   --bp-z-sticky: 1020;
