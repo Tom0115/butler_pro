@@ -109,9 +109,16 @@ async function loadFor(id: string | null) {
   }
 }
 
+let loadedId: string | null = null;
+
 watch(
   editId,
-  (id) => void loadFor(id),
+  (id) => {
+    if (route.name !== BRAND_EDIT_ROUTE.name) return;
+    if (id === loadedId) return;
+    loadedId = id;
+    void loadFor(id);
+  },
   { immediate: true },
 );
 
@@ -172,6 +179,10 @@ async function onSave() {
       const name = formModel.name.trim();
       const remark = formModel.remark.trim();
       const dto = await brandCreate({ name, ...(remark === '' ? {} : { remark }) });
+      baseline = { name: dto.name, remark: dto.remark, status: dto.status };
+      baselineVersion = dto.version;
+      formModel.name = dto.name;
+      formModel.remark = dto.remark ?? '';
       message.success(`已创建「${dto.name}」`);
       await router.replace({ path: BRAND_EDIT_ROUTE.path, query: { id: dto.id } });
     }

@@ -44,6 +44,8 @@
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 ## 前端（Vue / naive / ProTable）
+- 256 naive NDataTable `flex-height` 不带高度：根元素只改成 flex 列，使用方不给表格高度就塌成仅表头（~47px），行溢出裁剪但仍在 DOM——ARIA 快照照常读得到行，「渲染成功」是假象（2026-12-15，品牌列表 GUI 实测）→ 表格补 `h-full` 类（naive 自身不钉 height，工具类直接生效，坑 237 同源）；样板 pages/product/Brand.vue
+- 255 KeepAlive 缓存组件失活后 watcher 仍存活：tabKey 归一签页面 watch 全局路由参数，切到别的页签瞬间 query.id 变 undefined 触发 loadFor(null) 清空草稿、切回又重拉覆盖——草稿丢失伪装成「KeepAlive 没生效」（缓存实例其实活着，是被自己的 watcher 洗掉的）（2026-12-15，品牌编辑页 GUI 实测）→ watcher 回调双守卫：`route.name !== 本页路由名` 直接 return（不在场不响应他页路由）；`id === 上次已装载 id` 直接 return（回签且参数未变 = 缓存恢复，不重装载）；样板 pages/product/BrandEdit.vue
 - 254 pinia setup store 的 `watch` 副作用（落盘/同步派生）默认 pre-flush 异步微任务：node:test 里同步断言 storage 内容恒空、恒假红（2026-12-15，tabbar 落盘测试实踩一轮）→ 断言副作用前先 `await nextTick()`；写操作与断言同拍的场景别指望 watch 即时生效，要即时就显式函数收口（如 computed 派生）而非 watch
 - 253 n-menu 的 `disabled: true` 是 **class 型禁用**（渲染 `.n-menu-item-content--disabled`，不落 `disabled`/`aria-disabled` 属性），Playwright `isEnabled()` 恒 true——灰置判定要么断言 class、要么「点击后 URL 不变」行为断言；行为兜底在消费端：onSelect 先 `Object.hasOwn(ROUTE_DEFS, key)` 再 push，即使 disabled 失效或 render-label 注入可点节点，非路由 key 也到不了 router（2026-12-14，app 骨架重构 GUI 冒烟实测）
 - 252 warning 主色曾是暗棕（#b05f08）：黄橙系被全局对白 4.7 目标压到 L≈0.57，暗橙感知即棕（brown=dark orange；红绿蓝低亮度仍显本色，无此问题），只挪色相治标不治本——warning 阶 targets 覆写 {400:2.3, 500:2.7, 600:3.2} 钉琥珀橙 #db7522（shadcn/Tailwind amber 同区，白字 3.2 过图形级 AA，与危险红 34° 色相差、浅底不串粉），assertRamps 500/600 下限经 except 豁免（2.5/3.0）；勿把 warning 调回全局曲线、勿把其目标照搬到其他阶（2026-12-14，生成预警按钮目验）

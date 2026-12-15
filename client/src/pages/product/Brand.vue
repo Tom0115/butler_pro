@@ -36,6 +36,7 @@
         :data="rows"
         :loading="loading"
         flex-height
+        class="h-full"
       />
     </div>
     <div class="flex flex-none items-center justify-between">
@@ -90,7 +91,10 @@ function errText(error: unknown): string {
   return error instanceof Error ? error.message : '操作失败，请重试';
 }
 
+let loadSeq = 0;
+
 async function load() {
+  const seq = ++loadSeq;
   loading.value = true;
   try {
     const result = await brandList({
@@ -99,18 +103,21 @@ async function load() {
       keyword: keyword.value === '' ? undefined : keyword.value,
       status: statusFilter.value === 'all' ? undefined : statusFilter.value,
     });
+    if (seq !== loadSeq) return;
     rows.value = result.list;
     total.value = result.total;
   } catch (error) {
+    if (seq !== loadSeq) return;
     message.error(errText(error));
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
 }
 
 function applySearch() {
   keyword.value = keywordDraft.value.trim();
   page.value = 1;
+  void load();
 }
 
 watch([keyword, statusFilter, page, pageSize], () => void load());

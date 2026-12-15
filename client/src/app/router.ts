@@ -2,6 +2,7 @@ import type { Component } from 'vue';
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import AppLayout from '@/components/layout/AppLayout.vue';
 import Placeholder from '@/pages/Placeholder.vue';
+import Brand from '@/pages/product/Brand.vue';
 import BrandEdit from '@/pages/product/BrandEdit.vue';
 import { tabGuardOf } from '@/composables/tab-guard';
 import { useTabbarStore } from '@/stores/tabbar';
@@ -18,7 +19,7 @@ declare module 'vue-router' {
   }
 }
 
-const pageComponents: Partial<Record<RouteKey, Component>> = {};
+const pageComponents: Partial<Record<RouteKey, Component>> = { ProductBrand: Brand };
 
 const navChildren: RouteRecordRaw[] = (Object.keys(ROUTE_DEFS) as RouteKey[]).map((key) => ({
   path: ROUTE_DEFS[key].path,
