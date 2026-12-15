@@ -12,6 +12,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AppIcon: typeof import('./components/ui/app-icon/AppIcon.vue')['default']
+    AppIconButton: typeof import('./components/ui/app-icon-button/AppIconButton.vue')['default']
     AppLayout: typeof import('./components/layout/AppLayout.vue')['default']
     NButton: typeof import('naive-ui')['NButton']
     NCheckbox: typeof import('naive-ui')['NCheckbox']

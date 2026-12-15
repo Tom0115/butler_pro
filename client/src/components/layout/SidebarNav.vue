@@ -25,22 +25,19 @@
           :collapsed="collapsed"
           :collapsed-width="64"
           :collapsed-icon-size="22"
-          accordion
+
           @update:value="onSelect"
         />
       </n-scrollbar>
     </nav>
     <div class="flex h-12 shrink-0 items-center border-t border-divider px-4">
-      <button
-        type="button"
-        class="flex h-8 w-8 items-center justify-center rounded-chip text-16 text-secondary hover:bg-surface-hover hover:text-strong"
-        :aria-label="collapsed ? '展开侧栏' : '收起侧栏'"
+      <app-icon-button
+        :name="collapsed ? 'chevrons-right' : 'chevrons-left'"
+        :label="collapsed ? '展开侧栏' : '收起侧栏'"
         :aria-expanded="!collapsed"
         aria-controls="sidebar-nav-menu"
         @click="layout.toggleSidebar()"
-      >
-        <app-icon :name="collapsed ? 'chevrons-right' : 'chevrons-left'" />
-      </button>
+      />
     </div>
   </aside>
 </template>
@@ -50,6 +47,7 @@ import { NAV_ENTRIES } from '@/app/nav-registry';
 import { toMenuOptions } from '@/app/nav-adapter';
 import { ROUTE_DEFS } from '@/app/route-defs';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
+import AppIconButton from '@/components/ui/app-icon-button/AppIconButton.vue';
 import { useLayoutStore } from '@/stores/layout';
 
 const route = useRoute();
