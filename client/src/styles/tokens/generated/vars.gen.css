@@ -168,6 +168,10 @@
   --bp-container-form: 1040px;
   --bp-container-form-narrow: 720px;
   --bp-container-doc: 1160px;
+  --bp-layout-header: 48px;
+  --bp-layout-tabbar: 40px;
+  --bp-layout-sidebar: 208px;
+  --bp-layout-sidebar-collapsed: 64px;
   --bp-fast: 120ms;
   --bp-base: 200ms;
   --bp-slow: 300ms;

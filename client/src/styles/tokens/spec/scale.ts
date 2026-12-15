@@ -35,6 +35,12 @@ export const scaleSpec = {
     formNarrow: '720px',
     doc: '1160px',
   },
+  layout: {
+    header: 48,
+    tabbar: 40,
+    sidebar: 208,
+    sidebarCollapsed: 64,
+  },
   radius: {
     xs: '2px',
     sm: '4px',

@@ -1,22 +1,29 @@
 <template>
   <aside
     class="flex h-full shrink-0 flex-col border-r border-divider bg-surface transition-[width]"
-    :class="collapsed ? 'w-16' : 'w-[208px]'"
+    :class="collapsed ? 'w-sidebar-collapsed' : 'w-sidebar'"
   >
     <div
-      class="flex h-12 shrink-0 items-center px-4 text-14 font-semibold text-strong"
+      class="flex h-header shrink-0 items-center px-4 text-14 font-semibold text-strong"
       :class="collapsed ? 'justify-center' : ''"
     >
-      <app-icon v-if="collapsed" name="sparkles" class="text-24" />
+      <app-icon
+        v-if="collapsed"
+        name="sparkles"
+        class="text-24"
+      />
       <span v-else>管家进销存</span>
     </div>
-    <nav id="sidebar-nav-menu" class="min-h-0 flex-1">
+    <nav
+      id="sidebar-nav-menu"
+      class="min-h-0 flex-1"
+    >
       <n-scrollbar class="h-full">
         <n-menu
           :value="activeKey"
           :options="menuOptions"
           :collapsed="collapsed"
-          :collapsed-width="64"
+          :collapsed-width="scale.layout.sidebarCollapsed"
           :collapsed-icon-size="22"
           accordion
           @update:value="onSelect"
@@ -42,6 +49,7 @@ import { ROUTE_DEFS } from '@/app/route-defs';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
 import AppIconButton from '@/components/ui/app-icon-button/AppIconButton.vue';
 import { useLayoutStore } from '@/stores/layout';
+import { scale } from '@/styles/tokens';
 
 const route = useRoute();
 const router = useRouter();

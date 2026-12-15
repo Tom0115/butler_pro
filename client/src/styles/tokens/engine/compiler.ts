@@ -79,6 +79,10 @@ function buildCssEntries(palette: Palette, semantic: SemanticTokens) {
     vars.push([`--bp-container-${toKebabCase(key)}`, value]);
   }
 
+  for (const [key, value] of Object.entries(scaleSpec.layout)) {
+    vars.push([`--bp-layout-${toKebabCase(key)}`, `${value}px`]);
+  }
+
   for (const [key, value] of Object.entries(scaleSpec.motion)) {
     vars.push([`--bp-${toKebabCase(key)}`, value]);
   }
@@ -125,6 +129,10 @@ export function compileTokens(): CompiledTokens {
   for (const [key] of Object.entries(scaleSpec.container)) {
     const kebab = toKebabCase(key);
     twLines.push(`  --container-${kebab}: var(--bp-container-${kebab});`);
+  }
+  for (const [key] of Object.entries(scaleSpec.layout)) {
+    const kebab = toKebabCase(key);
+    twLines.push(`  --spacing-${kebab}: var(--bp-layout-${kebab});`);
   }
   for (const [utility, varName] of twColors) {
     twLines.push(`  ${utility}: var(${varName});`);

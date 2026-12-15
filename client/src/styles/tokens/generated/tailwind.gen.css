@@ -3,6 +3,10 @@
   --container-form: var(--bp-container-form);
   --container-form-narrow: var(--bp-container-form-narrow);
   --container-doc: var(--bp-container-doc);
+  --spacing-header: var(--bp-layout-header);
+  --spacing-tabbar: var(--bp-layout-tabbar);
+  --spacing-sidebar: var(--bp-layout-sidebar);
+  --spacing-sidebar-collapsed: var(--bp-layout-sidebar-collapsed);
   --color-canvas: var(--bp-surface-canvas);
   --color-surface: var(--bp-surface-card);
   --color-surface-elevated: var(--bp-surface-elevated);
