@@ -2,8 +2,10 @@ import type { Component } from 'vue';
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import AppLayout from '@/components/layout/AppLayout.vue';
 import Placeholder from '@/pages/Placeholder.vue';
+import BrandEdit from '@/pages/product/BrandEdit.vue';
+import { tabGuardOf } from '@/composables/tab-guard';
 import { useTabbarStore } from '@/stores/tabbar';
-import { HOME_ROUTE_KEY, ROUTE_DEFS, type RouteKey } from './route-defs';
+import { BRAND_EDIT_ROUTE, HOME_ROUTE_KEY, ROUTE_DEFS, type RouteKey } from './route-defs';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -31,10 +33,33 @@ export const router = createRouter({
     {
       path: '/',
       component: AppLayout,
-      children: [{ path: '', redirect: { name: 'Dashboard' } }, ...navChildren],
+      children: [
+        { path: '', redirect: { name: 'Dashboard' } },
+        ...navChildren,
+        {
+          path: BRAND_EDIT_ROUTE.path,
+          name: BRAND_EDIT_ROUTE.name,
+          component: BrandEdit,
+          meta: {
+            title: BRAND_EDIT_ROUTE.title,
+            tabKey: BRAND_EDIT_ROUTE.tabKey,
+            activeNav: BRAND_EDIT_ROUTE.activeNav,
+          },
+        },
+      ],
     },
     { path: '/:pathMatch(.*)*', redirect: { name: 'Dashboard' } },
   ],
+});
+
+router.beforeEach(async (to) => {
+  const key = to.meta.tabKey;
+  if (!key) return true;
+  const tabbar = useTabbarStore();
+  if (tabbar.tabs.some((t) => t.tabKey === key && t.fullPath === to.fullPath)) return true;
+  const check = tabGuardOf(key);
+  if (!check) return true;
+  return await check();
 });
 
 router.afterEach((to) => {

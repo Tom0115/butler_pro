@@ -16,3 +16,11 @@ export const ROUTE_DEFS = {
 export type RouteKey = keyof typeof ROUTE_DEFS;
 
 export const HOME_ROUTE_KEY: RouteKey = 'Dashboard';
+
+export const BRAND_EDIT_ROUTE = {
+  path: '/product/brand/edit',
+  name: 'ProductBrandEdit',
+  title: '品牌编辑',
+  tabKey: 'ProductBrandEdit',
+  activeNav: 'ProductBrand' as RouteKey,
+} as const;
