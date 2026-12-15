@@ -21,7 +21,7 @@
 
 ## 布局契约（AppLayout）
 
-布局容器不滚动：AppLayout 的 `<main>` 是 `flex` 有界区（无 overflow），滚动由页面根自持——页面根 = `flex-1 min-h-0` 的岛、内部滚动区自管（对齐 legacy shells 范式）。容器一旦自滚，迁移壳的岛拿不到有界高度（`min-h-0` 失效）、KeepAlive 落地后的按页滚动也随之报废；页面滚出根节点即写成整页滚，属违约。
+布局容器不滚动：AppLayout 的 `<main>` 是 `flex` 有界区（无 overflow），滚动由页面根自持——页面根 = `flex-1 min-h-0` 的岛、内部滚动区自管（对齐 legacy shells 范式）。容器一旦自滚，迁移壳的岛拿不到有界高度（`min-h-0` 失效）、KeepAlive 落地后的按页滚动也随之报废；页面滚出根节点即写成整页滚，属违约。侧栏滚动区（nav）载体 = `n-scrollbar`（主题继承 common.scrollbarColor，与表格/下拉的滚动条语言统一），页面岛的滚动载体在壳层定稿时一并定。
 
 ## 扩展剧本：新增页面
 

@@ -16,17 +16,19 @@
     </div>
     <nav
       id="sidebar-nav-menu"
-      class="min-h-0 flex-1 overflow-y-auto"
+      class="min-h-0 flex-1"
     >
-      <n-menu
-        :value="activeKey"
-        :options="menuOptions"
-        :collapsed="collapsed"
-        :collapsed-width="64"
-        :collapsed-icon-size="22"
-        accordion
-        @update:value="onSelect"
-      />
+      <n-scrollbar class="h-full">
+        <n-menu
+          :value="activeKey"
+          :options="menuOptions"
+          :collapsed="collapsed"
+          :collapsed-width="64"
+          :collapsed-icon-size="22"
+          accordion
+          @update:value="onSelect"
+        />
+      </n-scrollbar>
     </nav>
     <div class="flex h-12 shrink-0 items-center border-t border-divider px-4">
       <button
