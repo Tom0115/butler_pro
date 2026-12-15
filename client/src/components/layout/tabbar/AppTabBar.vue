@@ -27,7 +27,7 @@
           role="button"
           aria-label="关闭页签"
           class="flex h-4 w-4 items-center justify-center rounded-minor text-placeholder transition-colors hover:text-secondary"
-          :class="isTabActive(tab) ? 'hover:bg-surface' : 'hover:bg-surface-pressed'"
+          :class="isTabActive(tab) ? 'hover:bg-primary-border' : 'hover:bg-surface-pressed'"
           @click.stop="close(tab)"
         >
           <app-icon
