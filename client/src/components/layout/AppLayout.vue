@@ -1,8 +1,11 @@
 <template>
   <div class="flex h-screen overflow-hidden">
     <sidebar-nav />
-    <main class="flex min-w-0 flex-1">
-      <router-view />
+    <main class="flex min-w-0 flex-1 flex-col">
+      <app-header />
+      <div class="min-h-0 flex-1">
+        <router-view />
+      </div>
     </main>
   </div>
 </template>

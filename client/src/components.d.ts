@@ -11,6 +11,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AppHeader: typeof import('./components/layout/AppHeader.vue')['default']
     AppIcon: typeof import('./components/ui/app-icon/AppIcon.vue')['default']
     AppIconButton: typeof import('./components/ui/app-icon-button/AppIconButton.vue')['default']
     AppLayout: typeof import('./components/layout/AppLayout.vue')['default']
