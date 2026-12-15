@@ -3,18 +3,13 @@
     <div
       ref="stripRef"
       class="relative flex min-w-0 flex-1 select-none items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      :class="[panning ? 'cursor-grabbing' : undefined, maskClass]"
-      @pointerdown="onPanPointerdown"
-      @pointermove="onPanPointermove"
-      @pointerup="endPan"
-      @pointerleave="endPan"
-      @click.capture="onClickCapture"
-      @dragstart.capture="onDragstartCapture"
+      :class="maskClass"
       @wheel.prevent="onWheel"
+      @dragover.prevent="onStripDragOver"
       @scroll.passive="updateOverflow"
     >
       <div
-        v-for="(tab, index) in store.tabs"
+        v-for="tab in store.tabs"
         :key="tab.fullPath"
         draggable="true"
         :data-active="isTabActive(tab) ? 'true' : 'false'"
@@ -26,8 +21,7 @@
         "
         @click="!isTabActive(tab) && router.push(tab.fullPath)"
         @contextmenu.prevent="openContextMenu($event, tab)"
-        @dragstart="onDragStart(index, $event)"
-        @dragover.prevent="onDragOver(index)"
+        @dragstart="onDragStart(tab, $event)"
         @dragend="onDragEnd"
       >
         <app-icon
@@ -75,7 +69,7 @@
 <script setup lang="ts">
 import { useTabbarStore, isClosable, type TabRecord } from '@/stores/tabbar';
 import { tabGuardKeyOf, tabGuardOf } from '@/composables/tab-guard';
-import { useTabbarPan } from './use-tabbar-pan';
+import { useTabbarAutoscroll } from './use-tabbar-autoscroll';
 import { useTabbarContextMenu } from './use-tabbar-context-menu';
 
 defineOptions({ name: 'AppTabBar' });
@@ -85,8 +79,12 @@ const route = useRoute();
 const store = useTabbarStore();
 
 const stripRef = ref<HTMLElement | null>(null);
-const { panning, onPanPointerdown, onPanPointermove, endPan, onClickCapture, onDragstartCapture, onWheel } =
-  useTabbarPan(stripRef);
+
+function onWheel(e: WheelEvent) {
+  const el = stripRef.value;
+  if (!el || el.scrollWidth <= el.clientWidth) return;
+  el.scrollLeft += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+}
 
 function isTabActive(tab: TabRecord): boolean {
   return tab.fullPath === store.activeFullPath;
@@ -173,24 +171,47 @@ async function refreshCurrent() {
   }
 }
 
-const dragIndex = ref<number | null>(null);
+const dragFullPath = ref<string | null>(null);
+let lastDragX = 0;
 
-function onDragStart(index: number, e: DragEvent) {
-  dragIndex.value = index;
+const autoscroll = useTabbarAutoscroll(stripRef, () => applyDropAt(lastDragX));
+
+function onDragStart(tab: TabRecord, e: DragEvent) {
+  dragFullPath.value = tab.fullPath;
   if (e.dataTransfer) {
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(index));
+    e.dataTransfer.setData('text/plain', tab.title);
   }
 }
 
-function onDragOver(index: number) {
-  if (dragIndex.value == null || dragIndex.value === index) return;
-  store.moveTab(dragIndex.value, index);
-  dragIndex.value = index;
+function resolveDropIndex(clientX: number): number | null {
+  const el = stripRef.value;
+  if (!el) return null;
+  const rect = el.getBoundingClientRect();
+  const x = Math.min(Math.max(clientX - rect.left + el.scrollLeft, 0), el.scrollWidth);
+  const tabs = Array.from(el.children) as HTMLElement[];
+  for (let i = 0; i < tabs.length; i++) {
+    if (tabs[i].offsetLeft + tabs[i].offsetWidth / 2 > x) return i;
+  }
+  return Math.max(tabs.length - 1, 0);
+}
+
+function applyDropAt(clientX: number) {
+  const target = resolveDropIndex(clientX);
+  const from = store.tabs.findIndex((t) => t.fullPath === dragFullPath.value);
+  if (target != null && from >= 0 && from !== target) store.moveTab(from, target);
+}
+
+function onStripDragOver(e: DragEvent) {
+  if (dragFullPath.value == null) return;
+  lastDragX = e.clientX;
+  autoscroll.update(e.clientX);
+  applyDropAt(e.clientX);
 }
 
 function onDragEnd() {
-  dragIndex.value = null;
+  dragFullPath.value = null;
+  autoscroll.stop();
 }
 </script>
 
