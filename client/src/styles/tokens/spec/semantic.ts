@@ -65,6 +65,7 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
       card: `0 1px 3px ${withAlpha(shadowBase, 0.08)}, 0 1px 2px ${withAlpha(shadowBase, 0.04)}`,
       overlay: `0 4px 12px ${withAlpha(shadowBase, 0.1)}`,
       modal: `0 8px 24px ${withAlpha(shadowBase, 0.12)}`,
+      edge: `inset 14px 0 12px -12px ${withAlpha(shadowBase, 0.12)}, inset 30px 0 24px -24px ${withAlpha(shadowBase, 0.08)}`,
     },
     corner: {
       minor: scale.radius.xs,

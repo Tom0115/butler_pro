@@ -1,47 +1,62 @@
 <template>
   <div class="flex h-tabbar flex-none items-center gap-1 border-b border-divider bg-surface px-2">
     <div
-      ref="stripRef"
-      class="strip relative flex min-w-0 flex-1 select-none items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      :class="SCROLL_TIMELINE_SUPPORTED && overflowed ? 'strip--scroll-fade' : undefined"
-      @wheel.prevent="onWheel"
-      @dragover.prevent="onStripDragOver"
+      ref="shellRef"
+      class="strip-shell relative min-w-0 flex-1"
+      :class="SCROLL_TIMELINE_SUPPORTED && overflowed ? 'strip-shell--scroll-shadow' : undefined"
     >
       <div
-        v-for="tab in store.tabs"
-        :key="tab.fullPath"
-        draggable="true"
-        :data-active="isTabActive(tab) ? 'true' : 'false'"
-        class="flex h-7 flex-none cursor-pointer select-none items-center gap-1 rounded-chip px-3 text-14 transition-colors"
-        :class="
-          isTabActive(tab)
-            ? 'bg-primary-bg text-primary-text'
-            : 'text-secondary hover:bg-surface-hover hover:text-strong'
-        "
-        @click="!isTabActive(tab) && router.push(tab.fullPath)"
-        @contextmenu.prevent="openContextMenu($event, tab)"
-        @dragstart="onDragStart(tab, $event)"
-        @dragend="onDragEnd"
+        v-if="overflowed"
+        class="shadow-anchor pointer-events-none absolute inset-y-0 left-0 z-10 shadow-edge"
+        data-anchor="start"
+      />
+      <div
+        ref="stripRef"
+        class="strip relative flex w-full select-none items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        @wheel.prevent="onWheel"
+        @dragover.prevent="onStripDragOver"
       >
-        <app-icon
-          v-if="tab.affix"
-          name="home"
-          class="text-14"
-        />
-        <span class="max-w-40 truncate">{{ tab.title }}</span>
-        <span
-          v-if="isClosable(tab)"
-          role="button"
-          aria-label="关闭页签"
-          class="flex h-4 w-4 items-center justify-center rounded-minor text-icon-placeholder transition-colors hover:bg-surface-veil-hover hover:text-icon-secondary"
-          @click.stop="closeAndNavigate(tab)"
+        <div
+          v-for="tab in store.tabs"
+          :key="tab.fullPath"
+          draggable="true"
+          :data-active="isTabActive(tab) ? 'true' : 'false'"
+          class="flex h-7 flex-none cursor-pointer select-none items-center gap-1 rounded-chip px-3 text-14 transition-colors"
+          :class="
+            isTabActive(tab)
+              ? 'bg-primary-bg text-primary-text'
+              : 'text-secondary hover:bg-surface-hover hover:text-strong'
+          "
+          @click="!isTabActive(tab) && router.push(tab.fullPath)"
+          @contextmenu.prevent="openContextMenu($event, tab)"
+          @dragstart="onDragStart(tab, $event)"
+          @dragend="onDragEnd"
         >
           <app-icon
-            name="x"
+            v-if="tab.affix"
+            name="home"
             class="text-14"
           />
-        </span>
+          <span class="max-w-40 truncate">{{ tab.title }}</span>
+          <span
+            v-if="isClosable(tab)"
+            role="button"
+            aria-label="关闭页签"
+            class="flex h-4 w-4 items-center justify-center rounded-minor text-icon-placeholder transition-colors hover:bg-surface-veil-hover hover:text-icon-secondary"
+            @click.stop="closeAndNavigate(tab)"
+          >
+            <app-icon
+              name="x"
+              class="text-14"
+            />
+          </span>
+        </div>
       </div>
+      <div
+        v-if="overflowed"
+        class="shadow-anchor pointer-events-none absolute inset-y-0 right-0 z-10 shadow-edge"
+        data-anchor="end"
+      />
     </div>
     <span class="h-4 w-px flex-none bg-divider" />
     <app-icon-button
@@ -78,6 +93,7 @@ const route = useRoute();
 const store = useTabbarStore();
 
 const stripRef = ref<HTMLElement | null>(null);
+const shellRef = ref<HTMLElement | null>(null);
 
 function onWheel(e: WheelEvent) {
   const el = stripRef.value;
@@ -93,12 +109,12 @@ function scrollActiveIntoView() {
   const el = stripRef.value;
   const active = el?.querySelector<HTMLElement>('[data-active="true"]');
   if (!el || !active) return;
-  const fadeSize = parseFloat(getComputedStyle(el).getPropertyValue('--tabbar-fade-size')) || 0;
+  const shadowSize = parseFloat(getComputedStyle(el).getPropertyValue('--tabbar-shadow-size')) || 0;
   const left = active.offsetLeft;
   const right = left + active.offsetWidth;
-  if (left - fadeSize < el.scrollLeft) el.scrollLeft = Math.max(left - fadeSize, 0);
-  else if (right + fadeSize > el.scrollLeft + el.clientWidth)
-    el.scrollLeft = Math.min(right - el.clientWidth + fadeSize, el.scrollWidth - el.clientWidth);
+  if (left - shadowSize < el.scrollLeft) el.scrollLeft = Math.max(left - shadowSize, 0);
+  else if (right + shadowSize > el.scrollLeft + el.clientWidth)
+    el.scrollLeft = Math.min(right - el.clientWidth + shadowSize, el.scrollWidth - el.clientWidth);
 }
 
 const SCROLL_TIMELINE_SUPPORTED = CSS.supports('animation-timeline', 'scroll()');
@@ -114,7 +130,8 @@ function updateOverflowState() {
 
 function rebindFadeObserver() {
   const el = stripRef.value;
-  if (!el) return;
+  const shell = shellRef.value;
+  if (!el || !shell) return;
   fadeObserver?.disconnect();
   const first = el.firstElementChild;
   const last = el.lastElementChild;
@@ -122,7 +139,7 @@ function rebindFadeObserver() {
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
-        el.classList.toggle(entry.target === first ? 'strip-more-start' : 'strip-more-end', entry.intersectionRatio < 1);
+        shell.classList.toggle(entry.target === first ? 'strip-shell--more-start' : 'strip-shell--more-end', entry.intersectionRatio < 1);
       }
     },
     { root: el, threshold: 1, rootMargin: '1px' },
@@ -238,56 +255,61 @@ function onDragEnd() {
 </script>
 
 <style scoped>
-@property --tabbar-fade-start {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-
-@property --tabbar-fade-end {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
+.strip-shell {
+  --tabbar-shadow-size: 20px;
+  timeline-scope: --strip-scroll;
 }
 
 .strip {
-  --tabbar-fade-size: 24px;
-  scroll-padding-inline: var(--tabbar-fade-size);
+  scroll-padding-inline: var(--tabbar-shadow-size);
+  scroll-timeline: --strip-scroll inline;
 }
 
-.strip--scroll-fade {
-  mask:
-    linear-gradient(black, black) no-clip subtract,
-    linear-gradient(to right, black, transparent) 0 0 / var(--tabbar-fade-start) 100% no-repeat no-clip,
-    linear-gradient(to right, transparent, black) 100% 0 / var(--tabbar-fade-end) 100% no-repeat no-clip;
-  animation: tabbar-reveal-fade-start linear both, tabbar-hide-fade-end linear both;
-  animation-timeline: scroll(self inline);
-  animation-range: 0 var(--tabbar-fade-size), calc(100% - var(--tabbar-fade-size)) 100%;
+.shadow-anchor {
+  width: var(--tabbar-shadow-size);
 }
 
-@keyframes tabbar-reveal-fade-start {
+.strip-shell--scroll-shadow .shadow-anchor {
+  opacity: 0;
+}
+
+.strip-shell--scroll-shadow .shadow-anchor[data-anchor='start'] {
+  animation: tabbar-shadow-start linear both;
+  animation-timeline: --strip-scroll;
+  animation-range: 0 var(--tabbar-shadow-size);
+}
+
+.strip-shell--scroll-shadow .shadow-anchor[data-anchor='end'] {
+  transform: scaleX(-1);
+  animation: tabbar-shadow-end linear both;
+  animation-timeline: --strip-scroll;
+  animation-range: calc(100% - var(--tabbar-shadow-size)) 100%;
+}
+
+@keyframes tabbar-shadow-start {
   to {
-    --tabbar-fade-start: var(--tabbar-fade-size);
+    opacity: 1;
   }
 }
 
-@keyframes tabbar-hide-fade-end {
+@keyframes tabbar-shadow-end {
   from {
-    --tabbar-fade-end: var(--tabbar-fade-size);
+    opacity: 1;
   }
 }
 
 @supports not (animation-timeline: scroll()) {
-  .strip {
-    transition: --tabbar-fade-start 0.2s, --tabbar-fade-end 0.2s;
+  .strip-shell .shadow-anchor {
+    opacity: 0;
+    transition: opacity 0.2s;
   }
 
-  .strip.strip-more-start {
-    --tabbar-fade-start: var(--tabbar-fade-size);
+  .strip-shell.strip-shell--more-start .shadow-anchor[data-anchor='start'] {
+    opacity: 1;
   }
 
-  .strip.strip-more-end {
-    --tabbar-fade-end: var(--tabbar-fade-size);
+  .strip-shell.strip-shell--more-end .shadow-anchor[data-anchor='end'] {
+    opacity: 1;
   }
 }
 </style>

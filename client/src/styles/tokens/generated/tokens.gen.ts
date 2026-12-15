@@ -172,7 +172,8 @@ export const semantic = {
     "subtle": "0 1px 2px rgba(13, 21, 27, 0.05)",
     "card": "0 1px 3px rgba(13, 21, 27, 0.08), 0 1px 2px rgba(13, 21, 27, 0.04)",
     "overlay": "0 4px 12px rgba(13, 21, 27, 0.1)",
-    "modal": "0 8px 24px rgba(13, 21, 27, 0.12)"
+    "modal": "0 8px 24px rgba(13, 21, 27, 0.12)",
+    "edge": "inset 14px 0 12px -12px rgba(13, 21, 27, 0.12), inset 30px 0 24px -24px rgba(13, 21, 27, 0.08)"
   },
   "corner": {
     "minor": "2px",

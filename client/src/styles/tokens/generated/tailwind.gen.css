@@ -107,6 +107,7 @@
   --shadow-card: var(--bp-elevation-card);
   --shadow-overlay: var(--bp-elevation-overlay);
   --shadow-modal: var(--bp-elevation-modal);
+  --shadow-edge: var(--bp-elevation-edge);
   --ease-standard: var(--bp-ease-standard);
   --ease-exit: var(--bp-ease-exit);
   --default-transition-duration: var(--bp-slow);
