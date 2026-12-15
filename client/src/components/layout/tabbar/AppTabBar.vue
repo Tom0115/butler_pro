@@ -7,14 +7,14 @@
       <div
         v-for="(tab, index) in store.tabs"
         :key="tab.fullPath"
-        :data-active="tab.fullPath === route.fullPath ? 'true' : 'false'"
+        :data-active="isTabActive(tab) ? 'true' : 'false'"
         class="flex h-7 flex-none cursor-pointer select-none items-center gap-1 rounded-chip px-3 text-14 transition-colors"
         :class="
-          tab.fullPath === route.fullPath
+          isTabActive(tab)
             ? 'bg-primary-bg text-primary-text'
             : 'text-secondary hover:bg-surface-hover hover:text-strong'
         "
-        @click="tab.fullPath !== route.fullPath && router.push(tab.fullPath)"
+        @click="!isTabActive(tab) && router.push(tab.fullPath)"
       >
         <app-icon
           v-if="index === 0"
@@ -26,7 +26,8 @@
           v-if="tab.closable"
           role="button"
           aria-label="关闭页签"
-          class="flex h-4 w-4 items-center justify-center rounded-minor text-placeholder hover:bg-surface-hover hover:text-secondary"
+          class="flex h-4 w-4 items-center justify-center rounded-minor text-placeholder transition-colors hover:text-secondary"
+          :class="isTabActive(tab) ? 'hover:bg-surface' : 'hover:bg-surface-pressed'"
           @click.stop="close(tab)"
         >
           <app-icon
@@ -49,6 +50,10 @@ const route = useRoute();
 const store = useTabbarStore();
 
 const stripRef = ref<HTMLElement | null>(null);
+
+function isTabActive(tab: TabRecord): boolean {
+  return tab.fullPath === route.fullPath;
+}
 
 function scrollActiveIntoView() {
   const el = stripRef.value;
