@@ -23,7 +23,7 @@
         />
         <span class="max-w-40 truncate">{{ tab.title }}</span>
         <span
-          v-if="tab.closable"
+          v-if="isClosable(tab)"
           role="button"
           aria-label="关闭页签"
           class="flex h-4 w-4 items-center justify-center rounded-minor text-icon-placeholder transition-colors hover:bg-surface-veil-hover hover:text-icon-secondary"
@@ -40,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import { useTabbarStore, type TabRecord } from '@/stores/tabbar';
+import { useTabbarStore, isClosable, type TabRecord } from '@/stores/tabbar';
 
 defineOptions({ name: 'AppTabBar' });
 
