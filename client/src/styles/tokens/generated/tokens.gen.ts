@@ -91,7 +91,9 @@ export const semantic = {
     "disabled": "#eaedf0",
     "inverse": "#232a30",
     "inverseDeep": "#0d151b",
-    "mask": "rgba(13, 21, 27, 0.5)"
+    "mask": "rgba(13, 21, 27, 0.5)",
+    "veilHover": "rgba(35, 42, 48, 0.08)",
+    "veilPressed": "rgba(35, 42, 48, 0.12)"
   },
   "ink": {
     "strong": "#232a30",

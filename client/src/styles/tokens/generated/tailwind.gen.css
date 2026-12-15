@@ -18,6 +18,8 @@
   --color-surface-inverse: var(--bp-surface-inverse);
   --color-surface-inverse-deep: var(--bp-surface-inverse-deep);
   --color-surface-mask: var(--bp-surface-mask);
+  --color-surface-veil-hover: var(--bp-surface-veil-hover);
+  --color-surface-veil-pressed: var(--bp-surface-veil-pressed);
   --color-strong: var(--bp-ink-strong);
   --color-body: var(--bp-ink-body);
   --color-secondary: var(--bp-ink-secondary);

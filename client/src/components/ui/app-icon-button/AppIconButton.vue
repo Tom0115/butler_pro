@@ -1,7 +1,7 @@
 <template>
   <button
     type="button"
-    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-chip text-16 text-icon-secondary transition-colors cursor-pointer hover:bg-surface-hover hover:text-icon-strong active:bg-surface-pressed disabled:text-icon-disabled"
+    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-chip text-16 text-icon-secondary transition-colors cursor-pointer hover:bg-surface-veil-hover hover:text-icon-strong active:bg-surface-veil-pressed disabled:text-icon-disabled"
     :disabled="disabled"
     :aria-label="label"
   >

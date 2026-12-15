@@ -4,7 +4,7 @@
 
 ## 形态（组件独占，消费方禁改）
 
-32×32 图标块（h-8 w-8）、rounded-chip、text-16 图标（AppIcon 1em 跟随字号）、text-secondary 墨、cursor-pointer；hover `bg-surface-hover + text-strong`、按住（active）`bg-surface-pressed`——浅→深两档与 naive 按钮同款逻辑，色板来自 surface.hover / surface.pressed token；不做焦点环（骨架控件不特殊指示焦点，命令按钮的 naive 环不适用于本物种）。
+32×32 图标块（h-8 w-8）、rounded-chip、text-16 图标（AppIcon 1em 跟随字号）、text-secondary 墨、cursor-pointer；hover `bg-surface-veil-hover + text-icon-strong`、按住（active）`bg-surface-veil-pressed`——态层墨纱（ink-900@8%/12%，M3 state layer）叠宿主面自动同族加深，白面渲染≈灰 100/灰 200 与 naive 按钮同款逻辑；不做焦点环（骨架控件不特殊指示焦点，命令按钮的 naive 环不适用于本物种）。
 
 ## API
 

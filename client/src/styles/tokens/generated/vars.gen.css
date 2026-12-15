@@ -77,6 +77,8 @@
   --bp-surface-inverse: #232a30;
   --bp-surface-inverse-deep: #0d151b;
   --bp-surface-mask: rgba(13, 21, 27, 0.5);
+  --bp-surface-veil-hover: rgba(35, 42, 48, 0.08);
+  --bp-surface-veil-pressed: rgba(35, 42, 48, 0.12);
   --bp-ink-strong: #232a30;
   --bp-ink-body: #232a30;
   --bp-ink-secondary: #5e666e;

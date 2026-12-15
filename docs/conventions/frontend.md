@@ -105,7 +105,7 @@ styles/tokens/
   palette.gen.ts  生成物：六阶 hex（L0 色阶）——naive 主题与图表消费具体 hex（naive 对颜色做 JS 运算，不能传 var()）
   tiers.ts      L1 档位：字体双族（system-ui 栈 + mono 栈）、字号 11-30 十档（行高成对）、间距 2-48、
                 圆角 xs/sm/md/lg/xl = 4/6/8/12/16、影四档 none/xs/sm/md/lg、动效 120/200/300 + ease、层级五档（密度组/表格刻度随组件接入补入）
-  derive.ts     withAlpha（surface-mask = 950@50% 一处派生；旧 focusRing 与 withWhite 10% 混白均已退役）
+  derive.ts     withAlpha（surface-mask = 950@50%；surface-veil-hover/pressed = 墨 900@8%/12% 态层纱——容器上小控件悬停/按压反馈；旧 focusRing 与 withWhite 10% 混白均已退役）
   semantic.ts   L2 语义层：surface / ink / icon（ink 镜像意图名，值同 ink）/ line / 五 hue 四态（base 600·hover 500·pressed 700·bg 100·surface 50·border 200·text 700）/ elevation / corner
   registry.ts   登记表：semantic → --color-* 工具类名（坑 57：文字色裸名 --color-strong→text-strong；hue 四态 base 取裸名 --color-primary→bg-primary）
   index.ts      汇出口（'@/styles/tokens' 解析目标）
@@ -132,7 +132,7 @@ styles/tokens/
 
 | 族 | var（--bp-*） | 工具类 |
 |---|---|---|
-| 面 | surface-canvas(50)/surface(白卡)/surface-elevated(浮层白)/surface-sunken(100)/surface-hover(100)/surface-pressed(200)/surface-selected(primary-100)/surface-disabled(100)/surface-inverse(900)/surface-inverse-deep(950)/surface-mask | bg-canvas、bg-surface、bg-surface-elevated、bg-surface-sunken、bg-surface-hover、bg-surface-pressed、bg-surface-selected、bg-surface-disabled、bg-surface-inverse、bg-surface-inverse-deep、bg-surface-mask |
+| 面 | surface-canvas(50)/surface(白卡)/surface-elevated(浮层白)/surface-sunken(100)/surface-hover(100)/surface-pressed(200)/surface-selected(primary-100)/surface-disabled(100)/surface-inverse(900)/surface-inverse-deep(950)/surface-mask/veil-hover(墨纱8%)/veil-pressed(墨纱12%) | bg-canvas、bg-surface、bg-surface-elevated、bg-surface-sunken、bg-surface-hover、bg-surface-pressed、bg-surface-selected、bg-surface-disabled、bg-surface-inverse、bg-surface-inverse-deep、bg-surface-mask、bg-surface-veil-hover、bg-surface-veil-pressed |
 | 线 | line-divider(200)/line-control(300)/line-control-hover(400)/line-interactive(primary-600)/line-focus-ring(primary-600@20%) | border-divider、border-control、border-control-hover、border-interactive、ring-focus-ring |
 | 字 | strong(900)/body(900)/secondary(600)/aux(500)/placeholder(500)/disabled(400)/inverse/inverse-weak(300) | text-strong、text-body、text-secondary、text-aux、text-placeholder、text-disabled、text-inverse、text-inverse-weak |
 | 图标 | icon 镜像 ink 八档逐名同值；语义图标=五 hue text 槽（判定与档位见 §A「图标」） | text-icon-strong、text-icon-secondary、text-icon-placeholder、text-icon-disabled、text-icon-inverse、text-icon-inverse-weak |
@@ -149,6 +149,7 @@ styles/tokens/
 ### 使用规则
 
 - **颜色禁散写**：模板只写语义类或 `var(--bp-*)`。色板族（zinc-/blue-…数字阶）与 bg-white/text-white **禁用**（check-client-tokens 规则二/三）——直写即绕过语义层，暗色/换肤全站漏改。hex 唯一合法位置 `styles/`（tokens/ 为参数源）。
+- **微件悬停底=态层纱（M3 state layer）**：容器自身的悬停底（列表行/选项/页签药丸）走 surface-hover/pressed 不透明档；容器上的小控件反馈（图标钮/页签关闭钮/行内清除等小命中盒）一律 `bg-surface-veil-hover`（墨 900@8%）/按压 `bg-surface-veil-pressed`（12%）——半透明纱叠宿主面合成出同族加深一步，一 token 吃所有容器状态（白/灰/主色 100/任意 tint 自动成立），**禁止按宿主面给微件配底色档**；纱深浅只动全局 alpha 一处旋钮（8%≈白面上的灰 100、灰面上的灰 200，与既有中性档几乎同值）。
 - **宽度写在包装层**：naive 自身样式是未分层 CSS（.n-select 自带 width:100%），压过 @layer utilities 的宽度类——n-select 等组件上直接写 w-* 会静默失效（坑 237）；宽度一律写在包装 div。
 - **间距一律刻度类**：`--spacing: 4px` 基准下 p-4=16、gap-2=8、py-0.5=2——布局节奏 4/8/12/16/20/24/32/40/48，2 只作光学微调；节奏任意值禁用（规则六）。**结构常量只进 layout 组**：壳层尺寸（header/tabbar 高、侧栏两态宽）单源于 `spec/scale.ts` layout 组，模板消费具名类（h-header/h-tabbar/w-sidebar/w-sidebar-collapsed）、JS 消费 `scale.layout.*` 数值（n-menu collapsed-width 同源），禁再散写 `w-[Npx]`/`h-[Npx]` 任意值；新增壳层尺寸先进组再消费，编译期经 tokens:build/check 守护。
 - **字号只用九档 text-11…30**（11/12/13/14/16/18/20/24/30，行高自动成对），不写 `text-[Npx]`（40px 登录 hero 例外）；字重只用 400/500/600/800。**角色映射**：大标题/数字看板 `30`、页面标题 `24`、区块标题 `20`、节标题 `18`、强调正文/卡片标题 `16`、默认正文/表单 `14`、密集表格单元格 `13`（DataTable 已钉）、标签/caption/Tag `12`、单行 meta `11`。**11px 边界**：仅限单行、以数字/拉丁字符为主的内容（时间戳、单号、ID、条码、表尾合计），禁止用于中文标签或多行段落。

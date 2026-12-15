@@ -26,8 +26,7 @@
           v-if="tab.closable"
           role="button"
           aria-label="关闭页签"
-          class="flex h-4 w-4 items-center justify-center rounded-minor text-icon-placeholder transition-colors hover:text-icon-secondary"
-          :class="isTabActive(tab) ? 'hover:bg-primary-border' : 'hover:bg-surface-pressed'"
+          class="flex h-4 w-4 items-center justify-center rounded-minor text-icon-placeholder transition-colors hover:bg-surface-veil-hover hover:text-icon-secondary"
           @click.stop="close(tab)"
         >
           <app-icon

@@ -42,6 +42,8 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
       inverse: palette.neutral[900],
       inverseDeep: palette.neutral[950],
       mask: withAlpha(shadowBase, 0.5),
+      veilHover: withAlpha(palette.neutral[900], 0.08),
+      veilPressed: withAlpha(palette.neutral[900], 0.12),
     },
     ink,
     icon: { ...ink },
