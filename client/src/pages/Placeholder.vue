@@ -26,20 +26,14 @@
           :key="entry.key"
           type="button"
           :data-key="entry.key"
-          class="group flex h-11 w-full shrink-0 cursor-pointer select-none items-center justify-center gap-3 rounded-container px-2 transition-colors"
+          class="group flex h-11 w-full shrink-0 cursor-pointer select-none items-center justify-center gap-2 rounded-container px-2 transition-colors"
           :class="entry.key === activeKey ? 'bg-surface-selected text-primary-text' : 'text-secondary hover:bg-surface-hover hover:text-strong'"
           @mouseenter="onRowEnter(entry)"
         >
-          <span class="relative flex items-center justify-center">
-            <app-icon
-              :name="entry.icon"
-              class="text-18"
-            />
-            <span
-              v-if="entry.badge"
-              class="absolute -right-2 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse ring-2 ring-surface"
-            >{{ entry.badge }}</span>
-          </span>
+          <app-icon
+            :name="entry.icon"
+            class="text-18"
+          />
           <span class="text-14 font-medium">{{ entry.label }}</span>
         </button>
       </nav>
@@ -144,7 +138,6 @@ interface PanelEntry {
   key: string;
   label: string;
   icon: IconName;
-  badge?: number;
   leaf?: boolean;
   sections: PanelSection[];
 }
@@ -163,7 +156,6 @@ const ENTRIES: PanelEntry[] = [
     key: 'stock',
     label: '库存',
     icon: 'package',
-    badge: 3,
     leaf: true,
     sections: [
       { key: 'main', title: '', pages: [{ key: 'stock-page', label: '实时库存', badge: 3 }] },
