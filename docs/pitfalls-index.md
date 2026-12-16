@@ -44,6 +44,9 @@
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 ## 前端（Vue / naive / ProTable）
+- 261 自动化里 `tab.reload()` 走 **bfcache 恢复**：不重执行模块、JS 堆原样回放（window 全局变量存活、探针不写、新改的源码永远「没生效」），假重载把旧代码行为误判成「新代码无效」，且被 beforeunload 拦过的 goto 报 ERR_ABORTED 是守卫在工作不是故障（2026-12-16，页签守卫 GUI 实测，window.__marker 穿越 reload 存活）→ 验证新代码用 goto 不同 query 强制真加载；判据：reload 后 `window.__marker` 应消失
+- 260 computed 依赖 setup 闭包里的**非响应式 let 变量不触发重算**：BrandEdit 的 baseline 是普通 let，保存后赋值与表单同值回填都不使 dirty 重算，脏态残留 true——创建后 replace ?id 必弹「有未保存的修改」（连环双弹）、干净态被批量关闭误拦（2026-12-16 实测，baseline 已改 ref）→ 参与 computed 计算的状态一律 ref/reactive；症状识别：守卫在「理应为干净」时仍弹，先查 computed 依赖里有没有裸变量
+- 259 vue-router 的 afterEach 在**中止/失败导航也会调用**（failure 参数非空）：afterEach 里无条件副作用（openTab(to)/document.title）把「从未到达的目标页」写成激活页签与标题，activeFullPath 与路由脱钩后页签点击被 isTabActive 短路全体失灵（2026-12-16，页签守卫 GUI 实测，failure.type=4 录痕；此坑先于守卫功能存在，被高频中止路径炸出）→ afterEach 先 `if (failure) return` 再做副作用；判据：中止一次导航后 active 与 document.title 必须仍是离开前页面
 - 257 scroll-driven animation 的 scroll timeline 在**无溢出**时 Chrome 按 progress=1 处理、fill both 残留末帧：`@property` 变量动画在容器刚失去溢出（拉宽窗口）后渐隐带宽停在上次末态不归零，官方指南宣称的「timeline inactive 即无 fade」实机不成立（2026-12-15，tabbar 渐隐 mask 重做实测）→ 无溢出态必须整体摘 mask/animation（ResizeObserver + 开关签 watch 门控挂载类）；一切「随滚动条件出现」的 scroll-driven 视觉都要带同一道溢出门控
 - 258 合成 DragEvent 验原生 DnD handler：事件同步 dispatch，moveTab 后 Vue 渲染是异步微任务，dispatch 完立即读 DOM 恒「没生效」假红（2026-12-15，tabbar 换位 GUI 自检实测两轮）→ 断言前等一拍（~100ms）再读 DOM，localStorage 落盘可作旁证；dragover 只有视口 clientX，与 offsetLeft 中点比较前必须换算布局系（`-rect.left+scrollLeft`），裸比恒偏移
 - 256 naive NDataTable `flex-height` 不带高度：根元素只改成 flex 列，使用方不给表格高度就塌成仅表头（~47px），行溢出裁剪但仍在 DOM——ARIA 快照照常读得到行，「渲染成功」是假象（2026-12-15，品牌列表 GUI 实测）→ 表格补 `h-full` 类（naive 自身不钉 height，工具类直接生效，坑 237 同源）；样板 pages/product/Brand.vue
