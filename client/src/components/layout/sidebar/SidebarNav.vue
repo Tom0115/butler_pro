@@ -32,11 +32,11 @@
 </template>
 
 <script setup lang="ts">
-import { message } from '@/api/toast';
-import { runNavAction, type NavActionHandlers, type NavActionId } from '@/app/nav-actions';
+import { runNavAction, type NavActionId } from '@/app/nav-actions';
 import { NAV_ENTRIES } from '@/app/nav-registry';
 import type { NavEntry } from '@/app/nav-types';
-import { BRAND_EDIT_ROUTE, type RouteKey } from '@/app/route-defs';
+import type { RouteKey } from '@/app/route-defs';
+import { useNavActions } from '@/composables/use-nav-actions';
 import { useNavBadges } from '@/composables/use-nav-badges';
 import SidebarFlyoutPanel from './SidebarFlyoutPanel.vue';
 import SidebarRail from './SidebarRail.vue';
@@ -45,19 +45,7 @@ import { useSidebarNav } from './use-sidebar-nav';
 defineOptions({ name: 'SidebarNav' });
 
 const router = useRouter();
-
-const navActionHandlers: NavActionHandlers = {
-  'product-create': () => message.info('新增商品功能接入中'),
-  'brand-create': () => {
-    void router.push(BRAND_EDIT_ROUTE.path);
-  },
-  'customer-create': () => message.info('新增客户功能接入中'),
-  'sale-create': () => {
-    void router.push({ name: 'SaleNew' });
-  },
-  'user-create': () => message.info('新增用户功能接入中'),
-};
-
+const navActionHandlers = useNavActions();
 const { badgeCounts } = useNavBadges();
 
 const {

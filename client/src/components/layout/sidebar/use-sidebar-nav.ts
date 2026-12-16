@@ -1,5 +1,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { NAV_ENTRIES } from '@/app/nav-registry';
+import { findEntryByKey } from '@/app/nav-selectors';
 import type { NavEntryPanel } from '@/app/nav-types';
 import { scale } from '@/styles/tokens';
 
@@ -16,7 +17,7 @@ export function useSidebarNav() {
 
   const panelEntry = computed<NavEntryPanel | null>(() => {
     if (!hoverKey.value) return null;
-    const entry = NAV_ENTRIES.find((item) => item.key === hoverKey.value);
+    const entry = findEntryByKey(NAV_ENTRIES, hoverKey.value);
     return entry && entry.kind !== 'direct' ? entry : null;
   });
 

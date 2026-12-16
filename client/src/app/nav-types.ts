@@ -6,6 +6,10 @@ export const NAV_BADGE_TOKENS = ['stock-alert'] as const;
 
 export type NavBadgeToken = (typeof NAV_BADGE_TOKENS)[number];
 
+export function isNavBadgeToken(value: unknown): value is NavBadgeToken {
+  return typeof value === 'string' && (NAV_BADGE_TOKENS as readonly string[]).includes(value);
+}
+
 export type NavBadgeCounts = Partial<Record<NavBadgeToken, number>>;
 
 export interface NavPage {

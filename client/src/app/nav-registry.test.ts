@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assertNavRegistry, NAV_ENTRIES } from './nav-registry';
+import { NAV_ENTRIES, assertNavRegistry } from './nav-registry';
 import type { NavEntry } from './nav-types';
+import { validateNavRegistry, type NavProblemCode } from './nav-validation';
 import { ROUTE_DEFS } from './route-defs';
 
+const codes = (entries: readonly NavEntry[], routeDefs?: Parameters<typeof validateNavRegistry>[1]): NavProblemCode[] =>
+  validateNavRegistry(entries, routeDefs).map((problem) => problem.code);
+
 describe('NAV_ENTRIES', () => {
-  it('断言通过（key 全局唯一 / 路由恰好各挂一次 / 结构非空）', () => {
+  it('断言通过（key 全局唯一 / 路由恰好各挂一次 / 结构非空 / route-defs 合法）', () => {
     assert.doesNotThrow(() => assertNavRegistry());
+    assert.deepEqual(codes(NAV_ENTRIES), []);
   });
 
   it('三种入口形态：direct 直达、leaf 单页、group 多分区，页面均为在线路由', () => {
@@ -42,73 +47,69 @@ describe('NAV_ENTRIES', () => {
       assert.equal(seen.has(routeKey), false);
       seen.add(routeKey);
     };
-    const visit = (entry: NavEntry) => {
-      if (entry.kind === 'direct') {
-        add(entry.route);
-        return;
+    for (const entry of NAV_ENTRIES) {
+      if (entry.kind === 'direct') add(entry.route);
+      else if (entry.kind === 'leaf') add(entry.page.route);
+      else {
+        for (const section of entry.sections) {
+          for (const page of section.pages) add(page.route);
+        }
       }
-      if (entry.kind === 'leaf') {
-        add(entry.page.route);
-        return;
-      }
-      for (const section of entry.sections) {
-        for (const page of section.pages) add(page.route);
-      }
-    };
-    NAV_ENTRIES.forEach(visit);
+    }
     assert.deepEqual([...seen].sort(), Object.keys(ROUTE_DEFS).sort());
   });
 
-  it('重复 key 断言失败', () => {
+  it('重复 key 命中 duplicate-key', () => {
     const broken: NavEntry[] = [
-      {
-        kind: 'leaf',
-        key: 'dup',
-        label: '甲',
-        icon: 'home',
-        page: { route: 'Home' },
-      },
-      {
-        kind: 'leaf',
-        key: 'dup',
-        label: '乙',
-        icon: 'home',
-        page: { route: 'StockList' },
-      },
+      { kind: 'leaf', key: 'dup', label: '甲', icon: 'home', page: { route: 'Home' } },
+      { kind: 'leaf', key: 'dup', label: '乙', icon: 'home', page: { route: 'StockList' } },
     ];
-    assert.throws(() => assertNavRegistry(broken), /导航 key 重复/);
+    assert.ok(codes(broken).includes('duplicate-key'));
   });
 
-  it('路由漏挂断言失败', () => {
+  it('路由漏挂命中 missing-route', () => {
     const broken: NavEntry[] = [
-      {
-        kind: 'direct',
-        key: 'home',
-        label: '首页',
-        icon: 'home',
-        route: 'Home',
-      },
+      { kind: 'direct', key: 'home', label: '首页', icon: 'home', route: 'Home' },
     ];
-    assert.throws(() => assertNavRegistry(broken), /路由未挂载到导航/);
+    assert.ok(codes(broken).includes('missing-route'));
   });
 
-  it('路由重复挂载断言失败（direct 与页面共用路由也算重复）', () => {
+  it('路由重复挂载命中 duplicate-route（direct 与页面共用路由也算重复）', () => {
     const broken: NavEntry[] = [
-      {
-        kind: 'direct',
-        key: 'home',
-        label: '首页',
-        icon: 'home',
-        route: 'Home',
-      },
+      { kind: 'direct', key: 'home', label: '首页', icon: 'home', route: 'Home' },
+      { kind: 'leaf', key: 'dup-route', label: '重复', icon: 'home', page: { route: 'Home' } },
+    ];
+    assert.ok(codes(broken).includes('duplicate-route'));
+  });
+
+  it('未知 route / quickAdd / badge token 命中对应 code', () => {
+    const broken = [
       {
         kind: 'leaf',
-        key: 'dup-route',
-        label: '重复',
+        key: 'bad',
+        label: '坏项',
         icon: 'home',
-        page: { route: 'Home' },
+        page: { route: 'NoSuchRoute', quickAdd: 'no-such-action', badge: 'no-such-badge' },
       },
+    ] as unknown as NavEntry[];
+    const result = codes(broken);
+    assert.ok(result.includes('unknown-route'));
+    assert.ok(result.includes('unknown-quick-add'));
+    assert.ok(result.includes('unknown-badge'));
+  });
+
+  it('route-defs 空标题 / 空路径 / 重复路径命中对应 code', () => {
+    const entries: NavEntry[] = [
+      { kind: 'direct', key: 'a', label: 'A', icon: 'home', route: 'Home' },
     ];
-    assert.throws(() => assertNavRegistry(broken), /路由重复挂载/);
+    const routeDefs = {
+      Home: { path: '/dup', title: '' },
+      Other: { path: '/dup', title: '其他' },
+      Blank: { path: '', title: '空白' },
+    };
+    const result = codes(entries, routeDefs);
+    assert.ok(result.includes('empty-route-title'));
+    assert.ok(result.includes('duplicate-route-path'));
+    assert.ok(result.includes('empty-route-path'));
   });
 });

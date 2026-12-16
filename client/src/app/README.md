@@ -5,10 +5,12 @@
 ## 数据层
 
 - `route-defs.ts` 路由事实表：`ROUTE_DEFS: RouteKey → { path, title }`，**显示名单源**。只收可导航路由；详情/编辑类非导航路由在 `router.ts` 显式追加。
-- `nav-types.ts` 导航模型：`NavEntry = NavEntryDirect | NavEntryLeaf | NavEntryGroup`（判别字段 `kind`），`NavPage = { route, badge?, quickAdd? }`（只允许在线路由，标题恒取 `ROUTE_DEFS[route].title`，无 label 防漂移）。direct 直接带 `route`（点击直达、无面板，首页用）；leaf 直接带 `page`（单页入口面板）；group 带非空 `sections`（section 带非空 `pages`）；`badge` 只声明 `NavBadgeToken` 槽位，数量由运行时 map 注入。导航树不放未实现占位页——未建路由/页面的入口不进 `NAV_ENTRIES`。
-- `nav-actions.ts` 快捷操作：`NavActionId` 闭合联合 + `NavActionHandlers = Record<NavActionId, () => void>` + `runNavAction`。页面只挂 token，路由跳转/弹窗由壳层注册的 handler 决定。
-- `nav-registry.ts` 导航事实表：`NAV_ENTRIES` 有序树，数组顺序即展示顺序；首页为 direct 入口（key `home` → RouteKey `Home`，path `/home`，title 首页）；`assertNavRegistry()` 启动 fail-fast（main.ts 调用）守类型保证不了的约束——全树 key 全局唯一、每个 RouteKey 在 direct 入口或页面树中恰好挂载一次、entry/section/pages 非空、title/label 非空、badge/action token 合法。
-- `nav-selectors.ts` 纯查询：`pageTitle`、`badgeCountOf`（非正数/缺失返回 undefined）。
+- `nav-types.ts` 导航模型：`NavEntry = NavEntryDirect | NavEntryLeaf | NavEntryGroup`（判别字段 `kind`），`NavPage = { route, badge?, quickAdd? }`（只允许在线路由，标题恒取 `ROUTE_DEFS[route].title`，无 label 防漂移）；`isNavBadgeToken` 提供 badge token 运行时类型守卫。direct 直接带 `route`（点击直达、无面板，首页用）；leaf 直接带 `page`（单页入口面板）；group 带非空 `sections`（section 带非空 `pages`）；`badge` 只声明 `NavBadgeToken` 槽位，数量由运行时 map 注入。导航树不放未实现占位页——未建路由/页面的入口不进 `NAV_ENTRIES`。
+- `nav-actions.ts` 快捷操作：`NavActionId` 闭合联合 + `NavActionHandler = () => void`（同步契约，返回 Promise 会被 `runNavAction` 拒绝）+ `isNavActionId` 类型守卫 + `NavActionHandlers = Record<NavActionId, NavActionHandler>` + `runNavAction`。页面只挂 token。
+- `nav-action-handlers.ts` 纯装配工厂 `createNavActionHandlers({ navigate, notify })`（Record 穷尽保每个 token 有实现）；`composables/use-nav-actions.ts` 注入 router/message，壳层只调 `useNavActions()`。
+- `nav-validation.ts` 结构化校验：`validateNavRegistry(entries, routeDefs?)` 返回 `{ code, message }[]`（重复/缺失 key、未知/重复/漏挂路由、空结构、未知 token、route-defs 空 title/空 path/重复 path 等）；`nav-registry.ts` 的 `assertNavRegistry()` 只做启动 fail-fast 包装。
+- `nav-registry.ts` 导航事实表：`NAV_ENTRIES` 以 `as const satisfies readonly NavEntry[]` 保留字面量并导出 `NavEntryKey`，数组顺序即展示顺序；首页为 direct 入口（key `home` → RouteKey `Home`，path `/home`，title 首页）。
+- `nav-selectors.ts` 纯查询：`findEntryByKey`、`pageTitle`（未知 route 抛带上下文错误）、`badgeCountOf`（仅正安全整数，其余返回 undefined）。
 
 ## 装配层：侧栏壳（components/layout/sidebar/）
 
@@ -23,7 +25,7 @@
 1. 新增可导航页：`route-defs.ts` 加 path/title → 对应 entry/section 加 `{ route }` → `router.ts` 的 `pageComponents` 接真实组件（此前兜底 Placeholder）。
 2. 新增分区：在 group 的 `sections` 加一项；单页入口升级为分组时 entry 从 leaf 改为 group。
 3. 新增顶级入口：`NAV_ENTRIES` 加一条（direct 无面板直达 / leaf 单页面板 / group 多分区面板）；图标先进 AppIcon 注册表（`IconName` 编译期闭合）。未实现入口不放占位，等路由与页面就绪再加。
-4. 新增快捷操作：`NavActionId` 加 token → `SidebarNav.vue` 注册 handler（Record 穷尽）→ 页面挂 `quickAdd`。
+4. 新增快捷操作：`NavActionId` 加 token → `app/nav-action-handlers.ts` 注册 handler（Record 穷尽）→ 页面挂 `quickAdd`。
 5. 新增徽标：`NAV_BADGE_TOKENS` 加 token → `use-nav-badges.ts` 提供对应计数 → 页面挂 `badge`（当前无真实库存预警数据源，provider 返回空映射，不造假计数）。
 6. 仅非导航页（详情/编辑/打印）：不进 `NAV_ENTRIES`；`router.ts` 追加路由。
 

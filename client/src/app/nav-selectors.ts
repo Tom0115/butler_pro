@@ -1,12 +1,18 @@
-import type { NavBadgeCounts, NavPage } from './nav-types';
+import type { NavBadgeCounts, NavEntry, NavPage } from './nav-types';
 import { ROUTE_DEFS } from './route-defs';
 
+export function findEntryByKey(entries: readonly NavEntry[], key: string): NavEntry | null {
+  return entries.find((entry) => entry.key === key) ?? null;
+}
+
 export function pageTitle(page: NavPage): string {
-  return ROUTE_DEFS[page.route].title;
+  const def = ROUTE_DEFS[page.route];
+  if (!def) throw new Error(`[nav-selectors] 未知路由: ${String(page.route)}`);
+  return def.title;
 }
 
 export function badgeCountOf(page: NavPage, counts: NavBadgeCounts): number | undefined {
   if (!page.badge) return undefined;
   const count = counts[page.badge];
-  return count != null && count > 0 ? count : undefined;
+  return typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : undefined;
 }
