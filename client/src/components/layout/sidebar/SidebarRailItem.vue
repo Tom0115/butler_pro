@@ -2,9 +2,8 @@
   <button
     type="button"
     :data-entry-key="entry.key"
-    :aria-current="active ? 'page' : undefined"
     class="flex h-12 w-full shrink-0 cursor-pointer select-none items-center justify-center gap-2 rounded-container px-2 transition-colors"
-    :class="active ? 'bg-surface-selected text-primary-text' : 'text-strong hover:bg-surface-hover'"
+    :class="highlighted ? 'bg-surface-selected text-primary-text' : 'text-strong hover:bg-surface-selected hover:text-primary-text'"
     @mouseenter="emit('preview', entry.key)"
     @mouseleave="emit('leave')"
     @focus="emit('preview', entry.key)"
@@ -24,7 +23,7 @@ import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
 
 defineProps<{
   entry: NavEntry;
-  active: boolean;
+  highlighted: boolean;
 }>();
 
 const emit = defineEmits<{

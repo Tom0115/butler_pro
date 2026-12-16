@@ -13,7 +13,7 @@
         v-for="entry in entries"
         :key="entry.key"
         :entry="entry"
-        :active="entry.key === activeKey"
+        :highlighted="entry.key === highlightKey"
         @preview="$emit('preview', $event)"
         @leave="$emit('leave')"
         @activate="$emit('activate', $event)"
@@ -29,7 +29,7 @@ import SidebarRailItem from './SidebarRailItem.vue';
 
 defineProps<{
   entries: readonly NavEntry[];
-  activeKey: string | null;
+  highlightKey: string | null;
 }>();
 
 defineEmits<{

@@ -7,7 +7,7 @@
   >
     <sidebar-rail
       :entries="NAV_ENTRIES"
-      :active-key="activeKey"
+      :highlight-key="previewKey"
       @preview="openPreview"
       @leave="scheduleClose"
       @activate="onRailActivate"
@@ -62,7 +62,7 @@ const badgeCounts = computed<NavBadgeCounts>(() => ({ 'stock-alert': 3 }));
 const {
   rootEl,
   panelEl,
-  activeKey,
+  previewKey,
   openEntry,
   panelTop,
   openPreview,

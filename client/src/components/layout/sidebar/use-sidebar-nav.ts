@@ -1,6 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { NAV_ENTRIES } from '@/app/nav-registry';
-import { findEntryKeyByRoute } from '@/app/nav-selectors';
 import type { NavEntry } from '@/app/nav-types';
 import { scale } from '@/styles/tokens';
 
@@ -15,14 +14,6 @@ export function useSidebarNav() {
   const previewKey = ref<string | null>(null);
   const panelTop = ref(0);
   let resetTimer: number | undefined;
-
-  const activeKey = computed(() => {
-    const activeNav = route.meta.activeNav;
-    if (typeof activeNav === 'string') return findEntryKeyByRoute(NAV_ENTRIES, activeNav);
-    const name = route.name;
-    if (typeof name !== 'string') return null;
-    return findEntryKeyByRoute(NAV_ENTRIES, name);
-  });
 
   const openEntry = computed<NavEntry | null>(() => {
     if (!previewKey.value) return null;
@@ -97,7 +88,7 @@ export function useSidebarNav() {
   return {
     rootEl,
     panelEl,
-    activeKey,
+    previewKey,
     openEntry,
     panelTop,
     openPreview,
