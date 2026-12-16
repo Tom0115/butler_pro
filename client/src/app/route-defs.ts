@@ -1,5 +1,5 @@
 export const ROUTE_DEFS = {
-  Dashboard: { path: '/dashboard', title: '仪表盘' },
+  Home: { path: '/home', title: '首页' },
   StockList: { path: '/stock', title: '实时库存' },
   StockFlow: { path: '/stock/flow', title: '出入库流水' },
   SaleNew: { path: '/sale/new', title: '销售开单' },
@@ -15,7 +15,7 @@ export const ROUTE_DEFS = {
 
 export type RouteKey = keyof typeof ROUTE_DEFS;
 
-export const HOME_ROUTE_KEY: RouteKey = 'Dashboard';
+export const HOME_ROUTE_KEY: RouteKey = 'Home';
 
 export const BRAND_EDIT_ROUTE = {
   path: '/product/brand/edit',

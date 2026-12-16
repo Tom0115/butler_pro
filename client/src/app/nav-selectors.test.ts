@@ -4,11 +4,13 @@ import { NAV_ENTRIES } from './nav-registry';
 import { badgeCountOf, entryPages, findEntryKeyByRoute, pageKeyOf, pageTitle } from './nav-selectors';
 
 describe('nav-selectors', () => {
-  it('entryPages 覆盖叶子单页与分组所有分区', () => {
-    const dashboard = NAV_ENTRIES.find((entry) => entry.key === 'dashboard');
+  it('entryPages 只返回面板页面：direct 为空，leaf 单页，group 全分区', () => {
+    const home = NAV_ENTRIES.find((entry) => entry.key === 'home');
+    const stock = NAV_ENTRIES.find((entry) => entry.key === 'stock');
     const archive = NAV_ENTRIES.find((entry) => entry.key === 'archive');
-    assert.ok(dashboard && archive);
-    assert.equal(entryPages(dashboard).length, 1);
+    assert.ok(home && stock && archive);
+    assert.equal(entryPages(home).length, 0);
+    assert.equal(entryPages(stock).length, 1);
     assert.equal(entryPages(archive).length, 4);
   });
 
@@ -19,6 +21,7 @@ describe('nav-selectors', () => {
     assert.equal(pageTitle(live), '品牌管理');
     assert.equal(pageKeyOf(reserved), 'sale-rank');
     assert.equal(pageTitle(reserved), '销售排行');
+    assert.equal(pageTitle({ kind: 'live', route: 'Home' } as const), '首页');
   });
 
   it('badgeCountOf 忽略缺失/非正数计数', () => {
@@ -28,8 +31,8 @@ describe('nav-selectors', () => {
     assert.equal(badgeCountOf(page, { 'stock-alert': 0 }), undefined);
   });
 
-  it('findEntryKeyByRoute 定位叶子/分组页所属入口', () => {
-    assert.equal(findEntryKeyByRoute(NAV_ENTRIES, 'Dashboard'), 'dashboard');
+  it('findEntryKeyByRoute 定位 direct/叶子/分组页所属入口', () => {
+    assert.equal(findEntryKeyByRoute(NAV_ENTRIES, 'Home'), 'home');
     assert.equal(findEntryKeyByRoute(NAV_ENTRIES, 'ProductBrand'), 'archive');
     assert.equal(findEntryKeyByRoute(NAV_ENTRIES, 'SystemAuditLog'), 'system');
     assert.equal(findEntryKeyByRoute(NAV_ENTRIES, 'UnknownRoute'), null);

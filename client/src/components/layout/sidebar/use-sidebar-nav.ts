@@ -1,6 +1,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { NAV_ENTRIES } from '@/app/nav-registry';
-import type { NavEntry } from '@/app/nav-types';
+import type { NavEntryPanel } from '@/app/nav-types';
 import { scale } from '@/styles/tokens';
 
 const RESET_DELAY = 140;
@@ -11,13 +11,14 @@ export function useSidebarNav() {
   const route = useRoute();
   const rootEl = ref<HTMLElement | null>(null);
   const panelEl = ref<HTMLElement | null>(null);
-  const previewKey = ref<string | null>(null);
+  const hoverKey = ref<string | null>(null);
   const panelTop = ref(0);
   let resetTimer: number | undefined;
 
-  const openEntry = computed<NavEntry | null>(() => {
-    if (!previewKey.value) return null;
-    return NAV_ENTRIES.find((entry) => entry.key === previewKey.value) ?? null;
+  const panelEntry = computed<NavEntryPanel | null>(() => {
+    if (!hoverKey.value) return null;
+    const entry = NAV_ENTRIES.find((item) => item.key === hoverKey.value);
+    return entry && entry.kind !== 'direct' ? entry : null;
   });
 
   function cancelReset() {
@@ -28,21 +29,21 @@ export function useSidebarNav() {
 
   function closePreview() {
     cancelReset();
-    previewKey.value = null;
+    hoverKey.value = null;
   }
 
   function scheduleClose() {
     cancelReset();
     resetTimer = window.setTimeout(() => {
       resetTimer = undefined;
-      previewKey.value = null;
+      hoverKey.value = null;
     }, RESET_DELAY);
   }
 
   function syncPanel() {
     const root = rootEl.value;
     const panel = panelEl.value;
-    const key = previewKey.value;
+    const key = panelEntry.value?.key;
     if (!root || !panel || !key) return;
     const row = root.querySelector<HTMLElement>(`[data-entry-key="${key}"]`);
     if (!row) return;
@@ -56,8 +57,8 @@ export function useSidebarNav() {
 
   function openPreview(key: string) {
     cancelReset();
-    if (previewKey.value === key) return;
-    previewKey.value = key;
+    if (hoverKey.value === key) return;
+    hoverKey.value = key;
     void nextTick(syncPanel);
   }
 
@@ -72,7 +73,7 @@ export function useSidebarNav() {
   watch(
     () => route.fullPath,
     () => {
-      if (previewKey.value) closePreview();
+      if (hoverKey.value) closePreview();
     },
   );
 
@@ -88,8 +89,8 @@ export function useSidebarNav() {
   return {
     rootEl,
     panelEl,
-    previewKey,
-    openEntry,
+    hoverKey,
+    panelEntry,
     panelTop,
     openPreview,
     scheduleClose,

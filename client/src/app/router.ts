@@ -35,7 +35,7 @@ export const router = createRouter({
       path: '/',
       component: AppLayout,
       children: [
-        { path: '', redirect: { name: 'Dashboard' } },
+        { path: '', redirect: { name: HOME_ROUTE_KEY } },
         ...navChildren,
         {
           path: BRAND_EDIT_ROUTE.path,
@@ -49,7 +49,7 @@ export const router = createRouter({
         },
       ],
     },
-    { path: '/:pathMatch(.*)*', redirect: { name: 'Dashboard' } },
+    { path: '/:pathMatch(.*)*', redirect: { name: HOME_ROUTE_KEY } },
   ],
 });
 

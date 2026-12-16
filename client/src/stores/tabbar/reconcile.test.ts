@@ -18,14 +18,14 @@ function record(fullPath: string, extra: Partial<TabRecord> = {}): TabRecord {
 
 describe('reconcileTabRecords', () => {
   const table = resolveTable({
-    '/dashboard': { name: 'Dashboard', title: '仪表盘', affix: true },
+    '/home': { name: 'Home', title: '首页', affix: true },
     '/product': { name: 'Product', title: '商品管理' },
     '/sale/new': { name: 'SaleNew', title: '销售开单', tabKey: 'sale-new' },
     '/dev': { name: 'DevDemo', title: '演示', hideTab: true },
   });
 
   it('存活签原样保留且 changed 为 false', () => {
-    const saved = [record('/dashboard', { cacheName: 'Dashboard', title: '仪表盘', affix: true }), record('/product', { cacheName: 'Product', title: '商品管理' })];
+    const saved = [record('/home', { cacheName: 'Home', title: '首页', affix: true }), record('/product', { cacheName: 'Product', title: '商品管理' })];
     const result = reconcileTabRecords(saved, table);
     assert.equal(result.changed, false);
     assert.deepEqual(result.tabs, saved);

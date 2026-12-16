@@ -7,13 +7,13 @@
   >
     <sidebar-rail
       :entries="NAV_ENTRIES"
-      :highlight-key="previewKey"
+      :highlight-key="hoverKey"
       @preview="openPreview"
       @leave="scheduleClose"
       @activate="onRailActivate"
     />
     <div
-      v-if="openEntry"
+      v-if="panelEntry"
       ref="panelEl"
       class="fly-panel absolute left-full z-(--bp-z-dropdown) ml-2 w-fit select-none"
       :style="{ top: `${panelTop}px` }"
@@ -21,8 +21,8 @@
       @mouseleave="scheduleClose"
     >
       <sidebar-flyout-panel
-        :key="openEntry.key"
-        :entry="openEntry"
+        :key="panelEntry.key"
+        :entry="panelEntry"
         :badge-counts="badgeCounts"
         @navigate="onNavigate"
         @quick-add="onQuickAdd"
@@ -62,8 +62,8 @@ const badgeCounts = computed<NavBadgeCounts>(() => ({ 'stock-alert': 3 }));
 const {
   rootEl,
   panelEl,
-  previewKey,
-  openEntry,
+  hoverKey,
+  panelEntry,
   panelTop,
   openPreview,
   scheduleClose,
@@ -83,6 +83,10 @@ function onQuickAdd(actionId: NavActionId) {
 }
 
 function onRailActivate(entry: NavEntry) {
+  if (entry.kind === 'direct') {
+    onNavigate(entry.route);
+    return;
+  }
   if (entry.kind === 'leaf' && entry.page.kind === 'live') {
     onNavigate(entry.page.route);
     return;

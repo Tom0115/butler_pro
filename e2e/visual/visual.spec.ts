@@ -58,7 +58,7 @@ test('统一表格演示页（token 密度最高）', async ({ page }) => {
 
 // ---------------- 销售域 ----------------
 
-test('首页 Dashboard', async ({ page }) => {
+test('首页', async ({ page }) => {
   await page.goto('/');
   await settle(page, 600);
   await expect(page).toHaveScreenshot('dashboard.png');

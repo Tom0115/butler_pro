@@ -41,7 +41,7 @@ describe('touchVisit', () => {
 
 describe('applyOpenTab', () => {
   it('新建签并压访问序', () => {
-    const prev = snapshot([createHomeTab()], [], '/dashboard');
+    const prev = snapshot([createHomeTab()], [], '/home');
     const result = applyOpenTab(prev, route('/product', 'Product', { title: '商品管理' }));
     assert.equal(result.tabs.length, 2);
     assert.deepEqual(result.order, ['/product']);
@@ -56,7 +56,7 @@ describe('applyOpenTab', () => {
   });
 
   it('hideTab 与无名路由不入签', () => {
-    const prev = snapshot([createHomeTab()], [], '/dashboard');
+    const prev = snapshot([createHomeTab()], [], '/home');
     assert.deepEqual(applyOpenTab(prev, route('/x', 'X', { hideTab: true })).tabs.length, 1);
     assert.deepEqual(applyOpenTab(prev, { fullPath: '/y', meta: {} }).tabs.length, 1);
   });
@@ -76,7 +76,7 @@ describe('applyOpenTab', () => {
 
   it('affix 路由入签带钉住标记', () => {
     const prev = snapshot([], [], '');
-    const result = applyOpenTab(prev, route('/dashboard', 'Dashboard', { affix: true }));
+    const result = applyOpenTab(prev, route('/home', 'Home', { affix: true }));
     assert.equal(result.tabs[0]?.affix, true);
   });
 
@@ -115,9 +115,9 @@ describe('applySetEntity', () => {
 
 describe('applyClose', () => {
   it('不存在或钉住签返回 null', () => {
-    const prev = snapshot([createHomeTab()], [], '/dashboard');
+    const prev = snapshot([createHomeTab()], [], '/home');
     assert.equal(applyClose(prev, '/ghost'), null);
-    assert.equal(applyClose(prev, '/dashboard'), null);
+    assert.equal(applyClose(prev, '/home'), null);
   });
 
   it('关后台签激活不动 jumpTo 为 null', () => {
@@ -154,7 +154,7 @@ describe('applyCloseOthers', () => {
     const result = applyCloseOthers(prev, '/b');
     assert.deepEqual(
       result.tabs.map((t) => t.fullPath),
-      ['/dashboard', '/b'],
+      ['/home', '/b'],
     );
     assert.equal(result.jumpTo, '/b');
   });
@@ -170,13 +170,13 @@ describe('applyCloseAll', () => {
   it('仅留钉住签；激活被关回钉住签', () => {
     const prev = snapshot([createHomeTab(), tab('/a')], [], '/a');
     const result = applyCloseAll(prev);
-    assert.deepEqual(result.tabs.map((t) => t.fullPath), ['/dashboard']);
-    assert.equal(result.jumpTo, '/dashboard');
+    assert.deepEqual(result.tabs.map((t) => t.fullPath), ['/home']);
+    assert.equal(result.jumpTo, '/home');
     assert.deepEqual(result.order, []);
   });
 
   it('激活本就是钉住签时不跳转', () => {
-    const prev = snapshot([createHomeTab(), tab('/a')], [], '/dashboard');
+    const prev = snapshot([createHomeTab(), tab('/a')], [], '/home');
     assert.equal(applyCloseAll(prev).jumpTo, null);
   });
 });
@@ -187,7 +187,7 @@ describe('applyMove', () => {
     assert.equal(applyMove(tabs, 0, 2), tabs);
     assert.deepEqual(
       applyMove(tabs, 1, 0).map((t) => t.fullPath),
-      ['/dashboard', '/a', '/b'],
+      ['/home', '/a', '/b'],
     );
   });
 
@@ -195,11 +195,11 @@ describe('applyMove', () => {
     const tabs = [createHomeTab(), tab('/a'), tab('/b')];
     assert.deepEqual(
       applyMove(tabs, 1, 2).map((t) => t.fullPath),
-      ['/dashboard', '/b', '/a'],
+      ['/home', '/b', '/a'],
     );
     assert.deepEqual(
       applyMove(tabs, 2, 1).map((t) => t.fullPath),
-      ['/dashboard', '/b', '/a'],
+      ['/home', '/b', '/a'],
     );
   });
 
@@ -207,7 +207,7 @@ describe('applyMove', () => {
     const tabs = [createHomeTab(), tab('/a'), tab('/b')];
     assert.deepEqual(
       applyMove(tabs, 1, 9).map((t) => t.fullPath),
-      ['/dashboard', '/b', '/a'],
+      ['/home', '/b', '/a'],
     );
     assert.equal(applyMove(tabs, 1, 1), tabs);
   });

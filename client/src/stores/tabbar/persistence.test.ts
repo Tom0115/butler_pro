@@ -14,7 +14,7 @@ function memoryStorage(initial: Record<string, string> = {}): TabbarStorage & { 
 
 function sampleTabs(): TabRecord[] {
   return [
-    { fullPath: '/dashboard', cacheName: 'Dashboard', title: '仪表盘', affix: true },
+    { fullPath: '/home', cacheName: 'Home', title: '首页', affix: true },
     { fullPath: '/product', cacheName: 'Product', title: '商品管理', affix: false },
     { fullPath: '/sale/new?customer=1', cacheName: 'SaleNew', title: '销售开单', affix: false, tabKey: 'sale-new' },
   ];

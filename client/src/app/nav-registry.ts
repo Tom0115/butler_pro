@@ -9,11 +9,11 @@ import { ROUTE_DEFS } from './route-defs';
 
 export const NAV_ENTRIES: readonly NavEntry[] = [
   {
-    kind: 'leaf',
-    key: 'dashboard',
+    kind: 'direct',
+    key: 'home',
     label: '首页',
     icon: 'home',
-    page: { kind: 'live', route: 'Dashboard' },
+    route: 'Home',
   },
   {
     kind: 'leaf',
@@ -130,6 +130,16 @@ export function assertNavRegistry(entries: readonly NavEntry[] = NAV_ENTRIES): v
     keys.add(key);
   };
 
+  const claimRoute = (route: string, where: string) => {
+    claim(route, where);
+    if (!Object.hasOwn(ROUTE_DEFS, route)) {
+      problems.push(`未知路由: ${String(route)}（${where}）`);
+    } else if (liveRoutes.has(route)) {
+      problems.push(`路由重复挂载: ${route}（${where}）`);
+    }
+    liveRoutes.add(route);
+  };
+
   const visitPage = (page: NavPage, where: string) => {
     if (page.kind === 'reserved') {
       claim(page.key, where);
@@ -140,13 +150,7 @@ export function assertNavRegistry(entries: readonly NavEntry[] = NAV_ENTRIES): v
       }
       return;
     }
-    claim(page.route, where);
-    if (!Object.hasOwn(ROUTE_DEFS, page.route)) {
-      problems.push(`未知路由: ${String(page.route)}（${where}）`);
-    } else if (liveRoutes.has(page.route)) {
-      problems.push(`路由重复挂载: ${page.route}（${where}）`);
-    }
-    liveRoutes.add(page.route);
+    claimRoute(page.route, where);
     if (page.quickAdd && !NAV_ACTION_IDS.includes(page.quickAdd)) {
       problems.push(`未知快捷操作: ${String(page.quickAdd)}（${where}）`);
     }
@@ -165,7 +169,9 @@ export function assertNavRegistry(entries: readonly NavEntry[] = NAV_ENTRIES): v
   for (const entry of entries) {
     claim(entry.key, `入口·${entry.label}`);
     if (!entry.label) problems.push(`入口 label 为空: ${entry.key}`);
-    if (entry.kind === 'leaf') {
+    if (entry.kind === 'direct') {
+      claimRoute(entry.route, `直达入口·${entry.key}`);
+    } else if (entry.kind === 'leaf') {
       visitPage(entry.page, `入口·${entry.key}`);
     } else {
       if (entry.sections.length === 0) problems.push(`入口分区为空: ${entry.key}`);

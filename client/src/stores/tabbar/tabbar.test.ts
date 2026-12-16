@@ -25,15 +25,15 @@ function memoryStorage(initial: Record<string, string> = {}): TabbarStorage & { 
 }
 
 const ROUTE_TABLE: Record<string, { name: string; meta: Record<string, unknown> }> = {
-  '/dashboard': { name: 'Dashboard', meta: { title: '仪表盘', affix: true } },
+  '/home': { name: 'Home', meta: { title: '首页', affix: true } },
   '/product': { name: 'Product', meta: { title: '商品管理' } },
   '/sale/new': { name: 'SaleNew', meta: { title: '销售开单', tabKey: 'sale-new' } },
 };
 
-function fakeRouter(currentFullPath = '/dashboard'): Router {
+function fakeRouter(currentFullPath = '/home'): Router {
   const current = route(
     currentFullPath,
-    ROUTE_TABLE[currentFullPath]?.name ?? 'Dashboard',
+    ROUTE_TABLE[currentFullPath]?.name ?? 'Home',
     (ROUTE_TABLE[currentFullPath]?.meta ?? {}) as RouteLocationNormalized['meta'],
   );
   return {
@@ -57,14 +57,14 @@ describe('useTabbarStore', () => {
   it('预置首页签：钉住不可关且占首位', () => {
     const store = useTabbarStore();
     assert.equal(store.tabs.length, 1);
-    assert.equal(store.tabs[0]?.title, '仪表盘');
+    assert.equal(store.tabs[0]?.title, '首页');
     assert.equal(store.tabs[0]?.affix, true);
   });
 
   it('cachedNames 随 openTab 即时派生：单次建签即入缓存集合', () => {
     const store = useTabbarStore();
     store.openTab(route('/product', 'Product', { title: '商品管理' }));
-    assert.deepEqual(store.cachedNames, ['Dashboard', 'Product']);
+    assert.deepEqual(store.cachedNames, ['Home', 'Product']);
     assert.equal(store.activeFullPath, '/product');
   });
 
@@ -74,7 +74,7 @@ describe('useTabbarStore', () => {
     store.openTab(route('/sale/new?customer=1', 'SaleNew', { title: '销售开单', tabKey: 'sale-new' }));
     assert.equal(store.tabs.length, 2);
     assert.equal(store.tabs[1]?.fullPath, '/sale/new?customer=1');
-    assert.deepEqual(store.cachedNames, ['Dashboard', 'SaleNew']);
+    assert.deepEqual(store.cachedNames, ['Home', 'SaleNew']);
   });
 
   it('hideTab 路由激活跟随但不入签', () => {
@@ -104,7 +104,7 @@ describe('useTabbarStore', () => {
 
   it('首页签不可关', () => {
     const store = useTabbarStore();
-    assert.equal(store.closeTab('/dashboard'), null);
+    assert.equal(store.closeTab('/home'), null);
     assert.equal(store.tabs.length, 1);
   });
 
@@ -116,7 +116,7 @@ describe('useTabbarStore', () => {
     const next = store.closeOthers('/customer');
     assert.deepEqual(
       store.tabs.map((t) => t.fullPath),
-      ['/dashboard', '/customer'],
+      ['/home', '/customer'],
     );
     assert.equal(next?.fullPath, '/customer');
   });
@@ -134,10 +134,10 @@ describe('useTabbarStore', () => {
     const next = store.closeAll();
     assert.deepEqual(
       store.tabs.map((t) => t.fullPath),
-      ['/dashboard'],
+      ['/home'],
     );
-    assert.equal(next?.fullPath, '/dashboard');
-    assert.deepEqual(store.cachedNames, ['Dashboard']);
+    assert.equal(next?.fullPath, '/home');
+    assert.deepEqual(store.cachedNames, ['Home']);
   });
 
   it('moveTab 换位且钉住签钉死首位区', () => {
@@ -145,11 +145,11 @@ describe('useTabbarStore', () => {
     store.openTab(route('/product', 'Product'));
     store.openTab(route('/customer', 'Customer'));
     store.moveTab(0, 2);
-    assert.equal(store.tabs[0]?.fullPath, '/dashboard');
+    assert.equal(store.tabs[0]?.fullPath, '/home');
     store.moveTab(1, 2);
     assert.deepEqual(
       store.tabs.map((t) => t.fullPath),
-      ['/dashboard', '/customer', '/product'],
+      ['/home', '/customer', '/product'],
     );
   });
 
@@ -158,8 +158,8 @@ describe('useTabbarStore', () => {
     store.openTab(route('/product', 'Product'));
     await store.refresh('/product');
     assert.equal(store.refreshTickFor('/product'), 1);
-    assert.equal(store.refreshTickFor('/dashboard'), 0);
-    assert.deepEqual(store.cachedNames, ['Dashboard', 'Product']);
+    assert.equal(store.refreshTickFor('/home'), 0);
+    assert.deepEqual(store.cachedNames, ['Home', 'Product']);
   });
 
   it('init 水合持久化签并过校正，死签丢弃、当前路由补签', () => {
@@ -167,7 +167,7 @@ describe('useTabbarStore', () => {
       [TABBAR_STORAGE_KEY]: JSON.stringify({
         v: 1,
         tabs: [
-          { fullPath: '/dashboard', cacheName: 'Dashboard', title: '仪表盘', affix: true },
+          { fullPath: '/home', cacheName: 'Home', title: '首页', affix: true },
           { fullPath: '/ghost/gone', cacheName: 'Ghost', title: '死签', affix: false },
           { fullPath: '/product', cacheName: 'ProductOld', title: '旧名', affix: false },
         ],
@@ -177,7 +177,7 @@ describe('useTabbarStore', () => {
     store.init(fakeRouter('/product'), storage);
     assert.deepEqual(
       store.tabs.map((t) => t.fullPath),
-      ['/dashboard', '/product'],
+      ['/home', '/product'],
     );
     assert.equal(store.tabs[1]?.cacheName, 'Product');
     assert.equal(store.tabs[1]?.title, '商品管理');
@@ -187,20 +187,20 @@ describe('useTabbarStore', () => {
   it('init 后页签变更落盘', async () => {
     const storage = memoryStorage();
     const store = useTabbarStore();
-    store.init(fakeRouter('/dashboard'), storage);
+    store.init(fakeRouter('/home'), storage);
     store.openTab(route('/product', 'Product', { title: '商品管理' }));
     await nextTick();
     const saved = JSON.parse(storage.dump()[TABBAR_STORAGE_KEY] ?? '') as { tabs: Array<{ fullPath: string }> };
     assert.deepEqual(
       saved.tabs.map((t) => t.fullPath),
-      ['/dashboard', '/product'],
+      ['/home', '/product'],
     );
   });
 
   it('init 幂等且无 storage 不炸', () => {
     const store = useTabbarStore();
-    store.init(fakeRouter('/dashboard'), null);
-    store.init(fakeRouter('/dashboard'), memoryStorage());
+    store.init(fakeRouter('/home'), null);
+    store.init(fakeRouter('/home'), memoryStorage());
     assert.equal(store.tabs.length, 1);
   });
 

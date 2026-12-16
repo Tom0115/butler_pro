@@ -36,6 +36,11 @@ export interface NavEntryBase {
   icon: IconName;
 }
 
+export interface NavEntryDirect extends NavEntryBase {
+  kind: 'direct';
+  route: RouteKey;
+}
+
 export interface NavEntryLeaf extends NavEntryBase {
   kind: 'leaf';
   page: NavPage;
@@ -46,4 +51,5 @@ export interface NavEntryGroup extends NavEntryBase {
   sections: readonly [NavSection, ...NavSection[]];
 }
 
-export type NavEntry = NavEntryLeaf | NavEntryGroup;
+export type NavEntry = NavEntryDirect | NavEntryLeaf | NavEntryGroup;
+export type NavEntryPanel = NavEntryLeaf | NavEntryGroup;
