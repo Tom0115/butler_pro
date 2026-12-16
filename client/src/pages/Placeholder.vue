@@ -56,6 +56,7 @@
           <ul class="mt-4 flex list-disc flex-col gap-1.5 pl-5 text-13 text-secondary">
             <li>分区标题浅灰并带细分隔线，条目常驻透明、悬停浅灰底并转品牌色。</li>
             <li>多分区面板双列排布，单页入口为单行快捷入口。</li>
+            <li>可新增条目悬停或聚焦时在行尾显现 +，点击直接进入新增。</li>
             <li>「规划中」入口为禁用占位，配灰底标签，不可点击。</li>
           </ul>
         </section>
@@ -85,24 +86,41 @@
                   {{ section.title }}
                 </p>
                 <div class="flex flex-col gap-1">
-                  <button
+                  <div
                     v-for="page in section.pages"
                     :key="page.key"
-                    type="button"
-                    :disabled="page.reserved"
-                    class="flex h-10 w-full items-center gap-2 rounded-control px-2 text-left text-14 transition"
-                    :class="page.reserved ? 'cursor-default text-secondary' : 'cursor-pointer text-strong hover:bg-surface-veil-hover hover:text-primary-text'"
+                    class="group/row flex h-10 w-full items-center rounded-control text-14 transition-colors"
+                    :class="page.reserved ? 'text-secondary' : 'text-strong hover:bg-surface-veil-hover hover:text-primary-text'"
                   >
-                    <span class="min-w-0 flex-1 truncate">{{ page.label }}</span>
-                    <span
-                      v-if="page.reserved"
-                      class="inline-flex h-5 shrink-0 items-center rounded-chip bg-surface-sunken px-1.5 text-12 font-medium text-secondary"
-                    >规划中</span>
-                    <span
-                      v-else-if="page.badge"
-                      class="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-error-bg px-1.5 text-12 font-medium text-error-text"
-                    >{{ page.badge }}</span>
-                  </button>
+                    <button
+                      type="button"
+                      :disabled="page.reserved"
+                      class="flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left"
+                      :class="page.reserved ? 'cursor-default' : 'cursor-pointer'"
+                    >
+                      <span class="min-w-0 flex-1 truncate">{{ page.label }}</span>
+                      <span
+                        v-if="page.reserved"
+                        class="inline-flex h-5 shrink-0 items-center rounded-chip bg-surface-sunken px-1.5 text-12 font-medium text-secondary"
+                      >规划中</span>
+                      <span
+                        v-else-if="page.badge"
+                        class="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-error-bg px-1.5 text-12 font-medium text-error-text"
+                      >{{ page.badge }}</span>
+                    </button>
+                    <button
+                      v-if="page.add"
+                      type="button"
+                      :aria-label="`新增${page.label}`"
+                      :title="`新增${page.label}`"
+                      class="mr-1 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-icon-secondary opacity-0 transition pointer-events-none hover:bg-surface-veil-hover hover:text-primary-text active:bg-surface-veil-pressed group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
+                    >
+                      <app-icon
+                        name="plus"
+                        class="text-16"
+                      />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -123,6 +141,7 @@ interface PanelPage {
   label: string;
   badge?: number;
   reserved?: boolean;
+  add?: boolean;
 }
 
 interface PanelSection {
@@ -176,7 +195,7 @@ const ENTRIES: PanelEntry[] = [
         title: '销售业务',
         pages: [
           { key: 'sale-new', label: '销售开单' },
-          { key: 'sale-list', label: '销售单列表' },
+          { key: 'sale-list', label: '销售单列表', add: true },
           { key: 'sale-return', label: '销售退货' },
         ],
       },
@@ -199,15 +218,15 @@ const ENTRIES: PanelEntry[] = [
         key: 'product',
         title: '商品档案',
         pages: [
-          { key: 'product', label: '商品管理' },
-          { key: 'product-brand', label: '品牌管理' },
+          { key: 'product', label: '商品管理', add: true },
+          { key: 'product-brand', label: '品牌管理', add: true },
           { key: 'product-unit', label: '单位管理' },
         ],
       },
       {
         key: 'customer',
         title: '客户档案',
-        pages: [{ key: 'customer', label: '客户管理' }],
+        pages: [{ key: 'customer', label: '客户管理', add: true }],
       },
     ],
   },
@@ -255,7 +274,7 @@ const ENTRIES: PanelEntry[] = [
       {
         key: 'account',
         title: '账号',
-        pages: [{ key: 'system-user', label: '用户管理' }],
+        pages: [{ key: 'system-user', label: '用户管理', add: true }],
       },
       {
         key: 'audit',
