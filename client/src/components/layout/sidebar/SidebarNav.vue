@@ -97,15 +97,3 @@ function onRailActivate(entry: NavEntry) {
   openPreviewImmediate(entry.key);
 }
 </script>
-
-<style scoped>
-.fly-panel {
-  transition: top var(--bp-fast) var(--bp-ease-standard);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fly-panel {
-    transition: none;
-  }
-}
-</style>
