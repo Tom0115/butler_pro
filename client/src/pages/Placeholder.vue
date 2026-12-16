@@ -108,6 +108,11 @@
                         class="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-error-bg px-1.5 text-12 font-medium text-error-text"
                       >{{ page.badge }}</span>
                     </button>
+                    <span
+                      v-if="page.add"
+                      aria-hidden="true"
+                      class="h-4 w-px shrink-0 bg-divider"
+                    />
                     <button
                       v-if="page.add"
                       type="button"
