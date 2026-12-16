@@ -107,18 +107,14 @@
                         class="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-error-bg px-1.5 text-12 font-medium text-error-text"
                       >{{ page.badge }}</span>
                     </button>
-                    <button
+                    <app-icon-button
                       v-if="page.add"
-                      type="button"
-                      :aria-label="`新增${page.label}`"
+                      name="plus"
+                      :label="`新增${page.label}`"
                       :title="`新增${page.label}`"
-                      class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-control text-icon-secondary transition hover:bg-surface-selected hover:text-primary-text active:bg-primary-border focus-visible:ring-2 focus-visible:ring-focus-ring"
-                    >
-                      <app-icon
-                        name="plus"
-                        class="text-16"
-                      />
-                    </button>
+                      size="lg"
+                      tone="accent"
+                    />
                   </div>
                 </div>
               </div>

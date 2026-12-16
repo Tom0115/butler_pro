@@ -1,20 +1,41 @@
-# AppIconButton——骨架静默图标按钮（canonical）
+# AppIconButton——全站唯一纯图标操作按钮（canonical）
 
-应用骨架的静默控件物种，与 n-button（命令物种）并列。**物种判据**：业务命令（提交/新建/删除/表格行内操作/弹窗按钮）一律 `n-button`——主题统一、语义色、loading/禁用/focus 全托管；应用骨架静默控件（侧栏收放、页签关闭钮、面板箭头）用本组件——形态自由、不占命令的视觉权重（naive 自家的 sider 触发条同理，非 n-button）。
-
-## 形态（组件独占，消费方禁改）
-
-32×32 图标块（h-8 w-8）、rounded-chip、text-16 图标（AppIcon 1em 跟随字号）、text-secondary 墨、cursor-pointer；hover `bg-surface-veil-hover + text-icon-strong`、按住（active）`bg-surface-veil-pressed`——态层墨纱（ink-900@8%/12%，M3 state layer）叠宿主面自动同族加深，白面渲染≈灰 100/灰 200 与 naive 按钮同款逻辑；不做焦点环（骨架控件不特殊指示焦点，命令按钮的 naive 环不适用于本物种）。
+纯图标可点击控件的唯一入口。**物种判据**：只有图标、没有文字的操作走本组件；带文字的业务命令（提交/新建/删除/行内文字操作/弹窗按钮）仍走 `n-button`；纯展示图标走 `app-icon`。页面不得再手写图标按钮的 hover/active/disabled/焦点环状态。
 
 ## API
 
 - `name: IconName` 必填——AppIcon 注册表闭合键，写错编译期红
-- `label: string` 必填——`aria-label`（图标钮可访问名，缺失编译期拦截）
-- `disabled?: boolean`——原生 disabled + text-disabled 墨
-- `type="button"` 恒定——防表单误提交；要提交/loading/语义色归 n-button，本组件不做
-- 透传（attr fallthrough）：`@click`、`aria-expanded`、`aria-controls`、`id`、定位类 class
+- `label?: string`——可选，存在时映射 `aria-label`；图标钮建议补，不强制
+- `disabled?: boolean`——原生禁用（button 宿主）或 `aria-disabled` + 去焦点（span 宿主）
+- `size?: 'xs' | 'md' | 'lg'`，默认 `'md'`
+- `tone?: 'default' | 'muted' | 'accent'`，默认 `'default'`
+- `as?: 'button' | 'span'`，默认 `'button'`——span 用于嵌在可点击容器内的场景（如页签关闭），组件自带 `role="button"`、`tabindex` 与 Enter/Space 键盘触发
+- 透传：`@click`、`aria-expanded`、`aria-controls`、`id`、`data-*`、`title`、布局类（`flex-none`、定位、margin）
+
+## 尺寸档
+
+| size | 命中盒 | 图标 | 圆角 | 消费点 |
+|---|---|---|---|---|
+| `xs` | 16×16 | 14 | `rounded-minor` | 页签关闭 |
+| `md` | 32×32 | 16 | `rounded-chip` | 侧栏收起、页签刷新（默认） |
+| `lg` | 40×40 | 16 | `rounded-control` | 面板条目行尾 + |
+
+不开放任意 px 值。出现新的真实尺寸需求时在 `variants.ts` 登记新档位、同步本表与单测，禁止调用方传 class 覆盖尺寸/圆角/图标字号。
+
+## 色调档
+
+| tone | 静止图标 | hover 图标 / 背景 | active 背景 | 禁用 |
+|---|---|---|---|---|
+| `default` | `icon-secondary` | `icon-strong` / `veil-hover` | `veil-pressed` | `icon-disabled` |
+| `muted` | `icon-placeholder` | `icon-secondary` / `veil-hover` | `veil-pressed` | `icon-disabled` |
+| `accent` | `icon-secondary` | `primary-text` / `surface-selected` | `primary-border` | `icon-disabled` |
+
+- 所有档位统一 `focus-visible:ring-2 ring-focus-ring`（仅键盘聚焦可见）。
+- 禁用态不带 hover/active 反馈，统一 `icon-disabled` 墨；span 宿主额外 `pointer-events-none`、`tabindex="-1"`、`aria-disabled="true"`。
+- 组件固定 `type="button"`（button 宿主），防表单误提交。
 
 ## 禁改与扩展
 
-- 消费方不得用 class 覆盖色板/尺寸；定位类（margin 等）可用
-- size 变体（如页签关闭钮的小态）、text 态：触发条件 = 第二个消费点真实落地，不预支
+- 消费方不得用 class 覆盖色调/尺寸/圆角/图标字号；只允许布局类。
+- 不承载 `loading`、语义色（danger/success）、`type="submit"`、文字与插槽；这些归 `n-button`。
+- 图标名必须先进 `app-icon/icons.ts` 注册表。

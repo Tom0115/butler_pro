@@ -38,18 +38,15 @@
             class="text-14"
           />
           <span class="max-w-40 truncate">{{ tabTitleOf(tab) }}</span>
-          <span
+          <app-icon-button
             v-if="isClosable(tab)"
-            role="button"
-            aria-label="关闭页签"
-            class="flex h-4 w-4 items-center justify-center rounded-minor text-icon-placeholder transition-colors hover:bg-surface-veil-hover hover:text-icon-secondary"
+            as="span"
+            name="x"
+            label="关闭页签"
+            size="xs"
+            tone="muted"
             @click.stop="closeAndNavigate(tab)"
-          >
-            <app-icon
-              name="x"
-              class="text-14"
-            />
-          </span>
+          />
         </div>
       </div>
       <div
