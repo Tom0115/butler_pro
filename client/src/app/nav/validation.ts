@@ -1,6 +1,6 @@
-import { isNavActionId } from './nav-actions';
-import { isNavBadgeToken, type NavEntry, type NavPage, type NavSection } from './nav-types';
-import { ROUTE_DEFS } from './route-defs';
+import { isNavActionId } from './actions';
+import { isNavBadgeToken, type NavEntry, type NavPage, type NavSection } from './types';
+import { ROUTE_DEFS } from '../route-defs';
 
 export type NavProblemCode =
   | 'duplicate-key'

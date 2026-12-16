@@ -1,7 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { NAV_ENTRIES } from '@/app/nav-registry';
-import { findEntryByKey } from '@/app/nav-selectors';
-import type { NavEntryPanel } from '@/app/nav-types';
+import { NAV_ENTRIES } from '@/app/nav/registry';
+import { findEntryByKey } from '@/app/nav/selectors';
+import type { NavEntryPanel } from '@/app/nav/types';
 import { scale } from '@/styles/tokens';
 
 const RESET_DELAY = Number.parseFloat(scale.motion.sidebarPanelClose);

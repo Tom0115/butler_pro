@@ -1,6 +1,6 @@
 import { message } from '@/api/toast';
-import type { NavActionHandlers } from '@/app/nav-actions';
-import { createNavActionHandlers } from '@/app/nav-action-handlers';
+import type { NavActionHandlers } from '@/app/nav/actions';
+import { createNavActionHandlers } from '@/app/nav/action-handlers';
 
 export function useNavActions(): NavActionHandlers {
   const router = useRouter();

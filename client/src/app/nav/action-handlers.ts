@@ -1,5 +1,5 @@
-import type { NavActionHandlers } from './nav-actions';
-import { BRAND_EDIT_ROUTE, type RouteKey } from './route-defs';
+import type { NavActionHandlers } from './actions';
+import { BRAND_EDIT_ROUTE, type RouteKey } from '../route-defs';
 
 export interface NavActionDeps {
   navigate: (target: string | { name: RouteKey }) => void;

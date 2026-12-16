@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import type { NavEntry } from '@/app/nav-types';
+import type { NavEntry } from '@/app/nav/types';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
 import SidebarRailItem from './SidebarRailItem.vue';
 

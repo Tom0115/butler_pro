@@ -1,6 +1,6 @@
-import type { IconName } from '../components/ui/app-icon/icons';
-import type { NavActionId } from './nav-actions';
-import type { RouteKey } from './route-defs';
+import type { IconName } from '../../components/ui/app-icon/icons';
+import type { NavActionId } from './actions';
+import type { RouteKey } from '../route-defs';
 
 export const NAV_BADGE_TOKENS = ['stock-alert'] as const;
 

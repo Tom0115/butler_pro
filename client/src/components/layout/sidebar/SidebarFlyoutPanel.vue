@@ -30,9 +30,9 @@
 </template>
 
 <script setup lang="ts">
-import type { NavActionId } from '@/app/nav-actions';
-import type { NavBadgeCounts, NavEntryPanel } from '@/app/nav-types';
-import { badgeCountOf } from '@/app/nav-selectors';
+import type { NavActionId } from '@/app/nav/actions';
+import type { NavBadgeCounts, NavEntryPanel } from '@/app/nav/types';
+import { badgeCountOf } from '@/app/nav/selectors';
 import type { RouteKey } from '@/app/route-defs';
 import { scale } from '@/styles/tokens';
 import SidebarPanelItem from './SidebarPanelItem.vue';

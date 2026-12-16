@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { NAV_ENTRIES } from './nav-registry';
-import { badgeCountOf, findEntryByKey, pageTitle } from './nav-selectors';
+import { NAV_ENTRIES } from './registry';
+import { badgeCountOf, findEntryByKey, pageTitle } from './selectors';
 
 describe('nav-selectors', () => {
   it('pageTitle 从事实表按 route 取显示名', () => {

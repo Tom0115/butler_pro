@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { NAV_ENTRIES, assertNavRegistry } from './nav-registry';
-import type { NavEntry } from './nav-types';
-import { validateNavRegistry, type NavProblemCode } from './nav-validation';
-import { ROUTE_DEFS } from './route-defs';
+import { NAV_ENTRIES, assertNavRegistry } from './registry';
+import type { NavEntry } from './types';
+import { validateNavRegistry, type NavProblemCode } from './validation';
+import { ROUTE_DEFS } from '../route-defs';
 
 const codes = (entries: readonly NavEntry[], routeDefs?: Parameters<typeof validateNavRegistry>[1]): NavProblemCode[] =>
   validateNavRegistry(entries, routeDefs).map((problem) => problem.code);

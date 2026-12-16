@@ -1,5 +1,5 @@
 import App from './App.vue';
-import { assertNavRegistry } from './app/nav-registry';
+import { assertNavRegistry } from './app/nav/registry';
 import { router } from './app/router';
 import './styles/index.css';
 

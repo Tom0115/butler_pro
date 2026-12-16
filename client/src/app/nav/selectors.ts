@@ -1,5 +1,5 @@
-import type { NavBadgeCounts, NavEntry, NavPage } from './nav-types';
-import { ROUTE_DEFS } from './route-defs';
+import type { NavBadgeCounts, NavEntry, NavPage } from './types';
+import { ROUTE_DEFS } from '../route-defs';
 
 export function findEntryByKey(entries: readonly NavEntry[], key: string): NavEntry | null {
   return entries.find((entry) => entry.key === key) ?? null;

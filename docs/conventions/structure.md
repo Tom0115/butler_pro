@@ -122,7 +122,7 @@ butler-pro/
 ├── client/                  # @butler/client：Vue 3 前端
 │   └── src/                 #  App.vue / main.ts 在根
 │       ├── api/             # 类型化 apiClient + define-api + 按域 API 模块（auth/product/sales…）+ toast（discrete 三件）
-│       ├── app/             # 应用骨架层：route-defs.ts 事实表 + nav-types/nav-registry/nav-selectors/nav-actions/nav-validation 导航数据层 + router.ts 路由装配（component map / catch-all / title 同步）；侧栏壳在 components/layout/sidebar/（契约见 client/src/app/README.md；登录守卫落地时加 guards.ts）
+│       ├── app/             # 应用骨架层：route-defs.ts 事实表 + nav/（types/registry/selectors/actions/action-handlers/validation）导航数据层 + router.ts 路由装配（component map / catch-all / title 同步）；侧栏壳在 components/layout/sidebar/（契约见 client/src/app/README.md；登录守卫落地时加 guards.ts）
 │       ├── components/      # 全局复用件四桶：domain / layout / shells / ui（见下）
 │       ├── composables/     # 通用组合式（usePermission / usePagination / confirmWithReason / tabGuard 等）
 │       ├── pages/           # 路由页（SFC），按菜单模块分目录；页面私有件留在页面目录内

@@ -32,9 +32,9 @@
 </template>
 
 <script setup lang="ts">
-import { runNavAction, type NavActionId } from '@/app/nav-actions';
-import { NAV_ENTRIES } from '@/app/nav-registry';
-import type { NavEntry } from '@/app/nav-types';
+import { runNavAction, type NavActionId } from '@/app/nav/actions';
+import { NAV_ENTRIES } from '@/app/nav/registry';
+import type { NavEntry } from '@/app/nav/types';
 import type { RouteKey } from '@/app/route-defs';
 import { useNavActions } from '@/composables/use-nav-actions';
 import { useNavBadges } from '@/composables/use-nav-badges';

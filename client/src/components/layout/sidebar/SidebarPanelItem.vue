@@ -24,9 +24,9 @@
 </template>
 
 <script setup lang="ts">
-import type { NavActionId } from '@/app/nav-actions';
-import type { NavPage } from '@/app/nav-types';
-import { pageTitle } from '@/app/nav-selectors';
+import type { NavActionId } from '@/app/nav/actions';
+import type { NavPage } from '@/app/nav/types';
+import { pageTitle } from '@/app/nav/selectors';
 import type { RouteKey } from '@/app/route-defs';
 import AppIconButton from '@/components/ui/app-icon-button/AppIconButton.vue';
 

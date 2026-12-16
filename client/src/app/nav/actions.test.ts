@@ -7,7 +7,7 @@ import {
   type NavActionHandler,
   type NavActionHandlers,
   type NavActionId,
-} from './nav-actions';
+} from './actions';
 
 describe('runNavAction', () => {
   it('token 列表唯一且类型守卫有效', () => {

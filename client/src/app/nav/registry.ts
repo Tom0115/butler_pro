@@ -1,5 +1,5 @@
-import { validateNavRegistry } from './nav-validation';
-import { type NavEntry } from './nav-types';
+import { validateNavRegistry } from './validation';
+import { type NavEntry } from './types';
 
 export const NAV_ENTRIES = [
   {

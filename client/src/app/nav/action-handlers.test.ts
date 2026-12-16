@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createNavActionHandlers } from './nav-action-handlers';
-import { NAV_ACTION_IDS, runNavAction } from './nav-actions';
-import { BRAND_EDIT_ROUTE } from './route-defs';
+import { createNavActionHandlers } from './action-handlers';
+import { NAV_ACTION_IDS, runNavAction } from './actions';
+import { BRAND_EDIT_ROUTE } from '../route-defs';
 
 describe('createNavActionHandlers', () => {
   function setup() {
