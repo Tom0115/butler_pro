@@ -38,8 +38,7 @@ export const scaleSpec = {
   layout: {
     header: 48,
     tabbar: 40,
-    sidebar: 208,
-    sidebarCollapsed: 64,
+    sidebar: 104,
   },
   radius: {
     xs: '2px',

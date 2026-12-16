@@ -1,121 +1,182 @@
-import type { IconName } from '../components/ui/app-icon/icons';
-import type { RouteKey } from './route-defs';
-
-export type BadgeToken = 'stock-alert';
-
-export interface NavLeafLive {
-  phase: 'live';
-  route: RouteKey;
-  icon: IconName;
-  badge?: BadgeToken;
-}
-
-export interface NavLeafReserved {
-  phase: 'reserved';
-  key: string;
-  label: string;
-  icon?: IconName;
-}
-
-export type NavLeaf = NavLeafLive | NavLeafReserved;
-
-export interface NavChildLive {
-  phase: 'live';
-  route: RouteKey;
-  badge?: BadgeToken;
-}
-
-export interface NavChildReserved {
-  phase: 'reserved';
-  key: string;
-  label: string;
-}
-
-export type NavChild = NavChildLive | NavChildReserved;
-
-export interface NavParent {
-  key: string;
-  label: string;
-  icon: IconName;
-  children: readonly NavChild[];
-}
-
-export type NavEntry = NavLeaf | NavParent;
+import { NAV_ACTION_IDS } from './nav-actions';
+import {
+  NAV_BADGE_TOKENS,
+  type NavEntry,
+  type NavPage,
+  type NavSection,
+} from './nav-types';
+import { ROUTE_DEFS } from './route-defs';
 
 export const NAV_ENTRIES: readonly NavEntry[] = [
-  { phase: 'live', route: 'Dashboard', icon: 'home' },
-  { phase: 'live', route: 'StockList', icon: 'package', badge: 'stock-alert' },
   {
+    kind: 'leaf',
+    key: 'dashboard',
+    label: '首页',
+    icon: 'home',
+    page: { kind: 'live', route: 'Dashboard' },
+  },
+  {
+    kind: 'leaf',
+    key: 'stock',
+    label: '库存',
+    icon: 'package',
+    page: { kind: 'live', route: 'StockList', badge: 'stock-alert' },
+  },
+  {
+    kind: 'group',
     key: 'sale',
     label: '销售',
     icon: 'shopping-cart',
-    children: [
-      { phase: 'live', route: 'SaleNew' },
-      { phase: 'live', route: 'SaleList' },
-      { phase: 'live', route: 'SaleReturn' },
+    sections: [
+      {
+        key: 'sale-biz',
+        title: '销售业务',
+        pages: [
+          { kind: 'live', route: 'SaleNew' },
+          { kind: 'live', route: 'SaleList', quickAdd: 'sale-create' },
+          { kind: 'live', route: 'SaleReturn' },
+        ],
+      },
+      {
+        key: 'sale-analysis',
+        title: '销售分析',
+        pages: [
+          { kind: 'reserved', key: 'sale-summary', label: '销售汇总' },
+          { kind: 'reserved', key: 'sale-rank', label: '销售排行' },
+        ],
+      },
     ],
   },
   {
+    kind: 'group',
     key: 'archive',
     label: '档案',
     icon: 'archive',
-    children: [
-      { phase: 'live', route: 'Product' },
-      { phase: 'live', route: 'ProductBrand' },
-      { phase: 'live', route: 'ProductUnit' },
-      { phase: 'live', route: 'Customer' },
+    sections: [
+      {
+        key: 'archive-product',
+        title: '商品档案',
+        pages: [
+          { kind: 'live', route: 'Product', quickAdd: 'product-create' },
+          { kind: 'live', route: 'ProductBrand', quickAdd: 'brand-create' },
+          { kind: 'live', route: 'ProductUnit' },
+        ],
+      },
+      {
+        key: 'archive-customer',
+        title: '客户档案',
+        pages: [{ kind: 'live', route: 'Customer', quickAdd: 'customer-create' }],
+      },
     ],
   },
-  { phase: 'live', route: 'StockFlow', icon: 'repeat' },
   {
+    kind: 'leaf',
+    key: 'flow',
+    label: '流水',
+    icon: 'repeat',
+    page: { kind: 'live', route: 'StockFlow' },
+  },
+  {
+    kind: 'group',
     key: 'purchase',
     label: '采购',
     icon: 'truck',
-    children: [
-      { phase: 'reserved', key: 'purchase-supplier', label: '供应商管理' },
-      { phase: 'reserved', key: 'purchase-order', label: '采购单' },
-      { phase: 'reserved', key: 'purchase-return', label: '采购退货' },
+    sections: [
+      {
+        key: 'purchase-biz',
+        title: '采购业务',
+        pages: [
+          { kind: 'reserved', key: 'purchase-order', label: '采购单' },
+          { kind: 'reserved', key: 'purchase-return', label: '采购退货' },
+        ],
+      },
+      {
+        key: 'purchase-base',
+        title: '基础数据',
+        pages: [
+          { kind: 'reserved', key: 'purchase-supplier', label: '供应商管理' },
+          { kind: 'reserved', key: 'purchase-supplier-cat', label: '供应商分类' },
+        ],
+      },
     ],
   },
   {
+    kind: 'group',
     key: 'system',
     label: '系统',
     icon: 'settings',
-    children: [
-      { phase: 'live', route: 'SystemUser' },
-      { phase: 'live', route: 'SystemAuditLog' },
+    sections: [
+      {
+        key: 'system-account',
+        title: '账号',
+        pages: [{ kind: 'live', route: 'SystemUser', quickAdd: 'user-create' }],
+      },
+      {
+        key: 'system-audit',
+        title: '审计',
+        pages: [{ kind: 'live', route: 'SystemAuditLog' }],
+      },
     ],
   },
 ];
 
-export function assertNavRegistry(): void {
+export function assertNavRegistry(entries: readonly NavEntry[] = NAV_ENTRIES): void {
   const problems: string[] = [];
-  const menuKeys = new Set<string>();
+  const keys = new Set<string>();
+  const liveRoutes = new Set<string>();
+
   const claim = (key: string, source: string) => {
-    if (menuKeys.has(key)) {
-      problems.push(`菜单 key 重复: ${key}（${source}）`);
-    }
-    menuKeys.add(key);
+    if (keys.has(key)) problems.push(`导航 key 重复: ${key}（${source}）`);
+    keys.add(key);
   };
-  for (const entry of NAV_ENTRIES) {
-    if ('children' in entry) {
-      claim(entry.key, entry.label);
-      if (entry.children.length === 0) {
-        problems.push(`子菜单为空: ${entry.key}`);
+
+  const visitPage = (page: NavPage, where: string) => {
+    if (page.kind === 'reserved') {
+      claim(page.key, where);
+      if (!page.label) problems.push(`预留页 label 为空: ${page.key}（${where}）`);
+      if ('quickAdd' in page) problems.push(`预留页不允许配置快捷操作: ${page.key}（${where}）`);
+      if (page.badge && !NAV_BADGE_TOKENS.includes(page.badge)) {
+        problems.push(`未知徽标 token: ${String(page.badge)}（${where}）`);
       }
-      for (const child of entry.children) {
-        if (child.phase === 'live') {
-          claim(child.route, entry.label);
-        } else {
-          claim(child.key, entry.label);
-        }
-      }
-    } else if (entry.phase === 'live') {
-      claim(entry.route, '顶层');
+      return;
+    }
+    claim(page.route, where);
+    if (!Object.hasOwn(ROUTE_DEFS, page.route)) {
+      problems.push(`未知路由: ${String(page.route)}（${where}）`);
+    } else if (liveRoutes.has(page.route)) {
+      problems.push(`路由重复挂载: ${page.route}（${where}）`);
+    }
+    liveRoutes.add(page.route);
+    if (page.quickAdd && !NAV_ACTION_IDS.includes(page.quickAdd)) {
+      problems.push(`未知快捷操作: ${String(page.quickAdd)}（${where}）`);
+    }
+    if (page.badge && !NAV_BADGE_TOKENS.includes(page.badge)) {
+      problems.push(`未知徽标 token: ${String(page.badge)}（${where}）`);
+    }
+  };
+
+  const visitSection = (section: NavSection, entryKey: string) => {
+    claim(section.key, `分区·${entryKey}`);
+    if (!section.title) problems.push(`分区标题为空: ${section.key}（${entryKey}）`);
+    if (section.pages.length === 0) problems.push(`分区页面为空: ${section.key}（${entryKey}）`);
+    for (const page of section.pages) visitPage(page, `分区·${section.key}`);
+  };
+
+  for (const entry of entries) {
+    claim(entry.key, `入口·${entry.label}`);
+    if (!entry.label) problems.push(`入口 label 为空: ${entry.key}`);
+    if (entry.kind === 'leaf') {
+      visitPage(entry.page, `入口·${entry.key}`);
     } else {
-      claim(entry.key, entry.label);
+      if (entry.sections.length === 0) problems.push(`入口分区为空: ${entry.key}`);
+      for (const section of entry.sections) visitSection(section, entry.key);
     }
   }
+
+  for (const routeKey of Object.keys(ROUTE_DEFS)) {
+    if (!liveRoutes.has(routeKey)) problems.push(`路由未挂载到导航: ${routeKey}`);
+  }
+
   if (problems.length) {
     throw new Error(`[nav-registry] 断言失败：\n${problems.map((p) => `  - ${p}`).join('\n')}`);
   }

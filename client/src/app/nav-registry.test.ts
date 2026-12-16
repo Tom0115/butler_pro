@@ -1,43 +1,102 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assertNavRegistry, NAV_ENTRIES, type NavEntry } from './nav-registry';
-
-function isParent(entry: NavEntry): entry is Extract<NavEntry, { children: unknown }> {
-  return 'children' in entry;
-}
+import { assertNavRegistry, NAV_ENTRIES } from './nav-registry';
+import type { NavEntry } from './nav-types';
+import { ROUTE_DEFS } from './route-defs';
 
 describe('NAV_ENTRIES', () => {
-  it('断言通过（菜单 key 全局唯一 / 子菜单非空）', () => {
+  it('断言通过（key 全局唯一 / 路由恰好各挂一次 / 结构非空）', () => {
     assert.doesNotThrow(() => assertNavRegistry());
   });
 
-  it('两层封顶：子项不再携带 children', () => {
+  it('叶子与分组为判别联合：leaf 带 page，group 带 sections', () => {
     for (const entry of NAV_ENTRIES) {
-      if (isParent(entry)) {
-        for (const child of entry.children) {
-          assert.equal('children' in child, false);
+      if (entry.kind === 'leaf') {
+        assert.equal('sections' in entry, false);
+        assert.equal(entry.page.kind === 'live' || entry.page.kind === 'reserved', true);
+      } else {
+        assert.equal('page' in entry, false);
+        assert.ok(entry.sections.length > 0);
+        for (const section of entry.sections) {
+          assert.ok(section.pages.length > 0);
         }
       }
     }
   });
 
-  it('live 条目无 label 字段（显示名恒取事实表 title，无漂移面）', () => {
-    for (const entry of NAV_ENTRIES) {
-      if (isParent(entry)) continue;
-      if (entry.phase !== 'live') continue;
-      assert.equal('label' in entry, false);
-    }
+  it('所有 ROUTE_DEFS 路由恰好出现在一个 live page', () => {
+    const seen = new Set<string>();
+    const visit = (entry: NavEntry) => {
+      if (entry.kind === 'leaf') {
+        if (entry.page.kind === 'live') {
+          assert.equal(seen.has(entry.page.route), false);
+          seen.add(entry.page.route);
+        }
+        return;
+      }
+      for (const section of entry.sections) {
+        for (const page of section.pages) {
+          if (page.kind === 'live') {
+            assert.equal(seen.has(page.route), false);
+            seen.add(page.route);
+          }
+        }
+      }
+    };
+    NAV_ENTRIES.forEach(visit);
+    assert.deepEqual([...seen].sort(), Object.keys(ROUTE_DEFS).sort());
   });
 
-  it('reserved 条目必无 route 字段', () => {
-    for (const entry of NAV_ENTRIES) {
-      if (isParent(entry)) {
-        for (const child of entry.children) {
-          if (child.phase === 'reserved') assert.equal('route' in child, false);
-        }
-      } else if (entry.phase === 'reserved') {
-        assert.equal('route' in entry, false);
-      }
-    }
+  it('重复 key 断言失败', () => {
+    const broken: NavEntry[] = [
+      {
+        kind: 'leaf',
+        key: 'dup',
+        label: '甲',
+        icon: 'home',
+        page: { kind: 'live', route: 'Dashboard' },
+      },
+      {
+        kind: 'leaf',
+        key: 'dup',
+        label: '乙',
+        icon: 'home',
+        page: { kind: 'live', route: 'StockList' },
+      },
+    ];
+    assert.throws(() => assertNavRegistry(broken), /导航 key 重复/);
+  });
+
+  it('路由漏挂断言失败', () => {
+    const broken: NavEntry[] = [
+      {
+        kind: 'leaf',
+        key: 'dashboard',
+        label: '首页',
+        icon: 'home',
+        page: { kind: 'live', route: 'Dashboard' },
+      },
+    ];
+    assert.throws(() => assertNavRegistry(broken), /路由未挂载到导航/);
+  });
+
+  it('路由重复挂载断言失败', () => {
+    const broken: NavEntry[] = [
+      {
+        kind: 'leaf',
+        key: 'dashboard',
+        label: '首页',
+        icon: 'home',
+        page: { kind: 'live', route: 'Dashboard' },
+      },
+      {
+        kind: 'leaf',
+        key: 'dup-route',
+        label: '重复',
+        icon: 'home',
+        page: { kind: 'live', route: 'Dashboard' },
+      },
+    ];
+    assert.throws(() => assertNavRegistry(broken), /路由重复挂载/);
   });
 });

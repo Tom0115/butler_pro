@@ -1,0 +1,15 @@
+# 侧栏壳（canonical）
+
+新侧栏壳拆分为轨道 + 浮层面板两组展示件，由 `SidebarNav.vue` 与 `use-sidebar-nav.ts` 统一编排；消费 `@/app/nav-registry` 与 `@/app/nav-selectors`，不持有本地导航配置。
+
+- `SidebarNav.vue`：壳入口（挂在 `AppLayout`），持有数据接线、路由导航、badge fixture 与 action handler 注册；根 `relative flex h-full shrink-0`，轨道宽 `w-sidebar`，面板 `absolute left-full ml-2`（8px）相对根展开。
+- `SidebarRail.vue` / `SidebarRailItem.vue`：轨道视觉与按钮（`AppIcon` 图标 + 两字词）；`active` 由路由派生，hover 只触发展开不夺选中态。
+- `SidebarFlyoutPanel.vue` / `SidebarPanelSection.vue` / `SidebarPanelItem.vue`：浮层卡片（`rounded-overlay` + `shadow-overlay`）、分区标题分组（14px 常规浅灰 + 标题下 1px 分隔线）、页面行（常驻透明、hover `surface-selected` + `primary-text`、预留项 disabled + 规划中 chip、`AppIconButton(size="lg" tone="accent")` 快捷新增）。
+- `use-sidebar-nav.ts`：预览态/选中态分离；默认关闭；离开与进入面板 140ms 收起延迟；面板纵向跟随悬停项居中，minTop = `header + tabbar + 8`，底部留 12px；Esc、focusout、路由变化收起。
+
+## 行为契约
+
+- 叶子入口点击直达其唯一 live 页；分组入口点击展开面板。
+- 面板在线页点击后 `router.push({ name: route })` 并收起；预留页不可点击；快捷新增只上抛 action token，由 `SidebarNav.vue` 的 `NavActionHandlers` 执行后收起。
+- 面板仅通过 hover/focus 打开，不默认常驻，不覆盖页签栏；浮层层级走 `z-(--bp-z-dropdown)`。
+- 旧 `components/layout/SidebarNav.vue`、`app/nav-adapter.ts`、`stores/layout.ts`（折叠态）已删除；不要再引入第二份导航树或 naive 菜单适配。

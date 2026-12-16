@@ -19,6 +19,7 @@
 </template>
 
 <script setup lang="ts">
+import SidebarNav from '@/components/layout/sidebar/SidebarNav.vue';
 import { useTabbarStore } from '@/stores/tabbar';
 
 defineOptions({ name: 'AppLayout' });

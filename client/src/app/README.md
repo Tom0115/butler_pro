@@ -1,50 +1,39 @@
 # 应用骨架层（canonical）
 
-两层边界：**数据层**（route-defs / nav-registry，零 vue-router 与 naive 依赖，纯数据 + 纯函数，node:test 直测）与**装配层**（router.ts 路由工厂、nav-adapter 唯一 naive 菜单适配）。RouteKey 是全系统唯一导航标识符：路由 `name`、n-menu 的 `key`、高亮 `value`、`router.push` 参数、页签 key 全是它。菜单 key 空间全局唯一（父菜单 key / reserved key / RouteKey 共用）；非路由成员（父 key、reserved key）永不成为导航目标——由消费端 `Object.hasOwn(ROUTE_DEFS, key)` 守卫保证，不依赖 naive 对父/disabled 节点的触发行为。
+两层边界：**数据层**（route-defs / nav-types / nav-actions / nav-registry / nav-selectors，零 vue-router 与 naive 依赖，纯数据 + 纯函数，node:test 直测）与**装配层**（router.ts 路由工厂 + `components/layout/sidebar/` 导航壳）。RouteKey 是全系统唯一导航标识符：路由 `name`、`router.push` 参数、页签 key 全是它。导航节点 key 全局唯一（入口 key / 分区 key / live route / reserved key 共用同一命名空间）；非路由成员永不成为导航目标。
 
 ## 数据层
 
-- `route-defs.ts` 路由事实表：`ROUTE_DEFS: RouteKey → { path, title }`，**显示名单源**（每个键必有路由记录与菜单可见面）。只收可导航路由；详情/编辑类非导航路由在 `router.ts` 显式追加，带 `meta.activeNav` 指回所属列表项（缺省高亮自身）。
-- `nav-registry.ts` 导航事实表：`NAV_ENTRIES` 有序树，判别联合——顶层 `NavLeaf`（live 必带图标、显示名恒等于事实表 title，**无 label 字段防漂移**）与 `NavParent`（key/label/icon/children）；`NavChild` 无 children 字段，**两层封顶由类型保证**。reserved 条目无路由、灰置占位。badge 只声明槽位（`badge?: BadgeToken`），数值由运行时 store 提供 map，接入时在消费端经 render-label 呈现。
-- `assertNavRegistry()` 只守类型无法保证的两条——菜单 key 全局唯一（父/reserved 是裸 string，可与 RouteKey 碰撞）、子菜单非空；live 路由合法性由 `RouteKey = keyof ROUTE_DEFS` 编译期保证，不设运行时检查。`main.ts` 启动显式调用 fail-fast，单测兜全量（变异验证：重复 key 用例变红）。
+- `route-defs.ts` 路由事实表：`ROUTE_DEFS: RouteKey → { path, title }`，**显示名单源**。只收可导航路由；详情/编辑类非导航路由在 `router.ts` 显式追加，带 `meta.activeNav` 指回所属列表项。
+- `nav-types.ts` 导航模型：`NavEntry = NavEntryLeaf | NavEntryGroup`（判别字段 `kind`），`NavPage = NavPageLive | NavPageReserved`（判别字段 `kind`）。leaf 直接带 `page`，group 带非空 `sections`（section 带非空 `pages`）；live 页只有 `route`（标题恒取 `ROUTE_DEFS[route].title`，无 label 防漂移），reserved 页带 `key/label` 且类型上不允许 `quickAdd`；`badge` 只声明 `NavBadgeToken` 槽位，数量由运行时 map 注入。
+- `nav-actions.ts` 快捷操作：`NavActionId` 闭合联合 + `NavActionHandlers = Record<NavActionId, () => void>` + `runNavAction`。页面只挂 token，路由跳转/弹窗由壳层注册的 handler 决定。
+- `nav-registry.ts` 导航事实表：`NAV_ENTRIES` 有序树，数组顺序即展示顺序；`assertNavRegistry()` 启动 fail-fast（main.ts 调用）守类型保证不了的约束——全树 key 全局唯一、每个 RouteKey 在导航树恰好挂载一次、entry/section/pages 非空、title/label 非空、预留页不挂快捷操作、badge/action token 合法。
+- `nav-selectors.ts` 纯查询：`entryPages`、`pageKeyOf`、`pageTitle`、`badgeCountOf`（非正数/缺失返回 undefined）、`findEntryKeyByRoute`（当前路由反查高亮入口）。
 
-## 装配层
+## 装配层：侧栏壳（components/layout/sidebar/）
 
-- `router.ts` 路由工厂：子路由由 ROUTE_DEFS 派生（path/name/meta.title 一表三用）；`pageComponents: Partial<Record<RouteKey, Component>>` 缺省 Placeholder，真实页面就绪逐键替换（可懒加载）；顶层 catch-all `/:pathMatch(.*)*` 重定向 Dashboard（未知路径不留空白主区）；`afterEach` 同步 `document.title`（有 meta.title 取「页名 · 管家进销存」，否则品牌名）。登录守卫落地时独立成 `guards.ts` 并在 router 上注册，不进本文件。
-- `nav-adapter.ts`：纯函数 `toMenuOptions(entries, renderIcon?) → MenuOption[]`，单一 `nodeOption` 构建器处理 NavLeaf|NavChild（`'icon' in node` 类型收窄），reserved → `disabled: true`。图标渲染器注入式——适配层不 import 任何组件/图标，纯数据 node 可测。
+- `SidebarNav.vue`：壳入口，挂在 `AppLayout` 与 `<main>` 平级；根容器 `relative flex h-full shrink-0`，轨道宽度消费 `w-sidebar`（layout token 104px），浮层面板 `absolute left-full ml-2`（距轨道 8px）相对根展开；接数据层、路由导航、badge fixture 与 action handler 注册。
+- `SidebarRail.vue` / `SidebarRailItem.vue`：纯展示轨道与按钮；向上抛 `preview` / `leave` / `activate`。
+- `SidebarFlyoutPanel.vue` / `SidebarPanelSection.vue` / `SidebarPanelItem.vue`：浮层卡片、分区列表、页面行（含 `AppIconButton` 加号、预留禁用态、badge 角标）；只向上抛 `navigate` / `quick-add`，不碰 router。
+- `use-sidebar-nav.ts`：状态机——`activeKey` 由路由派生（`route.meta.activeNav ?? route.name` 经 `findEntryKeyByRoute`），`openEntry` 是 hover/focus 预览态；两者分离，预览不改写选中高亮。默认关闭；离开轨道与面板 140ms 后收起；面板纵向跟随悬停项居中，minTop 为 `header + tabbar + 8`（不盖顶部 chrome）、底部留 12px；Esc / focusout 关门；路由变化自动收起。
+- 交互口径：叶子入口点击直达其唯一 live 页；分组入口点击展开面板；面板页点击 `router.push({ name: route })` 后收起；快捷新增走 `runNavAction` 后收起；预留页 disabled。旧 naive 侧栏、`stores/layout.ts` 折叠态与 `nav-adapter`（naive 菜单适配）已退役。
 
-## 消费契约（SidebarNav）
+## 扩展剧本：新增页面 / 导航
 
-`n-menu` 直喂 `:options`，`:value = route.meta.activeNav ?? route.name`，`@update:value → Object.hasOwn(ROUTE_DEFS, key) 通过才 router.push({ name: key })`。父菜单 key 仅作折叠标识、永不做导航目标。
-
-折叠态由 `stores/layout.ts` 驱动（`sidebarCollapsed` / `toggleSidebar`，会话内状态不持久化）：aside 宽 208px↔64px 过渡、品牌区缩为占位图标、footer 收放按钮（chevrons 方向随态），`n-menu` 吃 `collapsed / collapsed-width / collapsed-icon-size` 三件套，折叠态父组走 naive 浮层子菜单、叶子出 tooltip。
+1. 新增可导航页：`route-defs.ts` 加 path/title → 对应 entry/section 加 `{ kind: 'live', route }` → `router.ts` 的 `pageComponents` 接真实组件（此前兜底 Placeholder）。
+2. 新增规划中页：对应 section 加 `{ kind: 'reserved', key, label }`；转正时补 route-def 并换成 live 节点、删 reserved key。
+3. 新增分区：在 group 的 `sections` 加一项；单页入口升级为分组时 entry 从 leaf 改为 group。
+4. 新增顶级入口：`NAV_ENTRIES` 加一条；图标先进 AppIcon 注册表（`IconName` 编译期闭合）。
+5. 新增快捷操作：`NavActionId` 加 token → `SidebarNav.vue` 注册 handler（Record 穷尽）→ 页面挂 `quickAdd`。
+6. 新增徽标：`NAV_BADGE_TOKENS` 加 token → 运行时 badge map 提供计数 → 页面挂 `badge`。
+7. 仅非导航页（详情/编辑/打印）：不进 `NAV_ENTRIES`；`router.ts` 追加路由并经 `meta.activeNav` 指回列表 RouteKey。
 
 ## 布局契约（AppLayout）
 
-布局容器不滚动：AppLayout 的 `<main>` 是 `flex` 有界区（无 overflow），滚动由页面根自持——页面根 = `flex-1 min-h-0` 的岛、内部滚动区自管（对齐 legacy shells 范式）。容器一旦自滚，迁移壳的岛拿不到有界高度（`min-h-0` 失效）、KeepAlive 落地后的按页滚动也随之报废；页面滚出根节点即写成整页滚，属违约。侧栏滚动区（nav）载体 = `n-scrollbar`（主题继承 common.scrollbarColor，与表格/下拉的滚动条语言统一），页面岛的滚动载体在壳层定稿时一并定。
+布局容器不滚动：AppLayout 的 `<main>` 是 `flex` 有界区（无 overflow），滚动由页面根自持——页面根 = `flex-1 min-h-0` 的岛、内部滚动区自管。侧栏壳自身不参与滚动。
 
-## 扩展剧本：新增页面
+## 页面与 KeepAlive 契约
 
-1. `route-defs.ts` 加一行 `{ path, title }`
-2. `nav-registry.ts` 对应位置加条目（route/icon/group 全编译期受检；新图标先入 AppIcon 注册表）
-3. 页面实现就绪时 `router.ts` 的 `pageComponents` 该键替换为（懒加载）组件，此前占位 Placeholder
-
-组内顺序 = 数组顺序；子菜单展开态与手风琴由 n-menu 自管。
-
-## 页面与 KeepAlive 契约（页签落地前先生效）
-
-- 缓存钥匙 `cacheName = meta.cacheName ?? 路由 name`，必须等于页面组件 `defineOptions({ name })` 的 name——缺一不缓存（KeepAlive `:include` 数据源 = 开启页签集合的 cacheName 去重）。同一组件挂多条路由（新增/编辑共用表单）时各路由 name 唯一、`meta.cacheName` 指向组件名。
-- `meta.tabKey` 归一签（legacy 2026-10-09 定稿）：同键路由共享一个页签与一个 KeepAlive 实例，换路由参数 = 原位替换内容不新开签——适用编辑/工作台类页面（销售开单、编辑商品）；只读详情页不用（fullPath 多签并行，对比场景成立）。组件须自行响应路由参数变化重装载（watch route 回填）。
+- 缓存钥匙 `cacheName = meta.cacheName ?? 路由 name`，必须等于页面组件 `defineOptions({ name })` 的 name——缺一不缓存（KeepAlive `:include` 数据源 = 开启页签集合的 cacheName 去重）。同一组件挂多条路由时各路由 name 唯一、`meta.cacheName` 指向组件名。
+- `meta.tabKey` 归一签（legacy 2026-10-09 定稿）：同键路由共享一个页签与一个 KeepAlive 实例，换路由参数 = 原位替换内容不新开签；组件须自行响应路由参数变化重装载。
 - `meta.hideTab`：不入页签、不入 KeepAlive 缓存（/dev 演示页等工具路由）。
-- 字段语义定稿自 legacy（frontend.md / store/tabbar.ts），新前端随页签里程碑平移行为；类型已先行，页面从第一行就按契约命名。
-
-## 待建触发器清单（设计已定稿，到点即建不重议）
-
-| 触发器 | 建什么 | 设计要点 |
-| --- | --- | --- |
-| 第一个详情/编辑/打印页 | route-defs.ts 双表 `EXTRA_ROUTE_DEFS` | `{ path, title, activeNav, layout?: 'app' \| 'bare' }`；键防撞类型 `{ [K in string]: ExtraDef } & { [K in RouteKey]: never }`（编译期拒绝 RouteKey 撞名，已验证可行）；派生 `RouteName` 联合 + `pushName(name)` 类型化导航收口；`assertRouteFacts` 只守全表 path 唯一（类型证明不了的） |
-| request 层 + token store | 守卫 + 登录路由 | `/login` 布局外；beforeEach 仅判 token（无权限码口径）；未登录带 `?redirect=` 回跳；启动 me() 隔离成可 mock 单点（坑 71） |
-| 第一个真实列表页 | 页签系统 | 平移 legacy tabbar store + reconcileTabs 水合自愈（坑 126）+ KeepAlive include + MRU 关签回跳 + tabGuard（随第一个 tabKey 页落地） |
-| request 层里程碑 | 发版白屏防线全家桶 | main.ts 内联 preloadError 闸门原位替换为 legacy `utils/chunk-reload.ts`（node 可测）+ global-errors 家族三接线（router.onError / errorHandler / unhandledrejection） |
-| 页签里程碑 | 动态标题 | 详情页页签带实体名 |
-| 登录页（第三个消费点出现） | APP_TITLE 单源 | 品牌名现散布 router.ts + SidebarNav 两处，暂不抽 |

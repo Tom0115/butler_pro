@@ -35,6 +35,11 @@ declare module 'vue' {
     NTag: typeof import('naive-ui')['NTag']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
-    SidebarNav: typeof import('./components/layout/SidebarNav.vue')['default']
+    SidebarFlyoutPanel: typeof import('./components/layout/sidebar/SidebarFlyoutPanel.vue')['default']
+    SidebarNav: typeof import('./components/layout/sidebar/SidebarNav.vue')['default']
+    SidebarPanelItem: typeof import('./components/layout/sidebar/SidebarPanelItem.vue')['default']
+    SidebarPanelSection: typeof import('./components/layout/sidebar/SidebarPanelSection.vue')['default']
+    SidebarRail: typeof import('./components/layout/sidebar/SidebarRail.vue')['default']
+    SidebarRailItem: typeof import('./components/layout/sidebar/SidebarRailItem.vue')['default']
   }
 }
