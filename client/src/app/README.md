@@ -12,7 +12,7 @@
 
 ## 装配层：侧栏壳（components/layout/sidebar/）
 
-- `SidebarNav.vue`：壳入口，挂在 `AppLayout` 与 `<main>` 平级；根容器 `relative flex h-full shrink-0`，轨道宽度消费 `w-sidebar`（layout token 104px），浮层面板 `absolute left-full ml-2`（距轨道 8px）相对根展开；接数据层、路由导航、badge fixture 与 action handler 注册。
+- `SidebarNav.vue`：壳入口，挂在 `AppLayout` 与 `<main>` 平级；根容器 `relative flex h-full shrink-0`，轨道宽度消费 `w-sidebar`（layout token 104px），浮层面板 `absolute left-full ml-2`（距轨道 8px）相对根展开；接数据层、路由导航、`useNavBadges()` 运行时计数与 action handler 注册。
 - `SidebarRail.vue` / `SidebarRailItem.vue`：纯展示轨道与按钮；向上抛 `preview` / `leave` / `activate`。
 - `SidebarFlyoutPanel.vue` / `SidebarPanelSection.vue` / `SidebarPanelItem.vue`：浮层卡片、分区列表、页面行（含 `AppIconButton` 加号、预留禁用态、badge 角标）；只向上抛 `navigate` / `quick-add`，不碰 router。
 - `use-sidebar-nav.ts`：状态机——`hoverKey` 负责轨道 hover 高亮，`panelEntry` 只对 leaf/group 有值并驱动浮层；**没有模块选中/路由高亮态**：轨道默认无高亮，仅 hover/focus 预览期间高亮，direct 入口只高亮不开面板。面板纵向跟随悬停项居中，minTop 为 `header + tabbar + 8`（不盖顶部 chrome）、底部留 12px；Esc / focusout / 路由变化关门。
@@ -25,7 +25,7 @@
 3. 新增分区：在 group 的 `sections` 加一项；单页入口升级为分组时 entry 从 leaf 改为 group。
 4. 新增顶级入口：`NAV_ENTRIES` 加一条（direct 无面板直达 / leaf 单页面板 / group 多分区面板）；图标先进 AppIcon 注册表（`IconName` 编译期闭合）。
 5. 新增快捷操作：`NavActionId` 加 token → `SidebarNav.vue` 注册 handler（Record 穷尽）→ 页面挂 `quickAdd`。
-6. 新增徽标：`NAV_BADGE_TOKENS` 加 token → 运行时 badge map 提供计数 → 页面挂 `badge`。
+6. 新增徽标：`NAV_BADGE_TOKENS` 加 token → `use-nav-badges.ts` 提供对应计数 → 页面挂 `badge`（当前无真实库存预警数据源，provider 返回空映射，不造假计数）。
 7. 仅非导航页（详情/编辑/打印）：不进 `NAV_ENTRIES`；`router.ts` 追加路由并经 `meta.activeNav` 指回列表 RouteKey。
 
 ## 布局契约（AppLayout）

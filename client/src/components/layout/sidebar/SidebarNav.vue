@@ -35,8 +35,9 @@
 import { message } from '@/api/toast';
 import { runNavAction, type NavActionHandlers, type NavActionId } from '@/app/nav-actions';
 import { NAV_ENTRIES } from '@/app/nav-registry';
-import type { NavBadgeCounts, NavEntry } from '@/app/nav-types';
+import type { NavEntry } from '@/app/nav-types';
 import { BRAND_EDIT_ROUTE, type RouteKey } from '@/app/route-defs';
+import { useNavBadges } from '@/composables/use-nav-badges';
 import SidebarFlyoutPanel from './SidebarFlyoutPanel.vue';
 import SidebarRail from './SidebarRail.vue';
 import { useSidebarNav } from './use-sidebar-nav';
@@ -57,7 +58,7 @@ const navActionHandlers: NavActionHandlers = {
   'user-create': () => message.info('新增用户功能接入中'),
 };
 
-const badgeCounts = computed<NavBadgeCounts>(() => ({ 'stock-alert': 3 }));
+const { badgeCounts } = useNavBadges();
 
 const {
   rootEl,

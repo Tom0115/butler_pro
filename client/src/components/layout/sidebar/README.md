@@ -2,7 +2,7 @@
 
 新侧栏壳拆分为轨道 + 浮层面板两组展示件，由 `SidebarNav.vue` 与 `use-sidebar-nav.ts` 统一编排；消费 `@/app/nav-registry` 与 `@/app/nav-selectors`，不持有本地导航配置。
 
-- `SidebarNav.vue`：壳入口（挂在 `AppLayout`），持有数据接线、路由导航、badge fixture 与 action handler 注册；根 `relative flex h-full shrink-0`，轨道宽 `w-sidebar`，面板 `absolute left-full ml-2`（8px）相对根展开。
+- `SidebarNav.vue`：壳入口（挂在 `AppLayout`），持有数据接线、路由导航、`use-nav-badges` 运行时计数与 action handler 注册；根 `relative flex h-full shrink-0`，轨道宽 `w-sidebar`，面板 `absolute left-full ml-2`（8px）相对根展开。
 - `SidebarRail.vue` / `SidebarRailItem.vue`：轨道视觉与按钮（`AppIcon` 图标 + 两字词）；默认无选中态（不跟路由、无首屏默认、点击后不常驻），仅 hover/focus 预览期间套浅蓝底 + 品牌字高亮，面板收起即恢复默认；direct 入口只高亮、不展开面板。
 - `SidebarFlyoutPanel.vue` / `SidebarPanelSection.vue` / `SidebarPanelItem.vue`：浮层卡片（`rounded-overlay` + `shadow-overlay`）、分区标题分组（14px 常规浅灰 + 标题下 1px 分隔线）、页面行（常驻透明、hover `surface-selected` + `primary-text`、预留项 disabled + 规划中 chip、`AppIconButton(size="lg" tone="accent")` 快捷新增）。
 - `use-sidebar-nav.ts`：只有预览态（`hoverKey` 管轨道高亮，`panelEntry` 仅 leaf/group 有值并驱动面板），没有模块选中态；离开与进入面板 140ms 收起延迟；面板纵向跟随悬停项居中，minTop = `header + tabbar + 8`，底部留 12px；Esc、focusout、路由变化收起。
