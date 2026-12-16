@@ -84,7 +84,7 @@
                 >
                   {{ section.title }}
                 </p>
-                <div class="flex flex-col gap-0.5">
+                <div class="flex flex-col gap-1">
                   <button
                     v-for="page in section.pages"
                     :key="page.key"
