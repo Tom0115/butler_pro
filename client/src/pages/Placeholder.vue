@@ -7,7 +7,7 @@
   >
     <aside
       ref="sidebarEl"
-      class="flex w-24 shrink-0 flex-col border-r border-divider bg-surface"
+      class="flex w-28 shrink-0 flex-col border-r border-divider bg-surface"
       @mouseleave="scheduleReset"
     >
       <div class="flex h-14 shrink-0 items-center justify-center">
@@ -26,21 +26,21 @@
           :key="entry.key"
           type="button"
           :data-key="entry.key"
-          class="group flex h-16 w-full shrink-0 cursor-pointer select-none flex-col items-center justify-center gap-1 rounded-container transition-colors"
+          class="group flex h-11 w-full shrink-0 cursor-pointer select-none items-center justify-center gap-3 rounded-container px-2 transition-colors"
           :class="entry.key === activeKey ? 'bg-surface-selected text-primary-text' : 'text-secondary hover:bg-surface-hover hover:text-strong'"
           @mouseenter="onRowEnter(entry)"
         >
           <span class="relative flex items-center justify-center">
             <app-icon
               :name="entry.icon"
-              class="text-20"
+              class="text-18"
             />
             <span
               v-if="entry.badge"
-              class="absolute -right-2.5 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse ring-2 ring-surface"
+              class="absolute -right-2 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse ring-2 ring-surface"
             >{{ entry.badge }}</span>
           </span>
-          <span class="text-13 font-medium">{{ entry.label }}</span>
+          <span class="text-14 font-medium">{{ entry.label }}</span>
         </button>
       </nav>
       <div class="flex h-12 shrink-0 items-center justify-center border-t border-divider">
@@ -57,10 +57,10 @@
             侧边栏浮层面板 · 样式演示
           </p>
           <p class="mt-2 text-13 text-secondary">
-            侧栏 96px，图标与两字词居中成块；悬停任意入口，右侧浮出对应面板，指针移出后回到「档案」钉住态。
+            侧栏 112px，图标在左、两字词在右成组居中；悬停任意入口，右侧浮出对应面板，指针移出后回到「档案」钉住态。
           </p>
           <ul class="mt-4 flex list-disc flex-col gap-1.5 pl-5 text-13 text-secondary">
-            <li>图标与标签成组垂直居中，选中项主色底、悬停态轻灰底。</li>
+            <li>图标与标签成组水平、垂直居中，选中项主色底、悬停态轻灰底。</li>
             <li>多分区面板双列排布，单页入口只浮一行文字，无分区标题。</li>
             <li>「规划中」入口为禁用占位，不可点击。</li>
           </ul>
