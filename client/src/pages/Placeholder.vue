@@ -76,7 +76,7 @@
               <div
                 v-for="section in active.sections"
                 :key="section.key"
-                class="flex w-48 flex-col gap-1"
+                class="flex w-48 flex-col gap-2"
               >
                 <p
                   v-if="!active.leaf"
@@ -90,7 +90,7 @@
                     :key="page.key"
                     type="button"
                     :disabled="page.reserved"
-                    class="flex h-9 w-full items-center gap-2 rounded-control px-2 text-left text-14 transition"
+                    class="flex h-10 w-full items-center gap-2 rounded-control px-2 text-left text-14 transition"
                     :class="page.reserved ? 'cursor-default text-secondary' : 'cursor-pointer text-strong hover:bg-surface-veil-hover hover:text-primary-text'"
                   >
                     <span class="min-w-0 flex-1 truncate">{{ page.label }}</span>
