@@ -108,13 +108,19 @@ function isTabActive(tab: TabRecord): boolean {
 function scrollActiveIntoView() {
   const el = stripRef.value;
   const active = el?.querySelector<HTMLElement>('[data-active="true"]');
-  if (!el || !active) return;
+  if (!el || !active || dragFullPath.value != null) return;
   const shadowSize = parseFloat(getComputedStyle(el).getPropertyValue('--tabbar-shadow-size')) || 0;
+  const margin = Math.max(shadowSize, Math.min(24, Math.max(8, el.clientWidth / 12)));
   const left = active.offsetLeft;
   const right = left + active.offsetWidth;
-  if (left - shadowSize < el.scrollLeft) el.scrollLeft = Math.max(left - shadowSize, 0);
-  else if (right + shadowSize > el.scrollLeft + el.clientWidth)
-    el.scrollLeft = Math.min(right - el.clientWidth + shadowSize, el.scrollWidth - el.clientWidth);
+  const maxScrollLeft = el.scrollWidth - el.clientWidth;
+  let target: number | undefined;
+  if (left - margin < el.scrollLeft) target = Math.max(left - margin, 0);
+  else if (right + margin > el.scrollLeft + el.clientWidth)
+    target = Math.min(right - el.clientWidth + margin, maxScrollLeft);
+  if (target === undefined) return;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollTo({ left: target, behavior: reduceMotion ? 'auto' : 'smooth' });
 }
 
 const SCROLL_TIMELINE_SUPPORTED = CSS.supports('animation-timeline', 'scroll()');
