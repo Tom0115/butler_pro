@@ -72,7 +72,7 @@
           class="panel-in flex flex-col"
         >
           <template v-if="active">
-            <div class="flex gap-4 p-3">
+            <div class="flex gap-4 px-3 py-4">
               <div
                 v-for="section in active.sections"
                 :key="section.key"
@@ -80,18 +80,17 @@
               >
                 <p
                   v-if="!active.leaf"
-                  class="flex items-center gap-2 px-2 pt-0.5 pb-1 text-14 text-secondary"
+                  class="border-b border-divider px-2 pt-0.5 pb-1.5 text-14 text-secondary"
                 >
-                  <span>{{ section.title }}</span>
-                  <span class="h-px min-w-4 flex-1 bg-divider" />
+                  {{ section.title }}
                 </p>
-                <div class="flex flex-col gap-1">
+                <div class="flex flex-col gap-0.5">
                   <button
                     v-for="page in section.pages"
                     :key="page.key"
                     type="button"
                     :disabled="page.reserved"
-                    class="flex h-10 w-full items-center gap-2 rounded-control px-2 text-left text-14 transition"
+                    class="flex h-9 w-full items-center gap-2 rounded-control px-2 text-left text-14 transition"
                     :class="page.reserved ? 'cursor-default text-secondary' : 'cursor-pointer text-strong hover:bg-surface-veil-hover hover:text-primary-text'"
                   >
                     <span class="min-w-0 flex-1 truncate">{{ page.label }}</span>
