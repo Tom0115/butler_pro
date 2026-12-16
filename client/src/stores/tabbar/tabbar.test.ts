@@ -128,6 +128,17 @@ describe('useTabbarStore', () => {
     assert.equal(store.closeOthers('/customer'), null);
   });
 
+  it('closeOthers 目标签不存在时不动任何签', () => {
+    const store = useTabbarStore();
+    store.openTab(route('/product', 'Product'));
+    store.openTab(route('/customer', 'Customer'));
+    assert.equal(store.closeOthers('/ghost'), null);
+    assert.deepEqual(
+      store.tabs.map((t) => t.fullPath),
+      ['/home', '/product', '/customer'],
+    );
+  });
+
   it('closeAll 仅留首页；激活被关返回首页', () => {
     const store = useTabbarStore();
     store.openTab(route('/product', 'Product'));

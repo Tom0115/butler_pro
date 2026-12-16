@@ -9,26 +9,9 @@ export interface TabRecord {
   entity?: string;
 }
 
-export function tabTitleOf(tab: TabRecord): string {
-  return tab.entity ? `${tab.title} · ${tab.entity}` : tab.title;
-}
-
-export function isClosable(tab: TabRecord): boolean {
-  return !tab.affix;
-}
-
-export function tabIdentityOf(source: { fullPath: string; tabKey?: string }): string {
-  return source.tabKey ?? source.fullPath;
-}
-
 export interface TabDiscardTarget {
   readonly identity: string;
   readonly label?: string;
-}
-
-export function createHomeTab(): TabRecord {
-  const home = ROUTE_DEFS[HOME_ROUTE_KEY];
-  return { fullPath: home.path, cacheName: HOME_ROUTE_KEY, title: home.title, affix: true };
 }
 
 export interface TabRouteInput {
@@ -44,6 +27,70 @@ export interface TabRouteInput {
   };
 }
 
+export interface TabMeta {
+  cacheName: string;
+  title: string;
+  tabKey?: string;
+  affix: boolean;
+  hidden: boolean;
+}
+
+export function normalizeTabKey(value: string | undefined): string | undefined {
+  const key = value?.trim();
+  return key ? key : undefined;
+}
+
+export function normalizeEntity(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+export function tabTitleOf(tab: TabRecord): string {
+  return tab.entity ? `${tab.title} · ${tab.entity}` : tab.title;
+}
+
+export function isClosable(tab: TabRecord): boolean {
+  return !tab.affix;
+}
+
+export function tabIdentityOf(source: { fullPath: string; tabKey?: string }): string {
+  return normalizeTabKey(source.tabKey) ?? source.fullPath;
+}
+
+export function createHomeTab(): TabRecord {
+  const home = ROUTE_DEFS[HOME_ROUTE_KEY];
+  return { fullPath: home.path, cacheName: HOME_ROUTE_KEY, title: home.title, affix: true };
+}
+
 export function cacheNameOf(route: TabRouteInput): string {
   return route.meta.cacheName ?? String(route.name ?? '');
+}
+
+export function tabMetaOf(route: TabRouteInput): TabMeta {
+  const cacheName = cacheNameOf(route);
+  const tabKey = normalizeTabKey(route.meta.tabKey);
+  return {
+    cacheName,
+    title: route.meta.title ?? cacheName,
+    ...(tabKey !== undefined ? { tabKey } : {}),
+    affix: route.meta.affix === true,
+    hidden: route.meta.hideTab === true,
+  };
+}
+
+export function pinnedPrefixLength(tabs: readonly TabRecord[]): number {
+  let count = 0;
+  while (count < tabs.length && tabs[count]?.affix) count += 1;
+  return count;
+}
+
+export function pinnedFirst(tabs: readonly TabRecord[]): TabRecord[] {
+  const pinned: TabRecord[] = [];
+  const regular: TabRecord[] = [];
+  for (const tab of tabs) {
+    if (tab.affix) pinned.push(tab);
+    else regular.push(tab);
+  }
+  return [...pinned, ...regular];
 }

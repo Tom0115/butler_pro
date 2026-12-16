@@ -39,6 +39,7 @@ export const useTabbarStore = defineStore('butler-tabbar', () => {
   }
 
   function commit(mutation: TabMutation) {
+    if (!mutation.changed) return;
     tabs.value = mutation.tabs;
     order.value = mutation.order;
   }
@@ -55,7 +56,6 @@ export const useTabbarStore = defineStore('butler-tabbar', () => {
 
   function closeTab(fullPath: string): TabRecord | null {
     const mutation = applyClose(snapshot(), fullPath);
-    if (!mutation) return null;
     commit(mutation);
     return resolveJump(mutation);
   }
@@ -73,11 +73,11 @@ export const useTabbarStore = defineStore('butler-tabbar', () => {
   }
 
   function moveTab(from: number, to: number) {
-    tabs.value = applyMove(tabs.value, from, to);
+    commit(applyMove(snapshot(), from, to));
   }
 
   function setTabEntity(fullPath: string, entity: string | null) {
-    tabs.value = applySetEntity(snapshot(), fullPath, entity).tabs;
+    commit(applySetEntity(snapshot(), fullPath, entity));
   }
 
   function refreshTickFor(fullPath: string): number {

@@ -7,7 +7,7 @@ import {
   applyMove,
   applyOpenTab,
   applySetEntity,
-  touchVisit,
+  type TabSnapshot,
 } from './actions';
 import { createHomeTab, type TabRecord, type TabRouteInput } from './model';
 
@@ -16,62 +16,95 @@ function route(fullPath: string, name: string, meta: TabRouteInput['meta'] = {})
 }
 
 function tab(fullPath: string, extra: Partial<TabRecord> = {}): TabRecord {
-  return { fullPath, cacheName: extra.cacheName ?? fullPath, title: extra.title ?? fullPath, affix: extra.affix ?? false, ...extra };
+  return {
+    fullPath,
+    cacheName: extra.cacheName ?? fullPath,
+    title: extra.title ?? fullPath,
+    affix: extra.affix ?? false,
+    ...extra,
+  };
 }
 
-function snapshot(tabs: TabRecord[], order: string[], activeFullPath: string) {
+function snapshot(tabs: TabRecord[], order: string[], activeFullPath: string): TabSnapshot {
   return { tabs, order, activeFullPath };
 }
-
-describe('touchVisit', () => {
-  it('重访去重且最近在前', () => {
-    const tabs = [tab('/a'), tab('/b')];
-    assert.deepEqual(touchVisit(['/b', '/a'], tabs, '/a'), ['/a', '/b']);
-  });
-
-  it('归一签旧 fullPath 随键摘除不留死引用（压序用替换前快照）', () => {
-    const beforeReplace = [tab('/sale/new?customer=1', { tabKey: 'sale-new' }), tab('/stock')];
-    const order = ['/sale/new?customer=1', '/stock'];
-    assert.deepEqual(touchVisit(order, beforeReplace, '/sale/new?customer=2', 'sale-new'), [
-      '/sale/new?customer=2',
-      '/stock',
-    ]);
-  });
-});
 
 describe('applyOpenTab', () => {
   it('新建签并压访问序', () => {
     const prev = snapshot([createHomeTab()], [], '/home');
     const result = applyOpenTab(prev, route('/product', 'Product', { title: '商品管理' }));
+    assert.equal(result.changed, true);
     assert.equal(result.tabs.length, 2);
     assert.deepEqual(result.order, ['/product']);
     assert.equal(result.jumpTo, null);
   });
 
-  it('重复访问不裂签只压序', () => {
-    const prev = snapshot([createHomeTab(), tab('/product')], ['/product'], '/product');
+  it('重复访问不裂签只压序并保留 tabs 引用', () => {
+    const prev = snapshot([createHomeTab(), tab('/product'), tab('/customer')], ['/customer', '/product'], '/product');
     const result = applyOpenTab(prev, route('/product', 'Product'));
-    assert.equal(result.tabs.length, 2);
-    assert.deepEqual(result.order, ['/product']);
+    assert.equal(result.changed, true);
+    assert.equal(result.tabs, prev.tabs);
+    assert.deepEqual(result.order, ['/product', '/customer']);
   });
 
-  it('hideTab 与无名路由不入签', () => {
+  it('hideTab 与无名路由为无变更', () => {
     const prev = snapshot([createHomeTab()], [], '/home');
-    assert.deepEqual(applyOpenTab(prev, route('/x', 'X', { hideTab: true })).tabs.length, 1);
-    assert.deepEqual(applyOpenTab(prev, { fullPath: '/y', meta: {} }).tabs.length, 1);
+    const hidden = applyOpenTab(prev, route('/x', 'X', { hideTab: true }));
+    const anonymous = applyOpenTab(prev, { fullPath: '/y', meta: {} });
+    assert.equal(hidden.changed, false);
+    assert.equal(anonymous.changed, false);
+    assert.equal(hidden.tabs, prev.tabs);
+    assert.equal(anonymous.order, prev.order);
   });
 
-  it('tabKey 归一：同键原位替换 fullPath/cacheName/title 不裂签', () => {
+  it('tabKey 归一：同键原位替换 fullPath/cacheName/title 并摘除旧路径访问序', () => {
     const prev = snapshot(
-      [createHomeTab(), tab('/sale/new', { cacheName: 'SaleNew', title: '销售开单', tabKey: 'sale-new' })],
+      [
+        createHomeTab(),
+        tab('/sale/new', {
+          cacheName: 'SaleNewOld',
+          title: '旧标题',
+          tabKey: 'sale-new',
+          entity: '华为',
+        }),
+        tab('/stock'),
+      ],
+      ['/sale/new', '/stock'],
+      '/sale/new',
+    );
+    const result = applyOpenTab(
+      prev,
+      route('/sale/new?customer=1', 'SaleNew', { title: '销售开单', tabKey: 'sale-new' }),
+    );
+    assert.equal(result.changed, true);
+    assert.equal(result.tabs.length, 3);
+    assert.equal(result.tabs[1]?.fullPath, '/sale/new?customer=1');
+    assert.equal(result.tabs[1]?.cacheName, 'SaleNew');
+    assert.equal(result.tabs[1]?.title, '销售开单');
+    assert.equal(result.tabs[1]?.entity, undefined);
+    assert.deepEqual(result.order, ['/sale/new?customer=1', '/stock']);
+  });
+
+  it('同路径旧签缺 tabKey 时就地补齐身份不裂签', () => {
+    const prev = snapshot(
+      [createHomeTab(), tab('/sale/new', { cacheName: 'SaleNew', title: '销售开单', entity: '旧实体' })],
       ['/sale/new'],
       '/sale/new',
     );
-    const result = applyOpenTab(prev, route('/sale/new?customer=1', 'SaleNew', { title: '销售开单', tabKey: 'sale-new' }));
+    const result = applyOpenTab(prev, route('/sale/new', 'SaleNew', { title: '销售开单', tabKey: 'sale-new' }));
     assert.equal(result.tabs.length, 2);
-    assert.equal(result.tabs[1]?.fullPath, '/sale/new?customer=1');
-    assert.equal(result.tabs[1]?.cacheName, 'SaleNew');
-    assert.deepEqual(result.order, ['/sale/new?customer=1']);
+    assert.equal(result.tabs[1]?.tabKey, 'sale-new');
+    assert.equal(result.tabs[1]?.entity, undefined);
+    assert.deepEqual(result.order, ['/sale/new']);
+  });
+
+  it('新建钉住签插入钉住区尾部而非数组末尾', () => {
+    const prev = snapshot([createHomeTab(), tab('/a')], ['/a', '/home'], '/a');
+    const result = applyOpenTab(prev, route('/pinned', 'Pinned', { affix: true }));
+    assert.deepEqual(
+      result.tabs.map((t) => t.fullPath),
+      ['/home', '/pinned', '/a'],
+    );
   });
 
   it('affix 路由入签带钉住标记', () => {
@@ -79,136 +112,196 @@ describe('applyOpenTab', () => {
     const result = applyOpenTab(prev, route('/home', 'Home', { affix: true }));
     assert.equal(result.tabs[0]?.affix, true);
   });
-
-  it('tabKey 归一替换时清掉旧实体标识', () => {
-    const prev = snapshot(
-      [createHomeTab(), tab('/product/brand/edit?id=1', { cacheName: 'ProductBrandEdit', title: '品牌编辑', tabKey: 'ProductBrandEdit', entity: '华为' })],
-      ['/product/brand/edit?id=1'],
-      '/product/brand/edit?id=1',
-    );
-    const result = applyOpenTab(prev, route('/product/brand/edit', 'ProductBrandEdit', { title: '品牌编辑', tabKey: 'ProductBrandEdit' }));
-    assert.equal(result.tabs[1]?.entity, undefined);
-    assert.equal(result.tabs[1]?.fullPath, '/product/brand/edit');
-  });
 });
 
 describe('applySetEntity', () => {
   it('写入裁剪后的实体标识', () => {
     const prev = snapshot([tab('/product/brand/edit?id=1', { title: '品牌编辑' })], [], '/product/brand/edit?id=1');
     const result = applySetEntity(prev, '/product/brand/edit?id=1', ' 华为 ');
+    assert.equal(result.changed, true);
     assert.equal(result.tabs[0]?.entity, '华为');
   });
 
   it('空串与纯空白归一为缺失', () => {
-    const prev = snapshot([tab('/a', { entity: '旧' })], [], '/a');
-    assert.equal(applySetEntity(prev, '/a', '').tabs[0]?.entity, undefined);
-    assert.equal(applySetEntity(prev, '/a', '  ').tabs[0]?.entity, undefined);
-    assert.equal(applySetEntity(prev, '/a', null).tabs[0]?.entity, undefined);
+    for (const value of ['', '  ', null]) {
+      const prev = snapshot([tab('/a', { entity: '旧' })], [], '/a');
+      assert.equal(applySetEntity(prev, '/a', value).tabs[0]?.entity, undefined);
+    }
   });
 
-  it('同值与缺签为纯 no-op 返回原引用', () => {
+  it('同值与缺签为无变更并返回原引用', () => {
     const prev = snapshot([tab('/a', { entity: '华为' })], ['/a'], '/a');
-    assert.equal(applySetEntity(prev, '/a', '华为').tabs, prev.tabs);
-    assert.equal(applySetEntity(prev, '/ghost', 'X').tabs, prev.tabs);
+    const same = applySetEntity(prev, '/a', '华为');
+    const ghost = applySetEntity(prev, '/ghost', 'X');
+    assert.equal(same.changed, false);
+    assert.equal(same.tabs, prev.tabs);
+    assert.equal(ghost.changed, false);
+    assert.equal(ghost.order, prev.order);
   });
 });
 
 describe('applyClose', () => {
-  it('不存在或钉住签返回 null', () => {
+  it('不存在或钉住签为无变更并返回原引用', () => {
     const prev = snapshot([createHomeTab()], [], '/home');
-    assert.equal(applyClose(prev, '/ghost'), null);
-    assert.equal(applyClose(prev, '/home'), null);
+    const ghost = applyClose(prev, '/ghost');
+    const pinned = applyClose(prev, '/home');
+    assert.equal(ghost.changed, false);
+    assert.equal(ghost.tabs, prev.tabs);
+    assert.equal(pinned.changed, false);
+    assert.equal(pinned.tabs, prev.tabs);
   });
 
-  it('关后台签激活不动 jumpTo 为 null', () => {
-    const prev = snapshot([createHomeTab(), tab('/a'), tab('/b')], ['/b', '/a'], '/b');
+  it('关后台签激活不动 jumpTo 为 null 且清理访问序', () => {
+    const prev = snapshot([createHomeTab(), tab('/a'), tab('/b')], ['/a', '/b'], '/b');
     const result = applyClose(prev, '/a');
-    assert.equal(result?.jumpTo, null);
+    assert.equal(result.changed, true);
+    assert.equal(result.jumpTo, null);
+    assert.deepEqual(result.order, ['/b']);
     assert.equal(prev.activeFullPath, '/b');
   });
 
   it('关激活签回 MRU 最近幸存签', () => {
     const tabs = [createHomeTab(), tab('/a'), tab('/b'), tab('/c')];
-    const order = ['/c', '/a', '/b'];
-    const result = applyClose(snapshot(tabs, order, '/a'), '/a');
-    assert.equal(result?.jumpTo, '/c');
+    const result = applyClose(snapshot(tabs, ['/c', '/a', '/b'], '/a'), '/a');
+    assert.equal(result.jumpTo, '/c');
   });
 
   it('空访问序退化位置邻接：中签关右邻、末签关左邻', () => {
     const tabs = [createHomeTab(), tab('/x'), tab('/y')];
-    assert.equal(applyClose(snapshot(tabs, [], '/x'), '/x')?.jumpTo, '/y');
-    assert.equal(applyClose(snapshot(tabs, [], '/y'), '/y')?.jumpTo, '/x');
+    assert.equal(applyClose(snapshot(tabs, [], '/x'), '/x').jumpTo, '/y');
+    assert.equal(applyClose(snapshot(tabs, [], '/y'), '/y').jumpTo, '/x');
   });
 
   it('访问序里的死引用不挡 MRU', () => {
     const tabs = [createHomeTab(), tab('/a'), tab('/b')];
-    const order = ['/gone', '/a', '/b'];
-    const result = applyClose(snapshot(tabs, order, '/b'), '/b');
-    assert.equal(result?.jumpTo, '/a');
+    const result = applyClose(snapshot(tabs, ['/gone', '/a', '/b'], '/b'), '/b');
+    assert.equal(result.jumpTo, '/a');
+    assert.deepEqual(result.order, ['/a']);
   });
 });
 
 describe('applyCloseOthers', () => {
-  it('保留钉住签与目标签', () => {
-    const prev = snapshot([createHomeTab(), tab('/a'), tab('/b'), tab('/c')], [], '/c');
+  it('目标签不存在时保持原样不误关其他签', () => {
+    const prev = snapshot([createHomeTab(), tab('/a'), tab('/b')], ['/a', '/b'], '/a');
+    const result = applyCloseOthers(prev, '/ghost');
+    assert.equal(result.changed, false);
+    assert.equal(result.tabs, prev.tabs);
+    assert.equal(result.order, prev.order);
+    assert.equal(result.jumpTo, null);
+  });
+
+  it('保留钉住签与目标签并清理访问序', () => {
+    const prev = snapshot(
+      [createHomeTab(), tab('/a'), tab('/b'), tab('/c')],
+      ['/c', '/a', '/b', '/home'],
+      '/c',
+    );
     const result = applyCloseOthers(prev, '/b');
     assert.deepEqual(
       result.tabs.map((t) => t.fullPath),
       ['/home', '/b'],
     );
+    assert.deepEqual(result.order, ['/b', '/home']);
     assert.equal(result.jumpTo, '/b');
   });
 
   it('激活签幸存时不跳转', () => {
     const prev = snapshot([createHomeTab(), tab('/a'), tab('/b')], [], '/b');
+    assert.equal(applyCloseOthers(prev, '/b').jumpTo, null);
+  });
+
+  it('没有可关的其他签时为无变更', () => {
+    const prev = snapshot([createHomeTab(), tab('/b')], ['/b'], '/b');
     const result = applyCloseOthers(prev, '/b');
-    assert.equal(result.jumpTo, null);
+    assert.equal(result.changed, false);
+    assert.equal(result.tabs, prev.tabs);
   });
 });
 
 describe('applyCloseAll', () => {
-  it('仅留钉住签；激活被关回钉住签', () => {
-    const prev = snapshot([createHomeTab(), tab('/a')], [], '/a');
+  it('仅留钉住签；激活被关回首个钉住签，访问序按幸存签修剪', () => {
+    const pinned = tab('/pinned', { affix: true });
+    const prev = snapshot(
+      [createHomeTab(), pinned, tab('/a')],
+      ['/a', '/pinned', '/home'],
+      '/a',
+    );
     const result = applyCloseAll(prev);
-    assert.deepEqual(result.tabs.map((t) => t.fullPath), ['/home']);
+    assert.deepEqual(
+      result.tabs.map((t) => t.fullPath),
+      ['/home', '/pinned'],
+    );
+    assert.deepEqual(result.order, ['/pinned', '/home']);
     assert.equal(result.jumpTo, '/home');
-    assert.deepEqual(result.order, []);
   });
 
   it('激活本就是钉住签时不跳转', () => {
     const prev = snapshot([createHomeTab(), tab('/a')], [], '/home');
     assert.equal(applyCloseAll(prev).jumpTo, null);
   });
+
+  it('没有可关签时为无变更', () => {
+    const prev = snapshot([createHomeTab()], ['/home'], '/home');
+    const result = applyCloseAll(prev);
+    assert.equal(result.changed, false);
+    assert.equal(result.tabs, prev.tabs);
+  });
 });
 
 describe('applyMove', () => {
   it('钉住签钉死首位区', () => {
-    const tabs = [createHomeTab(), tab('/a'), tab('/b')];
-    assert.equal(applyMove(tabs, 0, 2), tabs);
+    const prev = snapshot([createHomeTab(), tab('/a'), tab('/b')], [], '/home');
+    const pinned = applyMove(prev, 0, 2);
+    const toPinnedZone = applyMove(prev, 1, 0);
+    assert.equal(pinned.changed, false);
+    assert.equal(pinned.tabs, prev.tabs);
+    assert.equal(toPinnedZone.changed, false);
     assert.deepEqual(
-      applyMove(tabs, 1, 0).map((t) => t.fullPath),
+      toPinnedZone.tabs.map((t) => t.fullPath),
       ['/home', '/a', '/b'],
     );
   });
 
-  it('右移与左移换位正确', () => {
-    const tabs = [createHomeTab(), tab('/a'), tab('/b')];
+  it('右移与左移换位正确且不动访问序', () => {
+    const order = ['/b', '/a'];
+    const prev = snapshot([createHomeTab(), tab('/a'), tab('/b')], order, '/home');
+    const right = applyMove(prev, 1, 2);
+    const left = applyMove(prev, 2, 1);
     assert.deepEqual(
-      applyMove(tabs, 1, 2).map((t) => t.fullPath),
+      right.tabs.map((t) => t.fullPath),
       ['/home', '/b', '/a'],
     );
     assert.deepEqual(
-      applyMove(tabs, 2, 1).map((t) => t.fullPath),
+      left.tabs.map((t) => t.fullPath),
       ['/home', '/b', '/a'],
     );
+    assert.equal(right.order, prev.order);
+    assert.equal(left.order, prev.order);
   });
 
-  it('越界钳制到合法区间', () => {
-    const tabs = [createHomeTab(), tab('/a'), tab('/b')];
+  it('多个钉住签时非钉住签仍可越过钉住区外自由移动', () => {
+    const pinned = tab('/pinned', { affix: true });
+    const prev = snapshot([createHomeTab(), pinned, tab('/a'), tab('/b')], [], '/home');
+    const moved = applyMove(prev, 2, 3);
+    const blocked = applyMove(prev, 2, 1);
     assert.deepEqual(
-      applyMove(tabs, 1, 9).map((t) => t.fullPath),
+      moved.tabs.map((t) => t.fullPath),
+      ['/home', '/pinned', '/b', '/a'],
+    );
+    assert.equal(blocked.changed, false);
+    assert.equal(blocked.tabs, prev.tabs);
+  });
+
+  it('越界钳制到合法区间，非法入参与原地移动为无变更', () => {
+    const tabs = [createHomeTab(), tab('/a'), tab('/b')];
+    const prev = snapshot(tabs, [], '/home');
+    assert.deepEqual(
+      applyMove(prev, 1, 9).tabs.map((t) => t.fullPath),
       ['/home', '/b', '/a'],
     );
-    assert.equal(applyMove(tabs, 1, 1), tabs);
+    assert.equal(applyMove(prev, 1, 1).changed, false);
+    assert.equal(applyMove(prev, 1, 1).tabs, tabs);
+    assert.equal(applyMove(prev, 9, 1).changed, false);
+    assert.equal(applyMove(prev, Number.NaN, 1).changed, false);
   });
 });

@@ -91,4 +91,17 @@ describe('reconcileTabRecords', () => {
     assert.deepEqual(result.tabs, [record('/product', { cacheName: 'Product', title: '商品管理' })]);
     assert.equal(result.changed, true);
   });
+
+  it('钉住签被水合到非头部时稳定归位并标记 changed', () => {
+    const saved = [
+      record('/product', { cacheName: 'Product', title: '商品管理' }),
+      record('/home', { cacheName: 'Home', title: '首页', affix: true }),
+    ];
+    const result = reconcileTabRecords(saved, table);
+    assert.deepEqual(
+      result.tabs.map((t) => t.fullPath),
+      ['/home', '/product'],
+    );
+    assert.equal(result.changed, true);
+  });
 });
