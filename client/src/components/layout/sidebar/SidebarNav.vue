@@ -88,7 +88,7 @@ function onRailActivate(entry: NavEntry) {
     onNavigate(entry.route);
     return;
   }
-  if (entry.kind === 'leaf' && entry.page.kind === 'live') {
+  if (entry.kind === 'leaf') {
     onNavigate(entry.page.route);
     return;
   }

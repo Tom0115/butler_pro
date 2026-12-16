@@ -9,7 +9,7 @@ describe('NAV_ENTRIES', () => {
     assert.doesNotThrow(() => assertNavRegistry());
   });
 
-  it('三种入口形态：direct 直达、leaf 单页、group 多分区', () => {
+  it('三种入口形态：direct 直达、leaf 单页、group 多分区，页面均为在线路由', () => {
     for (const entry of NAV_ENTRIES) {
       if (entry.kind === 'direct') {
         assert.equal('page' in entry, false);
@@ -18,13 +18,16 @@ describe('NAV_ENTRIES', () => {
       } else if (entry.kind === 'leaf') {
         assert.equal('sections' in entry, false);
         assert.equal('route' in entry, false);
-        assert.equal(entry.page.kind === 'live' || entry.page.kind === 'reserved', true);
+        assert.equal(Object.hasOwn(ROUTE_DEFS, entry.page.route), true);
       } else {
         assert.equal('page' in entry, false);
         assert.equal('route' in entry, false);
         assert.ok(entry.sections.length > 0);
         for (const section of entry.sections) {
           assert.ok(section.pages.length > 0);
+          for (const page of section.pages) {
+            assert.equal(Object.hasOwn(ROUTE_DEFS, page.route), true);
+          }
         }
       }
     }
@@ -45,13 +48,11 @@ describe('NAV_ENTRIES', () => {
         return;
       }
       if (entry.kind === 'leaf') {
-        if (entry.page.kind === 'live') add(entry.page.route);
+        add(entry.page.route);
         return;
       }
       for (const section of entry.sections) {
-        for (const page of section.pages) {
-          if (page.kind === 'live') add(page.route);
-        }
+        for (const page of section.pages) add(page.route);
       }
     };
     NAV_ENTRIES.forEach(visit);
@@ -65,14 +66,14 @@ describe('NAV_ENTRIES', () => {
         key: 'dup',
         label: '甲',
         icon: 'home',
-        page: { kind: 'live', route: 'Home' },
+        page: { route: 'Home' },
       },
       {
         kind: 'leaf',
         key: 'dup',
         label: '乙',
         icon: 'home',
-        page: { kind: 'live', route: 'StockList' },
+        page: { route: 'StockList' },
       },
     ];
     assert.throws(() => assertNavRegistry(broken), /导航 key 重复/);
@@ -105,7 +106,7 @@ describe('NAV_ENTRIES', () => {
         key: 'dup-route',
         label: '重复',
         icon: 'home',
-        page: { kind: 'live', route: 'Home' },
+        page: { route: 'Home' },
       },
     ];
     assert.throws(() => assertNavRegistry(broken), /路由重复挂载/);

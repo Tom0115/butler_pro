@@ -20,7 +20,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     key: 'stock',
     label: '库存',
     icon: 'package',
-    page: { kind: 'live', route: 'StockList', badge: 'stock-alert' },
+    page: { route: 'StockList', badge: 'stock-alert' },
   },
   {
     kind: 'group',
@@ -32,17 +32,9 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
         key: 'sale-biz',
         title: '销售业务',
         pages: [
-          { kind: 'live', route: 'SaleNew' },
-          { kind: 'live', route: 'SaleList', quickAdd: 'sale-create' },
-          { kind: 'live', route: 'SaleReturn' },
-        ],
-      },
-      {
-        key: 'sale-analysis',
-        title: '销售分析',
-        pages: [
-          { kind: 'reserved', key: 'sale-summary', label: '销售汇总' },
-          { kind: 'reserved', key: 'sale-rank', label: '销售排行' },
+          { route: 'SaleNew' },
+          { route: 'SaleList', quickAdd: 'sale-create' },
+          { route: 'SaleReturn' },
         ],
       },
     ],
@@ -57,15 +49,15 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
         key: 'archive-product',
         title: '商品档案',
         pages: [
-          { kind: 'live', route: 'Product', quickAdd: 'product-create' },
-          { kind: 'live', route: 'ProductBrand', quickAdd: 'brand-create' },
-          { kind: 'live', route: 'ProductUnit' },
+          { route: 'Product', quickAdd: 'product-create' },
+          { route: 'ProductBrand', quickAdd: 'brand-create' },
+          { route: 'ProductUnit' },
         ],
       },
       {
         key: 'archive-customer',
         title: '客户档案',
-        pages: [{ kind: 'live', route: 'Customer', quickAdd: 'customer-create' }],
+        pages: [{ route: 'Customer', quickAdd: 'customer-create' }],
       },
     ],
   },
@@ -74,31 +66,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     key: 'flow',
     label: '流水',
     icon: 'repeat',
-    page: { kind: 'live', route: 'StockFlow' },
-  },
-  {
-    kind: 'group',
-    key: 'purchase',
-    label: '采购',
-    icon: 'truck',
-    sections: [
-      {
-        key: 'purchase-biz',
-        title: '采购业务',
-        pages: [
-          { kind: 'reserved', key: 'purchase-order', label: '采购单' },
-          { kind: 'reserved', key: 'purchase-return', label: '采购退货' },
-        ],
-      },
-      {
-        key: 'purchase-base',
-        title: '基础数据',
-        pages: [
-          { kind: 'reserved', key: 'purchase-supplier', label: '供应商管理' },
-          { kind: 'reserved', key: 'purchase-supplier-cat', label: '供应商分类' },
-        ],
-      },
-    ],
+    page: { route: 'StockFlow' },
   },
   {
     kind: 'group',
@@ -109,12 +77,12 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       {
         key: 'system-account',
         title: '账号',
-        pages: [{ kind: 'live', route: 'SystemUser', quickAdd: 'user-create' }],
+        pages: [{ route: 'SystemUser', quickAdd: 'user-create' }],
       },
       {
         key: 'system-audit',
         title: '审计',
-        pages: [{ kind: 'live', route: 'SystemAuditLog' }],
+        pages: [{ route: 'SystemAuditLog' }],
       },
     ],
   },
@@ -141,15 +109,6 @@ export function assertNavRegistry(entries: readonly NavEntry[] = NAV_ENTRIES): v
   };
 
   const visitPage = (page: NavPage, where: string) => {
-    if (page.kind === 'reserved') {
-      claim(page.key, where);
-      if (!page.label) problems.push(`预留页 label 为空: ${page.key}（${where}）`);
-      if ('quickAdd' in page) problems.push(`预留页不允许配置快捷操作: ${page.key}（${where}）`);
-      if (page.badge && !NAV_BADGE_TOKENS.includes(page.badge)) {
-        problems.push(`未知徽标 token: ${String(page.badge)}（${where}）`);
-      }
-      return;
-    }
     claimRoute(page.route, where);
     if (page.quickAdd && !NAV_ACTION_IDS.includes(page.quickAdd)) {
       problems.push(`未知快捷操作: ${String(page.quickAdd)}（${where}）`);

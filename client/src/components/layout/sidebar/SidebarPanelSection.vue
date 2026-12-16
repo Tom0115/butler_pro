@@ -8,7 +8,7 @@
     <div class="flex flex-col gap-1">
       <sidebar-panel-item
         v-for="page in section.pages"
-        :key="pageKeyOf(page)"
+        :key="page.route"
         :page="page"
         :badge-count="badgeCountOf(page, badgeCounts)"
         @navigate="$emit('navigate', $event)"
@@ -21,7 +21,7 @@
 <script setup lang="ts">
 import type { NavActionId } from '@/app/nav-actions';
 import type { NavBadgeCounts, NavSection } from '@/app/nav-types';
-import { badgeCountOf, pageKeyOf } from '@/app/nav-selectors';
+import { badgeCountOf } from '@/app/nav-selectors';
 import type { RouteKey } from '@/app/route-defs';
 import SidebarPanelItem from './SidebarPanelItem.vue';
 

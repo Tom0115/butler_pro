@@ -2,18 +2,12 @@
   <div class="flex h-10 w-full items-center">
     <button
       type="button"
-      :disabled="reserved"
-      class="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-14 transition-colors"
-      :class="reserved ? 'cursor-default text-secondary' : 'cursor-pointer text-strong hover:bg-surface-selected hover:text-primary-text'"
+      class="flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-control px-2 text-left text-14 text-strong transition-colors hover:bg-surface-selected hover:text-primary-text"
       @click="onNavigate"
     >
       <span class="min-w-0 flex-1 truncate">{{ title }}</span>
       <span
-        v-if="reserved"
-        class="inline-flex h-5 shrink-0 items-center rounded-chip bg-surface-sunken px-1.5 text-12 font-medium text-secondary"
-      >规划中</span>
-      <span
-        v-else-if="badgeCount"
+        v-if="badgeCount"
         class="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-error-bg px-1.5 text-12 font-medium text-error-text"
       >{{ badgeCount }}</span>
     </button>
@@ -47,11 +41,10 @@ const emit = defineEmits<{
 }>();
 
 const title = computed(() => pageTitle(props.page));
-const reserved = computed(() => props.page.kind === 'reserved');
-const quickAdd = computed(() => (props.page.kind === 'live' ? props.page.quickAdd : undefined));
+const quickAdd = computed(() => props.page.quickAdd);
 
 function onNavigate() {
-  if (props.page.kind === 'live') emit('navigate', props.page.route);
+  emit('navigate', props.page.route);
 }
 
 function onQuickAdd() {

@@ -8,21 +8,11 @@ export type NavBadgeToken = (typeof NAV_BADGE_TOKENS)[number];
 
 export type NavBadgeCounts = Partial<Record<NavBadgeToken, number>>;
 
-export interface NavPageLive {
-  kind: 'live';
+export interface NavPage {
   route: RouteKey;
   badge?: NavBadgeToken;
   quickAdd?: NavActionId;
 }
-
-export interface NavPageReserved {
-  kind: 'reserved';
-  key: string;
-  label: string;
-  badge?: NavBadgeToken;
-}
-
-export type NavPage = NavPageLive | NavPageReserved;
 
 export interface NavSection {
   key: string;
