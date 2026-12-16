@@ -6,6 +6,14 @@
   --spacing-header: var(--bp-layout-header);
   --spacing-tabbar: var(--bp-layout-tabbar);
   --spacing-sidebar: var(--bp-layout-sidebar);
+  --spacing-sidebar-brand: var(--bp-layout-sidebar-brand);
+  --spacing-sidebar-item: var(--bp-layout-sidebar-item);
+  --spacing-sidebar-item-gap: var(--bp-layout-sidebar-item-gap);
+  --spacing-sidebar-panel-gap: var(--bp-layout-sidebar-panel-gap);
+  --spacing-sidebar-panel-margin: var(--bp-layout-sidebar-panel-margin);
+  --spacing-sidebar-panel-column: var(--bp-layout-sidebar-panel-column);
+  --spacing-sidebar-panel-pad-x: var(--bp-layout-sidebar-panel-pad-x);
+  --spacing-sidebar-panel-pad-y: var(--bp-layout-sidebar-panel-pad-y);
   --color-canvas: var(--bp-surface-canvas);
   --color-surface: var(--bp-surface-card);
   --color-surface-elevated: var(--bp-surface-elevated);

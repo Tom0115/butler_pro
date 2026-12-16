@@ -182,9 +182,18 @@
   --bp-layout-header: 48px;
   --bp-layout-tabbar: 40px;
   --bp-layout-sidebar: 104px;
+  --bp-layout-sidebar-brand: 56px;
+  --bp-layout-sidebar-item: 48px;
+  --bp-layout-sidebar-item-gap: 6px;
+  --bp-layout-sidebar-panel-gap: 8px;
+  --bp-layout-sidebar-panel-margin: 12px;
+  --bp-layout-sidebar-panel-column: 192px;
+  --bp-layout-sidebar-panel-pad-x: 12px;
+  --bp-layout-sidebar-panel-pad-y: 16px;
   --bp-fast: 120ms;
   --bp-base: 200ms;
   --bp-slow: 300ms;
+  --bp-sidebar-panel-close: 140ms;
   --bp-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --bp-ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --bp-z-dropdown: 1000;

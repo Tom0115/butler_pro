@@ -3,9 +3,8 @@ import { NAV_ENTRIES } from '@/app/nav-registry';
 import type { NavEntryPanel } from '@/app/nav-types';
 import { scale } from '@/styles/tokens';
 
-const RESET_DELAY = 140;
-const PANEL_TOP_GAP = 8;
-const PANEL_BOTTOM_MARGIN = 12;
+const RESET_DELAY = Number.parseFloat(scale.motion.sidebarPanelClose);
+const PANEL_MARGIN = scale.layout.sidebarPanelMargin;
 
 export function useSidebarNav() {
   const route = useRoute();
@@ -50,9 +49,8 @@ export function useSidebarNav() {
     const rootRect = root.getBoundingClientRect();
     const rowRect = row.getBoundingClientRect();
     const centered = rowRect.top - rootRect.top + rowRect.height / 2 - panel.offsetHeight / 2;
-    const minTop = scale.layout.header + scale.layout.tabbar + PANEL_TOP_GAP;
-    const maxTop = rootRect.height - panel.offsetHeight - PANEL_BOTTOM_MARGIN;
-    panelTop.value = Math.max(minTop, Math.min(centered, maxTop));
+    const maxTop = rootRect.height - panel.offsetHeight - PANEL_MARGIN;
+    panelTop.value = Math.max(PANEL_MARGIN, Math.min(centered, maxTop));
   }
 
   function openPreview(key: string) {

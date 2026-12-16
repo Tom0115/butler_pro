@@ -15,7 +15,7 @@
 - `SidebarNav.vue`：壳入口，挂在 `AppLayout` 与 `<main>` 平级；根容器 `relative flex h-full shrink-0`，轨道宽度消费 `w-sidebar`（layout token 104px），浮层面板 `absolute left-full ml-2`（距轨道 8px）相对根展开；接数据层、路由导航、`useNavBadges()` 运行时计数与 action handler 注册。
 - `SidebarRail.vue` / `SidebarRailItem.vue`：纯展示轨道与按钮；向上抛 `preview` / `leave` / `activate`。
 - `SidebarFlyoutPanel.vue` / `SidebarPanelSection.vue` / `SidebarPanelItem.vue`：浮层卡片、分区列表、页面行（含 `AppIconButton` 加号、预留禁用态、badge 角标）；只向上抛 `navigate` / `quick-add`，不碰 router。
-- `use-sidebar-nav.ts`：状态机——`hoverKey` 负责轨道 hover 高亮，`panelEntry` 只对 leaf/group 有值并驱动浮层；**没有模块选中/路由高亮态**：轨道默认无高亮，仅 hover/focus 预览期间高亮，direct 入口只高亮不开面板。面板纵向跟随悬停项居中，minTop 为 `header + tabbar + 8`（不盖顶部 chrome）、底部留 12px；Esc / focusout / 路由变化关门。
+- `use-sidebar-nav.ts`：状态机——`hoverKey` 负责轨道 hover 高亮，`panelEntry` 只对 leaf/group 有值并驱动浮层；**没有模块选中/路由高亮态**：轨道默认无高亮，仅 hover/focus 预览期间高亮，direct 入口只高亮不开面板。面板纵向跟随悬停项居中，上下各留 `layout.sidebarPanelMargin`（12px，允许覆盖 header/tabbar）；Esc / focusout / 路由变化关门。
 - 交互口径：direct 入口（首页）点击直达 `router.push({ name: route })`、无面板；叶子入口点击直达其唯一 live 页，hover 弹单页面板；分组入口点击展开面板；面板页点击 `router.push({ name: route })` 后收起；快捷新增走 `runNavAction` 后收起；预留页 disabled。旧 naive 侧栏、`stores/layout.ts` 折叠态与 `nav-adapter`（naive 菜单适配）已退役。
 
 ## 扩展剧本：新增页面 / 导航

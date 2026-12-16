@@ -1,6 +1,6 @@
 <template>
   <aside class="flex w-sidebar shrink-0 flex-col border-r border-divider bg-surface">
-    <div class="flex h-14 shrink-0 items-center justify-center">
+    <div class="flex h-sidebar-brand shrink-0 items-center justify-center">
       <div class="flex size-10 items-center justify-center rounded-container bg-primary text-icon-inverse">
         <app-icon
           name="sparkles"
@@ -10,7 +10,7 @@
     </div>
     <nav class="min-h-0 flex-1">
       <n-scrollbar class="h-full">
-        <div class="flex flex-col gap-1.5 px-2 py-2">
+        <div class="flex flex-col gap-sidebar-item-gap px-2 py-2">
           <sidebar-rail-item
             v-for="entry in entries"
             :key="entry.key"
