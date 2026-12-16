@@ -146,7 +146,7 @@ styles/tokens/
 | 阴影 | shadow-none/xs/sm/md/lg（影色唯一近黑 950@5-12%，lg=模态深投影） | shadow-none…shadow-lg |
 | 字号 | text-11…30 九档（11/12/13/14/16/18/20/24/30），行高 16/18/20/22/24/26/28/32/38 成对 | text-11…text-30 |
 | 间距 | --spacing: 4px 基准（index.css 手写） | p-4=16、gap-2=8、py-0.5=2 |
-| 布局 | layout-header(48)/tabbar(40)/sidebar(104)——壳层结构三常量单源（scale.ts layout 组，JS 数值与 CSS var 同源；侧栏已无折叠两态） | h-header、h-tabbar、w-sidebar（h-tabbar 待 tabbar 行接入） |
+| 布局 | layout-header(48)/tabbar(40)/sidebar(104)——壳层结构三常量单源（scale.ts layout 组，JS 数值与 CSS var 同源；侧栏已无折叠两态） | h-header、h-tabbar、w-sidebar |
 | 侧栏参数 | layout.sidebarBrand(56)/sidebarItem(40)/sidebarItemGap(4)/sidebarPanelGap(8)/sidebarPanelMargin(12)/sidebarPanelColumn(192)/sidebarPanelPadX(12)/sidebarPanelPadY(16)；motion.sidebarPanelClose(140ms)——侧栏专属几何/时序单源 | h-sidebar-brand、h-sidebar-item、gap-sidebar-item-gap、ml-sidebar-panel-gap、w-sidebar-panel-column、px-sidebar-panel-pad-x、py-sidebar-panel-pad-y；JS 读 scale.layout.* / scale.motion.* |
 | 动效 | dur-fast/base/slow = 120/200/300 + ease-standard（=naive 标准曲线 .4,0,.2,1）/exit（.4,0,1,1）；**transition 工具类默认节拍已桥接 = slow 300ms + ease-standard**（compiler 显式 default-transition 桥，显式 duration-N 可覆盖） | duration-120…、ease-standard、ease-exit（不写 duration 即默认节拍） |
 | 层级 | z-dropdown(1000)/sticky(1020)/drawer(1040)/modal(1060)/toast(1080) | z-1000…（CSS 用 var(--bp-z-*)） |
