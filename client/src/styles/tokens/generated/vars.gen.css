@@ -183,8 +183,8 @@
   --bp-layout-tabbar: 40px;
   --bp-layout-sidebar: 104px;
   --bp-layout-sidebar-brand: 56px;
-  --bp-layout-sidebar-item: 48px;
-  --bp-layout-sidebar-item-gap: 6px;
+  --bp-layout-sidebar-item: 40px;
+  --bp-layout-sidebar-item-gap: 4px;
   --bp-layout-sidebar-panel-gap: 8px;
   --bp-layout-sidebar-panel-margin: 12px;
   --bp-layout-sidebar-panel-column: 192px;
