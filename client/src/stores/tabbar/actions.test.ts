@@ -6,6 +6,7 @@ import {
   applyCloseOthers,
   applyMove,
   applyOpenTab,
+  applySetEntity,
   touchVisit,
 } from './actions';
 import { createHomeTab, type TabRecord, type TabRouteInput } from './model';
@@ -77,6 +78,38 @@ describe('applyOpenTab', () => {
     const prev = snapshot([], [], '');
     const result = applyOpenTab(prev, route('/dashboard', 'Dashboard', { affix: true }));
     assert.equal(result.tabs[0]?.affix, true);
+  });
+
+  it('tabKey 归一替换时清掉旧实体标识', () => {
+    const prev = snapshot(
+      [createHomeTab(), tab('/product/brand/edit?id=1', { cacheName: 'ProductBrandEdit', title: '品牌编辑', tabKey: 'ProductBrandEdit', entity: '华为' })],
+      ['/product/brand/edit?id=1'],
+      '/product/brand/edit?id=1',
+    );
+    const result = applyOpenTab(prev, route('/product/brand/edit', 'ProductBrandEdit', { title: '品牌编辑', tabKey: 'ProductBrandEdit' }));
+    assert.equal(result.tabs[1]?.entity, undefined);
+    assert.equal(result.tabs[1]?.fullPath, '/product/brand/edit');
+  });
+});
+
+describe('applySetEntity', () => {
+  it('写入裁剪后的实体标识', () => {
+    const prev = snapshot([tab('/product/brand/edit?id=1', { title: '品牌编辑' })], [], '/product/brand/edit?id=1');
+    const result = applySetEntity(prev, '/product/brand/edit?id=1', ' 华为 ');
+    assert.equal(result.tabs[0]?.entity, '华为');
+  });
+
+  it('空串与纯空白归一为缺失', () => {
+    const prev = snapshot([tab('/a', { entity: '旧' })], [], '/a');
+    assert.equal(applySetEntity(prev, '/a', '').tabs[0]?.entity, undefined);
+    assert.equal(applySetEntity(prev, '/a', '  ').tabs[0]?.entity, undefined);
+    assert.equal(applySetEntity(prev, '/a', null).tabs[0]?.entity, undefined);
+  });
+
+  it('同值与缺签为纯 no-op 返回原引用', () => {
+    const prev = snapshot([tab('/a', { entity: '华为' })], ['/a'], '/a');
+    assert.equal(applySetEntity(prev, '/a', '华为').tabs, prev.tabs);
+    assert.equal(applySetEntity(prev, '/ghost', 'X').tabs, prev.tabs);
   });
 });
 

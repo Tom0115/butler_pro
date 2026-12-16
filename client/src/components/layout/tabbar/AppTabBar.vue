@@ -37,7 +37,7 @@
             name="home"
             class="text-14"
           />
-          <span class="max-w-40 truncate">{{ tab.title }}</span>
+          <span class="max-w-40 truncate">{{ tabTitleOf(tab) }}</span>
           <span
             v-if="isClosable(tab)"
             role="button"
@@ -81,7 +81,7 @@
 </template>
 
 <script setup lang="ts">
-import { useTabbarStore, isClosable, type TabRecord } from '@/stores/tabbar';
+import { useTabbarStore, isClosable, tabTitleOf, type TabRecord } from '@/stores/tabbar';
 import { tabGuardKeyOf, tabGuardOf } from '@/composables/tab-guard';
 import { useTabbarAutoscroll } from './use-tabbar-autoscroll';
 import { useTabbarContextMenu } from './use-tabbar-context-menu';

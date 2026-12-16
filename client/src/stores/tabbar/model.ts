@@ -6,6 +6,11 @@ export interface TabRecord {
   title: string;
   affix: boolean;
   tabKey?: string;
+  entity?: string;
+}
+
+export function tabTitleOf(tab: TabRecord): string {
+  return tab.entity ? `${tab.title} · ${tab.entity}` : tab.title;
 }
 
 export function isClosable(tab: TabRecord): boolean {

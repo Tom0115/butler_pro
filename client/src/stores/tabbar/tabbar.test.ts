@@ -3,7 +3,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { createPinia, setActivePinia } from 'pinia';
 import { nextTick } from 'vue';
 import type { Router } from 'vue-router';
-import { useTabbarStore } from './index';
+import { tabTitleOf, useTabbarStore, type TabRecord } from './index';
 import { TABBAR_STORAGE_KEY, type TabbarStorage } from './persistence';
 import type { RouteLocationNormalized } from 'vue-router';
 
@@ -202,5 +202,36 @@ describe('useTabbarStore', () => {
     store.init(fakeRouter('/dashboard'), null);
     store.init(fakeRouter('/dashboard'), memoryStorage());
     assert.equal(store.tabs.length, 1);
+  });
+
+  it('setTabEntity 写入实体标识且落盘，title 保持基名由展示层组合', async () => {
+    const storage = memoryStorage();
+    const store = useTabbarStore();
+    store.init(fakeRouter('/product/brand/edit?id=1'), storage);
+    store.openTab(route('/product/brand/edit?id=1', 'ProductBrandEdit', { title: '品牌编辑', tabKey: 'ProductBrandEdit' }));
+    store.setTabEntity('/product/brand/edit?id=1', '华为');
+    assert.equal(store.tabs.at(-1)?.entity, '华为');
+    assert.equal(store.tabs.at(-1)?.title, '品牌编辑');
+    assert.equal(tabTitleOf(store.tabs.at(-1) as TabRecord), '品牌编辑 · 华为');
+    await nextTick();
+    const saved = JSON.parse(storage.dump()[TABBAR_STORAGE_KEY] ?? '') as { tabs: Array<{ fullPath: string; entity?: string }> };
+    assert.equal(saved.tabs.find((t) => t.fullPath === '/product/brand/edit?id=1')?.entity, '华为');
+  });
+
+  it('setTabEntity 缺签与置空为安全 no-op', () => {
+    const store = useTabbarStore();
+    store.setTabEntity('/ghost', 'X');
+    store.openTab(route('/product', 'Product', { title: '商品管理' }));
+    store.setTabEntity('/product', null);
+    assert.equal(store.tabs.at(-1)?.entity, undefined);
+  });
+
+  it('同 tabKey 换签后实体不串签', () => {
+    const store = useTabbarStore();
+    store.openTab(route('/product/brand/edit?id=1', 'ProductBrandEdit', { title: '品牌编辑', tabKey: 'ProductBrandEdit' }));
+    store.setTabEntity('/product/brand/edit?id=1', '华为');
+    store.openTab(route('/product/brand/edit', 'ProductBrandEdit', { title: '品牌编辑', tabKey: 'ProductBrandEdit' }));
+    assert.equal(store.tabs.at(-1)?.entity, undefined);
+    assert.equal(store.tabs.at(-1)?.fullPath, '/product/brand/edit');
   });
 });

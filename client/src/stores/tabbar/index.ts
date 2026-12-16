@@ -7,6 +7,7 @@ import {
   applyCloseOthers,
   applyMove,
   applyOpenTab,
+  applySetEntity,
   type TabMutation,
   type TabSnapshot,
 } from './actions';
@@ -15,7 +16,7 @@ import { browserTabbarStorage, loadTabs, saveTabs, type TabbarStorage } from './
 import { reconcileTabRecords } from './reconcile';
 
 export type { TabRecord } from './model';
-export { isClosable } from './model';
+export { isClosable, tabTitleOf } from './model';
 
 export const useTabbarStore = defineStore('butler-tabbar', () => {
   const home = createHomeTab();
@@ -75,6 +76,10 @@ export const useTabbarStore = defineStore('butler-tabbar', () => {
     tabs.value = applyMove(tabs.value, from, to);
   }
 
+  function setTabEntity(fullPath: string, entity: string | null) {
+    tabs.value = applySetEntity(snapshot(), fullPath, entity).tabs;
+  }
+
   function refreshTickFor(fullPath: string): number {
     return refreshTicks.value[fullPath] ?? 0;
   }
@@ -120,6 +125,7 @@ export const useTabbarStore = defineStore('butler-tabbar', () => {
     closeOthers,
     closeAll,
     moveTab,
+    setTabEntity,
     refresh,
     refreshTickFor,
     init,

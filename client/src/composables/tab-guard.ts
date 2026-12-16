@@ -16,3 +16,16 @@ export function tabGuardOf(key: string): (() => Promise<boolean>) | undefined {
 export function tabGuardKeyOf(tabKey: string | undefined, fullPath: string): string {
   return tabKey ?? fullPath;
 }
+
+export interface TabGuardTarget {
+  fullPath: string;
+  tabKey?: string;
+}
+
+export async function confirmTabCloseBatch(targets: readonly TabGuardTarget[]): Promise<boolean> {
+  for (const target of targets) {
+    const check = tabGuardOf(tabGuardKeyOf(target.tabKey, target.fullPath));
+    if (check && !(await check())) return false;
+  }
+  return true;
+}

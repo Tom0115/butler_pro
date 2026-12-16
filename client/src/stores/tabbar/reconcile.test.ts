@@ -70,4 +70,25 @@ describe('reconcileTabRecords', () => {
     );
     assert.equal(result.changed, true);
   });
+
+  it('entity 原样保留且 changed 为 false，标题仍为路由表基名', () => {
+    const saved = [record('/product', { cacheName: 'Product', title: '商品管理', entity: '华为' })];
+    const result = reconcileTabRecords(saved, table);
+    assert.equal(result.changed, false);
+    assert.deepEqual(result.tabs, [record('/product', { cacheName: 'Product', title: '商品管理', entity: '华为' })]);
+  });
+
+  it('空串 entity 归一为缺失并标记 changed', () => {
+    const saved = [record('/product', { cacheName: 'Product', title: '商品管理', entity: '  ' })];
+    const result = reconcileTabRecords(saved, table);
+    assert.equal(result.changed, true);
+    assert.deepEqual(result.tabs, [record('/product', { cacheName: 'Product', title: '商品管理' })]);
+  });
+
+  it('非字符串 entity 丢弃', () => {
+    const saved = [{ fullPath: '/product', cacheName: 'Product', title: '商品管理', affix: false, entity: 42 } as unknown as TabRecord];
+    const result = reconcileTabRecords(saved, table);
+    assert.deepEqual(result.tabs, [record('/product', { cacheName: 'Product', title: '商品管理' })]);
+    assert.equal(result.changed, true);
+  });
 });

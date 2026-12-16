@@ -32,11 +32,13 @@ export function reconcileTabRecords(
     if (tabKey != null) seenKeys.add(tabKey);
     const title = resolved.meta.title ?? cacheName;
     const affix = resolved.meta.affix === true;
+    const entity = typeof record.entity === 'string' && record.entity.trim() !== '' ? record.entity.trim() : undefined;
     if (
       record.cacheName !== cacheName ||
       record.title !== title ||
       record.tabKey !== tabKey ||
-      record.affix !== affix
+      record.affix !== affix ||
+      record.entity !== entity
     ) {
       changed = true;
     }
@@ -46,6 +48,7 @@ export function reconcileTabRecords(
       title,
       affix,
       ...(tabKey != null ? { tabKey } : {}),
+      ...(entity != null ? { entity } : {}),
     });
   }
   return { tabs, changed };

@@ -52,7 +52,7 @@ export function applyOpenTab(prev: TabSnapshot, route: TabRouteInput): TabMutati
     if (index >= 0) {
       const order = touchVisit(prev.order, prev.tabs, route.fullPath, tabKey);
       const tabs = prev.tabs.map((t, i) =>
-        i === index ? { ...t, fullPath: route.fullPath, cacheName, title } : t,
+        i === index ? { ...t, fullPath: route.fullPath, cacheName, title, entity: undefined } : t,
       );
       return { tabs, order, jumpTo: null };
     }
@@ -75,6 +75,19 @@ export function applyOpenTab(prev: TabSnapshot, route: TabRouteInput): TabMutati
     },
   ];
   return { tabs, order: touchVisit(prev.order, tabs, route.fullPath, tabKey), jumpTo: null };
+}
+
+export function applySetEntity(prev: TabSnapshot, fullPath: string, entity: string | null): TabMutation {
+  const index = prev.tabs.findIndex((t) => t.fullPath === fullPath);
+  if (index < 0) return { tabs: prev.tabs, order: prev.order, jumpTo: null };
+  const label = entity?.trim() ? entity.trim() : undefined;
+  if ((prev.tabs[index] as TabRecord).entity === label) {
+    return { tabs: prev.tabs, order: prev.order, jumpTo: null };
+  }
+  const tabs = prev.tabs.map((t, i) =>
+    i === index ? { ...t, entity: label } : t,
+  );
+  return { tabs, order: prev.order, jumpTo: null };
 }
 
 export function applyClose(prev: TabSnapshot, fullPath: string): TabMutation | null {
