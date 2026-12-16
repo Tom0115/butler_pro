@@ -12,29 +12,29 @@
     >
       <div class="flex h-14 shrink-0 items-center justify-center">
         <div
-          class="flex size-9 items-center justify-center rounded-container bg-primary text-icon-inverse"
+          class="flex size-10 items-center justify-center rounded-container bg-primary text-icon-inverse"
         >
           <app-icon
             name="sparkles"
-            class="text-20"
+            class="text-24"
           />
         </div>
       </div>
-      <nav class="flex min-h-0 flex-1 flex-col gap-1 px-2 py-2">
+      <nav class="flex min-h-0 flex-1 flex-col gap-1.5 px-2 py-2">
         <button
           v-for="entry in ENTRIES"
           :key="entry.key"
           type="button"
           :data-key="entry.key"
-          class="group flex h-11 w-full shrink-0 cursor-pointer select-none items-center justify-center gap-2 rounded-container px-2 transition-colors"
+          class="group flex h-12 w-full shrink-0 cursor-pointer select-none items-center justify-center gap-2 rounded-container px-2 transition-colors"
           :class="entry.key === activeKey ? 'bg-surface-selected text-primary-text' : 'text-secondary hover:bg-surface-hover hover:text-strong'"
           @mouseenter="onRowEnter(entry)"
         >
           <app-icon
             :name="entry.icon"
-            class="text-18"
+            class="text-20"
           />
-          <span class="text-14 font-medium">{{ entry.label }}</span>
+          <span class="text-16 font-medium">{{ entry.label }}</span>
         </button>
       </nav>
       <div class="flex h-12 shrink-0 items-center justify-center border-t border-divider">
