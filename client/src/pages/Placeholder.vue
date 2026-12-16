@@ -54,8 +54,8 @@
             侧栏图标在左、两字词在右成组居中；悬停任意入口，右侧浮出对应面板，指针移出后回到「档案」钉住态。
           </p>
           <ul class="mt-4 flex list-disc flex-col gap-1.5 pl-5 text-13 text-secondary">
-            <li>入口选中主色底、悬停轻灰底；面板分区以浅灰小卡分块，标题 14px 半粗。</li>
-            <li>多分区面板双列小卡排布，单页入口为单卡快捷入口。</li>
+            <li>分区以标题分组，条目常驻透明、悬停浅灰底并转品牌色。</li>
+            <li>多分区面板双列排布，单页入口为单行快捷入口。</li>
             <li>「规划中」入口为禁用占位，配灰底标签，不可点击。</li>
           </ul>
         </section>
@@ -72,18 +72,15 @@
           class="panel-in flex flex-col"
         >
           <template v-if="active">
-            <div
-              class="flex gap-2"
-              :class="active.leaf ? 'p-2' : 'p-3'"
-            >
+            <div class="flex gap-4 p-2">
               <div
                 v-for="section in active.sections"
                 :key="section.key"
-                class="flex w-48 flex-col gap-1 rounded-container bg-canvas p-2"
+                class="flex w-48 flex-col gap-1"
               >
                 <p
                   v-if="!active.leaf"
-                  class="px-2 pt-0.5 text-14 font-semibold text-strong"
+                  class="px-2 pt-0.5 text-14 text-strong"
                 >
                   {{ section.title }}
                 </p>
@@ -94,7 +91,7 @@
                     type="button"
                     :disabled="page.reserved"
                     class="flex h-10 w-full items-center gap-2 rounded-control px-2 text-left text-14 transition"
-                    :class="page.reserved ? 'cursor-default text-secondary' : 'cursor-pointer text-body hover:bg-surface hover:shadow-subtle'"
+                    :class="page.reserved ? 'cursor-default text-secondary' : 'cursor-pointer text-strong hover:bg-surface-veil-hover hover:text-primary-text'"
                   >
                     <span class="min-w-0 flex-1 truncate">{{ page.label }}</span>
                     <span
