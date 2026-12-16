@@ -54,7 +54,7 @@
             侧栏图标在左、两字词在右成组居中；悬停任意入口，右侧浮出对应面板，指针移出后回到「档案」钉住态。
           </p>
           <ul class="mt-4 flex list-disc flex-col gap-1.5 pl-5 text-13 text-secondary">
-            <li>分区以标题分组，条目常驻透明、悬停浅灰底并转品牌色。</li>
+            <li>分区标题浅灰并带细分隔线，条目常驻透明、悬停浅灰底并转品牌色。</li>
             <li>多分区面板双列排布，单页入口为单行快捷入口。</li>
             <li>「规划中」入口为禁用占位，配灰底标签，不可点击。</li>
           </ul>
@@ -80,9 +80,10 @@
               >
                 <p
                   v-if="!active.leaf"
-                  class="px-2 pt-0.5 text-14 text-strong"
+                  class="flex items-center gap-2 px-2 pt-0.5 pb-1 text-14 text-secondary"
                 >
-                  {{ section.title }}
+                  <span>{{ section.title }}</span>
+                  <span class="h-px min-w-4 flex-1 bg-divider" />
                 </p>
                 <div class="flex flex-col gap-1">
                   <button
