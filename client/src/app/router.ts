@@ -4,7 +4,7 @@ import AppLayout from '@/components/layout/AppLayout.vue';
 import Placeholder from '@/pages/Placeholder.vue';
 import Brand from '@/pages/product/Brand.vue';
 import BrandEdit from '@/pages/product/BrandEdit.vue';
-import { tabGuardKeyOf, tabGuardOf } from '@/composables/tab-guard';
+import { tabGuardKeyOf, tabGuardOf } from '@/composables/tabbar/tab-guard';
 import { useTabbarStore } from '@/stores/tabbar';
 import { BRAND_EDIT_ROUTE, HOME_ROUTE_KEY, ROUTE_DEFS, type RouteKey } from './route-defs';
 

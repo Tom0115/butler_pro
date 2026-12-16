@@ -61,7 +61,7 @@ import type { BrandBaseline } from '@/utils/brand-patch';
 import { brandCreate, brandDetail, brandUpdate } from '@/api/dictionaries';
 import { message } from '@/api/toast';
 import { BRAND_EDIT_ROUTE } from '@/app/route-defs';
-import { useTabDirtyGuard } from '@/composables/use-tab-dirty-guard';
+import { useTabDirtyGuard } from '@/composables/tabbar/use-tab-dirty-guard';
 import { useTabbarStore } from '@/stores/tabbar';
 import { buildBrandPatch } from '@/utils/brand-patch';
 

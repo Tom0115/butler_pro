@@ -124,7 +124,7 @@ butler-pro/
 │       ├── api/             # 类型化 apiClient + define-api + 按域 API 模块（auth/product/sales…）+ toast（discrete 三件）
 │       ├── app/             # 应用骨架层：route-defs.ts 事实表 + nav/（types/registry/selectors/actions/action-handlers/validation）导航数据层 + router.ts 路由装配（component map / catch-all / title 同步）；侧栏壳在 components/layout/sidebar/（契约见 client/src/app/README.md；登录守卫落地时加 guards.ts）
 │       ├── components/      # 全局复用件四桶：domain / layout / shells / ui（见下）
-│       ├── composables/     # 通用组合式（usePermission / usePagination / confirmWithReason / tabGuard 等）
+│       ├── composables/     # 通用组合式按域分类（nav/ · tabbar/ 等；cross-domain 指标待迁入）
 │       ├── pages/           # 路由页（SFC），按菜单模块分目录；页面私有件留在页面目录内
 │       ├── stores/          # pinia：tabbar（auth 随对应里程碑平移）
 │       ├── styles/          # 设计 token 三层 + 两生成物 + naive 适配（theme / provider-props / patches，见 frontend.md）

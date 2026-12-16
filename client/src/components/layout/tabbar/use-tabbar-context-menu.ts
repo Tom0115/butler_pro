@@ -1,7 +1,7 @@
 import { computed, reactive } from 'vue';
 import type { DropdownOption } from 'naive-ui';
 import { useTabbarStore, isClosable, type TabRecord } from '@/stores/tabbar';
-import { confirmTabCloseBatch, tabGuardOf } from '@/composables/tab-guard';
+import { confirmTabCloseBatch, tabGuardOf } from '@/composables/tabbar/tab-guard';
 
 export function useTabbarContextMenu(onCloseCurrent: (tab: TabRecord) => void) {
   const router = useRouter();

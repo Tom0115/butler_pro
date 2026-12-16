@@ -79,7 +79,7 @@
 
 <script setup lang="ts">
 import { useTabbarStore, isClosable, tabTitleOf, type TabRecord } from '@/stores/tabbar';
-import { tabGuardKeyOf, tabGuardOf } from '@/composables/tab-guard';
+import { tabGuardKeyOf, tabGuardOf } from '@/composables/tabbar/tab-guard';
 import { useTabbarAutoscroll } from './use-tabbar-autoscroll';
 import { useTabbarContextMenu } from './use-tabbar-context-menu';
 
