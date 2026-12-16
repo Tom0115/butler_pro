@@ -90,13 +90,13 @@
                     v-for="page in section.pages"
                     :key="page.key"
                     class="flex h-10 w-full items-center rounded-control text-14 transition-colors"
-                    :class="page.reserved ? 'text-secondary' : 'text-strong hover:bg-surface-veil-hover hover:text-primary-text'"
+                    :class="page.reserved ? 'text-secondary' : 'text-strong hover:bg-surface-veil-hover'"
                   >
                     <button
                       type="button"
                       :disabled="page.reserved"
-                      class="flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left"
-                      :class="page.reserved ? 'cursor-default' : 'cursor-pointer'"
+                      class="flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left transition-colors"
+                      :class="page.reserved ? 'cursor-default' : 'cursor-pointer hover:text-primary-text'"
                     >
                       <span class="min-w-0 flex-1 truncate">{{ page.label }}</span>
                       <span
@@ -113,7 +113,7 @@
                       type="button"
                       :aria-label="`新增${page.label}`"
                       :title="`新增${page.label}`"
-                      class="mr-1 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-icon-secondary transition hover:bg-surface-veil-hover hover:text-primary-text active:bg-surface-veil-pressed"
+                      class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-control text-icon-secondary transition hover:text-primary-text active:scale-95 focus-visible:ring-2 focus-visible:ring-focus-ring"
                     >
                       <app-icon
                         name="plus"
