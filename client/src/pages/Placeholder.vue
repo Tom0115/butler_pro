@@ -72,7 +72,7 @@
           class="panel-in flex flex-col"
         >
           <template v-if="active">
-            <div class="flex gap-4 p-2">
+            <div class="flex gap-4 p-3">
               <div
                 v-for="section in active.sections"
                 :key="section.key"
