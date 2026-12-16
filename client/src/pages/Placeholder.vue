@@ -6,45 +6,41 @@
   >
     <aside
       ref="sidebarEl"
-      class="flex w-sidebar shrink-0 flex-col border-r border-divider bg-surface"
+      class="flex w-sidebar-collapsed shrink-0 flex-col border-r border-divider bg-surface"
     >
-      <div class="flex h-header shrink-0 items-center gap-2 px-4">
-        <div class="flex size-7 shrink-0 items-center justify-center rounded-control bg-primary-tint text-primary-text">
+      <div class="flex h-header shrink-0 items-center justify-center">
+        <div class="flex size-7 items-center justify-center rounded-control bg-primary-tint text-primary-text">
           <app-icon
             name="sparkles"
             class="text-16"
           />
         </div>
-        <span class="truncate text-14 font-semibold text-strong">管家进销存</span>
       </div>
-      <nav class="flex min-h-0 flex-1 flex-col gap-1 px-2 py-2">
+      <nav class="flex min-h-0 flex-1 flex-col gap-1 px-1.5 py-2">
         <button
           v-for="entry in ENTRIES"
           :key="entry.key"
           type="button"
           :data-key="entry.key"
-          class="group flex h-9 w-full shrink-0 cursor-pointer select-none items-center gap-3 rounded-container px-3 text-14 transition-colors"
-          :class="entry.key === activeKey ? 'bg-surface-selected text-primary-text' : 'text-body hover:bg-surface-hover hover:text-strong'"
+          class="group flex w-full cursor-pointer select-none flex-col items-center gap-1 rounded-container py-2 text-12 transition-colors"
+          :class="entry.key === activeKey ? 'bg-surface-selected text-primary-text' : 'text-secondary hover:bg-surface-hover hover:text-strong'"
           @mouseenter="onRowEnter(entry)"
         >
-          <app-icon
-            :name="entry.icon"
-            class="text-18"
-            :class="entry.key === activeKey ? 'text-primary-text' : 'text-icon-secondary group-hover:text-icon-strong'"
-          />
+          <span class="relative">
+            <app-icon
+              :name="entry.icon"
+              class="text-20"
+              :class="entry.key === activeKey ? 'text-primary-text' : 'text-icon-secondary group-hover:text-icon-strong'"
+            />
+            <span
+              v-if="entry.badge"
+              class="absolute -right-2 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse"
+            >{{ entry.badge }}</span>
+          </span>
           <span class="truncate">{{ entry.label }}</span>
-          <span
-            v-if="entry.badge"
-            class="ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse"
-          >{{ entry.badge }}</span>
-          <app-icon
-            v-else-if="entry.pages.length > 1"
-            name="chevrons-right"
-            class="ml-auto text-12 text-icon-placeholder group-hover:text-icon-secondary"
-          />
         </button>
       </nav>
-      <div class="flex h-12 shrink-0 items-center border-t border-divider px-3">
+      <div class="flex h-12 shrink-0 items-center justify-center">
         <app-icon-button
           name="chevrons-left"
           label="收起侧栏"
@@ -58,11 +54,11 @@
             侧边栏浮层面板 · 样式演示
           </p>
           <p class="mt-2 text-13 text-secondary">
-            悬停左侧任意项，右侧浮出对应面板；鼠标移出后回到「档案」钉住态。
+            侧栏压缩为图标 + 两字词；悬停任意项，右侧浮出对应面板；鼠标移出后回到「档案」钉住态。
           </p>
           <ul class="mt-4 flex list-disc flex-col gap-2 pl-5 text-13 text-secondary">
-            <li>分组项：面板头（组图标 + 组说明 + 页数）+ 页面入口列表。</li>
-            <li>单项页：仅一张入口卡，无面板头。</li>
+            <li>面板 = 组头（组图标 + 组名 + 页数）+ 业务分区，每区一个标题下挂纯文字入口行。</li>
+            <li>单项页：只浮一张文字入口卡，无组头无分区标题。</li>
             <li>「规划中」条目为占位形态，不可点击。</li>
           </ul>
         </div>
@@ -70,7 +66,7 @@
     </main>
     <div
       ref="panelEl"
-      class="fly-panel absolute left-sidebar z-(--bp-z-dropdown) w-76 select-none overflow-hidden rounded-overlay border border-divider bg-surface-elevated shadow-overlay"
+      class="fly-panel absolute left-sidebar z-(--bp-z-dropdown) w-fit select-none overflow-hidden rounded-overlay border border-divider bg-surface-elevated shadow-overlay"
       :style="{ top: `${panelTop}px` }"
     >
       <div
@@ -78,70 +74,55 @@
         class="panel-in flex flex-col"
       >
         <template v-if="active">
-          <template v-if="active.desc">
-            <div class="flex items-center gap-3 px-4 pb-3 pt-3">
-              <div class="flex size-8 shrink-0 items-center justify-center rounded-control bg-primary-tint text-primary-text">
+          <template v-if="!active.leaf">
+            <div class="flex items-center gap-2 px-4 pb-3 pt-3">
+              <div class="flex size-7 shrink-0 items-center justify-center rounded-control bg-primary-tint text-primary-text">
                 <app-icon
                   :name="active.icon"
                   class="text-16"
                 />
               </div>
-              <div class="flex min-w-0 flex-1 flex-col">
-                <span class="truncate text-14 font-semibold text-strong">{{ active.label }}</span>
-                <span class="truncate text-12 text-secondary">{{ active.desc }}</span>
-              </div>
-              <span class="shrink-0 text-12 text-aux">{{ active.pages.length }} 个页面</span>
+              <span class="truncate text-14 font-semibold text-strong">{{ active.label }}</span>
+              <span class="ml-auto shrink-0 text-12 text-aux">{{ pageCount }} 个页面</span>
             </div>
             <div class="border-b border-divider" />
           </template>
-          <div class="flex flex-col gap-0.5 p-2">
-            <button
-              v-for="page in active.pages"
-              :key="page.key"
-              type="button"
-              class="group flex w-full items-center gap-3 rounded-container px-2 py-2 text-left transition-colors"
-              :class="page.reserved ? 'cursor-default' : 'cursor-pointer hover:bg-surface-hover'"
+          <div
+            class="flex gap-6"
+            :class="active.leaf ? 'p-2' : 'p-4'"
+          >
+            <div
+              v-for="section in active.sections"
+              :key="section.key"
+              class="flex w-48 flex-col gap-1.5"
             >
-              <div
-                class="flex size-9 shrink-0 items-center justify-center rounded-control bg-surface-sunken transition-colors"
-                :class="page.reserved ? 'text-icon-placeholder' : 'text-icon-secondary group-hover:bg-primary-tint group-hover:text-primary-text'"
+              <p
+                v-if="!active.leaf"
+                class="pb-0.5 text-13 font-semibold text-strong"
               >
-                <app-icon
-                  :name="page.icon"
-                  class="text-16"
-                />
-              </div>
-              <div class="min-w-0 flex-1">
-                <p
-                  class="truncate text-14 font-medium"
-                  :class="page.reserved ? 'text-secondary' : 'text-strong'"
-                >
-                  {{ page.label }}
-                </p>
-                <p
-                  v-if="page.desc"
-                  class="truncate text-12 text-secondary"
-                >
-                  {{ page.desc }}
-                </p>
-              </div>
-              <n-tag
-                v-if="page.reserved"
-                size="small"
-                :bordered="false"
+                {{ section.title }}
+              </p>
+              <button
+                v-for="page in section.pages"
+                :key="page.key"
+                type="button"
+                class="flex h-8 w-full items-center justify-between gap-2 whitespace-nowrap rounded-chip border border-divider bg-surface px-2.5 text-13 transition-colors"
+                :class="page.reserved ? 'cursor-default text-secondary' : 'cursor-pointer text-body hover:border-control-hover hover:bg-surface-hover hover:text-strong'"
               >
-                规划中
-              </n-tag>
-              <span
-                v-else-if="page.badge"
-                class="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse"
-              >{{ page.badge }}</span>
-              <app-icon
-                v-else
-                name="chevrons-right"
-                class="shrink-0 text-12 text-icon-placeholder opacity-0 transition-opacity group-hover:opacity-100"
-              />
-            </button>
+                <span class="truncate">{{ page.label }}</span>
+                <n-tag
+                  v-if="page.reserved"
+                  size="small"
+                  :bordered="false"
+                >
+                  规划中
+                </n-tag>
+                <span
+                  v-else-if="page.badge"
+                  class="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse"
+                >{{ page.badge }}</span>
+              </button>
+            </div>
           </div>
         </template>
       </div>
@@ -157,89 +138,129 @@ import type { IconName } from '@/components/ui/app-icon/icons';
 interface PanelPage {
   key: string;
   label: string;
-  icon: IconName;
-  desc?: string;
   badge?: number;
   reserved?: boolean;
+}
+
+interface PanelSection {
+  key: string;
+  title: string;
+  pages: PanelPage[];
 }
 
 interface PanelEntry {
   key: string;
   label: string;
   icon: IconName;
-  desc?: string;
   badge?: number;
-  pages: PanelPage[];
+  leaf?: boolean;
+  sections: PanelSection[];
 }
 
 const ENTRIES: PanelEntry[] = [
   {
     key: 'dashboard',
-    label: '仪表盘',
+    label: '首页',
     icon: 'home',
-    pages: [
-      { key: 'dashboard-page', label: '仪表盘', icon: 'home', desc: '经营总览与库存预警速览' },
+    leaf: true,
+    sections: [
+      { key: 'main', title: '', pages: [{ key: 'dashboard-page', label: '仪表盘' }] },
     ],
   },
   {
     key: 'stock',
-    label: '实时库存',
+    label: '库存',
     icon: 'package',
     badge: 3,
-    pages: [
-      { key: 'stock-page', label: '实时库存', icon: 'package', desc: '按商品/品牌/分类查库存与预警', badge: 3 },
+    leaf: true,
+    sections: [
+      { key: 'main', title: '', pages: [{ key: 'stock-page', label: '实时库存', badge: 3 }] },
     ],
   },
   {
     key: 'sale',
     label: '销售',
     icon: 'shopping-cart',
-    desc: '开单、跟单与售后处理',
-    pages: [
-      { key: 'sale-new', label: '销售开单', icon: 'file-text', desc: '键盘流快速录单' },
-      { key: 'sale-list', label: '销售单列表', icon: 'list', desc: '查询、作废与导出' },
-      { key: 'sale-return', label: '销售退货', icon: 'corner-up-left', desc: '对已售商品做入库冲正' },
+    sections: [
+      {
+        key: 'biz',
+        title: '销售业务',
+        pages: [
+          { key: 'sale-new', label: '销售开单' },
+          { key: 'sale-list', label: '销售单列表' },
+          { key: 'sale-return', label: '销售退货' },
+        ],
+      },
+      {
+        key: 'analysis',
+        title: '销售分析',
+        pages: [
+          { key: 'sale-summary', label: '销售汇总', reserved: true },
+          { key: 'sale-rank', label: '销售排行', reserved: true },
+        ],
+      },
     ],
   },
   {
     key: 'archive',
     label: '档案',
     icon: 'archive',
-    desc: '商品与客户基础数据',
-    pages: [
-      { key: 'product', label: '商品管理', icon: 'tag', desc: '商品建档、分类与价格' },
-      { key: 'product-brand', label: '品牌管理', icon: 'award', desc: '品牌字典维护' },
-      { key: 'product-unit', label: '单位管理', icon: 'ruler', desc: '计量单位字典' },
-      { key: 'customer', label: '客户管理', icon: 'users', desc: '客户档案与联系方式' },
+    sections: [
+      {
+        key: 'product',
+        title: '商品档案',
+        pages: [
+          { key: 'product', label: '商品管理' },
+          { key: 'product-brand', label: '品牌管理' },
+          { key: 'product-unit', label: '单位管理' },
+        ],
+      },
+      {
+        key: 'customer',
+        title: '客户档案',
+        pages: [{ key: 'customer', label: '客户管理' }],
+      },
     ],
   },
   {
     key: 'flow',
-    label: '出入库流水',
+    label: '流水',
     icon: 'repeat',
-    pages: [
-      { key: 'flow-page', label: '出入库流水', icon: 'repeat', desc: '全部出入库记录只读流水' },
+    leaf: true,
+    sections: [
+      { key: 'main', title: '', pages: [{ key: 'flow-page', label: '出入库流水' }] },
     ],
   },
   {
     key: 'purchase',
     label: '采购',
     icon: 'truck',
-    desc: '供应商与采购协同',
-    pages: [
-      { key: 'purchase-supplier', label: '供应商管理', icon: 'truck', reserved: true },
-      { key: 'purchase-order', label: '采购单', icon: 'file-text', reserved: true },
-      { key: 'purchase-return', label: '采购退货', icon: 'corner-up-left', reserved: true },
+    sections: [
+      {
+        key: 'biz',
+        title: '采购业务',
+        pages: [
+          { key: 'purchase-order', label: '采购单', reserved: true },
+          { key: 'purchase-return', label: '采购退货', reserved: true },
+        ],
+      },
+      {
+        key: 'base',
+        title: '基础数据',
+        pages: [
+          { key: 'purchase-supplier', label: '供应商管理', reserved: true },
+          { key: 'purchase-supplier-cat', label: '供应商分类', reserved: true },
+        ],
+      },
     ],
   },
   {
     key: 'system',
     label: '系统',
     icon: 'settings',
-    desc: '账号与审计',
-    pages: [
-      { key: 'system-user', label: '用户管理', icon: 'user', desc: '登录账号与启停' },
-      { key: 'system-audit', label: '操作日志', icon: 'list', desc: '全操作留痕查询' },
+    sections: [
+      { key: 'account', title: '账号', pages: [{ key: 'system-user', label: '用户管理' }] },
+      { key: 'audit', title: '审计', pages: [{ key: 'system-audit', label: '操作日志' }] },
     ],
   },
 ];
@@ -253,6 +274,7 @@ const activeKey = ref(DEFAULT_KEY);
 const panelTop = ref(96);
 
 const active = computed(() => ENTRIES.find((entry) => entry.key === activeKey.value));
+const pageCount = computed(() => active.value?.sections.reduce((n, section) => n + section.pages.length, 0) ?? 0);
 
 function syncPanel() {
   const root = rootEl.value;
