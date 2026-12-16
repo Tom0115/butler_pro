@@ -8,7 +8,8 @@
     <sidebar-rail
       :entries="NAV_ENTRIES"
       :highlight-key="hoverKey"
-      @preview="openPreview"
+      @preview="onRailPreview"
+      @focus-preview="openPreviewImmediate"
       @leave="scheduleClose"
       @activate="onRailActivate"
     />
@@ -17,7 +18,7 @@
       ref="panelEl"
       class="fly-panel absolute left-full z-(--bp-z-dropdown) ml-sidebar-panel-gap w-fit select-none"
       :style="{ top: `${panelTop}px` }"
-      @mouseenter="cancelReset"
+      @mouseenter="onPanelEnter"
       @mouseleave="scheduleClose"
     >
       <sidebar-flyout-panel
@@ -66,9 +67,10 @@ const {
   hoverKey,
   panelEntry,
   panelTop,
-  openPreview,
+  onRailPreview,
+  openPreviewImmediate,
+  onPanelEnter,
   scheduleClose,
-  cancelReset,
   closePreview,
   onFocusOut,
 } = useSidebarNav();
@@ -92,7 +94,7 @@ function onRailActivate(entry: NavEntry) {
     onNavigate(entry.page.route);
     return;
   }
-  openPreview(entry.key);
+  openPreviewImmediate(entry.key);
 }
 </script>
 
