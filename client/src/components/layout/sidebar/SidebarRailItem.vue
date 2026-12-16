@@ -6,7 +6,7 @@
     :class="highlighted ? 'bg-surface-selected text-primary-text' : 'text-strong'"
     @mouseenter="emit('preview', entry.key)"
     @mouseleave="emit('leave')"
-    @focus="emit('focus-preview', entry.key)"
+    @focus="emit('preview', entry.key)"
     @click="emit('activate', entry)"
   >
     <app-icon
@@ -28,7 +28,6 @@ defineProps<{
 
 const emit = defineEmits<{
   preview: [key: string];
-  'focus-preview': [key: string];
   leave: [];
   activate: [entry: NavEntry];
 }>();

@@ -17,7 +17,6 @@
             :entry="entry"
             :highlighted="entry.key === highlightKey"
             @preview="$emit('preview', $event)"
-            @focus-preview="$emit('focus-preview', $event)"
             @leave="$emit('leave')"
             @activate="$emit('activate', $event)"
           />
@@ -39,7 +38,6 @@ defineProps<{
 
 defineEmits<{
   preview: [key: string];
-  'focus-preview': [key: string];
   leave: [];
   activate: [entry: NavEntry];
 }>();

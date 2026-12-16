@@ -8,8 +8,7 @@
     <sidebar-rail
       :entries="NAV_ENTRIES"
       :highlight-key="hoverKey"
-      @preview="onRailPreview"
-      @focus-preview="openPreviewImmediate"
+      @preview="openPreview"
       @leave="scheduleClose"
       @activate="onRailActivate"
     />
@@ -67,8 +66,7 @@ const {
   hoverKey,
   panelEntry,
   panelTop,
-  onRailPreview,
-  openPreviewImmediate,
+  openPreview,
   onPanelEnter,
   scheduleClose,
   closePreview,
@@ -94,6 +92,6 @@ function onRailActivate(entry: NavEntry) {
     onNavigate(entry.page.route);
     return;
   }
-  openPreviewImmediate(entry.key);
+  openPreview(entry.key);
 }
 </script>
