@@ -8,16 +8,20 @@
         />
       </div>
     </div>
-    <nav class="flex min-h-0 flex-1 flex-col gap-1.5 px-2 py-2">
-      <sidebar-rail-item
-        v-for="entry in entries"
-        :key="entry.key"
-        :entry="entry"
-        :highlighted="entry.key === highlightKey"
-        @preview="$emit('preview', $event)"
-        @leave="$emit('leave')"
-        @activate="$emit('activate', $event)"
-      />
+    <nav class="min-h-0 flex-1">
+      <n-scrollbar class="h-full">
+        <div class="flex flex-col gap-1.5 px-2 py-2">
+          <sidebar-rail-item
+            v-for="entry in entries"
+            :key="entry.key"
+            :entry="entry"
+            :highlighted="entry.key === highlightKey"
+            @preview="$emit('preview', $event)"
+            @leave="$emit('leave')"
+            @activate="$emit('activate', $event)"
+          />
+        </div>
+      </n-scrollbar>
     </nav>
   </aside>
 </template>
