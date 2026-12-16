@@ -6,41 +6,45 @@
   >
     <aside
       ref="sidebarEl"
-      class="flex w-sidebar-collapsed shrink-0 flex-col border-r border-divider bg-surface"
+      class="flex w-sidebar shrink-0 flex-col border-r border-divider bg-surface"
     >
-      <div class="flex h-header shrink-0 items-center justify-center">
-        <div class="flex size-7 items-center justify-center rounded-control bg-primary-tint text-primary-text">
+      <div class="flex h-header shrink-0 items-center gap-2 px-4">
+        <div class="flex size-7 shrink-0 items-center justify-center rounded-control bg-primary-tint text-primary-text">
           <app-icon
             name="sparkles"
             class="text-16"
           />
         </div>
+        <span class="truncate text-14 font-semibold text-strong">管家进销存</span>
       </div>
-      <nav class="flex min-h-0 flex-1 flex-col gap-1 px-1.5 py-2">
+      <nav class="flex min-h-0 flex-1 flex-col gap-1 px-2 py-2">
         <button
           v-for="entry in ENTRIES"
           :key="entry.key"
           type="button"
           :data-key="entry.key"
-          class="group flex w-full cursor-pointer select-none flex-col items-center gap-1 rounded-container py-2 text-12 transition-colors"
-          :class="entry.key === activeKey ? 'bg-surface-selected text-primary-text' : 'text-secondary hover:bg-surface-hover hover:text-strong'"
+          class="group flex h-9 w-full shrink-0 cursor-pointer select-none items-center gap-3 rounded-container px-3 text-14 transition-colors"
+          :class="entry.key === activeKey ? 'bg-surface-selected text-primary-text' : 'text-body hover:bg-surface-hover hover:text-strong'"
           @mouseenter="onRowEnter(entry)"
         >
-          <span class="relative">
-            <app-icon
-              :name="entry.icon"
-              class="text-20"
-              :class="entry.key === activeKey ? 'text-primary-text' : 'text-icon-secondary group-hover:text-icon-strong'"
-            />
-            <span
-              v-if="entry.badge"
-              class="absolute -right-2 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse"
-            >{{ entry.badge }}</span>
-          </span>
+          <app-icon
+            :name="entry.icon"
+            class="text-18"
+            :class="entry.key === activeKey ? 'text-primary-text' : 'text-icon-secondary group-hover:text-icon-strong'"
+          />
           <span class="truncate">{{ entry.label }}</span>
+          <span
+            v-if="entry.badge"
+            class="ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse"
+          >{{ entry.badge }}</span>
+          <app-icon
+            v-else-if="!entry.leaf"
+            name="chevrons-right"
+            class="ml-auto text-12 text-icon-placeholder group-hover:text-icon-secondary"
+          />
         </button>
       </nav>
-      <div class="flex h-12 shrink-0 items-center justify-center">
+      <div class="flex h-12 shrink-0 items-center border-t border-divider px-3">
         <app-icon-button
           name="chevrons-left"
           label="收起侧栏"
@@ -54,11 +58,11 @@
             侧边栏浮层面板 · 样式演示
           </p>
           <p class="mt-2 text-13 text-secondary">
-            侧栏压缩为图标 + 两字词；悬停任意项，右侧浮出对应面板；鼠标移出后回到「档案」钉住态。
+            悬停左侧任意项，右侧浮出对应面板；鼠标移出后回到「档案」钉住态。
           </p>
           <ul class="mt-4 flex list-disc flex-col gap-2 pl-5 text-13 text-secondary">
-            <li>面板 = 组头（组图标 + 组名 + 页数）+ 业务分区，每区一个标题下挂纯文字入口行。</li>
-            <li>单项页：只浮一张文字入口卡，无组头无分区标题。</li>
+            <li>面板 = 业务分区标题 + 纯文字入口行，无边框简约风。</li>
+            <li>单项页：只浮一行文字入口，无分区标题。</li>
             <li>「规划中」条目为占位形态，不可点击。</li>
           </ul>
         </div>
@@ -74,54 +78,40 @@
         class="panel-in flex flex-col"
       >
         <template v-if="active">
-          <template v-if="!active.leaf">
-            <div class="flex items-center gap-2 px-4 pb-3 pt-3">
-              <div class="flex size-7 shrink-0 items-center justify-center rounded-control bg-primary-tint text-primary-text">
-                <app-icon
-                  :name="active.icon"
-                  class="text-16"
-                />
-              </div>
-              <span class="truncate text-14 font-semibold text-strong">{{ active.label }}</span>
-              <span class="ml-auto shrink-0 text-12 text-aux">{{ pageCount }} 个页面</span>
-            </div>
-            <div class="border-b border-divider" />
-          </template>
           <div
-            class="flex gap-6"
+            class="flex gap-x-8 gap-y-4"
             :class="active.leaf ? 'p-2' : 'p-4'"
           >
             <div
               v-for="section in active.sections"
               :key="section.key"
-              class="flex w-48 flex-col gap-1.5"
+              class="flex w-48 flex-col"
             >
               <p
                 v-if="!active.leaf"
-                class="pb-0.5 text-13 font-semibold text-strong"
+                class="pb-1.5 text-14 font-semibold text-strong"
               >
                 {{ section.title }}
               </p>
-              <button
-                v-for="page in section.pages"
-                :key="page.key"
-                type="button"
-                class="flex h-8 w-full items-center justify-between gap-2 whitespace-nowrap rounded-chip border border-divider bg-surface px-2.5 text-13 transition-colors"
-                :class="page.reserved ? 'cursor-default text-secondary' : 'cursor-pointer text-body hover:border-control-hover hover:bg-surface-hover hover:text-strong'"
-              >
-                <span class="truncate">{{ page.label }}</span>
-                <n-tag
-                  v-if="page.reserved"
-                  size="small"
-                  :bordered="false"
+              <div class="flex flex-col gap-0.5">
+                <button
+                  v-for="page in section.pages"
+                  :key="page.key"
+                  type="button"
+                  class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-control px-3 text-14 transition-colors"
+                  :class="page.reserved ? 'cursor-default text-secondary' : 'cursor-pointer text-body hover:bg-surface-veil-hover hover:text-strong'"
                 >
-                  规划中
-                </n-tag>
-                <span
-                  v-else-if="page.badge"
-                  class="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse"
-                >{{ page.badge }}</span>
-              </button>
+                  <span class="truncate">{{ page.label }}</span>
+                  <span
+                    v-if="page.reserved"
+                    class="shrink-0 text-12 text-placeholder"
+                  >规划中</span>
+                  <span
+                    v-else-if="page.badge"
+                    class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse"
+                  >{{ page.badge }}</span>
+                </button>
+              </div>
             </div>
           </div>
         </template>
@@ -160,7 +150,7 @@ interface PanelEntry {
 const ENTRIES: PanelEntry[] = [
   {
     key: 'dashboard',
-    label: '首页',
+    label: '仪表盘',
     icon: 'home',
     leaf: true,
     sections: [
@@ -169,7 +159,7 @@ const ENTRIES: PanelEntry[] = [
   },
   {
     key: 'stock',
-    label: '库存',
+    label: '实时库存',
     icon: 'package',
     badge: 3,
     leaf: true,
@@ -224,7 +214,7 @@ const ENTRIES: PanelEntry[] = [
   },
   {
     key: 'flow',
-    label: '流水',
+    label: '出入库流水',
     icon: 'repeat',
     leaf: true,
     sections: [
@@ -274,7 +264,6 @@ const activeKey = ref(DEFAULT_KEY);
 const panelTop = ref(96);
 
 const active = computed(() => ENTRIES.find((entry) => entry.key === activeKey.value));
-const pageCount = computed(() => active.value?.sections.reduce((n, section) => n + section.pages.length, 0) ?? 0);
 
 function syncPanel() {
   const root = rootEl.value;
