@@ -20,14 +20,25 @@ export interface TabMutation {
   order: string[];
   jumpTo: string | null;
   changed: boolean;
+  closed: TabRecord[];
 }
+
+export type CloseJumpPolicy =
+  | { kind: 'mru' }
+  | { kind: 'prefer'; fullPath: string }
+  | { kind: 'first' };
 
 function unchanged(prev: TabSnapshot): TabMutation {
-  return { tabs: prev.tabs, order: prev.order, jumpTo: null, changed: false };
+  return { tabs: prev.tabs, order: prev.order, jumpTo: null, changed: false, closed: [] };
 }
 
-function updated(tabs: TabRecord[], order: string[], jumpTo: string | null = null): TabMutation {
-  return { tabs, order, jumpTo, changed: true };
+function updated(
+  tabs: TabRecord[],
+  order: string[],
+  jumpTo: string | null = null,
+  closed: TabRecord[] = [],
+): TabMutation {
+  return { tabs, order, jumpTo, changed: true, closed };
 }
 
 function touchVisit(
@@ -55,6 +66,30 @@ function mruTarget(order: readonly string[], tabs: readonly TabRecord[]): string
     if (live.has(path)) return path;
   }
   return null;
+}
+
+function neighborTarget(
+  prev: TabSnapshot,
+  tabs: readonly TabRecord[],
+): string | null {
+  const index = prev.tabs.findIndex((tab) => tab.fullPath === prev.activeFullPath);
+  if (index < 0) return tabs[0]?.fullPath ?? null;
+  return tabs[index]?.fullPath ?? tabs[index - 1]?.fullPath ?? null;
+}
+
+function jumpAfterClose(
+  prev: TabSnapshot,
+  tabs: readonly TabRecord[],
+  order: readonly string[],
+  policy: CloseJumpPolicy,
+): string | null {
+  if (policy.kind === 'prefer') {
+    return tabs.some((tab) => tab.fullPath === policy.fullPath)
+      ? policy.fullPath
+      : (tabs[0]?.fullPath ?? null);
+  }
+  if (policy.kind === 'first') return tabs[0]?.fullPath ?? null;
+  return mruTarget(order, tabs) ?? neighborTarget(prev, tabs);
 }
 
 export function applyOpenTab(prev: TabSnapshot, route: TabRouteInput): TabMutation {
@@ -126,33 +161,22 @@ export function applySetEntity(prev: TabSnapshot, fullPath: string, entity: stri
   return updated(tabs, prev.order);
 }
 
-export function applyClose(prev: TabSnapshot, fullPath: string): TabMutation {
-  const index = prev.tabs.findIndex((tab) => tab.fullPath === fullPath);
-  if (index < 0) return unchanged(prev);
-  const target = prev.tabs[index];
-  if (!target || !isClosable(target)) return unchanged(prev);
-  const tabs = prev.tabs.filter((_, i) => i !== index);
+export function applyCloseTabs(
+  prev: TabSnapshot,
+  fullPaths: readonly string[],
+  policy: CloseJumpPolicy,
+): TabMutation {
+  if (fullPaths.length === 0) return unchanged(prev);
+  const targets = new Set(fullPaths);
+  const closed = prev.tabs.filter((tab) => targets.has(tab.fullPath) && isClosable(tab));
+  if (closed.length === 0) return unchanged(prev);
+  const closedPaths = new Set(closed.map((tab) => tab.fullPath));
+  const tabs = prev.tabs.filter((tab) => !closedPaths.has(tab.fullPath));
   const order = pruneOrder(prev.order, tabs);
-  if (fullPath !== prev.activeFullPath) return updated(tabs, order);
-  const neighbor = tabs[index]?.fullPath ?? tabs[index - 1]?.fullPath ?? null;
-  return updated(tabs, order, mruTarget(order, tabs) ?? neighbor);
-}
-
-export function applyCloseOthers(prev: TabSnapshot, fullPath: string): TabMutation {
-  if (!prev.tabs.some((tab) => tab.fullPath === fullPath)) return unchanged(prev);
-  const tabs = prev.tabs.filter((tab) => !isClosable(tab) || tab.fullPath === fullPath);
-  if (tabs.length === prev.tabs.length) return unchanged(prev);
-  const order = pruneOrder(prev.order, tabs);
-  const activeSurvives = tabs.some((tab) => tab.fullPath === prev.activeFullPath);
-  return updated(tabs, order, activeSurvives ? null : fullPath);
-}
-
-export function applyCloseAll(prev: TabSnapshot): TabMutation {
-  const tabs = prev.tabs.filter((tab) => !isClosable(tab));
-  if (tabs.length === prev.tabs.length) return unchanged(prev);
-  const activeSurvives = tabs.some((tab) => tab.fullPath === prev.activeFullPath);
-  const order = pruneOrder(prev.order, tabs);
-  return updated(tabs, order, activeSurvives ? null : (tabs[0]?.fullPath ?? null));
+  if (tabs.some((tab) => tab.fullPath === prev.activeFullPath)) {
+    return updated(tabs, order, null, closed);
+  }
+  return updated(tabs, order, jumpAfterClose(prev, tabs, order, policy), closed);
 }
 
 export function applyMove(prev: TabSnapshot, from: number, to: number): TabMutation {

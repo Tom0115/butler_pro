@@ -1,92 +1,129 @@
-import { readonly, ref, type Ref } from 'vue';
-import { isClosable, tabIdentityOf, tabTitleOf, type TabDiscardTarget, type TabRecord } from './model';
+import type { TabbarInternal } from './internal';
+import { tabIdentityOf, type TabDiscardTarget, type TabRecord } from './model';
+import {
+  planCloseAll,
+  planCloseOthers,
+  planCloseTab,
+  planRefresh,
+  refreshPlanStatus,
+  type ClosePlan,
+} from './plan';
 
-export interface TabbarCommandsStore {
-  readonly tabs: readonly TabRecord[];
-  closeTab(fullPath: string): TabRecord | null;
-  closeOthers(fullPath: string): TabRecord | null;
-  closeAll(): TabRecord | null;
-  refresh(fullPath: string): Promise<void>;
+export type TabbarCommandFailureReason =
+  | 'cancelled'
+  | 'busy'
+  | 'missing'
+  | 'unclosable'
+  | 'empty'
+  | 'stale'
+  | 'navigation-failed'
+  | 'refresh-failed';
+
+export interface TabbarCommandSuccess {
+  readonly ok: true;
+  readonly closed: readonly TabRecord[];
 }
 
+export interface TabbarCommandFailure {
+  readonly ok: false;
+  readonly reason: TabbarCommandFailureReason;
+  readonly closed: readonly TabRecord[];
+}
+
+export type TabbarCommandResult = TabbarCommandSuccess | TabbarCommandFailure;
+
 export interface TabbarCommandsDeps {
-  store: TabbarCommandsStore;
-  navigate: (fullPath: string) => void;
+  store: TabbarInternal;
+  navigate: (fullPath: string) => Promise<boolean>;
   confirmDiscard: (targets: readonly TabDiscardTarget[]) => Promise<boolean>;
   releaseGuards: (identities: readonly string[]) => void;
 }
 
 export interface TabbarCommands {
-  readonly refreshing: Readonly<Ref<boolean>>;
-  closeTab(tab: TabRecord): Promise<boolean>;
-  closeOthers(fullPath: string): Promise<boolean>;
-  closeAll(): Promise<boolean>;
-  refreshTab(tab: TabRecord): Promise<boolean>;
+  closeTab(identity: string): Promise<TabbarCommandResult>;
+  closeOthers(identity: string): Promise<TabbarCommandResult>;
+  closeAll(): Promise<TabbarCommandResult>;
+  refreshTab(identity: string): Promise<TabbarCommandResult>;
 }
 
-function targetOf(tab: TabRecord): TabDiscardTarget {
-  return { identity: tabIdentityOf(tab), label: tabTitleOf(tab) };
+function success(closed: readonly TabRecord[] = []): TabbarCommandSuccess {
+  return { ok: true, closed };
 }
 
-function targetsOf(tabs: readonly TabRecord[]): TabDiscardTarget[] {
-  return tabs.map(targetOf);
+function failure(
+  reason: TabbarCommandFailureReason,
+  closed: readonly TabRecord[] = [],
+): TabbarCommandFailure {
+  return { ok: false, reason, closed };
 }
 
-function identitiesOf(tabs: readonly TabRecord[]): string[] {
-  return tabs.map((tab) => tabIdentityOf(tab));
+async function confirmSafely(
+  deps: TabbarCommandsDeps,
+  targets: readonly TabDiscardTarget[],
+): Promise<boolean> {
+  try {
+    return await deps.confirmDiscard(targets);
+  } catch {
+    return false;
+  }
+}
+
+async function navigateSafely(deps: TabbarCommandsDeps, fullPath: string): Promise<boolean> {
+  try {
+    return await deps.navigate(fullPath);
+  } catch {
+    return false;
+  }
 }
 
 export function createTabbarCommands(deps: TabbarCommandsDeps): TabbarCommands {
-  const refreshing = ref(false);
-
-  function navigateAfterClose(next: TabRecord | null): void {
-    if (next) deps.navigate(next.fullPath);
+  async function commitClose(plan: ClosePlan): Promise<TabbarCommandResult> {
+    if (plan.kind !== 'ready') return failure(plan.kind);
+    if (!(await confirmSafely(deps, plan.targets))) return failure('cancelled');
+    const execution = deps.store.close(plan);
+    if (execution.status === 'stale') return failure('stale');
+    if (execution.status === 'unchanged') return failure('empty');
+    deps.releaseGuards(execution.closed.map(tabIdentityOf));
+    if (execution.jumpTo && !(await navigateSafely(deps, execution.jumpTo.fullPath))) {
+      return failure('navigation-failed', execution.closed);
+    }
+    return success(execution.closed);
   }
 
-  async function closeTab(tab: TabRecord): Promise<boolean> {
-    if (!isClosable(tab)) return false;
-    if (!(await deps.confirmDiscard([targetOf(tab)]))) return false;
-    const next = deps.store.closeTab(tab.fullPath);
-    deps.releaseGuards([tabIdentityOf(tab)]);
-    navigateAfterClose(next);
-    return true;
+  async function closeTab(identity: string): Promise<TabbarCommandResult> {
+    return await commitClose(planCloseTab(deps.store.readContext(), identity));
   }
 
-  async function closeOthers(fullPath: string): Promise<boolean> {
-    const target = deps.store.tabs.find((tab) => tab.fullPath === fullPath);
-    if (!target) return false;
-    const closing = deps.store.tabs.filter((tab) => isClosable(tab) && tab.fullPath !== fullPath);
-    if (!(await deps.confirmDiscard(targetsOf(closing)))) return false;
-    const next = deps.store.closeOthers(fullPath);
-    deps.releaseGuards(identitiesOf(closing));
-    navigateAfterClose(next);
-    return true;
+  async function closeOthers(identity: string): Promise<TabbarCommandResult> {
+    return await commitClose(planCloseOthers(deps.store.readContext(), identity));
   }
 
-  async function closeAll(): Promise<boolean> {
-    const closing = deps.store.tabs.filter(isClosable);
-    if (!(await deps.confirmDiscard(targetsOf(closing)))) return false;
-    const next = deps.store.closeAll();
-    deps.releaseGuards(identitiesOf(closing));
-    navigateAfterClose(next);
-    return true;
+  async function closeAll(): Promise<TabbarCommandResult> {
+    return await commitClose(planCloseAll(deps.store.readContext()));
   }
 
-  async function refreshTab(tab: TabRecord): Promise<boolean> {
-    if (refreshing.value) return false;
-    if (!(await deps.confirmDiscard([targetOf(tab)]))) return false;
-    refreshing.value = true;
-    deps.releaseGuards([tabIdentityOf(tab)]);
+  async function refreshTab(identity: string): Promise<TabbarCommandResult> {
+    if (!deps.store.beginRefresh(identity)) return failure('busy');
     try {
-      await deps.store.refresh(tab.fullPath);
-      return true;
+      const plan = planRefresh(deps.store.readContext(), identity);
+      if (plan.kind !== 'ready') return failure(plan.kind);
+      if (!(await confirmSafely(deps, [plan.target]))) return failure('cancelled');
+      const verdict = refreshPlanStatus(deps.store.readContext(), plan);
+      if (verdict === 'missing') return failure('missing');
+      if (verdict === 'stale') return failure('stale');
+      deps.releaseGuards([plan.identity]);
+      const reloaded = await deps.store.reload(plan);
+      if (reloaded === 'missing') return failure('missing');
+      if (reloaded === 'stale') return failure('stale');
+      return success();
+    } catch {
+      return failure('refresh-failed');
     } finally {
-      refreshing.value = false;
+      deps.store.endRefresh(identity);
     }
   }
 
   return {
-    refreshing: readonly(refreshing),
     closeTab,
     closeOthers,
     closeAll,

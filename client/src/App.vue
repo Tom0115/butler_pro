@@ -13,6 +13,7 @@
 
 <script setup lang="ts">
 import { router } from '@/app/router';
+import { provideTabbarCommands } from '@/composables/tabbar/use-tabbar-commands';
 import { installTabUnloadGuard } from '@/composables/tabbar/tab-unload-guard';
 import { naiveProviderProps } from '@/styles/adapters/naive/provider-props';
 import { useTabbarStore } from '@/stores/tabbar';
@@ -20,5 +21,6 @@ import { useTabbarStore } from '@/stores/tabbar';
 defineOptions({ name: 'App' });
 
 useTabbarStore().init(router);
+provideTabbarCommands();
 installTabUnloadGuard();
 </script>

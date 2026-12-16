@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createTabbarCommands, type TabbarCommandsStore } from './commands';
-import { createHomeTab, tabIdentityOf, tabTitleOf, type TabDiscardTarget, type TabRecord } from './model';
+import { createTabbarCommands, type TabbarCommandResult } from './commands';
+import type { CloseExecution, ReloadStatus, TabbarInternal } from './internal';
+import { createHomeTab, type TabDiscardTarget, type TabRecord } from './model';
+import type { ClosePlanReady, RefreshPlanReady, TabPlanContext } from './plan';
 
 function tab(fullPath: string, extra: Partial<TabRecord> = {}): TabRecord {
   return {
@@ -15,108 +17,179 @@ function tab(fullPath: string, extra: Partial<TabRecord> = {}): TabRecord {
 
 interface HarnessOptions {
   tabs?: TabRecord[];
-  next?: TabRecord | null;
-  confirm?: boolean;
-  refresh?: (fullPath: string) => Promise<void>;
+  revision?: number;
+  confirm?: boolean | Promise<boolean>;
+  confirmThrows?: boolean;
+  onConfirm?: (targets: readonly TabDiscardTarget[]) => void;
+  closeResult?: (plan: ClosePlanReady) => CloseExecution;
+  reloadResult?: (plan: RefreshPlanReady) => Promise<ReloadStatus>;
+  navigate?: boolean | ((fullPath: string) => Promise<boolean>);
 }
 
 function harness(options: HarnessOptions = {}) {
   const events: string[] = [];
   const confirmed: (readonly TabDiscardTarget[])[] = [];
-  const store: TabbarCommandsStore = {
+  const busy = new Set<string>();
+  let context: TabPlanContext = {
     tabs: options.tabs ?? [createHomeTab(), tab('/a')],
-    closeTab(fullPath) {
-      events.push(`store:closeTab:${fullPath}`);
-      return options.next ?? null;
+    revision: options.revision ?? 1,
+  };
+  const store: TabbarInternal = {
+    readContext: () => context,
+    close(plan) {
+      events.push(`store:close:${plan.fullPaths.join(',')}`);
+      if (options.closeResult) return options.closeResult(plan);
+      const closed = context.tabs.filter((item) => plan.fullPaths.includes(item.fullPath));
+      return { status: 'closed', closed, jumpTo: null };
     },
-    closeOthers(fullPath) {
-      events.push(`store:closeOthers:${fullPath}`);
-      return options.next ?? null;
+    beginRefresh(identity) {
+      events.push(`begin:${identity}`);
+      if (busy.has(identity)) return false;
+      busy.add(identity);
+      return true;
     },
-    closeAll() {
-      events.push('store:closeAll');
-      return options.next ?? null;
+    endRefresh(identity) {
+      events.push(`end:${identity}`);
+      busy.delete(identity);
     },
-    refresh(fullPath) {
-      events.push(`store:refresh:${fullPath}`);
-      return options.refresh ? options.refresh(fullPath) : Promise.resolve();
+    reload(plan) {
+      events.push(`store:reload:${plan.fullPath}`);
+      return options.reloadResult ? options.reloadResult(plan) : Promise.resolve('reloaded');
     },
   };
   const commands = createTabbarCommands({
     store,
-    navigate: (fullPath) => events.push(`navigate:${fullPath}`),
+    navigate: (fullPath) => {
+      events.push(`navigate:${fullPath}`);
+      if (typeof options.navigate === 'function') return options.navigate(fullPath);
+      return Promise.resolve(options.navigate ?? true);
+    },
     confirmDiscard: async (targets) => {
       events.push('confirm');
       confirmed.push(targets);
+      options.onConfirm?.(targets);
+      if (options.confirmThrows) throw new Error('dialog failed');
+      if (typeof options.confirm === 'object') return await options.confirm;
       return options.confirm ?? true;
     },
     releaseGuards: (identities) => events.push(`release:${identities.join(',')}`),
   });
-  return { commands, events, confirmed };
+  return {
+    commands,
+    events,
+    confirmed,
+    setContext(next: TabPlanContext) {
+      context = next;
+    },
+  };
 }
 
-describe('createTabbarCommands.closeTab', () => {
-  it('首页签不可关且不询问', async () => {
-    const { commands, events, confirmed } = harness({ tabs: [createHomeTab()] });
-    assert.equal(await commands.closeTab(createHomeTab()), false);
+describe('createTabbarCommands close input guards', () => {
+  it('缺签、不可关、可关集合为空直接失败且不弹确认', async () => {
+    const { commands, events } = harness({ tabs: [createHomeTab(), tab('/b')] });
+    assert.deepEqual(await commands.closeTab('/ghost'), { ok: false, reason: 'missing', closed: [] });
+    assert.deepEqual(await commands.closeTab('/home'), { ok: false, reason: 'unclosable', closed: [] });
+    assert.deepEqual(await commands.closeOthers('/b'), { ok: false, reason: 'empty', closed: [] });
     assert.deepEqual(events, []);
-    assert.deepEqual(confirmed, []);
+    const onlyHome = harness({ tabs: [createHomeTab()] });
+    assert.deepEqual(await onlyHome.commands.closeAll(), { ok: false, reason: 'empty', closed: [] });
+    assert.deepEqual(onlyHome.events, []);
   });
+});
 
-  it('拒绝确认时不关签、不释放守卫、不导航', async () => {
-    const target = tab('/a');
-    const { commands, events } = harness({ tabs: [createHomeTab(), target], confirm: false });
-    assert.equal(await commands.closeTab(target), false);
+describe('createTabbarCommands closeTab', () => {
+  it('拒绝确认时不关闭、不释放守卫、不导航', async () => {
+    const { commands, events } = harness({ confirm: false });
+    const result = await commands.closeTab('/a');
+    assert.deepEqual(result, { ok: false, reason: 'cancelled', closed: [] });
     assert.deepEqual(events, ['confirm']);
   });
 
-  it('确认后关签、释放守卫并按需导航', async () => {
+  it('确认弹窗异常按取消处理', async () => {
+    const { commands, events } = harness({ confirmThrows: true });
+    const result = await commands.closeTab('/a');
+    assert.deepEqual(result, { ok: false, reason: 'cancelled', closed: [] });
+    assert.deepEqual(events, ['confirm']);
+  });
+
+  it('确认后精确关闭并释放实际销毁身份，再按需导航', async () => {
     const target = tab('/a');
+    const next = createHomeTab();
     const { commands, events, confirmed } = harness({
       tabs: [createHomeTab(), target],
-      next: createHomeTab(),
+      closeResult: () => ({ status: 'closed', closed: [target], jumpTo: next }),
     });
-    assert.equal(await commands.closeTab(target), true);
-    assert.deepEqual(events, ['confirm', 'store:closeTab:/a', 'release:/a', 'navigate:/home']);
+    const result = await commands.closeTab('/a');
+    assert.deepEqual(result, { ok: true, closed: [target] });
+    assert.deepEqual(events, ['confirm', 'store:close:/a', 'release:/a', 'navigate:/home']);
     assert.deepEqual(confirmed, [[{ identity: '/a', label: '/a' }]]);
   });
 
-  it('归一签按 tabKey 上报身份与标题实体，关后台签不导航', async () => {
+  it('归一签按 tabKey 身份定位，确认与释放均使用归一身份与实体标题', async () => {
     const target = tab('/product/brand/edit?id=1', {
       tabKey: 'ProductBrandEdit',
       title: '品牌编辑',
       entity: '华为',
     });
-    const { commands, events, confirmed } = harness({ tabs: [createHomeTab(), target], next: null });
-    assert.equal(await commands.closeTab(target), true);
+    const { commands, events, confirmed } = harness({
+      tabs: [createHomeTab(), target],
+      closeResult: () => ({ status: 'closed', closed: [target], jumpTo: null }),
+    });
+    const result = await commands.closeTab('ProductBrandEdit');
+    assert.equal(result.ok, true);
+    assert.deepEqual(events, ['confirm', 'store:close:/product/brand/edit?id=1', 'release:ProductBrandEdit']);
     assert.deepEqual(confirmed, [[{ identity: 'ProductBrandEdit', label: '品牌编辑 · 华为' }]]);
-    assert.deepEqual(events, ['confirm', 'store:closeTab:/product/brand/edit?id=1', 'release:ProductBrandEdit']);
+  });
+
+  it('关闭计划过期时不关闭、不释放守卫', async () => {
+    const { commands, events } = harness({
+      closeResult: () => ({ status: 'stale', closed: [], jumpTo: null }),
+    });
+    assert.deepEqual(await commands.closeTab('/a'), { ok: false, reason: 'stale', closed: [] });
+    assert.deepEqual(events, ['confirm', 'store:close:/a']);
+  });
+
+  it('无变化结果按 empty 失败处理', async () => {
+    const { commands, events } = harness({
+      closeResult: () => ({ status: 'unchanged', closed: [], jumpTo: null }),
+    });
+    assert.deepEqual(await commands.closeTab('/a'), { ok: false, reason: 'empty', closed: [] });
+    assert.deepEqual(events, ['confirm', 'store:close:/a']);
+  });
+
+  it('导航返回失败或抛错时返回 navigation-failed 且保留已关闭记录', async () => {
+    const target = tab('/a');
+    const next = createHomeTab();
+    for (const navigate of [false, async () => Promise.reject(new Error('aborted'))]) {
+      const { commands, events } = harness({
+        tabs: [createHomeTab(), target],
+        closeResult: () => ({ status: 'closed', closed: [target], jumpTo: next }),
+        navigate,
+      });
+      const result = await commands.closeTab('/a');
+      assert.deepEqual(result, { ok: false, reason: 'navigation-failed', closed: [target] });
+      assert.equal(events.at(-1), 'navigate:/home');
+    }
   });
 });
 
-describe('createTabbarCommands.closeOthers', () => {
-  it('目标签不存在直接拒绝', async () => {
-    const { commands, events, confirmed } = harness();
-    assert.equal(await commands.closeOthers('/ghost'), false);
-    assert.deepEqual(events, []);
-    assert.deepEqual(confirmed, []);
-  });
-
-  it('批量关闭聚合一次确认，仅包含可关的其他签', async () => {
+describe('createTabbarCommands closeOthers / closeAll', () => {
+  it('批量关闭聚合一次确认，目标与释放集合一致', async () => {
     const tabs = [
       createHomeTab(),
       tab('/a', { tabKey: 'edit', title: '编辑' }),
       tab('/b', { title: '目标' }),
       tab('/c', { title: '列表' }),
     ];
-    const { commands, events, confirmed } = harness({ tabs, next: tab('/b') });
-    assert.equal(await commands.closeOthers('/b'), true);
-    assert.deepEqual(events, [
-      'confirm',
-      'store:closeOthers:/b',
-      'release:edit,/c',
-      'navigate:/b',
-    ]);
+    const closed = [tabs[1] as TabRecord, tabs[3] as TabRecord];
+    const target = tabs[2] as TabRecord;
+    const { commands, events, confirmed } = harness({
+      tabs,
+      closeResult: () => ({ status: 'closed', closed, jumpTo: target }),
+    });
+    const result = await commands.closeOthers('/b');
+    assert.equal(result.ok, true);
+    assert.deepEqual(events, ['confirm', 'store:close:/a,/c', 'release:edit,/c', 'navigate:/b']);
     assert.deepEqual(confirmed, [
       [
         { identity: 'edit', label: '编辑' },
@@ -125,90 +198,75 @@ describe('createTabbarCommands.closeOthers', () => {
     ]);
   });
 
-  it('拒绝批量确认时不动 store 且不导航', async () => {
-    const tabs = [createHomeTab(), tab('/a'), tab('/b')];
-    const { commands, events } = harness({ tabs, confirm: false, next: tab('/b') });
-    assert.equal(await commands.closeOthers('/b'), false);
-    assert.deepEqual(events, ['confirm']);
-  });
-});
-
-describe('createTabbarCommands.closeAll', () => {
-  it('全部可关签聚合一次确认，一次关闭并释放', async () => {
+  it('closeAll 仅关闭可关签并释放实际销毁身份', async () => {
     const tabs = [createHomeTab(), tab('/a', { tabKey: 'edit' }), tab('/b')];
-    const { commands, events, confirmed } = harness({ tabs, next: createHomeTab() });
-    assert.equal(await commands.closeAll(), true);
-    assert.deepEqual(events, ['confirm', 'store:closeAll', 'release:edit,/b', 'navigate:/home']);
-    assert.equal(confirmed.length, 1);
-    assert.deepEqual(confirmed[0], [
-      { identity: 'edit', label: '/a' },
-      { identity: '/b', label: '/b' },
-    ]);
-  });
-
-  it('拒绝时不关闭任何页签', async () => {
-    const tabs = [createHomeTab(), tab('/a')];
-    const { commands, events } = harness({ tabs, confirm: false });
-    assert.equal(await commands.closeAll(), false);
-    assert.deepEqual(events, ['confirm']);
+    const closed = [tabs[1] as TabRecord, tabs[2] as TabRecord];
+    const { commands, events } = harness({
+      tabs,
+      closeResult: () => ({ status: 'closed', closed, jumpTo: createHomeTab() }),
+    });
+    const result = await commands.closeAll();
+    assert.equal(result.ok, true);
+    assert.deepEqual(events, ['confirm', 'store:close:/a,/b', 'release:edit,/b', 'navigate:/home']);
   });
 });
 
-describe('createTabbarCommands.refreshTab', () => {
-  it('拒绝确认时不刷新不释放守卫', async () => {
+describe('createTabbarCommands refreshTab', () => {
+  it('同一页签刷新占位先于确认，进行中直接 busy 且不再弹确认', async () => {
+    const target = tab('/a');
+    let resolveConfirm!: (value: boolean) => void;
+    const confirm = new Promise<boolean>((resolve) => {
+      resolveConfirm = resolve;
+    });
+    const { commands, events, confirmed } = harness({ tabs: [createHomeTab(), target], confirm });
+    const first = commands.refreshTab('/a');
+    assert.deepEqual(await commands.refreshTab('/a'), { ok: false, reason: 'busy', closed: [] });
+    assert.deepEqual(events, ['begin:/a', 'confirm', 'begin:/a']);
+    assert.equal(confirmed.length, 1);
+    resolveConfirm(true);
+    assert.deepEqual(await first, { ok: true, closed: [] });
+    assert.equal(confirmed.length, 1);
+    assert.deepEqual(events, ['begin:/a', 'confirm', 'begin:/a', 'release:/a', 'store:reload:/a', 'end:/a']);
+  });
+
+  it('缺签返回 missing 并释放占位', async () => {
+    const { commands, events } = harness();
+    assert.deepEqual(await commands.refreshTab('/ghost'), { ok: false, reason: 'missing', closed: [] });
+    assert.deepEqual(events, ['begin:/ghost', 'end:/ghost']);
+  });
+
+  it('拒绝确认时释放占位且不释放守卫、不刷新', async () => {
     const target = tab('/a', { tabKey: 'edit' });
     const { commands, events } = harness({ tabs: [createHomeTab(), target], confirm: false });
-    assert.equal(await commands.refreshTab(target), false);
-    assert.deepEqual(events, ['confirm']);
-    assert.equal(commands.refreshing.value, false);
+    assert.deepEqual(await commands.refreshTab('edit'), { ok: false, reason: 'cancelled', closed: [] });
+    assert.deepEqual(events, ['begin:edit', 'confirm', 'end:edit']);
   });
 
-  it('确认后先释放守卫再刷新，完成后解除刷新锁', async () => {
+  it('确认期间状态变化导致计划过期时中止且不释放守卫', async () => {
+    const target = tab('/a');
+    const { commands, events, setContext } = harness({
+      tabs: [createHomeTab(), target],
+      onConfirm: () => setContext({ tabs: [createHomeTab(), target], revision: 2 }),
+    });
+    assert.deepEqual(await commands.refreshTab('/a'), { ok: false, reason: 'stale', closed: [] });
+    assert.deepEqual(events, ['begin:/a', 'confirm', 'end:/a']);
+  });
+
+  it('确认后先释放守卫再重载，完成后解除占位', async () => {
     const target = tab('/a', { tabKey: 'edit' });
     const { commands, events } = harness({ tabs: [createHomeTab(), target] });
-    assert.equal(await commands.refreshTab(target), true);
-    assert.deepEqual(events, ['confirm', 'release:edit', 'store:refresh:/a']);
-    assert.equal(commands.refreshing.value, false);
+    assert.deepEqual(await commands.refreshTab('edit'), { ok: true, closed: [] });
+    assert.deepEqual(events, ['begin:edit', 'confirm', 'release:edit', 'store:reload:/a', 'end:edit']);
   });
 
-  it('刷新进行中拒绝并发第二次刷新', async () => {
+  it('重载抛出异常时返回 refresh-failed 并解除占位', async () => {
     const target = tab('/a');
-    let startRefresh!: () => void;
-    let finishRefresh!: () => void;
-    const started = new Promise<void>((resolve) => {
-      startRefresh = resolve;
-    });
-    const gate = new Promise<void>((resolve) => {
-      finishRefresh = resolve;
-    });
     const { commands, events } = harness({
       tabs: [createHomeTab(), target],
-      refresh: async () => {
-        startRefresh();
-        await gate;
-      },
+      reloadResult: () => Promise.reject(new Error('kernel failed')),
     });
-    const first = commands.refreshTab(target);
-    await started;
-    assert.equal(commands.refreshing.value, true);
-    assert.equal(await commands.refreshTab(target), false);
-    assert.equal(events.filter((event) => event === 'confirm').length, 1);
-    finishRefresh();
-    assert.equal(await first, true);
-    assert.equal(commands.refreshing.value, false);
-    assert.deepEqual(events, ['confirm', 'release:/a', 'store:refresh:/a']);
-  });
-});
-
-describe('tab identity helpers', () => {
-  it('身份优先 tabKey，标题拼接实体', () => {
-    const target = tab('/product/brand/edit?id=1', {
-      tabKey: 'ProductBrandEdit',
-      title: '品牌编辑',
-      entity: '华为',
-    });
-    assert.equal(tabIdentityOf(target), 'ProductBrandEdit');
-    assert.equal(tabIdentityOf(tab('/a')), '/a');
-    assert.equal(tabTitleOf(target), '品牌编辑 · 华为');
+    const result: TabbarCommandResult = await commands.refreshTab('/a');
+    assert.deepEqual(result, { ok: false, reason: 'refresh-failed', closed: [] });
+    assert.deepEqual(events, ['begin:/a', 'confirm', 'release:/a', 'store:reload:/a', 'end:/a']);
   });
 });

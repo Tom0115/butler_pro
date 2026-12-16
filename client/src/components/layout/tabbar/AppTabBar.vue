@@ -59,7 +59,7 @@
     <app-icon-button
       name="refresh"
       label="刷新当前页签"
-      :disabled="refreshing"
+      :disabled="refreshingCurrent"
       class="flex-none"
       @click="refreshCurrent"
     />
@@ -78,7 +78,7 @@
 </template>
 
 <script setup lang="ts">
-import { useTabbarStore, isClosable, tabTitleOf, type TabRecord } from '@/stores/tabbar';
+import { useTabbarStore, isClosable, tabIdentityOf, tabTitleOf, type TabRecord } from '@/stores/tabbar';
 import { useTabbarCommands } from '@/composables/tabbar/use-tabbar-commands';
 import { useTabbarAutoscroll } from './use-tabbar-autoscroll';
 import { useTabbarContextMenu } from './use-tabbar-context-menu';
@@ -188,20 +188,24 @@ onBeforeUnmount(() => {
 });
 
 const commands = useTabbarCommands();
-const { refreshing } = commands;
+
+const currentTab = computed(() => store.tabs.find((tab) => tab.fullPath === route.fullPath));
+const refreshingCurrent = computed(() => {
+  const tab = currentTab.value;
+  return tab !== undefined && store.isRefreshing(tabIdentityOf(tab));
+});
 
 function closeAndNavigate(tab: TabRecord) {
-  void commands.closeTab(tab);
+  void commands.closeTab(tabIdentityOf(tab));
 }
 
 const { menu, options: menuOptions, open: openContextMenu, select: onMenuSelect, close: closeMenu, onUpdateShow } =
   useTabbarContextMenu(commands);
 
 async function refreshCurrent() {
-  if (refreshing.value) return;
-  const target = store.tabs.find((tab) => tab.fullPath === route.fullPath);
+  const target = currentTab.value;
   if (!target) return;
-  await commands.refreshTab(target);
+  await commands.refreshTab(tabIdentityOf(target));
 }
 
 const dragFullPath = ref<string | null>(null);

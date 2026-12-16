@@ -58,6 +58,14 @@ export function tabIdentityOf(source: { fullPath: string; tabKey?: string }): st
   return normalizeTabKey(source.tabKey) ?? source.fullPath;
 }
 
+export function findTabByIdentity(tabs: readonly TabRecord[], identity: string): TabRecord | undefined {
+  return tabs.find((tab) => tabIdentityOf(tab) === identity);
+}
+
+export function discardTargetOf(tab: TabRecord): TabDiscardTarget {
+  return { identity: tabIdentityOf(tab), label: tabTitleOf(tab) };
+}
+
 export function createHomeTab(): TabRecord {
   const home = ROUTE_DEFS[HOME_ROUTE_KEY];
   return { fullPath: home.path, cacheName: HOME_ROUTE_KEY, title: home.title, affix: true };

@@ -1,27 +1,31 @@
 import { computed, reactive } from 'vue';
 import type { DropdownOption } from 'naive-ui';
-import { useTabbarStore, isClosable, type TabRecord } from '@/stores/tabbar';
+import { useTabbarStore, isClosable, tabIdentityOf, type TabRecord } from '@/stores/tabbar';
 import type { TabbarCommands } from '@/stores/tabbar/commands';
 
 export function useTabbarContextMenu(commands: TabbarCommands) {
   const store = useTabbarStore();
 
-  const menu = reactive<{ show: boolean; x: number; y: number; fullPath: string }>({
+  const menu = reactive<{ show: boolean; x: number; y: number; identity: string }>({
     show: false,
     x: 0,
     y: 0,
-    fullPath: '',
+    identity: '',
   });
 
   const options = computed<DropdownOption[]>(() => {
-    const target = store.tabs.find((t) => t.fullPath === menu.fullPath);
+    const target = store.tabs.find((t) => tabIdentityOf(t) === menu.identity);
     return [
-      { label: '刷新页签', key: 'refresh', disabled: !target },
+      {
+        label: '刷新页签',
+        key: 'refresh',
+        disabled: !target || store.isRefreshing(tabIdentityOf(target)),
+      },
       { label: '关闭当前', key: 'close-current', disabled: !target || !isClosable(target) },
       {
         label: '关闭其他',
         key: 'close-others',
-        disabled: !store.tabs.some((t) => t.fullPath !== menu.fullPath && isClosable(t)),
+        disabled: !target || !store.tabs.some((t) => t !== target && isClosable(t)),
       },
       { label: '关闭全部', key: 'close-all', disabled: !store.tabs.some(isClosable) },
     ];
@@ -30,23 +34,23 @@ export function useTabbarContextMenu(commands: TabbarCommands) {
   function open(e: MouseEvent, tab: TabRecord) {
     menu.x = e.clientX;
     menu.y = e.clientY;
-    menu.fullPath = tab.fullPath;
+    menu.identity = tabIdentityOf(tab);
     menu.show = true;
   }
 
   async function select(key: string | number) {
     menu.show = false;
-    const target = store.tabs.find((t) => t.fullPath === menu.fullPath);
+    const target = store.tabs.find((t) => tabIdentityOf(t) === menu.identity);
     if (key === 'refresh') {
-      if (target) await commands.refreshTab(target);
+      if (target) await commands.refreshTab(menu.identity);
       return;
     }
     if (key === 'close-current') {
-      if (target && isClosable(target)) await commands.closeTab(target);
+      if (target && isClosable(target)) await commands.closeTab(menu.identity);
       return;
     }
     if (key === 'close-others') {
-      await commands.closeOthers(menu.fullPath);
+      await commands.closeOthers(menu.identity);
       return;
     }
     if (key === 'close-all') {

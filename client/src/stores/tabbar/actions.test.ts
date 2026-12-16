@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  applyClose,
-  applyCloseAll,
-  applyCloseOthers,
+  applyCloseTabs,
   applyMove,
   applyOpenTab,
   applySetEntity,
+  type CloseJumpPolicy,
   type TabSnapshot,
 } from './actions';
 import { createHomeTab, type TabRecord, type TabRouteInput } from './model';
@@ -37,6 +36,7 @@ describe('applyOpenTab', () => {
     assert.equal(result.tabs.length, 2);
     assert.deepEqual(result.order, ['/product']);
     assert.equal(result.jumpTo, null);
+    assert.deepEqual(result.closed, []);
   });
 
   it('重复访问不裂签只压序并保留 tabs 引用', () => {
@@ -140,111 +140,103 @@ describe('applySetEntity', () => {
   });
 });
 
-describe('applyClose', () => {
-  it('不存在或钉住签为无变更并返回原引用', () => {
+describe('applyCloseTabs', () => {
+  const mru: CloseJumpPolicy = { kind: 'mru' };
+
+  it('空集合、不存在或钉住签为无变更并返回原引用', () => {
     const prev = snapshot([createHomeTab()], [], '/home');
-    const ghost = applyClose(prev, '/ghost');
-    const pinned = applyClose(prev, '/home');
-    assert.equal(ghost.changed, false);
-    assert.equal(ghost.tabs, prev.tabs);
-    assert.equal(pinned.changed, false);
-    assert.equal(pinned.tabs, prev.tabs);
+    const empty = applyCloseTabs(prev, [], mru);
+    const ghost = applyCloseTabs(prev, ['/ghost'], mru);
+    const pinned = applyCloseTabs(prev, ['/home'], mru);
+    for (const result of [empty, ghost, pinned]) {
+      assert.equal(result.changed, false);
+      assert.equal(result.tabs, prev.tabs);
+      assert.deepEqual(result.closed, []);
+    }
+  });
+
+  it('只关闭精确目标集合，钉住签即使混入请求也不被关闭，并返回实际销毁记录', () => {
+    const prev = snapshot(
+      [createHomeTab(), tab('/a'), tab('/b'), tab('/c')],
+      ['/c', '/a', '/b', '/home'],
+      '/b',
+    );
+    const result = applyCloseTabs(prev, ['/home', '/a', '/c'], mru);
+    assert.equal(result.changed, true);
+    assert.deepEqual(
+      result.tabs.map((t) => t.fullPath),
+      ['/home', '/b'],
+    );
+    assert.deepEqual(
+      result.closed.map((t) => t.fullPath),
+      ['/a', '/c'],
+    );
+    assert.deepEqual(result.order, ['/b', '/home']);
+    assert.equal(result.jumpTo, null);
   });
 
   it('关后台签激活不动 jumpTo 为 null 且清理访问序', () => {
     const prev = snapshot([createHomeTab(), tab('/a'), tab('/b')], ['/a', '/b'], '/b');
-    const result = applyClose(prev, '/a');
+    const result = applyCloseTabs(prev, ['/a'], mru);
     assert.equal(result.changed, true);
     assert.equal(result.jumpTo, null);
     assert.deepEqual(result.order, ['/b']);
-    assert.equal(prev.activeFullPath, '/b');
+    assert.deepEqual(
+      result.closed.map((t) => t.fullPath),
+      ['/a'],
+    );
   });
 
   it('关激活签回 MRU 最近幸存签', () => {
     const tabs = [createHomeTab(), tab('/a'), tab('/b'), tab('/c')];
-    const result = applyClose(snapshot(tabs, ['/c', '/a', '/b'], '/a'), '/a');
+    const result = applyCloseTabs(snapshot(tabs, ['/c', '/a', '/b'], '/a'), ['/a'], mru);
     assert.equal(result.jumpTo, '/c');
   });
 
   it('空访问序退化位置邻接：中签关右邻、末签关左邻', () => {
     const tabs = [createHomeTab(), tab('/x'), tab('/y')];
-    assert.equal(applyClose(snapshot(tabs, [], '/x'), '/x').jumpTo, '/y');
-    assert.equal(applyClose(snapshot(tabs, [], '/y'), '/y').jumpTo, '/x');
+    assert.equal(applyCloseTabs(snapshot(tabs, [], '/x'), ['/x'], mru).jumpTo, '/y');
+    assert.equal(applyCloseTabs(snapshot(tabs, [], '/y'), ['/y'], mru).jumpTo, '/x');
   });
 
   it('访问序里的死引用不挡 MRU', () => {
     const tabs = [createHomeTab(), tab('/a'), tab('/b')];
-    const result = applyClose(snapshot(tabs, ['/gone', '/a', '/b'], '/b'), '/b');
+    const result = applyCloseTabs(snapshot(tabs, ['/gone', '/a', '/b'], '/b'), ['/b'], mru);
     assert.equal(result.jumpTo, '/a');
     assert.deepEqual(result.order, ['/a']);
   });
-});
 
-describe('applyCloseOthers', () => {
-  it('目标签不存在时保持原样不误关其他签', () => {
-    const prev = snapshot([createHomeTab(), tab('/a'), tab('/b')], ['/a', '/b'], '/a');
-    const result = applyCloseOthers(prev, '/ghost');
-    assert.equal(result.changed, false);
-    assert.equal(result.tabs, prev.tabs);
-    assert.equal(result.order, prev.order);
-    assert.equal(result.jumpTo, null);
-  });
-
-  it('保留钉住签与目标签并清理访问序', () => {
-    const prev = snapshot(
-      [createHomeTab(), tab('/a'), tab('/b'), tab('/c')],
-      ['/c', '/a', '/b', '/home'],
-      '/c',
-    );
-    const result = applyCloseOthers(prev, '/b');
-    assert.deepEqual(
-      result.tabs.map((t) => t.fullPath),
-      ['/home', '/b'],
-    );
-    assert.deepEqual(result.order, ['/b', '/home']);
+  it('prefer 策略在激活被关时回到指定幸存签', () => {
+    const tabs = [createHomeTab(), tab('/a'), tab('/b'), tab('/c')];
+    const prev = snapshot(tabs, ['/c', '/a', '/b', '/home'], '/c');
+    const result = applyCloseTabs(prev, ['/a', '/c'], { kind: 'prefer', fullPath: '/b' });
     assert.equal(result.jumpTo, '/b');
+    assert.deepEqual(
+      result.closed.map((t) => t.fullPath),
+      ['/a', '/c'],
+    );
   });
 
-  it('激活签幸存时不跳转', () => {
-    const prev = snapshot([createHomeTab(), tab('/a'), tab('/b')], [], '/b');
-    assert.equal(applyCloseOthers(prev, '/b').jumpTo, null);
+  it('prefer 目标已不在幸存集合时退化到首个幸存签', () => {
+    const tabs = [createHomeTab(), tab('/a'), tab('/b')];
+    const result = applyCloseTabs(snapshot(tabs, [], '/a'), ['/a'], { kind: 'prefer', fullPath: '/ghost' });
+    assert.equal(result.jumpTo, '/home');
   });
 
-  it('没有可关的其他签时为无变更', () => {
-    const prev = snapshot([createHomeTab(), tab('/b')], ['/b'], '/b');
-    const result = applyCloseOthers(prev, '/b');
-    assert.equal(result.changed, false);
-    assert.equal(result.tabs, prev.tabs);
-  });
-});
-
-describe('applyCloseAll', () => {
-  it('仅留钉住签；激活被关回首个钉住签，访问序按幸存签修剪', () => {
+  it('first 策略在激活被关时回到首个幸存签；激活幸存时不跳转', () => {
     const pinned = tab('/pinned', { affix: true });
     const prev = snapshot(
       [createHomeTab(), pinned, tab('/a')],
       ['/a', '/pinned', '/home'],
       '/a',
     );
-    const result = applyCloseAll(prev);
-    assert.deepEqual(
-      result.tabs.map((t) => t.fullPath),
-      ['/home', '/pinned'],
+    assert.equal(applyCloseTabs(prev, ['/a'], { kind: 'first' }).jumpTo, '/home');
+    const activeSurvives = applyCloseTabs(
+      snapshot([createHomeTab(), tab('/a')], [], '/home'),
+      ['/a'],
+      { kind: 'first' },
     );
-    assert.deepEqual(result.order, ['/pinned', '/home']);
-    assert.equal(result.jumpTo, '/home');
-  });
-
-  it('激活本就是钉住签时不跳转', () => {
-    const prev = snapshot([createHomeTab(), tab('/a')], [], '/home');
-    assert.equal(applyCloseAll(prev).jumpTo, null);
-  });
-
-  it('没有可关签时为无变更', () => {
-    const prev = snapshot([createHomeTab()], ['/home'], '/home');
-    const result = applyCloseAll(prev);
-    assert.equal(result.changed, false);
-    assert.equal(result.tabs, prev.tabs);
+    assert.equal(activeSurvives.jumpTo, null);
   });
 });
 

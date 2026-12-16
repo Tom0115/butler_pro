@@ -4,6 +4,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import { nextTick } from 'vue';
 import type { Router } from 'vue-router';
 import { tabTitleOf, useTabbarStore, type TabRecord } from './index';
+import { tabbarInternalOf } from './internal';
+import { planCloseAll, planCloseOthers, planCloseTab, planRefresh } from './plan';
 import { TABBAR_STORAGE_KEY, type TabbarStorage } from './persistence';
 import type { RouteLocationNormalized } from 'vue-router';
 
@@ -27,6 +29,8 @@ function memoryStorage(initial: Record<string, string> = {}): TabbarStorage & { 
 const ROUTE_TABLE: Record<string, { name: string; meta: Record<string, unknown> }> = {
   '/home': { name: 'Home', meta: { title: '首页', affix: true } },
   '/product': { name: 'Product', meta: { title: '商品管理' } },
+  '/customer': { name: 'Customer', meta: { title: '客户管理' } },
+  '/stock/flow': { name: 'StockFlow', meta: { title: '库存流水' } },
   '/sale/new': { name: 'SaleNew', meta: { title: '销售开单', tabKey: 'sale-new' } },
 };
 
@@ -49,6 +53,12 @@ function fakeRouter(currentFullPath = '/home'): Router {
   } as unknown as Router;
 }
 
+function readyClose(store: ReturnType<typeof useTabbarStore>, plan: ReturnType<typeof planCloseTab>) {
+  assert.equal(plan.kind, 'ready');
+  if (plan.kind !== 'ready') throw new Error('plan not ready');
+  return tabbarInternalOf(store).close(plan);
+}
+
 describe('useTabbarStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -59,6 +69,14 @@ describe('useTabbarStore', () => {
     assert.equal(store.tabs.length, 1);
     assert.equal(store.tabs[0]?.title, '首页');
     assert.equal(store.tabs[0]?.affix, true);
+  });
+
+  it('公共 store 不暴露关闭与刷新破坏性操作', () => {
+    const store = useTabbarStore();
+    assert.equal('closeTab' in store, false);
+    assert.equal('closeOthers' in store, false);
+    assert.equal('closeAll' in store, false);
+    assert.equal('refresh' in store, false);
   });
 
   it('cachedNames 随 openTab 即时派生：单次建签即入缓存集合', () => {
@@ -84,28 +102,52 @@ describe('useTabbarStore', () => {
     assert.equal(store.activeFullPath, '/dev/panel');
   });
 
-  it('关闭激活签返回 MRU 幸存签', () => {
+  it('关闭激活签返回 MRU 幸存签与实际销毁记录', () => {
     const store = useTabbarStore();
     store.openTab(route('/product', 'Product'));
     store.openTab(route('/customer', 'Customer'));
     store.openTab(route('/product', 'Product'));
-    const next = store.closeTab('/product');
-    assert.equal(next?.fullPath, '/customer');
+    const internal = tabbarInternalOf(store);
+    const plan = planCloseTab(internal.readContext(), '/product');
+    const result = readyClose(store, plan);
+    assert.equal(result.status, 'closed');
+    assert.deepEqual(
+      result.closed.map((t) => t.fullPath),
+      ['/product'],
+    );
+    assert.equal(result.jumpTo?.fullPath, '/customer');
     assert.equal(store.tabs.length, 2);
   });
 
-  it('关后台签激活不动且返回 null', () => {
+  it('关后台签激活不动且 jumpTo 为 null', () => {
     const store = useTabbarStore();
     store.openTab(route('/product', 'Product'));
     store.openTab(route('/customer', 'Customer'));
-    assert.equal(store.closeTab('/product'), null);
+    const result = readyClose(store, planCloseTab(tabbarInternalOf(store).readContext(), '/product'));
+    assert.equal(result.jumpTo, null);
     assert.equal(store.activeFullPath, '/customer');
   });
 
-  it('首页签不可关', () => {
+  it('首页签在计划层即判定不可关', () => {
     const store = useTabbarStore();
-    assert.equal(store.closeTab('/home'), null);
+    assert.deepEqual(planCloseTab(tabbarInternalOf(store).readContext(), '/home'), { kind: 'unclosable' });
     assert.equal(store.tabs.length, 1);
+  });
+
+  it('计划过期时 store 拒绝提交且不改状态', () => {
+    const store = useTabbarStore();
+    store.openTab(route('/product', 'Product'));
+    const internal = tabbarInternalOf(store);
+    const plan = planCloseTab(internal.readContext(), '/product');
+    store.openTab(route('/customer', 'Customer'));
+    const before = store.tabs.map((t) => t.fullPath);
+    const result = readyClose(store, plan);
+    assert.equal(result.status, 'stale');
+    assert.deepEqual(result.closed, []);
+    assert.deepEqual(
+      store.tabs.map((t) => t.fullPath),
+      before,
+    );
   });
 
   it('closeOthers 保留首页与目标签；激活被关返回目标签', () => {
@@ -113,41 +155,35 @@ describe('useTabbarStore', () => {
     store.openTab(route('/product', 'Product'));
     store.openTab(route('/customer', 'Customer'));
     store.openTab(route('/stock/flow', 'StockFlow'));
-    const next = store.closeOthers('/customer');
+    const plan = planCloseOthers(tabbarInternalOf(store).readContext(), '/customer');
+    const result = readyClose(store, plan);
     assert.deepEqual(
       store.tabs.map((t) => t.fullPath),
       ['/home', '/customer'],
     );
-    assert.equal(next?.fullPath, '/customer');
-  });
-
-  it('closeOthers 激活签幸存时返回 null', () => {
-    const store = useTabbarStore();
-    store.openTab(route('/product', 'Product'));
-    store.openTab(route('/customer', 'Customer'));
-    assert.equal(store.closeOthers('/customer'), null);
-  });
-
-  it('closeOthers 目标签不存在时不动任何签', () => {
-    const store = useTabbarStore();
-    store.openTab(route('/product', 'Product'));
-    store.openTab(route('/customer', 'Customer'));
-    assert.equal(store.closeOthers('/ghost'), null);
+    assert.equal(result.jumpTo?.fullPath, '/customer');
     assert.deepEqual(
-      store.tabs.map((t) => t.fullPath),
-      ['/home', '/product', '/customer'],
+      result.closed.map((t) => t.fullPath),
+      ['/product', '/stock/flow'],
     );
+  });
+
+  it('closeOthers 目标签不存在时计划层返回 missing', () => {
+    const store = useTabbarStore();
+    store.openTab(route('/product', 'Product'));
+    assert.deepEqual(planCloseOthers(tabbarInternalOf(store).readContext(), '/ghost'), { kind: 'missing' });
   });
 
   it('closeAll 仅留首页；激活被关返回首页', () => {
     const store = useTabbarStore();
     store.openTab(route('/product', 'Product'));
-    const next = store.closeAll();
+    const plan = planCloseAll(tabbarInternalOf(store).readContext());
+    const result = readyClose(store, plan);
     assert.deepEqual(
       store.tabs.map((t) => t.fullPath),
       ['/home'],
     );
-    assert.equal(next?.fullPath, '/home');
+    assert.equal(result.jumpTo?.fullPath, '/home');
     assert.deepEqual(store.cachedNames, ['Home']);
   });
 
@@ -164,13 +200,53 @@ describe('useTabbarStore', () => {
     );
   });
 
-  it('refresh 只推进目标签的渲染键并短暂摘除共享缓存名', async () => {
+  it('刷新状态按身份单源：占位、独占缓存摘除与恢复', async () => {
     const store = useTabbarStore();
+    const internal = tabbarInternalOf(store);
     store.openTab(route('/product', 'Product'));
-    await store.refresh('/product');
+    const plan = planRefresh(internal.readContext(), '/product');
+    assert.equal(plan.kind, 'ready');
+    if (plan.kind !== 'ready') return;
+    assert.equal(internal.beginRefresh(plan.identity), true);
+    assert.equal(internal.beginRefresh(plan.identity), false);
+    assert.equal(store.isRefreshing('/product'), true);
+    assert.deepEqual(store.cachedNames, ['Home', 'Product']);
+    const reloading = internal.reload(plan);
+    assert.deepEqual(store.cachedNames, ['Home']);
+    assert.equal(await reloading, 'reloaded');
+    assert.deepEqual(store.cachedNames, ['Home', 'Product']);
+    internal.endRefresh(plan.identity);
+    assert.equal(store.isRefreshing('/product'), false);
     assert.equal(store.refreshTickFor('/product'), 1);
     assert.equal(store.refreshTickFor('/home'), 0);
+  });
+
+  it('共享缓存名的页签刷新时不摘除 include', async () => {
+    const store = useTabbarStore();
+    const internal = tabbarInternalOf(store);
+    store.openTab(route('/product', 'Product'));
+    store.openTab(route('/product?page=2', 'Product'));
+    const plan = planRefresh(internal.readContext(), '/product');
+    assert.equal(plan.kind, 'ready');
+    if (plan.kind !== 'ready') return;
+    internal.beginRefresh(plan.identity);
+    const reloading = internal.reload(plan);
     assert.deepEqual(store.cachedNames, ['Home', 'Product']);
+    await reloading;
+    internal.endRefresh(plan.identity);
+    assert.equal(store.refreshTickFor('/product'), 1);
+  });
+
+  it('刷新计划修订号失配时不推进渲染键', async () => {
+    const store = useTabbarStore();
+    const internal = tabbarInternalOf(store);
+    store.openTab(route('/product', 'Product'));
+    const plan = planRefresh(internal.readContext(), '/product');
+    assert.equal(plan.kind, 'ready');
+    if (plan.kind !== 'ready') return;
+    store.setTabEntity('/product', '华为');
+    assert.equal(await internal.reload(plan), 'stale');
+    assert.equal(store.refreshTickFor('/product'), 0);
   });
 
   it('init 水合持久化签并过校正，死签丢弃、当前路由补签', () => {
