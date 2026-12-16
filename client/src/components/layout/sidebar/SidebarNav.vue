@@ -15,7 +15,7 @@
     <div
       v-if="panelEntry"
       ref="panelEl"
-      class="fly-panel absolute left-full z-(--bp-z-dropdown) ml-sidebar-panel-gap w-fit select-none"
+      class="absolute left-full z-(--bp-z-dropdown) ml-sidebar-panel-gap w-fit select-none"
       :style="{ top: `${panelTop}px` }"
       @mouseenter="onPanelEnter"
       @mouseleave="scheduleClose"

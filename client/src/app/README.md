@@ -4,15 +4,15 @@
 
 ## 数据层
 
-- `route-defs.ts` 路由事实表：`ROUTE_DEFS: RouteKey → { path, title }`，**显示名单源**。只收可导航路由；详情/编辑类非导航路由在 `router.ts` 显式追加，带 `meta.activeNav` 指回所属列表项。
+- `route-defs.ts` 路由事实表：`ROUTE_DEFS: RouteKey → { path, title }`，**显示名单源**。只收可导航路由；详情/编辑类非导航路由在 `router.ts` 显式追加。
 - `nav-types.ts` 导航模型：`NavEntry = NavEntryDirect | NavEntryLeaf | NavEntryGroup`（判别字段 `kind`），`NavPage = NavPageLive | NavPageReserved`（判别字段 `kind`）。direct 直接带 `route`（点击直达、无面板，首页用）；leaf 直接带 `page`（单页入口面板）；group 带非空 `sections`（section 带非空 `pages`）；live 页只有 `route`（标题恒取 `ROUTE_DEFS[route].title`，无 label 防漂移），reserved 页带 `key/label` 且类型上不允许 `quickAdd`；`badge` 只声明 `NavBadgeToken` 槽位，数量由运行时 map 注入。
 - `nav-actions.ts` 快捷操作：`NavActionId` 闭合联合 + `NavActionHandlers = Record<NavActionId, () => void>` + `runNavAction`。页面只挂 token，路由跳转/弹窗由壳层注册的 handler 决定。
 - `nav-registry.ts` 导航事实表：`NAV_ENTRIES` 有序树，数组顺序即展示顺序；首页为 direct 入口（key `home` → RouteKey `Home`，path `/home`，title 首页）；`assertNavRegistry()` 启动 fail-fast（main.ts 调用）守类型保证不了的约束——全树 key 全局唯一、每个 RouteKey 在 direct 入口或页面树中恰好挂载一次、entry/section/pages 非空、title/label 非空、预留页不挂快捷操作、badge/action token 合法。
-- `nav-selectors.ts` 纯查询：`entryPages`（只返回面板页面，direct 为空）、`pageKeyOf`、`pageTitle`、`badgeCountOf`（非正数/缺失返回 undefined）、`findEntryKeyByRoute`（覆盖 direct 与面板页面，纯查询备用）。
+- `nav-selectors.ts` 纯查询：`pageKeyOf`、`pageTitle`、`badgeCountOf`（非正数/缺失返回 undefined）。
 
 ## 装配层：侧栏壳（components/layout/sidebar/）
 
-- `SidebarNav.vue`：壳入口，挂在 `AppLayout` 与 `<main>` 平级；根容器 `relative flex h-full shrink-0`，轨道宽度消费 `w-sidebar`（layout token 104px），浮层面板 `absolute left-full ml-2`（距轨道 8px）相对根展开；接数据层、路由导航、`useNavBadges()` 运行时计数与 action handler 注册。
+- `SidebarNav.vue`：壳入口，挂在 `AppLayout` 与 `<main>` 平级；根容器 `relative flex h-full shrink-0`，轨道宽度消费 `w-sidebar`（layout token 104px），浮层面板 `absolute left-full ml-sidebar-panel-gap`（距轨道 8px）相对根展开；接数据层、路由导航、`useNavBadges()` 运行时计数与 action handler 注册。
 - `SidebarRail.vue` / `SidebarRailItem.vue`：纯展示轨道与按钮；向上抛 `preview` / `leave` / `activate`。
 - `SidebarFlyoutPanel.vue` / `SidebarPanelSection.vue` / `SidebarPanelItem.vue`：浮层卡片、分区列表、页面行（含 `AppIconButton` 加号、预留禁用态、badge 角标）；只向上抛 `navigate` / `quick-add`，不碰 router。
 - `use-sidebar-nav.ts`：状态机——`hoverKey` 负责轨道 hover 高亮，`panelEntry` 只对 leaf/group 有值并驱动浮层；**没有模块选中/路由高亮态**：轨道默认无高亮，仅 hover/focus 预览期间高亮，direct 入口只高亮不开面板；hover/focus/点击均立即切换。面板纵向跟随悬停项居中，上下各留 `layout.sidebarPanelMargin`（12px，允许覆盖 header/tabbar）；Esc / focusout / 路由变化关门。
@@ -26,7 +26,7 @@
 4. 新增顶级入口：`NAV_ENTRIES` 加一条（direct 无面板直达 / leaf 单页面板 / group 多分区面板）；图标先进 AppIcon 注册表（`IconName` 编译期闭合）。
 5. 新增快捷操作：`NavActionId` 加 token → `SidebarNav.vue` 注册 handler（Record 穷尽）→ 页面挂 `quickAdd`。
 6. 新增徽标：`NAV_BADGE_TOKENS` 加 token → `use-nav-badges.ts` 提供对应计数 → 页面挂 `badge`（当前无真实库存预警数据源，provider 返回空映射，不造假计数）。
-7. 仅非导航页（详情/编辑/打印）：不进 `NAV_ENTRIES`；`router.ts` 追加路由并经 `meta.activeNav` 指回列表 RouteKey。
+7. 仅非导航页（详情/编辑/打印）：不进 `NAV_ENTRIES`；`router.ts` 追加路由。
 
 ## 布局契约（AppLayout）
 

@@ -22,5 +22,4 @@ export const BRAND_EDIT_ROUTE = {
   name: 'ProductBrandEdit',
   title: '品牌编辑',
   tabKey: 'ProductBrandEdit',
-  activeNav: 'ProductBrand' as RouteKey,
 } as const;

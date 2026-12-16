@@ -99,6 +99,5 @@ export function useSidebarNav() {
     scheduleClose,
     closePreview,
     onFocusOut,
-    syncPanel,
   };
 }

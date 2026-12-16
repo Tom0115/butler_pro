@@ -11,7 +11,6 @@ import { BRAND_EDIT_ROUTE, HOME_ROUTE_KEY, ROUTE_DEFS, type RouteKey } from './r
 declare module 'vue-router' {
   interface RouteMeta {
     title?: string;
-    activeNav?: RouteKey;
     cacheName?: string;
     tabKey?: string;
     hideTab?: boolean;
@@ -44,7 +43,6 @@ export const router = createRouter({
           meta: {
             title: BRAND_EDIT_ROUTE.title,
             tabKey: BRAND_EDIT_ROUTE.tabKey,
-            activeNav: BRAND_EDIT_ROUTE.activeNav,
           },
         },
       ],
