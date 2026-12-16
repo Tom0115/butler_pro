@@ -27,14 +27,14 @@
           type="button"
           :data-key="entry.key"
           class="group flex h-12 w-full shrink-0 cursor-pointer select-none items-center justify-center gap-2 rounded-container px-2 transition-colors"
-          :class="entry.key === activeKey ? 'bg-surface-selected text-primary-text' : 'text-secondary hover:bg-surface-hover hover:text-strong'"
+          :class="entry.key === activeKey ? 'bg-surface-selected text-primary-text' : 'text-strong hover:bg-surface-hover'"
           @mouseenter="onRowEnter(entry)"
         >
           <app-icon
             :name="entry.icon"
             class="text-20"
           />
-          <span class="text-16 font-medium">{{ entry.label }}</span>
+          <span class="text-14 font-medium">{{ entry.label }}</span>
         </button>
       </nav>
       <div class="flex h-12 shrink-0 items-center justify-center border-t border-divider">
