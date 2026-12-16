@@ -2,42 +2,45 @@
   <div
     ref="rootEl"
     class="relative flex h-full overflow-hidden"
+    @mouseenter="cancelReset"
     @mouseleave="resetToDefault"
   >
     <aside
       ref="sidebarEl"
-      class="flex w-20 shrink-0 flex-col border-r border-divider bg-surface"
+      class="flex w-24 shrink-0 flex-col border-r border-divider bg-surface"
+      @mouseleave="scheduleReset"
     >
-      <div class="flex h-header shrink-0 items-center justify-center">
-        <div class="flex size-7 items-center justify-center rounded-control bg-primary-tint text-primary-text">
+      <div class="flex h-14 shrink-0 items-center justify-center">
+        <div
+          class="flex size-9 items-center justify-center rounded-container bg-primary text-icon-inverse"
+        >
           <app-icon
             name="sparkles"
-            class="text-16"
+            class="text-20"
           />
         </div>
       </div>
-      <nav class="flex min-h-0 flex-1 flex-col gap-1 px-1 py-2">
+      <nav class="flex min-h-0 flex-1 flex-col gap-1 px-2 py-2">
         <button
           v-for="entry in ENTRIES"
           :key="entry.key"
           type="button"
           :data-key="entry.key"
-          class="group flex h-9 w-full shrink-0 cursor-pointer select-none items-center gap-2 rounded-container px-2 text-14 transition-colors"
-          :class="entry.key === activeKey ? 'bg-surface-selected text-primary-text' : 'text-body hover:bg-surface-hover hover:text-strong'"
+          class="group flex h-16 w-full shrink-0 cursor-pointer select-none flex-col items-center justify-center gap-1 rounded-container transition-colors"
+          :class="entry.key === activeKey ? 'bg-surface-selected text-primary-text' : 'text-secondary hover:bg-surface-hover hover:text-strong'"
           @mouseenter="onRowEnter(entry)"
         >
-          <span class="relative shrink-0">
+          <span class="relative flex items-center justify-center">
             <app-icon
               :name="entry.icon"
-              class="text-18"
-              :class="entry.key === activeKey ? 'text-primary-text' : 'text-icon-secondary group-hover:text-icon-strong'"
+              class="text-20"
             />
             <span
               v-if="entry.badge"
-              class="absolute -right-2 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse"
+              class="absolute -right-2.5 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse ring-2 ring-surface"
             >{{ entry.badge }}</span>
           </span>
-          <span class="truncate">{{ entry.label }}</span>
+          <span class="text-13 font-medium">{{ entry.label }}</span>
         </button>
       </nav>
       <div class="flex h-12 shrink-0 items-center justify-center border-t border-divider">
@@ -47,70 +50,73 @@
         />
       </div>
     </aside>
-    <main class="min-w-0 flex-1 bg-canvas">
-      <div class="flex h-full items-center justify-center px-8">
-        <div class="max-w-96 rounded-container border border-divider bg-surface p-6 shadow-card">
+    <div class="relative min-w-0 flex-1 overflow-hidden bg-canvas">
+      <main class="flex h-full items-center justify-end px-10">
+        <section class="w-full max-w-96 rounded-container border border-divider bg-surface p-6 shadow-card">
           <p class="text-16 font-semibold text-strong">
             侧边栏浮层面板 · 样式演示
           </p>
           <p class="mt-2 text-13 text-secondary">
-            侧栏压至 80px（图标 + 两字词）；悬停任意项，右侧浮出对应面板；鼠标移出后回到「档案」钉住态。
+            侧栏 96px，图标与两字词居中成块；悬停任意入口，右侧浮出对应面板，指针移出后回到「档案」钉住态。
           </p>
-          <ul class="mt-4 flex list-disc flex-col gap-2 pl-5 text-13 text-secondary">
-            <li>面板 = 小号浅灰分区标题 + 纯文字入口行，无卡片边框。</li>
-            <li>单项页：只浮一行文字入口，无分区标题。</li>
-            <li>「规划中」条目为占位形态，不可点击。</li>
+          <ul class="mt-4 flex list-disc flex-col gap-1.5 pl-5 text-13 text-secondary">
+            <li>图标与标签成组垂直居中，选中项主色底、悬停态轻灰底。</li>
+            <li>多分区面板双列排布，单页入口只浮一行文字，无分区标题。</li>
+            <li>「规划中」入口为禁用占位，不可点击。</li>
           </ul>
-        </div>
-      </div>
-    </main>
-    <div
-      ref="panelEl"
-      class="fly-panel absolute left-sidebar z-(--bp-z-dropdown) w-fit select-none overflow-hidden rounded-overlay border border-divider bg-surface-elevated shadow-overlay"
-      :style="{ top: `${panelTop}px` }"
-    >
+        </section>
+      </main>
       <div
-        :key="activeKey"
-        class="panel-in flex flex-col"
+        ref="panelEl"
+        class="fly-panel absolute left-2 z-(--bp-z-dropdown) w-fit select-none overflow-hidden rounded-overlay border border-divider bg-surface-elevated shadow-overlay"
+        :style="{ top: `${panelTop}px` }"
+        @mouseenter="cancelReset"
+        @mouseleave="scheduleReset"
       >
-        <template v-if="active">
-          <div
-            class="flex gap-x-8 gap-y-5"
-            :class="active.leaf ? 'p-2' : 'p-3'"
-          >
+        <div
+          :key="activeKey"
+          class="panel-in flex flex-col"
+        >
+          <template v-if="active">
             <div
-              v-for="section in active.sections"
-              :key="section.key"
-              class="flex w-48 flex-col"
+              class="flex gap-x-6 gap-y-4"
+              :class="active.leaf ? 'p-2' : 'p-3'"
             >
-              <p
-                v-if="!active.leaf"
-                class="px-3 pb-1.5 text-12 font-medium text-aux"
+              <div
+                v-for="section in active.sections"
+                :key="section.key"
+                class="flex w-44 flex-col"
               >
-                {{ section.title }}
-              </p>
-              <div class="flex flex-col gap-0.5">
-                <button
-                  v-for="page in section.pages"
-                  :key="page.key"
-                  type="button"
-                  class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-control px-3 text-14 transition-colors"
-                  :class="page.reserved ? 'cursor-default text-secondary' : 'cursor-pointer text-body hover:bg-surface-veil-hover hover:text-strong'"
+                <p
+                  v-if="!active.leaf"
+                  class="px-2 pb-1.5 text-12 font-medium text-aux"
                 >
-                  <span class="truncate">{{ page.label }}</span>
-                  <span
-                    v-if="page.reserved"
-                    class="shrink-0 text-12 text-placeholder"
-                  >规划中</span>
-                  <span
-                    v-else-if="page.badge"
-                    class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse"
-                  >{{ page.badge }}</span>
-                </button>
+                  {{ section.title }}
+                </p>
+                <div class="flex flex-col gap-0.5">
+                  <button
+                    v-for="page in section.pages"
+                    :key="page.key"
+                    type="button"
+                    :disabled="page.reserved"
+                    class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-control px-2 text-14 transition-colors"
+                    :class="page.reserved ? 'cursor-default text-aux' : 'cursor-pointer text-body hover:bg-surface-hover'"
+                  >
+                    <span class="truncate">{{ page.label }}</span>
+                    <span
+                      v-if="page.reserved"
+                      class="shrink-0 text-12 text-placeholder"
+                    >规划中</span>
+                    <span
+                      v-else-if="page.badge"
+                      class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-error px-1 text-11 font-medium text-inverse"
+                    >{{ page.badge }}</span>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        </template>
+          </template>
+        </div>
       </div>
     </div>
   </div>
@@ -252,14 +258,30 @@ const ENTRIES: PanelEntry[] = [
 ];
 
 const DEFAULT_KEY = 'archive';
+const RESET_DELAY = 140;
 
 const rootEl = ref<HTMLElement | null>(null);
 const sidebarEl = ref<HTMLElement | null>(null);
 const panelEl = ref<HTMLElement | null>(null);
 const activeKey = ref(DEFAULT_KEY);
-const panelTop = ref(96);
+const panelTop = ref(12);
+let resetTimer: number | undefined;
 
 const active = computed(() => ENTRIES.find((entry) => entry.key === activeKey.value));
+
+function cancelReset() {
+  if (resetTimer === undefined) return;
+  window.clearTimeout(resetTimer);
+  resetTimer = undefined;
+}
+
+function scheduleReset() {
+  cancelReset();
+  resetTimer = window.setTimeout(() => {
+    resetTimer = undefined;
+    resetToDefault();
+  }, RESET_DELAY);
+}
 
 function syncPanel() {
   const root = rootEl.value;
@@ -276,12 +298,14 @@ function syncPanel() {
 }
 
 function onRowEnter(entry: PanelEntry) {
+  cancelReset();
   if (entry.key === activeKey.value) return;
   activeKey.value = entry.key;
   void nextTick(syncPanel);
 }
 
 function resetToDefault() {
+  cancelReset();
   if (activeKey.value === DEFAULT_KEY) return;
   activeKey.value = DEFAULT_KEY;
   void nextTick(syncPanel);
@@ -289,6 +313,12 @@ function resetToDefault() {
 
 onMounted(() => {
   void nextTick(syncPanel);
+  window.addEventListener('resize', syncPanel);
+});
+
+onBeforeUnmount(() => {
+  cancelReset();
+  window.removeEventListener('resize', syncPanel);
 });
 </script>
 
@@ -304,7 +334,7 @@ onMounted(() => {
 @keyframes panel-in {
   from {
     opacity: 0;
-    transform: translateX(-6px);
+    transform: translateX(-4px);
   }
 }
 
