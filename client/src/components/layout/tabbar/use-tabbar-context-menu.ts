@@ -1,10 +1,9 @@
 import { computed, reactive } from 'vue';
 import type { DropdownOption } from 'naive-ui';
 import { useTabbarStore, isClosable, type TabRecord } from '@/stores/tabbar';
-import { confirmTabCloseBatch, tabGuardOf } from '@/composables/tabbar/tab-guard';
+import type { TabbarCommands } from '@/stores/tabbar/commands';
 
-export function useTabbarContextMenu(onCloseCurrent: (tab: TabRecord) => void) {
-  const router = useRouter();
+export function useTabbarContextMenu(commands: TabbarCommands) {
   const store = useTabbarStore();
 
   const menu = reactive<{ show: boolean; x: number; y: number; fullPath: string }>({
@@ -37,30 +36,21 @@ export function useTabbarContextMenu(onCloseCurrent: (tab: TabRecord) => void) {
 
   async function select(key: string | number) {
     menu.show = false;
+    const target = store.tabs.find((t) => t.fullPath === menu.fullPath);
     if (key === 'refresh') {
-      const target = store.tabs.find((t) => t.fullPath === menu.fullPath);
-      if (!target) return;
-      const check = tabGuardOf(target.tabKey ?? target.fullPath);
-      if (check && !(await check())) return;
-      store.refresh(target.fullPath);
+      if (target) await commands.refreshTab(target);
       return;
     }
     if (key === 'close-current') {
-      const target = store.tabs.find((t) => t.fullPath === menu.fullPath);
-      if (target && isClosable(target)) onCloseCurrent(target);
+      if (target && isClosable(target)) await commands.closeTab(target);
       return;
     }
     if (key === 'close-others') {
-      const closing = store.tabs.filter((t) => t.fullPath !== menu.fullPath && isClosable(t));
-      if (!(await confirmTabCloseBatch(closing))) return;
-      const next = store.closeOthers(menu.fullPath);
-      if (next) void router.push(next.fullPath);
+      await commands.closeOthers(menu.fullPath);
       return;
     }
     if (key === 'close-all') {
-      if (!(await confirmTabCloseBatch(store.tabs.filter(isClosable)))) return;
-      const next = store.closeAll();
-      if (next) void router.push(next.fullPath);
+      await commands.closeAll();
     }
   }
 

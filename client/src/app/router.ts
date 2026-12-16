@@ -4,7 +4,8 @@ import AppLayout from '@/components/layout/AppLayout.vue';
 import Placeholder from '@/pages/Placeholder.vue';
 import Brand from '@/pages/product/Brand.vue';
 import BrandEdit from '@/pages/product/BrandEdit.vue';
-import { tabGuardKeyOf, tabGuardOf } from '@/composables/tabbar/tab-guard';
+import { tabReplacementTargetOf } from '@/composables/tabbar/tab-guard';
+import { confirmTabDiscard } from '@/composables/tabbar/tab-discard-confirm';
 import { useTabbarStore } from '@/stores/tabbar';
 import { BRAND_EDIT_ROUTE, HOME_ROUTE_KEY, ROUTE_DEFS, type RouteKey } from './route-defs';
 
@@ -51,19 +52,10 @@ export const router = createRouter({
   ],
 });
 
-router.beforeEach(async (to, from) => {
-  const tabbar = useTabbarStore();
-  const stayingInTab = from.meta.tabKey != null ? from.meta.tabKey === to.meta.tabKey : from.fullPath === to.fullPath;
-  if (!stayingInTab && tabbar.tabs.some((t) => t.fullPath === from.fullPath)) {
-    const leaveCheck = tabGuardOf(tabGuardKeyOf(from.meta.tabKey, from.fullPath));
-    if (leaveCheck && !(await leaveCheck())) return false;
-  }
-  const key = to.meta.tabKey;
-  if (!key) return true;
-  if (tabbar.tabs.some((t) => t.tabKey === key && t.fullPath === to.fullPath)) return true;
-  const check = tabGuardOf(key);
-  if (!check) return true;
-  return await check();
+router.beforeEach(async (to) => {
+  const target = tabReplacementTargetOf(to, useTabbarStore().tabs);
+  if (!target) return true;
+  return await confirmTabDiscard([target]);
 });
 
 router.afterEach((to, _from, failure) => {

@@ -15,8 +15,8 @@ import { createHomeTab, type TabRecord, type TabRouteInput } from './model';
 import { browserTabbarStorage, loadTabs, saveTabs, type TabbarStorage } from './persistence';
 import { reconcileTabRecords } from './reconcile';
 
-export type { TabRecord } from './model';
-export { isClosable, tabTitleOf } from './model';
+export type { TabDiscardTarget, TabRecord } from './model';
+export { isClosable, tabIdentityOf, tabTitleOf } from './model';
 
 export const useTabbarStore = defineStore('butler-tabbar', () => {
   const home = createHomeTab();

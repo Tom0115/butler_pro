@@ -17,6 +17,15 @@ export function isClosable(tab: TabRecord): boolean {
   return !tab.affix;
 }
 
+export function tabIdentityOf(source: { fullPath: string; tabKey?: string }): string {
+  return source.tabKey ?? source.fullPath;
+}
+
+export interface TabDiscardTarget {
+  readonly identity: string;
+  readonly label?: string;
+}
+
 export function createHomeTab(): TabRecord {
   const home = ROUTE_DEFS[HOME_ROUTE_KEY];
   return { fullPath: home.path, cacheName: HOME_ROUTE_KEY, title: home.title, affix: true };

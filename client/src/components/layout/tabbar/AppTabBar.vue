@@ -79,7 +79,7 @@
 
 <script setup lang="ts">
 import { useTabbarStore, isClosable, tabTitleOf, type TabRecord } from '@/stores/tabbar';
-import { tabGuardKeyOf, tabGuardOf } from '@/composables/tabbar/tab-guard';
+import { useTabbarCommands } from '@/composables/tabbar/use-tabbar-commands';
 import { useTabbarAutoscroll } from './use-tabbar-autoscroll';
 import { useTabbarContextMenu } from './use-tabbar-context-menu';
 
@@ -187,30 +187,21 @@ onBeforeUnmount(() => {
   fadeObserver = null;
 });
 
-async function closeAndNavigate(tab: TabRecord) {
-  if (!isClosable(tab)) return;
-  const check = tabGuardOf(tab.tabKey ?? tab.fullPath);
-  if (check && !(await check())) return;
-  const next = store.closeTab(tab.fullPath);
-  if (next) void router.push(next.fullPath);
+const commands = useTabbarCommands();
+const { refreshing } = commands;
+
+function closeAndNavigate(tab: TabRecord) {
+  void commands.closeTab(tab);
 }
 
 const { menu, options: menuOptions, open: openContextMenu, select: onMenuSelect, close: closeMenu, onUpdateShow } =
-  useTabbarContextMenu(closeAndNavigate);
-
-const refreshing = ref(false);
+  useTabbarContextMenu(commands);
 
 async function refreshCurrent() {
   if (refreshing.value) return;
-  const key = tabGuardKeyOf(route.meta.tabKey, route.fullPath);
-  const check = tabGuardOf(key);
-  if (check && !(await check())) return;
-  refreshing.value = true;
-  try {
-    await store.refresh(route.fullPath);
-  } finally {
-    refreshing.value = false;
-  }
+  const target = store.tabs.find((tab) => tab.fullPath === route.fullPath);
+  if (!target) return;
+  await commands.refreshTab(target);
 }
 
 const dragFullPath = ref<string | null>(null);
