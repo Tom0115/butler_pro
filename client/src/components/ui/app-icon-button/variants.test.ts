@@ -28,6 +28,7 @@ describe('iconButtonClass', () => {
     const cls = iconButtonClass({ size: 'lg', tone: 'accent', as: 'button' });
     assert.ok(cls.includes('size-10'));
     assert.ok(cls.includes('rounded-control'));
+    assert.ok(cls.includes('text-18'));
     assert.ok(cls.includes('hover:bg-surface-selected'));
     assert.ok(cls.includes('hover:text-primary-text'));
     assert.ok(cls.includes('active:bg-primary-border'));

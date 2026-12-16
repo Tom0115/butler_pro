@@ -8,7 +8,7 @@ export const ICON_BUTTON_BASE =
 export const ICON_BUTTON_SIZES: Record<IconButtonSize, string> = {
   xs: 'size-4 rounded-minor text-14',
   md: 'size-8 rounded-chip text-16',
-  lg: 'size-10 rounded-control text-16',
+  lg: 'size-10 rounded-control text-18',
 };
 
 export const ICON_BUTTON_TONES: Record<IconButtonTone, string> = {
