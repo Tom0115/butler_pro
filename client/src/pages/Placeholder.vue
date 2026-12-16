@@ -54,7 +54,7 @@
             侧栏图标在左、两字词在右成组居中；悬停任意入口，右侧浮出对应面板，指针移出后回到「档案」钉住态。
           </p>
           <ul class="mt-4 flex list-disc flex-col gap-1.5 pl-5 text-13 text-secondary">
-            <li>分区标题浅灰并带细分隔线，条目常驻透明、悬停浅灰底并转品牌色。</li>
+            <li>分区标题浅灰并带细分隔线，条目常驻透明、悬停浅蓝选中底并转品牌色。</li>
             <li>多分区面板双列排布，单页入口为单行快捷入口。</li>
             <li>可新增条目行尾常驻 +，点击直接进入新增。</li>
             <li>「规划中」入口为禁用占位，配灰底标签，不可点击。</li>
@@ -95,7 +95,7 @@
                       type="button"
                       :disabled="page.reserved"
                       class="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-14 transition-colors"
-                      :class="page.reserved ? 'cursor-default text-secondary' : 'cursor-pointer text-strong hover:bg-surface-hover hover:text-primary-text'"
+                      :class="page.reserved ? 'cursor-default text-secondary' : 'cursor-pointer text-strong hover:bg-surface-selected hover:text-primary-text'"
                     >
                       <span class="min-w-0 flex-1 truncate">{{ page.label }}</span>
                       <span
@@ -112,7 +112,7 @@
                       type="button"
                       :aria-label="`新增${page.label}`"
                       :title="`新增${page.label}`"
-                      class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-control text-icon-secondary transition hover:bg-surface-hover hover:text-primary-text active:bg-surface-pressed focus-visible:ring-2 focus-visible:ring-focus-ring"
+                      class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-control text-icon-secondary transition hover:bg-surface-selected hover:text-primary-text active:bg-primary-border focus-visible:ring-2 focus-visible:ring-focus-ring"
                     >
                       <app-icon
                         name="plus"
