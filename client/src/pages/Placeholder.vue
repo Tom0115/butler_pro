@@ -56,7 +56,7 @@
           <ul class="mt-4 flex list-disc flex-col gap-1.5 pl-5 text-13 text-secondary">
             <li>分区标题浅灰并带细分隔线，条目常驻透明、悬停浅灰底并转品牌色。</li>
             <li>多分区面板双列排布，单页入口为单行快捷入口。</li>
-            <li>可新增条目悬停或聚焦时在行尾显现 +，点击直接进入新增。</li>
+            <li>可新增条目行尾常驻 +，点击直接进入新增。</li>
             <li>「规划中」入口为禁用占位，配灰底标签，不可点击。</li>
           </ul>
         </section>
@@ -89,7 +89,7 @@
                   <div
                     v-for="page in section.pages"
                     :key="page.key"
-                    class="group/row flex h-10 w-full items-center rounded-control text-14 transition-colors"
+                    class="flex h-10 w-full items-center rounded-control text-14 transition-colors"
                     :class="page.reserved ? 'text-secondary' : 'text-strong hover:bg-surface-veil-hover hover:text-primary-text'"
                   >
                     <button
@@ -113,7 +113,7 @@
                       type="button"
                       :aria-label="`新增${page.label}`"
                       :title="`新增${page.label}`"
-                      class="mr-1 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-icon-secondary opacity-0 transition pointer-events-none hover:bg-surface-veil-hover hover:text-primary-text active:bg-surface-veil-pressed group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
+                      class="mr-1 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-icon-secondary transition hover:bg-surface-veil-hover hover:text-primary-text active:bg-surface-veil-pressed"
                     >
                       <app-icon
                         name="plus"
