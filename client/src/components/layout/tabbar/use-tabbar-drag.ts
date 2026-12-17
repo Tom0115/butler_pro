@@ -54,6 +54,10 @@ export function useTabbarDrag(stripRef: Ref<HTMLElement | null>) {
     el.insertBefore(item, anchor ?? null);
   }
 
+  function resetDragging() {
+    dragging.value = false;
+  }
+
   function onMove(evt: MoveEvent): boolean | undefined {
     if (isTabAffixElement(evt.related)) return false;
     return undefined;
@@ -84,6 +88,7 @@ export function useTabbarDrag(stripRef: Ref<HTMLElement | null>) {
   }
 
   onMounted(() => {
+    window.addEventListener('blur', resetDragging);
     const el = stripRef.value;
     if (!el) return;
     sortable = Sortable.create(el, {
@@ -107,6 +112,7 @@ export function useTabbarDrag(stripRef: Ref<HTMLElement | null>) {
   });
 
   onBeforeUnmount(() => {
+    window.removeEventListener('blur', resetDragging);
     sortable?.destroy();
     sortable = null;
   });
