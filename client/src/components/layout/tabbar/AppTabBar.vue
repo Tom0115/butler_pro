@@ -155,7 +155,10 @@ onMounted(() => {
     updateOverflowState();
     if (!SCROLL_TIMELINE_SUPPORTED) rebindFadeObserver();
   });
-  boxObserver = new ResizeObserver(updateOverflowState);
+  boxObserver = new ResizeObserver(() => {
+    updateOverflowState();
+    scrollActiveIntoView();
+  });
   if (stripRef.value) boxObserver.observe(stripRef.value);
 });
 
@@ -172,6 +175,7 @@ watch(
   () => store.tabs.length,
   () => {
     updateOverflowState();
+    scrollActiveIntoView();
     if (!SCROLL_TIMELINE_SUPPORTED) rebindFadeObserver();
   },
   { flush: 'post' },
