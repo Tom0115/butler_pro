@@ -55,7 +55,6 @@ export function useTabbarDrag(stripRef: Ref<HTMLElement | null>) {
   }
 
   function onMove(evt: MoveEvent): boolean | undefined {
-    if (isTabAffixElement(evt.dragged)) return false;
     if (isTabAffixElement(evt.related)) return false;
     return undefined;
   }
@@ -68,10 +67,11 @@ export function useTabbarDrag(stripRef: Ref<HTMLElement | null>) {
     revertDraggedItem(el, evt.item);
     if (el && draggedIdentity) {
       const currentIdentities = store.tabs.map(tabIdentityOf);
+      const currentSet = new Set(currentIdentities);
       const complete =
         domIdentities.length === currentIdentities.length &&
         new Set(domIdentities).size === domIdentities.length &&
-        domIdentities.every((identity) => currentIdentities.includes(identity));
+        domIdentities.every((identity) => currentSet.has(identity));
       if (complete) {
         const from = currentIdentities.indexOf(draggedIdentity);
         const to = domIdentities.indexOf(draggedIdentity);
