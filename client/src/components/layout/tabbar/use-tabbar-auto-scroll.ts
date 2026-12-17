@@ -3,6 +3,7 @@ import { scale } from '@/styles/tokens';
 import { tabIdentityOf, type TabRecord } from '@/stores/tabbar';
 import { computeTabbarScrollTarget, TABBAR_SCROLL_TOLERANCE } from './tabbar-scroll';
 import { TabbarScrollDriver, type TabbarRevealBehavior } from './tabbar-scroll-driver';
+import { TAB_ACTIVE_SELECTOR, TABBAR_SHADOW_MARGIN_VAR } from './tabbar-dom';
 
 export interface TabbarAutoScrollStoreLike {
   tabs: TabRecord[];
@@ -13,8 +14,8 @@ export interface TabbarAutoScrollOptions {
   stripRef: Ref<HTMLElement | null>;
   store: TabbarAutoScrollStoreLike;
   dragging: Ref<boolean>;
-  activeSelector: string;
-  marginVar: string;
+  activeSelector?: string;
+  marginVar?: string;
   onContainerResize?: () => void;
 }
 
@@ -31,6 +32,8 @@ const SETTLE_TIMEOUT_MS = 1000;
 
 export function useTabbarAutoScroll(options: TabbarAutoScrollOptions): void {
   const { stripRef, store, dragging } = options;
+  const activeSelector = options.activeSelector ?? TAB_ACTIVE_SELECTOR;
+  const marginVar = options.marginVar ?? TABBAR_SHADOW_MARGIN_VAR;
   const reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const revealDurationMs = Number.parseFloat(scale.motion.tabReveal);
 
@@ -39,14 +42,14 @@ export function useTabbarAutoScroll(options: TabbarAutoScrollOptions): void {
   let resizeObserver: ResizeObserver | null = null;
 
   function readMargin(el: HTMLElement): number {
-    const value = Number.parseFloat(getComputedStyle(el).getPropertyValue(options.marginVar));
+    const value = Number.parseFloat(getComputedStyle(el).getPropertyValue(marginVar));
     return Number.isFinite(value) && value > 0 ? value : 0;
   }
 
   function measure(): { target: number } | null {
     const el = stripRef.value;
     if (!el) return null;
-    const active = el.querySelector<HTMLElement>(options.activeSelector);
+    const active = el.querySelector<HTMLElement>(activeSelector);
     if (!active) return null;
     const result = computeTabbarScrollTarget({
       containerRect: el.getBoundingClientRect(),

@@ -38,7 +38,6 @@
 <script setup lang="ts">
 import { useTabbarStore, type TabRecord } from '@/stores/tabbar';
 import TabbarStripItem from './TabbarStripItem.vue';
-import { TAB_ACTIVE_SELECTOR, TABBAR_SHADOW_MARGIN_VAR } from './tabbar-dom';
 import { useTabbarAutoScroll } from './use-tabbar-auto-scroll';
 import { useTabbarDrag } from './use-tabbar-drag';
 import { useTabbarEdgeShadows } from './use-tabbar-edge-shadows';
@@ -61,8 +60,6 @@ useTabbarAutoScroll({
   stripRef,
   store,
   dragging,
-  activeSelector: TAB_ACTIVE_SELECTOR,
-  marginVar: TABBAR_SHADOW_MARGIN_VAR,
   onContainerResize: updateOverflowState,
 });
 
