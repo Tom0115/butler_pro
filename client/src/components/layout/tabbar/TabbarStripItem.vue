@@ -5,7 +5,7 @@
     :class="
       active
         ? 'bg-primary-bg text-primary-text'
-        : 'text-secondary hover:bg-surface-hover hover:text-strong'
+        : 'text-strong hover:bg-surface-hover'
     "
     @click="onClick"
     @contextmenu.prevent="onContextMenu"
