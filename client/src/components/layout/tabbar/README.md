@@ -22,7 +22,7 @@
 逻辑侧（.ts 与 .vue 的 script/模板绑定）禁止散写契约字符串，一律引 `tabbar-dom.ts`；`<style>` 块属 CSS 侧不受此限。
 
 - 属性：`data-tab-item`、`data-tab-identity`、`data-tab-affix`、`data-active`（值 `'true'`/`'false'`），由 `tabElementAttrs(tab, active)` 构造。
-- 类名：`tab-close`（SortableJS filter、关闭按钮）、`tab-ghost`（SortableJS `ghostClass`、拖拽占位透明）。
+- 类名：`tab-close`（SortableJS filter、关闭按钮）、`tab-ghost`（SortableJS `ghostClass`、拖拽占位透明）、`tab-drag-fallback`（SortableJS `fallbackClass`、body 级克隆药丸补底色与影）。
 - 选择器：`TAB_ITEM_SELECTOR` / `TAB_ACTIVE_SELECTOR` / `TAB_DRAGGABLE_SELECTOR` / `TAB_CLOSE_FILTER_SELECTOR`；CSS 变量 `TABBAR_SHADOW_MARGIN_VAR`。
 - 节点读取：`isTabItemElement` / `isTabAffixElement` / `isTabGhostElement` / `tabIdentityOfElement`。
 

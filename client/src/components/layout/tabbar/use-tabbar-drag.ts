@@ -5,6 +5,7 @@ import { tabIdentityOf, useTabbarStore } from '@/stores/tabbar';
 import {
   TAB_CLOSE_FILTER_SELECTOR,
   TAB_DRAGGABLE_SELECTOR,
+  TAB_FALLBACK_CLASS,
   TAB_GHOST_CLASS,
   isTabAffixElement,
   isTabGhostElement,
@@ -99,6 +100,7 @@ export function useTabbarDrag(stripRef: Ref<HTMLElement | null>) {
       forceFallback: true,
       fallbackOnBody: true,
       fallbackTolerance: 4,
+      fallbackClass: TAB_FALLBACK_CLASS,
       animation: 150,
       ghostClass: TAB_GHOST_CLASS,
       scroll: true,

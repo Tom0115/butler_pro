@@ -3,6 +3,16 @@
 @import './tokens/generated/tailwind.gen.css';
 @import './adapters/naive/patches.css';
 
+@layer components {
+  .tab-drag-fallback {
+    box-shadow: var(--bp-elevation-card);
+  }
+
+  .tab-drag-fallback[data-active='false'] {
+    background-color: var(--bp-surface-card);
+  }
+}
+
 @layer base {
   html {
     color-scheme: light;

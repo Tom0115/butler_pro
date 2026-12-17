@@ -10,6 +10,7 @@ export const TAB_ATTR_FALSE = 'false';
 
 export const TAB_CLOSE_CLASS = 'tab-close';
 export const TAB_GHOST_CLASS = 'tab-ghost';
+export const TAB_FALLBACK_CLASS = 'tab-drag-fallback';
 
 export const TAB_ITEM_SELECTOR = `[${TAB_ITEM_ATTR}="${TAB_ATTR_TRUE}"]`;
 export const TAB_ACTIVE_SELECTOR = `${TAB_ITEM_SELECTOR}[${TAB_ACTIVE_ATTR}="${TAB_ATTR_TRUE}"]`;
