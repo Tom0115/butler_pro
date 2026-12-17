@@ -1,9 +1,12 @@
 <template>
   <div class="flex h-tabbar flex-none items-center gap-1 border-b border-divider bg-surface px-2">
     <div
-      ref="shellRef"
       class="strip-shell relative min-w-0 flex-1"
-      :class="SCROLL_TIMELINE_SUPPORTED && overflowed ? 'strip-shell--scroll-shadow' : undefined"
+      :class="{
+        'strip-shell--scroll-shadow': scrollTimelineSupported && overflowed,
+        'strip-shell--more-start': !scrollTimelineSupported && moreStart,
+        'strip-shell--more-end': !scrollTimelineSupported && moreEnd,
+      }"
     >
       <div
         v-if="overflowed"
@@ -85,7 +88,8 @@ import {
 } from './tabbar-dom';
 import { useTabbarContextMenu } from './use-tabbar-context-menu';
 import { useTabbarDrag } from './use-tabbar-drag';
-import { useTabbarAutoScroll, tabbarStructureKey } from './use-tabbar-auto-scroll';
+import { useTabbarAutoScroll } from './use-tabbar-auto-scroll';
+import { useTabbarEdgeShadows } from './use-tabbar-edge-shadows';
 
 defineOptions({ name: 'AppTabBar' });
 
@@ -94,8 +98,9 @@ const route = useRoute();
 const store = useTabbarStore();
 
 const stripRef = ref<HTMLElement | null>(null);
-const shellRef = ref<HTMLElement | null>(null);
 const { dragging } = useTabbarDrag(stripRef);
+const { overflowed, moreStart, moreEnd, scrollTimelineSupported, updateOverflowState } =
+  useTabbarEdgeShadows({ stripRef, store });
 useTabbarAutoScroll({
   stripRef,
   store,
@@ -110,58 +115,6 @@ function onWheel(e: WheelEvent) {
   if (!el || el.scrollWidth <= el.clientWidth) return;
   el.scrollLeft += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
 }
-
-const SCROLL_TIMELINE_SUPPORTED = CSS.supports('animation-timeline', 'scroll()');
-
-const overflowed = ref(false);
-let fadeObserver: IntersectionObserver | null = null;
-
-function updateOverflowState() {
-  const el = stripRef.value;
-  if (el) overflowed.value = el.scrollWidth > el.clientWidth;
-}
-
-function rebindFadeObserver() {
-  const el = stripRef.value;
-  const shell = shellRef.value;
-  if (!el || !shell) return;
-  fadeObserver?.disconnect();
-  const first = el.firstElementChild;
-  const last = el.lastElementChild;
-  if (!first || !last) return;
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        shell.classList.toggle(entry.target === first ? 'strip-shell--more-start' : 'strip-shell--more-end', entry.intersectionRatio < 1);
-      }
-    },
-    { root: el, threshold: 1, rootMargin: '1px' },
-  );
-  observer.observe(first);
-  observer.observe(last);
-  fadeObserver = observer;
-}
-
-onMounted(() => {
-  void nextTick(() => {
-    updateOverflowState();
-    if (!SCROLL_TIMELINE_SUPPORTED) rebindFadeObserver();
-  });
-});
-
-watch(
-  () => tabbarStructureKey(store),
-  () => {
-    updateOverflowState();
-    if (!SCROLL_TIMELINE_SUPPORTED) rebindFadeObserver();
-  },
-  { flush: 'post' },
-);
-
-onBeforeUnmount(() => {
-  fadeObserver?.disconnect();
-  fadeObserver = null;
-});
 
 const commands = useTabbarCommands();
 
