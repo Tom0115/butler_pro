@@ -1,17 +1,37 @@
 # 页签栏（AppTabBar）
 
-> 页签栏视图壳 + 自动滚动子系统。状态机、命令层、守卫与 KeepAlive 机制的 canonical 在 `stores/tabbar/README.md` 与 `docs/conventions/frontend.md`「页签栏与 KeepAlive」段；本文件只收滚动子系统的架构与验收。
+> 页签栏视图拆分 + 自动滚动子系统。状态机、命令层、守卫与 KeepAlive 机制的 canonical 在 `stores/tabbar/README.md` 与 `docs/conventions/frontend.md`「页签栏与 KeepAlive」段；本文件只收视图组织、DOM 契约与滚动子系统的架构与验收。
 
 ## 目录
 
 | 文件 | 职责 |
 |---|---|
-| AppTabBar.vue | 视图壳：页签条、滚轮横移、溢出滚动阴影（scroll-timeline + IO 降级）、右键菜单、刷新按钮；不持有滚动逻辑 |
+| AppTabBar.vue | 容器（挂 AppLayout）：组合 TabbarStrip + 刷新按钮 + n-dropdown；唯一持有 router、commands 与右键菜单状态，条带动作在此落命令 |
+| TabbarStrip.vue | 条带域组件：shell/strip DOM、滚轮横移、溢出滚动阴影（scroll-timeline + IO 降级）、拖拽与自动滚动接线；自管 UI 行为，动作 emit 外抛 |
+| TabbarStripItem.vue | 单签哑组件（必须单根）：props `tab/active`，emits `activate/close/contextmenu`；不碰 store/router |
+| tabbar-dom.ts | DOM 契约单源：data 属性/类名/选择器/CSS 变量常量 + 属性构造与节点读取 |
+| use-tabbar-edge-shadows.ts | 溢出检测 + scroll-timeline 支持探测 + IO 降级边缘阴影响应式态（`overflowed/moreStart/moreEnd/scrollTimelineSupported`） |
 | tabbar-scroll.ts | L1 纯几何：`computeTabbarScrollTarget` 贴边最近化 + 双向钳制 + 1px 容差 |
 | tabbar-scroll-driver.ts | L2 无框架驱动器：rAF tween 执行滚动 + settle 兜底 + 外部滚动检测 + 用户意图打断 |
-| use-tabbar-auto-scroll.ts | L3 Vue 胶水：measure 注入 + 触发决策表 + rAF 帧合并调度 |
+| use-tabbar-auto-scroll.ts | L3 Vue 胶水：measure 注入 + 触发决策表 + rAF 帧合并调度；`activeSelector/marginVar` 缺省引 DOM 契约 |
 | use-tabbar-drag.ts | SortableJS 拖拽换位（`dragging` 是滚动的暂停信号） |
 | use-tabbar-context-menu.ts | 右键菜单状态与选项 |
+
+## DOM 契约
+
+逻辑侧（.ts 与 .vue 的 script/模板绑定）禁止散写契约字符串，一律引 `tabbar-dom.ts`；`<style>` 块属 CSS 侧不受此限。
+
+- 属性：`data-tab-item`、`data-tab-identity`、`data-tab-affix`、`data-active`（值 `'true'`/`'false'`），由 `tabElementAttrs(tab, active)` 构造。
+- 类名：`tab-close`（SortableJS filter、关闭按钮）、`tab-ghost`（SortableJS `ghostClass`、拖拽占位透明）。
+- 选择器：`TAB_ITEM_SELECTOR` / `TAB_ACTIVE_SELECTOR` / `TAB_DRAGGABLE_SELECTOR` / `TAB_CLOSE_FILTER_SELECTOR`；CSS 变量 `TABBAR_SHADOW_MARGIN_VAR`。
+- 节点读取：`isTabItemElement` / `isTabAffixElement` / `isTabGhostElement` / `tabIdentityOfElement`。
+
+### 视图不变量
+
+1. **TabbarStripItem 必须单根**：根元素即页签 div 本身，禁止 wrapper——SortableJS 要求可拖元素是 strip 直接子节点，`use-tabbar-drag` 的 `tabNodesOf` 读 `el.children` 过滤 `data-tab-item`。
+2. **CSS 耦合不出 TabbarStrip**：`timeline-scope: --strip-scroll`（shell）、`scroll-timeline: --strip-scroll inline`（strip）、`--tabbar-shadow-size`（定义在 shell，被 auto-scroll 经 computedStyle 继承读取）依赖同组件祖先链；再拆 strip 需保持三者在同一组件。
+3. **结构指纹 watch 重复是有意的**：edge-shadows 与 auto-scroll 各自 watch 一次 `tabbarStructureKey`，换取两个 composable 彼此独立，不合并共享订阅。
+4. **阴影类响应式绑定**：`use-tabbar-edge-shadows` 只输出 ref，由 TabbarStrip 模板 `:class` 绑定；禁止在 composable 内命令式写 classList。
 
 ## 自动滚动三层
 
