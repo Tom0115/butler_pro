@@ -60,12 +60,14 @@ import type { FormInst, FormRules } from 'naive-ui';
 import type { BrandBaseline } from '@/utils/brand-patch';
 import { brandCreate, brandDetail, brandUpdate } from '@/api/dictionaries';
 import { message } from '@/api/toast';
-import { BRAND_EDIT_ROUTE } from '@/app/route-defs';
+import { NON_NAV_ROUTE_DEFS, type NonNavRouteKey } from '@/app/route-defs.non-nav';
 import { useTabDirtyGuard } from '@/composables/tabbar/use-tab-dirty-guard';
 import { useTabbarStore } from '@/stores/tabbar';
 import { buildBrandPatch } from '@/utils/brand-patch';
 
-defineOptions({ name: BRAND_EDIT_ROUTE.name });
+defineOptions({ name: 'ProductBrandEdit' });
+
+const ROUTE_NAME = 'ProductBrandEdit' satisfies NonNavRouteKey;
 
 const router = useRouter();
 const route = useRoute();
@@ -121,7 +123,7 @@ let loadedId: string | null = null;
 watch(
   editId,
   (id) => {
-    if (route.name !== BRAND_EDIT_ROUTE.name) return;
+    if (route.name !== ROUTE_NAME) return;
     if (id === loadedId) return;
     loadedId = id;
     void loadFor(id);
@@ -138,7 +140,7 @@ const dirty = computed(() => {
   }).changed;
 });
 
-useTabDirtyGuard(BRAND_EDIT_ROUTE.tabKey, dirty);
+useTabDirtyGuard(NON_NAV_ROUTE_DEFS.ProductBrandEdit.tabKey, dirty);
 
 onActivated(() => {
   tabbar.setTabEntity(route, loadedName.value);
@@ -181,7 +183,7 @@ async function onSave() {
       formModel.name = dto.name;
       formModel.remark = dto.remark ?? '';
       message.success(`已创建「${dto.name}」`);
-      await router.replace({ path: BRAND_EDIT_ROUTE.path, query: { id: dto.id } });
+      await router.replace({ path: NON_NAV_ROUTE_DEFS.ProductBrandEdit.path, query: { id: dto.id } });
     }
   } catch (error) {
     message.error(error instanceof Error ? error.message : '保存失败，请重试');

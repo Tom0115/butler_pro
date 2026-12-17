@@ -7,7 +7,8 @@ import BrandEdit from '@/pages/product/BrandEdit.vue';
 import { confirmTabDiscard, sweepDiscardDialog } from '@/composables/tabbar/tab-discard-confirm';
 import { tabReplacementTargetOf } from '@/stores/tabbar/plan';
 import { useTabbarStore } from '@/stores/tabbar';
-import { BRAND_EDIT_ROUTE, HOME_ROUTE_KEY, ROUTE_DEFS, type RouteKey } from './route-defs';
+import { NON_NAV_ROUTE_DEFS } from './route-defs.non-nav';
+import { HOME_ROUTE_KEY, ROUTE_DEFS, type RouteKey } from './route-defs';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -38,12 +39,12 @@ export const router = createRouter({
         { path: '', redirect: { name: HOME_ROUTE_KEY } },
         ...navChildren,
         {
-          path: BRAND_EDIT_ROUTE.path,
-          name: BRAND_EDIT_ROUTE.name,
+          path: NON_NAV_ROUTE_DEFS.ProductBrandEdit.path,
+          name: 'ProductBrandEdit',
           component: BrandEdit,
           meta: {
-            title: BRAND_EDIT_ROUTE.title,
-            tabKey: BRAND_EDIT_ROUTE.tabKey,
+            title: NON_NAV_ROUTE_DEFS.ProductBrandEdit.title,
+            tabKey: NON_NAV_ROUTE_DEFS.ProductBrandEdit.tabKey,
           },
         },
       ],

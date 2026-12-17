@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createNavActionHandlers, type NavActionDeps } from './action-handlers';
 import { NAV_ACTION_IDS, runNavAction } from './actions';
-import { BRAND_EDIT_ROUTE } from '../route-defs';
+import { NON_NAV_ROUTE_DEFS } from '../route-defs.non-nav';
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -28,7 +28,7 @@ describe('createNavActionHandlers', () => {
     const { handlers, navigations, notices } = setup();
     runNavAction(handlers, 'brand-create');
     runNavAction(handlers, 'sale-create');
-    assert.deepEqual(navigations, [BRAND_EDIT_ROUTE.path, { name: 'SaleNew' }]);
+    assert.deepEqual(navigations, [NON_NAV_ROUTE_DEFS.ProductBrandEdit.path, { name: 'SaleNew' }]);
     runNavAction(handlers, 'product-create');
     runNavAction(handlers, 'customer-create');
     runNavAction(handlers, 'user-create');

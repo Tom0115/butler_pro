@@ -63,7 +63,7 @@ import {
 } from '@butler/api-contracts';
 import { brandDelete, brandList, brandUpdate } from '@/api/dictionaries';
 import { message } from '@/api/toast';
-import { BRAND_EDIT_ROUTE } from '@/app/route-defs';
+import { NON_NAV_ROUTE_DEFS } from '@/app/route-defs.non-nav';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, usePagination } from '@/utils/pagination';
 
 defineOptions({ name: 'ProductBrand' });
@@ -127,11 +127,11 @@ onMounted(() => void load());
 onActivated(() => void load());
 
 function openCreate() {
-  void router.push({ path: BRAND_EDIT_ROUTE.path });
+  void router.push({ path: NON_NAV_ROUTE_DEFS.ProductBrandEdit.path });
 }
 
 function openEdit(row: BrandListRow) {
-  void router.push({ path: BRAND_EDIT_ROUTE.path, query: { id: row.id } });
+  void router.push({ path: NON_NAV_ROUTE_DEFS.ProductBrandEdit.path, query: { id: row.id } });
 }
 
 async function toggleStatus(row: BrandListRow) {
