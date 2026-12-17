@@ -1,14 +1,11 @@
-import type { Component } from 'vue';
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import AppLayout from '@/components/layout/AppLayout.vue';
-import Placeholder from '@/pages/Placeholder.vue';
-import Brand from '@/pages/product/Brand.vue';
-import BrandEdit from '@/pages/product/BrandEdit.vue';
 import { confirmTabDiscard, sweepDiscardDialog } from '@/composables/tabbar/tab-discard-confirm';
 import { tabReplacementTargetOf } from '@/stores/tabbar/plan';
 import { useTabbarStore } from '@/stores/tabbar';
-import { NON_NAV_ROUTE_DEFS } from './route-defs.non-nav';
+import { NON_NAV_ROUTE_DEFS, type NonNavRouteKey } from './route-defs.non-nav';
 import { HOME_ROUTE_KEY, ROUTE_DEFS, type RouteKey } from './route-defs';
+import { pageModules, type PageLoader } from './page-modules';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -20,14 +17,39 @@ declare module 'vue-router' {
   }
 }
 
-const pageComponents: Partial<Record<RouteKey, Component>> = { ProductBrand: Brand };
+const TITLE_SUFFIX = '管家进销存';
 
-const navChildren: RouteRecordRaw[] = (Object.keys(ROUTE_DEFS) as RouteKey[]).map((key) => ({
-  path: ROUTE_DEFS[key].path,
-  name: key,
-  component: pageComponents[key] ?? Placeholder,
-  meta: { title: ROUTE_DEFS[key].title, affix: key === HOME_ROUTE_KEY },
-}));
+const nonNavPageModules = {
+  ProductBrandEdit: () => import('@/pages/product/BrandEdit.vue'),
+} satisfies Record<NonNavRouteKey, PageLoader>;
+
+const navChildren: RouteRecordRaw[] = (Object.keys(ROUTE_DEFS) as RouteKey[]).map((key) => {
+  const def = ROUTE_DEFS[key];
+  return {
+    path: def.path,
+    name: key,
+    component: pageModules[key],
+    meta: {
+      title: def.title,
+      affix: 'affix' in def && def.affix === true,
+    },
+  };
+});
+
+const nonNavChildren: RouteRecordRaw[] = (Object.keys(NON_NAV_ROUTE_DEFS) as NonNavRouteKey[]).map(
+  (key) => {
+    const def = NON_NAV_ROUTE_DEFS[key];
+    return {
+      path: def.path,
+      name: key,
+      component: nonNavPageModules[key],
+      meta: {
+        title: def.title,
+        ...('tabKey' in def ? { tabKey: def.tabKey } : {}),
+      },
+    };
+  },
+);
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -38,15 +60,7 @@ export const router = createRouter({
       children: [
         { path: '', redirect: { name: HOME_ROUTE_KEY } },
         ...navChildren,
-        {
-          path: NON_NAV_ROUTE_DEFS.ProductBrandEdit.path,
-          name: 'ProductBrandEdit',
-          component: BrandEdit,
-          meta: {
-            title: NON_NAV_ROUTE_DEFS.ProductBrandEdit.title,
-            tabKey: NON_NAV_ROUTE_DEFS.ProductBrandEdit.tabKey,
-          },
-        },
+        ...nonNavChildren,
       ],
     },
     { path: '/:pathMatch(.*)*', redirect: { name: HOME_ROUTE_KEY } },
@@ -66,6 +80,6 @@ router.beforeEach(async (to) => {
 
 router.afterEach((to, _from, failure) => {
   if (failure) return;
-  document.title = to.meta.title ? `${to.meta.title} · 管家进销存` : '管家进销存';
+  document.title = to.meta.title ? `${to.meta.title} · ${TITLE_SUFFIX}` : TITLE_SUFFIX;
   useTabbarStore().openTab(to);
 });
