@@ -6,6 +6,7 @@
 > 注：文中涉及「盘点 / stocktake」的条目（如坑 125/123/92/91/61b）对应功能已于 2026-11-08 下线，条目仅存历史教训（`probe:stocktake` 等判据随之下线）。
 
 ## 环境与工具链
+- 263 隐藏/后台标签页 rAF 节流 → CSS transition 永不完成：naive 弹窗 leave 冻结成僵尸 `.n-dialog` 随触发次数累积（形似「双弹窗 bug」），enter 冻结卡在 `-enter-from` 让 Playwright locator actionability 永远不稳定而超时（元素找得到但恒「不可点」）→ GUI 自检弹窗行为时真伪判据是 **gate/promise 结局与导航去向**，不是 `.n-dialog` 计数；触发/应答走 evaluate 合成 click，截图确认页面在画再怀疑代码；判据：弹窗 className 带 `fade-in-scale-up-transition-enter-from` 且点击其按钮无任何状态迁移（2026-12-17，tabbar 守卫层单活跃确认闸 GUI 自检实测，同页签守卫逻辑经 promise 结局验证全部正确）
 - 262 批量重写前端模块时 dev vite（5700）仍在跑，watcher 没跟上成批编辑 → 模块图停在被 HMR 时间戳（`?t=`）钉住的旧转换链，浏览器与全新 Playwright context 照常加载旧代码：页面白屏 + `[Vue warn] Unhandled error during execution of render function` + `TypeError: xxx is not a function`（指向已被删除的导出），症状完全是代码 bug 形态，curl 单文件 200 更添「模块没问题」假象 → 批量改动后先重启 client dev 再做任何浏览器验证；判据：报错栈 URL 带 `?t=<旧时间戳>` 且引用的符号已在新源码中不存在（2026-12-17，tabbar 状态机整体重写 GUI 自检实测，重启 vite 后零报错）
 - 231 Windows Git Bash 控制台 curl 直发含中文的 JSON body：中文按 GBK 字节进请求，PG 按 UTF-8 收到非法序列存成 U+FFFD 乱码（GUI/接口自检时审计 `changed` 报 remark 真变、实为「脏输入 vs 旧值」的正确差异，极易误判成 changed 判定回归）→ 接口级自检的中文一律走 `\uXXXX` 转义或经 python/node 发送（UTF-8 干净）；判脏：响应 `ascii()` 看 `\ufffd`，别信控制台回显（2026-12-07，sale 重构 GUI 自检实测）
 - 230 变异验证后用 `git checkout -- <file>` 还原：同文件里**未提交**的改动被一并抹掉（本轮 formula.ts 整批实现被回退，靠已知内容重写恢复）→ 要临时弄坏的文件先 `cp` 到仓库外备份，改完 `cp` 回来并比对 sha256；手上有未提交改动时禁用 checkout / stash / reset 做还原（2026-12-07）
