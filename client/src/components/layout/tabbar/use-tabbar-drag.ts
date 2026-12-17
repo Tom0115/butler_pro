@@ -22,21 +22,36 @@ export function useTabbarDrag(stripRef: Ref<HTMLElement | null>) {
   const store = useTabbarStore();
   const dragging = ref(false);
   let sortable: Sortable | null = null;
+  let dragStartNodes: HTMLElement[] = [];
+  let dragStartIndex = -1;
 
   function syncStripToStore() {
     const el = stripRef.value;
     if (!el) return;
     const nodes = tabNodesOf(el);
     const expected = store.tabs.map(tabIdentityOf);
-    const nodeById = new Map(nodes.map((node) => [tabIdentityOfElement(node), node]));
+    const expectedSet = new Set(expected);
     const matches =
       nodes.length === expected.length &&
       expected.every((identity, index) => tabIdentityOfElement(nodes[index]!) === identity);
     if (matches) return;
+    const nodeById = new Map(nodes.map((node) => [tabIdentityOfElement(node), node]));
     for (const identity of expected) {
       const node = nodeById.get(identity);
       if (node) el.appendChild(node);
     }
+    for (const node of tabNodesOf(el)) {
+      const identity = tabIdentityOfElement(node);
+      if (identity && !expectedSet.has(identity)) node.remove();
+    }
+  }
+
+  function revertDraggedItem(el: HTMLElement | null, item: HTMLElement) {
+    if (!el || dragStartIndex < 0 || !el.contains(item)) return;
+    const anchor = dragStartNodes
+      .slice(dragStartIndex + 1)
+      .find((node) => node !== item && el.contains(node));
+    el.insertBefore(item, anchor ?? null);
   }
 
   function onMove(evt: MoveEvent): boolean | undefined {
@@ -49,8 +64,9 @@ export function useTabbarDrag(stripRef: Ref<HTMLElement | null>) {
     dragging.value = false;
     const el = stripRef.value;
     const draggedIdentity = tabIdentityOfElement(evt.item);
+    const domIdentities = el ? tabNodesOf(el).map(tabIdentityOfElement) : [];
+    revertDraggedItem(el, evt.item);
     if (el && draggedIdentity) {
-      const domIdentities = tabNodesOf(el).map(tabIdentityOfElement);
       const currentIdentities = store.tabs.map(tabIdentityOf);
       const complete =
         domIdentities.length === currentIdentities.length &&
@@ -62,6 +78,8 @@ export function useTabbarDrag(stripRef: Ref<HTMLElement | null>) {
         if (from >= 0 && to >= 0 && from !== to) store.moveTab(from, to);
       }
     }
+    dragStartNodes = [];
+    dragStartIndex = -1;
     void nextTick(syncStripToStore);
   }
 
@@ -78,7 +96,9 @@ export function useTabbarDrag(stripRef: Ref<HTMLElement | null>) {
       scroll: true,
       scrollSensitivity: 48,
       scrollSpeed: 15,
-      onStart: () => {
+      onStart: (evt) => {
+        dragStartNodes = tabNodesOf(el);
+        dragStartIndex = dragStartNodes.indexOf(evt.item);
         dragging.value = true;
       },
       onMove,

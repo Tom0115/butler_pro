@@ -32,6 +32,7 @@
 2. **CSS 耦合不出 TabbarStrip**：`timeline-scope: --strip-scroll`（shell）、`scroll-timeline: --strip-scroll inline`（strip）、`--tabbar-shadow-size`（定义在 shell，被 auto-scroll 经 computedStyle 继承读取）依赖同组件祖先链；再拆 strip 需保持三者在同一组件。
 3. **结构指纹 watch 重复是有意的**：edge-shadows 与 auto-scroll 各自 watch 一次 `tabbarStructureKey`，换取两个 composable 彼此独立，不合并共享订阅。
 4. **阴影类响应式绑定**：`use-tabbar-edge-shadows` 只输出 ref，由 TabbarStrip 模板 `:class` 绑定；禁止在 composable 内命令式写 classList。
+5. **DOM 所有权：拖拽 end 必须先归位再提交 store**：SortableJS 直接搬真实 DOM 而 Vue vdom 不知情；`onEnd` 先按 `onStart` 快照把 `evt.item` 归位到拖前位置（恢复「DOM=旧 vdom」的干净状态），再 `moveTab` 让 Vue 做唯一一次有序变更。若直接基于 Sortable 已改乱的 DOM 提交，Vue keyed diff（LIS 把部分节点当已就位跳过）会把 Sortable 摆好的顺序改错（尾签拖最前必现），全靠 nextTick 兜底重排救回。归位与 from/to 下标一律走 identity/快照，禁用 `evt.oldIndex/newIndex`（不含 affix，与 store 全量下标不同坐标系）；`syncStripToStore` 仅作异常兜底与未知节点清理。
 
 ## 自动滚动三层
 
@@ -73,6 +74,7 @@
 5. 快速连点首尾签：无排队抖动（重定向续段）
 6. 拖动窗口边缘缩放：激活签始终可见且不抖
 7. 拖拽换位含边缘自动滚动后松手：激活签可见
+8. 拖拽换位回归（DOM 归位模式）：尾签拖到最前、最前拖到尾、中段对调各一次，松手后顺序立即生效、无跳位闪烁，刷新后保持
 8. 品牌编辑保存（归一签换参 replace）：标题变宽后位置正确
 9. 关闭激活签（MRU 跳转）：新激活签滚入
 10. 坑 264 回归：窗口被其他窗口完全遮挡后点尾签、>1s 后切回：位置正确
