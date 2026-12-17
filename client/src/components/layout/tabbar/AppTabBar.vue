@@ -20,14 +20,14 @@
           v-for="tab in store.tabs"
           :key="tab.fullPath"
           draggable="true"
-          :data-active="isTabActive(tab) ? 'true' : 'false'"
+          :data-active="store.isTabActive(tab) ? 'true' : 'false'"
           class="flex h-7 flex-none cursor-pointer select-none items-center gap-1 rounded-chip px-3 text-14 transition-colors"
           :class="
-            isTabActive(tab)
+            store.isTabActive(tab)
               ? 'bg-primary-bg text-primary-text'
               : 'text-secondary hover:bg-surface-hover hover:text-strong'
           "
-          @click="!isTabActive(tab) && router.push(tab.fullPath)"
+          @click="!store.isTabActive(tab) && router.push(tab.fullPath)"
           @contextmenu.prevent="openContextMenu($event, tab)"
           @dragstart="onDragStart(tab, $event)"
           @dragend="onDragEnd"
@@ -96,10 +96,6 @@ function onWheel(e: WheelEvent) {
   const el = stripRef.value;
   if (!el || el.scrollWidth <= el.clientWidth) return;
   el.scrollLeft += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-}
-
-function isTabActive(tab: TabRecord): boolean {
-  return tab.fullPath === store.activeFullPath;
 }
 
 function scrollActiveIntoView() {

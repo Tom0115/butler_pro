@@ -102,11 +102,6 @@ export const useTabbarStore = defineStore('butler-tabbar', () => {
     return `${identity}:${refreshTickOf(refreshState.value, identity)}`;
   }
 
-  function refreshTickFor(fullPath: string): number {
-    const tab = tabs.value.find((item) => item.fullPath === fullPath);
-    return refreshTickOf(refreshState.value, tab ? tabIdentityOf(tab) : fullPath);
-  }
-
   function isRefreshing(identity: string): boolean {
     return isRefreshActive(refreshState.value, identity);
   }
@@ -197,7 +192,6 @@ export const useTabbarStore = defineStore('butler-tabbar', () => {
     setTabEntity,
     renderKeyOf,
     isTabActive,
-    refreshTickFor,
     isRefreshing,
     init,
     [TABBAR_INTERNAL]: internal,

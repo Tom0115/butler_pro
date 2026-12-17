@@ -27,7 +27,5 @@ defineOptions({ name: 'AppLayout' });
 const route = useRoute();
 const tabbar = useTabbarStore();
 
-const renderKey = computed(
-  () => `${route.meta.tabKey ?? route.fullPath}:${tabbar.refreshTickFor(route.fullPath)}`,
-);
+const renderKey = computed(() => tabbar.renderKeyOf(route));
 </script>
