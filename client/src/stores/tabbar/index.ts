@@ -172,6 +172,7 @@ export const useTabbarStore = defineStore('butler-tabbar', () => {
     if (hydrated.length === 0) return;
     if (!hydrated.some((tab) => tab.affix)) hydrated.unshift(createHomeTab());
     tabs.value = hydrated;
+    if (router.currentRoute.value.matched.length === 0) return;
     openTab(router.currentRoute.value);
   }
 

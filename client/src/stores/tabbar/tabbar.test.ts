@@ -322,6 +322,29 @@ describe('useTabbarStore', () => {
     assert.equal(store.activeFullPath, '/product');
   });
 
+  it('init 遇 START_LOCATION（matched 为空）不写激活态，等 afterEach 补签', () => {
+    const storage = memoryStorage({
+      [TABBAR_STORAGE_KEY]: JSON.stringify({
+        v: 1,
+        tabs: [
+          { fullPath: '/home', cacheName: 'Home', title: '首页', affix: true },
+          { fullPath: '/product', cacheName: 'Product', title: '商品管理', affix: false },
+        ],
+      }),
+    });
+    const coldRouter = fakeRouter('/home');
+    const coldRoute = coldRouter.currentRoute.value as { fullPath: string; matched: unknown[] };
+    coldRoute.fullPath = '/';
+    coldRoute.matched = [];
+    const store = useTabbarStore();
+    store.init(coldRouter, storage);
+    assert.equal(store.activeFullPath, '/home');
+    assert.deepEqual(
+      store.tabs.map((t) => t.fullPath),
+      ['/home', '/product'],
+    );
+  });
+
   it('init 后页签变更落盘', async () => {
     const storage = memoryStorage();
     const store = useTabbarStore();
