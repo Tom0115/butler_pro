@@ -99,10 +99,35 @@ function onWheel(e: WheelEvent) {
   el.scrollLeft += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
 }
 
+let stripScrollSettleTimer: ReturnType<typeof setTimeout> | null = null;
+let stripScrollSettleToken = 0;
+
+function cancelStripScrollSettle() {
+  stripScrollSettleToken += 1;
+  if (stripScrollSettleTimer) {
+    clearTimeout(stripScrollSettleTimer);
+    stripScrollSettleTimer = null;
+  }
+}
+
+function scheduleStripScrollSettle(el: HTMLElement, target: number) {
+  cancelStripScrollSettle();
+  const token = stripScrollSettleToken;
+  stripScrollSettleTimer = setTimeout(() => {
+    stripScrollSettleTimer = null;
+    if (token !== stripScrollSettleToken) return;
+    if (Math.abs(el.scrollLeft - target) <= 1) return;
+    el.scrollTo({ left: target });
+  }, 1000);
+}
+
 function scrollActiveIntoView() {
   const el = stripRef.value;
   const active = el?.querySelector<HTMLElement>('[data-active="true"]');
-  if (!el || !active || dragging.value) return;
+  if (!el || !active || dragging.value) {
+    cancelStripScrollSettle();
+    return;
+  }
   const shadowSize = parseFloat(getComputedStyle(el).getPropertyValue('--tabbar-shadow-size')) || 0;
   const margin = Math.max(shadowSize, Math.min(24, Math.max(8, el.clientWidth / 12)));
   const left = active.offsetLeft;
@@ -112,9 +137,18 @@ function scrollActiveIntoView() {
   if (left - margin < el.scrollLeft) target = Math.max(left - margin, 0);
   else if (right + margin > el.scrollLeft + el.clientWidth)
     target = Math.min(right - el.clientWidth + margin, maxScrollLeft);
-  if (target === undefined) return;
+  if (target === undefined) {
+    cancelStripScrollSettle();
+    return;
+  }
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  el.scrollTo({ left: target, behavior: reduceMotion ? 'auto' : 'smooth' });
+  if (reduceMotion) {
+    cancelStripScrollSettle();
+    el.scrollTo({ left: target });
+    return;
+  }
+  el.scrollTo({ left: target, behavior: 'smooth' });
+  scheduleStripScrollSettle(el, target);
 }
 
 const SCROLL_TIMELINE_SUPPORTED = CSS.supports('animation-timeline', 'scroll()');
@@ -182,6 +216,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  cancelStripScrollSettle();
   boxObserver?.disconnect();
   fadeObserver?.disconnect();
   boxObserver = null;
