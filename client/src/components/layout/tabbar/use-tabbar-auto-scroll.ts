@@ -1,104 +1,53 @@
-import { onBeforeUnmount, watch, type Ref } from 'vue';
+import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue';
+import { scale } from '@/styles/tokens';
+import { tabIdentityOf, type TabRecord } from '@/stores/tabbar';
 import { computeTabbarScrollTarget, TABBAR_SCROLL_TOLERANCE } from './tabbar-scroll';
+import { TabbarScrollDriver, type TabbarRevealBehavior } from './tabbar-scroll-driver';
 
-const DEFAULT_SETTLE_TIMEOUT = 1000;
+export interface TabbarAutoScrollStoreLike {
+  tabs: TabRecord[];
+  isTabActive(tab: TabRecord): boolean;
+}
 
 export interface TabbarAutoScrollOptions {
+  stripRef: Ref<HTMLElement | null>;
+  store: TabbarAutoScrollStoreLike;
+  dragging: Ref<boolean>;
   activeSelector: string;
   marginVar: string;
-  isPaused: () => boolean;
-  settleTimeout?: number;
-  tolerance?: number;
+  onContainerResize?: () => void;
 }
 
-export interface TabbarAutoScrollController {
-  scrollActiveIntoView: () => void;
-  cancel: () => void;
+export function tabbarStructureKey(store: TabbarAutoScrollStoreLike): string {
+  return store.tabs
+    .map((tab) =>
+      [tabIdentityOf(tab), tab.fullPath, tab.title, tab.entity ?? '', store.isTabActive(tab) ? '1' : '0'].join('\u0000'),
+    )
+    .join('\u0001');
 }
 
-export function useTabbarAutoScroll(
-  stripRef: Ref<HTMLElement | null>,
-  options: TabbarAutoScrollOptions,
-): TabbarAutoScrollController {
-  const settleTimeout = options.settleTimeout ?? DEFAULT_SETTLE_TIMEOUT;
-  const tolerance = options.tolerance ?? TABBAR_SCROLL_TOLERANCE;
+const FALLBACK_REVEAL_DURATION_MS = 200;
+const SETTLE_TIMEOUT_MS = 1000;
+
+export function useTabbarAutoScroll(options: TabbarAutoScrollOptions): void {
+  const { stripRef, store, dragging } = options;
   const reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const revealDurationMs = Number.parseFloat(scale.motion.tabReveal);
 
-  let pendingTarget: number | null = null;
-  let settleTimer: ReturnType<typeof setTimeout> | null = null;
-  let settleListener: (() => void) | null = null;
-  let settleElement: HTMLElement | null = null;
-  let settleToken = 0;
-
-  function clearSettle() {
-    settleToken += 1;
-    if (settleTimer !== null) {
-      clearTimeout(settleTimer);
-      settleTimer = null;
-    }
-    if (settleListener && settleElement) {
-      settleElement.removeEventListener('scrollend', settleListener);
-    }
-    settleListener = null;
-    settleElement = null;
-  }
-
-  function cancel() {
-    pendingTarget = null;
-    clearSettle();
-  }
-
-  function stopInFlightScroll(el: HTMLElement) {
-    el.scrollTo({ left: el.scrollLeft, behavior: 'auto' });
-  }
-
-  function interrupt() {
-    const el = stripRef.value;
-    const hadPending = pendingTarget !== null;
-    cancel();
-    if (el && hadPending) stopInFlightScroll(el);
-  }
-
-  function finalizeSettle(el: HTMLElement, target: number, token: number) {
-    if (token !== settleToken) return;
-    clearSettle();
-    pendingTarget = null;
-    if (Math.abs(el.scrollLeft - target) > tolerance) {
-      el.scrollTo({ left: target, behavior: 'auto' });
-    }
-  }
-
-  function startSmoothScroll(el: HTMLElement, target: number) {
-    cancel();
-    pendingTarget = target;
-    const token = settleToken;
-    const onScrollEnd = () => finalizeSettle(el, target, token);
-    settleListener = onScrollEnd;
-    settleElement = el;
-    el.addEventListener('scrollend', onScrollEnd);
-    settleTimer = setTimeout(() => {
-      settleTimer = null;
-      finalizeSettle(el, target, token);
-    }, settleTimeout);
-    el.scrollTo({ left: target, behavior: 'smooth' });
-  }
+  let scheduledBehavior: TabbarRevealBehavior | null = null;
+  let frameCancel: (() => void) | null = null;
+  let resizeObserver: ResizeObserver | null = null;
 
   function readMargin(el: HTMLElement): number {
     const value = Number.parseFloat(getComputedStyle(el).getPropertyValue(options.marginVar));
     return Number.isFinite(value) && value > 0 ? value : 0;
   }
 
-  function scrollActiveIntoView() {
+  function measure(): { target: number } | null {
     const el = stripRef.value;
-    if (!el || options.isPaused()) {
-      cancel();
-      return;
-    }
+    if (!el) return null;
     const active = el.querySelector<HTMLElement>(options.activeSelector);
-    if (!active) {
-      cancel();
-      return;
-    }
+    if (!active) return null;
     const result = computeTabbarScrollTarget({
       containerRect: el.getBoundingClientRect(),
       activeRect: active.getBoundingClientRect(),
@@ -106,56 +55,86 @@ export function useTabbarAutoScroll(
       scrollWidth: el.scrollWidth,
       clientWidth: el.clientWidth,
       margin: readMargin(el),
-      tolerance,
+      tolerance: TABBAR_SCROLL_TOLERANCE,
     });
-    if (!result) {
-      const hadPending = pendingTarget !== null;
-      cancel();
-      if (hadPending) stopInFlightScroll(el);
-      return;
-    }
-    if (pendingTarget !== null && Math.abs(pendingTarget - result.target) <= tolerance) return;
-    if (reduceMotionQuery.matches || document.hidden) {
-      cancel();
-      el.scrollTo({ left: result.target, behavior: 'auto' });
-      return;
-    }
-    startSmoothScroll(el, result.target);
+    return result ? { target: result.target } : null;
   }
 
-  function attachUserIntentListeners(el: HTMLElement) {
-    el.addEventListener('wheel', interrupt, { passive: true });
-    el.addEventListener('pointerdown', interrupt);
-    el.addEventListener('touchstart', interrupt, { passive: true });
-  }
+  const driver = new TabbarScrollDriver({
+    measure,
+    requestFrame: (callback) => {
+      const id = requestAnimationFrame((now) => callback(now));
+      return () => cancelAnimationFrame(id);
+    },
+    scheduleTimer: (callback, ms) => {
+      const id = setTimeout(callback, ms);
+      return () => clearTimeout(id);
+    },
+    onVisibilityChange: (listener) => {
+      document.addEventListener('visibilitychange', listener);
+      return () => document.removeEventListener('visibilitychange', listener);
+    },
+    prefersReducedMotion: () => reduceMotionQuery.matches,
+    isDocumentHidden: () => document.hidden,
+    durationMs: Number.isFinite(revealDurationMs) && revealDurationMs > 0 ? revealDurationMs : FALLBACK_REVEAL_DURATION_MS,
+    settleTimeoutMs: SETTLE_TIMEOUT_MS,
+  });
 
-  function detachUserIntentListeners(el: HTMLElement) {
-    el.removeEventListener('wheel', interrupt);
-    el.removeEventListener('pointerdown', interrupt);
-    el.removeEventListener('touchstart', interrupt);
+  function scheduleReveal(behavior: TabbarRevealBehavior) {
+    scheduledBehavior =
+      scheduledBehavior === null || (scheduledBehavior === 'smooth' && behavior === 'smooth')
+        ? behavior
+        : 'auto';
+    if (frameCancel) return;
+    const frameId = requestAnimationFrame(() => {
+      frameCancel = null;
+      const behaviorToRun = scheduledBehavior;
+      scheduledBehavior = null;
+      if (!stripRef.value || dragging.value || behaviorToRun === null) return;
+      driver.reveal(behaviorToRun);
+    });
+    frameCancel = () => cancelAnimationFrame(frameId);
   }
 
   watch(
     stripRef,
-    (el, previous) => {
-      if (previous) detachUserIntentListeners(previous);
-      if (el) attachUserIntentListeners(el);
+    (el) => {
+      driver.bind(el);
+      resizeObserver?.disconnect();
+      if (el) {
+        resizeObserver = new ResizeObserver(() => {
+          options.onContainerResize?.();
+          scheduleReveal('auto');
+        });
+        resizeObserver.observe(el);
+      } else {
+        resizeObserver = null;
+      }
     },
     { immediate: true, flush: 'post' },
   );
 
   watch(
-    () => options.isPaused(),
-    (paused) => {
-      if (paused) interrupt();
-    },
+    () => tabbarStructureKey(store),
+    () => scheduleReveal('smooth'),
+    { flush: 'post' },
   );
 
-  onBeforeUnmount(() => {
-    cancel();
-    const el = stripRef.value;
-    if (el) detachUserIntentListeners(el);
+  watch(dragging, (isDragging) => {
+    if (isDragging) driver.cancel();
+    else scheduleReveal('auto');
   });
 
-  return { scrollActiveIntoView, cancel };
+  onMounted(() => scheduleReveal('auto'));
+
+  onBeforeUnmount(() => {
+    if (frameCancel) {
+      frameCancel();
+      frameCancel = null;
+    }
+    scheduledBehavior = null;
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    driver.destroy();
+  });
 }

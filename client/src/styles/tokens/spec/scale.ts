@@ -60,6 +60,7 @@ export const scaleSpec = {
     base: '200ms',
     slow: '300ms',
     sidebarPanelClose: '140ms',
+    tabReveal: '200ms',
     easeStandard: 'cubic-bezier(0.4, 0, 0.2, 1)',
     easeExit: 'cubic-bezier(0.4, 0, 1, 1)',
   },

@@ -82,7 +82,7 @@ import { useTabbarStore, isClosable, tabIdentityOf, tabTitleOf, type TabRecord }
 import { useTabbarCommands } from '@/composables/tabbar/use-tabbar-commands';
 import { useTabbarContextMenu } from './use-tabbar-context-menu';
 import { useTabbarDrag } from './use-tabbar-drag';
-import { useTabbarAutoScroll } from './use-tabbar-auto-scroll';
+import { useTabbarAutoScroll, tabbarStructureKey } from './use-tabbar-auto-scroll';
 
 defineOptions({ name: 'AppTabBar' });
 
@@ -93,10 +93,13 @@ const store = useTabbarStore();
 const stripRef = ref<HTMLElement | null>(null);
 const shellRef = ref<HTMLElement | null>(null);
 const { dragging } = useTabbarDrag(stripRef);
-const { scrollActiveIntoView } = useTabbarAutoScroll(stripRef, {
+useTabbarAutoScroll({
+  stripRef,
+  store,
+  dragging,
   activeSelector: '[data-tab-item="true"][data-active="true"]',
   marginVar: '--tabbar-shadow-size',
-  isPaused: () => dragging.value,
+  onContainerResize: updateOverflowState,
 });
 
 function onWheel(e: WheelEvent) {
@@ -109,7 +112,6 @@ const SCROLL_TIMELINE_SUPPORTED = CSS.supports('animation-timeline', 'scroll()')
 
 const overflowed = ref(false);
 let fadeObserver: IntersectionObserver | null = null;
-let boxObserver: ResizeObserver | null = null;
 
 function updateOverflowState() {
   const el = stripRef.value;
@@ -139,40 +141,22 @@ function rebindFadeObserver() {
 
 onMounted(() => {
   void nextTick(() => {
-    scrollActiveIntoView();
     updateOverflowState();
     if (!SCROLL_TIMELINE_SUPPORTED) rebindFadeObserver();
   });
-  boxObserver = new ResizeObserver(() => {
-    updateOverflowState();
-    scrollActiveIntoView();
-  });
-  if (stripRef.value) boxObserver.observe(stripRef.value);
 });
 
 watch(
-  () => route.fullPath,
-  () => {
-    scrollActiveIntoView();
-    updateOverflowState();
-  },
-  { flush: 'post' },
-);
-
-watch(
-  () => store.tabs.length,
+  () => tabbarStructureKey(store),
   () => {
     updateOverflowState();
-    scrollActiveIntoView();
     if (!SCROLL_TIMELINE_SUPPORTED) rebindFadeObserver();
   },
   { flush: 'post' },
 );
 
 onBeforeUnmount(() => {
-  boxObserver?.disconnect();
   fadeObserver?.disconnect();
-  boxObserver = null;
   fadeObserver = null;
 });
 
