@@ -1,4 +1,4 @@
-import type { TabRecord } from './model';
+import { isTabRecordShape, type TabRecord } from './model';
 
 export const TABBAR_STORAGE_KEY = 'butler-tabbar';
 const TABBAR_STORAGE_VERSION = 1;
@@ -22,17 +22,6 @@ interface StoredEnvelope {
   tabs: unknown;
 }
 
-function isTabRecord(value: unknown): value is TabRecord {
-  if (value == null || typeof value !== 'object') return false;
-  const record = value as Partial<TabRecord>;
-  return (
-    typeof record.fullPath === 'string' &&
-    typeof record.cacheName === 'string' &&
-    typeof record.title === 'string' &&
-    typeof record.affix === 'boolean'
-  );
-}
-
 export function loadTabs(storage: TabbarStorage): TabRecord[] | null {
   let raw: string | null;
   try {
@@ -48,8 +37,7 @@ export function loadTabs(storage: TabbarStorage): TabRecord[] | null {
     return null;
   }
   if (envelope?.v !== TABBAR_STORAGE_VERSION || !Array.isArray(envelope.tabs)) return null;
-  if (!envelope.tabs.every(isTabRecord)) return null;
-  return envelope.tabs;
+  return envelope.tabs.filter(isTabRecordShape);
 }
 
 export function saveTabs(storage: TabbarStorage, tabs: readonly TabRecord[]): void {

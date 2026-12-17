@@ -5,7 +5,7 @@ import { nextTick } from 'vue';
 import type { Router } from 'vue-router';
 import { tabTitleOf, useTabbarStore, type TabRecord } from './index';
 import { tabbarInternalOf } from './internal';
-import { planCloseAll, planCloseOthers, planCloseTab, planRefresh } from './plan';
+import { planCloseAll, planCloseOthers, planCloseTab, planRefresh, type ClosePlan } from './plan';
 import { TABBAR_STORAGE_KEY, type TabbarStorage } from './persistence';
 import type { RouteLocationNormalized } from 'vue-router';
 
@@ -53,7 +53,7 @@ function fakeRouter(currentFullPath = '/home'): Router {
   } as unknown as Router;
 }
 
-function readyClose(store: ReturnType<typeof useTabbarStore>, plan: ReturnType<typeof planCloseTab>) {
+function readyClose(store: ReturnType<typeof useTabbarStore>, plan: ClosePlan) {
   assert.equal(plan.kind, 'ready');
   if (plan.kind !== 'ready') throw new Error('plan not ready');
   return tabbarInternalOf(store).close(plan);
@@ -77,6 +77,8 @@ describe('useTabbarStore', () => {
     assert.equal('closeOthers' in store, false);
     assert.equal('closeAll' in store, false);
     assert.equal('refresh' in store, false);
+    assert.equal('beginRefresh' in store, false);
+    assert.equal('restoreTabs' in store, false);
   });
 
   it('cachedNames 随 openTab 即时派生：单次建签即入缓存集合', () => {
@@ -84,6 +86,7 @@ describe('useTabbarStore', () => {
     store.openTab(route('/product', 'Product', { title: '商品管理' }));
     assert.deepEqual(store.cachedNames, ['Home', 'Product']);
     assert.equal(store.activeFullPath, '/product');
+    assert.equal(store.isTabActive(store.tabs[1]!), true);
   });
 
   it('tabKey 归一：同键换 fullPath 原位替换不裂签且缓存名即时同步', () => {
@@ -93,6 +96,7 @@ describe('useTabbarStore', () => {
     assert.equal(store.tabs.length, 2);
     assert.equal(store.tabs[1]?.fullPath, '/sale/new?customer=1');
     assert.deepEqual(store.cachedNames, ['Home', 'SaleNew']);
+    assert.equal(store.isTabActive(store.tabs[1]!), true);
   });
 
   it('hideTab 路由激活跟随但不入签', () => {
@@ -100,6 +104,7 @@ describe('useTabbarStore', () => {
     store.openTab(route('/dev/panel', 'DevPanel', { hideTab: true }));
     assert.equal(store.tabs.length, 1);
     assert.equal(store.activeFullPath, '/dev/panel');
+    assert.equal(store.activeIdentity, '/dev/panel');
   });
 
   it('关闭激活签返回 MRU 幸存签与实际销毁记录', () => {
@@ -134,19 +139,20 @@ describe('useTabbarStore', () => {
     assert.equal(store.tabs.length, 1);
   });
 
-  it('计划过期时 store 拒绝提交且不改状态', () => {
+  it('计划事实失效时 store 拒绝提交且不改状态', () => {
     const store = useTabbarStore();
     store.openTab(route('/product', 'Product'));
     const internal = tabbarInternalOf(store);
     const plan = planCloseTab(internal.readContext(), '/product');
-    store.openTab(route('/customer', 'Customer'));
-    const before = store.tabs.map((t) => t.fullPath);
-    const result = readyClose(store, plan);
+    assert.equal(plan.kind, 'ready');
+    if (plan.kind !== 'ready') return;
+    assert.equal(internal.close(plan).status, 'closed');
+    const result = internal.close(plan);
     assert.equal(result.status, 'stale');
     assert.deepEqual(result.closed, []);
     assert.deepEqual(
       store.tabs.map((t) => t.fullPath),
-      before,
+      ['/home'],
     );
   });
 
@@ -200,6 +206,26 @@ describe('useTabbarStore', () => {
     );
   });
 
+  it('restoreTabs 回插已关闭记录且激活恢复一致', () => {
+    const store = useTabbarStore();
+    store.openTab(route('/product', 'Product'));
+    const internal = tabbarInternalOf(store);
+    const plan = planCloseTab(internal.readContext(), '/product');
+    const execution = readyClose(store, plan);
+    assert.equal(execution.status, 'closed');
+    assert.deepEqual(
+      store.tabs.map((t) => t.fullPath),
+      ['/home'],
+    );
+    internal.restoreTabs(execution.closed);
+    assert.deepEqual(
+      store.tabs.map((t) => t.fullPath),
+      ['/home', '/product'],
+    );
+    assert.equal(store.isTabActive(store.tabs[1]!), true);
+    assert.equal(store.activeFullPath, '/product');
+  });
+
   it('刷新状态按身份单源：占位、独占缓存摘除与恢复', async () => {
     const store = useTabbarStore();
     const internal = tabbarInternalOf(store);
@@ -207,18 +233,20 @@ describe('useTabbarStore', () => {
     const plan = planRefresh(internal.readContext(), '/product');
     assert.equal(plan.kind, 'ready');
     if (plan.kind !== 'ready') return;
-    assert.equal(internal.beginRefresh(plan.identity), true);
-    assert.equal(internal.beginRefresh(plan.identity), false);
+    const claim = internal.beginRefresh(plan.identity);
+    assert.notEqual(claim, null);
+    if (!claim) return;
+    assert.equal(internal.beginRefresh(plan.identity), null);
     assert.equal(store.isRefreshing('/product'), true);
     assert.deepEqual(store.cachedNames, ['Home', 'Product']);
-    const reloading = internal.reload(plan);
+    const reloading = claim.commit(plan);
     assert.deepEqual(store.cachedNames, ['Home']);
     assert.equal(await reloading, 'reloaded');
     assert.deepEqual(store.cachedNames, ['Home', 'Product']);
-    internal.endRefresh(plan.identity);
+    claim.cancel();
     assert.equal(store.isRefreshing('/product'), false);
-    assert.equal(store.refreshTickFor('/product'), 1);
-    assert.equal(store.refreshTickFor('/home'), 0);
+    assert.equal(store.renderKeyOf(route('/product', 'Product')), '/product:1');
+    assert.equal(store.renderKeyOf(route('/home', 'Home', { affix: true })), '/home:0');
   });
 
   it('共享缓存名的页签刷新时不摘除 include', async () => {
@@ -229,24 +257,47 @@ describe('useTabbarStore', () => {
     const plan = planRefresh(internal.readContext(), '/product');
     assert.equal(plan.kind, 'ready');
     if (plan.kind !== 'ready') return;
-    internal.beginRefresh(plan.identity);
-    const reloading = internal.reload(plan);
+    const claim = internal.beginRefresh(plan.identity);
+    assert.notEqual(claim, null);
+    if (!claim) return;
+    const reloading = claim.commit(plan);
     assert.deepEqual(store.cachedNames, ['Home', 'Product']);
-    await reloading;
-    internal.endRefresh(plan.identity);
-    assert.equal(store.refreshTickFor('/product'), 1);
+    assert.equal(await reloading, 'reloaded');
+    assert.equal(store.renderKeyOf(route('/product', 'Product')), '/product:1');
   });
 
-  it('刷新计划修订号失配时不推进渲染键', async () => {
+  it('刷新目标已关闭时 commit 返回 missing 且不推进渲染键', async () => {
     const store = useTabbarStore();
     const internal = tabbarInternalOf(store);
     store.openTab(route('/product', 'Product'));
     const plan = planRefresh(internal.readContext(), '/product');
     assert.equal(plan.kind, 'ready');
     if (plan.kind !== 'ready') return;
-    store.setTabEntity('/product', '华为');
-    assert.equal(await internal.reload(plan), 'stale');
-    assert.equal(store.refreshTickFor('/product'), 0);
+    const closePlan = planCloseTab(internal.readContext(), '/product');
+    assert.equal(closePlan.kind, 'ready');
+    if (closePlan.kind !== 'ready') return;
+    assert.equal(internal.close(closePlan).status, 'closed');
+    const claim = internal.beginRefresh(plan.identity);
+    assert.notEqual(claim, null);
+    if (!claim) return;
+    assert.equal(await claim.commit(plan), 'missing');
+    assert.equal(store.renderKeyOf(route('/product', 'Product')), '/product:0');
+    assert.equal(store.isRefreshing('/product'), false);
+  });
+
+  it('归一签渲染键按身份寻址：换参后 tick 跟随身份', async () => {
+    const store = useTabbarStore();
+    const internal = tabbarInternalOf(store);
+    store.openTab(route('/sale/new', 'SaleNew', { title: '销售开单', tabKey: 'sale-new' }));
+    const plan = planRefresh(internal.readContext(), 'sale-new');
+    assert.equal(plan.kind, 'ready');
+    if (plan.kind !== 'ready') return;
+    const claim = internal.beginRefresh(plan.identity);
+    assert.notEqual(claim, null);
+    if (!claim) return;
+    store.openTab(route('/sale/new?customer=1', 'SaleNew', { title: '销售开单', tabKey: 'sale-new' }));
+    assert.equal(await claim.commit(plan), 'stale');
+    assert.equal(store.renderKeyOf(route('/sale/new?customer=1', 'SaleNew', { tabKey: 'sale-new' })), 'sale-new:0');
   });
 
   it('init 水合持久化签并过校正，死签丢弃、当前路由补签', () => {
@@ -296,27 +347,35 @@ describe('useTabbarStore', () => {
     const store = useTabbarStore();
     store.init(fakeRouter('/product/brand/edit?id=1'), storage);
     store.openTab(route('/product/brand/edit?id=1', 'ProductBrandEdit', { title: '品牌编辑', tabKey: 'ProductBrandEdit' }));
-    store.setTabEntity('/product/brand/edit?id=1', '华为');
+    store.setTabEntity(
+      route('/product/brand/edit?id=1', 'ProductBrandEdit', { title: '品牌编辑', tabKey: 'ProductBrandEdit' }),
+      '华为',
+    );
     assert.equal(store.tabs.at(-1)?.entity, '华为');
     assert.equal(store.tabs.at(-1)?.title, '品牌编辑');
     assert.equal(tabTitleOf(store.tabs.at(-1) as TabRecord), '品牌编辑 · 华为');
     await nextTick();
-    const saved = JSON.parse(storage.dump()[TABBAR_STORAGE_KEY] ?? '') as { tabs: Array<{ fullPath: string; entity?: string }> };
+    const saved = JSON.parse(storage.dump()[TABBAR_STORAGE_KEY] ?? '') as {
+      tabs: Array<{ fullPath: string; entity?: string }>;
+    };
     assert.equal(saved.tabs.find((t) => t.fullPath === '/product/brand/edit?id=1')?.entity, '华为');
   });
 
   it('setTabEntity 缺签与置空为安全 no-op', () => {
     const store = useTabbarStore();
-    store.setTabEntity('/ghost', 'X');
+    store.setTabEntity(route('/ghost', 'Ghost'), 'X');
     store.openTab(route('/product', 'Product', { title: '商品管理' }));
-    store.setTabEntity('/product', null);
+    store.setTabEntity(route('/product', 'Product'), null);
     assert.equal(store.tabs.at(-1)?.entity, undefined);
   });
 
   it('同 tabKey 换签后实体不串签', () => {
     const store = useTabbarStore();
     store.openTab(route('/product/brand/edit?id=1', 'ProductBrandEdit', { title: '品牌编辑', tabKey: 'ProductBrandEdit' }));
-    store.setTabEntity('/product/brand/edit?id=1', '华为');
+    store.setTabEntity(
+      route('/product/brand/edit?id=1', 'ProductBrandEdit', { title: '品牌编辑', tabKey: 'ProductBrandEdit' }),
+      '华为',
+    );
     store.openTab(route('/product/brand/edit', 'ProductBrandEdit', { title: '品牌编辑', tabKey: 'ProductBrandEdit' }));
     assert.equal(store.tabs.at(-1)?.entity, undefined);
     assert.equal(store.tabs.at(-1)?.fullPath, '/product/brand/edit');

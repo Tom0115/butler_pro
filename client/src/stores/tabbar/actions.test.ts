@@ -4,11 +4,12 @@ import {
   applyCloseTabs,
   applyMove,
   applyOpenTab,
+  applyRestoreTabs,
   applySetEntity,
   type CloseJumpPolicy,
   type TabSnapshot,
 } from './actions';
-import { createHomeTab, type TabRecord, type TabRouteInput } from './model';
+import { createHomeTab, tabIdentityOf, type TabRecord, type TabRouteInput } from './model';
 
 function route(fullPath: string, name: string, meta: TabRouteInput['meta'] = {}): TabRouteInput {
   return { fullPath, name, matched: [{}], meta: { title: meta.title ?? name, ...meta } };
@@ -24,8 +25,13 @@ function tab(fullPath: string, extra: Partial<TabRecord> = {}): TabRecord {
   };
 }
 
-function snapshot(tabs: TabRecord[], order: string[], activeFullPath: string): TabSnapshot {
-  return { tabs, order, activeFullPath };
+function snapshot(
+  tabs: TabRecord[],
+  visitOrder: string[],
+  activeIdentity: string,
+  activeFullPath = activeIdentity,
+): TabSnapshot {
+  return { tabs, visitOrder, activeIdentity, activeFullPath };
 }
 
 describe('applyOpenTab', () => {
@@ -34,9 +40,11 @@ describe('applyOpenTab', () => {
     const result = applyOpenTab(prev, route('/product', 'Product', { title: '商品管理' }));
     assert.equal(result.changed, true);
     assert.equal(result.tabs.length, 2);
-    assert.deepEqual(result.order, ['/product']);
+    assert.deepEqual(result.visitOrder, ['/product']);
     assert.equal(result.jumpTo, null);
     assert.deepEqual(result.closed, []);
+    assert.equal(result.activeIdentity, '/product');
+    assert.equal(result.activeFullPath, '/product');
   });
 
   it('重复访问不裂签只压序并保留 tabs 引用', () => {
@@ -44,20 +52,37 @@ describe('applyOpenTab', () => {
     const result = applyOpenTab(prev, route('/product', 'Product'));
     assert.equal(result.changed, true);
     assert.equal(result.tabs, prev.tabs);
-    assert.deepEqual(result.order, ['/product', '/customer']);
+    assert.deepEqual(result.visitOrder, ['/product', '/customer']);
   });
 
-  it('hideTab 与无名路由为无变更', () => {
+  it('同路径同状态重访时为无变更', () => {
+    const prev = snapshot([createHomeTab(), tab('/product')], ['/product', '/home'], '/product');
+    const result = applyOpenTab(prev, route('/product', 'Product'));
+    assert.equal(result.changed, false);
+    assert.equal(result.tabs, prev.tabs);
+    assert.equal(result.visitOrder, prev.visitOrder);
+  });
+
+  it('hideTab 路由激活跟随但不入签：tabs 与访问序保持原引用', () => {
     const prev = snapshot([createHomeTab()], [], '/home');
-    const hidden = applyOpenTab(prev, route('/x', 'X', { hideTab: true }));
-    const anonymous = applyOpenTab(prev, { fullPath: '/y', meta: {} });
-    assert.equal(hidden.changed, false);
-    assert.equal(anonymous.changed, false);
-    assert.equal(hidden.tabs, prev.tabs);
-    assert.equal(anonymous.order, prev.order);
+    const result = applyOpenTab(prev, route('/dev/panel', 'DevPanel', { hideTab: true }));
+    assert.equal(result.changed, true);
+    assert.equal(result.tabs, prev.tabs);
+    assert.equal(result.visitOrder, prev.visitOrder);
+    assert.equal(result.activeIdentity, '/dev/panel');
+    assert.equal(result.activeFullPath, '/dev/panel');
+    assert.equal(applyOpenTab(result, route('/dev/panel', 'DevPanel', { hideTab: true })).changed, false);
   });
 
-  it('tabKey 归一：同键原位替换 fullPath/cacheName/title 并摘除旧路径访问序', () => {
+  it('无名路由同 hideTab：激活跟随、不入签', () => {
+    const prev = snapshot([createHomeTab()], [], '/home');
+    const result = applyOpenTab(prev, { fullPath: '/y', meta: {} });
+    assert.equal(result.changed, true);
+    assert.equal(result.tabs, prev.tabs);
+    assert.equal(result.activeFullPath, '/y');
+  });
+
+  it('tabKey 归一：同键原位替换 fullPath/cacheName/title 并摘除旧身份访问序', () => {
     const prev = snapshot(
       [
         createHomeTab(),
@@ -69,8 +94,8 @@ describe('applyOpenTab', () => {
         }),
         tab('/stock'),
       ],
-      ['/sale/new', '/stock'],
-      '/sale/new',
+      ['sale-new', '/stock'],
+      'sale-new',
     );
     const result = applyOpenTab(
       prev,
@@ -82,7 +107,7 @@ describe('applyOpenTab', () => {
     assert.equal(result.tabs[1]?.cacheName, 'SaleNew');
     assert.equal(result.tabs[1]?.title, '销售开单');
     assert.equal(result.tabs[1]?.entity, undefined);
-    assert.deepEqual(result.order, ['/sale/new?customer=1', '/stock']);
+    assert.deepEqual(result.visitOrder, ['sale-new', '/stock']);
   });
 
   it('同路径旧签缺 tabKey 时就地补齐身份不裂签', () => {
@@ -95,7 +120,7 @@ describe('applyOpenTab', () => {
     assert.equal(result.tabs.length, 2);
     assert.equal(result.tabs[1]?.tabKey, 'sale-new');
     assert.equal(result.tabs[1]?.entity, undefined);
-    assert.deepEqual(result.order, ['/sale/new']);
+    assert.deepEqual(result.visitOrder, ['sale-new']);
   });
 
   it('新建钉住签插入钉住区尾部而非数组末尾', () => {
@@ -115,11 +140,19 @@ describe('applyOpenTab', () => {
 });
 
 describe('applySetEntity', () => {
-  it('写入裁剪后的实体标识', () => {
+  it('按身份写入裁剪后的实体标识', () => {
     const prev = snapshot([tab('/product/brand/edit?id=1', { title: '品牌编辑' })], [], '/product/brand/edit?id=1');
     const result = applySetEntity(prev, '/product/brand/edit?id=1', ' 华为 ');
     assert.equal(result.changed, true);
     assert.equal(result.tabs[0]?.entity, '华为');
+  });
+
+  it('归一签按 tabKey 身份定位', () => {
+    const target = tab('/sale/new?customer=1', { title: '销售开单', tabKey: 'sale-new' });
+    const prev = snapshot([createHomeTab(), target], ['sale-new'], 'sale-new');
+    const result = applySetEntity(prev, 'sale-new', '华为');
+    assert.equal(result.changed, true);
+    assert.equal(result.tabs[1]?.entity, '华为');
   });
 
   it('空串与纯空白归一为缺失', () => {
@@ -136,7 +169,7 @@ describe('applySetEntity', () => {
     assert.equal(same.changed, false);
     assert.equal(same.tabs, prev.tabs);
     assert.equal(ghost.changed, false);
-    assert.equal(ghost.order, prev.order);
+    assert.equal(ghost.visitOrder, prev.visitOrder);
   });
 });
 
@@ -171,7 +204,19 @@ describe('applyCloseTabs', () => {
       result.closed.map((t) => t.fullPath),
       ['/a', '/c'],
     );
-    assert.deepEqual(result.order, ['/b', '/home']);
+    assert.deepEqual(result.visitOrder, ['/b', '/home']);
+    assert.equal(result.jumpTo, null);
+  });
+
+  it('归一签按身份关闭', () => {
+    const target = tab('/sale/new', { title: '销售开单', tabKey: 'sale-new' });
+    const prev = snapshot([createHomeTab(), target, tab('/b')], ['/b', 'sale-new', '/home'], '/b');
+    const result = applyCloseTabs(prev, ['sale-new'], mru);
+    assert.deepEqual(
+      result.tabs.map((t) => t.fullPath),
+      ['/home', '/b'],
+    );
+    assert.deepEqual(result.visitOrder, ['/b', '/home']);
     assert.equal(result.jumpTo, null);
   });
 
@@ -180,7 +225,7 @@ describe('applyCloseTabs', () => {
     const result = applyCloseTabs(prev, ['/a'], mru);
     assert.equal(result.changed, true);
     assert.equal(result.jumpTo, null);
-    assert.deepEqual(result.order, ['/b']);
+    assert.deepEqual(result.visitOrder, ['/b']);
     assert.deepEqual(
       result.closed.map((t) => t.fullPath),
       ['/a'],
@@ -203,13 +248,13 @@ describe('applyCloseTabs', () => {
     const tabs = [createHomeTab(), tab('/a'), tab('/b')];
     const result = applyCloseTabs(snapshot(tabs, ['/gone', '/a', '/b'], '/b'), ['/b'], mru);
     assert.equal(result.jumpTo, '/a');
-    assert.deepEqual(result.order, ['/a']);
+    assert.deepEqual(result.visitOrder, ['/a']);
   });
 
   it('prefer 策略在激活被关时回到指定幸存签', () => {
     const tabs = [createHomeTab(), tab('/a'), tab('/b'), tab('/c')];
     const prev = snapshot(tabs, ['/c', '/a', '/b', '/home'], '/c');
-    const result = applyCloseTabs(prev, ['/a', '/c'], { kind: 'prefer', fullPath: '/b' });
+    const result = applyCloseTabs(prev, ['/a', '/c'], { kind: 'prefer', identity: '/b' });
     assert.equal(result.jumpTo, '/b');
     assert.deepEqual(
       result.closed.map((t) => t.fullPath),
@@ -219,7 +264,7 @@ describe('applyCloseTabs', () => {
 
   it('prefer 目标已不在幸存集合时退化到首个幸存签', () => {
     const tabs = [createHomeTab(), tab('/a'), tab('/b')];
-    const result = applyCloseTabs(snapshot(tabs, [], '/a'), ['/a'], { kind: 'prefer', fullPath: '/ghost' });
+    const result = applyCloseTabs(snapshot(tabs, [], '/a'), ['/a'], { kind: 'prefer', identity: '/ghost' });
     assert.equal(result.jumpTo, '/home');
   });
 
@@ -267,8 +312,8 @@ describe('applyMove', () => {
       left.tabs.map((t) => t.fullPath),
       ['/home', '/b', '/a'],
     );
-    assert.equal(right.order, prev.order);
-    assert.equal(left.order, prev.order);
+    assert.equal(right.visitOrder, prev.visitOrder);
+    assert.equal(left.visitOrder, prev.visitOrder);
   });
 
   it('多个钉住签时非钉住签仍可越过钉住区外自由移动', () => {
@@ -295,5 +340,45 @@ describe('applyMove', () => {
     assert.equal(applyMove(prev, 1, 1).tabs, tabs);
     assert.equal(applyMove(prev, 9, 1).changed, false);
     assert.equal(applyMove(prev, Number.NaN, 1).changed, false);
+  });
+});
+
+describe('applyRestoreTabs', () => {
+  it('回插已关闭记录且钉住签稳定前置', () => {
+    const home = createHomeTab();
+    const closedA = tab('/a', { title: 'A' });
+    const closedB = tab('/b', { title: 'B' });
+    const prev = snapshot([home], ['/home'], '/home');
+    const result = applyRestoreTabs(prev, [closedA, closedB]);
+    assert.equal(result.changed, true);
+    assert.deepEqual(
+      result.tabs.map((t) => t.fullPath),
+      ['/home', '/a', '/b'],
+    );
+    assert.deepEqual(result.visitOrder, ['/a', '/b', '/home']);
+    assert.equal(result.activeIdentity, '/home');
+  });
+
+  it('身份已存在的记录跳过回插', () => {
+    const home = createHomeTab();
+    const survivor = tab('/a');
+    const closedA = tab('/a', { title: 'A' });
+    const prev = snapshot([home, survivor], ['/a', '/home'], '/a');
+    const result = applyRestoreTabs(prev, [closedA]);
+    assert.equal(result.changed, false);
+    assert.equal(result.tabs, prev.tabs);
+  });
+
+  it('钉住记录回插后归位钉住区', () => {
+    const home = createHomeTab();
+    const survivor = tab('/a');
+    const closedPinned = tab('/pinned', { affix: true });
+    const prev = snapshot([home, survivor], ['/a', '/home'], '/a');
+    const result = applyRestoreTabs(prev, [closedPinned]);
+    assert.deepEqual(
+      result.tabs.map((t) => t.fullPath),
+      ['/home', '/pinned', '/a'],
+    );
+    assert.equal(tabIdentityOf(result.tabs[1]!), '/pinned');
   });
 });

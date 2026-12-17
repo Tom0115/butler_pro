@@ -97,7 +97,7 @@ async function loadFor(id: string | null) {
     loadedName.value = null;
     formModel.name = '';
     formModel.remark = '';
-    tabbar.setTabEntity(route.fullPath, null);
+    tabbar.setTabEntity(route, null);
     return;
   }
   loading.value = true;
@@ -108,7 +108,7 @@ async function loadFor(id: string | null) {
     loadedName.value = dto.name;
     formModel.name = dto.name;
     formModel.remark = dto.remark ?? '';
-    tabbar.setTabEntity(route.fullPath, dto.name);
+    tabbar.setTabEntity(route, dto.name);
   } catch (error) {
     message.error(error instanceof Error ? error.message : '加载品牌失败，请重试');
   } finally {
@@ -141,7 +141,7 @@ const dirty = computed(() => {
 useTabDirtyGuard(BRAND_EDIT_ROUTE.tabKey, dirty);
 
 onActivated(() => {
-  tabbar.setTabEntity(route.fullPath, loadedName.value);
+  tabbar.setTabEntity(route, loadedName.value);
 });
 
 function backToList() {

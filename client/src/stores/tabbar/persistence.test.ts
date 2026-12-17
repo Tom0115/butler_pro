@@ -41,11 +41,37 @@ describe('tabbar persistence', () => {
     assert.equal(loadTabs(storage), null);
   });
 
-  it('形状不对（缺字段/非数组）返回 null', () => {
-    const badTabs = memoryStorage({ [TABBAR_STORAGE_KEY]: JSON.stringify({ v: 1, tabs: [{ fullPath: '/x' }] }) });
-    assert.equal(loadTabs(badTabs), null);
+  it('非数组 tabs 返回 null', () => {
     const notArray = memoryStorage({ [TABBAR_STORAGE_KEY]: JSON.stringify({ v: 1, tabs: 'nope' }) });
     assert.equal(loadTabs(notArray), null);
+  });
+
+  it('坏条目逐条丢弃，好条目保留', () => {
+    const storage = memoryStorage({
+      [TABBAR_STORAGE_KEY]: JSON.stringify({
+        v: 1,
+        tabs: [
+          { fullPath: '/a', cacheName: 'A', title: 'A', affix: false },
+          { fullPath: '/x', cacheName: 'X', affix: false },
+          { fullPath: '', cacheName: 'B', title: 'B', affix: false },
+          { fullPath: '/k', cacheName: 'K', title: 'K', affix: false, tabKey: 42 },
+          { fullPath: '/e', cacheName: 'E', title: 'E', affix: false, entity: 7 },
+          { fullPath: '/c', cacheName: 'C', title: 'C', affix: 'yes' },
+          { fullPath: '/b', cacheName: 'B', title: 'B', affix: false },
+        ],
+      }),
+    });
+    assert.deepEqual(
+      loadTabs(storage)?.map((tab) => tab.fullPath),
+      ['/a', '/b'],
+    );
+  });
+
+  it('全部条目坏时返回空数组', () => {
+    const storage = memoryStorage({
+      [TABBAR_STORAGE_KEY]: JSON.stringify({ v: 1, tabs: [{ fullPath: '/x' }] }),
+    });
+    assert.deepEqual(loadTabs(storage), []);
   });
 
   it('storage 抛错时读写都静默降级', () => {

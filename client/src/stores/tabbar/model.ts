@@ -58,6 +58,10 @@ export function tabIdentityOf(source: { fullPath: string; tabKey?: string }): st
   return normalizeTabKey(source.tabKey) ?? source.fullPath;
 }
 
+export function routeIdentityOf(route: TabRouteInput): string {
+  return tabMetaOf(route).tabKey ?? route.fullPath;
+}
+
 export function findTabByIdentity(tabs: readonly TabRecord[], identity: string): TabRecord | undefined {
   return tabs.find((tab) => tabIdentityOf(tab) === identity);
 }
@@ -85,6 +89,27 @@ export function tabMetaOf(route: TabRouteInput): TabMeta {
     affix: route.meta.affix === true,
     hidden: route.meta.hideTab === true,
   };
+}
+
+function isFilledString(value: unknown): boolean {
+  return typeof value === 'string' && value.length > 0;
+}
+
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === 'string';
+}
+
+export function isTabRecordShape(value: unknown): value is TabRecord {
+  if (value == null || typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  return (
+    isFilledString(record.fullPath) &&
+    isFilledString(record.cacheName) &&
+    isFilledString(record.title) &&
+    typeof record.affix === 'boolean' &&
+    isOptionalString(record.tabKey) &&
+    isOptionalString(record.entity)
+  );
 }
 
 export function pinnedPrefixLength(tabs: readonly TabRecord[]): number {

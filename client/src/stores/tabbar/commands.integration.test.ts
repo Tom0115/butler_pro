@@ -62,41 +62,7 @@ describe('commands with real store', () => {
     );
   });
 
-  it('确认期间页签变化使批量关闭过期：不关闭已确认旧集合、不误关新签、不释放守卫', async () => {
-    const store = useTabbarStore();
-    let resolveConfirm!: (value: boolean) => void;
-    const confirm = new Promise<boolean>((resolve) => {
-      resolveConfirm = resolve;
-    });
-    const events: string[] = [];
-    const commands = createTabbarCommands({
-      store: tabbarInternalOf(store),
-      navigate: async (fullPath) => {
-        events.push(`navigate:${fullPath}`);
-        return true;
-      },
-      confirmDiscard: (targets) => {
-        events.push(`confirm:${targets.map((target) => target.identity).join(',')}`);
-        return confirm;
-      },
-      releaseGuards: (identities) => events.push(`release:${identities.join(',')}`),
-    });
-    store.openTab(route('/product', 'Product'));
-    store.openTab(route('/customer', 'Customer'));
-    const pending = commands.closeAll();
-    assert.deepEqual(events, ['confirm:/product,/customer']);
-    store.openTab(route('/stock/flow', 'StockFlow'));
-    resolveConfirm(true);
-    const result = await pending;
-    assert.deepEqual(result, { ok: false, reason: 'stale', closed: [] });
-    assert.deepEqual(events, ['confirm:/product,/customer']);
-    assert.deepEqual(
-      store.tabs.map((tab) => tab.fullPath),
-      ['/home', '/product', '/customer', '/stock/flow'],
-    );
-  });
-
-  it('closeOthers 在确认期间目标被替换时拒绝执行且不动状态', async () => {
+  it('确认期间实体标题写入不使关闭计划失效', async () => {
     const store = useTabbarStore();
     let resolveConfirm!: (value: boolean) => void;
     const confirm = new Promise<boolean>((resolve) => {
@@ -106,9 +72,64 @@ describe('commands with real store', () => {
       store: tabbarInternalOf(store),
       navigate: async () => true,
       confirmDiscard: () => confirm,
-      releaseGuards: () => {
-        throw new Error('must not release');
-      },
+      releaseGuards: () => {},
+    });
+    store.openTab(route('/product', 'Product'));
+    const pending = commands.closeTab('/product');
+    store.setTabEntity(route('/product', 'Product'), '华为');
+    resolveConfirm(true);
+    const result = await pending;
+    assert.equal(result.ok, true);
+    assert.deepEqual(
+      result.closed.map((tab) => tab.fullPath),
+      ['/product'],
+    );
+    assert.deepEqual(
+      store.tabs.map((tab) => tab.fullPath),
+      ['/home'],
+    );
+  });
+
+  it('确认期间新开签不误关新签，只关已确认集合', async () => {
+    const store = useTabbarStore();
+    let resolveConfirm!: (value: boolean) => void;
+    const confirm = new Promise<boolean>((resolve) => {
+      resolveConfirm = resolve;
+    });
+    const commands = createTabbarCommands({
+      store: tabbarInternalOf(store),
+      navigate: async () => true,
+      confirmDiscard: () => confirm,
+      releaseGuards: () => {},
+    });
+    store.openTab(route('/product', 'Product'));
+    store.openTab(route('/customer', 'Customer'));
+    const pending = commands.closeAll();
+    store.openTab(route('/stock/flow', 'StockFlow'));
+    resolveConfirm(true);
+    const result = await pending;
+    assert.equal(result.ok, true);
+    assert.deepEqual(
+      result.closed.map((tab) => tab.fullPath),
+      ['/product', '/customer'],
+    );
+    assert.deepEqual(
+      store.tabs.map((tab) => tab.fullPath),
+      ['/home', '/stock/flow'],
+    );
+  });
+
+  it('closeOthers 确认期间目标被归一换参替换时仍关闭其他签', async () => {
+    const store = useTabbarStore();
+    let resolveConfirm!: (value: boolean) => void;
+    const confirm = new Promise<boolean>((resolve) => {
+      resolveConfirm = resolve;
+    });
+    const commands = createTabbarCommands({
+      store: tabbarInternalOf(store),
+      navigate: async () => true,
+      confirmDiscard: () => confirm,
+      releaseGuards: () => {},
     });
     store.openTab(route('/sale/new', 'SaleNew', { title: '销售开单', tabKey: 'sale-new' }));
     store.openTab(route('/product', 'Product'));
@@ -116,14 +137,18 @@ describe('commands with real store', () => {
     store.openTab(route('/sale/new?customer=1', 'SaleNew', { title: '销售开单', tabKey: 'sale-new' }));
     resolveConfirm(true);
     const result = await pending;
-    assert.deepEqual(result, { ok: false, reason: 'stale', closed: [] });
+    assert.equal(result.ok, true);
+    assert.deepEqual(
+      result.closed.map((tab) => tab.fullPath),
+      ['/product'],
+    );
     assert.deepEqual(
       store.tabs.map((tab) => tab.fullPath),
-      ['/home', '/sale/new?customer=1', '/product'],
+      ['/home', '/sale/new?customer=1'],
     );
   });
 
-  it('关闭激活签导航失败时保留已关闭结果并回报 navigation-failed', async () => {
+  it('关闭激活签导航失败时回插补偿，页签表与激活恢复一致并回报 navigation-failed', async () => {
     const { store, commands, released } = setup({ navigate: false });
     store.openTab(route('/product', 'Product'));
     const result = await commands.closeTab('/product');
@@ -137,11 +162,13 @@ describe('commands with real store', () => {
     assert.deepEqual(released, [['/product']]);
     assert.deepEqual(
       store.tabs.map((tab) => tab.fullPath),
-      ['/home'],
+      ['/home', '/product'],
     );
+    assert.equal(store.isTabActive(store.tabs[1]!), true);
+    assert.equal(store.activeFullPath, '/product');
   });
 
-  it('刷新占位覆盖确认阶段，同一身份并发直接 busy，释放守卫发生在上一次渲染键推进之前', async () => {
+  it('刷新占位覆盖确认阶段，同一命令并发直接 busy，释放守卫发生在渲染键推进之前', async () => {
     const store = useTabbarStore();
     let resolveConfirm!: (value: boolean) => void;
     const confirm = new Promise<boolean>((resolve) => {
@@ -156,7 +183,7 @@ describe('commands with real store', () => {
         return confirm;
       },
       releaseGuards: (identities) => {
-        events.push(`release:${identities.join(',')}:tick=${store.refreshTickFor('/product')}`);
+        events.push(`release:${identities.join(',')}:tick=${store.renderKeyOf(route('/product', 'Product')).split(':')[1]}`);
       },
     });
     store.openTab(route('/product', 'Product'));
@@ -168,7 +195,7 @@ describe('commands with real store', () => {
     assert.deepEqual(await first, { ok: true, closed: [] });
     assert.deepEqual(events, ['confirm:/product', 'release:/product:tick=0']);
     assert.equal(store.isRefreshing('/product'), false);
-    assert.equal(store.refreshTickFor('/product'), 1);
+    assert.equal(store.renderKeyOf(route('/product', 'Product')), '/product:1');
     assert.deepEqual(store.cachedNames, ['Home', 'Product']);
   });
 
@@ -179,10 +206,10 @@ describe('commands with real store', () => {
     assert.deepEqual(events, ['confirm']);
     assert.deepEqual(released, []);
     assert.equal(store.isRefreshing('/product'), false);
-    assert.equal(store.refreshTickFor('/product'), 0);
+    assert.equal(store.renderKeyOf(route('/product', 'Product')), '/product:0');
   });
 
-  it('归一签换参导致刷新计划过期时中止且不释放守卫', async () => {
+  it('归一签换参导致刷新计划路径事实失效时中止且不释放守卫', async () => {
     const store = useTabbarStore();
     let resolveConfirm!: (value: boolean) => void;
     const confirm = new Promise<boolean>((resolve) => {
@@ -202,7 +229,6 @@ describe('commands with real store', () => {
     assert.deepEqual(await pending, { ok: false, reason: 'stale', closed: [] });
     assert.deepEqual(events, []);
     assert.equal(store.isRefreshing('sale-new'), false);
-    assert.equal(store.refreshTickFor('/sale/new'), 0);
-    assert.equal(store.refreshTickFor('/sale/new?customer=1'), 0);
+    assert.equal(store.renderKeyOf(route('/sale/new', 'SaleNew', { tabKey: 'sale-new' })), 'sale-new:0');
   });
 });

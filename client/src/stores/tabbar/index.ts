@@ -5,74 +5,83 @@ import {
   applyCloseTabs,
   applyMove,
   applyOpenTab,
+  applyRestoreTabs,
   applySetEntity,
   type TabMutation,
   type TabSnapshot,
 } from './actions';
-import { TABBAR_INTERNAL, type CloseExecution, type ReloadStatus, type TabbarInternal } from './internal';
-import { createHomeTab, tabIdentityOf, type TabRecord, type TabRouteInput } from './model';
+import {
+  TABBAR_INTERNAL,
+  type CloseExecution,
+  type RefreshClaim,
+  type ReloadStatus,
+  type TabbarInternal,
+} from './internal';
+import {
+  createHomeTab,
+  routeIdentityOf,
+  tabIdentityOf,
+  type TabRecord,
+  type TabRouteInput,
+} from './model';
 import { browserTabbarStorage, loadTabs, saveTabs, type TabbarStorage } from './persistence';
-import { refreshPlanStatus, type ClosePlanReady, type RefreshPlanReady, type TabPlanContext } from './plan';
+import { closePlanStatus, refreshPlanStatus, type ClosePlanReady, type RefreshPlanReady, type TabPlanContext } from './plan';
 import { reconcileTabRecords } from './reconcile';
+import {
+  beginReload,
+  cachedTabNames,
+  claimRefresh,
+  emptyRefreshState,
+  isRefreshActive,
+  refreshTickOf,
+  releaseRefresh,
+  settleReload,
+  type RefreshState,
+} from './refresh';
 
 export type { TabDiscardTarget, TabRecord } from './model';
 export { isClosable, tabIdentityOf, tabTitleOf } from './model';
 
-type RefreshPhase = 'pending' | 'reloading';
-
 export const useTabbarStore = defineStore('butler-tabbar', () => {
   const home = createHomeTab();
   const tabs = ref<TabRecord[]>([{ ...home }]);
+  const activeIdentity = ref<string>(tabIdentityOf(home));
   const activeFullPath = ref<string>(home.fullPath);
-  const order = ref<string[]>([]);
-  const revision = ref(0);
-  const refreshTicks = ref<Record<string, number>>({});
-  const refreshPhases = ref<Record<string, RefreshPhase>>({});
+  const visitOrder = ref<string[]>([]);
+  const refreshState = ref<RefreshState>(emptyRefreshState());
 
-  const cachedNames = computed(() => {
-    const counts = new Map<string, number>();
-    for (const tab of tabs.value) counts.set(tab.cacheName, (counts.get(tab.cacheName) ?? 0) + 1);
-    const excluded = new Set<string>();
-    for (const tab of tabs.value) {
-      if (refreshPhases.value[tabIdentityOf(tab)] === 'reloading' && counts.get(tab.cacheName) === 1) {
-        excluded.add(tab.cacheName);
-      }
-    }
-    return [...new Set(tabs.value.map((tab) => tab.cacheName))].filter((name) => !excluded.has(name));
-  });
+  const cachedNames = computed(() => cachedTabNames(tabs.value, refreshState.value));
 
   let boundStorage: TabbarStorage | null = null;
   let initialized = false;
 
   function snapshot(): TabSnapshot {
-    return { tabs: tabs.value, order: order.value, activeFullPath: activeFullPath.value };
+    return {
+      tabs: tabs.value,
+      visitOrder: visitOrder.value,
+      activeIdentity: activeIdentity.value,
+      activeFullPath: activeFullPath.value,
+    };
   }
 
   function readContext(): TabPlanContext {
-    return { tabs: tabs.value, revision: revision.value };
+    return { tabs: tabs.value };
   }
 
   function commit(mutation: TabMutation) {
     if (!mutation.changed) return;
     tabs.value = mutation.tabs;
-    order.value = mutation.order;
-    revision.value += 1;
+    visitOrder.value = mutation.visitOrder;
+    activeIdentity.value = mutation.activeIdentity;
+    activeFullPath.value = mutation.activeFullPath;
   }
 
   function resolveJump(mutation: TabMutation): TabRecord | null {
     if (!mutation.jumpTo) return null;
-    return tabs.value.find((tab) => tab.fullPath === mutation.jumpTo) ?? null;
-  }
-
-  function writeRefreshPhase(identity: string, phase: RefreshPhase | null) {
-    const next = { ...refreshPhases.value };
-    if (phase) next[identity] = phase;
-    else delete next[identity];
-    refreshPhases.value = next;
+    return tabs.value.find((tab) => tabIdentityOf(tab) === mutation.jumpTo) ?? null;
   }
 
   function openTab(route: TabRouteInput) {
-    activeFullPath.value = route.fullPath;
     commit(applyOpenTab(snapshot(), route));
   }
 
@@ -80,59 +89,81 @@ export const useTabbarStore = defineStore('butler-tabbar', () => {
     commit(applyMove(snapshot(), from, to));
   }
 
-  function setTabEntity(fullPath: string, entity: string | null) {
-    commit(applySetEntity(snapshot(), fullPath, entity));
+  function setTabEntity(route: TabRouteInput, entity: string | null) {
+    commit(applySetEntity(snapshot(), routeIdentityOf(route), entity));
+  }
+
+  function isTabActive(tab: TabRecord): boolean {
+    return tabIdentityOf(tab) === activeIdentity.value;
+  }
+
+  function renderKeyOf(route: TabRouteInput): string {
+    const identity = routeIdentityOf(route);
+    return `${identity}:${refreshTickOf(refreshState.value, identity)}`;
   }
 
   function refreshTickFor(fullPath: string): number {
-    return refreshTicks.value[fullPath] ?? 0;
+    const tab = tabs.value.find((item) => item.fullPath === fullPath);
+    return refreshTickOf(refreshState.value, tab ? tabIdentityOf(tab) : fullPath);
   }
 
   function isRefreshing(identity: string): boolean {
-    return refreshPhases.value[identity] !== undefined;
+    return isRefreshActive(refreshState.value, identity);
   }
 
   function closeWithPlan(plan: ClosePlanReady): CloseExecution {
-    if (readContext().revision !== plan.revision) {
+    if (closePlanStatus(readContext(), plan) !== 'current') {
       return { status: 'stale', closed: [], jumpTo: null };
     }
-    const mutation = applyCloseTabs(snapshot(), plan.fullPaths, plan.jumpPolicy);
-    if (!mutation.changed) return { status: 'unchanged', closed: [], jumpTo: null };
+    const mutation = applyCloseTabs(snapshot(), plan.identities, plan.jumpPolicy);
+    if (!mutation.changed) {
+      return { status: 'stale', closed: [], jumpTo: null };
+    }
     commit(mutation);
     return { status: 'closed', closed: mutation.closed, jumpTo: resolveJump(mutation) };
   }
 
-  function beginRefresh(identity: string): boolean {
-    if (refreshPhases.value[identity] !== undefined) return false;
-    writeRefreshPhase(identity, 'pending');
-    return true;
+  function restoreTabs(closed: readonly TabRecord[]) {
+    commit(applyRestoreTabs(snapshot(), closed));
   }
 
-  function endRefresh(identity: string) {
-    if (refreshPhases.value[identity] === undefined) return;
-    writeRefreshPhase(identity, null);
-  }
-
-  async function reloadWithPlan(plan: RefreshPlanReady): Promise<ReloadStatus> {
-    const verdict = refreshPlanStatus(readContext(), plan);
-    if (verdict === 'missing') return 'missing';
-    if (verdict === 'stale') return 'stale';
-    writeRefreshPhase(plan.identity, 'reloading');
-    refreshTicks.value = { ...refreshTicks.value, [plan.fullPath]: refreshTickFor(plan.fullPath) + 1 };
-    try {
-      await nextTick();
-    } finally {
-      if (refreshPhases.value[plan.identity] === 'reloading') writeRefreshPhase(plan.identity, 'pending');
-    }
-    return 'reloaded';
+  function beginRefresh(identity: string): RefreshClaim | null {
+    const claimed = claimRefresh(refreshState.value, identity);
+    if (!claimed) return null;
+    refreshState.value = claimed;
+    let settled = false;
+    return {
+      identity,
+      async commit(plan: RefreshPlanReady): Promise<ReloadStatus> {
+        if (settled) return 'stale';
+        settled = true;
+        try {
+          const verdict = refreshPlanStatus(readContext(), plan);
+          if (verdict !== 'current') return verdict;
+          refreshState.value = beginReload(refreshState.value, identity);
+          try {
+            await nextTick();
+          } finally {
+            refreshState.value = settleReload(refreshState.value, identity);
+          }
+          return 'reloaded';
+        } finally {
+          refreshState.value = releaseRefresh(refreshState.value, identity);
+        }
+      },
+      cancel() {
+        if (settled) return;
+        settled = true;
+        refreshState.value = releaseRefresh(refreshState.value, identity);
+      },
+    };
   }
 
   const internal: TabbarInternal = {
     readContext,
     close: closeWithPlan,
     beginRefresh,
-    endRefresh,
-    reload: reloadWithPlan,
+    restoreTabs,
   };
 
   function init(router: Router, storage: TabbarStorage | null = browserTabbarStorage()) {
@@ -146,7 +177,6 @@ export const useTabbarStore = defineStore('butler-tabbar', () => {
     if (hydrated.length === 0) return;
     if (!hydrated.some((tab) => tab.affix)) hydrated.unshift(createHomeTab());
     tabs.value = hydrated;
-    revision.value += 1;
     openTab(router.currentRoute.value);
   }
 
@@ -155,16 +185,18 @@ export const useTabbarStore = defineStore('butler-tabbar', () => {
     (value) => {
       if (boundStorage) saveTabs(boundStorage, value);
     },
-    { deep: true },
   );
 
   return {
     tabs,
     cachedNames,
     activeFullPath,
+    activeIdentity,
     openTab,
     moveTab,
     setTabEntity,
+    renderKeyOf,
+    isTabActive,
     refreshTickFor,
     isRefreshing,
     init,

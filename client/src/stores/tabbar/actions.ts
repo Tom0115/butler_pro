@@ -3,6 +3,7 @@ import {
   normalizeEntity,
   pinnedFirst,
   pinnedPrefixLength,
+  routeIdentityOf,
   tabIdentityOf,
   tabMetaOf,
   type TabRecord,
@@ -11,13 +12,16 @@ import {
 
 export interface TabSnapshot {
   tabs: TabRecord[];
-  order: string[];
+  visitOrder: string[];
+  activeIdentity: string;
   activeFullPath: string;
 }
 
 export interface TabMutation {
   tabs: TabRecord[];
-  order: string[];
+  visitOrder: string[];
+  activeIdentity: string;
+  activeFullPath: string;
   jumpTo: string | null;
   changed: boolean;
   closed: TabRecord[];
@@ -25,77 +29,128 @@ export interface TabMutation {
 
 export type CloseJumpPolicy =
   | { kind: 'mru' }
-  | { kind: 'prefer'; fullPath: string }
+  | { kind: 'prefer'; identity: string }
   | { kind: 'first' };
 
-function unchanged(prev: TabSnapshot): TabMutation {
-  return { tabs: prev.tabs, order: prev.order, jumpTo: null, changed: false, closed: [] };
+function keepState(prev: TabSnapshot): TabMutation {
+  return {
+    tabs: prev.tabs,
+    visitOrder: prev.visitOrder,
+    activeIdentity: prev.activeIdentity,
+    activeFullPath: prev.activeFullPath,
+    jumpTo: null,
+    changed: false,
+    closed: [],
+  };
 }
 
-function updated(
+function nextState(
+  prev: TabSnapshot,
   tabs: TabRecord[],
-  order: string[],
+  visitOrder: string[],
   jumpTo: string | null = null,
   closed: TabRecord[] = [],
 ): TabMutation {
-  return { tabs, order, jumpTo, changed: true, closed };
+  const changed =
+    tabs !== prev.tabs ||
+    visitOrder !== prev.visitOrder ||
+    jumpTo !== null ||
+    closed.length > 0;
+  return {
+    tabs,
+    visitOrder,
+    activeIdentity: prev.activeIdentity,
+    activeFullPath: prev.activeFullPath,
+    jumpTo,
+    changed,
+    closed,
+  };
 }
 
-function touchVisit(
-  order: readonly string[],
-  tabs: readonly TabRecord[],
-  fullPath: string,
+function activationMutation(
+  prev: TabSnapshot,
+  route: TabRouteInput,
   identity: string,
-): string[] {
-  const stale = new Set<string>([fullPath]);
-  for (const tab of tabs) {
-    if (tabIdentityOf(tab) === identity) stale.add(tab.fullPath);
+  tabs: TabRecord[],
+  visitOrder: string[],
+): TabMutation {
+  const changed =
+    tabs !== prev.tabs ||
+    visitOrder !== prev.visitOrder ||
+    identity !== prev.activeIdentity ||
+    route.fullPath !== prev.activeFullPath;
+  return {
+    tabs,
+    visitOrder,
+    activeIdentity: identity,
+    activeFullPath: route.fullPath,
+    jumpTo: null,
+    changed,
+    closed: [],
+  };
+}
+
+function touchVisit(visitOrder: readonly string[], identity: string, retiredIdentity?: string): string[] {
+  if (retiredIdentity === undefined && visitOrder[0] === identity) {
+    return visitOrder as string[];
   }
-  const kept = order.filter((path) => !stale.has(path));
-  return [fullPath, ...kept];
+  const kept = visitOrder.filter((item) => item !== identity && item !== retiredIdentity);
+  return [identity, ...kept];
 }
 
-function pruneOrder(order: readonly string[], tabs: readonly TabRecord[]): string[] {
-  const live = new Set(tabs.map((tab) => tab.fullPath));
-  return order.filter((path) => live.has(path));
+function pruneVisitOrder(visitOrder: readonly string[], tabs: readonly TabRecord[]): string[] {
+  const live = new Set(tabs.map(tabIdentityOf));
+  return visitOrder.filter((identity) => live.has(identity));
 }
 
-function mruTarget(order: readonly string[], tabs: readonly TabRecord[]): string | null {
-  const live = new Set(tabs.map((tab) => tab.fullPath));
-  for (const path of order) {
-    if (live.has(path)) return path;
+function mruTarget(visitOrder: readonly string[], tabs: readonly TabRecord[]): string | null {
+  const live = new Set(tabs.map(tabIdentityOf));
+  for (const identity of visitOrder) {
+    if (live.has(identity)) return identity;
   }
   return null;
 }
 
-function neighborTarget(
-  prev: TabSnapshot,
-  tabs: readonly TabRecord[],
-): string | null {
-  const index = prev.tabs.findIndex((tab) => tab.fullPath === prev.activeFullPath);
-  if (index < 0) return tabs[0]?.fullPath ?? null;
-  return tabs[index]?.fullPath ?? tabs[index - 1]?.fullPath ?? null;
+function neighborTarget(prev: TabSnapshot, tabs: readonly TabRecord[]): string | null {
+  const index = prev.tabs.findIndex((tab) => tabIdentityOf(tab) === prev.activeIdentity);
+  if (index < 0) return tabs[0] ? tabIdentityOf(tabs[0]) : null;
+  const sameSlot = tabs[index];
+  if (sameSlot) return tabIdentityOf(sameSlot);
+  const left = tabs[index - 1];
+  return left ? tabIdentityOf(left) : null;
 }
 
 function jumpAfterClose(
   prev: TabSnapshot,
   tabs: readonly TabRecord[],
-  order: readonly string[],
+  visitOrder: readonly string[],
   policy: CloseJumpPolicy,
 ): string | null {
   if (policy.kind === 'prefer') {
-    return tabs.some((tab) => tab.fullPath === policy.fullPath)
-      ? policy.fullPath
-      : (tabs[0]?.fullPath ?? null);
+    if (tabs.some((tab) => tabIdentityOf(tab) === policy.identity)) return policy.identity;
+    return tabs[0] ? tabIdentityOf(tabs[0]) : null;
   }
-  if (policy.kind === 'first') return tabs[0]?.fullPath ?? null;
-  return mruTarget(order, tabs) ?? neighborTarget(prev, tabs);
+  if (policy.kind === 'first') return tabs[0] ? tabIdentityOf(tabs[0]) : null;
+  return mruTarget(visitOrder, tabs) ?? neighborTarget(prev, tabs);
 }
 
 export function applyOpenTab(prev: TabSnapshot, route: TabRouteInput): TabMutation {
   const meta = tabMetaOf(route);
-  if (meta.hidden || !meta.cacheName) return unchanged(prev);
-  const identity = meta.tabKey ?? route.fullPath;
+  const identity = routeIdentityOf(route);
+  if (meta.hidden || !meta.cacheName) {
+    const activated =
+      identity !== prev.activeIdentity || route.fullPath !== prev.activeFullPath;
+    if (!activated) return keepState(prev);
+    return {
+      tabs: prev.tabs,
+      visitOrder: prev.visitOrder,
+      activeIdentity: identity,
+      activeFullPath: route.fullPath,
+      jumpTo: null,
+      changed: true,
+      closed: [],
+    };
+  }
   if (meta.tabKey !== undefined) {
     const current = prev.tabs.find((tab) => tab.tabKey === meta.tabKey);
     if (current) {
@@ -113,12 +168,13 @@ export function applyOpenTab(prev: TabSnapshot, route: TabRouteInput): TabMutati
             : tab,
         ),
       );
-      return updated(tabs, touchVisit(prev.order, prev.tabs, route.fullPath, identity));
+      return activationMutation(prev, route, identity, tabs, touchVisit(prev.visitOrder, identity));
     }
   }
   const samePath = prev.tabs.find((tab) => tab.fullPath === route.fullPath);
   if (samePath) {
     if (meta.tabKey !== undefined && samePath.tabKey !== meta.tabKey) {
+      const retiredIdentity = tabIdentityOf(samePath);
       const tabs = pinnedFirst(
         prev.tabs.map((tab) =>
           tab === samePath
@@ -133,9 +189,9 @@ export function applyOpenTab(prev: TabSnapshot, route: TabRouteInput): TabMutati
             : tab,
         ),
       );
-      return updated(tabs, touchVisit(prev.order, prev.tabs, route.fullPath, identity));
+      return activationMutation(prev, route, identity, tabs, touchVisit(prev.visitOrder, identity, retiredIdentity));
     }
-    return updated(prev.tabs, touchVisit(prev.order, prev.tabs, route.fullPath, identity));
+    return activationMutation(prev, route, identity, prev.tabs, touchVisit(prev.visitOrder, identity));
   }
   const created: TabRecord = {
     fullPath: route.fullPath,
@@ -148,47 +204,57 @@ export function applyOpenTab(prev: TabSnapshot, route: TabRouteInput): TabMutati
   const tabs = meta.affix
     ? [...prev.tabs.slice(0, anchor), created, ...prev.tabs.slice(anchor)]
     : [...prev.tabs, created];
-  return updated(tabs, touchVisit(prev.order, prev.tabs, route.fullPath, identity));
+  return activationMutation(prev, route, identity, tabs, touchVisit(prev.visitOrder, identity));
 }
 
-export function applySetEntity(prev: TabSnapshot, fullPath: string, entity: string | null): TabMutation {
-  const index = prev.tabs.findIndex((tab) => tab.fullPath === fullPath);
-  if (index < 0) return unchanged(prev);
+export function applySetEntity(prev: TabSnapshot, identity: string, entity: string | null): TabMutation {
+  const index = prev.tabs.findIndex((tab) => tabIdentityOf(tab) === identity);
+  if (index < 0) return keepState(prev);
   const label = normalizeEntity(entity);
   const current = prev.tabs[index];
-  if (!current || current.entity === label) return unchanged(prev);
+  if (!current || current.entity === label) return keepState(prev);
   const tabs = prev.tabs.map((tab, i) => (i === index ? { ...tab, entity: label } : tab));
-  return updated(tabs, prev.order);
+  return nextState(prev, tabs, prev.visitOrder);
 }
 
 export function applyCloseTabs(
   prev: TabSnapshot,
-  fullPaths: readonly string[],
+  identities: readonly string[],
   policy: CloseJumpPolicy,
 ): TabMutation {
-  if (fullPaths.length === 0) return unchanged(prev);
-  const targets = new Set(fullPaths);
-  const closed = prev.tabs.filter((tab) => targets.has(tab.fullPath) && isClosable(tab));
-  if (closed.length === 0) return unchanged(prev);
-  const closedPaths = new Set(closed.map((tab) => tab.fullPath));
-  const tabs = prev.tabs.filter((tab) => !closedPaths.has(tab.fullPath));
-  const order = pruneOrder(prev.order, tabs);
-  if (tabs.some((tab) => tab.fullPath === prev.activeFullPath)) {
-    return updated(tabs, order, null, closed);
+  if (identities.length === 0) return keepState(prev);
+  const targets = new Set(identities);
+  const closed = prev.tabs.filter((tab) => targets.has(tabIdentityOf(tab)) && isClosable(tab));
+  if (closed.length === 0) return keepState(prev);
+  const closedIdentities = new Set(closed.map(tabIdentityOf));
+  const tabs = prev.tabs.filter((tab) => !closedIdentities.has(tabIdentityOf(tab)));
+  const visitOrder = pruneVisitOrder(prev.visitOrder, tabs);
+  if (tabs.some((tab) => tabIdentityOf(tab) === prev.activeIdentity)) {
+    return nextState(prev, tabs, visitOrder, null, closed);
   }
-  return updated(tabs, order, jumpAfterClose(prev, tabs, order, policy), closed);
+  return nextState(prev, tabs, visitOrder, jumpAfterClose(prev, tabs, visitOrder, policy), closed);
 }
 
 export function applyMove(prev: TabSnapshot, from: number, to: number): TabMutation {
-  if (!Number.isInteger(from) || !Number.isInteger(to)) return unchanged(prev);
+  if (!Number.isInteger(from) || !Number.isInteger(to)) return keepState(prev);
   const anchor = pinnedPrefixLength(prev.tabs);
   const last = prev.tabs.length - 1;
-  if (from < anchor || from > last) return unchanged(prev);
+  if (from < anchor || from > last) return keepState(prev);
   const index = Math.max(anchor, Math.min(to, last));
-  if (from === index) return unchanged(prev);
+  if (from === index) return keepState(prev);
   const moved = prev.tabs[from];
-  if (!moved) return unchanged(prev);
+  if (!moved) return keepState(prev);
   const without = prev.tabs.filter((_, i) => i !== from);
   const tabs = [...without.slice(0, index), moved, ...without.slice(index)];
-  return updated(tabs, prev.order);
+  return nextState(prev, tabs, prev.visitOrder);
+}
+
+export function applyRestoreTabs(prev: TabSnapshot, closed: readonly TabRecord[]): TabMutation {
+  const present = new Set(prev.tabs.map(tabIdentityOf));
+  const missing = closed.filter((tab) => !present.has(tabIdentityOf(tab)));
+  if (missing.length === 0) return keepState(prev);
+  const tabs = pinnedFirst([...prev.tabs, ...missing]);
+  const restoredIdentities = missing.map(tabIdentityOf);
+  const visitOrder = [...restoredIdentities, ...prev.visitOrder];
+  return nextState(prev, tabs, visitOrder);
 }
