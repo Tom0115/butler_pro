@@ -41,5 +41,7 @@ declare module 'vue' {
     SidebarPanelSection: typeof import('./components/layout/sidebar/SidebarPanelSection.vue')['default']
     SidebarRail: typeof import('./components/layout/sidebar/SidebarRail.vue')['default']
     SidebarRailItem: typeof import('./components/layout/sidebar/SidebarRailItem.vue')['default']
+    TabbarStrip: typeof import('./components/layout/tabbar/TabbarStrip.vue')['default']
+    TabbarStripItem: typeof import('./components/layout/tabbar/TabbarStripItem.vue')['default']
   }
 }
