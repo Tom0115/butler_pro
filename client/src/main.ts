@@ -1,8 +1,10 @@
 import App from './App.vue';
 import { assertNavRegistry } from './app/nav/registry';
 import { router } from './app/router';
+import { assertRouteDefs } from './app/route-defs.validation';
 import './styles/index.css';
 
+assertRouteDefs();
 assertNavRegistry();
 
 const CHUNK_RELOAD_KEY = 'butler-chunk-reload-at';
