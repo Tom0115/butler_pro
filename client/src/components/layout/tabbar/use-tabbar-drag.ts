@@ -2,17 +2,19 @@ import { nextTick, onBeforeUnmount, onMounted, ref, type Ref } from 'vue';
 import Sortable from 'sortablejs';
 import type { MoveEvent, SortableEvent } from 'sortablejs';
 import { tabIdentityOf, useTabbarStore } from '@/stores/tabbar';
-
-function isAffixElement(value: unknown): boolean {
-  return value instanceof HTMLElement && value.dataset.tabAffix === 'true';
-}
+import {
+  TAB_CLOSE_FILTER_SELECTOR,
+  TAB_DRAGGABLE_SELECTOR,
+  TAB_GHOST_CLASS,
+  isTabAffixElement,
+  isTabGhostElement,
+  isTabItemElement,
+  tabIdentityOfElement,
+} from './tabbar-dom';
 
 function tabNodesOf(el: HTMLElement): HTMLElement[] {
   return Array.from(el.children).filter(
-    (child): child is HTMLElement =>
-      child instanceof HTMLElement &&
-      child.dataset.tabItem === 'true' &&
-      !child.classList.contains('tab-ghost'),
+    (child): child is HTMLElement => isTabItemElement(child) && !isTabGhostElement(child),
   );
 }
 
@@ -26,10 +28,10 @@ export function useTabbarDrag(stripRef: Ref<HTMLElement | null>) {
     if (!el) return;
     const nodes = tabNodesOf(el);
     const expected = store.tabs.map(tabIdentityOf);
-    const nodeById = new Map(nodes.map((node) => [node.dataset.tabIdentity ?? '', node]));
+    const nodeById = new Map(nodes.map((node) => [tabIdentityOfElement(node), node]));
     const matches =
       nodes.length === expected.length &&
-      expected.every((identity, index) => nodes[index]?.dataset.tabIdentity === identity);
+      expected.every((identity, index) => tabIdentityOfElement(nodes[index]!) === identity);
     if (matches) return;
     for (const identity of expected) {
       const node = nodeById.get(identity);
@@ -38,17 +40,17 @@ export function useTabbarDrag(stripRef: Ref<HTMLElement | null>) {
   }
 
   function onMove(evt: MoveEvent): boolean | undefined {
-    if (isAffixElement(evt.dragged)) return false;
-    if (isAffixElement(evt.related)) return false;
+    if (isTabAffixElement(evt.dragged)) return false;
+    if (isTabAffixElement(evt.related)) return false;
     return undefined;
   }
 
   function onEnd(evt: SortableEvent) {
     dragging.value = false;
     const el = stripRef.value;
-    const draggedIdentity = evt.item.dataset.tabIdentity;
+    const draggedIdentity = tabIdentityOfElement(evt.item);
     if (el && draggedIdentity) {
-      const domIdentities = tabNodesOf(el).map((node) => node.dataset.tabIdentity ?? '');
+      const domIdentities = tabNodesOf(el).map(tabIdentityOfElement);
       const currentIdentities = store.tabs.map(tabIdentityOf);
       const complete =
         domIdentities.length === currentIdentities.length &&
@@ -68,11 +70,11 @@ export function useTabbarDrag(stripRef: Ref<HTMLElement | null>) {
     if (!el) return;
     sortable = Sortable.create(el, {
       direction: 'horizontal',
-      draggable: '[data-tab-item="true"]:not([data-tab-affix="true"])',
-      filter: '.tab-close',
+      draggable: TAB_DRAGGABLE_SELECTOR,
+      filter: TAB_CLOSE_FILTER_SELECTOR,
       preventOnFilter: false,
       animation: 150,
-      ghostClass: 'tab-ghost',
+      ghostClass: TAB_GHOST_CLASS,
       scroll: true,
       scrollSensitivity: 48,
       scrollSpeed: 15,

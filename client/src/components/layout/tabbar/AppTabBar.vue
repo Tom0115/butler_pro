@@ -18,10 +18,7 @@
         <div
           v-for="tab in store.tabs"
           :key="tab.fullPath"
-          data-tab-item="true"
-          :data-tab-identity="tabIdentityOf(tab)"
-          :data-tab-affix="tab.affix ? 'true' : 'false'"
-          :data-active="store.isTabActive(tab) ? 'true' : 'false'"
+          v-bind="tabElementAttrs(tab, store.isTabActive(tab))"
           class="flex h-7 flex-none cursor-pointer select-none items-center gap-1 rounded-chip px-3 text-14 transition-colors"
           :class="
             store.isTabActive(tab)
@@ -44,7 +41,7 @@
             label="关闭页签"
             size="xs"
             tone="muted"
-            class="tab-close"
+            :class="TAB_CLOSE_CLASS"
             @click.stop="closeAndNavigate(tab)"
           />
         </div>
@@ -80,6 +77,12 @@
 <script setup lang="ts">
 import { useTabbarStore, isClosable, tabIdentityOf, tabTitleOf, type TabRecord } from '@/stores/tabbar';
 import { useTabbarCommands } from '@/composables/tabbar/use-tabbar-commands';
+import {
+  TAB_ACTIVE_SELECTOR,
+  TAB_CLOSE_CLASS,
+  TABBAR_SHADOW_MARGIN_VAR,
+  tabElementAttrs,
+} from './tabbar-dom';
 import { useTabbarContextMenu } from './use-tabbar-context-menu';
 import { useTabbarDrag } from './use-tabbar-drag';
 import { useTabbarAutoScroll, tabbarStructureKey } from './use-tabbar-auto-scroll';
@@ -97,8 +100,8 @@ useTabbarAutoScroll({
   stripRef,
   store,
   dragging,
-  activeSelector: '[data-tab-item="true"][data-active="true"]',
-  marginVar: '--tabbar-shadow-size',
+  activeSelector: TAB_ACTIVE_SELECTOR,
+  marginVar: TABBAR_SHADOW_MARGIN_VAR,
   onContainerResize: updateOverflowState,
 });
 
