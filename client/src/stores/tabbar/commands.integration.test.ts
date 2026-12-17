@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { createPinia, setActivePinia } from 'pinia';
+import { effectScope } from 'vue';
+import { hasDirtyTabGuard, isTabDirty, registerTabGuard } from '../../composables/tabbar/tab-guard';
 import { createTabbarCommands } from './commands';
 import { useTabbarStore } from './index';
 import { tabbarInternalOf } from './internal';
@@ -14,7 +16,7 @@ function route(
   return { fullPath, name, matched: [{}], meta: { title: meta.title ?? name, ...meta } };
 }
 
-function setup(options: { confirm?: boolean; navigate?: boolean } = {}) {
+function setup(options: { confirm?: boolean; navigate?: boolean | ((fullPath: string) => Promise<boolean>) } = {}) {
   const store = useTabbarStore();
   const events: string[] = [];
   const released: string[][] = [];
@@ -23,6 +25,7 @@ function setup(options: { confirm?: boolean; navigate?: boolean } = {}) {
     store: tabbarInternalOf(store),
     navigate: async (fullPath) => {
       events.push(`navigate:${fullPath}`);
+      if (typeof options.navigate === 'function') return options.navigate(fullPath);
       return options.navigate ?? true;
     },
     confirmDiscard: async (targets) => {
@@ -43,7 +46,7 @@ describe('commands with real store', () => {
     setActivePinia(createPinia());
   });
 
-  it('关闭激活签按 MRU 返回幸存签，并按实际销毁记录释放守卫', async () => {
+  it('关闭激活签按 MRU 返回幸存签，导航成功后按实际销毁记录释放守卫', async () => {
     const { store, commands, events, released } = setup();
     store.openTab(route('/product', 'Product'));
     store.openTab(route('/customer', 'Customer'));
@@ -55,7 +58,7 @@ describe('commands with real store', () => {
       ['/product'],
     );
     assert.deepEqual(released, [['/product']]);
-    assert.deepEqual(events, ['confirm', 'release:/product', 'navigate:/customer']);
+    assert.deepEqual(events, ['confirm', 'navigate:/customer', 'release:/product']);
     assert.deepEqual(
       store.tabs.map((tab) => tab.fullPath),
       ['/home', '/customer'],
@@ -148,8 +151,18 @@ describe('commands with real store', () => {
     );
   });
 
-  it('关闭激活签导航失败时回插补偿，页签表与激活恢复一致并回报 navigation-failed', async () => {
-    const { store, commands, released } = setup({ navigate: false });
+  it('关闭激活签导航失败时回插补偿且守卫保留，再关仍进入确认名单并在导航成功后释放', async () => {
+    let navAttempts = 0;
+    const { store, commands, released, confirmed } = setup({
+      navigate: async () => {
+        navAttempts += 1;
+        return navAttempts > 1;
+      },
+    });
+    const scope = effectScope();
+    scope.run(() => {
+      registerTabGuard('/product', () => true);
+    });
     store.openTab(route('/product', 'Product'));
     const result = await commands.closeTab('/product');
     assert.equal(result.ok, false);
@@ -159,13 +172,26 @@ describe('commands with real store', () => {
       result.closed.map((tab) => tab.fullPath),
       ['/product'],
     );
-    assert.deepEqual(released, [['/product']]);
+    assert.deepEqual(released, []);
     assert.deepEqual(
       store.tabs.map((tab) => tab.fullPath),
       ['/home', '/product'],
     );
     assert.equal(store.isTabActive(store.tabs[1]!), true);
     assert.equal(store.activeFullPath, '/product');
+    assert.equal(isTabDirty('/product'), true);
+    assert.equal(hasDirtyTabGuard(), true);
+    const reconfirmed = await commands.closeTab('/product');
+    assert.equal(reconfirmed.ok, true);
+    assert.equal(confirmed.length, 2);
+    assert.deepEqual(confirmed[1], [{ identity: '/product', label: 'Product' }]);
+    assert.deepEqual(released, [['/product']]);
+    assert.deepEqual(
+      store.tabs.map((tab) => tab.fullPath),
+      ['/home'],
+    );
+    scope.stop();
+    assert.equal(isTabDirty('/product'), false);
   });
 
   it('刷新占位覆盖确认阶段，同一命令并发直接 busy，释放守卫发生在渲染键推进之前', async () => {

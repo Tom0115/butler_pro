@@ -8,6 +8,7 @@ import {
   planCloseTab,
   planRefresh,
   refreshPlanStatus,
+  tabReplacementTargetOf,
   type TabPlanContext,
 } from './plan';
 
@@ -146,5 +147,43 @@ describe('refreshPlanStatus', () => {
     if (plan.kind !== 'ready') return;
     const replaced = context([createHomeTab(), tab('/sale/new?customer=1', { tabKey: 'sale-new', title: '销售开单' })]);
     assert.equal(refreshPlanStatus(replaced, plan), 'stale');
+  });
+});
+
+describe('tabReplacementTargetOf', () => {
+  const tabs = [
+    createHomeTab(),
+    tab('/product', { cacheName: 'Product', title: '商品管理' }),
+    tab('/product/brand/edit?id=1', { cacheName: 'ProductBrandEdit', title: '品牌编辑', tabKey: 'ProductBrandEdit', entity: '公牛' }),
+    tab('/sale/new', { cacheName: 'SaleNew', title: '销售开单', tabKey: 'sale-new' }),
+  ];
+
+  it('普通路由与切换到已有页签不触发替换确认', () => {
+    assert.equal(tabReplacementTargetOf({ fullPath: '/product', meta: { title: '商品管理' } }, tabs), null);
+    assert.equal(
+      tabReplacementTargetOf({ fullPath: '/sale/new', meta: { title: '销售开单', tabKey: 'sale-new' } }, tabs),
+      null,
+    );
+  });
+
+  it('tabKey 首次打开返回 null', () => {
+    assert.equal(
+      tabReplacementTargetOf({ fullPath: '/fresh/tab', meta: { title: '新页签', tabKey: 'fresh' } }, tabs),
+      null,
+    );
+  });
+
+  it('同 tabKey 换 fullPath 命中已有签，label 带实体后缀与命令路径同源', () => {
+    assert.deepEqual(
+      tabReplacementTargetOf(
+        { fullPath: '/product/brand/edit?id=2', meta: { title: '品牌编辑', tabKey: 'ProductBrandEdit' } },
+        tabs,
+      ),
+      { identity: 'ProductBrandEdit', label: '品牌编辑 · 公牛' },
+    );
+  });
+
+  it('无 tabKey 的路由不产生替换目标', () => {
+    assert.equal(tabReplacementTargetOf({ fullPath: '/product?x=1', meta: { title: '商品管理' } }, tabs), null);
   });
 });

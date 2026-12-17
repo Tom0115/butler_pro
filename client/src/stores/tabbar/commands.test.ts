@@ -128,7 +128,7 @@ describe('createTabbarCommands closeTab', () => {
     assert.equal(errors[0]?.[0], 'confirm');
   });
 
-  it('确认后精确关闭并释放实际销毁身份，再按需导航', async () => {
+  it('确认后精确关闭并按需导航，导航成功后释放实际销毁身份', async () => {
     const target = tab('/a');
     const next = createHomeTab();
     const { commands, events, confirmed } = harness({
@@ -137,7 +137,7 @@ describe('createTabbarCommands closeTab', () => {
     });
     const result = await commands.closeTab('/a');
     assert.deepEqual(result, { ok: true, closed: [target] });
-    assert.deepEqual(events, ['confirm', 'store:close:/a', 'release:/a', 'navigate:/home']);
+    assert.deepEqual(events, ['confirm', 'store:close:/a', 'navigate:/home', 'release:/a']);
     assert.deepEqual(confirmed, [[{ identity: '/a', label: '/a' }]]);
   });
 
@@ -175,7 +175,7 @@ describe('createTabbarCommands closeTab', () => {
     assert.deepEqual(events, ['confirm', 'store:close:/a']);
   });
 
-  it('导航返回失败时回插补偿并返回 navigation-failed 且保留已关闭记录', async () => {
+  it('导航返回失败时回插补偿且守卫保留，返回 navigation-failed 携带已关闭记录', async () => {
     const target = tab('/a');
     const next = createHomeTab();
     const { commands, events, restored } = harness({
@@ -185,11 +185,11 @@ describe('createTabbarCommands closeTab', () => {
     });
     const result = await commands.closeTab('/a');
     assert.deepEqual(result, { ok: false, reason: 'navigation-failed', closed: [target] });
-    assert.deepEqual(events, ['confirm', 'store:close:/a', 'release:/a', 'navigate:/home', 'restore:/a']);
+    assert.deepEqual(events, ['confirm', 'store:close:/a', 'navigate:/home', 'restore:/a']);
     assert.deepEqual(restored, [[target]]);
   });
 
-  it('导航抛错时同样回插补偿并上报错误', async () => {
+  it('导航抛错时同样回插补偿且守卫保留并上报错误', async () => {
     const target = tab('/a');
     const next = createHomeTab();
     const { commands, errors, restored } = harness({
@@ -221,7 +221,7 @@ describe('createTabbarCommands closeOthers / closeAll', () => {
     });
     const result = await commands.closeOthers('/b');
     assert.equal(result.ok, true);
-    assert.deepEqual(events, ['confirm', 'store:close:edit,/c', 'release:edit,/c', 'navigate:/b']);
+    assert.deepEqual(events, ['confirm', 'store:close:edit,/c', 'navigate:/b', 'release:edit,/c']);
     assert.deepEqual(confirmed, [
       [
         { identity: 'edit', label: '编辑' },
@@ -239,7 +239,7 @@ describe('createTabbarCommands closeOthers / closeAll', () => {
     });
     const result = await commands.closeAll();
     assert.equal(result.ok, true);
-    assert.deepEqual(events, ['confirm', 'store:close:edit,/b', 'release:edit,/b', 'navigate:/home']);
+    assert.deepEqual(events, ['confirm', 'store:close:edit,/b', 'navigate:/home', 'release:edit,/b']);
   });
 });
 

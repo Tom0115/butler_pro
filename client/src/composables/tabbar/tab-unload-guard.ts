@@ -12,3 +12,10 @@ export function installTabUnloadGuard(): void {
   installed = true;
   window.addEventListener('beforeunload', onBeforeUnload);
 }
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    window.removeEventListener('beforeunload', onBeforeUnload);
+    installed = false;
+  });
+}

@@ -6,7 +6,6 @@ import {
   hasDirtyTabGuard,
   isTabDirty,
   registerTabGuard,
-  tabReplacementTargetOf,
   unregisterTabGuards,
 } from './tab-guard';
 
@@ -93,56 +92,5 @@ describe('hasDirtyTabGuard', () => {
     assert.equal(hasDirtyTabGuard(), true);
     unregisterTabGuards(['/b']);
     assert.equal(hasDirtyTabGuard(), false);
-  });
-});
-
-describe('tabReplacementTargetOf', () => {
-  const tabs = [
-    { fullPath: '/home' },
-    { fullPath: '/product' },
-    { fullPath: '/product/brand/edit?id=1', tabKey: 'ProductBrandEdit' },
-    { fullPath: '/sale/new', tabKey: 'SaleNew' },
-  ];
-
-  it('普通路由与切换到已有页签不触发替换确认', () => {
-    assert.equal(tabReplacementTargetOf({ fullPath: '/product', meta: { title: '商品管理' } }, tabs), null);
-    assert.equal(
-      tabReplacementTargetOf({ fullPath: '/sale/new', meta: { title: '销售开单', tabKey: 'SaleNew' } }, tabs),
-      null,
-    );
-  });
-
-  it('tabKey 首次打开与回访同一 fullPath 返回 null', () => {
-    assert.equal(
-      tabReplacementTargetOf({ fullPath: '/fresh/tab', meta: { title: '新页签', tabKey: 'Fresh' } }, tabs),
-      null,
-    );
-    assert.equal(
-      tabReplacementTargetOf({ fullPath: '/sale/new', meta: { title: '销售开单', tabKey: 'SaleNew' } }, tabs),
-      null,
-    );
-  });
-
-  it('同 tabKey 换 fullPath 命中已有签身份并带标题', () => {
-    assert.deepEqual(
-      tabReplacementTargetOf(
-        { fullPath: '/product/brand/edit?id=2', meta: { title: '品牌编辑', tabKey: 'ProductBrandEdit' } },
-        tabs,
-      ),
-      { identity: 'ProductBrandEdit', label: '品牌编辑' },
-    );
-  });
-
-  it('保存后脏态归零，替换目标不再进入确认名单', () => {
-    let dirty = true;
-    withGuard('ProductBrandEdit', () => dirty);
-    const target = tabReplacementTargetOf(
-      { fullPath: '/product/brand/edit?id=2', meta: { title: '品牌编辑', tabKey: 'ProductBrandEdit' } },
-      tabs,
-    );
-    assert.ok(target);
-    assert.equal(dirtyTabTargets([target]).length, 1);
-    dirty = false;
-    assert.deepEqual(dirtyTabTargets([target]), []);
   });
 });

@@ -3,9 +3,11 @@ import {
   discardTargetOf,
   findTabByIdentity,
   isClosable,
+  normalizeTabKey,
   tabIdentityOf,
   type TabDiscardTarget,
   type TabRecord,
+  type TabRouteInput,
 } from './model';
 
 export interface TabPlanContext {
@@ -90,4 +92,15 @@ export function refreshPlanStatus(context: TabPlanContext, plan: RefreshPlanRead
   const current = findTabByIdentity(context.tabs, plan.identity);
   if (!current) return 'missing';
   return current.fullPath === plan.fullPath ? 'current' : 'stale';
+}
+
+export function tabReplacementTargetOf(
+  route: TabRouteInput,
+  tabs: readonly TabRecord[],
+): TabDiscardTarget | null {
+  const tabKey = normalizeTabKey(route.meta.tabKey);
+  if (!tabKey) return null;
+  const existing = tabs.find((tab) => tab.tabKey === tabKey);
+  if (!existing || existing.fullPath === route.fullPath) return null;
+  return discardTargetOf(existing);
 }

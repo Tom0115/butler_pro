@@ -7,7 +7,7 @@
 ```
 model.ts        领域词汇：TabRecord / TabRouteInput / 身份与标题纯函数 / 形状校验（对外导出面，tab-guard.ts 直连）
 actions.ts      纯 reducer：TabSnapshot × 输入 → TabMutation（open/close/move/setEntity/restore）
-plan.ts         纯计划：close/refresh 计划产出 + 结构化事实复核（closePlanStatus / refreshPlanStatus）
+plan.ts         纯计划：close/refresh 计划产出 + 结构化事实复核（closePlanStatus / refreshPlanStatus）+ 换参替换判定（tabReplacementTargetOf，router.beforeEach 消费）
 refresh.ts      刷新两阶段状态机单点：ticks+phases 状态转移纯函数 + cachedTabNames 派生
 reconcile.ts    水合校正：按当前路由表重算字段、弃死签、去重、钉住稳定前置
 persistence.ts  版本信封存储（v1）：逐条严格形状校验、静默降级
@@ -16,7 +16,7 @@ internal.ts     能力端口：readContext / close / beginRefresh(RefreshClaim) 
 index.ts        Pinia 薄壳：响应式状态 + commit + cachedNames computed + 公共 API
 ```
 
-依赖方向单向向下：commands → internal/plan → actions/model/refresh；index 粘合全部；commands 不依赖 Pinia/vue-router（依赖注入 navigate/confirmDiscard/releaseGuards/onError）。
+依赖方向单向向下：commands → internal/plan → actions/model/refresh；index 粘合全部；commands 不依赖 Pinia/vue-router（依赖注入 navigate/confirmDiscard/releaseGuards/onError）。composables/tabbar 是守卫与绑定的外圈：tab-guard 注册表（组件级注册 + scope dispose，key 同为页签身份）、discard-dialog-gate 单活跃确认闸（新确认或新导航开始以取消语义收口挂起弹窗）、tab-unload-guard 全局 beforeunload——router.ts 经 plan.ts 的 tabReplacementTargetOf 接入换参判定，关闭族命令在导航成功后才释放守卫（导航失败回插时守卫保留）。
 
 ## 身份单键空间
 

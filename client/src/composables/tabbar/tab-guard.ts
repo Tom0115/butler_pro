@@ -1,7 +1,5 @@
 import { onScopeDispose } from 'vue';
-import { tabIdentityOf, type TabDiscardTarget } from '../../stores/tabbar/model';
-
-export type { TabDiscardTarget };
+import type { TabDiscardTarget } from '../../stores/tabbar/model';
 
 export type TabDirtyGetter = () => boolean;
 
@@ -44,27 +42,4 @@ export function hasDirtyTabGuard(): boolean {
     if (entry.isDirty()) return true;
   }
   return false;
-}
-
-export interface TabReplacementRoute {
-  fullPath: string;
-  meta?: {
-    title?: string;
-    tabKey?: string;
-  };
-}
-
-export function tabReplacementTargetOf(
-  route: TabReplacementRoute,
-  tabs: readonly { fullPath: string; tabKey?: string }[],
-): TabDiscardTarget | null {
-  const tabKey = route.meta?.tabKey;
-  if (!tabKey) return null;
-  const existing = tabs.find((tab) => tab.tabKey === tabKey);
-  if (!existing || existing.fullPath === route.fullPath) return null;
-  const label = route.meta?.title;
-  return {
-    identity: tabIdentityOf(existing),
-    ...(label ? { label } : {}),
-  };
 }

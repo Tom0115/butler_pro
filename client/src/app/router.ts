@@ -4,8 +4,8 @@ import AppLayout from '@/components/layout/AppLayout.vue';
 import Placeholder from '@/pages/Placeholder.vue';
 import Brand from '@/pages/product/Brand.vue';
 import BrandEdit from '@/pages/product/BrandEdit.vue';
-import { tabReplacementTargetOf } from '@/composables/tabbar/tab-guard';
-import { confirmTabDiscard } from '@/composables/tabbar/tab-discard-confirm';
+import { confirmTabDiscard, sweepDiscardDialog } from '@/composables/tabbar/tab-discard-confirm';
+import { tabReplacementTargetOf } from '@/stores/tabbar/plan';
 import { useTabbarStore } from '@/stores/tabbar';
 import { BRAND_EDIT_ROUTE, HOME_ROUTE_KEY, ROUTE_DEFS, type RouteKey } from './route-defs';
 
@@ -50,6 +50,11 @@ export const router = createRouter({
     },
     { path: '/:pathMatch(.*)*', redirect: { name: HOME_ROUTE_KEY } },
   ],
+});
+
+router.beforeEach(() => {
+  sweepDiscardDialog();
+  return true;
 });
 
 router.beforeEach(async (to) => {

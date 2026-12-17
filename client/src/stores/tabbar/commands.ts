@@ -103,11 +103,11 @@ export function createTabbarCommands(deps: TabbarCommandsDeps): TabbarCommands {
     if (closePlanStatus(deps.store.readContext(), plan) !== 'current') return failure('stale');
     const execution = deps.store.close(plan);
     if (execution.status === 'stale') return failure('stale');
-    deps.releaseGuards(execution.closed.map(tabIdentityOf));
     if (execution.jumpTo && !(await navigateSafely(execution.jumpTo.fullPath))) {
       deps.store.restoreTabs(execution.closed);
       return failure('navigation-failed', execution.closed);
     }
+    deps.releaseGuards(execution.closed.map(tabIdentityOf));
     return success(execution.closed);
   }
 
