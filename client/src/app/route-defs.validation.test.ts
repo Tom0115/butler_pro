@@ -75,6 +75,18 @@ describe('route-tables', () => {
     assert.ok(result.includes('tabkey-collision'));
   });
 
+  it('非导航表内路径 / 页签键重复命中对应 code', () => {
+    const result = tableCodes({
+      nav: ROUTE_DEFS,
+      nonNav: {
+        EditA: { path: '/edit', title: '编辑甲', tabKey: 'EditTab' },
+        EditB: { path: '/edit', title: '编辑乙', tabKey: 'EditTab' },
+      },
+    });
+    assert.ok(result.includes('non-nav-duplicate-path'));
+    assert.ok(result.includes('non-nav-duplicate-tabkey'));
+  });
+
   it('联合断言失败时抛错并列出问题', () => {
     assert.throws(
       () =>

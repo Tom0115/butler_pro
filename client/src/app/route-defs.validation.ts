@@ -18,6 +18,8 @@ export type RouteDefProblemCode =
   | 'duplicate-route-path'
   | 'non-nav-empty-path'
   | 'non-nav-empty-title'
+  | 'non-nav-duplicate-path'
+  | 'non-nav-duplicate-tabkey'
   | 'cross-table-path-conflict'
   | 'name-collision'
   | 'tabkey-collision';
@@ -60,12 +62,37 @@ export function validateRouteTables(tables: RouteTables = DEFAULT_ROUTE_TABLES):
     if (def.path) navPaths.set(def.path, routeKey);
   }
 
+  const nonNavPaths = new Map<string, string>();
+  const nonNavTabKeys = new Map<string, string>();
+
   for (const [routeKey, def] of Object.entries(tables.nonNav)) {
     if (!def.path) {
       problems.push({ code: 'non-nav-empty-path', message: `非导航路由路径为空: ${routeKey}` });
     }
     if (!def.title) {
       problems.push({ code: 'non-nav-empty-title', message: `非导航路由标题为空: ${routeKey}` });
+    }
+    if (def.path) {
+      const firstPathOwner = nonNavPaths.get(def.path);
+      if (firstPathOwner) {
+        problems.push({
+          code: 'non-nav-duplicate-path',
+          message: `非导航路由路径重复: ${def.path}（${firstPathOwner} / ${routeKey}）`,
+        });
+      } else {
+        nonNavPaths.set(def.path, routeKey);
+      }
+    }
+    if (def.tabKey) {
+      const firstTabKeyOwner = nonNavTabKeys.get(def.tabKey);
+      if (firstTabKeyOwner) {
+        problems.push({
+          code: 'non-nav-duplicate-tabkey',
+          message: `非导航路由页签键重复: ${def.tabKey}（${firstTabKeyOwner} / ${routeKey}）`,
+        });
+      } else {
+        nonNavTabKeys.set(def.tabKey, routeKey);
+      }
     }
     if (Object.hasOwn(tables.nav, routeKey)) {
       problems.push({ code: 'name-collision', message: `路由名冲突: ${routeKey}` });
