@@ -14,12 +14,13 @@
         ref="stripRef"
         class="strip relative flex w-full select-none items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         @wheel.prevent="onWheel"
-        @dragover.prevent="onStripDragOver"
       >
         <div
           v-for="tab in store.tabs"
           :key="tab.fullPath"
-          draggable="true"
+          data-tab-item="true"
+          :data-tab-identity="tabIdentityOf(tab)"
+          :data-tab-affix="tab.affix ? 'true' : 'false'"
           :data-active="store.isTabActive(tab) ? 'true' : 'false'"
           class="flex h-7 flex-none cursor-pointer select-none items-center gap-1 rounded-chip px-3 text-14 transition-colors"
           :class="
@@ -29,8 +30,6 @@
           "
           @click="!store.isTabActive(tab) && router.push(tab.fullPath)"
           @contextmenu.prevent="openContextMenu($event, tab)"
-          @dragstart="onDragStart(tab, $event)"
-          @dragend="onDragEnd"
         >
           <app-icon
             v-if="tab.affix"
@@ -45,6 +44,7 @@
             label="关闭页签"
             size="xs"
             tone="muted"
+            class="tab-close"
             @click.stop="closeAndNavigate(tab)"
           />
         </div>
@@ -80,8 +80,8 @@
 <script setup lang="ts">
 import { useTabbarStore, isClosable, tabIdentityOf, tabTitleOf, type TabRecord } from '@/stores/tabbar';
 import { useTabbarCommands } from '@/composables/tabbar/use-tabbar-commands';
-import { useTabbarAutoscroll } from './use-tabbar-autoscroll';
 import { useTabbarContextMenu } from './use-tabbar-context-menu';
+import { useTabbarDrag } from './use-tabbar-drag';
 
 defineOptions({ name: 'AppTabBar' });
 
@@ -91,6 +91,7 @@ const store = useTabbarStore();
 
 const stripRef = ref<HTMLElement | null>(null);
 const shellRef = ref<HTMLElement | null>(null);
+const { dragging } = useTabbarDrag(stripRef);
 
 function onWheel(e: WheelEvent) {
   const el = stripRef.value;
@@ -101,7 +102,7 @@ function onWheel(e: WheelEvent) {
 function scrollActiveIntoView() {
   const el = stripRef.value;
   const active = el?.querySelector<HTMLElement>('[data-active="true"]');
-  if (!el || !active || dragFullPath.value != null) return;
+  if (!el || !active || dragging.value) return;
   const shadowSize = parseFloat(getComputedStyle(el).getPropertyValue('--tabbar-shadow-size')) || 0;
   const margin = Math.max(shadowSize, Math.min(24, Math.max(8, el.clientWidth / 12)));
   const left = active.offsetLeft;
@@ -203,49 +204,6 @@ async function refreshCurrent() {
   if (!target) return;
   await commands.refreshTab(tabIdentityOf(target));
 }
-
-const dragFullPath = ref<string | null>(null);
-let lastDragX = 0;
-
-const autoscroll = useTabbarAutoscroll(stripRef, () => applyDropAt(lastDragX));
-
-function onDragStart(tab: TabRecord, e: DragEvent) {
-  dragFullPath.value = tab.fullPath;
-  if (e.dataTransfer) {
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', tab.title);
-  }
-}
-
-function resolveDropIndex(clientX: number): number | null {
-  const el = stripRef.value;
-  if (!el) return null;
-  const rect = el.getBoundingClientRect();
-  const x = Math.min(Math.max(clientX - rect.left + el.scrollLeft, 0), el.scrollWidth);
-  const tabs = Array.from(el.children) as HTMLElement[];
-  for (let i = 0; i < tabs.length; i++) {
-    if (tabs[i].offsetLeft + tabs[i].offsetWidth / 2 > x) return i;
-  }
-  return Math.max(tabs.length - 1, 0);
-}
-
-function applyDropAt(clientX: number) {
-  const target = resolveDropIndex(clientX);
-  const from = store.tabs.findIndex((t) => t.fullPath === dragFullPath.value);
-  if (target != null && from >= 0 && from !== target) store.moveTab(from, target);
-}
-
-function onStripDragOver(e: DragEvent) {
-  if (dragFullPath.value == null) return;
-  lastDragX = e.clientX;
-  autoscroll.update(e.clientX);
-  applyDropAt(e.clientX);
-}
-
-function onDragEnd() {
-  dragFullPath.value = null;
-  autoscroll.stop();
-}
 </script>
 
 <style scoped>
@@ -257,6 +215,10 @@ function onDragEnd() {
 .strip {
   scroll-padding-inline: var(--tabbar-shadow-size);
   scroll-timeline: --strip-scroll inline;
+}
+
+.tab-ghost {
+  opacity: 0.35;
 }
 
 .shadow-anchor {
