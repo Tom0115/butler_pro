@@ -18,36 +18,15 @@
         class="strip relative flex w-full select-none items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         @wheel.prevent="onWheel"
       >
-        <div
+        <tabbar-strip-item
           v-for="tab in store.tabs"
           :key="tab.fullPath"
-          v-bind="tabElementAttrs(tab, store.isTabActive(tab))"
-          class="flex h-7 flex-none cursor-pointer select-none items-center gap-1 rounded-chip px-3 text-14 transition-colors"
-          :class="
-            store.isTabActive(tab)
-              ? 'bg-primary-bg text-primary-text'
-              : 'text-secondary hover:bg-surface-hover hover:text-strong'
-          "
-          @click="!store.isTabActive(tab) && router.push(tab.fullPath)"
-          @contextmenu.prevent="openContextMenu($event, tab)"
-        >
-          <app-icon
-            v-if="tab.affix"
-            name="home"
-            class="text-14"
-          />
-          <span class="max-w-40 truncate">{{ tabTitleOf(tab) }}</span>
-          <app-icon-button
-            v-if="isClosable(tab)"
-            as="span"
-            name="x"
-            label="关闭页签"
-            size="xs"
-            tone="muted"
-            :class="TAB_CLOSE_CLASS"
-            @click.stop="closeAndNavigate(tab)"
-          />
-        </div>
+          :tab="tab"
+          :active="store.isTabActive(tab)"
+          @activate="activateTab"
+          @close="closeAndNavigate"
+          @contextmenu="openContextMenu"
+        />
       </div>
       <div
         v-if="overflowed"
@@ -78,14 +57,10 @@
 </template>
 
 <script setup lang="ts">
-import { useTabbarStore, isClosable, tabIdentityOf, tabTitleOf, type TabRecord } from '@/stores/tabbar';
+import { useTabbarStore, tabIdentityOf, type TabRecord } from '@/stores/tabbar';
 import { useTabbarCommands } from '@/composables/tabbar/use-tabbar-commands';
-import {
-  TAB_ACTIVE_SELECTOR,
-  TAB_CLOSE_CLASS,
-  TABBAR_SHADOW_MARGIN_VAR,
-  tabElementAttrs,
-} from './tabbar-dom';
+import TabbarStripItem from './TabbarStripItem.vue';
+import { TAB_ACTIVE_SELECTOR, TABBAR_SHADOW_MARGIN_VAR } from './tabbar-dom';
 import { useTabbarContextMenu } from './use-tabbar-context-menu';
 import { useTabbarDrag } from './use-tabbar-drag';
 import { useTabbarAutoScroll } from './use-tabbar-auto-scroll';
@@ -117,6 +92,10 @@ function onWheel(e: WheelEvent) {
 }
 
 const commands = useTabbarCommands();
+
+function activateTab(tab: TabRecord) {
+  void router.push(tab.fullPath);
+}
 
 const currentTab = computed(() => store.tabs.find((tab) => tab.fullPath === route.fullPath));
 const refreshingCurrent = computed(() => {
