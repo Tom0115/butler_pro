@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { NAV_ENTRIES } from './registry';
-import { badgeCountOf, findEntryByKey, pageTitle } from './selectors';
+import { badgeCountOf, findEntryByKey, findPanelByKey, pageTitle } from './selectors';
 
 describe('nav-selectors', () => {
   it('pageTitle 从事实表按 route 取显示名', () => {
@@ -24,5 +24,12 @@ describe('nav-selectors', () => {
     assert.equal(findEntryByKey(NAV_ENTRIES, 'home')?.key, 'home');
     assert.equal(findEntryByKey(NAV_ENTRIES, 'archive')?.key, 'archive');
     assert.equal(findEntryByKey(NAV_ENTRIES, 'unknown'), null);
+  });
+
+  it('findPanelByKey 仅返回 leaf/group 面板入口', () => {
+    assert.equal(findPanelByKey(NAV_ENTRIES, 'stock')?.key, 'stock');
+    assert.equal(findPanelByKey(NAV_ENTRIES, 'archive')?.key, 'archive');
+    assert.equal(findPanelByKey(NAV_ENTRIES, 'home'), null);
+    assert.equal(findPanelByKey(NAV_ENTRIES, 'unknown'), null);
   });
 });

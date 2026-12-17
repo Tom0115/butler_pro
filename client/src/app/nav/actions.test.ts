@@ -37,10 +37,4 @@ describe('runNavAction', () => {
     const handlers = {} as NavActionHandlers;
     assert.throws(() => runNavAction(handlers, 'sale-create'), /未注册动作/);
   });
-
-  it('拒绝异步 handler（明确同步契约）', () => {
-    const asyncHandler = (async () => undefined) as unknown as NavActionHandler;
-    const handlers = { ...({} as NavActionHandlers), 'sale-create': asyncHandler } as NavActionHandlers;
-    assert.throws(() => runNavAction(handlers, 'sale-create'), /必须同步/);
-  });
 });

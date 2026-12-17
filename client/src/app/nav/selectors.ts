@@ -1,8 +1,13 @@
-import type { NavBadgeCounts, NavEntry, NavPage } from './types';
+import type { NavBadgeCounts, NavEntry, NavEntryPanel, NavPage } from './types';
 import { ROUTE_DEFS } from '../route-defs';
 
 export function findEntryByKey(entries: readonly NavEntry[], key: string): NavEntry | null {
   return entries.find((entry) => entry.key === key) ?? null;
+}
+
+export function findPanelByKey(entries: readonly NavEntry[], key: string): NavEntryPanel | null {
+  const entry = findEntryByKey(entries, key);
+  return entry && entry.kind !== 'direct' ? entry : null;
 }
 
 export function pageTitle(page: NavPage): string {

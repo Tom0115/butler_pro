@@ -1,5 +1,6 @@
 import { isNavActionId } from './actions';
 import { isNavBadgeToken, type NavEntry, type NavPage, type NavSection } from './types';
+import type { RouteDefTable } from '../route-defs.validation';
 import { ROUTE_DEFS } from '../route-defs';
 
 export type NavProblemCode =
@@ -12,17 +13,12 @@ export type NavProblemCode =
   | 'empty-section-pages'
   | 'empty-group-sections'
   | 'unknown-quick-add'
-  | 'unknown-badge'
-  | 'empty-route-title'
-  | 'empty-route-path'
-  | 'duplicate-route-path';
+  | 'unknown-badge';
 
 export interface NavProblem {
   code: NavProblemCode;
   message: string;
 }
-
-export type RouteDefTable = Readonly<Record<string, { readonly path: string; readonly title: string }>>;
 
 function assertNever(value: never): never {
   throw new Error(`[nav-validation] 未处理入口类型: ${String(value)}`);
@@ -36,14 +32,6 @@ export function validateNavRegistry(
   const add = (code: NavProblemCode, message: string) => problems.push({ code, message });
   const keys = new Set<string>();
   const liveRoutes = new Set<string>();
-  const paths = new Map<string, string>();
-
-  for (const [routeKey, def] of Object.entries(routeDefs)) {
-    if (!def.title) add('empty-route-title', `路由标题为空: ${routeKey}`);
-    if (!def.path) add('empty-route-path', `路由路径为空: ${routeKey}`);
-    else if (paths.has(def.path)) add('duplicate-route-path', `路由路径重复: ${def.path}（${paths.get(def.path)} / ${routeKey}）`);
-    else paths.set(def.path, routeKey);
-  }
 
   const claim = (key: string, where: string) => {
     if (keys.has(key)) add('duplicate-key', `导航 key 重复: ${key}（${where}）`);

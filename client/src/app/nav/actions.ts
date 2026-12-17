@@ -19,9 +19,5 @@ export function isNavActionId(value: unknown): value is NavActionId {
 export function runNavAction(handlers: NavActionHandlers, actionId: NavActionId): void {
   const handler = handlers[actionId];
   if (typeof handler !== 'function') throw new Error(`[nav-actions] 未注册动作: ${actionId}`);
-  const result: unknown = handler();
-  if (result != null && typeof (result as PromiseLike<unknown>).then === 'function') {
-    void Promise.resolve(result).catch(() => undefined);
-    throw new Error(`[nav-actions] 动作 handler 必须同步: ${actionId}`);
-  }
+  handler();
 }

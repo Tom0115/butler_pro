@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createNavActionHandlers } from './action-handlers';
+import { createNavActionHandlers, type NavActionDeps } from './action-handlers';
 import { NAV_ACTION_IDS, runNavAction } from './actions';
 import { BRAND_EDIT_ROUTE } from '../route-defs';
+
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe('createNavActionHandlers', () => {
   function setup() {
@@ -31,5 +33,45 @@ describe('createNavActionHandlers', () => {
     runNavAction(handlers, 'customer-create');
     runNavAction(handlers, 'user-create');
     assert.deepEqual(notices, ['新增商品功能接入中', '新增客户功能接入中', '新增用户功能接入中']);
+  });
+
+  it('所有 handler 同步执行且返回 undefined', () => {
+    const { handlers } = setup();
+    for (const id of NAV_ACTION_IDS) {
+      assert.equal(handlers[id](), undefined);
+    }
+  });
+
+  it('handler 返回 thenable 时不抛出，rejection 转发给 onError', async () => {
+    const errors: unknown[] = [];
+    const handlers = createNavActionHandlers({
+      navigate: (() => Promise.reject(new Error('boom'))) as unknown as NavActionDeps['navigate'],
+      notify: () => undefined,
+      onError: (error) => errors.push(error),
+    });
+    assert.doesNotThrow(() => runNavAction(handlers, 'sale-create'));
+    await flush();
+    assert.equal(errors.length, 1);
+    assert.equal((errors[0] as Error).message, 'boom');
+  });
+
+  it('未提供 onError 时缺省走 console.error', async () => {
+    const original = console.error;
+    const calls: unknown[][] = [];
+    console.error = (...args: unknown[]) => {
+      calls.push(args);
+    };
+    try {
+      const handlers = createNavActionHandlers({
+        navigate: (() => Promise.reject(new Error('boom'))) as unknown as NavActionDeps['navigate'],
+        notify: () => undefined,
+      });
+      runNavAction(handlers, 'sale-create');
+      await flush();
+    } finally {
+      console.error = original;
+    }
+    assert.equal(calls.length, 1);
+    assert.equal((calls[0][1] as Error).message, 'boom');
   });
 });

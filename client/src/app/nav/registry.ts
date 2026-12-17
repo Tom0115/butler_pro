@@ -82,8 +82,6 @@ export const NAV_ENTRIES = [
   },
 ] as const satisfies readonly NavEntry[];
 
-export type NavEntryKey = (typeof NAV_ENTRIES)[number]['key'];
-
 export function assertNavRegistry(entries: readonly NavEntry[] = NAV_ENTRIES): void {
   const problems = validateNavRegistry(entries);
   if (problems.length) {

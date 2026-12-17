@@ -9,7 +9,7 @@ const codes = (entries: readonly NavEntry[], routeDefs?: Parameters<typeof valid
   validateNavRegistry(entries, routeDefs).map((problem) => problem.code);
 
 describe('NAV_ENTRIES', () => {
-  it('断言通过（key 全局唯一 / 路由恰好各挂一次 / 结构非空 / route-defs 合法）', () => {
+  it('断言通过（key 全局唯一 / 路由恰好各挂一次 / 结构非空）', () => {
     assert.doesNotThrow(() => assertNavRegistry());
     assert.deepEqual(codes(NAV_ENTRIES), []);
   });
@@ -96,20 +96,5 @@ describe('NAV_ENTRIES', () => {
     assert.ok(result.includes('unknown-route'));
     assert.ok(result.includes('unknown-quick-add'));
     assert.ok(result.includes('unknown-badge'));
-  });
-
-  it('route-defs 空标题 / 空路径 / 重复路径命中对应 code', () => {
-    const entries: NavEntry[] = [
-      { kind: 'direct', key: 'a', label: 'A', icon: 'home', route: 'Home' },
-    ];
-    const routeDefs = {
-      Home: { path: '/dup', title: '' },
-      Other: { path: '/dup', title: '其他' },
-      Blank: { path: '', title: '空白' },
-    };
-    const result = codes(entries, routeDefs);
-    assert.ok(result.includes('empty-route-title'));
-    assert.ok(result.includes('duplicate-route-path'));
-    assert.ok(result.includes('empty-route-path'));
   });
 });
