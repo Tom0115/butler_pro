@@ -82,6 +82,7 @@ import { useTabbarStore, isClosable, tabIdentityOf, tabTitleOf, type TabRecord }
 import { useTabbarCommands } from '@/composables/tabbar/use-tabbar-commands';
 import { useTabbarContextMenu } from './use-tabbar-context-menu';
 import { useTabbarDrag } from './use-tabbar-drag';
+import { useTabbarAutoScroll } from './use-tabbar-auto-scroll';
 
 defineOptions({ name: 'AppTabBar' });
 
@@ -92,63 +93,16 @@ const store = useTabbarStore();
 const stripRef = ref<HTMLElement | null>(null);
 const shellRef = ref<HTMLElement | null>(null);
 const { dragging } = useTabbarDrag(stripRef);
+const { scrollActiveIntoView } = useTabbarAutoScroll(stripRef, {
+  activeSelector: '[data-tab-item="true"][data-active="true"]',
+  marginVar: '--tabbar-shadow-size',
+  isPaused: () => dragging.value,
+});
 
 function onWheel(e: WheelEvent) {
   const el = stripRef.value;
   if (!el || el.scrollWidth <= el.clientWidth) return;
   el.scrollLeft += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-}
-
-let stripScrollSettleTimer: ReturnType<typeof setTimeout> | null = null;
-let stripScrollSettleToken = 0;
-
-function cancelStripScrollSettle() {
-  stripScrollSettleToken += 1;
-  if (stripScrollSettleTimer) {
-    clearTimeout(stripScrollSettleTimer);
-    stripScrollSettleTimer = null;
-  }
-}
-
-function scheduleStripScrollSettle(el: HTMLElement, target: number) {
-  cancelStripScrollSettle();
-  const token = stripScrollSettleToken;
-  stripScrollSettleTimer = setTimeout(() => {
-    stripScrollSettleTimer = null;
-    if (token !== stripScrollSettleToken) return;
-    if (Math.abs(el.scrollLeft - target) <= 1) return;
-    el.scrollTo({ left: target });
-  }, 1000);
-}
-
-function scrollActiveIntoView() {
-  const el = stripRef.value;
-  const active = el?.querySelector<HTMLElement>('[data-active="true"]');
-  if (!el || !active || dragging.value) {
-    cancelStripScrollSettle();
-    return;
-  }
-  const shadowSize = parseFloat(getComputedStyle(el).getPropertyValue('--tabbar-shadow-size')) || 0;
-  const margin = Math.max(shadowSize, Math.min(24, Math.max(8, el.clientWidth / 12)));
-  const left = active.offsetLeft;
-  const right = left + active.offsetWidth;
-  const maxScrollLeft = el.scrollWidth - el.clientWidth;
-  let target: number | undefined;
-  if (left - margin < el.scrollLeft) target = Math.max(left - margin, 0);
-  else if (right + margin > el.scrollLeft + el.clientWidth)
-    target = Math.min(right - el.clientWidth + margin, maxScrollLeft);
-  if (target === undefined) {
-    cancelStripScrollSettle();
-    return;
-  }
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduceMotion) {
-    cancelStripScrollSettle();
-    el.scrollTo({ left: target });
-    return;
-  }
-  el.scrollTo({ left: target, behavior: 'smooth' });
-  scheduleStripScrollSettle(el, target);
 }
 
 const SCROLL_TIMELINE_SUPPORTED = CSS.supports('animation-timeline', 'scroll()');
@@ -216,7 +170,6 @@ watch(
 );
 
 onBeforeUnmount(() => {
-  cancelStripScrollSettle();
   boxObserver?.disconnect();
   fadeObserver?.disconnect();
   boxObserver = null;
