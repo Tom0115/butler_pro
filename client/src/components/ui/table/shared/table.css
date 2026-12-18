@@ -116,7 +116,7 @@
   color: var(--pt-th-text);
   text-align: left;
   user-select: none;
-  border-bottom: 1px solid var(--pt-border);
+  border-bottom: 1px solid var(--pt-hairline);
 }
 
 .pt-body {

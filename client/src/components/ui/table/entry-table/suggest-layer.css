@@ -91,7 +91,7 @@
   color: var(--pt-th-text);
   text-align: left;
   white-space: nowrap;
-  border-bottom: 1px solid var(--pt-border);
+  border-bottom: 1px solid var(--pt-hairline);
 }
 
 .pt-suggest-table td {
