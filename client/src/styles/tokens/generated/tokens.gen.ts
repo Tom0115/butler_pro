@@ -125,11 +125,11 @@ export const semantic = {
     "divider": "rgba(35, 42, 48, 0.12)"
   },
   "stroke": {
-    "control": "rgba(35, 42, 48, 0.16)",
+    "control": "rgba(35, 42, 48, 0.18)",
     "controlDisabled": "rgba(35, 42, 48, 0.08)",
-    "controlHover": "rgba(35, 42, 48, 0.22)",
+    "controlHover": "rgba(35, 42, 48, 0.24)",
     "focus": "#3271d2",
-    "focusRing": "rgba(50, 113, 210, 0.2)"
+    "focusRing": "rgba(50, 113, 210, 0.3)"
   },
   "primary": {
     "base": "#3271d2",

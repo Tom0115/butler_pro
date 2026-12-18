@@ -100,11 +100,11 @@
   --bp-icon-inverse-weak: #c7cdd2;
   --bp-line-hairline: rgba(35, 42, 48, 0.06);
   --bp-line-divider: rgba(35, 42, 48, 0.12);
-  --bp-stroke-control: rgba(35, 42, 48, 0.16);
+  --bp-stroke-control: rgba(35, 42, 48, 0.18);
   --bp-stroke-control-disabled: rgba(35, 42, 48, 0.08);
-  --bp-stroke-control-hover: rgba(35, 42, 48, 0.22);
+  --bp-stroke-control-hover: rgba(35, 42, 48, 0.24);
   --bp-stroke-focus: #3271d2;
-  --bp-stroke-focus-ring: rgba(50, 113, 210, 0.2);
+  --bp-stroke-focus-ring: rgba(50, 113, 210, 0.3);
   --bp-primary: #3271d2;
   --bp-primary-hover: #4989e6;
   --bp-primary-pressed: #1e55ab;
