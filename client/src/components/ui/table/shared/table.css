@@ -1,7 +1,7 @@
 .pt-root {
   --pt-border: var(--bp-line-divider);
   --pt-border-weak: var(--bp-line-divider);
-  --pt-th-bg: var(--bp-surface-sunken);
+  --pt-th-bg: var(--bp-surface-header);
   --pt-primary: var(--bp-primary);
   --pt-error: var(--bp-error);
   --pt-error-text: var(--bp-error-text);

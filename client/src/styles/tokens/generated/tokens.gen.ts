@@ -84,6 +84,7 @@ export const semantic = {
     "canvas": "#f5f7f9",
     "card": "#ffffff",
     "elevated": "#ffffff",
+    "header": "#f5f7f9",
     "sunken": "#eaedf0",
     "hover": "#eaedf0",
     "pressed": "#dce0e4",
@@ -116,9 +117,9 @@ export const semantic = {
     "inverseWeak": "#c7cdd2"
   },
   "line": {
-    "divider": "#dce0e4",
-    "control": "#c7cdd2",
-    "controlHover": "#a1a8af",
+    "divider": "#eaedf0",
+    "control": "#dce0e4",
+    "controlHover": "#c7cdd2",
     "interactive": "#3272d3",
     "focusRing": "rgba(50, 114, 211, 0.2)"
   },

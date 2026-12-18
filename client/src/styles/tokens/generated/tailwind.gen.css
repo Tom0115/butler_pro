@@ -17,6 +17,7 @@
   --color-canvas: var(--bp-surface-canvas);
   --color-surface: var(--bp-surface-card);
   --color-surface-elevated: var(--bp-surface-elevated);
+  --color-surface-header: var(--bp-surface-header);
   --color-surface-sunken: var(--bp-surface-sunken);
   --color-surface-hover: var(--bp-surface-hover);
   --color-surface-pressed: var(--bp-surface-pressed);

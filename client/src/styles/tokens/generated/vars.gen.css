@@ -69,6 +69,7 @@
   --bp-surface-canvas: #f5f7f9;
   --bp-surface-card: #ffffff;
   --bp-surface-elevated: #ffffff;
+  --bp-surface-header: #f5f7f9;
   --bp-surface-sunken: #eaedf0;
   --bp-surface-hover: #eaedf0;
   --bp-surface-pressed: #dce0e4;
@@ -95,9 +96,9 @@
   --bp-icon-disabled: #a1a8af;
   --bp-icon-inverse: #ffffff;
   --bp-icon-inverse-weak: #c7cdd2;
-  --bp-line-divider: #dce0e4;
-  --bp-line-control: #c7cdd2;
-  --bp-line-control-hover: #a1a8af;
+  --bp-line-divider: #eaedf0;
+  --bp-line-control: #dce0e4;
+  --bp-line-control-hover: #c7cdd2;
   --bp-line-interactive: #3272d3;
   --bp-line-focus-ring: rgba(50, 114, 211, 0.2);
   --bp-primary: #3272d3;

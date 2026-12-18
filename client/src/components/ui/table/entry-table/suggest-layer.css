@@ -6,7 +6,7 @@
   --pt-border: var(--bp-line-divider);
   --pt-primary: var(--bp-primary);
   --pt-highlight-bg: var(--bp-primary-bg);
-  --pt-th-bg: var(--bp-surface-sunken);
+  --pt-th-bg: var(--bp-surface-header);
   --pt-text: var(--bp-ink-body);
   --pt-text-weak: var(--bp-ink-aux);
   --pt-hairline: var(--bp-line-divider);

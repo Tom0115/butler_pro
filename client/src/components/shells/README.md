@@ -13,7 +13,7 @@
 
 - 根：`h-full min-h-0 flex flex-col overflow-hidden rounded-container border border-divider bg-surface`，无阴影。
 - 顶栏 / 底栏：`px-4 py-3`，分别以 `border-b` / `border-t` 发丝线与内容分隔。
-- 表格不再套第二层边框/圆角；表头 `bg-surface-sunken` 通栏，空数据区也落在白面上。
+- 表格不再套第二层边框/圆角；表头 `bg-surface-header` 通栏，空数据区也落在白面上。
 - 宽度类必须写在包装 div：naive 组件自身宽度样式会盖掉工具类，`n-input` / `n-select` 外层包 `w-*` 容器。
 - 内容区靠 `min-h-0 flex-1` 收缩，表格内部滚动；壳本身不滚动。
 

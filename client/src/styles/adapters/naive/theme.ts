@@ -31,7 +31,7 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       modalColor: surface.elevated,
       popoverColor: surface.elevated,
       tableColor: surface.card,
-      tableHeaderColor: surface.sunken,
+      tableHeaderColor: surface.header,
       inputColor: surface.card,
       inputColorDisabled: surface.disabled,
       actionColor: surface.sunken,
@@ -153,7 +153,7 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       textColorPressedCheckable: ink.body,
     },
     DataTable: {
-      thColor: surface.sunken,
+      thColor: surface.header,
       thTextColor: ink.secondary,
       thFontWeight: scale.fontWeight.strong,
       tdColorHover: surface.hover,
