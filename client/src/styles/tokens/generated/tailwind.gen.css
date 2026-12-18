@@ -47,6 +47,7 @@
   --color-hairline: var(--bp-line-hairline);
   --color-divider: var(--bp-line-divider);
   --color-control: var(--bp-line-control);
+  --color-control-disabled: var(--bp-line-control-disabled);
   --color-control-hover: var(--bp-line-control-hover);
   --color-interactive: var(--bp-line-interactive);
   --color-focus-ring: var(--bp-line-focus-ring);

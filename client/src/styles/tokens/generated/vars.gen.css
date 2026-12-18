@@ -74,7 +74,7 @@
   --bp-surface-hover: rgba(35, 42, 48, 0.045);
   --bp-surface-pressed: rgba(35, 42, 48, 0.08);
   --bp-surface-selected: #e1eeff;
-  --bp-surface-disabled: #eaedf0;
+  --bp-surface-disabled: #f5f7f9;
   --bp-surface-inverse: #232a30;
   --bp-surface-inverse-deep: #0d151b;
   --bp-surface-mask: rgba(13, 21, 27, 0.5);
@@ -99,6 +99,7 @@
   --bp-line-hairline: rgba(35, 42, 48, 0.06);
   --bp-line-divider: rgba(35, 42, 48, 0.1);
   --bp-line-control: rgba(35, 42, 48, 0.16);
+  --bp-line-control-disabled: rgba(35, 42, 48, 0.08);
   --bp-line-control-hover: rgba(35, 42, 48, 0.22);
   --bp-line-interactive: #3272d3;
   --bp-line-focus-ring: rgba(50, 114, 211, 0.2);

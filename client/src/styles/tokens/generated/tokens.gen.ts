@@ -89,7 +89,7 @@ export const semantic = {
     "hover": "rgba(35, 42, 48, 0.045)",
     "pressed": "rgba(35, 42, 48, 0.08)",
     "selected": "#e1eeff",
-    "disabled": "#eaedf0",
+    "disabled": "#f5f7f9",
     "inverse": "#232a30",
     "inverseDeep": "#0d151b",
     "mask": "rgba(13, 21, 27, 0.5)",
@@ -120,6 +120,7 @@ export const semantic = {
     "hairline": "rgba(35, 42, 48, 0.06)",
     "divider": "rgba(35, 42, 48, 0.1)",
     "control": "rgba(35, 42, 48, 0.16)",
+    "controlDisabled": "rgba(35, 42, 48, 0.08)",
     "controlHover": "rgba(35, 42, 48, 0.22)",
     "interactive": "#3272d3",
     "focusRing": "rgba(50, 114, 211, 0.2)"
