@@ -9,14 +9,13 @@
   }
 
   .tab-drag-fallback[data-active='false'] {
-    background-color: var(--bp-surface-card);
+    background-color: var(--bp-plane-card);
   }
 }
 
 @layer base {
   html {
     color-scheme: light;
-    scrollbar-gutter: stable;
   }
 
   html,
@@ -26,7 +25,7 @@
   }
 
   body {
-    background-color: var(--bp-surface-canvas);
+    background-color: var(--bp-plane-canvas);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }

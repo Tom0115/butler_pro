@@ -153,7 +153,7 @@
 }
 
 .col-settings-row.is-drag-clone {
-  background: var(--bp-surface-card);
+  background: var(--bp-plane-card);
   box-shadow: var(--bp-elevation-overlay);
 }
 

@@ -110,8 +110,8 @@ styles/tokens/
   palette.gen.ts  生成物：六阶 hex（L0 色阶）——naive 主题与图表消费具体 hex（naive 对颜色做 JS 运算，不能传 var()）
   tiers.ts      L1 档位：字体双族（system-ui 栈 + mono 栈）、字号 11-30 十档（行高成对）、间距 2-48、
                 圆角 xs/sm/md/lg/xl = 4/6/8/12/16、影四档 none/xs/sm/md/lg、动效 120/200/300 + ease、层级五档（密度组/表格刻度随组件接入补入）
-  derive.ts     withAlpha（surface-mask = 950@50%；surface-veil-hover/pressed = 墨 900@8%/12% 态层纱——容器上小控件悬停/按压反馈；旧 focusRing 与 withWhite 10% 混白均已退役）
-  semantic.ts   L2 语义层：surface / ink / icon（ink 镜像意图名，值同 ink）/ line / 五 hue 四态（base 600·hover 500·pressed 700·bg 100·surface 50·border 200·text 700）/ elevation / corner
+  derive.ts     withAlpha（plane-mask = 950@50%；state-veil-hover/pressed = 墨 900@8%/12% 态层纱——容器上小控件悬停/按压反馈；旧 focusRing 与 withWhite 10% 混白均已退役）
+  semantic.ts   L2 语义层，按概念分族（每族封闭、族内同构、只回答一个问题）：plane 静态面（这块底是什么）/ state 交互反馈面（这块现在的状态是什么）/ ink / icon（ink 镜像意图名，值同 ink）/ line 结构线（hairline/divider，永不带色、永无 hover）/ stroke 控件线（control/controlDisabled/controlHover/focus/focusRing——控件边界与焦点，带色与交互态只在这里）/ 五 hue 四态（base 600·hover 500·pressed 700·bg 100·surface 50·border 200·text 700）/ elevation / corner；2026-12-18 重划：surface 族拆 plane+state、line 族拆 line+stroke，死 token line.interactive 退役，工具类名一律编码家族（bg-plane-card/border-line-divider）
   registry.ts   登记表：semantic → --color-* 工具类名（坑 57：文字色裸名 --color-strong→text-strong；hue 四态 base 取裸名 --color-primary→bg-primary）
   index.ts      汇出口（'@/styles/tokens' 解析目标）
     ├─→ scripts/theme-vars-cli.ts（node 24 原生跑 .ts）驱动 scripts/theme-vars-lib.ts 渲染三生成物（committed）：
@@ -137,8 +137,10 @@ styles/tokens/
 
 | 族 | var（--bp-*） | 工具类 |
 |---|---|---|
-| 面 | surface-canvas(50)/surface(白卡)/surface-elevated(浮层白)/surface-header(50 混白50%≈#fafbfc，须不透明实色——sticky 表头不透滚动内容)/surface-sunken(100)/surface-hover(墨900@4.5%)/surface-pressed(墨900@8%)/surface-selected(primary-100)/surface-disabled(50)/surface-inverse(900)/surface-inverse-deep(950)/surface-mask/veil-hover(墨纱8%)/veil-pressed(墨纱12%) | bg-canvas、bg-surface、bg-surface-elevated、bg-surface-header、bg-surface-sunken、bg-surface-hover、bg-surface-pressed、bg-surface-selected、bg-surface-disabled、bg-surface-inverse、bg-surface-inverse-deep、bg-surface-mask、bg-surface-veil-hover、bg-surface-veil-pressed |
-| 线 | line-hairline(墨900@6%)/line-divider(墨900@10%)/line-control(墨900@16%)/line-control-disabled(墨900@8%)/line-control-hover(墨900@22%)/line-interactive(primary-600)/line-focus-ring(primary-600@20%)（透明墨线压宿主面重量恒定；hairline=表格行线/内部分隔，divider=壳边/区域分割，control=控件静止边，control-disabled=禁用控件边（须弱于启用边）；naive 控件 hover/focus 由 common 五色派生品牌色；control-hover 供自绘件） | border-hairline、border-divider、border-control、border-control-disabled、border-control-hover、border-interactive、ring-focus-ring |
+| 面（plane 静态面） | plane-canvas(50)/plane-card(白卡)/plane-elevated(浮层白)/plane-header(50 混白50%≈#fafbfc，须不透明实色——sticky 表头不透滚动内容)/plane-sunken(100)/plane-inverse(900)/plane-inverse-deep(950)/plane-mask(950@50%) | bg-plane-canvas、bg-plane-card、bg-plane-elevated、bg-plane-header、bg-plane-sunken、bg-plane-inverse、bg-plane-inverse-deep、bg-plane-mask |
+| 态（state 反馈面） | state-hover(墨900@4.5%)/state-pressed(墨900@8%)/state-selected(primary-100)/state-disabled(50)/state-veil-hover(墨纱8%)/state-veil-pressed(墨纱12%)——只回答"这块现在的状态是什么"，静态底归 plane | bg-state-hover、bg-state-pressed、bg-state-selected、bg-state-disabled、bg-state-veil-hover、bg-state-veil-pressed |
+| 结构线（line，永不带色、永无 hover） | line-hairline(墨900@6%)=表格行线/面板内部分隔/表头下沿；line-divider(墨900@10%)=壳边/区域分割/汇总行顶线/固定列缘（透明墨线压宿主面重量恒定；带色与交互态归 stroke 族） | border-line-hairline、border-line-divider |
+| 控件线（stroke） | stroke-control(墨900@16%)/stroke-control-disabled(墨900@8%，须弱于启用边)/stroke-control-hover(墨900@22%，供自绘件；naive 控件 hover/focus 由 common 五色派生品牌色)/stroke-focus(primary-600，全站唯一常驻色线)/stroke-focus-ring(primary-600@20%) | border-stroke-control、border-stroke-control-disabled、border-stroke-control-hover、border-stroke-focus、ring-stroke-focus-ring |
 | 字 | strong(900)/body(900)/label(700)/secondary(600)/aux(500)/placeholder(500)/disabled(400)/inverse/inverse-weak(300) | text-strong、text-body、text-label、text-secondary、text-aux、text-placeholder、text-disabled、text-inverse、text-inverse-weak |
 | 图标 | icon 镜像 ink 全部档位逐名同值；语义图标=五 hue text 槽（判定与档位见 §A「图标」） | text-icon-strong、text-icon-secondary、text-icon-placeholder、text-icon-disabled、text-icon-inverse、text-icon-inverse-weak |
 | 状态 | 五 hue 四态七槽：primary/success/warning/error/info 的 base(600)/hover(500)/pressed(700)/bg(100)/tint(50)/border(200)/text(700) | bg-primary(-hover/-pressed/-bg/-tint/-border)、text-primary-text、border-primary-border（五 hue 同构） |
@@ -155,7 +157,7 @@ styles/tokens/
 ### 使用规则
 
 - **颜色禁散写**：模板只写语义类或 `var(--bp-*)`。色板族（zinc-/blue-…数字阶）与 bg-white/text-white **禁用**（check-client-tokens 规则二/三）——直写即绕过语义层，暗色/换肤全站漏改。hex 唯一合法位置 `styles/`（tokens/ 为参数源）。
-- **微件悬停底=态层纱（M3 state layer）**：容器自身的悬停/按压底（列表行/选项/页签药丸）走 `surface-hover`（墨 900@4.5%）/`surface-pressed`（墨 900@8%）透明墨档——行跟踪必须轻于行线 hairline(6%)；容器上的小控件反馈（图标钮/页签关闭钮/行内清除等小命中盒）一律 `bg-surface-veil-hover`（墨 900@8%）/按压 `bg-surface-veil-pressed`（12%）——半透明纱叠宿主面合成出同族加深一步，一 token 吃所有容器状态（白/灰/主色 100/任意 tint 自动成立），**禁止按宿主面给微件配底色档**；纱深浅只动全局 alpha 一处旋钮。
+- **微件悬停底=态层纱（M3 state layer）**：容器自身的悬停/按压底（列表行/选项/页签药丸）走 `state-hover`（墨 900@4.5%）/`state-pressed`（墨 900@8%）透明墨档——行跟踪必须轻于行线 hairline(6%)；容器上的小控件反馈（图标钮/页签关闭钮/行内清除等小命中盒）一律 `bg-state-veil-hover`（墨 900@8%）/按压 `bg-state-veil-pressed`（12%）——半透明纱叠宿主面合成出同族加深一步，一 token 吃所有容器状态（白/灰/主色 100/任意 tint 自动成立），**禁止按宿主面给微件配底色档**；纱深浅只动全局 alpha 一处旋钮。
 - **宽度写在包装层**：naive 自身样式是未分层 CSS（.n-select 自带 width:100%），压过 @layer utilities 的宽度类——n-select 等组件上直接写 w-* 会静默失效（坑 237）；宽度一律写在包装 div。
 - **间距一律刻度类**：`--spacing: 4px` 基准下 p-4=16、gap-2=8、py-0.5=2——布局节奏 4/8/12/16/20/24/32/40/48，2 只作光学微调；节奏任意值禁用（规则六）。**结构常量只进 layout 组**：壳层尺寸（header/tabbar 高、侧栏宽度）单源于 `spec/scale.ts` layout 组，模板消费具名类（h-header/h-tabbar/w-sidebar）、JS 消费 `scale.layout.*` 数值，禁再散写 `w-[Npx]`/`h-[Npx]` 任意值；新增壳层尺寸先进组再消费，编译期经 tokens:build/check 守护。
 - **字号只用九档 text-11…30**（11/12/13/14/16/18/20/24/30，行高自动成对），不写 `text-[Npx]`（40px 登录 hero 例外）；字重只用 400/500/600/800。**角色映射**：大标题/数字看板 `30`、页面标题 `24`、区块标题 `20`、节标题 `18`、强调正文/卡片标题 `16`、默认正文/表单 `14`、密集表格单元格 `13`（DataTable 已钉）、标签/caption/Tag `12`、单行 meta `11`。**11px 边界**：仅限单行、以数字/拉丁字符为主的内容（时间戳、单号、ID、条码、表尾合计），禁止用于中文标签或多行段落。
@@ -171,7 +173,7 @@ styles/tokens/
 
 ### 壳分型与页面骨架
 
-- 新前端 `client/src/components/shells/`：列表页统一 `<list-shell>`（单层白面 `bg-surface` + `border-divider` + `rounded-container`，无阴影；`toolbar` / `toolbar-right` / `footer` 槽；表格 `:bordered="false"` 通栏贴面；内容区 `min-h-0 flex-1` 内部滚动），表单页统一 `<form-shell>`（同白面；内容区 `px-8 py-6` 居中限宽、内部滚动，`footer` 固定底栏），契约见 `client/src/components/shells/README.md`。`AppLayout` 内容区只提供 8px 外灰缝（`p-2`）与 `bg-canvas`，不包白卡；页面禁止自写内容内边距或套第二层白卡。单据页 DocShell 待迁移时按同口径补。
+- 新前端 `client/src/components/shells/`：列表页统一 `<list-shell>`（单层白面 `bg-plane-card` + `border-line-divider` + `rounded-container`，无阴影；`toolbar` / `toolbar-right` / `footer` 槽；表格 `:bordered="false"` 通栏贴面；内容区 `min-h-0 flex-1` 内部滚动），表单页统一 `<form-shell>`（同白面；内容区 `px-8 py-6` 居中限宽、内部滚动，`footer` 固定底栏），契约见 `client/src/components/shells/README.md`。`AppLayout` 内容区只提供 8px 外灰缝（`p-2`）与 `bg-plane-canvas`，不包白卡；页面禁止自写内容内边距或套第二层白卡。单据页 DocShell 待迁移时按同口径补。
 - 旧版三壳（`legacy-client/src/components/shells/` 的 ListShell/FormShell/DocShell，内容内边距 16/60-30/20 档）仅作历史参考，新前端刻度统一走 token：外灰缝 8、列表横向 16 / 纵向 12、圆角 `rounded-container`。
 - 表单内容限宽 `max-w-form`（1040）/ `max-w-form-narrow`（720）；单据卡 `max-w-doc`（1160）。
 - naive 组件 DOM 不吃 scoped 样式（坑 ㉞）：只能声明式 props、attrs 内联样式、或其自有 `--n-*` 变量。

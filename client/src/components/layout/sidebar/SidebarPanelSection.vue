@@ -1,7 +1,7 @@
 <template>
   <div class="flex w-sidebar-panel-column flex-col gap-2">
     <p
-      class="border-b border-divider px-2 pt-0.5 pb-1.5 text-14 text-secondary"
+      class="border-b border-line-divider px-2 pt-0.5 pb-1.5 text-14 text-secondary"
     >
       {{ section.title }}
     </p>

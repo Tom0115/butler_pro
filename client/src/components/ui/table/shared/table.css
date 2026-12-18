@@ -1,7 +1,7 @@
 .pt-root {
   --pt-border: var(--bp-line-divider);
   --pt-border-weak: var(--bp-line-hairline);
-  --pt-th-bg: var(--bp-surface-header);
+  --pt-th-bg: var(--bp-plane-header);
   --pt-th-text: var(--bp-ink-label);
   --pt-primary: var(--bp-primary);
   --pt-error: var(--bp-error);
@@ -25,7 +25,7 @@
 .pt-root.mode-entry {
   --pt-row-h: 34px;
   --pt-cell-pad-x: 8px;
-  --pt-row-hover: var(--bp-surface-hover);
+  --pt-row-hover: var(--bp-state-hover);
   --pt-hairline: var(--pt-border-weak);
   --pt-entry-cap: max(calc(100dvh - 380px), calc(var(--pt-row-h) * 4 + var(--pt-summary-h) + 2px));
   max-height: var(--pt-entry-cap);
@@ -39,7 +39,7 @@
 .pt-root.mode-display {
   --pt-row-h: 40px;
   --pt-cell-pad-x: 12px;
-  --pt-row-hover: var(--bp-surface-hover);
+  --pt-row-hover: var(--bp-state-hover);
   --pt-hairline: var(--bp-line-hairline);
 }
 
@@ -57,7 +57,7 @@
   min-height: 0;
   overflow: auto;
   contain: inline-size;
-  background: var(--bp-surface-card);
+  background: var(--bp-plane-card);
   scroll-padding-top: var(--pt-row-h);
   scroll-padding-left: calc(var(--pt-sel-w, 0px) + var(--pt-idx-w, 0px));
   position: relative;
@@ -123,7 +123,7 @@
   overflow: hidden;
   border: 1px solid var(--pt-border-weak);
   border-radius: var(--bp-corner-container);
-  background: var(--bp-surface-card);
+  background: var(--bp-plane-card);
 }
 
 .pt-root.has-summary .pt-body {
@@ -320,7 +320,7 @@
   text-align: center;
   color: var(--pt-lead-color);
   position: sticky;
-  background-color: var(--bp-surface-card);
+  background-color: var(--bp-plane-card);
 }
 
 .pt-table th.pt-lead {
@@ -342,7 +342,7 @@
 }
 
 .pt-table td.pt-idx {
-  background-color: var(--bp-surface-card);
+  background-color: var(--bp-plane-card);
 }
 
 .pt-idx-num {
@@ -403,7 +403,7 @@
 }
 
 .pt-root.mode-entry .pt-table tbody tr.is-row-active td.pt-cell.is-active {
-  background-color: var(--bp-surface-card);
+  background-color: var(--bp-plane-card);
 }
 
 .pt-root.mode-display .pt-table tbody tr.is-selected td {
@@ -427,7 +427,7 @@
 }
 
 .pt-root.mode-entry .pt-table tbody tr:hover td.pt-cell:not(.is-static):hover {
-  background-color: var(--bp-surface-card);
+  background-color: var(--bp-plane-card);
 }
 
 .pt-root.mode-entry .pt-table td.pt-cell.is-active,
@@ -486,7 +486,7 @@
 .pt-table td.is-pin-left {
   position: sticky;
   z-index: 1;
-  background-color: var(--bp-surface-card);
+  background-color: var(--bp-plane-card);
 }
 
 .pt-table th.is-pin-left {
@@ -498,7 +498,7 @@
 .pt-table td.is-pin-right {
   position: sticky;
   z-index: 1;
-  background-color: var(--bp-surface-card);
+  background-color: var(--bp-plane-card);
 }
 
 .pt-table th.is-pin-right {

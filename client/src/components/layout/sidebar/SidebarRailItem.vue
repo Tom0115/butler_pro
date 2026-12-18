@@ -3,7 +3,7 @@
     type="button"
     :data-entry-key="entry.key"
     class="flex h-sidebar-item w-full shrink-0 cursor-pointer select-none items-center justify-center gap-2 rounded-container px-2 transition-colors"
-    :class="highlighted ? 'bg-surface-selected text-primary-text' : 'text-strong'"
+    :class="highlighted ? 'bg-state-selected text-primary-text' : 'text-strong'"
     @mouseenter="emit('preview', entry.key)"
     @mouseleave="emit('leave')"
     @focus="emit('preview', entry.key)"

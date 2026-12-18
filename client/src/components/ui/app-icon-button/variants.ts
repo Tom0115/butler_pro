@@ -3,7 +3,7 @@ export type IconButtonTone = 'default' | 'muted' | 'accent';
 export type IconButtonHost = 'button' | 'span';
 
 export const ICON_BUTTON_BASE =
-  'flex shrink-0 items-center justify-center transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring';
+  'flex shrink-0 items-center justify-center transition-colors focus-visible:ring-2 focus-visible:ring-stroke-focus-ring';
 
 export const ICON_BUTTON_SIZES: Record<IconButtonSize, string> = {
   xs: 'size-4 rounded-minor text-14',
@@ -13,11 +13,11 @@ export const ICON_BUTTON_SIZES: Record<IconButtonSize, string> = {
 
 export const ICON_BUTTON_TONES: Record<IconButtonTone, string> = {
   default:
-    'cursor-pointer text-icon-secondary hover:bg-surface-veil-hover hover:text-icon-strong active:bg-surface-veil-pressed',
+    'cursor-pointer text-icon-secondary hover:bg-state-veil-hover hover:text-icon-strong active:bg-state-veil-pressed',
   muted:
-    'cursor-pointer text-icon-placeholder hover:bg-surface-veil-hover hover:text-icon-secondary active:bg-surface-veil-pressed',
+    'cursor-pointer text-icon-placeholder hover:bg-state-veil-hover hover:text-icon-secondary active:bg-state-veil-pressed',
   accent:
-    'cursor-pointer text-icon-secondary hover:bg-surface-selected hover:text-primary-text active:bg-primary-border',
+    'cursor-pointer text-icon-secondary hover:bg-state-selected hover:text-primary-text active:bg-primary-border',
 };
 
 export const ICON_BUTTON_DISABLED = 'cursor-default text-icon-disabled';

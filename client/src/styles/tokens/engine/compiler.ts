@@ -23,13 +23,18 @@ function buildCssEntries(palette: Palette, semantic: SemanticTokens) {
     }
   }
 
-  for (const [key, value] of Object.entries(semantic.surface)) {
+  for (const [key, value] of Object.entries(semantic.plane)) {
     const kebab = toKebabCase(key);
-    const varName = `--bp-surface-${kebab}`;
-    const twName =
-      key === 'canvas' ? '--color-canvas' : key === 'card' ? '--color-surface' : `--color-surface-${kebab}`;
+    const varName = `--bp-plane-${kebab}`;
     vars.push([varName, value]);
-    twColors.push([twName, varName]);
+    twColors.push([`--color-plane-${kebab}`, varName]);
+  }
+
+  for (const [key, value] of Object.entries(semantic.state)) {
+    const kebab = toKebabCase(key);
+    const varName = `--bp-state-${kebab}`;
+    vars.push([varName, value]);
+    twColors.push([`--color-state-${kebab}`, varName]);
   }
 
   for (const [key, value] of Object.entries(semantic.ink)) {
@@ -50,7 +55,14 @@ function buildCssEntries(palette: Palette, semantic: SemanticTokens) {
     const kebab = toKebabCase(key);
     const varName = `--bp-line-${kebab}`;
     vars.push([varName, value]);
-    twColors.push([`--color-${kebab}`, varName]);
+    twColors.push([`--color-line-${kebab}`, varName]);
+  }
+
+  for (const [key, value] of Object.entries(semantic.stroke)) {
+    const kebab = toKebabCase(key);
+    const varName = `--bp-stroke-${kebab}`;
+    vars.push([varName, value]);
+    twColors.push([`--color-stroke-${kebab}`, varName]);
   }
 
   for (const hue of HUE_GROUPS) {

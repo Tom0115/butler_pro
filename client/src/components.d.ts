@@ -16,6 +16,9 @@ declare module 'vue' {
     AppIconButton: typeof import('./components/ui/app-icon-button/AppIconButton.vue')['default']
     AppLayout: typeof import('./components/layout/AppLayout.vue')['default']
     AppTabBar: typeof import('./components/layout/tabbar/AppTabBar.vue')['default']
+    ColumnSettingsPanel: typeof import('./components/ui/table/shared/ColumnSettingsPanel.vue')['default']
+    DataTable: typeof import('./components/ui/table/data-table/DataTable.vue')['default']
+    EntryTable: typeof import('./components/ui/table/entry-table/EntryTable.vue')['default']
     FormShell: typeof import('./components/shells/FormShell.vue')['default']
     ListShell: typeof import('./components/shells/ListShell.vue')['default']
     NButton: typeof import('naive-ui')['NButton']
@@ -43,7 +46,9 @@ declare module 'vue' {
     SidebarPanelSection: typeof import('./components/layout/sidebar/SidebarPanelSection.vue')['default']
     SidebarRail: typeof import('./components/layout/sidebar/SidebarRail.vue')['default']
     SidebarRailItem: typeof import('./components/layout/sidebar/SidebarRailItem.vue')['default']
+    SuggestLayer: typeof import('./components/ui/table/entry-table/SuggestLayer.vue')['default']
     TabbarStrip: typeof import('./components/layout/tabbar/TabbarStrip.vue')['default']
     TabbarStripItem: typeof import('./components/layout/tabbar/TabbarStripItem.vue')['default']
+    TableSummaryBar: typeof import('./components/ui/table/shared/TableSummaryBar.vue')['default']
   }
 }

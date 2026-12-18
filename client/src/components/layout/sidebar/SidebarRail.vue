@@ -1,5 +1,5 @@
 <template>
-  <aside class="flex w-sidebar shrink-0 flex-col border-r border-divider bg-surface">
+  <aside class="flex w-sidebar shrink-0 flex-col border-r border-line-divider bg-plane-card">
     <div class="flex h-sidebar-brand shrink-0 items-center justify-center">
       <div class="flex size-10 items-center justify-center rounded-container bg-primary text-icon-inverse">
         <app-icon

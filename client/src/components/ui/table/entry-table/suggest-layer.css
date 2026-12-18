@@ -6,7 +6,7 @@
   --pt-border: var(--bp-line-divider);
   --pt-primary: var(--bp-primary);
   --pt-highlight-bg: var(--bp-primary-bg);
-  --pt-th-bg: var(--bp-surface-header);
+  --pt-th-bg: var(--bp-plane-header);
   --pt-th-text: var(--bp-ink-label);
   --pt-text: var(--bp-ink-body);
   --pt-text-weak: var(--bp-ink-aux);
@@ -14,7 +14,7 @@
   --pt-scroll-thumb: color-mix(in srgb, var(--bp-ink-strong) 25%, transparent);
   --pt-scroll-thumb-hover: color-mix(in srgb, var(--bp-ink-strong) 40%, transparent);
   overflow-y: auto;
-  background: var(--bp-surface-card);
+  background: var(--bp-plane-card);
   border: 1px solid var(--pt-border);
   border-radius: var(--bp-corner-container);
   box-shadow: var(--bp-elevation-overlay);
@@ -59,7 +59,7 @@
   padding: 6px 12px;
   color: var(--pt-text-weak);
   border-top: 1px solid var(--pt-border);
-  background: var(--bp-surface-card);
+  background: var(--bp-plane-card);
 }
 
 .pt-suggest-item {
@@ -185,7 +185,7 @@
   display: inline-block;
   height: 12px;
   border-radius: var(--bp-corner-container);
-  background: var(--bp-surface-sunken);
+  background: var(--bp-plane-sunken);
   position: relative;
   overflow: hidden;
   vertical-align: middle;

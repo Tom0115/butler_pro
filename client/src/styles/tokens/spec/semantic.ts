@@ -31,19 +31,21 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
   const shadowBase = palette.neutral[950];
   const ink = buildInk(palette);
   return {
-    surface: {
+    plane: {
       canvas: palette.neutral[50],
       card: palette.white,
       elevated: palette.white,
       header: mixHex(palette.neutral[50], palette.white, 0.5),
       sunken: palette.neutral[100],
+      inverse: palette.neutral[900],
+      inverseDeep: palette.neutral[950],
+      mask: withAlpha(shadowBase, 0.5),
+    },
+    state: {
       hover: withAlpha(palette.neutral[900], 0.045),
       pressed: withAlpha(palette.neutral[900], 0.08),
       selected: palette.primary[100],
       disabled: palette.neutral[50],
-      inverse: palette.neutral[900],
-      inverseDeep: palette.neutral[950],
-      mask: withAlpha(shadowBase, 0.5),
       veilHover: withAlpha(palette.neutral[900], 0.08),
       veilPressed: withAlpha(palette.neutral[900], 0.12),
     },
@@ -52,10 +54,12 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
     line: {
       hairline: withAlpha(palette.neutral[900], 0.06),
       divider: withAlpha(palette.neutral[900], 0.1),
+    },
+    stroke: {
       control: withAlpha(palette.neutral[900], 0.16),
       controlDisabled: withAlpha(palette.neutral[900], 0.08),
       controlHover: withAlpha(palette.neutral[900], 0.22),
-      interactive: palette.primary[600],
+      focus: palette.primary[600],
       focusRing: withAlpha(palette.primary[600], 0.2),
     },
     primary: buildHueTokens(palette.primary),

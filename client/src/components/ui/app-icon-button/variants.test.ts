@@ -9,9 +9,9 @@ describe('iconButtonClass', () => {
     assert.ok(cls.includes('rounded-chip'));
     assert.ok(cls.includes('text-16'));
     assert.ok(cls.includes('text-icon-secondary'));
-    assert.ok(cls.includes('hover:bg-surface-veil-hover'));
+    assert.ok(cls.includes('hover:bg-state-veil-hover'));
     assert.ok(cls.includes('hover:text-icon-strong'));
-    assert.ok(cls.includes('active:bg-surface-veil-pressed'));
+    assert.ok(cls.includes('active:bg-state-veil-pressed'));
     assert.ok(cls.includes(ICON_BUTTON_BASE));
   });
 
@@ -29,7 +29,7 @@ describe('iconButtonClass', () => {
     assert.ok(cls.includes('size-10'));
     assert.ok(cls.includes('rounded-control'));
     assert.ok(cls.includes('text-18'));
-    assert.ok(cls.includes('hover:bg-surface-selected'));
+    assert.ok(cls.includes('hover:bg-state-selected'));
     assert.ok(cls.includes('hover:text-primary-text'));
     assert.ok(cls.includes('active:bg-primary-border'));
   });

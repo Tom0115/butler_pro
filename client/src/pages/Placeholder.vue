@@ -1,7 +1,7 @@
 <template>
-  <div class="flex h-full flex-col overflow-auto bg-canvas p-8">
+  <div class="flex h-full flex-col overflow-auto bg-plane-canvas p-8">
     <div class="flex flex-1 items-center justify-center">
-      <section class="w-full max-w-96 rounded-container border border-divider bg-surface p-6 shadow-card">
+      <section class="w-full max-w-96 rounded-container border border-line-divider bg-plane-card p-6 shadow-card">
         <p class="text-16 font-semibold text-strong">
           {{ title }}
         </p>

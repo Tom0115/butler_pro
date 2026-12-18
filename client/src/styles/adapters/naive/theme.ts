@@ -1,5 +1,5 @@
 import type { GlobalThemeOverrides } from 'naive-ui';
-import { corner, elevation, error, icon, info, ink, line, primary, scale, success, surface, warning, withAlpha } from '../../tokens/index.ts';
+import { corner, elevation, error, icon, info, ink, line, plane, primary, scale, state, stroke, success, warning, withAlpha } from '../../tokens/index.ts';
 
 export const naiveThemeOverrides = buildNaiveThemeOverrides();
 
@@ -26,18 +26,18 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       infoColorHover: info.hover,
       infoColorPressed: info.pressed,
       infoColorSuppl: info.base,
-      bodyColor: surface.canvas,
-      cardColor: surface.card,
-      modalColor: surface.elevated,
-      popoverColor: surface.elevated,
-      tableColor: surface.card,
-      tableHeaderColor: surface.header,
-      inputColor: surface.card,
-      inputColorDisabled: surface.disabled,
-      actionColor: surface.sunken,
-      hoverColor: surface.hover,
-      pressedColor: surface.pressed,
-      borderColor: line.control,
+      bodyColor: plane.canvas,
+      cardColor: plane.card,
+      modalColor: plane.elevated,
+      popoverColor: plane.elevated,
+      tableColor: plane.card,
+      tableHeaderColor: plane.header,
+      inputColor: plane.card,
+      inputColorDisabled: state.disabled,
+      actionColor: plane.sunken,
+      hoverColor: state.hover,
+      pressedColor: state.pressed,
+      borderColor: stroke.control,
       dividerColor: line.divider,
       textColorBase: ink.body,
       textColor1: ink.strong,
@@ -153,10 +153,10 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       textColorPressedCheckable: ink.body,
     },
     DataTable: {
-      thColor: surface.header,
+      thColor: plane.header,
       thTextColor: ink.label,
       thFontWeight: scale.fontWeight.strong,
-      tdColorHover: surface.hover,
+      tdColorHover: state.hover,
       borderColor: line.divider,
       fontSizeMedium: scale.text[13].size,
       tdTextColor: ink.body,

@@ -1,11 +1,11 @@
 <template>
-  <div class="flex h-tabbar flex-none items-center gap-1 border-b border-divider bg-surface px-2">
+  <div class="flex h-tabbar flex-none items-center gap-1 border-b border-line-divider bg-plane-card px-2">
     <tabbar-strip
       @activate="activateTab"
       @close="closeAndNavigate"
       @contextmenu="openContextMenu"
     />
-    <span class="h-4 w-px flex-none bg-divider" />
+    <span class="h-4 w-px flex-none bg-line-divider" />
     <app-icon-button
       name="refresh"
       label="刷新当前页签"

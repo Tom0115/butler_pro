@@ -80,19 +80,21 @@ export const palette = {
   }
 } as const;
 export const semantic = {
-  "surface": {
+  "plane": {
     "canvas": "#f5f7f9",
     "card": "#ffffff",
     "elevated": "#ffffff",
     "header": "#fafbfc",
     "sunken": "#eaedf0",
+    "inverse": "#232a30",
+    "inverseDeep": "#0d151b",
+    "mask": "rgba(13, 21, 27, 0.5)"
+  },
+  "state": {
     "hover": "rgba(35, 42, 48, 0.045)",
     "pressed": "rgba(35, 42, 48, 0.08)",
     "selected": "#e1eeff",
     "disabled": "#f5f7f9",
-    "inverse": "#232a30",
-    "inverseDeep": "#0d151b",
-    "mask": "rgba(13, 21, 27, 0.5)",
     "veilHover": "rgba(35, 42, 48, 0.08)",
     "veilPressed": "rgba(35, 42, 48, 0.12)"
   },
@@ -120,11 +122,13 @@ export const semantic = {
   },
   "line": {
     "hairline": "rgba(35, 42, 48, 0.06)",
-    "divider": "rgba(35, 42, 48, 0.1)",
+    "divider": "rgba(35, 42, 48, 0.1)"
+  },
+  "stroke": {
     "control": "rgba(35, 42, 48, 0.16)",
     "controlDisabled": "rgba(35, 42, 48, 0.08)",
     "controlHover": "rgba(35, 42, 48, 0.22)",
-    "interactive": "#3272d3",
+    "focus": "#3272d3",
     "focusRing": "rgba(50, 114, 211, 0.2)"
   },
   "primary": {
