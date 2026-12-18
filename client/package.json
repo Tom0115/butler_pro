@@ -14,12 +14,17 @@
   },
   "dependencies": {
     "@butler/api-contracts": "workspace:*",
+    "@butler/money-kernel": "workspace:*",
+    "@floating-ui/dom": "^1.8.0",
     "@lucide/vue": "^1.91.0",
+    "@vueuse/core": "^15.1.0",
+    "decimal.js": "^10.6.0",
     "naive-ui": "^2.45.3",
     "pinia": "4.1.0",
     "sortablejs": "^1.15.7",
     "vue": "3.5.47",
-    "vue-router": "5.7.0"
+    "vue-router": "5.7.0",
+    "zod": "^4.5.4"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
