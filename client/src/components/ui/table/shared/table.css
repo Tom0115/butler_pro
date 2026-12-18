@@ -323,7 +323,7 @@
   text-align: center;
   color: var(--pt-lead-color);
   position: sticky;
-  background: var(--bp-surface-card);
+  background-color: var(--bp-surface-card);
 }
 
 .pt-table th.pt-lead {
@@ -345,7 +345,7 @@
 }
 
 .pt-table td.pt-idx {
-  background: var(--bp-surface-card);
+  background-color: var(--bp-surface-card);
 }
 
 .pt-idx-num {
@@ -402,35 +402,35 @@
 }
 
 .pt-root.mode-entry .pt-table tbody tr.is-row-active td {
-  background: var(--pt-row-active-bg);
+  background-color: var(--pt-row-active-bg);
 }
 
 .pt-root.mode-entry .pt-table tbody tr.is-row-active td.pt-cell.is-active {
-  background: var(--bp-surface-card);
+  background-color: var(--bp-surface-card);
 }
 
 .pt-root.mode-display .pt-table tbody tr.is-selected td {
-  background: var(--pt-selected-bg);
+  background-color: var(--pt-selected-bg);
 }
 
 .pt-root.mode-display .pt-table tbody tr.is-row-active td {
-  background: var(--pt-row-active-bg);
+  background-color: var(--pt-row-active-bg);
 }
 
 .pt-root.mode-display .pt-table tbody tr.is-search-hit td {
-  background: var(--pt-row-active-bg);
+  background-color: var(--pt-row-active-bg);
 }
 
 .pt-root.mode-display .pt-table tbody tr.is-search-hit:not(.is-row-active):hover td {
-  background: var(--pt-row-active-bg);
+  background-color: var(--pt-row-active-bg);
 }
 
 .pt-table tbody tr:not(.is-row-active):not(.is-selected):hover td {
-  background: var(--pt-row-hover);
+  background-color: var(--pt-row-hover);
 }
 
 .pt-root.mode-entry .pt-table tbody tr:hover td.pt-cell:not(.is-static):hover {
-  background: var(--bp-surface-card);
+  background-color: var(--bp-surface-card);
 }
 
 .pt-root.mode-entry .pt-table td.pt-cell.is-active,
@@ -489,7 +489,7 @@
 .pt-table td.is-pin-left {
   position: sticky;
   z-index: 1;
-  background: var(--bp-surface-card);
+  background-color: var(--bp-surface-card);
 }
 
 .pt-table th.is-pin-left {
@@ -501,7 +501,7 @@
 .pt-table td.is-pin-right {
   position: sticky;
   z-index: 1;
-  background: var(--bp-surface-card);
+  background-color: var(--bp-surface-card);
 }
 
 .pt-table th.is-pin-right {
@@ -511,17 +511,17 @@
 
 .pt-table tbody tr.is-selected td.is-pin-left,
 .pt-table tbody tr.is-selected td.is-pin-right {
-  background: var(--pt-selected-bg);
+  background-color: var(--pt-selected-bg);
 }
 
 .pt-table tbody tr.is-row-active td.is-pin-left,
 .pt-table tbody tr.is-row-active td.is-pin-right {
-  background: var(--pt-row-active-bg);
+  background-color: var(--pt-row-active-bg);
 }
 
 .pt-table tbody tr:not(.is-row-active):not(.is-selected):hover td.is-pin-left,
 .pt-table tbody tr:not(.is-row-active):not(.is-selected):hover td.is-pin-right {
-  background: var(--pt-row-hover);
+  background-color: var(--pt-row-hover);
 }
 
 .pt-table th.is-pin-left-edge::after,
