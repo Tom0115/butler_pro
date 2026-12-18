@@ -50,7 +50,7 @@ export interface SuggestColumn<Item = unknown> {
   title: string;
   width?: number | string;
   align?: ColumnAlign;
-  secondary?: (item: Item) => string;
+  secondary?(item: Item): string;
   render?(item: Item): VNodeChild | string;
 }
 

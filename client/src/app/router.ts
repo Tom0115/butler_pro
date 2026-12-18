@@ -21,6 +21,7 @@ const TITLE_SUFFIX = '管家进销存';
 
 const nonNavPageModules = {
   ProductBrandEdit: () => import('@/pages/product/BrandEdit.vue'),
+  DevTableDemo: () => import('@/pages/dev/TableDemo.vue'),
 } satisfies Record<NonNavRouteKey, PageLoader>;
 
 const navChildren: RouteRecordRaw[] = (Object.keys(ROUTE_DEFS) as RouteKey[]).map((key) => {
