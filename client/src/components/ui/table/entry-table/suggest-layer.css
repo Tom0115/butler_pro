@@ -7,6 +7,7 @@
   --pt-primary: var(--bp-primary);
   --pt-highlight-bg: var(--bp-primary-bg);
   --pt-th-bg: var(--bp-surface-header);
+  --pt-th-text: var(--bp-ink-secondary);
   --pt-text: var(--bp-ink-body);
   --pt-text-weak: var(--bp-ink-aux);
   --pt-hairline: var(--bp-line-hairline);
@@ -87,7 +88,7 @@
   padding: 0 8px;
   background: var(--pt-th-bg);
   font-weight: 500;
-  color: var(--pt-text);
+  color: var(--pt-th-text);
   text-align: left;
   white-space: nowrap;
   border-bottom: 1px solid var(--pt-border);

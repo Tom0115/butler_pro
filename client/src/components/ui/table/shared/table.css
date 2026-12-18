@@ -2,6 +2,7 @@
   --pt-border: var(--bp-line-divider);
   --pt-border-weak: var(--bp-line-hairline);
   --pt-th-bg: var(--bp-surface-header);
+  --pt-th-text: var(--bp-ink-secondary);
   --pt-primary: var(--bp-primary);
   --pt-error: var(--bp-error);
   --pt-error-text: var(--bp-error-text);
@@ -112,7 +113,7 @@
   padding: 0 var(--pt-cell-pad-x);
   background: var(--pt-th-bg);
   font-weight: 500;
-  color: var(--pt-text);
+  color: var(--pt-th-text);
   text-align: left;
   user-select: none;
   border-bottom: 1px solid var(--pt-border);

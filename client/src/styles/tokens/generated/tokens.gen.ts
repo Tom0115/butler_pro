@@ -84,7 +84,7 @@ export const semantic = {
     "canvas": "#f5f7f9",
     "card": "#ffffff",
     "elevated": "#ffffff",
-    "header": "#f5f7f9",
+    "header": "#fafbfc",
     "sunken": "#eaedf0",
     "hover": "rgba(35, 42, 48, 0.045)",
     "pressed": "rgba(35, 42, 48, 0.08)",

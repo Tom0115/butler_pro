@@ -1,4 +1,4 @@
-import { withAlpha } from '../engine/color-utils.ts';
+import { mixHex, withAlpha } from '../engine/color-utils.ts';
 import type { Palette, Ramp } from '../engine/oklch.ts';
 import type { ScaleTokens } from './scale.ts';
 
@@ -34,7 +34,7 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
       canvas: palette.neutral[50],
       card: palette.white,
       elevated: palette.white,
-      header: palette.neutral[50],
+      header: mixHex(palette.neutral[50], palette.white, 0.5),
       sunken: palette.neutral[100],
       hover: withAlpha(palette.neutral[900], 0.045),
       pressed: withAlpha(palette.neutral[900], 0.08),
