@@ -101,7 +101,7 @@
   --bp-line-hairline: rgba(35, 42, 48, 0.06);
   --bp-line-divider: rgba(35, 42, 48, 0.12);
   --bp-stroke-control: rgba(35, 42, 48, 0.18);
-  --bp-stroke-control-disabled: rgba(35, 42, 48, 0.08);
+  --bp-stroke-control-disabled: rgba(35, 42, 48, 0.1);
   --bp-stroke-control-hover: rgba(35, 42, 48, 0.24);
   --bp-stroke-focus: #3271d2;
   --bp-stroke-focus-ring: rgba(50, 113, 210, 0.3);

@@ -126,7 +126,7 @@ export const semantic = {
   },
   "stroke": {
     "control": "rgba(35, 42, 48, 0.18)",
-    "controlDisabled": "rgba(35, 42, 48, 0.08)",
+    "controlDisabled": "rgba(35, 42, 48, 0.1)",
     "controlHover": "rgba(35, 42, 48, 0.24)",
     "focus": "#3271d2",
     "focusRing": "rgba(50, 113, 210, 0.3)"

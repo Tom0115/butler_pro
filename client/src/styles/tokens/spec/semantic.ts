@@ -57,7 +57,7 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
     },
     stroke: {
       control: withAlpha(palette.neutral[900], 0.18),
-      controlDisabled: withAlpha(palette.neutral[900], 0.08),
+      controlDisabled: withAlpha(palette.neutral[900], 0.1),
       controlHover: withAlpha(palette.neutral[900], 0.24),
       focus: palette.primary[600],
       focusRing: withAlpha(palette.primary[600], 0.3),

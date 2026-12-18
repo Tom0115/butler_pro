@@ -20,3 +20,8 @@ html .n-base-selection.n-base-selection--disabled .n-base-selection__border,
 html .n-checkbox.n-checkbox--disabled .n-checkbox-box .n-checkbox-box__border {
   border-color: var(--bp-stroke-control-disabled);
 }
+
+html .n-pagination .n-pagination-item.n-pagination-item--disabled.n-pagination-item--active,
+html .n-pagination .n-pagination-item.n-pagination-item--disabled.n-pagination-item--button {
+  border-color: var(--bp-stroke-control-disabled);
+}
