@@ -25,3 +25,7 @@ html .n-pagination .n-pagination-item.n-pagination-item--disabled.n-pagination-i
 html .n-pagination .n-pagination-item.n-pagination-item--disabled.n-pagination-item--button {
   border-color: var(--bp-stroke-control-disabled);
 }
+
+html .n-radio.n-radio--disabled .n-radio__dot {
+  box-shadow: inset 0 0 0 1px var(--bp-stroke-control-disabled);
+}
