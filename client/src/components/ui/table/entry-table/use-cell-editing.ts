@@ -1,6 +1,6 @@
 import { ref, watch, type Ref } from 'vue';
 import { sanitizeMoneyInput } from '@/utils/money-input';
-import { isBaselineValue, readCell, writeCell } from './cell';
+import { isBaselineBlank, isBaselineValue, readCell, writeCell } from './cell';
 import type { ActiveCell } from './use-active-cell';
 import type { TableCellError } from '../core/types';
 import type { EntryColumn } from '../core/column';
@@ -95,6 +95,7 @@ export function useCellEditing<Row extends object>(deps: CellEditingDeps<Row>) {
     const isEmpty = deps.visibleColumns().every((c) => {
       const v = readCell(cur, c.key as string);
       if (v == null || String(v).trim() === '') return true;
+      if (isBaselineBlank(c, cur)) return true;
       return isBaselineValue(c, String(v));
     });
     if (!isEmpty) return;

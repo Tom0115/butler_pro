@@ -296,6 +296,7 @@ const lineColumns: EntryColumn<DemoLine>[] = [
     lockWidth: true,
     align: 'right',
     editable: false,
+    emptyDefault: '0',
     format: (row) => groupDigits(row.amount),
     baselineBlankWhen: (row) => row.productId == null && row.name.trim() === '',
     hideable: false,
