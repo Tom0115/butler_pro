@@ -269,6 +269,7 @@
   padding: 0;
   vertical-align: middle;
   overflow: hidden;
+  background-clip: padding-box;
 }
 
 .pt-root.mode-entry .pt-table td {
