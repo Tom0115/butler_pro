@@ -173,7 +173,7 @@ butler-pro/
 - **组件命名**：组件文件一律 PascalCase（`CategoryPanel.vue`），模板内标签一律 kebab-case（`<category-panel />`，含 naive 组件 `<n-button>`，eslint `vue/component-name-in-template-casing` 强制）。
 - **每个 SFC 必须 `defineOptions({ name: 'Xxx' })`** 且全仓唯一：路由页取路由 `name`（共用组件的路由用 `meta.cacheName` 指向的名，如 `ProductForm`，它是 KeepAlive 缓存钥匙）；无路由 name 的打印/登录页取「模块+页」唯一驼峰名（`SalePrint`）；其余组件 = 文件名同名 PascalCase（保证全仓唯一，编辑器快速切换与全局搜索不混淆）。
 - **页面目录归属跟菜单/路由走、不跟后端模块走**：客户页在 `pages/customer/`，路由 `/customer`。
-- **components 四桶**（新组件按此准入；拿不准放哪个桶 = 信号，它可能该留在 `pages/`）：①`layout/` 应用骨架——只在 AppLayout 挂载一次的壳件（AppLayout、header/、sidebar/、tabbar/ + AppErrorBoundary）；②`shells/` 页面骨架——整页级骨架与成品模板（ListShell / FormShell / DocShell / DocDetailShell / DictionaryPage）。
+- **components 四桶**（新组件按此准入；拿不准放哪个桶 = 信号，它可能该留在 `pages/`）：①`layout/` 应用骨架——只在 AppLayout 挂载一次的壳件（AppLayout、header/、sidebar/、tabbar/ + AppErrorBoundary）；②`shells/` 页面骨架——整页级骨架与成品模板（新前端已落 ListShell / FormShell，契约见其 README；旧版 DocShell / DocDetailShell / DictionaryPage 参考 `legacy-client/src/components/shells/`）。
 - ③`ui/` 业务无关通用件（换一个项目理论可整包搬走）：ui-icon/、MoneyInput、field-row/、pro-table/、SearchInput、SearchBar + SearchBarFilters、ModalForm、DateRangeFilter、RowActions、StatStrip、PrintToolbar + print-paper-css.ts、use-select-all-on-focus.ts。
 - ④`domain/` 领域绑定控件（挂 butler 领域实体 + 跨 ≥2 页复用）：CustomerSelect / CategoryCascader + 非组件适配器 product-suggest.ts。
 - **四桶配套规则**：**单文件不建目录**（平铺在桶根，只有 pro-table / field-row 这类多文件单元才配文件夹）；不用 `common/` / `business/` 这类无信息量桶名。

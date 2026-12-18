@@ -4,7 +4,7 @@
     <main class="flex min-w-0 flex-1 flex-col">
       <app-header />
       <app-tab-bar />
-      <div class="min-h-0 flex-1">
+      <div class="min-h-0 flex-1 bg-canvas p-2">
         <router-view v-slot="{ Component }">
           <keep-alive :include="tabbar.cachedNames">
             <component

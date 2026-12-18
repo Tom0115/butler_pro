@@ -16,6 +16,8 @@ declare module 'vue' {
     AppIconButton: typeof import('./components/ui/app-icon-button/AppIconButton.vue')['default']
     AppLayout: typeof import('./components/layout/AppLayout.vue')['default']
     AppTabBar: typeof import('./components/layout/tabbar/AppTabBar.vue')['default']
+    FormShell: typeof import('./components/shells/FormShell.vue')['default']
+    ListShell: typeof import('./components/shells/ListShell.vue')['default']
     NButton: typeof import('naive-ui')['NButton']
     NConfigProvider: typeof import('naive-ui')['NConfigProvider']
     NDataTable: typeof import('naive-ui')['NDataTable']

@@ -1,14 +1,15 @@
 <template>
-  <div class="flex h-full flex-col gap-3 overflow-hidden p-4">
-    <div class="flex flex-none items-center gap-2">
-      <n-input
-        v-model:value="keywordDraft"
-        placeholder="搜索品牌名称"
-        clearable
-        class="w-60"
-        @keydown.enter="applySearch"
-        @clear="applySearch"
-      />
+  <list-shell>
+    <template #toolbar>
+      <div class="w-60 flex-none">
+        <n-input
+          v-model:value="keywordDraft"
+          placeholder="搜索品牌名称"
+          clearable
+          @keydown.enter="applySearch"
+          @clear="applySearch"
+        />
+      </div>
       <n-button
         secondary
         type="primary"
@@ -16,30 +17,31 @@
       >
         搜索
       </n-button>
-      <n-select
-        v-model:value="statusFilter"
-        :options="STATUS_OPTIONS"
-        class="w-32"
-        @update:value="() => (page = 1)"
-      />
-      <div class="flex-1" />
+      <div class="w-32 flex-none">
+        <n-select
+          v-model:value="statusFilter"
+          :options="STATUS_OPTIONS"
+          @update:value="() => (page = 1)"
+        />
+      </div>
+    </template>
+    <template #toolbar-right>
       <n-button
         type="primary"
         @click="openCreate"
       >
         新建品牌
       </n-button>
-    </div>
-    <div class="min-h-0 flex-1">
-      <n-data-table
-        :columns="columns"
-        :data="rows"
-        :loading="loading"
-        flex-height
-        class="h-full"
-      />
-    </div>
-    <div class="flex flex-none items-center justify-between">
+    </template>
+    <n-data-table
+      :columns="columns"
+      :data="rows"
+      :loading="loading"
+      :bordered="false"
+      flex-height
+      class="h-full"
+    />
+    <template #footer>
       <span class="text-12 text-secondary">共 {{ total }} 条</span>
       <n-pagination
         v-model:page="page"
@@ -48,8 +50,8 @@
         :page-sizes="PAGE_SIZE_OPTIONS"
         show-size-picker
       />
-    </div>
-  </div>
+    </template>
+  </list-shell>
 </template>
 
 <script setup lang="ts">
@@ -62,6 +64,7 @@ import {
   type BrandStatus,
 } from '@butler/api-contracts';
 import { brandDelete, brandList, brandUpdate } from '@/api/dictionaries';
+import ListShell from '@/components/shells/ListShell.vue';
 import { message } from '@/api/toast';
 import { NON_NAV_ROUTE_DEFS } from '@/app/route-defs.non-nav';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, usePagination } from '@/utils/pagination';

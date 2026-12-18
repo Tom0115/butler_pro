@@ -171,7 +171,8 @@ styles/tokens/
 
 ### 壳分型与页面骨架
 
-- 页根 = `flex h-full flex-col`；列表页走 ListShell（内容内边距 16px 档）、表单页走 FormShell（表单留白 60/30）、单据页走 DocShell（20px 档）——三壳分型是刻度定稿，不在页面里另写内容内边距。
+- 新前端 `client/src/components/shells/`：列表页统一 `<list-shell>`（单层白面 `bg-surface` + `border-divider` + `rounded-container`，无阴影；`toolbar` / `toolbar-right` / `footer` 槽；表格 `:bordered="false"` 通栏贴面；内容区 `min-h-0 flex-1` 内部滚动），表单页统一 `<form-shell>`（同白面；内容区 `px-8 py-6` 居中限宽、内部滚动，`footer` 固定底栏），契约见 `client/src/components/shells/README.md`。`AppLayout` 内容区只提供 8px 外灰缝（`p-2`）与 `bg-canvas`，不包白卡；页面禁止自写内容内边距或套第二层白卡。单据页 DocShell 待迁移时按同口径补。
+- 旧版三壳（`legacy-client/src/components/shells/` 的 ListShell/FormShell/DocShell，内容内边距 16/60-30/20 档）仅作历史参考，新前端刻度统一走 token：外灰缝 8、列表横向 16 / 纵向 12、圆角 `rounded-container`。
 - 表单内容限宽 `max-w-form`（1040）/ `max-w-form-narrow`（720）；单据卡 `max-w-doc`（1160）。
 - naive 组件 DOM 不吃 scoped 样式（坑 ㉞）：只能声明式 props、attrs 内联样式、或其自有 `--n-*` 变量。
 

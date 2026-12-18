@@ -1,57 +1,55 @@
 <template>
-  <div class="h-full overflow-y-auto">
-    <div class="mx-auto w-full max-w-form-narrow px-3 py-6">
-      <h2 class="text-20 font-semibold text-strong">
-        {{ isEdit ? '品牌编辑' : '新增品牌' }}
-      </h2>
-      <n-form
-        ref="formRef"
-        :model="formModel"
-        :rules="rules"
-        label-placement="left"
-        label-width="80"
-        class="mt-6"
-        :disabled="loading"
+  <form-shell>
+    <h2 class="text-20 font-semibold text-strong">
+      {{ isEdit ? '品牌编辑' : '新增品牌' }}
+    </h2>
+    <n-form
+      ref="formRef"
+      :model="formModel"
+      :rules="rules"
+      label-placement="left"
+      label-width="80"
+      class="mt-6"
+      :disabled="loading"
+    >
+      <n-form-item
+        label="品牌名称"
+        path="name"
       >
-        <n-form-item
-          label="品牌名称"
-          path="name"
-        >
-          <n-input
-            v-model:value="formModel.name"
-            :maxlength="BRAND_NAME_MAX"
-            show-count
-            placeholder="请输入品牌名称"
-            @keydown.enter.prevent="onSave"
-          />
-        </n-form-item>
-        <n-form-item
-          label="备注"
-          path="remark"
-        >
-          <n-input
-            v-model:value="formModel.remark"
-            type="textarea"
-            :maxlength="TEXT_LIMITS.remark"
-            show-count
-            placeholder="选填"
-          />
-        </n-form-item>
-      </n-form>
-      <div class="mt-2 flex justify-end gap-2">
-        <n-button @click="backToList">
-          返回列表
-        </n-button>
-        <n-button
-          type="primary"
-          :loading="saving"
-          @click="onSave"
-        >
-          保存
-        </n-button>
-      </div>
-    </div>
-  </div>
+        <n-input
+          v-model:value="formModel.name"
+          :maxlength="BRAND_NAME_MAX"
+          show-count
+          placeholder="请输入品牌名称"
+          @keydown.enter.prevent="onSave"
+        />
+      </n-form-item>
+      <n-form-item
+        label="备注"
+        path="remark"
+      >
+        <n-input
+          v-model:value="formModel.remark"
+          type="textarea"
+          :maxlength="TEXT_LIMITS.remark"
+          show-count
+          placeholder="选填"
+        />
+      </n-form-item>
+    </n-form>
+    <template #footer>
+      <n-button @click="backToList">
+        返回列表
+      </n-button>
+      <n-button
+        type="primary"
+        :loading="saving"
+        @click="onSave"
+      >
+        保存
+      </n-button>
+    </template>
+  </form-shell>
 </template>
 
 <script setup lang="ts">
@@ -59,6 +57,7 @@ import { BRAND_NAME_MAX, TEXT_LIMITS } from '@butler/api-contracts';
 import type { FormInst, FormRules } from 'naive-ui';
 import type { BrandBaseline } from '@/utils/brand-patch';
 import { brandCreate, brandDetail, brandUpdate } from '@/api/dictionaries';
+import FormShell from '@/components/shells/FormShell.vue';
 import { message } from '@/api/toast';
 import { NON_NAV_ROUTE_DEFS, type NonNavRouteKey } from '@/app/route-defs.non-nav';
 import { useTabDirtyGuard } from '@/composables/tabbar/use-tab-dirty-guard';
