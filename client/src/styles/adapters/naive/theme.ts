@@ -67,52 +67,41 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     },
     Button: {
       borderRadiusTiny: corner.chip,
-      borderRadiusSmall: corner.control,
-      textColor: ink.body,
-      textColorText: ink.body,
-      textColorGhost: ink.body,
     },
-    Input: {
-      textColor: ink.body,
-      textColorDisabled: ink.secondary,
-      suffixTextColor: ink.secondary,
+    Card: {
+      borderRadius: corner.container,
+      closeBorderRadius: corner.minor,
     },
-    Select: {
-      peers: {
-        InternalSelection: {
-          textColor: ink.body,
-          textColorDisabled: ink.secondary,
-          arrowColor: ink.body,
-        },
-        InternalSelectMenu: {
-          optionTextColor: ink.body,
-          optionTextColorActive: primary.text,
-          optionTextColorPressed: primary.pressed,
-        },
-      },
+    DataTable: {
+      thTextColor: ink.label,
+      fontSizeMedium: scale.text[13].size,
     },
-    DatePicker: {
-      itemTextColor: ink.body,
-      panelTextColor: ink.body,
-      arrowColor: ink.body,
+    Dialog: {
+      borderRadius: corner.overlay,
+      closeBorderRadius: corner.minor,
+    },
+    Drawer: {
+      closeBorderRadius: corner.minor,
     },
     Form: {
       labelTextColor: ink.secondary,
     },
-    Checkbox: {
-      textColor: ink.body,
-      textColorDisabled: ink.secondary,
+    Message: {
+      closeBorderRadius: corner.minor,
     },
-    Radio: {
-      textColor: ink.body,
-      textColorDisabled: ink.secondary,
+    Modal: {
+      peers: {
+        Card: {
+          borderRadius: corner.overlay,
+          closeBorderRadius: corner.minor,
+        },
+      },
+    },
+    Notification: {
+      borderRadius: corner.container,
+      closeBorderRadius: corner.minor,
     },
     Pagination: {
-      itemTextColor: ink.body,
-      jumperTextColor: ink.body,
-      buttonIconColor: ink.body,
-      buttonIconColorHover: ink.body,
-      buttonIconColorPressed: ink.body,
       itemBorderRadius: corner.chip,
       peers: {
         Select: {
@@ -124,65 +113,8 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
         },
       },
     },
-    Dropdown: {
-      optionTextColor: ink.body,
-      optionTextColorHover: ink.body,
-      optionTextColorActive: primary.text,
-      optionTextColorChildActive: primary.text,
-    },
-    Popselect: {
-      peers: {
-        InternalSelectMenu: {
-          optionTextColor: ink.body,
-          optionTextColorActive: primary.text,
-          optionTextColorPressed: primary.pressed,
-        },
-      },
-    },
-    Message: {
-      closeBorderRadius: corner.minor,
-    },
-    Empty: {
-      textColor: ink.secondary,
-    },
     Tag: {
       borderRadius: corner.chip,
-      textColor: ink.body,
-      textColorCheckable: ink.body,
-      textColorHoverCheckable: ink.body,
-      textColorPressedCheckable: ink.body,
-    },
-    DataTable: {
-      thColor: plane.header,
-      thTextColor: ink.label,
-      thFontWeight: scale.fontWeight.strong,
-      tdColorHover: state.hover,
-      borderColor: line.divider,
-      fontSizeMedium: scale.text[13].size,
-      tdTextColor: ink.body,
-    },
-    Card: {
-      borderRadius: corner.container,
-      closeBorderRadius: corner.minor,
-    },
-    Modal: {
-      peers: {
-        Card: {
-          borderRadius: corner.overlay,
-          closeBorderRadius: corner.minor,
-        },
-      },
-    },
-    Dialog: {
-      borderRadius: corner.overlay,
-      closeBorderRadius: corner.minor,
-    },
-    Drawer: {
-      closeBorderRadius: corner.minor,
-    },
-    Notification: {
-      borderRadius: corner.container,
-      closeBorderRadius: corner.minor,
     },
   };
 }
