@@ -1,0 +1,4 @@
+.sh-skin {
+  --sh-face: var(--bp-plane-card);
+  --sh-edge: var(--bp-line-divider);
+}

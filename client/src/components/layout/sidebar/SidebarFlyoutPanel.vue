@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-col overflow-hidden rounded-overlay border border-line-divider bg-plane-elevated shadow-overlay">
+  <div class="sb-skin flex flex-col overflow-hidden rounded-overlay border border-(--sb-edge) bg-(--sb-flyout-face) shadow-overlay">
     <n-scrollbar :style="{ maxHeight: panelMaxHeight }">
       <template v-if="entry.kind === 'leaf'">
         <div class="flex px-sidebar-panel-pad-x py-sidebar-panel-pad-y">
@@ -52,3 +52,5 @@ const panelMaxHeight = computed(
   () => `calc(100vh - ${scale.layout.sidebarPanelMargin * 2 + 2}px)`,
 );
 </script>
+
+<style scoped src="./sidebar.css"></style>

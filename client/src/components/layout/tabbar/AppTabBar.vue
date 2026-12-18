@@ -1,11 +1,11 @@
 <template>
-  <div class="flex h-tabbar flex-none items-center gap-1 border-b border-line-divider bg-plane-card px-2">
+  <div class="tb-skin flex h-tabbar flex-none items-center gap-1 border-b border-b-(--tb-edge) bg-(--tb-face) px-2">
     <tabbar-strip
       @activate="activateTab"
       @close="closeAndNavigate"
       @contextmenu="openContextMenu"
     />
-    <span class="h-4 w-px flex-none bg-line-divider" />
+    <span class="h-4 w-px flex-none bg-(--tb-tick)" />
     <app-icon-button
       name="refresh"
       label="刷新当前页签"
@@ -63,3 +63,5 @@ async function refreshCurrent() {
   await commands.refreshTab(tabIdentityOf(target));
 }
 </script>
+
+<style scoped src="./tabbar.css"></style>

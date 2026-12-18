@@ -158,6 +158,7 @@ styles/tokens/
 
 - **颜色禁散写**：模板只写语义类或 `var(--bp-*)`。色板族（zinc-/blue-…数字阶）与 bg-white/text-white **禁用**（check-client-tokens 规则二/三）——直写即绕过语义层，暗色/换肤全站漏改。hex 唯一合法位置 `styles/`（tokens/ 为参数源）。
 - **微件悬停底=态层纱（M3 state layer）**：容器自身的悬停/按压底（列表行/选项/页签药丸）走 `state-hover`（墨 900@4.5%）/`state-pressed`（墨 900@8%）透明墨档——行跟踪必须轻于行线 hairline(6%)；容器上的小控件反馈（图标钮/页签关闭钮/行内清除等小命中盒）一律 `bg-state-veil-hover`（墨 900@8%）/按压 `bg-state-veil-pressed`（12%）——半透明纱叠宿主面合成出同族加深一步，一 token 吃所有容器状态（白/灰/主色 100/任意 tint 自动成立），**禁止按宿主面给微件配底色档**；纱深浅只动全局 alpha 一处旋钮。
+- **L2 模块组合层（2026-12-18）**：有自有皮肤的区域在模块 CSS 头部声明**封闭别名块**——`--pt-*`（table.css，原型样板）/`--sh-*`（shells.css）/`--tb-*`（tabbar.css）/`--sb-*`（sidebar.css），取值只准引 `--bp-*`。别名挂在模块根类（`.pt-root`/`.sh-skin`/`.tb-skin`/`.sb-skin`，`<style scoped src>` 引入）随 DOM 树继承，teleport 断继承的子树根部自带（样板 SidebarFlyoutPanel）；模块模板经任意值类消费别名（`bg-(--sh-face)`、`border-b-(--tb-edge)`）。**别名块 = 该模块视觉决策登记表**：新视觉决策先进别名块再消费，模块内禁直连全局 `--bp-*`；别名只收「面/线/态」的映射与模块组合配对（如激活 pill 的底+字成对收编，tabbar/sidebar 激活态统一指向 state-selected），ink/hue 文字档与状态色、排版/圆角/动效是全球词汇、直接用全局类不进别名块。
 - **宽度写在包装层**：naive 自身样式是未分层 CSS（.n-select 自带 width:100%），压过 @layer utilities 的宽度类——n-select 等组件上直接写 w-* 会静默失效（坑 237）；宽度一律写在包装 div。
 - **间距一律刻度类**：`--spacing: 4px` 基准下 p-4=16、gap-2=8、py-0.5=2——布局节奏 4/8/12/16/20/24/32/40/48，2 只作光学微调；节奏任意值禁用（规则六）。**结构常量只进 layout 组**：壳层尺寸（header/tabbar 高、侧栏宽度）单源于 `spec/scale.ts` layout 组，模板消费具名类（h-header/h-tabbar/w-sidebar）、JS 消费 `scale.layout.*` 数值，禁再散写 `w-[Npx]`/`h-[Npx]` 任意值；新增壳层尺寸先进组再消费，编译期经 tokens:build/check 守护。
 - **字号只用九档 text-11…30**（11/12/13/14/16/18/20/24/30，行高自动成对），不写 `text-[Npx]`（40px 登录 hero 例外）；字重只用 400/500/600/800。**角色映射**：大标题/数字看板 `30`、页面标题 `24`、区块标题 `20`、节标题 `18`、强调正文/卡片标题 `16`、默认正文/表单 `14`、密集表格单元格 `13`（DataTable 已钉）、标签/caption/Tag `12`、单行 meta `11`。**11px 边界**：仅限单行、以数字/拉丁字符为主的内容（时间戳、单号、ID、条码、表尾合计），禁止用于中文标签或多行段落。
@@ -173,7 +174,7 @@ styles/tokens/
 
 ### 壳分型与页面骨架
 
-- 新前端 `client/src/components/shells/`：列表页统一 `<list-shell>`（单层白面 `bg-plane-card` + `border-line-divider` + `rounded-container`，无阴影；`toolbar` / `toolbar-right` / `footer` 槽；表格 `:bordered="false"` 通栏贴面；内容区 `min-h-0 flex-1` 内部滚动），表单页统一 `<form-shell>`（同白面；内容区 `px-8 py-6` 居中限宽、内部滚动，`footer` 固定底栏），契约见 `client/src/components/shells/README.md`。`AppLayout` 内容区只提供 8px 外灰缝（`p-2`）与 `bg-plane-canvas`，不包白卡；页面禁止自写内容内边距或套第二层白卡。单据页 DocShell 待迁移时按同口径补。
+- 新前端 `client/src/components/shells/`：列表页统一 `<list-shell>`（单层白面，皮肤词汇表在 `shells.css` 的 `--sh-*` 别名块：`--sh-face` 白面 + `--sh-edge` 区块线，根 `rounded-container` 无阴影；`toolbar` / `toolbar-right` / `footer` 槽；表格 `:bordered="false"` 通栏贴面；内容区 `min-h-0 flex-1` 内部滚动），表单页统一 `<form-shell>`（同白面；内容区 `px-8 py-6` 居中限宽、内部滚动，`footer` 固定底栏），契约见 `client/src/components/shells/README.md`。`AppLayout` 内容区只提供外灰缝（`p-3`）与 `bg-plane-canvas`，不包白卡；页面禁止自写内容内边距或套第二层白卡。单据页 DocShell 待迁移时按同口径补。
 - 旧版三壳（`legacy-client/src/components/shells/` 的 ListShell/FormShell/DocShell，内容内边距 16/60-30/20 档）仅作历史参考，新前端刻度统一走 token：外灰缝 8、列表横向 16 / 纵向 12、圆角 `rounded-container`。
 - 表单内容限宽 `max-w-form`（1040）/ `max-w-form-narrow`（720）；单据卡 `max-w-doc`（1160）。
 - naive 组件 DOM 不吃 scoped 样式（坑 ㉞）：只能声明式 props、attrs 内联样式、或其自有 `--n-*` 变量。

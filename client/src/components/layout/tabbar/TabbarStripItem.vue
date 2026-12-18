@@ -1,11 +1,11 @@
 <template>
   <div
     v-bind="tabAttrs"
-    class="flex h-7 flex-none cursor-pointer select-none items-center gap-1 rounded-chip px-3 text-14 transition-colors"
+    class="tb-skin flex h-7 flex-none cursor-pointer select-none items-center gap-1 rounded-chip px-3 text-14 transition-colors"
     :class="
       active
-        ? 'bg-primary-bg text-primary-text'
-        : 'text-strong hover:bg-state-hover'
+        ? 'bg-(--tb-pill-active) text-(--tb-pill-active-text)'
+        : 'text-strong hover:bg-(--tb-pill-hover)'
     "
     @click="onClick"
     @contextmenu.prevent="onContextMenu"
@@ -63,3 +63,5 @@ function onContextMenu(event: MouseEvent) {
   emit('contextmenu', event, props.tab);
 }
 </script>
+
+<style scoped src="./tabbar.css"></style>
