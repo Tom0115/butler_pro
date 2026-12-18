@@ -45,7 +45,7 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
       hover: withAlpha(palette.neutral[900], 0.045),
       pressed: withAlpha(palette.neutral[900], 0.08),
       selected: palette.primary[100],
-      disabled: palette.neutral[50],
+      disabled: withAlpha(palette.neutral[900], 0.04),
       veilHover: withAlpha(palette.neutral[900], 0.08),
       veilPressed: withAlpha(palette.neutral[900], 0.12),
     },

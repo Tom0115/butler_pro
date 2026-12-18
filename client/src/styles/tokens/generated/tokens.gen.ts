@@ -94,7 +94,7 @@ export const semantic = {
     "hover": "rgba(35, 42, 48, 0.045)",
     "pressed": "rgba(35, 42, 48, 0.08)",
     "selected": "#e1eeff",
-    "disabled": "#f5f7f9",
+    "disabled": "rgba(35, 42, 48, 0.04)",
     "veilHover": "rgba(35, 42, 48, 0.08)",
     "veilPressed": "rgba(35, 42, 48, 0.12)"
   },

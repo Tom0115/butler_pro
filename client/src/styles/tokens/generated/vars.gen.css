@@ -77,7 +77,7 @@
   --bp-state-hover: rgba(35, 42, 48, 0.045);
   --bp-state-pressed: rgba(35, 42, 48, 0.08);
   --bp-state-selected: #e1eeff;
-  --bp-state-disabled: #f5f7f9;
+  --bp-state-disabled: rgba(35, 42, 48, 0.04);
   --bp-state-veil-hover: rgba(35, 42, 48, 0.08);
   --bp-state-veil-pressed: rgba(35, 42, 48, 0.12);
   --bp-ink-strong: #232a30;
