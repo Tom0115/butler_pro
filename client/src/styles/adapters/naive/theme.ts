@@ -80,6 +80,10 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       borderRadius: corner.overlay,
       closeBorderRadius: corner.minor,
     },
+    Dropdown: {
+      optionTextColorActive: primary.text,
+      optionTextColorChildActive: primary.text,
+    },
     Drawer: {
       closeBorderRadius: corner.minor,
     },
@@ -110,6 +114,20 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
               borderRadius: corner.chip,
             },
           },
+        },
+      },
+    },
+    Popselect: {
+      peers: {
+        InternalSelectMenu: {
+          optionTextColorActive: primary.text,
+        },
+      },
+    },
+    Select: {
+      peers: {
+        InternalSelectMenu: {
+          optionTextColorActive: primary.text,
         },
       },
     },
