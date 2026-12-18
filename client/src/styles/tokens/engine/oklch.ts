@@ -1,3 +1,4 @@
+import { clampChroma, formatHex, wcagLuminance } from 'culori';
 import {
   ANCHOR_LIGHTNESS,
   BADGE_CONTRAST_FLOOR,
@@ -18,44 +19,23 @@ export type Palette = {
   readonly white: string;
 } & Record<RampKey, Ramp>;
 
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-
-function oklchToLinearRgb(L: number, C: number, H: number): [number, number, number] {
-  const rad = (H * Math.PI) / 180;
-  const a = C * Math.cos(rad);
-  const b = C * Math.sin(rad);
-  const l = L + 0.3963377774 * a + 0.2158037573 * b;
-  const m = L - 0.1055613458 * a - 0.0638541728 * b;
-  const s = L - 0.0894841775 * a - 1.291485548 * b;
-  const l3 = l * l * l;
-  const m3 = m * m * m;
-  const s3 = s * s * s;
-  return [
-    4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3,
-    -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3,
-    -0.0041960863 * l3 - 0.7034186147 * m3 + 1.707614701 * s3,
-  ];
+interface ResolvedStep {
+  readonly step: Step;
+  readonly hex: string;
+  readonly y: number;
+  readonly chroma: number;
+  readonly requestedChroma: number;
 }
 
-const inGamut = (rgb: readonly [number, number, number]) => rgb.every((v) => v >= -0.0001 && v <= 1.0001);
-
-function gammaEncode(v: number): number {
-  const t = clamp01(v);
-  return t <= 0.0031308 ? 12.92 * t : 1.055 * Math.pow(t, 1 / 2.4) - 0.055;
+interface ResolvedRamp {
+  readonly key: RampKey;
+  readonly steps: readonly ResolvedStep[];
 }
 
-function resolveOklch(L: number, C: number, H: number): { y: number; hex: string; chroma: number } {
-  let c = C;
-  let rgb = oklchToLinearRgb(L, c, H);
-  while (!inGamut(rgb) && c > 0.0005) {
-    c = Math.max(0, c - 0.001);
-    rgb = oklchToLinearRgb(L, c, H);
-  }
-  const clamped = rgb.map(clamp01);
-  const channels = clamped.map((v) => Math.round(gammaEncode(v) * 255));
-  const hex = '#' + channels.map((v) => v.toString(16).padStart(2, '0')).join('');
-  const y = 0.2126 * clamped[0] + 0.7152 * clamped[1] + 0.0722 * clamped[2];
-  return { y, hex, chroma: c };
+function resolveOklch(L: number, C: number, H: number): { hex: string; y: number; chroma: number } {
+  const fitted = clampChroma({ mode: 'oklch', l: L, c: C, h: H }, 'rgb');
+  const hex = formatHex(fitted)!;
+  return { hex, y: wcagLuminance(hex), chroma: fitted.c };
 }
 
 function solveLightness(C: number, H: number, target: number): number {
@@ -76,19 +56,6 @@ function contrastPair(yA: number, yB: number): number {
   const hi = Math.max(yA, yB);
   const lo = Math.min(yA, yB);
   return (hi + 0.05) / (lo + 0.05);
-}
-
-interface ResolvedStep {
-  readonly step: Step;
-  readonly hex: string;
-  readonly y: number;
-  readonly chroma: number;
-  readonly requestedChroma: number;
-}
-
-interface ResolvedRamp {
-  readonly key: RampKey;
-  readonly steps: readonly ResolvedStep[];
 }
 
 function buildRamp(spec: RampSpec): ResolvedRamp {
