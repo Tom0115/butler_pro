@@ -1,0 +1,210 @@
+.pt-suggest {
+  position: fixed;
+  z-index: var(--bp-z-dropdown);
+  left: 0;
+  top: 0;
+  --pt-border: var(--bp-line-divider);
+  --pt-primary: var(--bp-primary);
+  --pt-highlight-bg: var(--bp-primary-bg);
+  --pt-th-bg: var(--bp-surface-sunken);
+  --pt-text: var(--bp-ink-body);
+  --pt-text-weak: var(--bp-ink-aux);
+  --pt-hairline: var(--bp-line-divider);
+  --pt-scroll-thumb: color-mix(in srgb, var(--bp-ink-strong) 25%, transparent);
+  --pt-scroll-thumb-hover: color-mix(in srgb, var(--bp-ink-strong) 40%, transparent);
+  overflow-y: auto;
+  background: var(--bp-surface-card);
+  border: 1px solid var(--pt-border);
+  border-radius: var(--bp-corner-container);
+  box-shadow: var(--bp-elevation-overlay);
+  font-size: var(--bp-text-14);
+  color: var(--pt-text);
+}
+
+.pt-suggest.has-thead {
+  padding: 0;
+  scroll-padding-top: var(--pt-sg-th-h);
+}
+
+.pt-suggest:not(.has-thead) {
+  padding: 4px 0;
+}
+
+.pt-suggest::-webkit-scrollbar {
+  width: 8px;
+}
+
+.pt-suggest::-webkit-scrollbar-thumb {
+  border-radius: var(--bp-corner-chip);
+  background: var(--pt-scroll-thumb);
+}
+
+.pt-suggest::-webkit-scrollbar-thumb:hover {
+  background: var(--pt-scroll-thumb-hover);
+}
+
+.pt-suggest::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .pt-suggest {
+    scrollbar-width: thin;
+    scrollbar-color: var(--pt-scroll-thumb) transparent;
+  }
+}
+
+.pt-suggest-cap {
+  padding: 6px 12px;
+  color: var(--pt-text-weak);
+  border-top: 1px solid var(--pt-border);
+  background: var(--bp-surface-card);
+}
+
+.pt-suggest-item {
+  padding: 0 8px;
+  height: var(--pt-sg-row-h);
+  line-height: var(--pt-sg-row-h);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.pt-suggest-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-suggest-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: var(--pt-sg-th-h);
+  padding: 0 8px;
+  background: var(--pt-th-bg);
+  font-weight: 500;
+  color: var(--pt-text);
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--pt-border);
+}
+
+.pt-suggest-table td {
+  height: var(--pt-sg-row-h);
+  padding: 0 8px;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid var(--pt-hairline);
+}
+
+.pt-suggest-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.pt-suggest-table td.is-stacked {
+  height: var(--pt-sg-stack-h);
+}
+
+.pt-suggest-table td :deep(.sg-main),
+.pt-suggest-table td :deep(.sg-sub) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pt-suggest-table td :deep(.sg-main) {
+  line-height: 22px;
+}
+
+.pt-suggest-table td :deep(.sg-sub) {
+  line-height: 20px;
+}
+
+.pt-suggest-table td :deep(.sg-hl) {
+  color: var(--pt-primary);
+  font-weight: 600;
+}
+
+.pt-suggest-table tbody tr {
+  cursor: pointer;
+}
+
+.pt-suggest-table tbody tr.is-highlight {
+  background: var(--pt-highlight-bg);
+  color: var(--bp-ink-strong);
+}
+
+.pt-suggest-table tbody tr.is-highlight td:first-child {
+  box-shadow: inset 3px 0 0 var(--pt-primary);
+}
+
+.pt-suggest-item.is-highlight {
+  background: var(--pt-highlight-bg);
+  color: var(--bp-ink-strong);
+  box-shadow: inset 3px 0 0 var(--pt-primary);
+}
+
+.pt-suggest .ta-center {
+  text-align: center;
+}
+
+.pt-suggest .ta-right {
+  text-align: right;
+}
+
+.pt-suggest-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--pt-sg-hint-h, 102px);
+  padding: 0 12px;
+  text-align: center;
+  color: var(--pt-text-weak);
+}
+
+.pt-suggest-hint .hint-main {
+  font-size: var(--bp-text-13);
+}
+
+.pt-suggest-hint .hint-sub {
+  font-size: var(--bp-text-11);
+  color: color-mix(in srgb, var(--pt-text-weak) 72%, transparent);
+}
+
+.pt-sg-skel {
+  display: inline-block;
+  height: 12px;
+  border-radius: var(--bp-corner-container);
+  background: var(--bp-surface-hover);
+  position: relative;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.pt-sg-skel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--bp-ink-strong) 6%, transparent), transparent);
+  animation: sg-shimmer 1.4s ease-in-out infinite;
+}
+
+.pt-suggest-item.is-skel {
+  cursor: default;
+}
+
+@keyframes sg-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
