@@ -33,14 +33,61 @@
         新建品牌
       </n-button>
     </template>
-    <n-data-table
-      :columns="columns"
-      :data="rows"
-      :loading="loading"
-      :bordered="false"
-      flex-height
-      class="h-full"
-    />
+    <div class="flex min-h-0 flex-1 flex-col p-3">
+      <data-table
+        ref="tableRef"
+        row-key="id"
+        caption="品牌列表"
+        persistence-key="product.brand"
+        remote
+        :data="rows"
+        :columns="columns"
+        :loading="loading"
+        @row-dblclick="onRowDblclick"
+      >
+        <template #status="{ row }">
+          <n-tag
+            :type="row.status === BRAND_STATUS.ENABLED ? 'success' : 'default'"
+            size="small"
+            :bordered="false"
+          >
+            {{ BRAND_STATUS_NAMES[row.status] }}
+          </n-tag>
+        </template>
+        <template #createdAt="{ row }">
+          <span class="font-mono text-11 text-secondary">{{ row.createdAt }}</span>
+        </template>
+        <template #actions="{ row }">
+          <div class="flex items-center gap-3">
+            <n-button
+              text
+              type="primary"
+              @click.stop="openEdit(row)"
+            >
+              编辑
+            </n-button>
+            <n-button
+              text
+              type="primary"
+              @click.stop="() => void toggleStatus(row)"
+            >
+              {{ BRAND_STATUS_NAMES[row.status === BRAND_STATUS.ENABLED ? BRAND_STATUS.DISABLED : BRAND_STATUS.ENABLED] }}
+            </n-button>
+            <n-popconfirm @positive-click="() => void removeRow(row)">
+              <template #trigger>
+                <n-button
+                  text
+                  type="error"
+                >
+                  删除
+                </n-button>
+              </template>
+              确定删除品牌「{{ row.name }}」吗？
+            </n-popconfirm>
+          </div>
+        </template>
+      </data-table>
+    </div>
     <template #footer>
       <span class="text-12 text-secondary">共 {{ total }} 条</span>
       <n-pagination
@@ -55,8 +102,8 @@
 </template>
 
 <script setup lang="ts">
-import { NButton, NPopconfirm, NTag } from 'naive-ui';
-import type { DataTableColumns, SelectOption } from 'naive-ui';
+import { NButton, NInput, NPopconfirm, NSelect, NTag } from 'naive-ui';
+import type { SelectOption } from 'naive-ui';
 import {
   BRAND_STATUS,
   BRAND_STATUS_NAMES,
@@ -65,6 +112,9 @@ import {
 } from '@butler/api-contracts';
 import { brandDelete, brandList, brandUpdate } from '@/api/dictionaries';
 import ListShell from '@/components/shells/ListShell.vue';
+import DataTable from '@/components/ui/table/data-table/DataTable.vue';
+import type { DataTableInstance } from '@/components/ui/table/data-table/instance';
+import type { DisplayColumn } from '@/components/ui/table/core/column';
 import { message } from '@/api/toast';
 import { NON_NAV_ROUTE_DEFS } from '@/app/route-defs.non-nav';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, usePagination } from '@/utils/pagination';
@@ -72,6 +122,8 @@ import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, usePagination } from '@/utils/pag
 defineOptions({ name: 'ProductBrand' });
 
 const router = useRouter();
+
+const tableRef = ref<DataTableInstance<BrandListRow> | null>(null);
 
 const rows = ref<BrandListRow[]>([]);
 const total = ref(0);
@@ -137,6 +189,10 @@ function openEdit(row: BrandListRow) {
   void router.push({ path: NON_NAV_ROUTE_DEFS.ProductBrandEdit.path, query: { id: row.id } });
 }
 
+function onRowDblclick(row: BrandListRow, _index: number, key?: string) {
+  if (key !== 'actions') openEdit(row);
+}
+
 async function toggleStatus(row: BrandListRow) {
   const next = row.status === BRAND_STATUS.ENABLED ? BRAND_STATUS.DISABLED : BRAND_STATUS.ENABLED;
   try {
@@ -159,61 +215,11 @@ async function removeRow(row: BrandListRow) {
   await load();
 }
 
-const columns: DataTableColumns<BrandListRow> = [
-  { title: '品牌名称', key: 'name', minWidth: 160 },
-  {
-    title: '状态',
-    key: 'status',
-    width: 90,
-    render(row) {
-      return h(
-        NTag,
-        { type: row.status === BRAND_STATUS.ENABLED ? 'success' : 'default', size: 'small', bordered: false },
-        { default: () => BRAND_STATUS_NAMES[row.status] },
-      );
-    },
-  },
-  {
-    title: '备注',
-    key: 'remark',
-    minWidth: 180,
-    ellipsis: { tooltip: true },
-    render: (row) => row.remark ?? '—',
-  },
-  {
-    title: '创建时间',
-    key: 'createdAt',
-    width: 180,
-    render: (row) => h('span', { class: 'font-mono text-11 text-secondary' }, row.createdAt),
-  },
-  {
-    title: '操作',
-    key: 'actions',
-    width: 220,
-    render(row) {
-      const editButton = h(
-        NButton,
-        { text: true, type: 'primary', onClick: () => openEdit(row) },
-        { default: () => '编辑' },
-      );
-      const statusButton = h(
-        NButton,
-        { text: true, type: 'primary', onClick: () => void toggleStatus(row) },
-        {
-          default: () =>
-            BRAND_STATUS_NAMES[row.status === BRAND_STATUS.ENABLED ? BRAND_STATUS.DISABLED : BRAND_STATUS.ENABLED],
-        },
-      );
-      const deleteButton = h(
-        NPopconfirm,
-        { onPositiveClick: () => void removeRow(row) },
-        {
-          trigger: () => h(NButton, { text: true, type: 'error' }, { default: () => '删除' }),
-          default: () => `确定删除品牌「${row.name}」吗？`,
-        },
-      );
-      return h('div', { class: 'flex items-center gap-3' }, [editButton, statusButton, deleteButton]);
-    },
-  },
+const columns: DisplayColumn<BrandListRow>[] = [
+  { key: 'name', title: '品牌名称', minWidth: 160 },
+  { key: 'status', title: '状态', width: 90, lockWidth: true, align: 'center', slot: 'status' },
+  { key: 'remark', title: '备注', minWidth: 180 },
+  { key: 'createdAt', title: '创建时间', width: 170, lockWidth: true, slot: 'createdAt' },
+  { key: 'actions', title: '操作', width: 200, lockWidth: true, fixed: 'right', slot: 'actions' },
 ];
 </script>

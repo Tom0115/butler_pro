@@ -83,7 +83,7 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{
-  [name: string]: (props?: { row: Row; index: number }) => unknown;
+  [name: string]: (props: { row: Row; index: number }) => unknown;
 }>();
 
 const showSelCol = computed(() => props.selectable === true);
@@ -421,6 +421,8 @@ const lastColKey = columnLayout.lastColKey;
                     <slot
                       v-if="$slots[`header-${col.key as string}`]"
                       :name="`header-${col.key as string}`"
+                      :row="null as unknown as Row"
+                      :index="-1"
                     />
                     <span
                       v-if="col.sorter"
