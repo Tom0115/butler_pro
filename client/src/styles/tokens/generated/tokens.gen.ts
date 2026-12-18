@@ -122,7 +122,7 @@ export const semantic = {
   },
   "line": {
     "hairline": "rgba(35, 42, 48, 0.06)",
-    "divider": "rgba(35, 42, 48, 0.1)"
+    "divider": "rgba(35, 42, 48, 0.12)"
   },
   "stroke": {
     "control": "rgba(35, 42, 48, 0.16)",

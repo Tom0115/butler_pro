@@ -53,7 +53,7 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
     icon: { ...ink },
     line: {
       hairline: withAlpha(palette.neutral[900], 0.06),
-      divider: withAlpha(palette.neutral[900], 0.1),
+      divider: withAlpha(palette.neutral[900], 0.12),
     },
     stroke: {
       control: withAlpha(palette.neutral[900], 0.16),
