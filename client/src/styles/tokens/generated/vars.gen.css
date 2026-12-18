@@ -82,6 +82,7 @@
   --bp-surface-veil-pressed: rgba(35, 42, 48, 0.12);
   --bp-ink-strong: #232a30;
   --bp-ink-body: #232a30;
+  --bp-ink-label: #51585f;
   --bp-ink-secondary: #5e666e;
   --bp-ink-aux: #6e767e;
   --bp-ink-placeholder: #6e767e;
@@ -90,6 +91,7 @@
   --bp-ink-inverse-weak: #c7cdd2;
   --bp-icon-strong: #232a30;
   --bp-icon-body: #232a30;
+  --bp-icon-label: #51585f;
   --bp-icon-secondary: #5e666e;
   --bp-icon-aux: #6e767e;
   --bp-icon-placeholder: #6e767e;

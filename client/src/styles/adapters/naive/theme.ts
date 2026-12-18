@@ -154,7 +154,7 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     },
     DataTable: {
       thColor: surface.header,
-      thTextColor: ink.secondary,
+      thTextColor: ink.label,
       thFontWeight: scale.fontWeight.strong,
       tdColorHover: surface.hover,
       borderColor: line.divider,

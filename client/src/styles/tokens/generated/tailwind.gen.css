@@ -30,6 +30,7 @@
   --color-surface-veil-pressed: var(--bp-surface-veil-pressed);
   --color-strong: var(--bp-ink-strong);
   --color-body: var(--bp-ink-body);
+  --color-label: var(--bp-ink-label);
   --color-secondary: var(--bp-ink-secondary);
   --color-aux: var(--bp-ink-aux);
   --color-placeholder: var(--bp-ink-placeholder);
@@ -38,6 +39,7 @@
   --color-inverse-weak: var(--bp-ink-inverse-weak);
   --color-icon-strong: var(--bp-icon-strong);
   --color-icon-body: var(--bp-icon-body);
+  --color-icon-label: var(--bp-icon-label);
   --color-icon-secondary: var(--bp-icon-secondary);
   --color-icon-aux: var(--bp-icon-aux);
   --color-icon-placeholder: var(--bp-icon-placeholder);

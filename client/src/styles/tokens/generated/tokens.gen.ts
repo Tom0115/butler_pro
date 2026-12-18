@@ -99,6 +99,7 @@ export const semantic = {
   "ink": {
     "strong": "#232a30",
     "body": "#232a30",
+    "label": "#51585f",
     "secondary": "#5e666e",
     "aux": "#6e767e",
     "placeholder": "#6e767e",
@@ -109,6 +110,7 @@ export const semantic = {
   "icon": {
     "strong": "#232a30",
     "body": "#232a30",
+    "label": "#51585f",
     "secondary": "#5e666e",
     "aux": "#6e767e",
     "placeholder": "#6e767e",

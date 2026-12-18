@@ -18,6 +18,7 @@ const buildInk = (palette: Palette) =>
   ({
     strong: palette.neutral[900],
     body: palette.neutral[900],
+    label: palette.neutral[700],
     secondary: palette.neutral[600],
     aux: palette.neutral[500],
     placeholder: palette.neutral[500],
