@@ -2,7 +2,7 @@
   --pt-border: var(--bp-line-divider);
   --pt-border-weak: var(--bp-line-hairline);
   --pt-th-bg: var(--bp-surface-header);
-  --pt-th-text: var(--bp-ink-secondary);
+  --pt-th-text: var(--bp-ink-body);
   --pt-primary: var(--bp-primary);
   --pt-error: var(--bp-error);
   --pt-error-text: var(--bp-error-text);

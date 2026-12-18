@@ -7,7 +7,7 @@
   --pt-primary: var(--bp-primary);
   --pt-highlight-bg: var(--bp-primary-bg);
   --pt-th-bg: var(--bp-surface-header);
-  --pt-th-text: var(--bp-ink-secondary);
+  --pt-th-text: var(--bp-ink-body);
   --pt-text: var(--bp-ink-body);
   --pt-text-weak: var(--bp-ink-aux);
   --pt-hairline: var(--bp-line-hairline);
