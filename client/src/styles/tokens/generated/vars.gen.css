@@ -96,9 +96,10 @@
   --bp-icon-disabled: #a1a8af;
   --bp-icon-inverse: #ffffff;
   --bp-icon-inverse-weak: #c7cdd2;
-  --bp-line-divider: #eaedf0;
-  --bp-line-control: #dce0e4;
-  --bp-line-control-hover: #c7cdd2;
+  --bp-line-hairline: rgba(35, 42, 48, 0.06);
+  --bp-line-divider: rgba(35, 42, 48, 0.1);
+  --bp-line-control: rgba(35, 42, 48, 0.16);
+  --bp-line-control-hover: rgba(35, 42, 48, 0.22);
   --bp-line-interactive: #3272d3;
   --bp-line-focus-ring: rgba(50, 114, 211, 0.2);
   --bp-primary: #3272d3;

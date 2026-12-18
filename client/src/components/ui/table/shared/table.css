@@ -1,6 +1,6 @@
 .pt-root {
   --pt-border: var(--bp-line-divider);
-  --pt-border-weak: var(--bp-line-divider);
+  --pt-border-weak: var(--bp-line-hairline);
   --pt-th-bg: var(--bp-surface-header);
   --pt-primary: var(--bp-primary);
   --pt-error: var(--bp-error);
@@ -39,7 +39,7 @@
   --pt-row-h: 40px;
   --pt-cell-pad-x: 12px;
   --pt-row-hover: var(--bp-surface-hover);
-  --pt-hairline: var(--bp-line-divider);
+  --pt-hairline: var(--bp-line-hairline);
 }
 
 .pt-body {
@@ -120,7 +120,7 @@
 
 .pt-body {
   overflow: hidden;
-  border: 1px solid var(--pt-border);
+  border: 1px solid var(--pt-border-weak);
   border-radius: var(--bp-corner-container);
   background: var(--bp-surface-card);
 }
@@ -132,7 +132,7 @@
 }
 
 .pt-root.mode-entry .pt-table th {
-  border-right: 1px solid var(--pt-border);
+  border-right: 1px solid var(--pt-border-weak);
 }
 
 .pt-table .ta-center {

@@ -9,7 +9,7 @@
   --pt-th-bg: var(--bp-surface-header);
   --pt-text: var(--bp-ink-body);
   --pt-text-weak: var(--bp-ink-aux);
-  --pt-hairline: var(--bp-line-divider);
+  --pt-hairline: var(--bp-line-hairline);
   --pt-scroll-thumb: color-mix(in srgb, var(--bp-ink-strong) 25%, transparent);
   --pt-scroll-thumb-hover: color-mix(in srgb, var(--bp-ink-strong) 40%, transparent);
   overflow-y: auto;

@@ -6,9 +6,9 @@
   height: 36px;
   padding: 0 var(--pt-cell-pad-x, 12px);
   background: var(--bp-surface-sunken);
-  border-left: 1px solid var(--bp-line-divider);
-  border-right: 1px solid var(--bp-line-divider);
-  border-bottom: 1px solid var(--bp-line-divider);
+  border-left: 1px solid var(--bp-line-hairline);
+  border-right: 1px solid var(--bp-line-hairline);
+  border-bottom: 1px solid var(--bp-line-hairline);
   border-radius: 0 0 var(--bp-corner-container) var(--bp-corner-container);
   font-size: var(--bp-text-16);
   white-space: nowrap;

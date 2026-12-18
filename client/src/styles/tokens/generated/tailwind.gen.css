@@ -44,6 +44,7 @@
   --color-icon-disabled: var(--bp-icon-disabled);
   --color-icon-inverse: var(--bp-icon-inverse);
   --color-icon-inverse-weak: var(--bp-icon-inverse-weak);
+  --color-hairline: var(--bp-line-hairline);
   --color-divider: var(--bp-line-divider);
   --color-control: var(--bp-line-control);
   --color-control-hover: var(--bp-line-control-hover);

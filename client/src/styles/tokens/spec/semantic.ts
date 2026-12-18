@@ -49,9 +49,10 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
     ink,
     icon: { ...ink },
     line: {
-      divider: palette.neutral[100],
-      control: palette.neutral[200],
-      controlHover: palette.neutral[300],
+      hairline: withAlpha(palette.neutral[900], 0.06),
+      divider: withAlpha(palette.neutral[900], 0.1),
+      control: withAlpha(palette.neutral[900], 0.16),
+      controlHover: withAlpha(palette.neutral[900], 0.22),
       interactive: palette.primary[600],
       focusRing: withAlpha(palette.primary[600], 0.2),
     },

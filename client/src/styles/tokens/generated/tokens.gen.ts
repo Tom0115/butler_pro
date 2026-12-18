@@ -117,9 +117,10 @@ export const semantic = {
     "inverseWeak": "#c7cdd2"
   },
   "line": {
-    "divider": "#eaedf0",
-    "control": "#dce0e4",
-    "controlHover": "#c7cdd2",
+    "hairline": "rgba(35, 42, 48, 0.06)",
+    "divider": "rgba(35, 42, 48, 0.1)",
+    "control": "rgba(35, 42, 48, 0.16)",
+    "controlHover": "rgba(35, 42, 48, 0.22)",
     "interactive": "#3272d3",
     "focusRing": "rgba(50, 114, 211, 0.2)"
   },
