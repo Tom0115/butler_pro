@@ -47,6 +47,7 @@
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 ## 前端（Vue / naive / ProTable）
+- 266 语义 token 改名后旧裸名工具类**静默失效**：Tailwind 对不认识的类不报错直接丢弃，`line` 族工具类改族名编码（坑 57 裸名→`--color-line-*`）后模板里的 `bg-divider` 漏网——页签栏分隔 tick 变透明，lint/typecheck/截图初查全绿 → 改名收尾必须**全形态 grep**（`bg-/border-/ring-/text-/divide- × 旧裸名与旧前缀`），或编译产物/CSSOM 里断言新类存在；坑 248 同族（死类静默丢弃），本条补「token 改名」这一成因（2026-12-18，语义层重划实测）
 - 265 透明墨表格行线在悬停/选中行变深（像素 `#f2f2f3` → `#dee1e4`）：`td` 默认 `background-clip: border-box`，状态灰底铺进底部 1px 边框下面，半透明 `line-hairline` 叠在灰底上复合变深；且第一版加 `background-clip: padding-box` 被状态规则的 `background:` 简写重置回 `border-box` 而静默失效 → `.pt-table td` 钉 `background-clip: padding-box`，所有 `td` 状态底色规则改用 `background-color`（禁用 `background` 简写）；可排序表头 hover 只换主色文字、不再改表头底色（否则表头底边同样被底垫色叠深）；判据：悬停行/表头边线与普通态像素同值（2026-12-18，线条 token 改透明墨后 GUI 实测）
 - 261 自动化里 `tab.reload()` 走 **bfcache 恢复**：不重执行模块、JS 堆原样回放（window 全局变量存活、探针不写、新改的源码永远「没生效」），假重载把旧代码行为误判成「新代码无效」，且被 beforeunload 拦过的 goto 报 ERR_ABORTED 是守卫在工作不是故障（2026-12-16，页签守卫 GUI 实测，window.__marker 穿越 reload 存活）→ 验证新代码用 goto 不同 query 强制真加载；判据：reload 后 `window.__marker` 应消失
 - 260 computed 依赖 setup 闭包里的**非响应式 let 变量不触发重算**：BrandEdit 的 baseline 是普通 let，保存后赋值与表单同值回填都不使 dirty 重算，脏态残留 true——创建后 replace ?id 必弹「有未保存的修改」（连环双弹）、干净态被批量关闭误拦（2026-12-16 实测，baseline 已改 ref）→ 参与 computed 计算的状态一律 ref/reactive；症状识别：守卫在「理应为干净」时仍弹，先查 computed 依赖里有没有裸变量

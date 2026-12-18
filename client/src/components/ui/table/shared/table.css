@@ -132,10 +132,6 @@
   border-bottom-right-radius: 0;
 }
 
-.pt-root.mode-entry .pt-table th {
-  border-right: 1px solid var(--pt-border-weak);
-}
-
 .pt-table .ta-center {
   text-align: center;
 }
@@ -254,10 +250,7 @@
 }
 
 .pt-table th.pt-filler,
-.pt-table td.pt-filler,
-.pt-root.mode-entry .pt-table th.pt-filler,
-.pt-root.mode-entry .pt-table td.pt-filler {
-  border-right: none;
+.pt-table td.pt-filler {
   cursor: default;
 }
 
@@ -270,13 +263,7 @@
 }
 
 .pt-root.mode-entry .pt-table td {
-  border-right: 1px solid var(--pt-border-weak);
   border-bottom: 1px solid var(--pt-border-weak);
-}
-
-.pt-root.mode-entry .pt-table th.is-last,
-.pt-root.mode-entry .pt-table td.is-last {
-  border-right: none;
 }
 
 .pt-root.mode-display .pt-table td {
