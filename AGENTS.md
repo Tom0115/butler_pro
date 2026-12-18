@@ -63,7 +63,7 @@ pnpm dev / lint / gate / gate:full   # 三包并行：dev 起全栈；lint 提�
 | API 协议 / 契约模式 / 错误码 / 常量与枚举 / **文案单源**（跟决策走三级判据，不立字典）；**文本清洗与搜索归一**（哪类字段用哪个归一件、编码为何保符号）；**校验三层防线**（L1 契约形态 / L2 共享原语不变量 / L3 物理底线，按「违反产生什么」归位） | docs/conventions/backend.md（canonical） |
 | 前端通用约定（请求封装 / vue-query / 表单 / 页签 / toast / MoneyInput） | docs/conventions/frontend.md |
 | Tailwind CSS v4 与设计 token（推导规则 + 例外表 tokens/registry.ts / 两个生成物 / naive 主题 / 刻度表 / 禁写清单） | docs/conventions/frontend.md |
-| ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入；唯一表格物种，只读文书/mini 表走 display 最小配置） | legacy-client/src/components/ui/pro-table/README.md（历史参考；新前端 ProTable 待接） |
+| 表格家族（DataTable 数据展示 / EntryTable 开单，双组件共享内核；泛型行模型 / 列工程 / 持久化 / 键盘流 / 虚拟滚动扩展点；唯一表格物种） | client/src/components/ui/table/README.md（canonical） |
 | 后端约定（Guard / 事务 / 库存入口 / 日志 / 配置 / 索引） | docs/conventions/backend.md |
 | **新增/改造任何增删改查**（写命令九段执行序 / 读四形态 / 防重复提交（DB 唯一键+CAS）/ 锁序 / 新增域验收清单） | docs/conventions/backend.md（canonical） |
 | 测试约定、验收证据标准（什么算"测过了"）与 e2e 护栏 | docs/conventions/testing.md |

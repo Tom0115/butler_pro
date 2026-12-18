@@ -2,13 +2,13 @@
 
 > 本文件合并原 frontend.md 与 tailwind.md；前端通用约定与设计 token 唯一登记。
 >
-> 2026-12-13：新前端 `client/` 重置重建。token 体系（§B）与壳层（页签栏/导航/品牌页）已在 `client/` 落地——§B 即现行实现；§A 所列通用组件层（ProTable/SearchInput/ModalForm 等）尚未迁移，其 `client/src/*` 路径读作 `legacy-client/src/*`；页签栏机制见「页签栏与 KeepAlive」段（已随 `client/` 落地，该段 canonical）。
+> 2026-12-13：新前端 `client/` 重置重建。token 体系（§B）与壳层（页签栏/导航/品牌页）已在 `client/` 落地——§B 即现行实现；§A 所列通用组件层中**表格家族已迁移**（`client/src/components/ui/table/`：DataTable + EntryTable，canonical = 组件目录 README.md），其余（SearchInput/ModalForm 等）尚未迁移，其 `client/src/*` 路径读作 `legacy-client/src/*`；页签栏机制见「页签栏与 KeepAlive」段（已随 `client/` 落地，该段 canonical）。
 
 ## A. 前端通用约定（原 frontend.md）
 
 
 > 只放"前端通用、不看就出错"的横切约定。领域 canonical 各归其位，此处只留指针：
-> 表格 → `legacy-client/src/components/ui/pro-table/README.md`（新前端 ProTable 待接，暂为历史参考）；样式/token → `frontend.md`；
+> 表格 → `client/src/components/ui/table/README.md`（DataTable/EntryTable canonical；legacy 双形态 README 仅为历史参考）；样式/token → `frontend.md`；
 > 金额口径 → `backend.md`；结构分层 → `structure.md`；表格类踩坑 → `../archive/pitfalls.md`。
 
 ### 请求层
@@ -21,7 +21,7 @@
 
 - **queryKey**：首位 = 模块名（如 `['product', 'list', params]`），响应式参数放 ref/computed 进 queryKey；写操作成功后按模块 invalidate（`invalidateQueries({ queryKey: ['product'] })`）。落地件 `api/query-client.ts`。
 - **返回值一律在 setup 顶层解构**：`const { data, isFetching } = useQuery(...)`——脚本读 `.value`、模板直接用；响应式选项（如 `enabled`）传 `computed(() => ...)`。v5 返回普通对象 + 自定义 ref，嵌套取 `query.data` 拿到的是 ref 壳（表格静默空表），详见 `../archive/pitfalls.md` 63/⑲。
-- **loading**：列表 loading 统一由 `isFetching` 驱动 ProTable。
+- **loading**：列表 loading 统一由 `isFetching` 驱动 DataTable。
 
 ### 路由与会话
 
@@ -44,7 +44,7 @@
 
 - **金额展示**：统一 `money()`（`utils/format.ts`，两位小数 + 千分位；空值显示 —）。
 - **金额/数量输入**：一律 `MoneyInput`（字符串受控、出参恒 string、空即 `''`）——输入期净化（全角数字/千分位逗号/杂字符收敛为打字中间态并 nextTick 强制回写原生 input，DOM 与状态永不失同步）；失焦归一（half-up 舍入 → min/max 钳制 → -0 归一；`'-'`/`'.'` 中间态归空串，全程不抛异常）；聚焦全选（地址栏模式，支持替换型直改，非法 min/max 忽略钳制）。`n-input-number` 的 number 值违反 strict string 契约，禁用。
-- **定位**：`MoneyInput` = 表单单格金额输入；开单/明细录入一律 ProTable（entry 形态）。
+- **定位**：`MoneyInput` = 表单单格金额输入；开单/明细录入一律 EntryTable。
 - **纯逻辑归位**：`utils/money-input.ts`（框架无关纯函数，按 `structure.md` 落 utils）；组件本体在 `components/ui/MoneyInput.vue` 平铺。
 - **前端金额计算**：一律经 `utils/money.ts`（@butler/money-kernel 金额内核的宽容展示适配层）——Decimal 实例与折扣率常量唯一来源在内核，页面禁止散写金额算术（见 `backend.md`）；率的录入归一（`normalizeRateInput`/`clampRateText`）与展示取文本（`tryMoneyText`）同走该层，页面不得直引 `MoneyDecimal`/`dec`（lint 护栏 `check-decimal-imports` 拦）；大写金额转换工具函数供送货单打印。
 - **日期**：展示走 dayjs 工具；**选择器用 NDatePicker 的 `formatted-value` + `value-format="yyyy-MM-dd"`**——naive 的格式 token 是 date-fns 风格（小写 `yyyy`），与 dayjs 的 `YYYY-MM-DD` 不同，写错不报错但值错。
@@ -65,7 +65,7 @@
 ### 表单
 
 - **基础**：naive NForm/NFormItem（`:model` + `:rules`，提交前 `formRef.validate()`，reject 即校验失败保持弹窗）；规则与后端 zod schema 保持一致（人肉对照，**后端为准**）。
-- **明细行录入**：走 ProTable（entry/display），不再用"表单 + 逐行 NFormItem"承载明细——表格统一后全仓已无逐行 `:model="item"` 用法。
+- **明细行录入**：走 EntryTable，不再用"表单 + 逐行 NFormItem"承载明细——表格统一后全仓已无逐行 `:model="item"` 用法。
 - **编辑页差量提交抽纯函数**：页面同目录 `<域>-patch.ts`（样板 `utils/brand-patch.ts`、`pages/customer/customer-patch.ts`），可编辑字段面一律由契约常量派生（如 `CUSTOMER_SAVE_FIELDS`）——禁手抄字段清单（漏登记 = 编辑态该字段静默不保存），配字段面对账单测。
 - **筛选下拉的"无筛选"态**：一律显式"全部"选项（value `'all'`，查询构建出口折叠为 undefined——样板 sale/List 业务员、product/List 品牌库存状态），禁"不限"占位符 + clearable（空态语义要可见可点）；远程搜索型选择器例外（如客户——选项区被搜索结果占据），保留"全部××"占位 + allow-clear。
 
@@ -84,8 +84,8 @@
 
 ### 表格
 
-- **一律 ProTable**：`components/ui/pro-table` 的 `<pro-table>`（TanStack Table v9 headless + 自有皮肤），**双形态** `mode='display'`（默认，数据表格）/ `mode="entry"`（开单表格：键盘流/候选层/校验标记/fixedRows）；只读文书 / mini 表走 display 最小配置。**历史参考 = `legacy-client/src/components/ui/pro-table/README.md`（新前端 ProTable 待接）**（分层/状态桥/列工程/持久化/样式规格/接入契约）；演示页 `/dev/pro-table`（**仅 dev 注册**，生产包不产出该 chunk），护栏 `pnpm e2e pro-table`。
-- **分页**：一律 `v-model:page/page-size` + `{ mode: 'remote', total }`（服务端）或 `{ mode: 'local', pageSize }`（客户端切片）；**服务端分页必须同时传 `remote`**，否则本地再切一刀。默认页大小与选择器档位取 `utils/pagination.ts` 的 `DEFAULT_PAGE_SIZE` / `PAGE_SIZE_OPTIONS`（源自契约包 `PAGE_SIZE_DEFAULT / PAGE_SIZE_MAX`），**禁止散写 20/100 或裸数组 `[10, 20, 50, 100]`**——契约收紧后裸档位会给出服务端必拒的值（400）。**页码必须回收**：服务端分页页用 `usePagination().clampTo(total)`（`watch` 该页 total）把越界页拉回，否则删空末页会停在空页——表里 0 行、页脚仍写「共 N 条」（ProTable 只在每页条数变化时回第 1 页，不反推页码）；新建成功且列表升序时还要 `setPage(pageCount(total + 1))` 跳到末页，否则新行落在末页、用户停在第 1 页会以为没保存。`clampTo` 目前品牌页与 `DictionaryPage`（单位/分类）已接，其他列表页逐页接入时一并补。
+- **一律表格家族**：`components/ui/table` 的 `<data-table>`（数据展示：排序/选择/分页/固定列；只读文书/mini 表走最小配置 `:pagination="false"`）与 `<entry-table>`（开单：键盘流/候选层/校验标记/fixedRows）——两个组件共享 core/shared 内核（自研轻量状态内核 + 自有皮肤，TanStack 不引入），**泛型行模型** `<Row extends object>`（DTO interface 直接当 Row，页面回调零断言）。**canonical = `client/src/components/ui/table/README.md`**（分层/心智模型/API 表/行为契约/虚拟滚动扩展点）；演示页 `/dev/table`（route-defs.non-nav 注册）兼 GUI 走查载体。
+- **分页**：一律 `v-model:page/page-size` + `{ mode: 'remote', total }`（服务端）或 `{ mode: 'local', pageSize }`（客户端切片）；**服务端分页必须同时传 `remote`**，否则本地再切一刀。默认页大小与选择器档位取 `utils/pagination.ts` 的 `DEFAULT_PAGE_SIZE` / `PAGE_SIZE_OPTIONS`（源自契约包 `PAGE_SIZE_DEFAULT / PAGE_SIZE_MAX`），**禁止散写 20/100 或裸数组 `[10, 20, 50, 100]`**——契约收紧后裸档位会给出服务端必拒的值（400）。**页码必须回收**：DataTable 已内置 total 收缩自动钳页（remote total 变小越界页自动拉回）；乐观删除（先 `clampTo(total - 1)` 再请求）与新建跳末页（`setPage(pageCount(total + 1))`）仍归页面，接 `usePagination().clampTo`。
 - **抽屉/浮层里的表格查询**：同一组件被不同主体复用（如按档案 id 切换的明细抽屉）时，`placeholderData` 不能直接写 `(prev) => prev`——换主体会把上一个主体的行和计数顶在第一帧，用户读到的就是「这条档案的引用」。必须按主体 id 隔离：`(prev, prevQuery) => prevQuery?.queryKey?.[3] === id.value ? prev : undefined`（queryKey 里 id 的位置要在注释里写明，它不参与类型检查）；同时标题在无数据时显示「…」而不是 `?? 0`（换主体瞬间报 0 会被读成「没有商品引用它」）。关键字检索同样要过 `useDebounced`，且 `watch` 的是**防抖值**而非原始值，否则一次输入会拆成「旧词 + 新词」两次请求。护栏：Playwright 用 `page.route` 注入 900ms 延迟，断言切换主体首帧不含上一主体的行与计数。
 - **列表查询参数**：分页/日期窗/空串三件机械转换走 `utils/list-query.ts` 的 `pageParams()` / `dateWindowParams()` / `optionalText()`；**字段映射仍写在各页 `listQueryParams`**（各页筛选项本就不同，硬合并成万能工厂是假抽象）。列表查询与导出必须共用同一个 `listQueryParams`，不许各写一套。搜索无命中的引导文案统一取 `utils/empty-hint.ts` 的 `EMPTY_SEARCH_HINT`（`e2e/pro-table.spec.ts` 有断言直读这句，改文案须同步护栏）。
 - **自定义格**：一律 `slot` 列 + 模板 slot（`cellRendererFn`/`gridOptions`/`apiRef` 等旧通道已无；样例 `pages/product/List.vue` 的操作列/状态列/改价格）。
@@ -161,7 +161,7 @@ styles/tokens/
 - **字号只用九档 text-11…30**（11/12/13/14/16/18/20/24/30，行高自动成对），不写 `text-[Npx]`（40px 登录 hero 例外）；字重只用 400/500/600/800。**角色映射**：大标题/数字看板 `30`、页面标题 `24`、区块标题 `20`、节标题 `18`、强调正文/卡片标题 `16`、默认正文/表单 `14`、密集表格单元格 `13`（DataTable 已钉）、标签/caption/Tag `12`、单行 meta `11`。**11px 边界**：仅限单行、以数字/拉丁字符为主的内容（时间戳、单号、ID、条码、表尾合计），禁止用于中文标签或多行段落。
 - **圆角只说语义五名**：`rounded-minor/chip/control/container/overlay` + 内置 `rounded-full/none`；落点：实心按钮不落 minor（tiny4/small6/常规6——同高度下实心面比描边控件读感钝半档）、内件（Checkbox/选项高亮/关闭钮）=minor、紧凑小件（页码/Tag）=chip、描边控件与浮层面板=control（**small 描边控件例外走 chip**，naive 无尺寸槽位、由 naive-patches 覆盖）、卡/分区/侧栏项=container、弹窗=overlay；raw 刻度名（rounded-xs…xl、2xl/3xl/4xl）已随封口退役、`rounded-[` 任意值禁用（规则七）——桥里没发射的类名 Tailwind 静默丢弃成死类（坑 248）。
 - **阴影禁字面量**：影四档封闭（xs/sm/md/lg，lg=模态深投影），写 `shadow-xs…shadow-lg` 或 CSS `var(--bp-shadow-*)`；`shadow-[` 字面量与 `box-shadow: 0…` 字面量禁用，任意值括号只许 var 消费（如 `shadow-(--bp-shadow-md)`）；inset 结构性绘制（选中环/固定列渐隐缘）豁免。
-- **金额/数量/单号一律 font-mono 右对齐**——MoneyText/ProTable 收口（组件接入时落地），页面不直写。
+- **金额/数量/单号一律 font-mono 右对齐**——MoneyText/DataTable 收口（组件接入时落地），页面不直写。
 - 类名静态可扫描（禁运行时拼接）；被 naive 运行时注入样式压制时用 `!` 后缀。
 - **反向：源码里别写「类名形态的字面量」**（坑 67）——扫描器按全文抽候选，不分注释/字符串；并列说明用「与」分隔。
 - **CSS 注释内禁「星号紧跟斜杠」连写**（坑 53）；编辑器装 Tailwind CSS IntelliSense。
@@ -185,4 +185,4 @@ styles/tokens/
 `e2e/visual`（`pnpm e2e:visual`）：14 关键路由像素基线，等价重构验收 = 不更新基线全绿；有意变更才 `--update-snapshots`。详见 testing.md。
 
 ---
-- **id 是不透明字符串（2026-11-24）**：契约 id 全部是十进制字符串；前端不做 `Number()`/`parseInt()`、不参与算术与大小比较，Map/Set/选择态直接用 string。路由参数原样取（不要再 `Number(route.params.id)`）；分类虚拟哨兵用字符串常量（`ALL_CATEGORY`/`UNCATEGORIZED`/`PARENT_NONE`），不要与真实 id 混。ProTable 跨页选择的 key 只按 string 还原，禁止“数字串转回 number”的兜底。
+- **id 是不透明字符串（2026-11-24）**：契约 id 全部是十进制字符串；前端不做 `Number()`/`parseInt()`、不参与算术与大小比较，Map/Set/选择态直接用 string。路由参数原样取（不要再 `Number(route.params.id)`）；分类虚拟哨兵用字符串常量（`ALL_CATEGORY`/`UNCATEGORIZED`/`PARENT_NONE`），不要与真实 id 混。DataTable 跨页选择的 key 恒 string 归一（组件内置），禁止“数字串转回 number”的兜底。

@@ -6,8 +6,8 @@
 
 ## 技术栈（版本以 package.json 实查为准）
 
-- **前端**：Vue 3.5（Composition API + `<script setup>` + TS strict）+ Naive UI 2.45 + Vite 8（`vue-tsc` 做模板类型检查）；服务端状态用 `@tanstack/vue-query` v5（官方 Vue 适配），全局轻状态（token/用户/权限）用 Pinia（persist 落 localStorage），路由 Vue Router 5（按页面懒加载），HTTP Axios 统一封装；通用组合式能力 `@vueuse/core`；列表拖拽 `vue-draggable-plus`（SortableJS 的 Vue3 封装，消费方 `pro-table/ColumnSettingsPanel.vue`）。
-- **表格唯一物种**：`components/ui/pro-table`（TanStack Table v9 `@tanstack/vue-table` headless 引擎 + 自有皮肤，`display`/`entry` 双形态）——canonical 文档在组件目录 `README.md`。
+- **前端**：Vue 3.5（Composition API + `<script setup>` + TS strict）+ Naive UI 2.45 + Vite 8（`vue-tsc` 做模板类型检查）；服务端状态用 `@tanstack/vue-query` v5（官方 Vue 适配），全局轻状态（token/用户/权限）用 Pinia（persist 落 localStorage），路由 Vue Router 5（按页面懒加载），HTTP Axios 统一封装；通用组合式能力 `@vueuse/core`，浮层定位 `@floating-ui/dom`，金额域 `@butler/money-kernel`；面板分区拖拽裸用 `sortablejs`（坑 60：vue-draggable-plus 跨容器回写缺陷）。
+- **表格唯一物种**：`components/ui/table`（**DataTable 数据展示 + EntryTable 开单两个组件共享 core/shared 内核**，自研轻量状态内核 + 自有原生 `<table>` 皮肤；TanStack Table 不引入——其状态机在本架构渲染旁路下仅剩适配桥成本）——canonical 文档在组件目录 `README.md`。
 - **样式**：Tailwind CSS 4.3（`@tailwindcss/vite` 插件，CSS-first `@theme` 配置于入口 index.css，全量 px 体系 + preflight 基础 reset）；全局自定义 class 已全量迁移为工具类，约定见 `frontend.md`。
 - **图标**：`lucide-vue-next`，只经 `<ui-icon name="..." />` 消费（注册表 `components/ui/ui-icon/icons.ts` 唯一出口）。
 - **后端**：NestJS 11 + Prisma 7 + PostgreSQL 17（Node 24 LTS，monorepo 各包 `engines` 锁 `>=24`）；参数校验 zod——schema 为 DTO 类型与校验规则的唯一事实源，经自写全局 ZodValidationPipe 接入。
@@ -174,7 +174,7 @@ butler-pro/
 - **每个 SFC 必须 `defineOptions({ name: 'Xxx' })`** 且全仓唯一：路由页取路由 `name`（共用组件的路由用 `meta.cacheName` 指向的名，如 `ProductForm`，它是 KeepAlive 缓存钥匙）；无路由 name 的打印/登录页取「模块+页」唯一驼峰名（`SalePrint`）；其余组件 = 文件名同名 PascalCase（保证全仓唯一，编辑器快速切换与全局搜索不混淆）。
 - **页面目录归属跟菜单/路由走、不跟后端模块走**：客户页在 `pages/customer/`，路由 `/customer`。
 - **components 四桶**（新组件按此准入；拿不准放哪个桶 = 信号，它可能该留在 `pages/`）：①`layout/` 应用骨架——只在 AppLayout 挂载一次的壳件（AppLayout、header/、sidebar/、tabbar/ + AppErrorBoundary）；②`shells/` 页面骨架——整页级骨架与成品模板（新前端已落 ListShell / FormShell，契约见其 README；旧版 DocShell / DocDetailShell / DictionaryPage 参考 `legacy-client/src/components/shells/`）。
-- ③`ui/` 业务无关通用件（换一个项目理论可整包搬走）：ui-icon/、MoneyInput、field-row/、pro-table/、SearchInput、SearchBar + SearchBarFilters、ModalForm、DateRangeFilter、RowActions、StatStrip、PrintToolbar + print-paper-css.ts、use-select-all-on-focus.ts。
+- ③`ui/` 业务无关通用件（换一个项目理论可整包搬走）：app-icon/、table/（DataTable + EntryTable 表格家族）、MoneyInput、field-row/、SearchInput、SearchBar + SearchBarFilters、ModalForm、DateRangeFilter、RowActions、StatStrip、PrintToolbar + print-paper-css.ts、use-select-all-on-focus.ts。
 - ④`domain/` 领域绑定控件（挂 butler 领域实体 + 跨 ≥2 页复用）：CustomerSelect / CategoryCascader + 非组件适配器 product-suggest.ts。
 - **四桶配套规则**：**单文件不建目录**（平铺在桶根，只有 pro-table / field-row 这类多文件单元才配文件夹）；不用 `common/` / `business/` 这类无信息量桶名。
 - **数据流单向**：容器（持有服务端状态与选中契约）调 composable 发生全部 mutation；子组件哑化——UI 态自查、服务端动作 emit 外抛；权限判断容器一次 `has()` 后以 `editable` 之类 props 下传，子组件不各自调 `usePermission`。
