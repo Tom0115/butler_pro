@@ -1,5 +1,5 @@
 import type { GlobalThemeOverrides } from 'naive-ui';
-import { corner, error, info, ink, plane, primary, success, warning } from '../../tokens/index.ts';
+import { corner, error, info, plane, primary, success, warning } from '../../tokens/index.ts';
 
 export const naiveThemeOverrides = buildNaiveThemeOverrides();
 
@@ -27,10 +27,6 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       infoColorPressed: info.pressed,
       infoColorSuppl: info.base,
       bodyColor: plane.canvas,
-      textColorBase: ink.body,
-      textColor1: ink.strong,
-      textColor2: ink.body,
-      textColor3: ink.secondary,
       borderRadius: corner.control,
       borderRadiusSmall: corner.minor,
       scrollbarBorderRadius: corner.chip,

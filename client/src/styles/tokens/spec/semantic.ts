@@ -1,3 +1,4 @@
+import { lightTheme } from 'naive-ui';
 import { mixHex, withAlpha } from '../engine/color-utils.ts';
 import type { Palette, Ramp } from '../engine/oklch.ts';
 import type { ScaleTokens } from './scale.ts';
@@ -14,15 +15,17 @@ function buildHueTokens(ramp: Ramp) {
   } as const;
 }
 
+const naiveText = lightTheme.common;
+
 const buildInk = (palette: Palette) =>
   ({
-    strong: palette.neutral[900],
-    body: palette.neutral[900],
-    label: palette.neutral[700],
-    secondary: palette.neutral[600],
-    aux: palette.neutral[500],
-    placeholder: palette.neutral[500],
-    disabled: palette.neutral[400],
+    strong: naiveText.textColor1,
+    body: naiveText.textColor2,
+    label: naiveText.textColor1,
+    secondary: naiveText.textColor3,
+    aux: naiveText.textColor3,
+    placeholder: naiveText.placeholderColor,
+    disabled: naiveText.textColorDisabled,
     inverse: palette.white,
     inverseWeak: palette.neutral[300],
   }) as const;
