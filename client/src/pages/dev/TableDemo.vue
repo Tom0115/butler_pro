@@ -1,12 +1,26 @@
 <template>
   <div class="flex h-full flex-col gap-4 overflow-auto p-4">
     <section class="flex flex-col gap-2">
-      <n-text depth="1" tag="h2" class="text-14 font-medium">
+      <n-text
+        depth="1"
+        tag="h2"
+        class="text-14 font-medium"
+      >
         DataTable（数据展示）
       </n-text>
       <div class="flex items-center gap-2">
-        <n-text depth="3" class="text-12">已选 {{ selectedKeys.length }} 项</n-text>
-        <n-text depth="3" class="text-12">排序 {{ sorterText }}</n-text>
+        <n-text
+          depth="3"
+          class="text-12"
+        >
+          已选 {{ selectedKeys.length }} 项
+        </n-text>
+        <n-text
+          depth="3"
+          class="text-12"
+        >
+          排序 {{ sorterText }}
+        </n-text>
         <n-button
           size="tiny"
           @click="remoteSim = !remoteSim"
@@ -54,7 +68,11 @@
       </div>
     </section>
     <section class="flex flex-col gap-2">
-      <n-text depth="1" tag="h2" class="text-14 font-medium">
+      <n-text
+        depth="1"
+        tag="h2"
+        class="text-14 font-medium"
+      >
         EntryTable（开单）
       </n-text>
       <div class="flex items-center gap-2">
@@ -70,7 +88,12 @@
         >
           清除标记
         </n-button>
-        <n-text depth="3" class="text-12">行数 {{ lines.length }}</n-text>
+        <n-text
+          depth="3"
+          class="text-12"
+        >
+          行数 {{ lines.length }}
+        </n-text>
       </div>
       <entry-table
         ref="entryRef"

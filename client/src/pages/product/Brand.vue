@@ -10,7 +10,13 @@
           @clear="applySearch"
         />
       </div>
-      <n-button secondary type="primary" @click="applySearch"> 搜索 </n-button>
+      <n-button
+        secondary
+        type="primary"
+        @click="applySearch"
+      >
+        搜索
+      </n-button>
       <div class="w-32 flex-none">
         <n-select
           v-model:value="statusFilter"
@@ -20,7 +26,12 @@
       </div>
     </template>
     <template #toolbar-right>
-      <n-button type="primary" @click="openCreate"> 新建品牌 </n-button>
+      <n-button
+        type="primary"
+        @click="openCreate"
+      >
+        新建品牌
+      </n-button>
     </template>
     <div class="flex min-h-0 flex-1 flex-col p-3">
       <data-table
@@ -44,12 +55,27 @@
           </n-tag>
         </template>
         <template #createdAt="{ row }">
-          <n-text depth="3" class="font-mono text-11">{{ row.createdAt }}</n-text>
+          <n-text
+            depth="3"
+            class="font-mono text-11"
+          >
+            {{ row.createdAt }}
+          </n-text>
         </template>
         <template #actions="{ row }">
           <div class="flex items-center gap-3">
-            <n-button text type="primary" @click.stop="openEdit(row)"> 编辑 </n-button>
-            <n-button text type="primary" @click.stop="() => void toggleStatus(row)">
+            <n-button
+              text
+              type="primary"
+              @click.stop="openEdit(row)"
+            >
+              编辑
+            </n-button>
+            <n-button
+              text
+              type="primary"
+              @click.stop="() => void toggleStatus(row)"
+            >
               {{
                 BRAND_STATUS_NAMES[
                   row.status === BRAND_STATUS.ENABLED
@@ -60,7 +86,12 @@
             </n-button>
             <n-popconfirm @positive-click="() => void removeRow(row)">
               <template #trigger>
-                <n-button text type="error"> 删除 </n-button>
+                <n-button
+                  text
+                  type="error"
+                >
+                  删除
+                </n-button>
               </template>
               确定删除品牌「{{ row.name }}」吗？
             </n-popconfirm>
@@ -69,7 +100,12 @@
       </data-table>
     </div>
     <template #footer>
-      <n-text depth="3" class="text-12">共 {{ total }} 条</n-text>
+      <n-text
+        depth="3"
+        class="text-12"
+      >
+        共 {{ total }} 条
+      </n-text>
       <n-pagination
         v-model:page="page"
         v-model:page-size="pageSize"

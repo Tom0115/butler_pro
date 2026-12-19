@@ -1,7 +1,7 @@
 <template>
   <aside class="sb-skin flex w-sidebar shrink-0 flex-col border-r border-r-(--sb-edge) bg-(--sb-rail-face)">
     <div class="flex h-sidebar-brand shrink-0 items-center justify-center">
-      <div class="flex size-10 items-center justify-center rounded-container bg-primary text-icon-inverse">
+      <div class="flex size-10 items-center justify-center rounded-container bg-primary text-(--bp-icon-inverse)">
         <app-icon
           name="sparkles"
           class="text-24"

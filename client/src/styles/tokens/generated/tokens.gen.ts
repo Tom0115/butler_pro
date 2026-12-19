@@ -110,13 +110,10 @@ export const semantic = {
     "inverseWeak": "#c7cdd2"
   },
   "icon": {
-    "strong": "rgb(31, 34, 37)",
-    "body": "#3c444a",
-    "label": "rgb(31, 34, 37)",
-    "secondary": "rgb(118, 124, 130)",
-    "aux": "rgb(118, 124, 130)",
+    "strong": "rgba(102, 102, 102, 1)",
+    "secondary": "rgba(102, 102, 102, 1)",
     "placeholder": "rgba(194, 194, 194, 1)",
-    "disabled": "rgba(194, 194, 194, 1)",
+    "disabled": "rgba(209, 209, 209, 1)",
     "inverse": "#ffffff",
     "inverseWeak": "#c7cdd2"
   },

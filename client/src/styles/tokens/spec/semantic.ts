@@ -15,17 +15,17 @@ function buildHueTokens(ramp: Ramp) {
   } as const;
 }
 
-const naiveText = lightTheme.common;
+const naiveCommon = lightTheme.common;
 
 const buildInk = (palette: Palette) =>
   ({
-    strong: naiveText.textColor1,
-    body: naiveText.textColor2,
-    label: naiveText.textColor1,
-    secondary: naiveText.textColor3,
-    aux: naiveText.textColor3,
-    placeholder: naiveText.placeholderColor,
-    disabled: naiveText.textColorDisabled,
+    strong: naiveCommon.textColor1,
+    body: naiveCommon.textColor2,
+    label: naiveCommon.textColor1,
+    secondary: naiveCommon.textColor3,
+    aux: naiveCommon.textColor3,
+    placeholder: naiveCommon.placeholderColor,
+    disabled: naiveCommon.textColorDisabled,
     inverse: palette.white,
     inverseWeak: palette.neutral[300],
   }) as const;
@@ -53,7 +53,14 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
       veilPressed: withAlpha(palette.neutral[900], 0.12),
     },
     ink,
-    icon: { ...ink, body: palette.neutral[800] },
+    icon: {
+      strong: naiveCommon.closeIconColor,
+      secondary: naiveCommon.closeIconColor,
+      placeholder: naiveCommon.clearColor,
+      disabled: naiveCommon.iconColorDisabled,
+      inverse: palette.white,
+      inverseWeak: palette.neutral[300],
+    } as const,
     line: {
       hairline: withAlpha(palette.neutral[900], 0.06),
       divider: withAlpha(palette.neutral[900], 0.12),

@@ -1,6 +1,10 @@
 <template>
   <form-shell>
-    <n-text depth="1" tag="h2" class="text-20 font-semibold">
+    <n-text
+      depth="1"
+      tag="h2"
+      class="text-20 font-semibold"
+    >
       {{ isEdit ? '品牌编辑' : '新增品牌' }}
     </n-text>
     <n-form
@@ -12,7 +16,10 @@
       class="mt-6"
       :disabled="loading"
     >
-      <n-form-item label="品牌名称" path="name">
+      <n-form-item
+        label="品牌名称"
+        path="name"
+      >
         <n-input
           v-model:value="formModel.name"
           :maxlength="BRAND_NAME_MAX"
@@ -21,7 +28,10 @@
           @keydown.enter.prevent="onSave"
         />
       </n-form-item>
-      <n-form-item label="备注" path="remark">
+      <n-form-item
+        label="备注"
+        path="remark"
+      >
         <n-input
           v-model:value="formModel.remark"
           type="textarea"
@@ -32,14 +42,28 @@
       </n-form-item>
     </n-form>
     <template #footer>
-      <n-radio disabled checked>
+      <n-radio
+        disabled
+        checked
+      >
         禁用选中
       </n-radio>
       <n-radio disabled>
         禁用未选
       </n-radio>
-      <n-button disabled @click="backToList"> 返回列表 </n-button>
-      <n-button type="primary" :loading="saving" @click="onSave"> 保存 </n-button>
+      <n-button
+        disabled
+        @click="backToList"
+      >
+        返回列表
+      </n-button>
+      <n-button
+        type="primary"
+        :loading="saving"
+        @click="onSave"
+      >
+        保存
+      </n-button>
     </template>
   </form-shell>
 </template>
