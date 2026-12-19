@@ -12,10 +12,7 @@
       class="mt-6"
       :disabled="loading"
     >
-      <n-form-item
-        label="品牌名称"
-        path="name"
-      >
+      <n-form-item label="品牌名称" path="name">
         <n-input
           v-model:value="formModel.name"
           :maxlength="BRAND_NAME_MAX"
@@ -24,10 +21,7 @@
           @keydown.enter.prevent="onSave"
         />
       </n-form-item>
-      <n-form-item
-        label="备注"
-        path="remark"
-      >
+      <n-form-item label="备注" path="remark">
         <n-input
           v-model:value="formModel.remark"
           type="textarea"
@@ -38,16 +32,14 @@
       </n-form-item>
     </n-form>
     <template #footer>
-      <n-button @click="backToList">
-        返回列表
-      </n-button>
-      <n-button
-        type="primary"
-        :loading="saving"
-        @click="onSave"
-      >
-        保存
-      </n-button>
+      <n-radio disabled checked>
+        禁用选中
+      </n-radio>
+      <n-radio disabled>
+        禁用未选
+      </n-radio>
+      <n-button disabled @click="backToList"> 返回列表 </n-button>
+      <n-button type="primary" :loading="saving" @click="onSave"> 保存 </n-button>
     </template>
   </form-shell>
 </template>
@@ -167,7 +159,11 @@ async function onSave() {
         message.info('没有需要保存的修改');
         return;
       }
-      const dto = await brandUpdate({ id: editId.value as string, version: baselineVersion, ...patch });
+      const dto = await brandUpdate({
+        id: editId.value as string,
+        version: baselineVersion,
+        ...patch,
+      });
       baseline.value = { name: dto.name, remark: dto.remark, status: dto.status };
       baselineVersion = dto.version;
       formModel.name = dto.name;
@@ -182,7 +178,10 @@ async function onSave() {
       formModel.name = dto.name;
       formModel.remark = dto.remark ?? '';
       message.success(`已创建「${dto.name}」`);
-      await router.replace({ path: NON_NAV_ROUTE_DEFS.ProductBrandEdit.path, query: { id: dto.id } });
+      await router.replace({
+        path: NON_NAV_ROUTE_DEFS.ProductBrandEdit.path,
+        query: { id: dto.id },
+      });
     }
   } catch (error) {
     message.error(error instanceof Error ? error.message : '保存失败，请重试');

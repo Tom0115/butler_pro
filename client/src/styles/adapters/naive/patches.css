@@ -6,8 +6,16 @@
   --n-border-radius: var(--bp-corner-minor);
 }
 
+.n-input.n-input--tiny-size,
 .n-input.n-input--small-size,
+.n-input-group-label[style*="--n-height: 22px"],
+.n-input-group-label[style*="--n-height: 28px"],
+.n-base-selection[style*="--n-height: 22px"],
 .n-base-selection[style*="--n-height: 28px"] {
   border-radius: var(--bp-corner-chip);
+}
+
+.n-tag[style*="--n-height: 16px"]:not(.n-tag--round) {
+  border-radius: var(--bp-corner-minor);
 }
 

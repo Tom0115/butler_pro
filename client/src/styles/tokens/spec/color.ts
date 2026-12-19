@@ -65,7 +65,7 @@ export const RAMP_SPECS: readonly RampSpec[] = [
     key: 'neutral',
     hue: [250, 246],
     chroma: [0.004, 0.005, 0.007, 0.01, 0.013, 0.015, 0.016, 0.015, 0.015, 0.016, 0.018],
-    targets: { 500: 4.6, 600: 5.8 },
+    targets: { 500: 4.9, 600: 5.8 },
   },
   {
     key: 'primary',

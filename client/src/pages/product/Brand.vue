@@ -10,13 +10,7 @@
           @clear="applySearch"
         />
       </div>
-      <n-button
-        secondary
-        type="primary"
-        @click="applySearch"
-      >
-        搜索
-      </n-button>
+      <n-button secondary type="primary" @click="applySearch"> 搜索 </n-button>
       <div class="w-32 flex-none">
         <n-select
           v-model:value="statusFilter"
@@ -26,12 +20,7 @@
       </div>
     </template>
     <template #toolbar-right>
-      <n-button
-        type="primary"
-        @click="openCreate"
-      >
-        新建品牌
-      </n-button>
+      <n-button type="primary" @click="openCreate"> 新建品牌 </n-button>
     </template>
     <div class="flex min-h-0 flex-1 flex-col p-3">
       <data-table
@@ -48,7 +37,7 @@
         <template #status="{ row }">
           <n-tag
             :type="row.status === BRAND_STATUS.ENABLED ? 'success' : 'default'"
-            size="small"
+            size="tiny"
             :bordered="false"
           >
             {{ BRAND_STATUS_NAMES[row.status] }}
@@ -59,28 +48,19 @@
         </template>
         <template #actions="{ row }">
           <div class="flex items-center gap-3">
-            <n-button
-              text
-              type="primary"
-              @click.stop="openEdit(row)"
-            >
-              编辑
-            </n-button>
-            <n-button
-              text
-              type="primary"
-              @click.stop="() => void toggleStatus(row)"
-            >
-              {{ BRAND_STATUS_NAMES[row.status === BRAND_STATUS.ENABLED ? BRAND_STATUS.DISABLED : BRAND_STATUS.ENABLED] }}
+            <n-button text type="primary" @click.stop="openEdit(row)"> 编辑 </n-button>
+            <n-button text type="primary" @click.stop="() => void toggleStatus(row)">
+              {{
+                BRAND_STATUS_NAMES[
+                  row.status === BRAND_STATUS.ENABLED
+                    ? BRAND_STATUS.DISABLED
+                    : BRAND_STATUS.ENABLED
+                ]
+              }}
             </n-button>
             <n-popconfirm @positive-click="() => void removeRow(row)">
               <template #trigger>
-                <n-button
-                  text
-                  type="error"
-                >
-                  删除
-                </n-button>
+                <n-button text type="error"> 删除 </n-button>
               </template>
               确定删除品牌「{{ row.name }}」吗？
             </n-popconfirm>
@@ -194,7 +174,8 @@ function onRowDblclick(row: BrandListRow, _index: number, key?: string) {
 }
 
 async function toggleStatus(row: BrandListRow) {
-  const next = row.status === BRAND_STATUS.ENABLED ? BRAND_STATUS.DISABLED : BRAND_STATUS.ENABLED;
+  const next =
+    row.status === BRAND_STATUS.ENABLED ? BRAND_STATUS.DISABLED : BRAND_STATUS.ENABLED;
   try {
     await brandUpdate({ id: row.id, version: row.version, status: next });
     message.success(`已${BRAND_STATUS_NAMES[next]}「${row.name}」`);
@@ -217,9 +198,23 @@ async function removeRow(row: BrandListRow) {
 
 const columns: DisplayColumn<BrandListRow>[] = [
   { key: 'name', title: '品牌名称', minWidth: 160 },
-  { key: 'status', title: '状态', width: 90, lockWidth: true, align: 'center', slot: 'status' },
+  {
+    key: 'status',
+    title: '状态',
+    width: 90,
+    lockWidth: true,
+    align: 'center',
+    slot: 'status',
+  },
   { key: 'remark', title: '备注', minWidth: 180 },
   { key: 'createdAt', title: '创建时间', width: 170, lockWidth: true, slot: 'createdAt' },
-  { key: 'actions', title: '操作', width: 200, lockWidth: true, fixed: 'right', slot: 'actions' },
+  {
+    key: 'actions',
+    title: '操作',
+    width: 200,
+    lockWidth: true,
+    fixed: 'right',
+    slot: 'actions',
+  },
 ];
 </script>

@@ -50,7 +50,7 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
       veilPressed: withAlpha(palette.neutral[900], 0.12),
     },
     ink,
-    icon: { ...ink },
+    icon: { ...ink, body: palette.neutral[800] },
     line: {
       hairline: withAlpha(palette.neutral[900], 0.06),
       divider: withAlpha(palette.neutral[900], 0.12),
