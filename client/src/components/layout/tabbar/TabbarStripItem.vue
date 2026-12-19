@@ -22,7 +22,7 @@
       name="x"
       label="关闭页签"
       size="xs"
-      color="text-(--bp-icon-placeholder) hover:text-(--bp-icon-secondary)"
+      class="text-(--bp-icon-placeholder) hover:bg-transparent hover:text-(--bp-icon-secondary) active:bg-transparent"
       :class="TAB_CLOSE_CLASS"
       @click.stop="onClose"
     />

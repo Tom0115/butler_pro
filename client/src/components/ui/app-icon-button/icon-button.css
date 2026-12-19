@@ -1,4 +1,53 @@
-.ib-skin {
-  --ib-hover: rgb(243, 243, 245);
-  --ib-pressed: rgb(237, 237, 239);
+@layer theme, base, components, utilities;
+
+@layer components {
+  .ib-skin {
+    --ib-hover: rgb(243, 243, 245);
+    --ib-pressed: rgb(237, 237, 239);
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    color: var(--bp-icon-secondary);
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;
+    transition-duration: var(--bp-slow);
+    transition-timing-function: var(--bp-ease-standard);
+  }
+
+  .ib-skin:not([aria-disabled='true']):hover {
+    background-color: var(--ib-hover);
+  }
+
+  .ib-skin:not([aria-disabled='true']):active {
+    background-color: var(--ib-pressed);
+  }
+
+  .ib-skin[aria-disabled='true'] {
+    cursor: default;
+    pointer-events: none;
+    color: var(--bp-icon-disabled);
+  }
+
+  .ib-size-xs {
+    width: 16px;
+    height: 16px;
+    border-radius: var(--bp-corner-minor);
+    font-size: var(--bp-text-14);
+  }
+
+  .ib-size-md {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--bp-corner-chip);
+    font-size: var(--bp-text-16);
+  }
+
+  .ib-size-lg {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--bp-corner-control);
+    font-size: var(--bp-text-18);
+  }
 }

@@ -17,7 +17,7 @@
       :label="`新增${title}`"
       :title="`新增${title}`"
       size="lg"
-      color="text-(--bp-icon-secondary) hover:bg-primary-bg hover:text-primary-text active:bg-primary-border"
+      class="hover:bg-primary-bg hover:text-primary-text active:bg-primary-border"
       @click="onQuickAdd"
     />
   </div>
