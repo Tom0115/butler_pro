@@ -52,3 +52,5 @@ function onKeydown(event: KeyboardEvent) {
   (event.currentTarget as HTMLElement | null)?.click();
 }
 </script>
+
+<style scoped src="./icon-button.css"></style>

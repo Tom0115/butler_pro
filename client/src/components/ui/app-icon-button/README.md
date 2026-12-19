@@ -29,8 +29,8 @@
 | 状态 | 取值 |
 |---|---|
 | 静止图标 | `icon-secondary` |
-| hover 背景 | `icon-hover`（naive hoverColor 实底灰） |
-| active 背景 | `icon-pressed`（naive pressedColor） |
+| hover 背景 | `--ib-hover`（naive hoverColor 实底灰，`icon-button.css` 别名块本地登记） |
+| active 背景 | `--ib-pressed`（naive pressedColor，同上） |
 | 禁用 | `icon-disabled` + `pointer-events-none`（消费方 hover 类自动失效） |
 
 - `color` 传入即整组替换：页签关闭（`icon-placeholder`→hover `icon-secondary`，图标变色无底＝naive 清除钮行为）、侧栏行尾 +（主色系 hover/active）均由消费方自持。

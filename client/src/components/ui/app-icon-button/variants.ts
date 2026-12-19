@@ -2,7 +2,7 @@ export type IconButtonSize = 'xs' | 'md' | 'lg';
 export type IconButtonHost = 'button' | 'span';
 
 export const ICON_BUTTON_BASE =
-  'flex shrink-0 items-center justify-center transition-colors';
+  'ib-skin flex shrink-0 items-center justify-center transition-colors';
 
 export const ICON_BUTTON_SIZES: Record<IconButtonSize, string> = {
   xs: 'size-4 rounded-minor text-14',
@@ -11,7 +11,7 @@ export const ICON_BUTTON_SIZES: Record<IconButtonSize, string> = {
 };
 
 export const ICON_BUTTON_COLOR =
-  'cursor-pointer text-(--bp-icon-secondary) hover:bg-(--bp-icon-hover) active:bg-(--bp-icon-pressed)';
+  'cursor-pointer text-(--bp-icon-secondary) hover:bg-(--ib-hover) active:bg-(--ib-pressed)';
 
 export const ICON_BUTTON_DISABLED =
   'pointer-events-none cursor-default text-(--bp-icon-disabled)';

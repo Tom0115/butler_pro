@@ -44,8 +44,6 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
     icon: {
       secondary: naiveCommon.closeIconColor,
       placeholder: naiveCommon.clearColor,
-      hover: naiveCommon.hoverColor,
-      pressed: naiveCommon.pressedColor,
       disabled: naiveCommon.iconColorDisabled,
       inverse: palette.white,
     } as const,

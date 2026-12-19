@@ -100,8 +100,6 @@ export const semantic = {
   "icon": {
     "secondary": "rgba(102, 102, 102, 1)",
     "placeholder": "rgba(194, 194, 194, 1)",
-    "hover": "rgb(243, 243, 245)",
-    "pressed": "rgb(237, 237, 239)",
     "disabled": "rgba(209, 209, 209, 1)",
     "inverse": "#ffffff"
   },

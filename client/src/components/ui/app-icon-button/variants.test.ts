@@ -9,8 +9,8 @@ describe('iconButtonClass', () => {
     assert.ok(cls.includes('rounded-chip'));
     assert.ok(cls.includes('text-16'));
     assert.ok(cls.includes('text-(--bp-icon-secondary)'));
-    assert.ok(cls.includes('hover:bg-(--bp-icon-hover)'));
-    assert.ok(cls.includes('active:bg-(--bp-icon-pressed)'));
+    assert.ok(cls.includes('hover:bg-(--ib-hover)'));
+    assert.ok(cls.includes('active:bg-(--ib-pressed)'));
     assert.ok(cls.includes(ICON_BUTTON_BASE));
   });
 
@@ -20,7 +20,7 @@ describe('iconButtonClass', () => {
     });
     assert.ok(cls.includes('text-(--bp-icon-placeholder)'));
     assert.ok(cls.includes('hover:text-(--bp-icon-secondary)'));
-    assert.ok(!cls.includes('hover:bg-(--bp-icon-hover)'));
+    assert.ok(!cls.includes('hover:bg-(--ib-hover)'));
     assert.ok(cls.includes('size-8'));
   });
 
