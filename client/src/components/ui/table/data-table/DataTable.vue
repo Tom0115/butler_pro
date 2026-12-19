@@ -317,7 +317,6 @@ const lastColKey = columnLayout.lastColKey;
         <table
           ref="tableEl"
           class="pt-table"
-          :aria-busy="loading ? 'true' : undefined"
         >
           <caption class="sr-only">
             {{ caption }}
@@ -357,7 +356,6 @@ const lastColKey = columnLayout.lastColKey;
                 <n-checkbox
                   :checked="controls.selectAllChecked.value"
                   :indeterminate="controls.selectAllIndeterminate.value"
-                  aria-label="全选当前页"
                   @update:checked="controls.onSelectAllChange"
                 />
               </th>
@@ -405,15 +403,6 @@ const lastColKey = columnLayout.lastColKey;
                     },
                   ]"
                   :style="sticky.stickyStyle(col)"
-                  :aria-sort="
-                    controls.sortDirOf(col) === 'asc'
-                      ? 'ascending'
-                      : controls.sortDirOf(col) === 'desc'
-                        ? 'descending'
-                        : col.sorter
-                          ? 'none'
-                          : undefined
-                  "
                   @click="controls.toggleSort(col)"
                 >
                   <div class="pt-th-comp">
@@ -428,7 +417,6 @@ const lastColKey = columnLayout.lastColKey;
                       v-if="col.sorter"
                       class="pt-sort-ind"
                       :class="`is-${controls.sortDirOf(col) || 'none'}`"
-                      aria-hidden="true"
                     >
                       <app-icon
                         :name="controls.sortDirOf(col) === 'asc' ? 'arrow-up' : controls.sortDirOf(col) === 'desc' ? 'arrow-down' : 'chevrons-up-down'"
@@ -445,9 +433,6 @@ const lastColKey = columnLayout.lastColKey;
                       'is-last': !columnLayout.isEndPinned(col) && col.key === lastColKey,
                       'is-seam': !columnLayout.isEndPinned(col) && columnLayout.nextColIsEndPinned(col),
                     }"
-                    :aria-label="columnLayout.handleAriaLabel(col)"
-                    aria-orientation="vertical"
-                    role="separator"
                     tabindex="-1"
                     @pointerdown="columnLayout.resize.onResizeStart($event, col, columnLayout.isEndPinned(col))"
                     @dblclick="columnLayout.resize.onHandleDblclick($event, col)"
@@ -457,7 +442,6 @@ const lastColKey = columnLayout.lastColKey;
                 <th
                   v-if="col.key === fillerAfterKey"
                   class="pt-filler"
-                  aria-hidden="true"
                 />
               </template>
             </tr>
@@ -483,7 +467,6 @@ const lastColKey = columnLayout.lastColKey;
               >
                 <n-checkbox
                   :checked="controls.selectedSet.value.has(controls.keyOf(row, index))"
-                  :aria-label="`选择第 ${index + 1} 行`"
                   @update:checked="() => controls.onRowToggle(row, index)"
                 />
               </td>
@@ -537,7 +520,6 @@ const lastColKey = columnLayout.lastColKey;
                 <td
                   v-if="col.key === fillerAfterKey"
                   class="pt-filler"
-                  aria-hidden="true"
                 />
               </template>
             </tr>
@@ -557,8 +539,6 @@ const lastColKey = columnLayout.lastColKey;
       <div
         v-if="loading"
         class="pt-loading"
-        role="status"
-        aria-label="加载中"
       >
         <span class="pt-loading-spin" />
       </div>

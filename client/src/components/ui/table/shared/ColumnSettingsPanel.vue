@@ -150,7 +150,6 @@ function zoneEmptyText(zone: ZoneKey): string {
       <n-button
         text
         class="col-settings"
-        aria-label="配置展示列"
         title="配置展示列"
       >
         <app-icon
@@ -167,7 +166,6 @@ function zoneEmptyText(zone: ZoneKey): string {
             text
             size="tiny"
             class="head-action"
-            aria-label="自适应全部列宽"
             title="自适应全部列宽"
             @click="emit('autosizeAll')"
           >
@@ -208,7 +206,6 @@ function zoneEmptyText(zone: ZoneKey): string {
           size="small"
           :checked="allShown"
           :indeterminate="someShown"
-          aria-label="全选（显示全部列）"
           @update:checked="onToggleAll"
         >
           全选
@@ -252,7 +249,6 @@ function zoneEmptyText(zone: ZoneKey): string {
                   v-if="isMovable(item)"
                   type="button"
                   class="drag-handle"
-                  :aria-label="`调整「${item.col.title}」列位置（拖拽）`"
                   title="拖拽调整列位置"
                 >
                   <app-icon
@@ -283,7 +279,6 @@ function zoneEmptyText(zone: ZoneKey): string {
                     size="tiny"
                     class="row-menu"
                     :class="{ 'is-pinned': pinEnabled && item.pinned !== false }"
-                    :aria-label="`列选项：${item.col.title}`"
                     :title="item.pinned === 'left' ? '已固定在左侧' : item.pinned === 'right' ? '已固定在右侧' : '列选项'"
                   >
                     <app-icon

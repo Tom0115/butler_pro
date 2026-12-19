@@ -30,7 +30,7 @@ test('开票点亮税列：面板中两列禁勾（显隐归开票模式独占�
   await expect.poll(() => hasTaxCols(page)).toBe(true);
 
   // 面板：两列 checkbox 禁用（hideable:false）；强制点击无效、不落盘（引擎侧防线）
-  await page.locator('button[aria-label="配置展示列"]').click();
+  await page.locator('button[title="配置展示列"]').click();
   await expect(page.locator('.col-settings-panel')).toBeVisible();
   const taxRateBox = page.locator('.col-settings-row[data-key="taxRate"] .n-checkbox');
   await expect(taxRateBox).toHaveClass(/n-checkbox--disabled/);

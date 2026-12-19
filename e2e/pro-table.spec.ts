@@ -312,7 +312,7 @@ test.describe('ProTable entry 形态', () => {
   });
 
   test('面板：勾选显隐即时生效与落盘、唯一可见列禁用守卫、重置回默认集', async ({ page }) => {
-    await page.locator('button[aria-label="配置展示列"]').first().click();
+    await page.locator('button[title="配置展示列"]').first().click();
     const rows = page.locator('.col-settings-row');
     await expect(rows).toHaveCount(11); // 含隐藏列全列出
 
@@ -338,7 +338,7 @@ test.describe('ProTable entry 形态', () => {
   });
 
   test('面板拖拽排序：行换位提交、order 落盘、刷新后列序与落盘一致', async ({ page }) => {
-    await page.locator('button[aria-label="配置展示列"]').first().click();
+    await page.locator('button[title="配置展示列"]').first().click();
     await expect(page.locator('.col-settings-row')).toHaveCount(11);
 
     // 拖「单位」行手柄到「数量」行下方（SortableJS forceFallback 须分步移动且每步留间隔，
@@ -1050,24 +1050,24 @@ test.describe('ProTable display 形态', () => {
 
   test('排序三态：asc → desc → 无，数值列按值排序（非字符串）', async ({ page }) => {
     const th = page.locator(`${DT} thead th`, { hasText: '库存数量' });
-    await expect(th).toHaveAttribute('aria-sort', 'none');
+    await expect(th.locator('.pt-sort-ind')).toHaveClass(/is-none/);
 
     // 第一击 asc：整列数值非降序（'2' 排在 '10' 之前——按值不按字符串）
     await th.click();
-    await expect(th).toHaveAttribute('aria-sort', 'ascending');
+    await expect(th.locator('.pt-sort-ind')).toHaveClass(/is-asc/);
     const asc = (await columnTexts(page, '库存数量')).map(Number);
     for (let i = 1; i < asc.length; i++) expect(asc[i]).toBeGreaterThanOrEqual(asc[i - 1]!);
     expect(asc[0]).toBe(1);
 
     // 第二击 desc：非升序
     await th.click();
-    await expect(th).toHaveAttribute('aria-sort', 'descending');
+    await expect(th.locator('.pt-sort-ind')).toHaveClass(/is-desc/);
     const desc = (await columnTexts(page, '库存数量')).map(Number);
     for (let i = 1; i < desc.length; i++) expect(desc[i]).toBeLessThanOrEqual(desc[i - 1]!);
 
     // 第三击回未排序（恢复默认数据序）
     await th.click();
-    await expect(th).toHaveAttribute('aria-sort', 'none');
+    await expect(th.locator('.pt-sort-ind')).toHaveClass(/is-none/);
     const none = (await columnTexts(page, '库存数量')).map(Number);
     expect(none[0]).toBe(1); // 数据序首行 qty=1（i=0）
   });
@@ -1279,7 +1279,7 @@ test.describe('ProTable display 形态', () => {
 
   test('同侧多列固定：拖首列宽时后续固定列偏移实时跟随（拖拽中即对齐，不待松手）', async ({ page }) => {
     // 名称已声明固定左；面板把「编码」也固定到左侧 → start 区 [名称, 编码]
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
     const codeRow = page.locator('.col-settings-row[data-key="code"]');
     await codeRow.locator('.row-menu').click();
     await page.locator('.n-dropdown-option', { hasText: '固定在左侧' }).click();
@@ -1316,7 +1316,7 @@ test.describe('ProTable display 形态', () => {
     // 藏掉弹性列（规格）→ 全表定宽 → 填充列上线（首个右固定列之前）。修复前：表格 width 钉死
     // Σpx 窄于容器，右固定列随表格右缘脱离容器右缘；上一版：余量由「状态」列弹性承接（拖别的
     // 列它会跟着动）——现在归无名填充列（AG Grid 空白区等价），数据列恒精确 px
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
     await page.locator('.col-settings-row[data-key="spec"] .n-checkbox').click();
     await expect(page.locator(`${DT} thead th`, { hasText: '规格' })).toHaveCount(0);
     await expect(page.locator(`${DT} thead th.pt-filler`)).toHaveCount(1);
@@ -1450,7 +1450,7 @@ test.describe('ProTable display 形态', () => {
   test('前导列兜底左固定区边缘：无左固定数据列时序号列承接滚动阴影', async ({ page }) => {
     // demo 默认名称固定左——面板取消后左固定区只剩前导列（checkbox+序号），边缘类应兜底到
     // 序号列（修复前：商品列表这类无左固定数据列的页面滚动时序号列下内容穿过零反馈）
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
     const nameRow = page.locator('.col-settings-row[data-key="name"]');
     await nameRow.locator('.row-menu').click();
     await page.locator('.n-dropdown-option', { hasText: '取消固定' }).click();
@@ -1488,7 +1488,7 @@ test.describe('ProTable display 形态', () => {
   test('取消固定后末列获得右缘手柄（无调宽死角）：可拖宽、无左缘手柄残留', async ({ page }) => {
     // 操作列默认固定右（左缘手柄）。面板取消固定 → 变为非固定末列：按 AG Grid 真实行为
     // （源码无末列抑制）应获得右缘手柄——修复前"末列右缘=外缘不挂"规则使其无任何调宽入口
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
     const actionsRow = page.locator('.col-settings-row[data-key="actions"]');
     await actionsRow.locator('.row-menu').click();
     await page.locator('.n-dropdown-option', { hasText: '取消固定' }).click();
@@ -1718,7 +1718,7 @@ test.describe('ProTable display 形态', () => {
   });
 
   test('面板固定列：固定到左侧 → 列头入固定区，取消固定 → 移除', async ({ page }) => {
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
     const brandRow = page.locator('.col-settings-row[data-key="brand"]');
     await expect(brandRow).toHaveCount(1);
 
@@ -1739,7 +1739,7 @@ test.describe('ProTable display 形态', () => {
   });
 
   test('面板三分区（AG Grid 范式）：拖入固定区即固定、拖回未固定区取消', async ({ page }) => {
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
     // 三分区头可见且计数正确（声明集：名称左 1 / 未固定 7 / 操作右 1）
     await expect(page.locator('.col-zone-head', { hasText: '固定在左侧' })).toContainText('（1）');
     await expect(page.locator('.col-zone-head', { hasText: '未固定' })).toContainText('（7）');
@@ -1780,7 +1780,7 @@ test.describe('ProTable display 形态', () => {
   });
 
   test('面板全选三态：尽藏保一列（引擎防线）、全显恢复；搜索按标题过滤定位列', async ({ page }) => {
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
     const count = page.locator('.col-settings-count');
     await expect(count).toHaveText('9/9'); // demo display 无默认隐藏列
     const dataTh = `${DT} thead th:not(.pt-filler)`;
@@ -1814,7 +1814,7 @@ test.describe('ProTable display 形态', () => {
   });
 
   test('面板位置墙（movable:false）：墙列不可拖、跨墙换位被拒（表头序不变）、菜单下移禁用', async ({ page }) => {
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
     // 状态列是墙（demo 声明 movable:false）：手柄占位不可拖
     const statusRow = page.locator('.col-settings-row[data-key="status"]');
     await expect(statusRow.locator('.drag-handle')).toHaveClass(/is-placeholder/);
@@ -1833,7 +1833,7 @@ test.describe('ProTable display 形态', () => {
   });
 
   test('面板重置含固定态：固定品牌后重置回声明固定集，按钮亮灭覆盖 pin 维度', async ({ page }) => {
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
     const resetBtn = page.locator('.col-settings-head button', { hasText: '重置' });
     await expect(resetBtn).toBeDisabled(); // 声明默认态（isAtDefault 现含 pin 维度）
 
@@ -1853,7 +1853,7 @@ test.describe('ProTable display 形态', () => {
   });
 
   test('面板行序稳定：取消勾选/恢复勾选，行在分区内位置不动（显隐是视角不动结构）', async ({ page }) => {
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
     const idxInCenter = (key: string) =>
       page.evaluate((k) => {
         const zone = document.querySelector('.col-zone-list[data-zone="center"]');
@@ -1875,7 +1875,7 @@ test.describe('ProTable display 形态', () => {
   });
 
   test('面板行菜单「自动调整列宽」：单列按内容收放（与双击手柄同链同钳制）', async ({ page }) => {
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
     // 品牌 demo 定义宽 100，mock 数据最长「可口可乐」量宽更窄 → 菜单自适应收窄（≥ 最小宽 60）
     expect(await colStyleWidth(page, '品牌')).toBe('100px');
     await page.locator('.col-settings-row[data-key="brand"] .row-menu').click();
@@ -1890,8 +1890,8 @@ test.describe('ProTable display 形态', () => {
   });
 
   test('面板头部「自适应全部列宽」：一次收放全部可见列、slot 列只放不收', async ({ page }) => {
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
-    await page.locator('.col-settings-head-actions button[aria-label="自适应全部列宽"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
+    await page.locator('.col-settings-head-actions button[title="自适应全部列宽"]').click();
     // 品牌（定义 100，内容更窄）收窄；操作列（slot，定义 120，表头量宽更窄）只放不收保持 120
     await expect
       .poll(async () => Number.parseFloat(await colStyleWidth(page, '品牌')))
@@ -1904,7 +1904,7 @@ test.describe('ProTable display 形态', () => {
   });
 
   test('面板重置含列宽：自适应产生覆盖值后重置回定义宽、宽度落盘清空', async ({ page }) => {
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
     const resetBtn = page.locator('.col-settings-head button', { hasText: '重置' });
     await expect(resetBtn).toBeDisabled();
     // 自适应品牌产生覆盖值（宽度维度非默认 → 重置按钮亮）
@@ -1933,7 +1933,7 @@ test.describe('ProTable display 形态', () => {
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem('butler-entry-table-widths:dev-pro-table-display')))
       .toBe(null);
-    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('#display-local button[title="配置展示列"]').click();
     await expect(page.locator('.col-settings-head button', { hasText: '重置' })).toBeDisabled();
     // 用户意愿优先：对品牌手动自适应（覆盖值落盘）后重置 → 回出厂基线态（与刷新一致；
     // 2026-10-11 修复：重置曾只回定义宽 100px，刷新后基线重算呈现另一种模式）

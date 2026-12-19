@@ -56,12 +56,6 @@ export function useColumnLayout<Row, Col extends ColumnLayoutCol>(options: {
     return !isEndPinned(col) || col.key !== firstColKey.value;
   }
 
-  function handleAriaLabel(col: Col): string {
-    return isEndPinned(col)
-      ? `调整「${col.title}」列宽（左缘手柄：向左拖加宽；双击自适应，Shift+双击重置）`
-      : `调整「${col.title}」列宽（拖拽；双击自适应，Shift+双击重置）`;
-  }
-
   const fillerColEl = ref<HTMLTableColElement | null>(null);
   function setFillerColEl(el: unknown) {
     fillerColEl.value = (el as HTMLTableColElement | null) ?? null;
@@ -223,7 +217,6 @@ export function useColumnLayout<Row, Col extends ColumnLayoutCol>(options: {
     isEndPinned,
     nextColIsEndPinned,
     hasHandle,
-    handleAriaLabel,
     fillerColEl,
     setFillerColEl,
     fillerAfterKey,

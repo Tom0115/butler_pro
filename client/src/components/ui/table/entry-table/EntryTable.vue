@@ -364,9 +364,6 @@ defineExpose(exposed);
                       'is-last': !columnLayout.isEndPinned(col) && col.key === lastColKey,
                       'is-seam': !columnLayout.isEndPinned(col) && columnLayout.nextColIsEndPinned(col),
                     }"
-                    :aria-label="columnLayout.handleAriaLabel(col)"
-                    aria-orientation="vertical"
-                    role="separator"
                     tabindex="-1"
                     @pointerdown="columnLayout.resize.onResizeStart($event, col, columnLayout.isEndPinned(col))"
                     @dblclick="columnLayout.resize.onHandleDblclick($event, col)"
@@ -376,7 +373,6 @@ defineExpose(exposed);
                 <th
                   v-if="col.key === fillerAfterKey"
                   class="pt-filler"
-                  aria-hidden="true"
                 />
               </template>
             </tr>
@@ -401,7 +397,6 @@ defineExpose(exposed);
                     class="pt-row-op is-add"
                     tabindex="-1"
                     title="在下方插入一行"
-                    aria-label="在下方插入一行"
                     @click="cell.requestInsert(index + 1)"
                   >
                     <app-icon
@@ -414,7 +409,6 @@ defineExpose(exposed);
                     class="pt-row-op is-del"
                     tabindex="-1"
                     title="删除本行"
-                    aria-label="删除本行"
                     @click="cell.requestDelete(index)"
                   >
                     <app-icon
@@ -456,15 +450,7 @@ defineExpose(exposed);
                       v-model="cellView.editValue(row, col).value"
                       class="pt-input"
                       :placeholder="col.placeholder ?? col.emptyDefault"
-                      :aria-label="col.title"
                       :inputmode="col.inputMode === 'decimal' ? 'decimal' : col.inputMode"
-                      :aria-autocomplete="col.suggest ? 'list' : undefined"
-                      :aria-expanded="col.suggest ? suggest.sgOpen.value : undefined"
-                      :aria-owns="col.suggest && suggest.sgOpen.value ? 'pt-suggest-layer' : undefined"
-                      :aria-activedescendant="
-                        col.suggest && suggest.sgOpen.value && suggest.sgHighlight.value >= 0 ? `pt-suggest-opt-${suggest.sgHighlight.value}` : undefined
-                      "
-                      :aria-invalid="editing.cellErrorOf(index, col.key as string) !== undefined ? 'true' : undefined"
                       autocomplete="off"
                       @input="editing.onCellInput($event, row, index, col)"
                       @keydown="editing.onCellKeydown($event, index, col)"
@@ -489,7 +475,6 @@ defineExpose(exposed);
                 <td
                   v-if="col.key === fillerAfterKey"
                   class="pt-filler"
-                  aria-hidden="true"
                 />
               </template>
             </tr>

@@ -12,7 +12,6 @@ const SG_ROW_H = 34;
 const SG_STACKED_ROW_H = 52;
 const SG_TH_H = 34;
 const SG_HINT_H = 102;
-const SUGGEST_LAYER_ID = 'pt-suggest-layer';
 
 const props = defineProps<{
   suggest: SuggestConfig<unknown, never> | null;
@@ -138,12 +137,10 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <div
-      :id="SUGGEST_LAYER_ID"
       ref="rootEl"
       class="pt-suggest"
       :class="{ 'has-thead': !!suggest?.columns }"
       :style="{ '--pt-sg-th-h': `${SG_TH_H}px`, '--pt-sg-row-h': `${SG_ROW_H}px`, '--pt-sg-stack-h': `${SG_STACKED_ROW_H}px`, '--pt-sg-hint-h': `${SG_HINT_H}px` }"
-      role="listbox"
       @mousedown.prevent
     >
       <div
@@ -186,7 +183,6 @@ onBeforeUnmount(() => {
               v-for="i in 2"
               :key="`skel-${i}`"
               class="is-skel"
-              aria-hidden="true"
             >
               <td
                 v-for="c in suggest.columns"
@@ -202,11 +198,8 @@ onBeforeUnmount(() => {
           </template>
           <tr
             v-for="(item, i) in items"
-            :id="`pt-suggest-opt-${i}`"
             :key="suggest.itemKey ? suggest.itemKey(item) : i"
             :class="{ 'is-highlight': i === highlight }"
-            role="option"
-            :aria-selected="i === highlight"
             @mouseenter="emit('hover', i)"
             @click="emit('pick', i)"
           >
@@ -230,7 +223,6 @@ onBeforeUnmount(() => {
             v-for="i in 2"
             :key="`skel-${i}`"
             class="pt-suggest-item is-skel"
-            aria-hidden="true"
           >
             <span
               class="pt-sg-skel"
@@ -240,12 +232,9 @@ onBeforeUnmount(() => {
         </template>
         <div
           v-for="(item, i) in items"
-          :id="`pt-suggest-opt-${i}`"
           :key="suggest?.itemKey ? suggest.itemKey(item) : i"
           class="pt-suggest-item"
           :class="{ 'is-highlight': i === highlight }"
-          role="option"
-          :aria-selected="i === highlight"
           @mouseenter="emit('hover', i)"
           @click="emit('pick', i)"
         >
@@ -255,7 +244,6 @@ onBeforeUnmount(() => {
       <div
         v-if="truncated"
         class="pt-suggest-cap"
-        aria-hidden="true"
       >
         已显示前 {{ items.length }} 条，继续输入缩小范围
       </div>
