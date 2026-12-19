@@ -30,13 +30,6 @@ function buildCssEntries(palette: Palette, semantic: SemanticTokens) {
     twColors.push([`--color-plane-${kebab}`, varName]);
   }
 
-  for (const [key, value] of Object.entries(semantic.state)) {
-    const kebab = toKebabCase(key);
-    const varName = `--bp-state-${kebab}`;
-    vars.push([varName, value]);
-    twColors.push([`--color-state-${kebab}`, varName]);
-  }
-
   for (const [key, value] of Object.entries(semantic.ink)) {
     const kebab = toKebabCase(key);
     vars.push([`--bp-ink-${kebab}`, value]);

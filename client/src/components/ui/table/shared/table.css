@@ -25,7 +25,7 @@
 .pt-root.mode-entry {
   --pt-row-h: 34px;
   --pt-cell-pad-x: 8px;
-  --pt-row-hover: var(--bp-state-hover);
+  --pt-row-hover: rgb(243, 243, 245);
   --pt-hairline: var(--pt-border-weak);
   --pt-entry-cap: max(calc(100dvh - 380px), calc(var(--pt-row-h) * 4 + var(--pt-summary-h) + 2px));
   max-height: var(--pt-entry-cap);
@@ -39,7 +39,7 @@
 .pt-root.mode-display {
   --pt-row-h: 40px;
   --pt-cell-pad-x: 12px;
-  --pt-row-hover: var(--bp-state-hover);
+  --pt-row-hover: rgb(243, 243, 245);
   --pt-hairline: var(--bp-line-hairline);
 }
 

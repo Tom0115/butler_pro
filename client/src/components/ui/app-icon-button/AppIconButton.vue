@@ -17,7 +17,7 @@
 <script setup lang="ts">
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
 import type { IconName } from '@/components/ui/app-icon/icons';
-import { iconButtonClass, type IconButtonHost, type IconButtonSize, type IconButtonTone } from './variants';
+import { iconButtonClass, type IconButtonHost, type IconButtonSize } from './variants';
 
 const props = withDefaults(
   defineProps<{
@@ -25,13 +25,13 @@ const props = withDefaults(
     label?: string;
     disabled?: boolean;
     size?: IconButtonSize;
-    tone?: IconButtonTone;
+    color?: string;
     as?: IconButtonHost;
   }>(),
   {
     label: '',
     size: 'md',
-    tone: 'default',
+    color: undefined,
     as: 'button',
   },
 );
@@ -39,7 +39,7 @@ const props = withDefaults(
 const classes = computed(() =>
   iconButtonClass({
     size: props.size,
-    tone: props.tone,
+    color: props.color,
     disabled: props.disabled,
     as: props.as,
   }),

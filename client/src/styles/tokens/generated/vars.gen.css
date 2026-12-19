@@ -71,9 +71,6 @@
   --bp-plane-elevated: #ffffff;
   --bp-plane-header: #fafbfc;
   --bp-plane-sunken: #eaedf0;
-  --bp-state-hover: rgba(35, 42, 48, 0.045);
-  --bp-state-widget-hover: rgba(35, 42, 48, 0.08);
-  --bp-state-widget-pressed: rgba(35, 42, 48, 0.12);
   --bp-ink-strong: rgb(31, 34, 37);
   --bp-ink-body: rgb(51, 54, 57);
   --bp-ink-label: rgb(31, 34, 37);
@@ -82,9 +79,10 @@
   --bp-ink-placeholder: rgba(194, 194, 194, 1);
   --bp-ink-disabled: rgba(194, 194, 194, 1);
   --bp-ink-inverse: #ffffff;
-  --bp-icon-strong: rgba(102, 102, 102, 1);
   --bp-icon-secondary: rgba(102, 102, 102, 1);
   --bp-icon-placeholder: rgba(194, 194, 194, 1);
+  --bp-icon-hover: rgb(243, 243, 245);
+  --bp-icon-pressed: rgb(237, 237, 239);
   --bp-icon-disabled: rgba(209, 209, 209, 1);
   --bp-icon-inverse: #ffffff;
   --bp-line-hairline: rgba(35, 42, 48, 0.06);

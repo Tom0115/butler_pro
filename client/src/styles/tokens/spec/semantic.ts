@@ -40,16 +40,12 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
       header: mixHex(palette.neutral[50], palette.white, 0.5),
       sunken: palette.neutral[100],
     },
-    state: {
-      hover: withAlpha(palette.neutral[900], 0.045),
-      widgetHover: withAlpha(palette.neutral[900], 0.08),
-      widgetPressed: withAlpha(palette.neutral[900], 0.12),
-    },
     ink,
     icon: {
-      strong: naiveCommon.closeIconColor,
       secondary: naiveCommon.closeIconColor,
       placeholder: naiveCommon.clearColor,
+      hover: naiveCommon.hoverColor,
+      pressed: naiveCommon.pressedColor,
       disabled: naiveCommon.iconColorDisabled,
       inverse: palette.white,
     } as const,

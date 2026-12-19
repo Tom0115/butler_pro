@@ -87,11 +87,6 @@ export const semantic = {
     "header": "#fafbfc",
     "sunken": "#eaedf0"
   },
-  "state": {
-    "hover": "rgba(35, 42, 48, 0.045)",
-    "widgetHover": "rgba(35, 42, 48, 0.08)",
-    "widgetPressed": "rgba(35, 42, 48, 0.12)"
-  },
   "ink": {
     "strong": "rgb(31, 34, 37)",
     "body": "rgb(51, 54, 57)",
@@ -103,9 +98,10 @@ export const semantic = {
     "inverse": "#ffffff"
   },
   "icon": {
-    "strong": "rgba(102, 102, 102, 1)",
     "secondary": "rgba(102, 102, 102, 1)",
     "placeholder": "rgba(194, 194, 194, 1)",
+    "hover": "rgb(243, 243, 245)",
+    "pressed": "rgb(237, 237, 239)",
     "disabled": "rgba(209, 209, 209, 1)",
     "inverse": "#ffffff"
   },

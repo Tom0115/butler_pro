@@ -8,7 +8,7 @@
 - `label?: string`——可选，存在时映射 `aria-label`；图标钮建议补，不强制
 - `disabled?: boolean`——原生禁用（button 宿主）或 `aria-disabled` + 去焦点（span 宿主）
 - `size?: 'xs' | 'md' | 'lg'`，默认 `'md'`
-- `tone?: 'default' | 'muted' | 'accent'`，默认 `'default'`
+- `color?: string`——颜色状态类串（常态/hover/active 一组），不传＝内置 default 色系；传入即**整组替换**，组件不再掺入任何内置值（坑 271）
 - `as?: 'button' | 'span'`，默认 `'button'`——span 用于嵌在可点击容器内的场景（如页签关闭），组件自带 `role="button"`、`tabindex` 与 Enter/Space 键盘触发
 - 透传：`@click`、`aria-expanded`、`aria-controls`、`id`、`data-*`、`title`、布局类（`flex-none`、定位、margin）
 
@@ -22,20 +22,24 @@
 
 不开放任意 px 值。出现新的真实尺寸需求时在 `variants.ts` 登记新档位、同步本表与单测，禁止调用方传 class 覆盖尺寸/圆角/图标字号。
 
-## 色调档
+## 颜色（内置 default + color 接口）
 
-| tone | 静止图标 | hover 图标 / 背景 | active 背景 | 禁用 |
-|---|---|---|---|---|
-| `default` | `icon-secondary` | `icon-strong` / `veil-hover` | `veil-pressed` | `icon-disabled` |
-| `muted` | `icon-placeholder` | `icon-secondary` / `veil-hover` | `veil-pressed` | `icon-disabled` |
-| `accent` | `icon-secondary` | `primary-text` / `surface-selected` | `primary-border` | `icon-disabled` |
+内置 default 色系（不传 `color` 时的样子，值全部 naive 通道）：
 
-- 所有档位统一 `focus-visible:ring-2 ring-focus-ring`（仅键盘聚焦可见）。
-- 禁用态不带 hover/active 反馈，统一 `icon-disabled` 墨；span 宿主额外 `pointer-events-none`、`tabindex="-1"`、`aria-disabled="true"`。
+| 状态 | 取值 |
+|---|---|
+| 静止图标 | `icon-secondary` |
+| hover 背景 | `icon-hover`（naive hoverColor 实底灰） |
+| active 背景 | `icon-pressed`（naive pressedColor） |
+| 禁用 | `icon-disabled` + `pointer-events-none`（消费方 hover 类自动失效） |
+
+- `color` 传入即整组替换：页签关闭（`icon-placeholder`→hover `icon-secondary`，图标变色无底＝naive 清除钮行为）、侧栏行尾 +（主色系 hover/active）均由消费方自持。
+- 图标钮不做 focus-visible 焦点环（2026-12-19 裁决）；键盘焦点可见性交宿主控件。
+- 禁用态不带 hover/active 反馈，统一 `icon-disabled` 墨；两宿主都 `pointer-events-none`；span 宿主另带 `tabindex="-1"`、`aria-disabled="true"`。
 - 组件固定 `type="button"`（button 宿主），防表单误提交。
 
 ## 禁改与扩展
 
-- 消费方不得用 class 覆盖色调/尺寸/圆角/图标字号；只允许布局类。
+- 消费方不得用 class 覆盖尺寸/圆角/图标字号；只允许布局类；色调走 `color` 接口整组替换，不在调用点散改。
 - 不承载 `loading`、语义色（danger/success）、`type="submit"`、文字与插槽；这些归 `n-button`。
 - 图标名必须先进 `app-icon/icons.ts` 注册表。
