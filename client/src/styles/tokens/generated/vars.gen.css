@@ -72,9 +72,8 @@
   --bp-plane-header: #fafbfc;
   --bp-plane-sunken: #eaedf0;
   --bp-state-hover: rgba(35, 42, 48, 0.045);
-  --bp-state-selected: #e1eeff;
-  --bp-state-veil-hover: rgba(35, 42, 48, 0.08);
-  --bp-state-veil-pressed: rgba(35, 42, 48, 0.12);
+  --bp-state-widget-hover: rgba(35, 42, 48, 0.08);
+  --bp-state-widget-pressed: rgba(35, 42, 48, 0.12);
   --bp-ink-strong: rgb(31, 34, 37);
   --bp-ink-body: rgb(51, 54, 57);
   --bp-ink-label: rgb(31, 34, 37);

@@ -89,9 +89,8 @@ export const semantic = {
   },
   "state": {
     "hover": "rgba(35, 42, 48, 0.045)",
-    "selected": "#e1eeff",
-    "veilHover": "rgba(35, 42, 48, 0.08)",
-    "veilPressed": "rgba(35, 42, 48, 0.12)"
+    "widgetHover": "rgba(35, 42, 48, 0.08)",
+    "widgetPressed": "rgba(35, 42, 48, 0.12)"
   },
   "ink": {
     "strong": "rgb(31, 34, 37)",

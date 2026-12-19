@@ -2,7 +2,7 @@
   --tb-face: var(--bp-plane-card);
   --tb-edge: var(--bp-line-divider);
   --tb-tick: var(--bp-line-divider);
-  --tb-pill-active: var(--bp-state-selected);
+  --tb-pill-active: var(--bp-primary-bg);
   --tb-pill-active-text: var(--bp-primary-text);
   --tb-pill-hover: var(--bp-state-hover);
 }

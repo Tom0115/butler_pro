@@ -13,11 +13,11 @@ export const ICON_BUTTON_SIZES: Record<IconButtonSize, string> = {
 
 export const ICON_BUTTON_TONES: Record<IconButtonTone, string> = {
   default:
-    'cursor-pointer text-(--bp-icon-secondary) hover:bg-state-veil-hover hover:text-(--bp-icon-strong) active:bg-state-veil-pressed',
+    'cursor-pointer text-(--bp-icon-secondary) hover:bg-state-widget-hover hover:text-(--bp-icon-strong) active:bg-state-widget-pressed',
   muted:
-    'cursor-pointer text-(--bp-icon-placeholder) hover:bg-state-veil-hover hover:text-(--bp-icon-secondary) active:bg-state-veil-pressed',
+    'cursor-pointer text-(--bp-icon-placeholder) hover:bg-state-widget-hover hover:text-(--bp-icon-secondary) active:bg-state-widget-pressed',
   accent:
-    'cursor-pointer text-(--bp-icon-secondary) hover:bg-state-selected hover:text-primary-text active:bg-primary-border',
+    'cursor-pointer text-(--bp-icon-secondary) hover:bg-primary-bg hover:text-primary-text active:bg-primary-border',
 };
 
 export const ICON_BUTTON_DISABLED = 'cursor-default text-(--bp-icon-disabled)';

@@ -2,6 +2,6 @@
   --sb-edge: var(--bp-line-divider);
   --sb-rail-face: var(--bp-plane-card);
   --sb-flyout-face: var(--bp-plane-elevated);
-  --sb-item-active: var(--bp-state-selected);
+  --sb-item-active: var(--bp-primary-bg);
   --sb-item-active-text: var(--bp-primary-text);
 }

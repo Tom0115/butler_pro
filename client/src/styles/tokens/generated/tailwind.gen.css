@@ -20,9 +20,8 @@
   --color-plane-header: var(--bp-plane-header);
   --color-plane-sunken: var(--bp-plane-sunken);
   --color-state-hover: var(--bp-state-hover);
-  --color-state-selected: var(--bp-state-selected);
-  --color-state-veil-hover: var(--bp-state-veil-hover);
-  --color-state-veil-pressed: var(--bp-state-veil-pressed);
+  --color-state-widget-hover: var(--bp-state-widget-hover);
+  --color-state-widget-pressed: var(--bp-state-widget-pressed);
   --color-line-hairline: var(--bp-line-hairline);
   --color-line-divider: var(--bp-line-divider);
   --color-primary: var(--bp-primary);
