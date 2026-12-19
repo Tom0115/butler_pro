@@ -31,15 +31,15 @@
 |---|---|
 | 结构 | `inline-flex shrink-0 select-none items-center justify-center cursor-pointer` |
 | 静止图标 | `icon-secondary` |
-| hover 背景 | `--ib-hover`（naive hoverColor 实底灰，`icon-button.css` 别名块本地登记） |
-| active 背景 | `--ib-pressed`（naive pressedColor，同上） |
+| hover 背景 | `--ib-hover`（naive `closeColorHover` `rgba(0,0,0,.09)`，`icon-button.css` 别名块本地登记） |
+| active 背景 | `--ib-pressed`（naive `closeColorPressed` `rgba(0,0,0,.13)`，同上） |
 | 禁用 | `icon-disabled` + `pointer-events-none` + `cursor-default`（禁用时默认皮肤不带 hover/active 反馈） |
 | 过渡 | `slow` + `ease-standard` |
 
 覆盖规则：
 
 - **只写差异项**：未写的维度继续用默认。例：页签关闭沿用默认尺寸与灰底，只改静止墨与 hover 墨——`class="text-(--bp-icon-placeholder) hover:text-(--bp-icon-secondary)"`。
-- **覆盖默认交互态**：需要换 hover/active 背景色时用工具类覆盖（如 `hover:bg-primary-bg active:bg-primary-border`）；需要去掉默认实底时显式写 `hover:bg-transparent active:bg-transparent`。页签关闭对齐 naive 关闭钮：hover/active 底走 `--tb-close-hover/pressed`（naive `closeColorHover/Pressed` 的 `rgba(0,0,0,.09/.13)`，`tabbar.css` 本地登记），不沿用默认中性钮底。
+- **覆盖默认交互态**：需要换 hover/active 背景色时用工具类覆盖（如 `hover:bg-primary-bg active:bg-primary-border`）；需要去掉默认实底时显式写 `hover:bg-transparent active:bg-transparent`。
 - 图标尺寸随宿主 `font-size` 继承（AppIcon 恒 1em）、颜色随 `currentColor` 继承，不需要单独的 `iconClass`。
 - 组件不提供 `color` / `variant` 预设 prop，视觉定制统一走 `class`；新增视觉样式不得在组件里再造第二套字符串接口。
 - 组件不做 `focus-visible` 焦点环（2026-12-19 裁决）；键盘焦点可见性交宿主控件。

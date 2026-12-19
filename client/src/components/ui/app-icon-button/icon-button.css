@@ -2,8 +2,8 @@
 
 @layer components {
   .ib-skin {
-    --ib-hover: rgb(243, 243, 245);
-    --ib-pressed: rgb(237, 237, 239);
+    --ib-hover: rgba(0, 0, 0, 0.09);
+    --ib-pressed: rgba(0, 0, 0, 0.13);
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;

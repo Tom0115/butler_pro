@@ -5,6 +5,4 @@
   --tb-pill-active: var(--bp-primary-bg);
   --tb-pill-active-text: var(--bp-primary-text);
   --tb-pill-hover: rgb(243, 243, 245);
-  --tb-close-hover: rgba(0, 0, 0, 0.09);
-  --tb-close-pressed: rgba(0, 0, 0, 0.13);
 }
