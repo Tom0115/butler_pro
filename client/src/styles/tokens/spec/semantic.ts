@@ -27,7 +27,6 @@ const buildInk = (palette: Palette) =>
     placeholder: naiveCommon.placeholderColor,
     disabled: naiveCommon.textColorDisabled,
     inverse: palette.white,
-    inverseWeak: palette.neutral[300],
   }) as const;
 
 export function createSemantic(palette: Palette, scale: ScaleTokens) {
@@ -59,7 +58,6 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
       placeholder: naiveCommon.clearColor,
       disabled: naiveCommon.iconColorDisabled,
       inverse: palette.white,
-      inverseWeak: palette.neutral[300],
     } as const,
     line: {
       hairline: withAlpha(palette.neutral[900], 0.06),

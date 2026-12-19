@@ -106,16 +106,14 @@ export const semantic = {
     "aux": "rgb(118, 124, 130)",
     "placeholder": "rgba(194, 194, 194, 1)",
     "disabled": "rgba(194, 194, 194, 1)",
-    "inverse": "#ffffff",
-    "inverseWeak": "#c7cdd2"
+    "inverse": "#ffffff"
   },
   "icon": {
     "strong": "rgba(102, 102, 102, 1)",
     "secondary": "rgba(102, 102, 102, 1)",
     "placeholder": "rgba(194, 194, 194, 1)",
     "disabled": "rgba(209, 209, 209, 1)",
-    "inverse": "#ffffff",
-    "inverseWeak": "#c7cdd2"
+    "inverse": "#ffffff"
   },
   "line": {
     "hairline": "rgba(35, 42, 48, 0.06)",
