@@ -85,16 +85,11 @@ export const semantic = {
     "card": "#ffffff",
     "elevated": "#ffffff",
     "header": "#fafbfc",
-    "sunken": "#eaedf0",
-    "inverse": "#232a30",
-    "inverseDeep": "#0d151b",
-    "mask": "rgba(13, 21, 27, 0.5)"
+    "sunken": "#eaedf0"
   },
   "state": {
     "hover": "rgba(35, 42, 48, 0.045)",
-    "pressed": "rgba(35, 42, 48, 0.08)",
     "selected": "#e1eeff",
-    "disabled": "rgba(35, 42, 48, 0.04)",
     "veilHover": "rgba(35, 42, 48, 0.08)",
     "veilPressed": "rgba(35, 42, 48, 0.12)"
   },
@@ -118,13 +113,6 @@ export const semantic = {
   "line": {
     "hairline": "rgba(35, 42, 48, 0.06)",
     "divider": "rgba(35, 42, 48, 0.12)"
-  },
-  "stroke": {
-    "control": "rgba(35, 42, 48, 0.18)",
-    "controlDisabled": "rgba(35, 42, 48, 0.1)",
-    "controlHover": "rgba(35, 42, 48, 0.24)",
-    "focus": "#3271d2",
-    "focusRing": "rgba(50, 113, 210, 0.3)"
   },
   "primary": {
     "base": "#3271d2",
@@ -172,12 +160,8 @@ export const semantic = {
     "text": "#0a6075"
   },
   "elevation": {
-    "none": "none",
-    "subtle": "0 1px 2px rgba(13, 21, 27, 0.05)",
     "card": "0 1px 3px rgba(13, 21, 27, 0.08), 0 1px 2px rgba(13, 21, 27, 0.04)",
-    "overlay": "0 4px 12px rgba(13, 21, 27, 0.1)",
-    "modal": "0 8px 24px rgba(13, 21, 27, 0.12)",
-    "edge": "inset 14px 0 12px -12px rgba(13, 21, 27, 0.12), inset 30px 0 24px -24px rgba(13, 21, 27, 0.08)"
+    "overlay": "0 4px 12px rgba(13, 21, 27, 0.1)"
   },
   "corner": {
     "minor": "2px",

@@ -3,7 +3,7 @@ export type IconButtonTone = 'default' | 'muted' | 'accent';
 export type IconButtonHost = 'button' | 'span';
 
 export const ICON_BUTTON_BASE =
-  'flex shrink-0 items-center justify-center transition-colors focus-visible:ring-2 focus-visible:ring-stroke-focus-ring';
+  'flex shrink-0 items-center justify-center transition-colors';
 
 export const ICON_BUTTON_SIZES: Record<IconButtonSize, string> = {
   xs: 'size-4 rounded-minor text-14',

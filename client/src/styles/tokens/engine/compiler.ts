@@ -54,13 +54,6 @@ function buildCssEntries(palette: Palette, semantic: SemanticTokens) {
     twColors.push([`--color-line-${kebab}`, varName]);
   }
 
-  for (const [key, value] of Object.entries(semantic.stroke)) {
-    const kebab = toKebabCase(key);
-    const varName = `--bp-stroke-${kebab}`;
-    vars.push([varName, value]);
-    twColors.push([`--color-stroke-${kebab}`, varName]);
-  }
-
   for (const hue of HUE_GROUPS) {
     for (const [key, value] of Object.entries(semantic[hue])) {
       const suffix = key === 'base' ? '' : `-${toKebabCase(key)}`;
