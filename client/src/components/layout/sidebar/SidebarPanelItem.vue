@@ -14,7 +14,6 @@
     <app-icon-button
       v-if="quickAdd"
       name="plus"
-      :label="`新增${title}`"
       :title="`新增${title}`"
       size="lg"
       class="hover:bg-primary-bg hover:text-primary-text active:bg-primary-border"

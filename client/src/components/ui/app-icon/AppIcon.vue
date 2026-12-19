@@ -2,7 +2,6 @@
   <n-icon
     v-if="resolved"
     :component="resolved"
-    aria-hidden="true"
     :class="{ 'app-icon--spin': spin }"
   />
 </template>

@@ -16,15 +16,15 @@
     transition-timing-function: var(--bp-ease-standard);
   }
 
-  .ib-skin:not([aria-disabled='true']):hover {
+  .ib-skin:not(.ib-disabled):hover {
     background-color: var(--ib-hover);
   }
 
-  .ib-skin:not([aria-disabled='true']):active {
+  .ib-skin:not(.ib-disabled):active {
     background-color: var(--ib-pressed);
   }
 
-  .ib-skin[aria-disabled='true'] {
+  .ib-skin.ib-disabled {
     cursor: default;
     pointer-events: none;
     color: var(--bp-icon-disabled);

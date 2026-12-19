@@ -8,7 +8,6 @@
     <span class="h-4 w-px flex-none bg-(--tb-tick)" />
     <app-icon-button
       name="refresh"
-      label="刷新当前页签"
       :disabled="refreshingCurrent"
       class="flex-none"
       @click="refreshCurrent"

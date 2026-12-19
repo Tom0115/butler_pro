@@ -20,7 +20,6 @@
       v-if="closable"
       as="span"
       name="x"
-      label="关闭页签"
       size="xs"
       class="text-(--bp-icon-placeholder) hover:text-(--bp-icon-secondary)"
       :class="TAB_CLOSE_CLASS"

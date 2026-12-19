@@ -1,15 +1,14 @@
 # AppIconButton——全站唯一纯图标操作按钮（canonical）
 
-纯图标可点击控件的唯一入口。**物种判据**：只有图标、没有文字的操作走本组件；带文字的业务命令（提交/新建/删除/行内文字操作/弹窗按钮）仍走 `n-button`；纯展示图标走 `app-icon`。页面不得再手写图标按钮的宿主语义、禁用行为与默认皮肤。
+纯图标可点击控件的唯一入口。**物种判据**：只有图标、没有文字的操作走本组件；带文字的业务命令（提交/新建/删除/行内文字操作/弹窗按钮）仍走 `n-button`；纯展示图标走 `app-icon`。页面不得再手写图标按钮的宿主行为、禁用行为与默认皮肤。
 
 ## API
 
 - `name: IconName` 必填——AppIcon 注册表闭合键，写错编译期红
-- `label: string` 必填——映射 `aria-label`（纯图标控件必须有可访问名称；`title` 仍走属性透传）
-- `disabled?: boolean`——原生禁用（button 宿主）或 `aria-disabled` + 去焦点（span 宿主）；两宿主统一加 `aria-disabled="true"`、默认皮肤去 hover/active 并置禁用墨
+- `disabled?: boolean`——button 宿主用原生 `disabled`，span 宿主挂 `.ib-disabled`（`pointer-events-none` + 禁用墨）；两宿主都去掉 hover/active 反馈
 - `size?: 'xs' | 'md' | 'lg'`，默认 `'md'`——映射 `.ib-size-*` 默认尺寸档；消费方可用 class 覆盖
-- `as?: 'button' | 'span'`，默认 `'button'`——span 用于嵌在可点击容器内的场景（如页签关闭），组件自带 `role="button"`、`tabindex` 与 Enter/Space 键盘触发
-- 透传：`@click`、`class`、`style`、`aria-expanded`、`aria-controls`、`id`、`data-*`、`title`、布局类（定位、margin）
+- `as?: 'button' | 'span'`，默认 `'button'`——span 用于嵌在可点击容器内的场景（如页签关闭）；仅渲染为 span 承接点击，不设 `role` / `tabindex` / 键盘语义 / ARIA（内部系统，无无障碍需求）
+- 透传：`@click`、`class`、`style`、`id`、`data-*`、`title`、布局类（定位、margin）
 
 ## 尺寸档
 
