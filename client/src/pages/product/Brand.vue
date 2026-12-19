@@ -44,7 +44,7 @@
           </n-tag>
         </template>
         <template #createdAt="{ row }">
-          <span class="font-mono text-11 text-secondary">{{ row.createdAt }}</span>
+          <n-text depth="3" class="font-mono text-11">{{ row.createdAt }}</n-text>
         </template>
         <template #actions="{ row }">
           <div class="flex items-center gap-3">
@@ -69,7 +69,7 @@
       </data-table>
     </div>
     <template #footer>
-      <span class="text-12 text-secondary">共 {{ total }} 条</span>
+      <n-text depth="3" class="text-12">共 {{ total }} 条</n-text>
       <n-pagination
         v-model:page="page"
         v-model:page-size="pageSize"

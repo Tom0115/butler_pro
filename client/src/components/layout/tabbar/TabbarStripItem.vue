@@ -5,7 +5,7 @@
     :class="
       active
         ? 'bg-(--tb-pill-active) text-(--tb-pill-active-text)'
-        : 'text-strong hover:bg-(--tb-pill-hover)'
+        : 'text-(--bp-ink-strong) hover:bg-(--tb-pill-hover)'
     "
     @click="onClick"
     @contextmenu.prevent="onContextMenu"

@@ -1,10 +1,12 @@
 <template>
   <div class="flex w-sidebar-panel-column flex-col gap-2">
-    <p
-      class="border-b border-b-(--sb-edge) px-2 pt-0.5 pb-1.5 text-14 text-secondary"
+    <n-text
+      depth="3"
+      tag="p"
+      class="border-b border-b-(--sb-edge) px-2 pt-0.5 pb-1.5 text-14"
     >
       {{ section.title }}
-    </p>
+    </n-text>
     <div class="flex flex-col gap-1">
       <sidebar-panel-item
         v-for="page in section.pages"

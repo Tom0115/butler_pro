@@ -2,7 +2,7 @@
   <div class="flex h-10 w-full items-center">
     <button
       type="button"
-      class="flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-control px-2 text-left text-14 text-strong transition-colors hover:bg-(--sb-item-active) hover:text-(--sb-item-active-text)"
+      class="flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-control px-2 text-left text-14 text-(--bp-ink-strong) transition-colors hover:bg-(--sb-item-active) hover:text-(--sb-item-active-text)"
       @click="onNavigate"
     >
       <span class="min-w-0 flex-1 truncate">{{ title }}</span>

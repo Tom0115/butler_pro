@@ -1,8 +1,8 @@
 <template>
   <form-shell>
-    <h2 class="text-20 font-semibold text-strong">
+    <n-text depth="1" tag="h2" class="text-20 font-semibold">
       {{ isEdit ? '品牌编辑' : '新增品牌' }}
-    </h2>
+    </n-text>
     <n-form
       ref="formRef"
       :model="formModel"
