@@ -28,16 +28,7 @@
   --pt-cell-pad-x: 8px;
   --pt-row-hover: rgb(243, 243, 245);
   --pt-hairline: var(--pt-border-weak);
-  --pt-entry-cap: max(
-    calc(100dvh - 380px),
-    calc(var(--pt-row-h) * 4 + var(--pt-summary-h) + 2px)
-  );
-  max-height: var(--pt-entry-cap);
-  min-height: min(calc(var(--pt-row-h) * 9 + 2px), var(--pt-entry-cap));
-}
-
-.pt-root.mode-entry.has-summary {
-  min-height: min(calc(var(--pt-row-h) * 9 + var(--pt-summary-h) + 2px), var(--pt-entry-cap));
+  height: auto;
 }
 
 .pt-root.mode-display {

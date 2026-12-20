@@ -101,6 +101,7 @@
         persistence-key="dev.table.entry"
         :data="lines"
         :columns="lineColumns"
+        :max-height="340"
         :cell-errors="cellErrors"
         :summary="summarySegments"
         @insert-row="lineOps.insertAt"

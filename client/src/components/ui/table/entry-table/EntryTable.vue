@@ -14,6 +14,7 @@ import TableScrollbars from '../shared/TableScrollbars.vue';
 import TableSummaryBar from '../shared/TableSummaryBar.vue';
 import { useColumnLayout } from '../shared/use-column-layout';
 import type { PanelColumn, PanelLayout } from '../shared/col-settings-types';
+import { cssSize } from '../shared/css-size';
 import { indexColumnWidth } from '../shared/index-width';
 import { useStickyShadow } from '../shared/use-sticky-shadow';
 import { useTableViewport } from '../shared/use-table-viewport';
@@ -37,6 +38,8 @@ const props = withDefaults(
     summary?: TableSummarySegment[];
     summaryLabel?: string;
     summaryNote?: string;
+    height?: number | string;
+    maxHeight?: number | string;
   }>(),
   {
     caption: '明细',
@@ -47,6 +50,8 @@ const props = withDefaults(
     summary: undefined,
     summaryLabel: '合计',
     summaryNote: undefined,
+    height: undefined,
+    maxHeight: undefined,
   },
 );
 
@@ -307,7 +312,11 @@ defineExpose(exposed);
     ref="rootEl"
     class="pt-root mode-entry"
     :class="{ 'is-fixed-rows': fixedRows, 'has-summary': summary != null }"
-    :style="{ '--pt-idx-w': `${idxColWidth}px` }"
+    :style="{
+      '--pt-idx-w': `${idxColWidth}px`,
+      height: cssSize(props.height),
+      maxHeight: cssSize(props.maxHeight),
+    }"
   >
     <div class="pt-body">
       <div class="pt-viewport">
