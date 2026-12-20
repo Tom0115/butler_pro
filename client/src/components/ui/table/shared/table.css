@@ -16,6 +16,10 @@
   --pt-scroll-thumb-hover: color-mix(in srgb, var(--bp-ink-strong) 40%, transparent);
   --pt-scroll-size: 8px;
   --pt-summary-h: 36px;
+  --pt-z-pin: 1;
+  --pt-z-th: 2;
+  --pt-z-th-pin: 3;
+  --pt-z-overlay: 5;
   position: relative;
   width: 100%;
   height: 100%;
@@ -95,7 +99,7 @@
 .pt-table th {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: var(--pt-z-th);
   height: var(--pt-row-h);
   padding: 0 var(--pt-cell-pad-x);
   background: var(--pt-th-bg);
@@ -248,6 +252,7 @@
   padding: 0;
   vertical-align: middle;
   overflow: hidden;
+  background-color: var(--pt-row-bg, var(--bp-plane-card));
   background-clip: padding-box;
 }
 
@@ -296,16 +301,15 @@
   text-align: center;
   color: var(--pt-lead-color);
   position: sticky;
-  background-color: var(--bp-plane-card);
 }
 
 .pt-table th.pt-lead {
-  z-index: 3;
+  z-index: var(--pt-z-th-pin);
   background: var(--pt-th-bg);
 }
 
 .pt-table td.pt-lead {
-  z-index: 1;
+  z-index: var(--pt-z-pin);
 }
 
 .pt-table .pt-sel-head,
@@ -315,10 +319,6 @@
 
 .pt-table .pt-idx {
   left: var(--pt-sel-w, 0px);
-}
-
-.pt-table td.pt-idx {
-  background-color: var(--bp-plane-card);
 }
 
 .pt-idx-num {
@@ -342,6 +342,34 @@
   gap: 6px;
   opacity: 0;
   pointer-events: none;
+}
+
+.pt-table tbody tr {
+  --pt-row-bg: var(--bp-plane-card);
+}
+
+.pt-root.mode-display .pt-table tbody tr.is-selected {
+  --pt-row-bg: var(--pt-selected-bg);
+}
+
+.pt-root.mode-display .pt-table tbody tr.is-row-active {
+  --pt-row-bg: var(--pt-row-active-bg);
+}
+
+.pt-root.mode-display .pt-table tbody tr.is-search-hit {
+  --pt-row-bg: var(--pt-row-active-bg);
+}
+
+.pt-root.mode-entry .pt-table tbody tr.is-row-active {
+  --pt-row-bg: var(--pt-row-active-bg);
+}
+
+.pt-table tbody tr:not(.is-row-active):not(.is-selected):not(.is-search-hit):hover {
+  --pt-row-bg: var(--pt-row-hover);
+}
+
+.pt-root.mode-entry .pt-table tbody tr.is-row-active td.pt-cell.is-active {
+  background-color: var(--bp-plane-card);
 }
 
 .pt-table tbody tr:hover .pt-row-ops {
@@ -372,34 +400,6 @@
 
 .pt-row-op:hover {
   opacity: 0.85;
-}
-
-.pt-root.mode-entry .pt-table tbody tr.is-row-active td {
-  background-color: var(--pt-row-active-bg);
-}
-
-.pt-root.mode-entry .pt-table tbody tr.is-row-active td.pt-cell.is-active {
-  background-color: var(--bp-plane-card);
-}
-
-.pt-root.mode-display .pt-table tbody tr.is-selected td {
-  background-color: var(--pt-selected-bg);
-}
-
-.pt-root.mode-display .pt-table tbody tr.is-row-active td {
-  background-color: var(--pt-row-active-bg);
-}
-
-.pt-root.mode-display .pt-table tbody tr.is-search-hit td {
-  background-color: var(--pt-row-active-bg);
-}
-
-.pt-root.mode-display .pt-table tbody tr.is-search-hit:not(.is-row-active):hover td {
-  background-color: var(--pt-row-active-bg);
-}
-
-.pt-table tbody tr:not(.is-row-active):not(.is-selected):hover td {
-  background-color: var(--pt-row-hover);
 }
 
 .pt-root.mode-entry .pt-table tbody tr:hover td.pt-cell:not(.is-static):hover {
@@ -465,40 +465,23 @@
 .pt-table th.is-pin-left,
 .pt-table td.is-pin-left {
   position: sticky;
-  z-index: 1;
-  background-color: var(--bp-plane-card);
+  z-index: var(--pt-z-pin);
 }
 
 .pt-table th.is-pin-left {
-  z-index: 3;
+  z-index: var(--pt-z-th-pin);
   background: var(--pt-th-bg);
 }
 
 .pt-table th.is-pin-right,
 .pt-table td.is-pin-right {
   position: sticky;
-  z-index: 1;
-  background-color: var(--bp-plane-card);
+  z-index: var(--pt-z-pin);
 }
 
 .pt-table th.is-pin-right {
-  z-index: 3;
+  z-index: var(--pt-z-th-pin);
   background: var(--pt-th-bg);
-}
-
-.pt-table tbody tr.is-selected td.is-pin-left,
-.pt-table tbody tr.is-selected td.is-pin-right {
-  background-color: var(--pt-selected-bg);
-}
-
-.pt-table tbody tr.is-row-active td.is-pin-left,
-.pt-table tbody tr.is-row-active td.is-pin-right {
-  background-color: var(--pt-row-active-bg);
-}
-
-.pt-table tbody tr:not(.is-row-active):not(.is-selected):hover td.is-pin-left,
-.pt-table tbody tr:not(.is-row-active):not(.is-selected):hover td.is-pin-right {
-  background-color: var(--pt-row-hover);
 }
 
 .pt-table th.is-pin-left-edge::after,
@@ -546,7 +529,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 1;
+  z-index: var(--pt-z-overlay);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -566,7 +549,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 5;
+  z-index: var(--pt-z-overlay);
   display: flex;
   align-items: center;
   justify-content: center;
