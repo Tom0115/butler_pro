@@ -8,6 +8,7 @@ import { rowKeyOf } from '../core/selection';
 import type { DisplayColumn } from '../core/column';
 import type { RowKeySelector, TableSorterState, TableSummarySegment } from '../core/types';
 import ColumnSettingsPanel from '../shared/ColumnSettingsPanel.vue';
+import TableScrollbars from '../shared/TableScrollbars.vue';
 import TableSummaryBar from '../shared/TableSummaryBar.vue';
 import { useColumnLayout } from '../shared/use-column-layout';
 import type { PanelColumn, PanelLayout } from '../shared/col-settings-types';
@@ -72,14 +73,14 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:sorter': [v: TableSorterState | null];
   'update:selectedKeys': [keys: string[]];
-  'selectionChange': [keys: string[], rows: Row[]];
+  selectionChange: [keys: string[], rows: Row[]];
   'update:page': [page: number];
   'update:pageSize': [pageSize: number];
-  'rowClick': [row: Row, index: number];
-  'rowDblclick': [row: Row, index: number, key: string | undefined];
-  'columnWidthChange': [change: { key: string; width: number | null }];
-  'columnVisibilityChange': [hiddenKeys: string[]];
-  'columnOrderChange': [keys: string[]];
+  rowClick: [row: Row, index: number];
+  rowDblclick: [row: Row, index: number, key: string | undefined];
+  columnWidthChange: [change: { key: string; width: number | null }];
+  columnVisibilityChange: [hiddenKeys: string[]];
+  columnOrderChange: [keys: string[]];
 }>();
 
 defineSlots<{
@@ -105,6 +106,7 @@ function idxDigitWidth(): number {
 const rootEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLDivElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
+const scrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
 
 const layout = createColumnLayoutState({
   columns: () => props.columns,
@@ -116,7 +118,9 @@ function setBaselineWidths(entries: Record<string, number>): void {
   baselines.value = { ...baselines.value, ...entries };
 }
 
-const columnByKey = computed(() => new Map(props.columns.map((col) => [col.key as string, col])));
+const columnByKey = computed(
+  () => new Map(props.columns.map((col) => [col.key as string, col])),
+);
 
 const displayColumns = computed(() =>
   layout.renderKeys.value
@@ -175,8 +179,12 @@ const controls = useDisplayControls<Row>({
   emitSelectionChange: (keys, rows) => emit('selectionChange', keys, rows),
   emitPage: (page) => emit('update:page', page),
   emitPageSize: (pageSize) => emit('update:pageSize', pageSize),
-  defaultPageSize: typeof props.pagination === 'object' ? props.pagination.pageSize ?? DEFAULT_PAGE_SIZE : DEFAULT_PAGE_SIZE,
-  localPageSizeOf: () => (typeof props.pagination === 'object' ? props.pagination.pageSize : undefined),
+  defaultPageSize:
+    typeof props.pagination === 'object'
+      ? (props.pagination.pageSize ?? DEFAULT_PAGE_SIZE)
+      : DEFAULT_PAGE_SIZE,
+  localPageSizeOf: () =>
+    typeof props.pagination === 'object' ? props.pagination.pageSize : undefined,
 });
 
 const panelColumns = computed<PanelColumn[]>(() =>
@@ -184,13 +192,17 @@ const panelColumns = computed<PanelColumn[]>(() =>
     .map((key) => columnByKey.value.get(key))
     .filter((col): col is DisplayColumn<Row> => col != null)
     .map((col) => ({
-      col: { key: col.key as string, title: col.title, hideable: col.hideable, movable: col.movable },
-      pinned:
-        layout.pinning.value.left.includes(col.key as string)
-          ? 'left'
-          : layout.pinning.value.right.includes(col.key as string)
-            ? 'right'
-            : false,
+      col: {
+        key: col.key as string,
+        title: col.title,
+        hideable: col.hideable,
+        movable: col.movable,
+      },
+      pinned: layout.pinning.value.left.includes(col.key as string)
+        ? 'left'
+        : layout.pinning.value.right.includes(col.key as string)
+          ? 'right'
+          : false,
     })),
 );
 
@@ -310,248 +322,229 @@ const lastColKey = columnLayout.lastColKey;
     }"
   >
     <div class="pt-body">
-      <div
-        ref="wrapEl"
-        class="pt-wrap"
-      >
-        <table
-          ref="tableEl"
-          class="pt-table"
-        >
-          <caption class="sr-only">
-            {{ caption }}
-          </caption>
-          <colgroup>
-            <col
-              v-if="showSelCol"
-              class="pt-col-sel"
-            >
-            <col
-              v-if="showIdxCol"
-              class="pt-col-idx"
-            >
-            <template
-              v-for="col in displayColumns"
-              :key="col.key"
-            >
-              <col
-                :ref="columnLayout.resize.setColEl(col.key as string)"
-                :style="{ width: cssWidthOf(col) }"
-              >
-              <col
-                v-if="col.key === fillerAfterKey"
-                :ref="columnLayout.setFillerColEl"
-                class="pt-col-filler"
-              >
-            </template>
-          </colgroup>
-          <thead>
-            <tr>
-              <th
-                v-if="showSelCol"
-                class="pt-lead pt-sel-head"
-                :class="{ 'is-pin-left-edge': sticky.selIsPinStartEdge.value }"
-                scope="col"
-              >
-                <n-checkbox
-                  :checked="controls.selectAllChecked.value"
-                  :indeterminate="controls.selectAllIndeterminate.value"
-                  @update:checked="controls.onSelectAllChange"
+      <div class="pt-viewport">
+        <div ref="wrapEl" class="pt-wrap">
+          <table ref="tableEl" class="pt-table">
+            <caption class="sr-only">
+              {{
+                caption
+              }}
+            </caption>
+            <colgroup>
+              <col v-if="showSelCol" class="pt-col-sel" />
+              <col v-if="showIdxCol" class="pt-col-idx" />
+              <template v-for="col in displayColumns" :key="col.key">
+                <col
+                  :ref="columnLayout.resize.setColEl(col.key as string)"
+                  :style="{ width: cssWidthOf(col) }"
                 />
-              </th>
-              <th
-                v-if="showIdxCol"
-                class="pt-lead pt-idx"
-                :class="{ 'is-pin-left-edge': sticky.idxIsPinStartEdge.value }"
-                scope="col"
-              >
-                <column-settings-panel
-                  v-if="columnSettings"
-                  :columns="panelColumns"
-                  :hidden-keys="hiddenKeys"
-                  :is-at-default="layout.isAtDefault.value"
-                  :can-pin="columnLayout.canPinColumn"
-                  :pin-enabled="true"
-                  @toggle="onPanelToggle"
-                  @layout="columnLayout.onPanelLayout"
-                  @hidden="commitHidden"
-                  @reset="columnLayout.onPanelReset"
-                  @pin="columnLayout.onPanelPin"
-                  @autosize="columnLayout.onPanelAutosize"
-                  @autosize-all="columnLayout.resize.autosizeAll"
+                <col
+                  v-if="col.key === fillerAfterKey"
+                  :ref="columnLayout.setFillerColEl"
+                  class="pt-col-filler"
                 />
-                <template v-else>
-                  #
-                </template>
-              </th>
-              <template
-                v-for="col in displayColumns"
-                :key="col.key"
-              >
+              </template>
+            </colgroup>
+            <thead>
+              <tr>
                 <th
+                  v-if="showSelCol"
+                  class="pt-lead pt-sel-head"
+                  :class="{ 'is-pin-left-edge': sticky.selIsPinStartEdge.value }"
                   scope="col"
-                  :class="[
-                    alignClass(col.align),
-                    {
-                      'is-sortable': !!col.sorter,
-                      'is-sorted': controls.sortDirOf(col) !== false,
-                      'is-last': col.key === lastColKey,
-                      'is-pin-left': engine.pinOf(col.key as string) === 'left',
-                      'is-pin-right': engine.pinOf(col.key as string) === 'right',
-                      'is-pin-left-edge': sticky.isPinEdge(col, 'left'),
-                      'is-pin-right-edge': sticky.isPinEdge(col, 'right'),
-                    },
-                  ]"
-                  :style="sticky.stickyStyle(col)"
-                  @click="controls.toggleSort(col)"
                 >
-                  <div class="pt-th-comp">
-                    <span class="pt-th-label">{{ col.title }}</span>
-                    <slot
-                      v-if="$slots[`header-${col.key as string}`]"
-                      :name="`header-${col.key as string}`"
-                      :row="null as unknown as Row"
-                      :index="-1"
-                    />
-                    <span
-                      v-if="col.sorter"
-                      class="pt-sort-ind"
-                      :class="`is-${controls.sortDirOf(col) || 'none'}`"
-                    >
-                      <app-icon
-                        :name="controls.sortDirOf(col) === 'asc' ? 'arrow-up' : controls.sortDirOf(col) === 'desc' ? 'arrow-down' : 'chevrons-up-down'"
-                        class="text-12"
-                      />
-                    </span>
-                  </div>
-                  <button
-                    v-if="columnLayout.hasHandle(col)"
-                    type="button"
-                    class="pt-resizer"
-                    :class="{
-                      'is-left': columnLayout.isEndPinned(col),
-                      'is-last': !columnLayout.isEndPinned(col) && col.key === lastColKey,
-                      'is-seam': !columnLayout.isEndPinned(col) && columnLayout.nextColIsEndPinned(col),
-                    }"
-                    tabindex="-1"
-                    @pointerdown="columnLayout.resize.onResizeStart($event, col, columnLayout.isEndPinned(col))"
-                    @dblclick="columnLayout.resize.onHandleDblclick($event, col)"
-                    @keydown="columnLayout.resize.onHandleKeydown($event, col, columnLayout.isEndPinned(col))"
+                  <n-checkbox
+                    :checked="controls.selectAllChecked.value"
+                    :indeterminate="controls.selectAllIndeterminate.value"
+                    @update:checked="controls.onSelectAllChange"
                   />
                 </th>
                 <th
-                  v-if="col.key === fillerAfterKey"
-                  class="pt-filler"
-                />
-              </template>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(row, index) in controls.viewRows.value"
-              :key="controls.keyOf(row, index)"
-              :class="[
-                {
-                  'is-row-active': isActiveRow(controls.keyOf(row, index)),
-                  'is-selected': selectable && controls.selectedSet.value.has(controls.keyOf(row, index)),
-                },
-                rowClass?.(row),
-              ]"
-              @click="emit('rowClick', row, index)"
-              @dblclick="emit('rowDblclick', row, index, rowDblclickKey($event))"
-            >
-              <td
-                v-if="showSelCol"
-                class="pt-lead pt-sel-cell"
-                :class="{ 'is-pin-left-edge': sticky.selIsPinStartEdge.value }"
-              >
-                <n-checkbox
-                  :checked="controls.selectedSet.value.has(controls.keyOf(row, index))"
-                  @update:checked="() => controls.onRowToggle(row, index)"
-                />
-              </td>
-              <td
-                v-if="showIdxCol"
-                class="pt-lead pt-idx"
-                :class="{ 'is-pin-left-edge': sticky.idxIsPinStartEdge.value }"
-              >
-                <span class="pt-idx-num">{{ index + 1 }}</span>
-              </td>
-              <template
-                v-for="col in displayColumns"
-                :key="col.key"
+                  v-if="showIdxCol"
+                  class="pt-lead pt-idx"
+                  :class="{ 'is-pin-left-edge': sticky.idxIsPinStartEdge.value }"
+                  scope="col"
+                >
+                  <column-settings-panel
+                    v-if="columnSettings"
+                    :columns="panelColumns"
+                    :hidden-keys="hiddenKeys"
+                    :is-at-default="layout.isAtDefault.value"
+                    :can-pin="columnLayout.canPinColumn"
+                    :pin-enabled="true"
+                    @toggle="onPanelToggle"
+                    @layout="columnLayout.onPanelLayout"
+                    @hidden="commitHidden"
+                    @reset="columnLayout.onPanelReset"
+                    @pin="columnLayout.onPanelPin"
+                    @autosize="columnLayout.onPanelAutosize"
+                    @autosize-all="columnLayout.resize.autosizeAll"
+                  />
+                  <template v-else> # </template>
+                </th>
+                <template v-for="col in displayColumns" :key="col.key">
+                  <th
+                    scope="col"
+                    :class="[
+                      alignClass(col.align),
+                      {
+                        'is-sortable': !!col.sorter,
+                        'is-sorted': controls.sortDirOf(col) !== false,
+                        'is-last': col.key === lastColKey,
+                        'is-pin-left': engine.pinOf(col.key as string) === 'left',
+                        'is-pin-right': engine.pinOf(col.key as string) === 'right',
+                        'is-pin-left-edge': sticky.isPinEdge(col, 'left'),
+                        'is-pin-right-edge': sticky.isPinEdge(col, 'right'),
+                      },
+                    ]"
+                    :style="sticky.stickyStyle(col)"
+                    @click="controls.toggleSort(col)"
+                  >
+                    <div class="pt-th-comp">
+                      <span class="pt-th-label">{{ col.title }}</span>
+                      <slot
+                        v-if="$slots[`header-${col.key as string}`]"
+                        :name="`header-${col.key as string}`"
+                        :row="null as unknown as Row"
+                        :index="-1"
+                      />
+                      <span
+                        v-if="col.sorter"
+                        class="pt-sort-ind"
+                        :class="`is-${controls.sortDirOf(col) || 'none'}`"
+                      >
+                        <app-icon
+                          :name="
+                            controls.sortDirOf(col) === 'asc'
+                              ? 'arrow-up'
+                              : controls.sortDirOf(col) === 'desc'
+                                ? 'arrow-down'
+                                : 'chevrons-up-down'
+                          "
+                          class="text-12"
+                        />
+                      </span>
+                    </div>
+                    <button
+                      v-if="columnLayout.hasHandle(col)"
+                      type="button"
+                      class="pt-resizer"
+                      :class="{
+                        'is-left': columnLayout.isEndPinned(col),
+                        'is-last': !columnLayout.isEndPinned(col) && col.key === lastColKey,
+                        'is-seam':
+                          !columnLayout.isEndPinned(col) &&
+                          columnLayout.nextColIsEndPinned(col),
+                      }"
+                      tabindex="-1"
+                      @pointerdown="
+                        columnLayout.resize.onResizeStart(
+                          $event,
+                          col,
+                          columnLayout.isEndPinned(col),
+                        )
+                      "
+                      @dblclick="columnLayout.resize.onHandleDblclick($event, col)"
+                      @keydown="
+                        columnLayout.resize.onHandleKeydown(
+                          $event,
+                          col,
+                          columnLayout.isEndPinned(col),
+                        )
+                      "
+                    />
+                  </th>
+                  <th v-if="col.key === fillerAfterKey" class="pt-filler" />
+                </template>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(row, index) in controls.viewRows.value"
+                :key="controls.keyOf(row, index)"
+                :class="[
+                  {
+                    'is-row-active': isActiveRow(controls.keyOf(row, index)),
+                    'is-selected':
+                      selectable && controls.selectedSet.value.has(controls.keyOf(row, index)),
+                  },
+                  rowClass?.(row),
+                ]"
+                @click="emit('rowClick', row, index)"
+                @dblclick="emit('rowDblclick', row, index, rowDblclickKey($event))"
               >
                 <td
-                  :data-col="col.key as string"
-                  class="pt-cell"
-                  :class="[
-                    alignClass(col.align),
-                    {
-                      'is-last': col.key === lastColKey,
-                      'is-slot': col.slot != null && col.bleed !== true,
-                      'is-pin-left': engine.pinOf(col.key as string) === 'left',
-                      'is-pin-right': engine.pinOf(col.key as string) === 'right',
-                      'is-pin-left-edge': sticky.isPinEdge(col, 'left'),
-                      'is-pin-right-edge': sticky.isPinEdge(col, 'right'),
-                    },
-                  ]"
-                  :style="sticky.stickyStyle(col)"
+                  v-if="showSelCol"
+                  class="pt-lead pt-sel-cell"
+                  :class="{ 'is-pin-left-edge': sticky.selIsPinStartEdge.value }"
                 >
-                  <div class="pt-cell-inner">
-                    <slot
-                      v-if="col.slot"
-                      :name="col.slot as string"
-                      :row="row"
-                      :index="index"
-                    />
-                    <span
-                      v-else
-                      class="pt-text"
-                      :class="{
-                        'is-blank': !cellTextOf(row, col),
-                        'is-weak': col.weakWhen?.(row) ?? false,
-                      }"
-                      :title="cellTextOf(row, col)"
-                    >
-                      {{ cellTextOf(row, col) }}
-                    </span>
-                  </div>
+                  <n-checkbox
+                    :checked="controls.selectedSet.value.has(controls.keyOf(row, index))"
+                    @update:checked="() => controls.onRowToggle(row, index)"
+                  />
                 </td>
                 <td
-                  v-if="col.key === fillerAfterKey"
-                  class="pt-filler"
-                />
-              </template>
-            </tr>
-          </tbody>
-        </table>
+                  v-if="showIdxCol"
+                  class="pt-lead pt-idx"
+                  :class="{ 'is-pin-left-edge': sticky.idxIsPinStartEdge.value }"
+                >
+                  <span class="pt-idx-num">{{ index + 1 }}</span>
+                </td>
+                <template v-for="col in displayColumns" :key="col.key">
+                  <td
+                    :data-col="col.key as string"
+                    class="pt-cell"
+                    :class="[
+                      alignClass(col.align),
+                      {
+                        'is-last': col.key === lastColKey,
+                        'is-slot': col.slot != null && col.bleed !== true,
+                        'is-pin-left': engine.pinOf(col.key as string) === 'left',
+                        'is-pin-right': engine.pinOf(col.key as string) === 'right',
+                        'is-pin-left-edge': sticky.isPinEdge(col, 'left'),
+                        'is-pin-right-edge': sticky.isPinEdge(col, 'right'),
+                      },
+                    ]"
+                    :style="sticky.stickyStyle(col)"
+                  >
+                    <div class="pt-cell-inner">
+                      <slot
+                        v-if="col.slot"
+                        :name="col.slot as string"
+                        :row="row"
+                        :index="index"
+                      />
+                      <span
+                        v-else
+                        class="pt-text"
+                        :class="{
+                          'is-blank': !cellTextOf(row, col),
+                          'is-weak': col.weakWhen?.(row) ?? false,
+                        }"
+                        :title="cellTextOf(row, col)"
+                      >
+                        {{ cellTextOf(row, col) }}
+                      </span>
+                    </div>
+                  </td>
+                  <td v-if="col.key === fillerAfterKey" class="pt-filler" />
+                </template>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-if="!loading && controls.viewRows.value.length === 0" class="pt-empty">
+          <app-icon name="inbox" class="text-30" />
+          <span>{{ empty }}</span>
+        </div>
+        <div v-if="loading" class="pt-loading">
+          <span class="pt-loading-spin" />
+        </div>
       </div>
-      <div
-        v-if="!loading && controls.viewRows.value.length === 0"
-        class="pt-empty"
-      >
-        <app-icon
-          name="inbox"
-          class="text-30"
-        />
-        <span>{{ empty }}</span>
-      </div>
-      <div
-        v-if="loading"
-        class="pt-loading"
-      >
-        <span class="pt-loading-spin" />
-      </div>
+      <table-scrollbars ref="scrollbarsRef" :wrap-el="wrapEl" />
     </div>
-    <table-summary-bar
-      :label="summaryLabel"
-      :segments="summary"
-      :note="summaryNote"
-    />
-    <div
-      v-if="controls.pagEnabled.value"
-      class="pt-pager"
-    >
+    <table-summary-bar :label="summaryLabel" :segments="summary" :note="summaryNote" />
+    <div v-if="controls.pagEnabled.value" class="pt-pager">
       <span class="pt-pager-total">共 {{ controls.rowCount.value }} 条</span>
       <n-pagination
         :page="controls.pageModel.value"

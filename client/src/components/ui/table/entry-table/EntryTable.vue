@@ -9,6 +9,7 @@ import { useCellEditing } from './use-cell-editing';
 import { useSuggest } from './use-suggest';
 import SuggestLayer from './SuggestLayer.vue';
 import ColumnSettingsPanel from '../shared/ColumnSettingsPanel.vue';
+import TableScrollbars from '../shared/TableScrollbars.vue';
 import TableSummaryBar from '../shared/TableSummaryBar.vue';
 import { useColumnLayout } from '../shared/use-column-layout';
 import type { PanelColumn, PanelLayout } from '../shared/col-settings-types';
@@ -47,14 +48,14 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  'activeCellChange': [cell: { row: number; key: string } | null];
-  'cellChange': [info: { row: Line; index: number; key: string; value: unknown }];
-  'insertRow': [index: number];
-  'deleteRow': [index: number];
-  'copyRowAbove': [index: number];
-  'columnWidthChange': [change: { key: string; width: number | null }];
-  'columnVisibilityChange': [hiddenKeys: string[]];
-  'columnOrderChange': [keys: string[]];
+  activeCellChange: [cell: { row: number; key: string } | null];
+  cellChange: [info: { row: Line; index: number; key: string; value: unknown }];
+  insertRow: [index: number];
+  deleteRow: [index: number];
+  copyRowAbove: [index: number];
+  columnWidthChange: [change: { key: string; width: number | null }];
+  columnVisibilityChange: [hiddenKeys: string[]];
+  columnOrderChange: [keys: string[]];
 }>();
 
 defineSlots<{
@@ -77,6 +78,7 @@ function idxDigitWidth(): number {
 const rootEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLDivElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
+const scrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
 
 const layout = createColumnLayoutState({
   columns: () => props.columns,
@@ -85,7 +87,9 @@ const layout = createColumnLayoutState({
 
 const baselines = ref<Record<string, number>>({});
 
-const columnByKey = computed(() => new Map(props.columns.map((col) => [col.key as string, col])));
+const columnByKey = computed(
+  () => new Map(props.columns.map((col) => [col.key as string, col])),
+);
 
 const displayColumns = computed(() =>
   layout.renderKeys.value
@@ -124,7 +128,9 @@ const cell = useActiveCell<Line>({
     insertRow: (index) => {
       emit('insertRow', index);
       void nextTick(() => {
-        wrapEl.value?.querySelectorAll('.pt-table tbody tr')[index]?.scrollIntoView({ block: 'nearest' });
+        wrapEl.value
+          ?.querySelectorAll('.pt-table tbody tr')
+          [index]?.scrollIntoView({ block: 'nearest' });
       });
     },
     deleteRow: (index) => emit('deleteRow', index),
@@ -183,7 +189,12 @@ const panelColumns = computed<PanelColumn[]>(() =>
     .map((key) => columnByKey.value.get(key))
     .filter((col): col is EntryColumn<Line> => col != null)
     .map((col) => ({
-      col: { key: col.key as string, title: col.title, hideable: col.hideable, movable: col.movable },
+      col: {
+        key: col.key as string,
+        title: col.title,
+        hideable: col.hideable,
+        movable: col.movable,
+      },
       pinned: false,
     })),
 );
@@ -282,223 +293,208 @@ defineExpose(exposed);
     :style="{ '--pt-idx-w': `${idxColWidth}px` }"
   >
     <div class="pt-body">
-      <div
-        ref="wrapEl"
-        class="pt-wrap"
-      >
-        <table
-          ref="tableEl"
-          class="pt-table"
-        >
-          <caption class="sr-only">
-            {{ caption }}
-          </caption>
-          <colgroup>
-            <col class="pt-col-idx">
-            <template
-              v-for="col in displayColumns"
-              :key="col.key"
-            >
-              <col
-                :ref="columnLayout.resize.setColEl(col.key as string)"
-                :style="{ width: cssWidthOf(col) }"
-              >
-              <col
-                v-if="col.key === fillerAfterKey"
-                :ref="columnLayout.setFillerColEl"
-                class="pt-col-filler"
-              >
-            </template>
-          </colgroup>
-          <thead>
-            <tr>
-              <th
-                class="pt-lead pt-idx"
-                :class="{ 'is-pin-left-edge': true }"
-                scope="col"
-              >
-                <column-settings-panel
-                  v-if="columnSettings"
-                  :columns="panelColumns"
-                  :hidden-keys="hiddenKeys"
-                  :is-at-default="layout.isAtDefault.value"
-                  :can-pin="columnLayout.canPinColumn"
-                  :pin-enabled="false"
-                  @toggle="onPanelToggle"
-                  @layout="columnLayout.onPanelLayout"
-                  @hidden="commitHidden"
-                  @reset="columnLayout.onPanelReset"
-                  @autosize="columnLayout.onPanelAutosize"
-                  @autosize-all="columnLayout.resize.autosizeAll"
+      <div class="pt-viewport">
+        <div ref="wrapEl" class="pt-wrap">
+          <table ref="tableEl" class="pt-table">
+            <caption class="sr-only">
+              {{
+                caption
+              }}
+            </caption>
+            <colgroup>
+              <col class="pt-col-idx" />
+              <template v-for="col in displayColumns" :key="col.key">
+                <col
+                  :ref="columnLayout.resize.setColEl(col.key as string)"
+                  :style="{ width: cssWidthOf(col) }"
                 />
-              </th>
-              <template
-                v-for="col in displayColumns"
-                :key="col.key"
-              >
-                <th
-                  scope="col"
-                  :class="[
-                    alignOf(col.align),
-                    {
-                      'is-col-active': activeColKey === col.key,
-                      'is-last': col.key === lastColKey,
-                    },
-                  ]"
-                >
-                  <div class="pt-th-comp">
-                    <span class="pt-th-label">{{ col.title }}</span>
-                    <slot
-                      v-if="$slots[`header-${col.key as string}`]"
-                      :name="`header-${col.key as string}`"
-                      :row="null as unknown as Line"
-                      :index="-1"
-                    />
-                  </div>
-                  <button
-                    v-if="columnLayout.hasHandle(col)"
-                    type="button"
-                    class="pt-resizer"
-                    :class="{
-                      'is-left': columnLayout.isEndPinned(col),
-                      'is-last': !columnLayout.isEndPinned(col) && col.key === lastColKey,
-                      'is-seam': !columnLayout.isEndPinned(col) && columnLayout.nextColIsEndPinned(col),
-                    }"
-                    tabindex="-1"
-                    @pointerdown="columnLayout.resize.onResizeStart($event, col, columnLayout.isEndPinned(col))"
-                    @dblclick="columnLayout.resize.onHandleDblclick($event, col)"
-                    @keydown="columnLayout.resize.onHandleKeydown($event, col, columnLayout.isEndPinned(col))"
+                <col
+                  v-if="col.key === fillerAfterKey"
+                  :ref="columnLayout.setFillerColEl"
+                  class="pt-col-filler"
+                />
+              </template>
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="pt-lead pt-idx" :class="{ 'is-pin-left-edge': true }" scope="col">
+                  <column-settings-panel
+                    v-if="columnSettings"
+                    :columns="panelColumns"
+                    :hidden-keys="hiddenKeys"
+                    :is-at-default="layout.isAtDefault.value"
+                    :can-pin="columnLayout.canPinColumn"
+                    :pin-enabled="false"
+                    @toggle="onPanelToggle"
+                    @layout="columnLayout.onPanelLayout"
+                    @hidden="commitHidden"
+                    @reset="columnLayout.onPanelReset"
+                    @autosize="columnLayout.onPanelAutosize"
+                    @autosize-all="columnLayout.resize.autosizeAll"
                   />
                 </th>
-                <th
-                  v-if="col.key === fillerAfterKey"
-                  class="pt-filler"
-                />
-              </template>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(row, index) in data"
-              :key="index"
-              :class="{ 'is-row-active': isActiveRow(row) }"
-            >
-              <td
-                class="pt-lead pt-idx"
-                :class="{ 'is-pin-left-edge': true }"
-              >
-                <span class="pt-idx-num">{{ index + 1 }}</span>
-                <span
-                  v-if="!fixedRows"
-                  class="pt-row-ops"
-                >
-                  <button
-                    type="button"
-                    class="pt-row-op is-add"
-                    tabindex="-1"
-                    title="在下方插入一行"
-                    @click="cell.requestInsert(index + 1)"
+                <template v-for="col in displayColumns" :key="col.key">
+                  <th
+                    scope="col"
+                    :class="[
+                      alignOf(col.align),
+                      {
+                        'is-col-active': activeColKey === col.key,
+                        'is-last': col.key === lastColKey,
+                      },
+                    ]"
                   >
-                    <app-icon
-                      name="plus"
-                      class="text-12"
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    class="pt-row-op is-del"
-                    tabindex="-1"
-                    title="删除本行"
-                    @click="cell.requestDelete(index)"
-                  >
-                    <app-icon
-                      name="minus"
-                      class="text-12"
-                    />
-                  </button>
-                </span>
-              </td>
-              <template
-                v-for="col in displayColumns"
-                :key="col.key"
-              >
-                <td
-                  class="pt-cell"
-                  :class="[
-                    alignOf(col.align),
-                    {
-                      'is-active': cell.isActive(row, col.key as string),
-                      'is-static': col.editable === false || !!col.slot,
-                      'is-locked': cell.isLockedCell(row, col),
-                      'is-error': editing.cellErrorOf(index, col.key as string) !== undefined,
-                      'is-last': col.key === lastColKey,
-                      'is-slot': col.slot != null && col.bleed !== true,
-                    },
-                  ]"
-                  @click="editing.onCellClick(row, index, col)"
-                >
-                  <div class="pt-cell-inner">
-                    <slot
-                      v-if="col.slot"
-                      :name="col.slot as string"
-                      :row="row"
-                      :index="index"
-                    />
-                    <input
-                      v-else-if="cell.isActive(row, col.key as string)"
-                      :ref="(el) => cell.setActiveInputEl(el, index, col.key as string)"
-                      v-model="cellView.editValue(row, col).value"
-                      class="pt-input"
-                      :placeholder="col.placeholder ?? col.emptyDefault"
-                      :inputmode="col.inputMode === 'decimal' ? 'decimal' : col.inputMode"
-                      autocomplete="off"
-                      @input="editing.onCellInput($event, row, index, col)"
-                      @keydown="editing.onCellKeydown($event, index, col)"
-                      @keydown.esc="editing.onCellKeydownEscape"
-                      @blur="editing.onCellBlur($event, index, col)"
-                    >
-                    <span
-                      v-else
-                      class="pt-text"
+                    <div class="pt-th-comp">
+                      <span class="pt-th-label">{{ col.title }}</span>
+                      <slot
+                        v-if="$slots[`header-${col.key as string}`]"
+                        :name="`header-${col.key as string}`"
+                        :row="null as unknown as Line"
+                        :index="-1"
+                      />
+                    </div>
+                    <button
+                      v-if="columnLayout.hasHandle(col)"
+                      type="button"
+                      class="pt-resizer"
                       :class="{
-                        'is-blank': !cellView.cellText(row, col),
-                        'is-weak': col.weakWhen?.(row) ?? false,
-                        'is-zero-warn': cellView.isZeroValue(row, col) || cellView.warnBelowText(row, col) != null,
+                        'is-left': columnLayout.isEndPinned(col),
+                        'is-last': !columnLayout.isEndPinned(col) && col.key === lastColKey,
+                        'is-seam':
+                          !columnLayout.isEndPinned(col) &&
+                          columnLayout.nextColIsEndPinned(col),
                       }"
-                      :data-placeholder="col.placeholder ?? col.emptyDefault"
-                      :title="editing.cellErrorOf(index, col.key as string) ?? cellView.warnBelowText(row, col) ?? cellView.displayTitle(row, col)"
+                      tabindex="-1"
+                      @pointerdown="
+                        columnLayout.resize.onResizeStart(
+                          $event,
+                          col,
+                          columnLayout.isEndPinned(col),
+                        )
+                      "
+                      @dblclick="columnLayout.resize.onHandleDblclick($event, col)"
+                      @keydown="
+                        columnLayout.resize.onHandleKeydown(
+                          $event,
+                          col,
+                          columnLayout.isEndPinned(col),
+                        )
+                      "
+                    />
+                  </th>
+                  <th v-if="col.key === fillerAfterKey" class="pt-filler" />
+                </template>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(row, index) in data"
+                :key="index"
+                :class="{ 'is-row-active': isActiveRow(row) }"
+              >
+                <td class="pt-lead pt-idx" :class="{ 'is-pin-left-edge': true }">
+                  <span class="pt-idx-num">{{ index + 1 }}</span>
+                  <span v-if="!fixedRows" class="pt-row-ops">
+                    <button
+                      type="button"
+                      class="pt-row-op is-add"
+                      tabindex="-1"
+                      title="在下方插入一行"
+                      @click="cell.requestInsert(index + 1)"
                     >
-                      {{ cellView.cellText(row, col) }}
-                    </span>
-                  </div>
+                      <app-icon name="plus" class="text-12" />
+                    </button>
+                    <button
+                      type="button"
+                      class="pt-row-op is-del"
+                      tabindex="-1"
+                      title="删除本行"
+                      @click="cell.requestDelete(index)"
+                    >
+                      <app-icon name="minus" class="text-12" />
+                    </button>
+                  </span>
                 </td>
-                <td
-                  v-if="col.key === fillerAfterKey"
-                  class="pt-filler"
-                />
-              </template>
-            </tr>
-          </tbody>
-        </table>
-        <suggest-layer
-          v-if="suggest.sgOpen.value && suggest.activeSuggest.value"
-          :suggest="suggest.activeSuggest.value as never"
-          :items="suggest.sgItems.value"
-          :highlight="suggest.sgHighlight.value"
-          :keyword="suggest.sgKeyword.value"
-          :loading="suggest.sgLoading.value"
-          :truncated="suggest.sgTruncated.value"
-          :anchor="cell.activeInputEl.value"
-          @hover="suggest.sgHighlight.value = $event"
-          @pick="suggest.pickSuggest"
-        />
+                <template v-for="col in displayColumns" :key="col.key">
+                  <td
+                    class="pt-cell"
+                    :class="[
+                      alignOf(col.align),
+                      {
+                        'is-active': cell.isActive(row, col.key as string),
+                        'is-static': col.editable === false || !!col.slot,
+                        'is-locked': cell.isLockedCell(row, col),
+                        'is-error':
+                          editing.cellErrorOf(index, col.key as string) !== undefined,
+                        'is-last': col.key === lastColKey,
+                        'is-slot': col.slot != null && col.bleed !== true,
+                      },
+                    ]"
+                    @click="editing.onCellClick(row, index, col)"
+                  >
+                    <div class="pt-cell-inner">
+                      <slot
+                        v-if="col.slot"
+                        :name="col.slot as string"
+                        :row="row"
+                        :index="index"
+                      />
+                      <input
+                        v-else-if="cell.isActive(row, col.key as string)"
+                        :ref="(el) => cell.setActiveInputEl(el, index, col.key as string)"
+                        v-model="cellView.editValue(row, col).value"
+                        class="pt-input"
+                        :placeholder="col.placeholder ?? col.emptyDefault"
+                        :inputmode="col.inputMode === 'decimal' ? 'decimal' : col.inputMode"
+                        autocomplete="off"
+                        @input="editing.onCellInput($event, row, index, col)"
+                        @keydown="editing.onCellKeydown($event, index, col)"
+                        @keydown.esc="editing.onCellKeydownEscape"
+                        @blur="editing.onCellBlur($event, index, col)"
+                      />
+                      <span
+                        v-else
+                        class="pt-text"
+                        :class="{
+                          'is-blank': !cellView.cellText(row, col),
+                          'is-weak': col.weakWhen?.(row) ?? false,
+                          'is-zero-warn':
+                            cellView.isZeroValue(row, col) ||
+                            cellView.warnBelowText(row, col) != null,
+                        }"
+                        :data-placeholder="col.placeholder ?? col.emptyDefault"
+                        :title="
+                          editing.cellErrorOf(index, col.key as string) ??
+                          cellView.warnBelowText(row, col) ??
+                          cellView.displayTitle(row, col)
+                        "
+                      >
+                        {{ cellView.cellText(row, col) }}
+                      </span>
+                    </div>
+                  </td>
+                  <td v-if="col.key === fillerAfterKey" class="pt-filler" />
+                </template>
+              </tr>
+            </tbody>
+          </table>
+          <suggest-layer
+            v-if="suggest.sgOpen.value && suggest.activeSuggest.value"
+            :suggest="suggest.activeSuggest.value as never"
+            :items="suggest.sgItems.value"
+            :highlight="suggest.sgHighlight.value"
+            :keyword="suggest.sgKeyword.value"
+            :loading="suggest.sgLoading.value"
+            :truncated="suggest.sgTruncated.value"
+            :anchor="cell.activeInputEl.value"
+            @hover="suggest.sgHighlight.value = $event"
+            @pick="suggest.pickSuggest"
+          />
+        </div>
       </div>
+      <table-scrollbars ref="scrollbarsRef" :wrap-el="wrapEl" />
     </div>
-    <table-summary-bar
-      :label="summaryLabel"
-      :segments="summary"
-      :note="summaryNote"
-    />
+    <table-summary-bar :label="summaryLabel" :segments="summary" :note="summaryNote" />
   </div>
 </template>
 

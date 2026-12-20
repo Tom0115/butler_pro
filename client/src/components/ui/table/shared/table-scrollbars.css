@@ -1,0 +1,56 @@
+.pt-scrollbars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.pt-scroll-v {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: var(--pt-scroll-size);
+  width: var(--pt-scroll-size);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.pt-scroll-h {
+  position: absolute;
+  left: 0;
+  right: var(--pt-scroll-size);
+  bottom: 0;
+  height: var(--pt-scroll-size);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.pt-scroll-corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--pt-scroll-size);
+  height: var(--pt-scroll-size);
+}
+
+.pt-scroll-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: var(--pt-scroll-thumb);
+  border-radius: var(--bp-corner-chip);
+}
+
+.pt-scroll-thumb-v {
+  width: 100%;
+  height: 0;
+}
+
+.pt-scroll-thumb-h {
+  width: 0;
+  height: 100%;
+}
+
+.pt-scroll-thumb:hover {
+  background: var(--pt-scroll-thumb-hover);
+}

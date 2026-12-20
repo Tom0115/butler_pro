@@ -14,6 +14,7 @@
   --pt-lead-color: var(--bp-ink-secondary);
   --pt-scroll-thumb: color-mix(in srgb, var(--bp-ink-strong) 25%, transparent);
   --pt-scroll-thumb-hover: color-mix(in srgb, var(--bp-ink-strong) 40%, transparent);
+  --pt-scroll-size: 8px;
   --pt-summary-h: 36px;
   position: relative;
   width: 100%;
@@ -27,7 +28,10 @@
   --pt-cell-pad-x: 8px;
   --pt-row-hover: rgb(243, 243, 245);
   --pt-hairline: var(--pt-border-weak);
-  --pt-entry-cap: max(calc(100dvh - 380px), calc(var(--pt-row-h) * 4 + var(--pt-summary-h) + 2px));
+  --pt-entry-cap: max(
+    calc(100dvh - 380px),
+    calc(var(--pt-row-h) * 4 + var(--pt-summary-h) + 2px)
+  );
   max-height: var(--pt-entry-cap);
   min-height: min(calc(var(--pt-row-h) * 9 + 2px), var(--pt-entry-cap));
 }
@@ -51,6 +55,15 @@
   flex-direction: column;
 }
 
+.pt-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .pt-wrap {
   width: 100%;
   flex: 1;
@@ -61,31 +74,14 @@
   scroll-padding-top: var(--pt-row-h);
   scroll-padding-left: calc(var(--pt-sel-w, 0px) + var(--pt-idx-w, 0px));
   position: relative;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .pt-wrap::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.pt-wrap::-webkit-scrollbar-thumb {
-  border-radius: var(--bp-corner-chip);
-  background: var(--pt-scroll-thumb);
-}
-
-.pt-wrap::-webkit-scrollbar-thumb:hover {
-  background: var(--pt-scroll-thumb-hover);
-}
-
-.pt-wrap::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-@supports not selector(::-webkit-scrollbar) {
-  .pt-wrap {
-    scrollbar-width: thin;
-    scrollbar-color: var(--pt-scroll-thumb) transparent;
-  }
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .pt-table {
@@ -124,6 +120,8 @@
   border: 1px solid var(--pt-border-weak);
   border-radius: var(--bp-corner-container);
   background: var(--bp-plane-card);
+  box-sizing: border-box;
+  padding: 0 var(--pt-scroll-size) var(--pt-scroll-size) 0;
 }
 
 .pt-root.has-summary .pt-body {
@@ -427,7 +425,11 @@
   box-shadow: inset 0 0 0 1px var(--pt-error);
 }
 
-.pt-root.mode-entry .pt-table tbody td.pt-cell:not(.is-static):hover .pt-text.is-blank::before {
+.pt-root.mode-entry
+  .pt-table
+  tbody
+  td.pt-cell:not(.is-static):hover
+  .pt-text.is-blank::before {
   content: attr(data-placeholder);
   color: var(--pt-text-weak);
 }
