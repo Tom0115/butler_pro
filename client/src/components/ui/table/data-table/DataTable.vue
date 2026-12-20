@@ -462,6 +462,7 @@ defineExpose(exposed);
       </div>
       <table-scrollbars
         ref="scrollbarsRef"
+        trigger="hover"
         :wrap-el="wrapEl"
       />
     </div>

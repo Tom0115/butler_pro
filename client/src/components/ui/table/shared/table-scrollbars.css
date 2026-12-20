@@ -40,6 +40,17 @@
   left: 0;
   background: var(--pt-scroll-thumb);
   border-radius: var(--pt-scroll-thumb-radius, var(--bp-corner-chip));
+  opacity: 1;
+  transition: opacity 0.2s var(--n-bezier, cubic-bezier(0.4, 0, 0.2, 1));
+}
+
+.pt-scrollbars:not(.is-active) .pt-scroll-thumb {
+  opacity: 0;
+}
+
+.pt-scrollbars:not(.is-active) .pt-scroll-v,
+.pt-scrollbars:not(.is-active) .pt-scroll-h {
+  pointer-events: none;
 }
 
 .pt-scroll-thumb-v {

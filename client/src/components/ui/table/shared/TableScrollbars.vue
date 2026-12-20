@@ -11,14 +11,22 @@ defineOptions({ name: 'TableScrollbars' });
 
 type Axis = 'vertical' | 'horizontal';
 
-const props = defineProps<{
-  wrapEl: HTMLElement | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    wrapEl: HTMLElement | null;
+    trigger?: 'hover' | 'none';
+  }>(),
+  { trigger: 'none' },
+);
 
 const verticalState = ref({ viewport: 0, content: 0, offset: 0 });
 const horizontalState = ref({ viewport: 0, content: 0, offset: 0 });
 const vTrackEl = ref<HTMLElement | null>(null);
 const hTrackEl = ref<HTMLElement | null>(null);
+const hovered = ref(false);
+const dragging = ref(false);
+
+const active = computed(() => props.trigger !== 'hover' || hovered.value || dragging.value);
 
 function inputOf(axis: Axis): ScrollbarInput {
   const state = axis === 'vertical' ? verticalState.value : horizontalState.value;
@@ -69,6 +77,7 @@ interface TrackDrag {
 let drag: TrackDrag | null = null;
 let removeDragListeners: (() => void) | null = null;
 let observedEl: HTMLElement | null = null;
+let hoverEl: HTMLElement | null = null;
 let resizeObserver: ResizeObserver | null = null;
 
 function clientOf(axis: Axis, event: PointerEvent): number {
@@ -87,6 +96,7 @@ function endDrag(): void {
   removeDragListeners?.();
   removeDragListeners = null;
   drag = null;
+  dragging.value = false;
 }
 
 function beginDrag(
@@ -97,6 +107,7 @@ function beginDrag(
   input: ScrollbarInput,
 ): void {
   endDrag();
+  dragging.value = true;
   const thumb = scrollThumbGeometry({ ...input, offset: 0 });
   drag = { axis, pointerId, startClient, startThumb, input, thumbSize: thumb.size };
   const onMove = (event: PointerEvent) => {
@@ -147,14 +158,32 @@ function onTrackPointerDown(axis: Axis, event: PointerEvent): void {
   beginDrag(axis, event.pointerId, clientOf(axis, event), thumbOffset, input);
 }
 
+function onHoverEnter(): void {
+  hovered.value = true;
+}
+
+function onHoverLeave(): void {
+  hovered.value = false;
+}
+
 function bind(): void {
   if (observedEl) observedEl.removeEventListener('scroll', measure);
+  if (hoverEl) {
+    hoverEl.removeEventListener('mouseenter', onHoverEnter);
+    hoverEl.removeEventListener('mouseleave', onHoverLeave);
+  }
   resizeObserver?.disconnect();
   resizeObserver = null;
   observedEl = props.wrapEl;
+  hoverEl = props.wrapEl?.closest<HTMLElement>('.pt-body') ?? props.wrapEl;
+  hovered.value = false;
   if (!observedEl) {
     measure();
     return;
+  }
+  if (hoverEl) {
+    hoverEl.addEventListener('mouseenter', onHoverEnter);
+    hoverEl.addEventListener('mouseleave', onHoverLeave);
   }
   observedEl.addEventListener('scroll', measure, { passive: true });
   if (typeof ResizeObserver !== 'undefined') {
@@ -173,6 +202,10 @@ onMounted(bind);
 onBeforeUnmount(() => {
   endDrag();
   if (observedEl) observedEl.removeEventListener('scroll', measure);
+  if (hoverEl) {
+    hoverEl.removeEventListener('mouseenter', onHoverEnter);
+    hoverEl.removeEventListener('mouseleave', onHoverLeave);
+  }
   resizeObserver?.disconnect();
 });
 
@@ -180,7 +213,10 @@ defineExpose({ refresh: measure });
 </script>
 
 <template>
-  <div class="pt-scrollbars">
+  <div
+    class="pt-scrollbars"
+    :class="{ 'is-active': active }"
+  >
     <div
       ref="vTrackEl"
       class="pt-scroll-v"

@@ -39,7 +39,7 @@ shared/TableScrollbars.vue + core/scrollbar.ts：两表共用的滚动条组件�
 3. **选择受控**：`selectedKeys` 进、`update:selectedKeys` 出；不传即未选中；表头复选框只切换**当前页行 key**（含半选态）；跨页保留与清理归页面。
 4. **列宽/显隐归表格并持久化 v2**：`butler.table.v2:<persistenceKey>` 只存 `{v:2,widths,visibility}`；拖宽松手、显隐切换、重置同步落盘；固定态来自列声明，不持久化。
 5. **视觉全量对齐 Naive DataTable**：`theme.ts` 运行时从公共 `lightTheme.DataTable`/`Scrollbar` + 项目 `naiveThemeOverrides.common` 解析 CSS 变量，样式表只消费变量；边框/背景/hover/圆角/字号行高/padding/固定列阴影/拖宽手柄/空态/加载/滚动条与 App 内真实 NDataTable 同值。配置按列表用法固定：无外框（贴 ListShell 白面）、single-line 无竖线、保留末行底线、medium（12px padding、14px/1.6 行高、可换行）。行高自适应，表头高度由 `ResizeObserver` 写入 `--pt-row-h`。
-6. **滚动单容器 + 悬浮滚动条**：`.pt-wrap` 全宽原生滚动（wheel/键盘/触摸/焦点）并隐藏原生滚动条视觉；不再预留槽位，表头/行/hover/选中背景通栏到边；`.pt-scrollbars` 按 Naive Scrollbar 变量画 5px 透明轨 + 4px 圆角 thumb（有溢出常显，纵向从表头下沿起），保留 thumb 拖拽与点轨跳转；边缘阴影只看滚动容器 class（`is-scrolled-x` / `is-scroll-end-x`）；拖宽改状态，不直接写 DOM，sticky 偏移自动跟随。
+6. **滚动单容器 + 悬浮滚动条**：`.pt-wrap` 全宽原生滚动（wheel/键盘/触摸/焦点）并隐藏原生滚动条视觉；不再预留槽位，表头/行/hover/选中背景通栏到边；`.pt-scrollbars` 按 Naive Scrollbar 变量画 5px 透明轨 + 4px 圆角 thumb，`trigger="hover"`（鼠标进入 `.pt-body` 显示、离开 0.2s 淡出、拖拽/点轨期间保持显示，隐藏时轨道 `pointer-events:none`），纵向从表头下沿起；保留 thumb 拖拽与点轨跳转；边缘阴影只看滚动容器 class（`is-scrolled-x` / `is-scroll-end-x`）；拖宽改状态，不直接写 DOM，sticky 偏移自动跟随。EntryTable 未传 `trigger` 保持常显（旧 8px 槽位默认）。
 7. **slot 与行事件**：`#<key>` 作用域 `{ row, index }`，格内衬来自 Naive `tdPadding`；`bleed` 已取消，贴边内容由页面自担；插槽按钮点击自行 `@click.stop`（勾选列已内置阻止冒泡）；`rowKey` 必填且统一拼成 string。
 
 ## 4. 最小示例
@@ -97,7 +97,7 @@ EntryTable（开单范式）：
 - **DataTable 布局**：列按 `fixed:'left'` → 中间列 → `fixed:'right'` 分区渲染（各自保留声明顺序）；勾选列（40px）与序号列（60px）恒左粘；filler 列在右固定区之前（无右固定则末尾）吸收容器剩余宽度；表格 `width:100%; min-width:总列宽` 纯 CSS，不量 DOM。
 - **DataTable Naive 视觉**：外框不加 border/radius（通栏贴 ListShell 白面，`Brand` 外层不再加 `p-3`）；表头 `thColor/thTextColor/500 字重`、行 `tdColor/tdTextColor`、hover `tdColorHover`、1px `borderColor` 行线，全部来自 `theme.ts` 变量；`data-table.css` 不写颜色字面量，`theme.test.ts` 守卫变量与 Naive 解析同值且 CSS 零颜色字面量。选中/激活行底色沿用项目 `--bp-primary-bg`（用户裁决保留当前色）。拖宽手柄、固定列边缘阴影（`boxShadowBefore/After`）按 Naive 原值；空态用 `n-empty`、加载用 `n-spin` + `opacityLoading`。
 - **DataTable 粘性**：`thead th` sticky top；左/右固定列 sticky 偏移由累计宽度纯函数算出，拖宽实时跟随；固定列边缘阴影由 `is-scrolled-x` / `is-scroll-end-x` 驱动；hover/选中/激活行底色由 `tr` 上的 `--pt-row-bg` 下发给普通/固定/filler 格。表头高度实测写入 `--pt-row-h`，纵向轨道起点/空态上沿/滚动留白都消费该变量。
-- **DataTable 滚动条**：无槽位覆盖式——`.pt-wrap` 全宽滚动，`TableScrollbars` 使用 Naive Scrollbar 变量（宽/高 5px、圆角 4px、色 `rgba(0,0,0,.25)/.4`、透明轨、纵向 inset `2/4/2`、横向 `2/2/4`），有溢出常显 thumb；纵向轨迹从表头下沿起、不盖表头；无布局占位故无槽位色差，也无滚动条显隐抖动；`.pt-scrollbars` 固定 `--pt-z-scroll: 4`（高于固定列/表头 1/2/3、低于 loading 遮罩 5），否则悬浮 thumb 会被 sticky 固定列/表头盖住。`auto` 高度模式隐藏纵向轨道，横向仍悬浮在底部内边距区。
+- **DataTable 滚动条**：无槽位覆盖式——`.pt-wrap` 全宽滚动，`TableScrollbars` 使用 Naive Scrollbar 变量（宽/高 5px、圆角 4px、色 `rgba(0,0,0,.25)/.4`、透明轨、纵向 inset `2/4/2`、横向 `2/2/4`），`trigger="hover"`：鼠标进入 `.pt-body` 显示、离开 0.2s 淡出、拖拽/点轨期间保持显示，隐藏时轨道 `pointer-events:none`；纵向轨迹从表头下沿起、不盖表头；无布局占位故无槽位色差，也无滚动条显隐抖动；`.pt-scrollbars` 固定 `--pt-z-scroll: 4`（高于固定列/表头 1/2/3、低于 loading 遮罩 5），否则悬浮 thumb 会被 sticky 固定列/表头盖住。`auto` 高度模式隐藏纵向轨道，横向仍悬浮在底部内边距区。
 - **DataTable 拖宽**：pointer 捕获 + rAF 预览，松手提交写 v2 存储；`pointercancel`/卸载回滚预览不提交；右固定列手柄在左缘且方向取反；双击手柄清除持久化宽度回到声明值；无自动量宽、无邻列联动。
 - **DataTable 显隐面板**：复选框列表 + 重置；`hideable:false` 锁死；至少保留一列可见；`defaultHidden` 默认隐藏；隐藏列不参与渲染/偏移/总宽；重置清空 v2 存储并回声明态。
 - **DataTable 持久化清洗**：读取 zod 校验失败回退默认；未知 key 丢弃、宽度取整钳制、非 `hideable` 列忽略偏好；全隐藏时回退到首列规则（`hideable:false` 恒显优先）。
