@@ -73,7 +73,7 @@ EntryTable（开单范式）：
 
 ## 5. API 速览
 
-**DataTable props**：`data: readonly Row[]` / `columns: DataTableColumn<Row>[]` / `rowKey`（必填：字段名字符串或函数，结果统一 string） / `caption` / `loading` / `empty` / `height: 'fill' | 'auto'`（默认 `fill`，填满父容器并内部纵横滚动；`auto` 按内容高度、无纵向滚动、仅横向滚动） / `selectable` / `selectedKeys`（受控，可 `v-model:selected-keys`） / `activeRowKey`（主从联动高亮） / `rowClass` / `showIndex` / `startIndex`（默认 1） / `cellHighlight`（默认 false，点击数据格描框；不影响 `cellClick`） / `gridLines`（默认 false，1px 全网格竖线；不画填充列与外框） / `columnSettings`（默认 true，入口住序号列；`columns` 为空时不显示序号列） / `persistenceKey`。
+**DataTable props**：`data: readonly Row[]` / `columns: DataTableColumn<Row>[]` / `rowKey`（必填：字段名字符串或函数，结果统一 string） / `caption` / `loading` / `empty` / `height: 'fill' | 'auto'`（默认 `fill`，填满父容器并内部纵横滚动；`auto` 按内容高度、无纵向滚动、仅横向滚动） / `selectable` / `selectedKeys`（受控，可 `v-model:selected-keys`） / `activeRowKey`（主从联动高亮） / `rowClass` / `showIndex` / `startIndex`（默认 1） / `cellHighlight`（默认 false，点击数据格描框；不影响 `cellClick`） / `gridLines`（默认 false，1px 全网格竖线；不画填充列与外框） / `bordered`（默认 false，表格最外圈 1px 边框 + Naive 圆角；默认无外框贴 ListShell 白面） / `columnSettings`（默认 true，入口住序号列；`columns` 为空时不显示序号列） / `persistenceKey`。
 
 **DataTable emits**：`update:selectedKeys(keys)` / `rowClick(row, index)` / `rowDblclick(row, index, columnKey)`（列 key 从 `data-col` 读取，非数据格为 `undefined`） / `cellClick(row, index, columnKey)`（仅数据格、非交互控件点击，先更新高亮再外抛）。
 
@@ -106,6 +106,7 @@ EntryTable（开单范式）：
 - **DataTable 状态**：loading 保留旧行并将表格内容降为 `opacityLoading`（pointer-events none）；空数据且非 loading 显示 `n-empty`；行 key 缺失或为空在 dev 报 `console.error` 并退回下标（生产兜底）；列 key 重复在 dev 报错一次。无自定义 ARIA/role，仅保留 `caption`（sr-only）与 `<th>` 语义。普通文本格默认单行（`white-space: nowrap` + `overflow: hidden` + `text-overflow: ellipsis`），超出列宽出省略号；`title` 挂在按内容宽度收缩的 `.pt-text` 上，只有指针落在文字本体才出原生提示，单元格空白/内边距区不触发；对齐仍由单元格 `justify-content` 控制。表头标题同样单行省略并挂 `title`，水平对齐继续跟随列 `align`（不强制居中），左右 `padding` 对称且不被拖宽手柄占用。
 - **DataTable 单元格描框**：`cell-highlight` 默认 false；开启后 `.pt-cell.is-cell-active` 用 `box-shadow: inset 0 0 0 var(--pt-cell-active-ring-width) var(--n-th-icon-color-active)`（品牌主色即 `--bp-primary` 同源；1px 视觉、宽度 `snappedLineWidth(dpr, 1)` 对齐整数设备像素），不加底色、不改列宽行高、即时出现；`button/a/input/textarea/select/label/[role=button]/[contenteditable]` 点击不激活且不触发 `cellClick`；高亮格内交互控件点击保持高亮；全局监听只在“开关开启且有高亮”时挂载并在关闭/清除/卸载时移除。
 - **DataTable 网格线**：`grid-lines` 默认 false；开启时根节点 `is-grid-lines`，按 `resolveGridBorders` 给真实列边界画 `--pt-grid-line-width`（DPR 对齐 1px）`--n-border-color` 竖线：非右固定列右缘（最后一列非右固定列除外）、右固定列左缘、filler 不画；外框仍由 ListShell 负责；不改列几何与 sticky 偏移。
+- **DataTable 外框**：`bordered` 默认 false；开启时根节点 `is-bordered`，`.pt-body` 加 `--pt-border-line-width`（DPR 对齐 1px）`--n-border-color` 边框 + `--n-border-radius` 圆角，`overflow: hidden` 裁切表头/四角；与 `grid-lines` 独立可叠加；默认关闭（贴 ListShell 白面）。
 - **EntryTable 既有契约**（未改动）：派生列 `emptyDefault` / `baselineBlankWhen` 基线视同空四面同源；`lockWidth` 定宽硬锁；排序/面板/固定列/滚动/持久化 v1 等沿用 `core/`+`shared/` 旧实现；高度默认 `auto`，`maxHeight`/`height` 控上限；entry 键盘流 Enter/Tab 跳格、Shift 反向、↑↓ 跨行同列、←→ 边界、Ctrl+D 抄空行、Esc 两段；候选层浮层定位/逐帧跟随/滚动即关；slot 格默认吃格内衬，`bleed:true` 贴边自理。
 
 ## 7. 虚拟滚动扩展点（未实现）

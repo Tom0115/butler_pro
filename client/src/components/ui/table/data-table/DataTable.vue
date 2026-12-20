@@ -49,6 +49,7 @@ const props = withDefaults(
     startIndex?: number;
     cellHighlight?: boolean;
     gridLines?: boolean;
+    bordered?: boolean;
     columnSettings?: boolean;
     persistenceKey?: string;
   }>(),
@@ -65,6 +66,7 @@ const props = withDefaults(
     startIndex: 1,
     cellHighlight: false,
     gridLines: false,
+    bordered: false,
     columnSettings: true,
     persistenceKey: undefined,
   },
@@ -350,6 +352,7 @@ const rootStyle = computed<CSSProperties>(() => {
     '--pt-resize-line-width': `${snappedLineWidth(dpr.value)}px`,
     '--pt-cell-active-ring-width': `${snappedLineWidth(dpr.value, 1)}px`,
     '--pt-grid-line-width': `${snappedLineWidth(dpr.value, 1)}px`,
+    '--pt-border-line-width': `${snappedLineWidth(dpr.value, 1)}px`,
   };
   if (showSelCol.value) style['--pt-sel-w'] = `${SELECTION_COLUMN_WIDTH}px`;
   if (showIdxCol.value) style['--pt-idx-w'] = `${INDEX_COLUMN_WIDTH}px`;
@@ -401,6 +404,7 @@ defineExpose(exposed);
       'is-auto': height === 'auto',
       'is-loading': loading,
       'is-grid-lines': gridLines,
+      'is-bordered': bordered,
       'is-scrolled-x': scrolledX,
       'is-scroll-end-x': atEndX,
     }"

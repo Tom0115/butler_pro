@@ -69,6 +69,12 @@
         >
           {{ gridLinesOn ? '关闭网格线' : '开启网格线' }}
         </n-button>
+        <n-button
+          size="tiny"
+          @click="borderedOn = !borderedOn"
+        >
+          {{ borderedOn ? '关闭外框' : '开启外框' }}
+        </n-button>
       </div>
       <div class="h-80">
         <data-table
@@ -85,6 +91,7 @@
           :loading="demoLoading"
           :cell-highlight="cellHighlightOn"
           :grid-lines="gridLinesOn"
+          :bordered="borderedOn"
           @cell-click="onCellClick"
           @row-dblclick="onDemoDblclick"
         >
@@ -226,6 +233,7 @@ const demoLoading = ref(false);
 const demoEmpty = ref(false);
 const cellHighlightOn = ref(true);
 const gridLinesOn = ref(false);
+const borderedOn = ref(false);
 const displayRef = ref<DataTableInstance | null>(null);
 
 const pageCount = computed(() => Math.max(1, Math.ceil(allRows.length / PAGE_SIZE)));

@@ -38,7 +38,13 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  box-sizing: border-box;
   background-color: var(--n-td-color);
+}
+
+.pt-root.is-bordered .pt-body {
+  border: var(--pt-border-line-width, 1px) solid var(--n-border-color);
+  border-radius: var(--n-border-radius);
 }
 
 .pt-root.is-auto .pt-body {
