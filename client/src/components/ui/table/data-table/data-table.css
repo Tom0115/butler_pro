@@ -236,7 +236,9 @@
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
-  word-break: break-word;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pt-table th.pt-lead,
