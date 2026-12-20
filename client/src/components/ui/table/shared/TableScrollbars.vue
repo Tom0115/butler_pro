@@ -17,10 +17,16 @@ const props = defineProps<{
 
 const verticalState = ref({ viewport: 0, content: 0, offset: 0 });
 const horizontalState = ref({ viewport: 0, content: 0, offset: 0 });
+const vTrackEl = ref<HTMLElement | null>(null);
+const hTrackEl = ref<HTMLElement | null>(null);
 
 function inputOf(axis: Axis): ScrollbarInput {
   const state = axis === 'vertical' ? verticalState.value : horizontalState.value;
-  return { ...state, track: state.viewport };
+  const track =
+    axis === 'vertical'
+      ? (vTrackEl.value?.clientHeight ?? 0)
+      : (hTrackEl.value?.clientWidth ?? 0);
+  return { ...state, track: track > 0 ? track : state.viewport };
 }
 
 const verticalThumb = computed(() => scrollThumbGeometry(inputOf('vertical')));
@@ -175,7 +181,11 @@ defineExpose({ refresh: measure });
 
 <template>
   <div class="pt-scrollbars">
-    <div class="pt-scroll-v" @pointerdown="onTrackPointerDown('vertical', $event)">
+    <div
+      ref="vTrackEl"
+      class="pt-scroll-v"
+      @pointerdown="onTrackPointerDown('vertical', $event)"
+    >
       <div
         v-show="verticalThumb.visible"
         class="pt-scroll-thumb pt-scroll-thumb-v"
@@ -186,7 +196,11 @@ defineExpose({ refresh: measure });
         @pointerdown.stop="onThumbPointerDown('vertical', $event)"
       />
     </div>
-    <div class="pt-scroll-h" @pointerdown="onTrackPointerDown('horizontal', $event)">
+    <div
+      ref="hTrackEl"
+      class="pt-scroll-h"
+      @pointerdown="onTrackPointerDown('horizontal', $event)"
+    >
       <div
         v-show="horizontalThumb.visible"
         class="pt-scroll-thumb pt-scroll-thumb-h"

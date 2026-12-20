@@ -22,7 +22,7 @@
     <template #toolbar-right>
       <n-button type="primary" @click="openCreate"> 新建品牌 </n-button>
     </template>
-    <div class="flex min-h-0 flex-1 flex-col p-3">
+    <div class="flex min-h-0 flex-1 flex-col">
       <data-table
         row-key="id"
         caption="品牌列表"

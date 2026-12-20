@@ -7,20 +7,20 @@
 
 .pt-scroll-v {
   position: absolute;
-  top: var(--pt-row-h);
-  right: 0;
-  bottom: var(--pt-scroll-size);
-  width: var(--pt-scroll-size);
+  top: var(--pt-scroll-v-top, var(--pt-row-h));
+  right: var(--pt-scroll-v-right, 0);
+  bottom: var(--pt-scroll-v-bottom, var(--pt-scroll-size));
+  width: var(--pt-scroll-bar-size, var(--pt-scroll-size));
   pointer-events: auto;
   touch-action: none;
 }
 
 .pt-scroll-h {
   position: absolute;
-  left: 0;
-  right: var(--pt-scroll-size);
-  bottom: 0;
-  height: var(--pt-scroll-size);
+  left: var(--pt-scroll-h-left, 0);
+  right: var(--pt-scroll-h-right, var(--pt-scroll-size));
+  bottom: var(--pt-scroll-h-bottom, 0);
+  height: var(--pt-scroll-bar-size, var(--pt-scroll-size));
   pointer-events: auto;
   touch-action: none;
 }
@@ -29,8 +29,8 @@
   position: absolute;
   right: 0;
   bottom: 0;
-  width: var(--pt-scroll-size);
-  height: var(--pt-scroll-size);
+  width: var(--pt-scroll-bar-size, var(--pt-scroll-size));
+  height: var(--pt-scroll-bar-size, var(--pt-scroll-size));
 }
 
 .pt-scroll-thumb {
@@ -38,7 +38,7 @@
   top: 0;
   left: 0;
   background: var(--pt-scroll-thumb);
-  border-radius: var(--bp-corner-chip);
+  border-radius: var(--pt-scroll-thumb-radius, var(--bp-corner-chip));
 }
 
 .pt-scroll-thumb-v {

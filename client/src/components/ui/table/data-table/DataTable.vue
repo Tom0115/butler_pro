@@ -1,8 +1,7 @@
 <script setup lang="ts" generic="Row extends object">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch, type CSSProperties } from 'vue';
 import { useEventListener, useResizeObserver } from '@vueuse/core';
-import { NCheckbox } from 'naive-ui';
-import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
+import { NCheckbox, NEmpty, NSpin } from 'naive-ui';
 import TableScrollbars from '../shared/TableScrollbars.vue';
 import ColumnSettings from './ColumnSettings.vue';
 import {
@@ -15,6 +14,7 @@ import {
   togglePageSelection,
   toggleRowSelection,
 } from './selection';
+import { tableThemeVars } from './theme';
 import { useColumnResize } from './use-column-resize';
 import { useTableColumns } from './use-columns';
 import type { DataTableInstance } from './instance';
@@ -74,6 +74,9 @@ defineSlots<{
 
 const wrapEl = ref<HTMLDivElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
+const theadEl = ref<HTMLTableSectionElement | null>(null);
+const scrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
+const headerHeight = ref(47);
 
 const scrolledX = ref(false);
 const atEndX = ref(true);
@@ -224,10 +227,31 @@ function refreshEdges(): void {
   atEndX.value = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
 }
 
+function measureHeader(): void {
+  const height = theadEl.value?.getBoundingClientRect().height ?? 0;
+  if (!Number.isFinite(height) || height <= 0) return;
+  headerHeight.value = Math.round(height * 10) / 10;
+}
+
+const rootStyle = computed<CSSProperties>(() => {
+  const style: Record<string, string> = {
+    ...tableThemeVars,
+    '--pt-row-h': `${headerHeight.value}px`,
+  };
+  if (showSelCol.value) style['--pt-sel-w'] = `${SELECTION_COLUMN_WIDTH}px`;
+  if (showIdxCol.value) style['--pt-idx-w'] = `${INDEX_COLUMN_WIDTH}px`;
+  return style as CSSProperties;
+});
+
 useEventListener(wrapEl, 'scroll', refreshEdges, { passive: true });
 useResizeObserver(wrapEl, refreshEdges);
 useResizeObserver(tableEl, refreshEdges);
-onMounted(refreshEdges);
+useResizeObserver(theadEl, measureHeader);
+watch(headerHeight, () => scrollbarsRef.value?.refresh(), { flush: 'post' });
+onMounted(() => {
+  refreshEdges();
+  measureHeader();
+});
 
 const exposed = {
   getVisibleColumns: (): DataTableVisibleColumn[] =>
@@ -246,13 +270,11 @@ defineExpose(exposed);
     class="pt-root mode-display"
     :class="{
       'is-auto': height === 'auto',
+      'is-loading': loading,
       'is-scrolled-x': scrolledX,
       'is-scroll-end-x': atEndX,
     }"
-    :style="{
-      '--pt-sel-w': showSelCol ? `${SELECTION_COLUMN_WIDTH}px` : undefined,
-      '--pt-idx-w': showIdxCol ? `${INDEX_COLUMN_WIDTH}px` : undefined,
-    }"
+    :style="rootStyle"
   >
     <div class="pt-body">
       <div class="pt-viewport">
@@ -283,7 +305,7 @@ defineExpose(exposed);
                 >
               </template>
             </colgroup>
-            <thead>
+            <thead ref="theadEl">
               <tr>
                 <template
                   v-for="(item, itemIndex) in layout.items"
@@ -429,20 +451,19 @@ defineExpose(exposed);
           v-if="!loading && rowEntries.length === 0"
           class="pt-empty"
         >
-          <app-icon
-            name="inbox"
-            class="text-30"
-          />
-          <span>{{ empty }}</span>
+          <n-empty :description="empty" />
         </div>
         <div
           v-if="loading"
           class="pt-loading"
         >
-          <span class="pt-loading-spin" />
+          <n-spin />
         </div>
       </div>
-      <table-scrollbars :wrap-el="wrapEl" />
+      <table-scrollbars
+        ref="scrollbarsRef"
+        :wrap-el="wrapEl"
+      />
     </div>
   </div>
 </template>
