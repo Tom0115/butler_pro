@@ -41,7 +41,7 @@ shared/TableScrollbars.vue + core/scrollbar.ts：两表共用的滚动条组件�
 5. **视觉全量对齐 Naive DataTable**：`theme.ts` 运行时从公共 `lightTheme.DataTable`/`Scrollbar` + 项目 `naiveThemeOverrides.common` 解析 CSS 变量，样式表只消费变量；边框/背景/hover/圆角/字号行高/padding/固定列阴影/拖宽手柄/空态/加载/滚动条与 App 内真实 NDataTable 同值。配置按列表用法固定：无外框（贴 ListShell 白面）、single-line 无竖线、保留末行底线、medium（12px padding、14px/1.6 行高；文本格默认单行省略，不换行不压缩行高）。行高自适应，表头高度由 `ResizeObserver` 写入 `--pt-row-h`。
 6. **滚动单容器 + 悬浮滚动条**：`.pt-wrap` 全宽原生滚动（wheel/键盘/触摸/焦点）并隐藏原生滚动条视觉；不再预留槽位，表头/行/hover/选中背景通栏到边；`.pt-scrollbars` 按 Naive Scrollbar 变量画 5px 透明轨 + 4px 圆角 thumb，`trigger="hover"`（鼠标进入 `.pt-body` 显示、离开 0.2s 淡出、拖拽/点轨期间保持显示，隐藏时轨道 `pointer-events:none`），纵向从表头下沿起；保留 thumb 拖拽与点轨跳转；边缘阴影只看滚动容器 class（`is-scrolled-x` / `is-scroll-end-x`）；拖宽改状态，不直接写 DOM，sticky 偏移自动跟随。EntryTable 未传 `trigger` 保持常显（旧 8px 槽位默认）。
 7. **slot 与行事件**：`#<key>` 作用域 `{ row, index }`，格内衬来自 Naive `tdPadding`；`bleed` 已取消，贴边内容由页面自担；插槽按钮点击自行 `@click.stop`（勾选列已内置阻止冒泡）；`rowKey` 必填且统一拼成 string。
-8. **单元格高亮（单点高亮、点外即消）**：组件内部自持 `activeCell = { rowKey, columnKey }`（不持久化、不做受控 prop）；点击数据 `td`（忽略交互控件）描品牌主色内嵌框并外抛 `cellClick`；再点别格移动；`document` 捕获阶段 `pointerdown` 监听当前有高亮时临时挂载，点高亮格外/表头/空白/滚动条/页面其他处即清除，Esc 也清除；数据刷新同行同列仍在则保留，行或列消失自动清理；expose `clearActiveCell()`。描边用 `td` inset `box-shadow` + 设备像素对齐宽度，不动布局/z-index。
+8. **单元格高亮（单点高亮、点外即消）**：组件内部自持 `activeCell = { rowKey, columnKey }`（不持久化、不做受控 prop）；数据 `td` 在 `pointerdown` 即切换高亮（与外部监听同一事件内原子更新，切换无空窗不闪烁；忽略交互控件），`click` 只外抛 `cellClick`；`document` 捕获阶段 `pointerdown` 监听当前有高亮时临时挂载，点高亮格外/表头/空白/滚动条/页面其他处即清除，Esc 也清除；数据刷新同行同列仍在则保留，行或列消失自动清理；expose `clearActiveCell()`。描边用 `td` inset `box-shadow` + 设备像素对齐宽度，不动布局/z-index。
 
 ## 4. 最小示例
 

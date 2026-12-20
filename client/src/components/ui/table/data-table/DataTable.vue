@@ -238,14 +238,24 @@ function isCellActive(rowKey: string, columnKey: string): boolean {
   return isSameActiveCell(activeCell.value, rowKey, columnKey);
 }
 
+function onCellPointerDown(
+  event: PointerEvent,
+  entry: { row: Row; index: number; key: string },
+  item: TableLayoutItem<Row>,
+): void {
+  if (event.button !== 0) return;
+  if (item.kind !== 'data' || item.column == null) return;
+  if (isInteractiveTarget(event.target)) return;
+  activeCell.value = { rowKey: entry.key, columnKey: item.key };
+}
+
 function onCellClick(
   event: MouseEvent,
-  entry: { row: Row; index: number; key: string },
+  entry: { row: Row; index: number },
   item: TableLayoutItem<Row>,
 ): void {
   if (item.kind !== 'data' || item.column == null) return;
   if (isInteractiveTarget(event.target)) return;
-  activeCell.value = { rowKey: entry.key, columnKey: item.key };
   emit('cellClick', entry.row, entry.index, item.key);
 }
 
@@ -529,6 +539,7 @@ defineExpose(exposed);
                       },
                     ]"
                     :style="stickyStyle(item)"
+                    @pointerdown="onCellPointerDown($event, entry, item)"
                     @click="onCellClick($event, entry, item)"
                   >
                     <div class="pt-cell-inner">
