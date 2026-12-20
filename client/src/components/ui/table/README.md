@@ -16,9 +16,12 @@
 
 ```
 core/        L0 纯逻辑（无 Vue 无 DOM，node:test 可测）：状态内核（排序三态/选择集/
-             分页切片/列序显隐宽固定）、列派生管道、持久化（zod 版本化）、selection 纯函数
+             分页切片/列序显隐宽固定）、列派生管道、列几何（column-geometry：宽度解析/
+             粘性偏移/固定列不变量/填充列）、滚动条几何（scrollbar）、滚动策略（scroll-policy）、
+             持久化（zod 版本化）、selection 纯函数
 shared/      L1 交互层（Vue + DOM 手势）：拖宽 rAF 内核、列工程（手柄/填充列/首启基线）、
-             sticky 阴影、列配置面板（三分区 + 裸 sortablejs）、TableSummaryBar、table.css
+             sticky 阴影、滚动框架（TableScrollbars 外置轨道 + use-table-viewport 滚动状态）、
+             列配置面板（三分区 + 裸 sortablejs）、TableSummaryBar、table.css
 data-table/  L2 壳：DataTable.vue + use-display-controls + DataTableInstance<Row>
 entry-table/ L2 壳：EntryTable.vue + 激活格状态机 + 编辑域 + 候选层 + use-entry-lines
 ```
@@ -32,6 +35,7 @@ entry-table/ L2 壳：EntryTable.vue + 激活格状态机 + 编辑域 + 候选�
 3. **remote 开关对齐服务端流**。`remote` 时排序/分页只外抛不本地处理；`pagination={mode:'remote',total}` 只渲染分页条。total 收缩组件**自动钳页码**（页面乐观删除场景仍可接 `usePagination().clampTo`）。
 4. **手势期直写 DOM、松手提交状态**（单点协议在 shared 列工程）：拖宽 rAF 跟手零跳变，静止态响应式状态是唯一事实源；拖拽帧 sticky 直写由 `onDragFrame` 钩子同层补齐。
 5. **选择键恒 string 归一**（id 是不透明字符串）；**selectedKeys 随 data 自动剪枝**（remote 跳过——跨页选择靠消费方在筛选变化时清空，或批量层预检）。
+6. **滚动状态单一拥有者、滚动条独立呈现**：`.pt-wrap` 是唯一滚动容器（原生 wheel/键盘/触摸/focus 不动），隐藏原生滚动条视觉；`.pt-scrollbars` 的纵横轨道 + 角固定占 8px 槽位，数据视口与滚动条几何分离（无布局抖动、无固定列/表头被压、跨引擎一致）。滚动的唯一状态是 `.pt-wrap.scrollTop/scrollLeft`；翻页/页大小/排序变化回顶，数据增减钳制并刷新。列宽链、sticky 偏移、边缘标记、填充列全部由 `core/column-geometry` 单一解析。
 
 ## 4. 最小示例
 
@@ -63,9 +67,9 @@ EntryTable（开单范式）：
 
 ## 5. API 速览
 
-**DataTable** props：`data` / `columns: DisplayColumn<Row>[]` / `rowKey`（string 字段或 fn，缺省行下标）/ `caption` / `loading` / `empty` / `persistenceKey` / `columnSettings`（默认 true，入口住序号列）/ `autoBaseline`（默认 true）/ `sorter` / `remote` / `selectable` + `selectedKeys` / `activeRowKey`（主从联动高亮）/ `rowClass` / `pagination`（`{mode:'local'|'remote', total?, pageSize?} | false`）/ `page` / `pageSize` / `showIndex` / `summary` + `summaryLabel` + `summaryNote`。emits：`update:sorter|selectedKeys|page|pageSize`、`selectionChange`、`rowClick`、`rowDblclick`（带落点列 key，`data-col` 直读）、`columnWidthChange` / `columnVisibilityChange` / `columnOrderChange`。expose：`DataTableInstance<Row>` = `getVisibleColumns()` / `getSelectedRows()` / `clearSorter()`（ref 类型从 `data-table/instance` 导入）。
+**DataTable** props：`data` / `columns: DisplayColumn<Row>[]` / `rowKey`（string 字段或 fn，缺省行下标）/ `caption` / `loading` / `empty` / `persistenceKey` / `columnSettings`（默认 true，入口住序号列）/ `autoBaseline`（默认 true）/ `sorter` / `remote` / `selectable` + `selectedKeys` / `activeRowKey`（主从联动高亮）/ `rowClass` / `pagination`（`{mode:'local'|'remote', total?, pageSize?} | false`）/ `page` / `pageSize` / `showIndex` / `summary` + `summaryLabel` + `summaryNote` / `height` / `maxHeight`。emits：`update:sorter|selectedKeys|page|pageSize`、`selectionChange`、`rowClick`、`rowDblclick`（带落点列 key，`data-col` 直读）、`columnWidthChange` / `columnVisibilityChange` / `columnOrderChange`。expose：`DataTableInstance<Row>` = `getVisibleColumns()` / `getSelectedRows()` / `clearSorter()` / `scrollToTop()` / `scrollToRow(index)`（ref 类型从 `data-table/instance` 导入）。
 
-**EntryTable** props：`data` / `columns: EntryColumn<Line>[]` / `caption` / `persistenceKey` / `columnSettings` / `fixedRows`（隐藏 ⊕⊖、禁 Ctrl+D、末格不续行）/ `cellErrors`（每次传**新数组**；输入即撤、行增删全清）/ `summary` 族。emits：`activeCellChange` / `cellChange` / `insertRow` / `deleteRow` / `copyRowAbove` / 列工程三件。expose：`EntryTableInstance` = `focusCell(row, key)`。
+**EntryTable** props：`data` / `columns: EntryColumn<Line>[]` / `caption` / `persistenceKey` / `columnSettings` / `fixedRows`（隐藏 ⊕⊖、禁 Ctrl+D、末格不续行）/ `cellErrors`（每次传**新数组**；输入即撤、行增删全清）/ `summary` 族 / `height` / `maxHeight`。emits：`activeCellChange` / `cellChange` / `insertRow` / `deleteRow` / `copyRowAbove` / 列工程三件。expose：`EntryTableInstance` = `focusCell(row, key)`。
 
 **插槽**（两组件一致，类型化）：`#<key>`（作用域 `{ row, index }`）、`#header-<key>`（列头扩展槽，如批量涂刷入口；渲染内容自担 `flex-none`、自行 stopPropagation）。
 
@@ -78,7 +82,9 @@ EntryTable（开单范式）：
 - **派生列（`editable:false` + `format`）要参与基线视同空与 Ctrl+D 空行判定必须声明 `emptyDefault`**（如金额列 `emptyDefault:'0'`——isBaselineValue 数值比较 0.00===0），派生列再配 `baselineBlankWhen` 行谓词（如无效行）控制浏览留白。
 - `lockWidth`：定宽硬锁——退出首启量宽链，渲染恒声明宽（用户拖宽仍优先）。有限枚举列与浮层内表格必锁（滑入动画中量宽会落盘偏窄值）。
 - 排序三态 asc→desc→无；数值列（canonical 字符串）不必给 sortValue——basic 比较器对纯数字字符串按数值比；纯文本列给 `sortFn:'text'`。remote 只外抛。
-- 固定列 `fixed:'left'|'right'` 必须定宽；右固定列手柄挂左缘方向取反；面板三分区拖列跨区即固定（宽度 cap 拖入即拒）；`hideable:false` 列恒显且面板偏好永不压住业务显隐（load/save 双向过滤愈合）。
+- 固定列 `fixed:'left'|'right'` 必须定宽（确定像素宽，缺省/非像素宽在 dev 报错并按 `MIN_COLUMN_WIDTH` 回退，不再静默按 0 偏移）；声明式 `fixed` 是初始固定态，面板可改，重置回声明态；右固定列手柄挂左缘方向取反；面板三分区拖列跨区即固定（宽度 cap 拖入即拒）；`hideable:false` 列恒显且面板偏好永不压住业务显隐（load/save 双向过滤愈合）。
+- 高度契约：DataTable 默认 `height:100%`，父容器必须给出确定高度（`flex-1 min-h-0` 链）或显式传 `height` / `maxHeight`；EntryTable 默认 `height:auto` 按内容，`maxHeight` / `height` 控制上限（不再使用 `100dvh` 魔法数；弹层/抽屉内由外层或显式 prop 给高度）。
+- 滚动与行视觉：滚动条轨道是独立层（`.pt-scrollbars`，8px 槽位恒保留，thumb 可拖可点轨道，原生滚动仍驱动 `.pt-wrap`）；翻页/排序/页大小变化回顶（`scroll-policy` 锚点），数据/列变化钳制并刷新阴影与轨道；行背景由 `tr` 上的 `--pt-row-bg` 统一下发给普通/固定/前导格（选中/激活/命中/悬停不再复制固定列选择器）；层级统一走 `--pt-z-pin/th/th-pin/overlay`（禁止散写 z-index 数字）。
 - 持久化：`butler.table.v1:<persistenceKey>`，schema `{v:1, widths, order, visibility}` + zod 兜脏；固定态不持久化；列集变更换 persistence-key 版本号。
 - entry 键盘流：Enter/Tab 跳格、Shift 反向、↑↓ 跨行同列、←→ 边界、Ctrl+D 抄空行、Esc 两段（先关候选再退编辑）；候选层"表格管机制消费方管内容"（`defineSuggest<Item, Row>()`），几何定位 floating-ui（上翻/钳高/逐帧跟随），滚动即关。
 - 基线视同空四面同源（`isBaselineValue` 数值比较 + `baselineBlankWhen` 谓词）：浏览留白、警示豁免、编辑初值从空、候选有值判定与 Ctrl+D 空行判定。
@@ -90,5 +96,5 @@ EntryTable（开单范式）：
 
 ## 8. 验证
 
-- 纯函数单测：`core/*` + 面板 `col-settings-*` + `use-entry-lines`（`pnpm --filter @butler/client test`）。
-- GUI 走查：`/dev/table`（两形态 mock：排序/选择/分页/面板/拖宽；候选键盘流/Ctrl+D/标错聚焦/合计）+ 品牌页（真实消费方）。
+- 纯函数单测：`core/*`（列几何/滚动条几何/滚动策略/状态内核/排序/选择/持久化）+ 面板 `col-settings-*` + `use-entry-lines`（`pnpm --filter @butler/client test`）。
+- GUI 走查：`/dev/table`（两形态 mock：排序/选择/分页/面板/拖宽/外置滚动条；候选键盘流/Ctrl+D/标错聚焦/合计）+ 品牌页（真实消费方，固定列/远程分页）；跨引擎核对原生滚动条隐藏与轨道占位（Windows Chromium / Firefox；如触及需查 Safari）。
