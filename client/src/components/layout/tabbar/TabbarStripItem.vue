@@ -21,7 +21,6 @@
       as="span"
       name="x"
       size="xs"
-      class="text-(--bp-icon-placeholder) hover:text-(--bp-icon-secondary)"
       :class="TAB_CLOSE_CLASS"
       @click.stop="onClose"
     />
