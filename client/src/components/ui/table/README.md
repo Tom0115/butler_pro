@@ -102,7 +102,7 @@ EntryTable（开单范式）：
 - **DataTable 显隐面板**：复选框列表 + 重置；`hideable:false` 锁死；至少保留一列可见；`defaultHidden` 默认隐藏；隐藏列不参与渲染/偏移/总宽；重置清空 v2 存储并回声明态。
 - **DataTable 持久化清洗**：读取 zod 校验失败回退默认；未知 key 丢弃、宽度取整钳制、非 `hideable` 列忽略偏好；全隐藏时回退到首列规则（`hideable:false` 恒显优先）。
 - **DataTable 高度契约**：`height="fill"`（默认）根 `height:100%`，父容器必须给出确定高度（ListShell 内容区 `flex-1 min-h-0` 链）；`height="auto"` 按内容撑开，无纵向滚动、纵向轨道隐藏、横向仍走悬浮滚动条；空态/loading 在 fill 下覆盖表体区，在 auto 下以静态区块位于表头下方。
-- **DataTable 状态**：loading 保留旧行并将表格内容降为 `opacityLoading`（pointer-events none）；空数据且非 loading 显示 `n-empty`；行 key 缺失或为空在 dev 报 `console.error` 并退回下标（生产兜底）；列 key 重复在 dev 报错一次。无自定义 ARIA/role，仅保留 `caption`（sr-only）与 `<th>` 语义。
+- **DataTable 状态**：loading 保留旧行并将表格内容降为 `opacityLoading`（pointer-events none）；空数据且非 loading 显示 `n-empty`；行 key 缺失或为空在 dev 报 `console.error` 并退回下标（生产兜底）；列 key 重复在 dev 报错一次。无自定义 ARIA/role，仅保留 `caption`（sr-only）与 `<th>` 语义。普通文本格的 `title` 挂在按内容宽度收缩的 `.pt-text` 上，只有指针落在文字本体才出原生提示，单元格空白/内边距区不触发；对齐仍由单元格 `justify-content` 控制。
 - **EntryTable 既有契约**（未改动）：派生列 `emptyDefault` / `baselineBlankWhen` 基线视同空四面同源；`lockWidth` 定宽硬锁；排序/面板/固定列/滚动/持久化 v1 等沿用 `core/`+`shared/` 旧实现；高度默认 `auto`，`maxHeight`/`height` 控上限；entry 键盘流 Enter/Tab 跳格、Shift 反向、↑↓ 跨行同列、←→ 边界、Ctrl+D 抄空行、Esc 两段；候选层浮层定位/逐帧跟随/滚动即关；slot 格默认吃格内衬，`bleed:true` 贴边自理。
 
 ## 7. 虚拟滚动扩展点（未实现）
