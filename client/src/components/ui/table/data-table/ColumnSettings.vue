@@ -37,7 +37,7 @@ function isDisabled(column: DataTablePanelColumn): boolean {
         title="配置展示列"
       >
         <app-icon
-          name="columns-3"
+          name="settings"
           class="text-14"
         />
       </n-button>
