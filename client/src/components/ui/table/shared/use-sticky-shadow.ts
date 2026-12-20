@@ -18,12 +18,8 @@ export function useStickyShadow<Col extends { key: string }>(options: {
   function stickyStyle(col: Col): Record<string, string> | undefined {
     const offset = options.offsets.value.get(col.key);
     if (!offset) return undefined;
-    if (offset.side === 'left') {
-      return {
-        left: `calc(var(--pt-sel-w, 0px) + var(--pt-idx-w, 0px) + ${Math.round(offset.px)}px)`,
-      };
-    }
-    return { right: `${Math.round(offset.px)}px` };
+    const px = `${Math.round(offset.px)}px`;
+    return offset.side === 'left' ? { left: px } : { right: px };
   }
 
   function isPinEdge(col: Col, side: 'left' | 'right'): boolean {
