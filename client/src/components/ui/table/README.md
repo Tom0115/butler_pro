@@ -95,7 +95,7 @@ EntryTable（开单范式）：
 
 ## 6. 行为契约要点
 
-- **DataTable 布局**：列按 `fixed:'left'` → 中间列 → `fixed:'right'` 分区渲染（各自保留声明顺序）；勾选列（40px）与序号列（60px）恒左粘；filler 列恒在末尾（右固定列之后）吸收容器剩余宽度：宽屏无溢出时右固定列紧贴数据列、空白落到最右侧，横向溢出时 filler 归零、右固定列继续 sticky 贴右缘；表格 `width:100%; min-width:总列宽` 纯 CSS，不量 DOM。
+- **DataTable 布局**：列按 `fixed:'left'` → 中间列 → `fixed:'right'` 分区渲染（各自保留声明顺序）；勾选列（40px）与序号列（60px）恒左粘；filler 列在右固定区之前（无右固定则末尾）吸收容器剩余宽度；表格 `width:100%; min-width:总列宽` 纯 CSS，不量 DOM。
 - **DataTable Naive 视觉**：外框不加 border/radius（通栏贴 ListShell 白面，`Brand` 外层不再加 `p-3`）；表头 `thColor/thTextColor/500 字重`、行 `tdColor/tdTextColor`、hover `tdColorHover`、1px `borderColor` 行线，全部来自 `theme.ts` 变量；`data-table.css` 不写颜色字面量，`theme.test.ts` 守卫变量与 Naive 解析同值且 CSS 零颜色字面量。选中/激活行底色沿用项目 `--bp-primary-bg`（用户裁决保留当前色）。拖宽手柄、固定列边缘阴影（`boxShadowBefore/After`）按 Naive 原值；空态用 `n-empty`、加载用 `n-spin` + `opacityLoading`。
 - **DataTable 粘性**：`thead th` sticky top；左/右固定列 sticky 偏移由累计宽度纯函数算出，拖宽实时跟随；固定列边缘阴影由 `is-scrolled-x` / `is-scroll-end-x` 驱动；hover/选中/激活行底色由 `tr` 上的 `--pt-row-bg` 下发给普通/固定/filler 格。表头高度实测写入 `--pt-row-h`，纵向轨道起点/空态上沿/滚动留白都消费该变量。
 - **DataTable 滚动条**：无槽位覆盖式——`.pt-wrap` 全宽滚动，`TableScrollbars` 使用 Naive Scrollbar 变量（宽/高 5px、圆角 4px、色 `rgba(0,0,0,.25)/.4`、透明轨、纵向 inset `2/4/2`、横向 `2/2/4`），`trigger="hover"`：鼠标进入 `.pt-body` 显示、离开 0.2s 淡出、拖拽/点轨期间保持显示，隐藏时轨道 `pointer-events:none`；纵向轨迹从表头下沿起、不盖表头；无布局占位故无槽位色差，也无滚动条显隐抖动；`.pt-scrollbars` 固定 `--pt-z-scroll: 4`（高于固定列/表头 1/2/3、低于 loading 遮罩 5），否则悬浮 thumb 会被 sticky 固定列/表头盖住。`auto` 高度模式隐藏纵向轨道，横向仍悬浮在底部内边距区。

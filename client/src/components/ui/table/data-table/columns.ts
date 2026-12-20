@@ -169,9 +169,12 @@ export function resolveTableLayout<Row extends object>(
     resizable: false,
   };
 
+  const baseItems = [...leadItems, ...leftData, ...centerData];
   const items = !hasRealColumns
     ? []
-    : [...leadItems, ...leftData, ...centerData, ...rightData, fillerItem];
+    : rightData.length > 0
+      ? [...baseItems, fillerItem, ...rightData]
+      : [...baseItems, fillerItem];
 
   let leftAcc = 0;
   for (const item of items) {

@@ -75,8 +75,8 @@ test('resolveTableLayout 顺序、filler、偏移与总宽', () => {
       'b',
       'a',
       'e',
-      'd',
       FILLER_COLUMN_KEY,
+      'd',
     ],
   );
   const byKey = new Map(layout.items.map((item) => [item.key, item]));
@@ -87,9 +87,9 @@ test('resolveTableLayout 顺序、filler、偏移与总宽', () => {
   assert.equal(byKey.get(INDEX_COLUMN_KEY)!.offset, SELECTION_COLUMN_WIDTH);
   assert.equal(byKey.get('b')!.offset, SELECTION_COLUMN_WIDTH + INDEX_COLUMN_WIDTH);
   assert.equal(byKey.get('d')!.offset, 0);
-  assert.equal(layout.fillerIndex, 6);
+  assert.equal(layout.fillerIndex, 5);
   assert.equal(layout.leftEdgeIndex, 2);
-  assert.equal(layout.rightEdgeIndex, 5);
+  assert.equal(layout.rightEdgeIndex, 6);
   assert.equal(
     layout.totalWidth,
     SELECTION_COLUMN_WIDTH + INDEX_COLUMN_WIDTH + 100 + 120 + 80 + 90,
@@ -113,8 +113,8 @@ test('resolveTableLayout 持久宽度覆盖声明宽度并钳制，隐藏列不�
   assert.equal(byKey.has('e'), false);
   assert.equal(byKey.has('c'), true);
   assert.equal(byKey.get('c')!.width, DEFAULT_COLUMN_WIDTH);
-  assert.equal(layout.fillerIndex, layout.items.length - 1);
-  assert.deepEqual(layout.items.map((item) => item.key), ['b', 'a', 'c', 'd', FILLER_COLUMN_KEY]);
+  assert.equal(layout.fillerIndex, layout.items.length - 2);
+  assert.deepEqual(layout.items.map((item) => item.key), ['b', 'a', 'c', FILLER_COLUMN_KEY, 'd']);
   assert.equal(layout.totalWidth, 100 + 240 + 120 + 90);
 });
 
