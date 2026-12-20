@@ -264,8 +264,7 @@
   border-bottom: 1px solid var(--pt-hairline);
 }
 
-.pt-root.mode-display .pt-table tbody tr:last-child td,
-.pt-root.mode-entry:not(.has-summary) .pt-table tbody tr:last-child td {
+.pt-root.mode-display.has-summary .pt-table tbody tr:last-child td {
   border-bottom: none;
 }
 
