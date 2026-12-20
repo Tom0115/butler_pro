@@ -159,6 +159,8 @@ const rowEntries = computed(() =>
   props.data.map((row, index) => ({ row, index, key: keyOf(row, index) })),
 );
 
+const startIndexValue = computed(() => props.startIndex ?? 1);
+
 const selectedSet = computed(() => new Set(props.selectedKeys ?? []));
 const pageKeys = computed(() => rowEntries.value.map((entry) => entry.key));
 const selectPhase = computed(() => pageSelectionPhase(pageKeys.value, selectedSet.value));
@@ -508,7 +510,7 @@ defineExpose(exposed);
                     :class="pinClasses(item, itemIndex)"
                     :style="stickyStyle(item)"
                   >
-                    <span class="pt-idx-num">{{ startIndex + entry.index }}</span>
+                    <span class="pt-idx-num">{{ startIndexValue + entry.index }}</span>
                   </td>
                   <td
                     v-else-if="item.kind === 'filler'"
