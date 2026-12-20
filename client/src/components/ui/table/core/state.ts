@@ -1,6 +1,11 @@
 import { computed, ref, type ComputedRef, type Ref } from 'vue';
 import { watchDebounced } from '@vueuse/core';
-import { clearTableLayout, loadTableLayout, resolveStorage, saveTableLayout } from './persistence';
+import {
+  clearTableLayout,
+  loadTableLayout,
+  resolveStorage,
+  saveTableLayout,
+} from './persistence';
 import {
   effectiveOrder,
   effectiveVisibleKeys,
@@ -9,9 +14,13 @@ import {
   type VisibilitySpec,
   type WidthSpec,
 } from './derive-columns';
-import type { TablePanelLayout, TablePinState } from './types';
+import type { ColumnFixed, TablePanelLayout, TablePinState } from './types';
 
-export function useControlledModel<T>(prop: () => T | undefined, emit: (value: T) => void, initial: T): Ref<T> {
+export function useControlledModel<T>(
+  prop: () => T | undefined,
+  emit: (value: T) => void,
+  initial: T,
+): Ref<T> {
   const inner = ref(initial) as Ref<T>;
   return computed({
     get: () => {
@@ -27,6 +36,23 @@ export function useControlledModel<T>(prop: () => T | undefined, emit: (value: T
 
 export interface ColumnLayoutSpec extends VisibilitySpec, WidthSpec {
   key: string;
+  fixed?: ColumnFixed;
+}
+
+function declaredPinningOf(columns: readonly ColumnLayoutSpec[]): TablePinState {
+  const left: string[] = [];
+  const right: string[] = [];
+  for (const column of columns) {
+    if (column.fixed === 'left') left.push(column.key);
+    else if (column.fixed === 'right') right.push(column.key);
+  }
+  return { left, right };
+}
+
+function samePinning(a: TablePinState, b: TablePinState): boolean {
+  const sameSide = (x: readonly string[], y: readonly string[]) =>
+    x.length === y.length && x.every((key, index) => key === y[index]);
+  return sameSide(a.left, b.left) && sameSide(a.right, b.right);
 }
 
 export interface ColumnLayoutState {
@@ -58,18 +84,20 @@ export function createColumnLayoutState<Column extends ColumnLayoutSpec>(options
   const order = ref<string[]>(saved?.order ?? []);
   const visibility = ref<Record<string, boolean>>(saved?.visibility ?? {});
   const widths = ref<Record<string, number>>(saved?.widths ?? {});
-  const pinning = ref<TablePinState>({ left: [], right: [] });
+  const pinning = ref<TablePinState>(declaredPinningOf(columnsOf()));
 
   const declaredKeys = computed(() => columnsOf().map((column) => column.key as string));
   const orderedKeys = computed(() => effectiveOrder(declaredKeys.value, order.value));
   const visibleKeys = computed(() => effectiveVisibleKeys(columnsOf(), visibility.value));
   const panelLayout = computed(() => partitionKeys(orderedKeys.value, pinning.value));
   const renderKeys = computed(() => renderSequence(panelLayout.value));
+  const defaultPinning = computed(() => declaredPinningOf(columnsOf()));
   const isAtDefault = computed(
     () =>
       Object.keys(widths.value).length === 0 &&
       Object.keys(visibility.value).length === 0 &&
-      order.value.length === 0,
+      order.value.length === 0 &&
+      samePinning(pinning.value, defaultPinning.value),
   );
 
   function setWidth(key: string, width: number | null): void {
@@ -120,7 +148,7 @@ export function createColumnLayoutState<Column extends ColumnLayoutSpec>(options
     order.value = [];
     visibility.value = {};
     widths.value = {};
-    pinning.value = { left: [], right: [] };
+    pinning.value = declaredPinningOf(columnsOf());
     if (persistenceKey) clearTableLayout(storage, persistenceKey);
   }
 

@@ -1,6 +1,9 @@
 import type { TablePanelLayout, TablePinState } from './types';
 
-export function effectiveOrder(declared: readonly string[], savedOrder: readonly string[]): string[] {
+export function effectiveOrder(
+  declared: readonly string[],
+  savedOrder: readonly string[],
+): string[] {
   const declaredSet = new Set(declared);
   const savedSet = new Set(savedOrder);
   const ordered = savedOrder.filter((key) => declaredSet.has(key));
@@ -48,50 +51,8 @@ export interface WidthSpec {
   lockWidth?: boolean;
 }
 
-export function effectiveWidthOf(spec: WidthSpec, override: number | undefined, baseline: number | undefined): number | null {
-  if (override != null && override > 0) return override;
-  const declared = typeof spec.width === 'number' && spec.width > 0 ? spec.width : null;
-  if (spec.lockWidth && declared != null) return declared;
-  if (baseline != null && baseline > 0) return baseline;
-  return declared;
-}
-
 export function panelLayoutEqual(a: TablePanelLayout, b: TablePanelLayout): boolean {
   const same = (x: readonly string[], y: readonly string[]) =>
     x.length === y.length && x.every((key, index) => key === y[index]);
   return same(a.left, b.left) && same(a.center, b.center) && same(a.right, b.right);
-}
-
-export interface StickyWidthSource {
-  key: string;
-  pin: 'left' | 'right' | null;
-  widthPx: number | null;
-}
-
-export interface StickyOffset {
-  side: 'left' | 'right';
-  px: number;
-}
-
-export function stickyOffsetsOf(
-  columns: readonly StickyWidthSource[],
-  leadWidthPx: number,
-): Map<string, StickyOffset> {
-  const offsets = new Map<string, StickyOffset>();
-  let acc = leadWidthPx;
-  for (const column of columns) {
-    if (column.pin === 'left') {
-      offsets.set(column.key, { side: 'left', px: acc });
-      acc += column.widthPx ?? 0;
-    }
-  }
-  acc = 0;
-  for (let i = columns.length - 1; i >= 0; i--) {
-    const column = columns[i]!;
-    if (column.pin === 'right') {
-      offsets.set(column.key, { side: 'right', px: acc });
-      acc += column.widthPx ?? 0;
-    }
-  }
-  return offsets;
 }

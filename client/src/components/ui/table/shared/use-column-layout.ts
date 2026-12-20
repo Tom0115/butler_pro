@@ -1,5 +1,16 @@
 import { computed, nextTick, onMounted, ref, watch, type ComputedRef, type Ref } from 'vue';
-import { PIN_CENTER_FLOOR, whenFontReady, useColumnResize, type ResizeColumnSpec } from './use-column-resize';
+import {
+  MIN_COLUMN_WIDTH,
+  fillerAfterKeyOf,
+  parsePxWidth,
+  stickyOffsetsOf,
+} from '../core/column-geometry';
+import {
+  PIN_CENTER_FLOOR,
+  whenFontReady,
+  useColumnResize,
+  type ResizeColumnSpec,
+} from './use-column-resize';
 import type { PanelColumn, PanelLayout } from './col-settings-types';
 
 export interface ColumnLayoutCol extends ResizeColumnSpec {
@@ -61,12 +72,7 @@ export function useColumnLayout<Row, Col extends ColumnLayoutCol>(options: {
     fillerColEl.value = (el as HTMLTableColElement | null) ?? null;
   }
 
-  const fillerAfterKey = computed(() => {
-    const cols = columns.value;
-    const i = cols.findIndex((c) => engine.pinOf(c.key) === 'right');
-    const idx = i < 0 ? cols.length - 1 : i - 1;
-    return idx >= 0 ? cols[idx]!.key : null;
-  });
+  const fillerAfterKey = computed(() => fillerAfterKeyOf(columns.value, engine.pinOf));
 
   const fillerSlotIdx = computed(() => {
     const cols = columns.value;
@@ -144,43 +150,42 @@ export function useColumnLayout<Row, Col extends ColumnLayoutCol>(options: {
     const table = tableEl.value;
     if (!table) return;
     const cols = columns.value;
-    const lead = leadWidthPx.value;
     const idxBase = (options.showSelCol ? 1 : 0) + (options.showIdxCol ? 1 : 0);
     const slot = fillerSlotIdx.value;
-    const liveW = (c: Col) => widths.get(c.key) ?? (Number.parseFloat(engine.widthOf(c) ?? '') || 60);
-    const write = (colIdx: number, side: 'left' | 'right', px: number) => {
-      const value = `${Math.round(px)}px`;
+    const offsets = stickyOffsetsOf(
+      cols.map((c) => ({
+        key: c.key,
+        pin: engine.pinOf(c.key),
+        widthPx: widths.get(c.key) ?? parsePxWidth(engine.widthOf(c)) ?? MIN_COLUMN_WIDTH,
+      })),
+      leadWidthPx.value,
+    );
+    for (let colIdx = 0; colIdx < cols.length; colIdx++) {
+      const offset = offsets.get(cols[colIdx]!.key);
+      if (!offset) continue;
+      const value = `${Math.round(offset.px)}px`;
       const cellIdx = colIdx + idxBase + (colIdx > slot ? 1 : 0);
       for (const tr of table.rows) {
         const cell = tr.cells[cellIdx];
-        if (cell) cell.style[side] = value;
-      }
-    };
-    let acc = 0;
-    cols.forEach((c, i) => {
-      if (engine.pinOf(c.key) === 'left') {
-        write(i, 'left', lead + acc);
-        acc += liveW(c);
-      }
-    });
-    acc = 0;
-    for (let i = cols.length - 1; i >= 0; i--) {
-      const c = cols[i]!;
-      if (engine.pinOf(c.key) === 'right') {
-        write(i, 'right', acc);
-        acc += liveW(c);
+        if (!cell) continue;
+        if (offset.side === 'left') cell.style.left = value;
+        else cell.style.right = value;
       }
     }
+  }
+
+  function pixelWidthOf(col: Col): number {
+    return parsePxWidth(engine.widthOf(col)) ?? MIN_COLUMN_WIDTH;
   }
 
   function canPinColumn(key: string, _zone: 'left' | 'right'): boolean {
     const cw = wrapEl.value?.clientWidth ?? 0;
     const target = columns.value.find((c) => c.key === key);
     if (!target || cw <= 0) return true;
-    let sum = Number.parseFloat(engine.widthOf(target) ?? '') || 60;
+    let sum = pixelWidthOf(target);
     for (const c of columns.value) {
       if (c.key === key || engine.pinOf(c.key) === null) continue;
-      sum += Number.parseFloat(engine.widthOf(c) ?? '') || 60;
+      sum += pixelWidthOf(c);
     }
     return sum <= cw - PIN_CENTER_FLOOR;
   }
@@ -191,7 +196,9 @@ export function useColumnLayout<Row, Col extends ColumnLayoutCol>(options: {
   }
 
   function onPanelLayout(zones: PanelLayout) {
-    const curPin = new Map(engine.panelColumns.value.map((c) => [c.col.key, c.pinned] as const));
+    const curPin = new Map(
+      engine.panelColumns.value.map((c) => [c.col.key, c.pinned] as const),
+    );
     const left: string[] = [];
     const right: string[] = [];
     const bounced: string[] = [];

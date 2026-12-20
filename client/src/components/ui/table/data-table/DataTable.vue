@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { NCheckbox, NPagination } from 'naive-ui';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/utils/pagination';
+import { buildColumnGeometry } from '../core/column-geometry';
 import { createColumnLayoutState } from '../core/state';
 import { scrollAnchorOf, shouldResetScroll } from '../core/scroll-policy';
 import { rowKeyOf } from '../core/selection';
@@ -13,6 +14,7 @@ import TableScrollbars from '../shared/TableScrollbars.vue';
 import TableSummaryBar from '../shared/TableSummaryBar.vue';
 import { useColumnLayout } from '../shared/use-column-layout';
 import type { PanelColumn, PanelLayout } from '../shared/col-settings-types';
+import { indexColumnWidth } from '../shared/index-width';
 import { useStickyShadow } from '../shared/use-sticky-shadow';
 import { useTableViewport } from '../shared/use-table-viewport';
 import { useDisplayControls, type DataTablePagination } from './use-display-controls';
@@ -92,19 +94,6 @@ defineSlots<{
 const showSelCol = computed(() => props.selectable === true);
 const showIdxCol = computed(() => props.showIndex === true || props.columnSettings === true);
 
-let idxDigitWidthCache: number | null = null;
-function idxDigitWidth(): number {
-  if (idxDigitWidthCache == null) {
-    const ctx = document.createElement('canvas').getContext('2d');
-    if (!ctx) return 8;
-    ctx.font = `14px ${getComputedStyle(document.documentElement).fontFamily}`;
-    let w = 8;
-    for (const ch of '0123456789') w = Math.max(w, ctx.measureText(ch).width);
-    idxDigitWidthCache = w;
-  }
-  return idxDigitWidthCache;
-}
-
 const rootEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLDivElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
@@ -130,31 +119,9 @@ const displayColumns = computed(() =>
     .filter((col): col is DisplayColumn<Row> => col != null),
 );
 
-function cssWidthOf(col: DisplayColumn<Row>): string | undefined {
-  const override = layout.widths.value[col.key as string];
-  if (override != null) return `${override}px`;
-  if (typeof col.width === 'string') return col.width || undefined;
-  if (typeof col.width === 'number') {
-    if (!col.lockWidth && baselines.value[col.key as string] != null) {
-      return `${baselines.value[col.key as string]}px`;
-    }
-    return `${col.width}px`;
-  }
-  return undefined;
-}
-
-function widthPxOf(col: DisplayColumn<Row>): number | null {
-  const css = cssWidthOf(col);
-  if (css?.endsWith('px')) return Number.parseFloat(css);
-  return null;
-}
-
-const idxColWidth = computed(() => {
-  const maxValue = controls.viewRows.value.length;
-  const digits = String(Math.max(1, maxValue)).length;
-  const needed = 12 * 2 + digits * idxDigitWidth();
-  return Math.max(IDX_DISPLAY_WIDTH, Math.ceil(needed / 4) * 4);
-});
+const idxColWidth = computed(() =>
+  indexColumnWidth(IDX_DISPLAY_WIDTH, 12, controls.viewRows.value.length),
+);
 
 const leadWidthPx = computed(
   () => (showSelCol.value ? SEL_COL_WIDTH : 0) + (showIdxCol.value ? idxColWidth.value : 0),
@@ -188,6 +155,37 @@ const controls = useDisplayControls<Row>({
   localPageSizeOf: () =>
     typeof props.pagination === 'object' ? props.pagination.pageSize : undefined,
 });
+
+function pinOf(key: string): 'left' | 'right' | null {
+  if (layout.pinning.value.left.includes(key)) return 'left';
+  if (layout.pinning.value.right.includes(key)) return 'right';
+  return null;
+}
+
+const columnGeometry = computed(() =>
+  buildColumnGeometry({
+    columns: displayColumns.value,
+    persistedWidths: layout.widths.value,
+    baselines: baselines.value,
+    allowBaseline: true,
+    pinOf,
+    leadWidthPx: leadWidthPx.value,
+  }),
+);
+
+function cssWidthOf(col: DisplayColumn<Row>): string | undefined {
+  return columnGeometry.value.byKey.get(col.key as string)?.cssWidth;
+}
+
+if (import.meta.env.DEV) {
+  watch(
+    () => columnGeometry.value.issues,
+    (issues) => {
+      for (const issue of issues) console.error(`[table] ${issue}`);
+    },
+    { immediate: true },
+  );
+}
 
 const panelColumns = computed<PanelColumn[]>(() =>
   layout.orderedKeys.value
@@ -229,12 +227,7 @@ function applyPanelLayout(zones: PanelLayout): void {
 }
 
 const engine = {
-  pinOf: (key: string): 'left' | 'right' | null =>
-    layout.pinning.value.left.includes(key)
-      ? 'left'
-      : layout.pinning.value.right.includes(key)
-        ? 'right'
-        : null,
+  pinOf,
   widthOf: cssWidthOf,
   commitWidths: (entries: Record<string, number>) => {
     for (const [key, width] of Object.entries(entries)) {
@@ -270,8 +263,8 @@ const columnLayout = useColumnLayout<Row, DisplayColumn<Row>>({
 
 const sticky = useStickyShadow({
   columns: displayColumns,
-  pinOf: engine.pinOf,
-  widthPxOf: (key) => widthPxOf(columnByKey.value.get(key) as DisplayColumn<Row>),
+  pinOf,
+  offsets: computed(() => columnGeometry.value.stickyOffsets),
   relayout: columnLayout.resize.relayout,
   rootEl,
   wrapEl,

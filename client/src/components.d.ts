@@ -52,6 +52,7 @@ declare module 'vue' {
     SuggestLayer: typeof import('./components/ui/table/entry-table/SuggestLayer.vue')['default']
     TabbarStrip: typeof import('./components/layout/tabbar/TabbarStrip.vue')['default']
     TabbarStripItem: typeof import('./components/layout/tabbar/TabbarStripItem.vue')['default']
+    TableScrollbars: typeof import('./components/ui/table/shared/TableScrollbars.vue')['default']
     TableSummaryBar: typeof import('./components/ui/table/shared/TableSummaryBar.vue')['default']
   }
 }

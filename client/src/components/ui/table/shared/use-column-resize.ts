@@ -1,4 +1,5 @@
 import { nextTick, watch, type Ref } from 'vue';
+import { MIN_COLUMN_WIDTH, parsePxWidth } from '../core/column-geometry';
 
 export interface ResizeColumnSpec {
   key: string;
@@ -22,7 +23,7 @@ interface ResizeDrag<Col extends ResizeColumnSpec> {
   widths: Map<string, number>;
 }
 
-export const MIN_COL_WIDTH = 60;
+export const MIN_COL_WIDTH = MIN_COLUMN_WIDTH;
 export const AUTOSIZE_MAX = 480;
 export const PIN_CENTER_FLOOR = 50;
 
@@ -51,9 +52,7 @@ export function useColumnResize<Col extends ResizeColumnSpec>(options: {
   const { tableEl } = options;
 
   function definedPx(col: Col): number | undefined {
-    const w = options.widthOf(col);
-    const n = w?.endsWith('px') ? Number.parseFloat(w) : Number.NaN;
-    return Number.isFinite(n) ? n : undefined;
+    return parsePxWidth(options.widthOf(col)) ?? undefined;
   }
 
   function renderedWidthOf(key: string): number {
@@ -126,11 +125,7 @@ export function useColumnResize<Col extends ResizeColumnSpec>(options: {
     applyTableLayout(null, null);
   }
 
-  watch(
-    options.columns,
-    () => void nextTick(() => relayout()),
-    { immediate: true },
-  );
+  watch(options.columns, () => void nextTick(() => relayout()), { immediate: true });
 
   function neighborOf(col: Col): Col | null {
     const cols = options.columns();
@@ -191,7 +186,10 @@ export function useColumnResize<Col extends ResizeColumnSpec>(options: {
     d.raf = requestAnimationFrame(() => {
       d.raf = 0;
       if (drag !== d) return;
-      const width = clampWidth(d.col, Math.min(d.startWidth + d.delta, pinnedCapFor(d.col, d.widths)));
+      const width = clampWidth(
+        d.col,
+        Math.min(d.startWidth + d.delta, pinnedCapFor(d.col, d.widths)),
+      );
       d.colEl.style.width = `${width}px`;
       d.widths.set(d.col.key, width);
       if (d.neighbor && d.neighborEl) {
@@ -222,7 +220,10 @@ export function useColumnResize<Col extends ResizeColumnSpec>(options: {
       relayout();
       return;
     }
-    const width = clampWidth(d.col, Math.min(d.startWidth + d.delta, pinnedCapFor(d.col, d.widths)));
+    const width = clampWidth(
+      d.col,
+      Math.min(d.startWidth + d.delta, pinnedCapFor(d.col, d.widths)),
+    );
     const entries: Record<string, number> = { [d.col.key]: width };
     d.colEl.style.width = `${width}px`;
     d.widths.set(d.col.key, width);
@@ -253,7 +254,10 @@ export function useColumnResize<Col extends ResizeColumnSpec>(options: {
     }
     if (max <= 0) return clampWidth(col, pixelWidth(col));
     const pad = parseFloat(style.getPropertyValue('--pt-cell-pad-x')) || 8;
-    return Math.min(AUTOSIZE_MAX, Math.max(col.minWidth ?? MIN_COL_WIDTH, Math.ceil(max + pad * 2 + 2)));
+    return Math.min(
+      AUTOSIZE_MAX,
+      Math.max(col.minWidth ?? MIN_COL_WIDTH, Math.ceil(max + pad * 2 + 2)),
+    );
   }
 
   let canvasEl: HTMLCanvasElement | null = null;
