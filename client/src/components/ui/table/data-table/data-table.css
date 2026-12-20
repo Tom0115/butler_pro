@@ -163,9 +163,12 @@
 }
 
 .pt-th-label {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
-  word-break: break-word;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pt-table td.ta-center .pt-cell-inner {
@@ -180,7 +183,7 @@
   width: var(--n-resizable-container-size);
   position: absolute;
   top: 0;
-  right: calc(var(--n-resizable-container-size) / 2);
+  right: 0;
   bottom: 0;
   padding: 0;
   border: none;
@@ -192,7 +195,7 @@
 
 .pt-resizer.is-left {
   right: auto;
-  left: calc(var(--n-resizable-container-size) / 2);
+  left: 0;
 }
 
 .pt-resizer::after {
@@ -200,7 +203,7 @@
   height: 50%;
   position: absolute;
   top: 50%;
-  left: calc(var(--n-resizable-container-size) / 2);
+  right: 0;
   bottom: 0;
   background-color: var(--n-border-color);
   transform: translateY(-50%);
@@ -210,8 +213,8 @@
 }
 
 .pt-resizer.is-left::after {
-  left: auto;
-  right: calc(var(--n-resizable-container-size) / 2);
+  right: auto;
+  left: 0;
 }
 
 .pt-resizer:hover::after,

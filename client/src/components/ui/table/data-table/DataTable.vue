@@ -362,7 +362,10 @@ defineExpose(exposed);
                     :style="stickyStyle(item)"
                   >
                     <div class="pt-th-comp">
-                      <span class="pt-th-label">{{ item.title }}</span>
+                      <span
+                        class="pt-th-label"
+                        :title="item.title"
+                      >{{ item.title }}</span>
                     </div>
                     <button
                       v-if="item.resizable"
