@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="Line extends object">
-import { computed, nextTick, ref, watchEffect } from 'vue';
+import { computed, nextTick, ref, watch, watchEffect } from 'vue';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
 import { createColumnLayoutState } from '../core/state';
 import { alignClass } from './cell';
@@ -14,6 +14,7 @@ import TableSummaryBar from '../shared/TableSummaryBar.vue';
 import { useColumnLayout } from '../shared/use-column-layout';
 import type { PanelColumn, PanelLayout } from '../shared/col-settings-types';
 import { useStickyShadow } from '../shared/use-sticky-shadow';
+import { useTableViewport } from '../shared/use-table-viewport';
 import type { EntryColumn } from '../core/column';
 import type { TableCellError, TableSummarySegment } from '../core/types';
 import type { EntryTableInstance } from './instance';
@@ -250,7 +251,10 @@ const columnLayout = useColumnLayout<Line, EntryColumn<Line>>({
   showIdxCol: true,
   isEntry: true,
   autoBaseline: false,
-  onLayoutChange: () => () => sticky.refreshEdges(),
+  onLayoutChange: () => () => {
+    sticky.refreshEdges();
+    scrollbarsRef.value?.refresh();
+  },
 });
 
 const sticky = useStickyShadow({
@@ -264,6 +268,20 @@ const sticky = useStickyShadow({
   showSelCol: false,
   showIdxCol: true,
 });
+
+const viewport = useTableViewport({
+  wrapEl,
+  refresh: () => {
+    sticky.refreshEdges();
+    scrollbarsRef.value?.refresh();
+  },
+});
+
+watch(
+  () => props.data.length,
+  () => viewport.refreshAfterLayout(),
+  { flush: 'post' },
+);
 
 function isActiveRow(row: Line): boolean {
   return cell.isActiveRow(row);

@@ -1,9 +1,10 @@
 <script setup lang="ts" generic="Row extends object">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { NCheckbox, NPagination } from 'naive-ui';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/utils/pagination';
 import { createColumnLayoutState } from '../core/state';
+import { scrollAnchorOf, shouldResetScroll } from '../core/scroll-policy';
 import { rowKeyOf } from '../core/selection';
 import type { DisplayColumn } from '../core/column';
 import type { RowKeySelector, TableSorterState, TableSummarySegment } from '../core/types';
@@ -13,6 +14,7 @@ import TableSummaryBar from '../shared/TableSummaryBar.vue';
 import { useColumnLayout } from '../shared/use-column-layout';
 import type { PanelColumn, PanelLayout } from '../shared/col-settings-types';
 import { useStickyShadow } from '../shared/use-sticky-shadow';
+import { useTableViewport } from '../shared/use-table-viewport';
 import { useDisplayControls, type DataTablePagination } from './use-display-controls';
 import type { DataTableInstance } from './instance';
 
@@ -260,7 +262,10 @@ const columnLayout = useColumnLayout<Row, DisplayColumn<Row>>({
   showIdxCol: showIdxCol.value,
   isEntry: false,
   autoBaseline: props.autoBaseline === true,
-  onLayoutChange: () => () => sticky.refreshEdges(),
+  onLayoutChange: () => () => {
+    sticky.refreshEdges();
+    scrollbarsRef.value?.refresh();
+  },
 });
 
 const sticky = useStickyShadow({
@@ -274,6 +279,40 @@ const sticky = useStickyShadow({
   showSelCol: props.selectable === true,
   showIdxCol: showIdxCol.value,
 });
+
+const viewport = useTableViewport({
+  wrapEl,
+  refresh: () => {
+    sticky.refreshEdges();
+    scrollbarsRef.value?.refresh();
+  },
+});
+
+let scrollAnchor = scrollAnchorOf({
+  page: controls.pageModel.value,
+  pageSize: controls.pageSizeModel.value,
+  sorter: controls.sorterModel.value,
+});
+
+watch(
+  () =>
+    scrollAnchorOf({
+      page: controls.pageModel.value,
+      pageSize: controls.pageSizeModel.value,
+      sorter: controls.sorterModel.value,
+    }),
+  (next) => {
+    if (!shouldResetScroll(scrollAnchor, next)) return;
+    scrollAnchor = next;
+    viewport.scrollToTop();
+  },
+);
+
+watch(
+  () => controls.viewRows.value,
+  () => viewport.refreshAfterLayout(),
+  { flush: 'post' },
+);
 
 function isActiveRow(rowId: string): boolean {
   return props.activeRowKey != null && String(props.activeRowKey) === rowId;
@@ -303,6 +342,8 @@ const exposed = {
     return props.data.filter((row, index) => set.has(rowKeyOf(row, props.rowKey, index)));
   },
   clearSorter: (): void => controls.clearSorter(),
+  scrollToTop: (): void => viewport.scrollToTop(),
+  scrollToRow: (index: number): void => viewport.scrollToRow(index),
 } satisfies DataTableInstance<Row>;
 
 defineExpose(exposed);
