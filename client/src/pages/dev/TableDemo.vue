@@ -250,7 +250,6 @@ const displayColumns: DataTableColumn<DemoRow>[] = [
     title: '操作',
     width: 100,
     fixed: 'right',
-    resizable: false,
     slot: 'actions',
   },
 ];

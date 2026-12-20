@@ -209,7 +209,6 @@ const columns: DataTableColumn<BrandListRow>[] = [
     title: '操作',
     width: 200,
     fixed: 'right',
-    resizable: false,
     slot: 'actions',
   },
 ];
