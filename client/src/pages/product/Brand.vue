@@ -24,11 +24,9 @@
     </template>
     <div class="flex min-h-0 flex-1 flex-col p-3">
       <data-table
-        ref="tableRef"
         row-key="id"
         caption="品牌列表"
         persistence-key="product.brand"
-        remote
         :data="rows"
         :columns="columns"
         :loading="loading"
@@ -95,8 +93,7 @@ import {
 import { brandDelete, brandList, brandUpdate } from '@/api/dictionaries';
 import ListShell from '@/components/shells/ListShell.vue';
 import DataTable from '@/components/ui/table/data-table/DataTable.vue';
-import type { DataTableInstance } from '@/components/ui/table/data-table/instance';
-import type { DisplayColumn } from '@/components/ui/table/core/column';
+import type { DataTableColumn } from '@/components/ui/table/data-table/types';
 import { message } from '@/api/toast';
 import { NON_NAV_ROUTE_DEFS } from '@/app/route-defs.non-nav';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, usePagination } from '@/utils/pagination';
@@ -104,8 +101,6 @@ import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, usePagination } from '@/utils/pag
 defineOptions({ name: 'ProductBrand' });
 
 const router = useRouter();
-
-const tableRef = ref<DataTableInstance<BrandListRow> | null>(null);
 
 const rows = ref<BrandListRow[]>([]);
 const total = ref(0);
@@ -198,24 +193,23 @@ async function removeRow(row: BrandListRow) {
   await load();
 }
 
-const columns: DisplayColumn<BrandListRow>[] = [
-  { key: 'name', title: '品牌名称', minWidth: 160 },
+const columns: DataTableColumn<BrandListRow>[] = [
+  { key: 'name', title: '品牌名称', width: 200, minWidth: 140 },
   {
     key: 'status',
     title: '状态',
     width: 90,
-    lockWidth: true,
     align: 'center',
     slot: 'status',
   },
-  { key: 'remark', title: '备注', minWidth: 180 },
-  { key: 'createdAt', title: '创建时间', width: 170, lockWidth: true, slot: 'createdAt' },
+  { key: 'remark', title: '备注', width: 180 },
+  { key: 'createdAt', title: '创建时间', width: 170, slot: 'createdAt' },
   {
     key: 'actions',
     title: '操作',
     width: 200,
-    lockWidth: true,
     fixed: 'right',
+    resizable: false,
     slot: 'actions',
   },
 ];

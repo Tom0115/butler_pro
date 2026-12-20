@@ -19,53 +19,100 @@
           depth="3"
           class="text-12"
         >
-          排序 {{ sorterText }}
+          第 {{ page }} / {{ pageCount }} 页
+        </n-text>
+        <n-text
+          depth="3"
+          class="text-12"
+        >
+          可见列 {{ visibleColsText }}
+        </n-text>
+        <n-text
+          depth="3"
+          class="text-12"
+        >
+          最近双击 {{ lastDblclick }}
+        </n-text>
+        <n-text
+          depth="3"
+          class="text-12"
+        >
+          最近操作 {{ lastAction }}
         </n-text>
         <n-button
           size="tiny"
-          @click="remoteSim = !remoteSim"
+          @click="demoLoading = !demoLoading"
         >
-          {{ remoteSim ? '切回本地分页' : '模拟 remote 分页' }}
+          {{ demoLoading ? '关闭 loading' : '模拟 loading' }}
+        </n-button>
+        <n-button
+          size="tiny"
+          @click="demoEmpty = !demoEmpty"
+        >
+          {{ demoEmpty ? '恢复数据' : '模拟空数据' }}
         </n-button>
       </div>
       <div class="h-80">
         <data-table
-          v-if="!remoteSim"
+          ref="displayRef"
           v-model:selected-keys="selectedKeys"
-          v-model:sorter="sorter"
           row-key="id"
           caption="演示数据"
           persistence-key="dev.table.display"
           selectable
-          :auto-baseline="false"
-          :data="allRows"
+          show-index
+          :start-index="(page - 1) * PAGE_SIZE + 1"
+          :data="demoData"
           :columns="displayColumns"
-          :pagination="{ mode: 'local', pageSize: 20 }"
+          :loading="demoLoading"
+          :active-row-key="activeRowKey"
+          @row-click="onRowClick"
+          @row-dblclick="onDemoDblclick"
         >
           <template #amount="{ row }">
             <span class="font-mono">{{ money(row.amount) }}</span>
           </template>
-        </data-table>
-        <data-table
-          v-else
-          v-model:selected-keys="selectedKeys"
-          v-model:sorter="sorter"
-          v-model:page="page"
-          row-key="id"
-          caption="演示数据"
-          persistence-key="dev.table.display"
-          selectable
-          remote
-          :auto-baseline="false"
-          :data="remotePageRows"
-          :columns="displayColumns"
-          :pagination="{ mode: 'remote', total: allRows.length }"
-        >
-          <template #amount="{ row }">
-            <span class="font-mono">{{ money(row.amount) }}</span>
+          <template #actions="{ row }">
+            <n-button
+              text
+              type="primary"
+              @click.stop="onActionClick(row)"
+            >
+              查看
+            </n-button>
           </template>
         </data-table>
       </div>
+      <div class="flex items-center justify-between">
+        <n-text
+          depth="3"
+          class="text-12"
+        >
+          共 {{ allRows.length }} 条
+        </n-text>
+        <n-pagination
+          v-model:page="page"
+          :page-size="PAGE_SIZE"
+          :item-count="allRows.length"
+        />
+      </div>
+    </section>
+    <section class="flex flex-col gap-2">
+      <n-text
+        depth="1"
+        tag="h2"
+        class="text-14 font-medium"
+      >
+        DataTable（auto 高度）
+      </n-text>
+      <data-table
+        height="auto"
+        row-key="id"
+        caption="自动高度演示"
+        :column-settings="false"
+        :data="allRows.slice(0, 2)"
+        :columns="autoColumns"
+      />
     </section>
     <section class="flex flex-col gap-2">
       <n-text
@@ -118,10 +165,11 @@ import { money, groupDigits } from '@/utils/format';
 import DataTable from '@/components/ui/table/data-table/DataTable.vue';
 import EntryTable from '@/components/ui/table/entry-table/EntryTable.vue';
 import type { EntryTableInstance } from '@/components/ui/table/entry-table/instance';
-import type { DisplayColumn } from '@/components/ui/table/core/column';
+import type { DataTableInstance } from '@/components/ui/table/data-table/instance';
+import type { DataTableColumn } from '@/components/ui/table/data-table/types';
 import { defineSuggest } from '@/components/ui/table/core/column';
 import type { EntryColumn } from '@/components/ui/table/core/column';
-import type { TableSorterState, TableSummarySegment, TableCellError } from '@/components/ui/table/core/types';
+import type { TableSummarySegment, TableCellError } from '@/components/ui/table/core/types';
 import { useEntryLines } from '@/components/ui/table/entry-table/use-entry-lines';
 
 defineOptions({ name: 'DevTableDemo' });
@@ -149,35 +197,68 @@ const allRows: DemoRow[] = Array.from({ length: 53 }, (_, i) => ({
   status: i % 5 === 0 ? 'warn' : 'ok',
 }));
 
-const remoteSim = ref(false);
+const PAGE_SIZE = 20;
 const page = ref(1);
 const selectedKeys = ref<string[]>([]);
-const sorter = ref<TableSorterState | null>(null);
-const sorterText = computed(() =>
-  sorter.value?.order == null ? '未排序' : `${sorter.value.key} ${sorter.value.order}`,
-);
+const activeRowKey = ref<string | null>(null);
+const lastDblclick = ref('');
+const lastAction = ref('');
+const demoLoading = ref(false);
+const demoEmpty = ref(false);
+const displayRef = ref<DataTableInstance | null>(null);
 
-const remotePageRows = computed(() => {
-  const start = (page.value - 1) * 20;
-  return allRows.slice(start, start + 20);
+const pageCount = computed(() => Math.max(1, Math.ceil(allRows.length / PAGE_SIZE)));
+
+const pageRows = computed(() => {
+  const start = (page.value - 1) * PAGE_SIZE;
+  return allRows.slice(start, start + PAGE_SIZE);
 });
 
-const displayColumns: DisplayColumn<DemoRow>[] = [
-  { key: 'name', title: '商品名称', sorter: true, sortFn: 'text' },
-  { key: 'spec', title: '规格', width: 110, lockWidth: true },
-  { key: 'unit', title: '单位', width: 80, lockWidth: true, align: 'center' },
-  { key: 'qty', title: '数量', width: 100, lockWidth: true, align: 'right', sorter: true },
-  { key: 'amount', title: '金额', width: 140, lockWidth: true, align: 'right', sorter: true, slot: 'amount' },
+const demoData = computed(() => (demoEmpty.value ? [] : pageRows.value));
+
+const visibleColsText = computed(
+  () => displayRef.value?.getVisibleColumns().map((column) => column.title).join('、') ?? '',
+);
+
+function onRowClick(row: DemoRow): void {
+  activeRowKey.value = row.id;
+}
+
+function onDemoDblclick(row: DemoRow, _index: number, key?: string): void {
+  lastDblclick.value = `${row.name} / ${key ?? '无列'}`;
+}
+
+function onActionClick(row: DemoRow): void {
+  lastAction.value = row.name;
+}
+
+const displayColumns: DataTableColumn<DemoRow>[] = [
+  { key: 'name', title: '商品名称', width: 200, fixed: 'left' },
+  { key: 'spec', title: '规格', width: 110 },
+  { key: 'unit', title: '单位', width: 80, align: 'center' },
+  { key: 'qty', title: '数量', width: 100, align: 'right' },
+  { key: 'amount', title: '金额', width: 140, align: 'right', slot: 'amount' },
   {
     key: 'status',
     title: '状态',
     width: 90,
-    lockWidth: true,
     align: 'center',
-    sorter: true,
     format: (row) => (row.status === 'ok' ? '正常' : '预警'),
-    weakWhen: (row) => row.status === 'warn',
   },
+  {
+    key: 'actions',
+    title: '操作',
+    width: 100,
+    fixed: 'right',
+    resizable: false,
+    slot: 'actions',
+  },
+];
+
+const autoColumns: DataTableColumn<DemoRow>[] = [
+  { key: 'name', title: '商品名称', width: 600 },
+  { key: 'spec', title: '规格', width: 400 },
+  { key: 'status', title: '状态', width: 300, align: 'center' },
 ];
 
 interface DemoLine {

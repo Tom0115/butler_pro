@@ -6,7 +6,7 @@
 
 - `toolbar`：左侧筛选/检索控件区（`flex-1 min-w-0`，横排 `gap-2`）
 - `toolbar-right`：右侧主操作区（新建/批量/刷新等）
-- default：内容区，通常放 `n-data-table`（`flex-height` + `class="h-full"` + `:bordered="false"`，通栏贴白面）
+- default：内容区，通常放 `<data-table>`（默认 `height="fill"`，撑满 `flex-1 min-h-0` 内容区并内部滚动，通栏贴白面；表单/小型只读表用 `height="auto"`）
 - `footer`：底栏（左侧统计、右侧分页）
 
 ## 视觉契约

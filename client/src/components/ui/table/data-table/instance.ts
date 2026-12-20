@@ -1,9 +1,6 @@
-import type { DisplayColumn } from '../core/column';
+import type { DataTableVisibleColumn } from './types';
 
-export interface DataTableInstance<Row extends object> {
-  getVisibleColumns(): DisplayColumn<Row>[];
-  getSelectedRows(): Row[];
-  clearSorter(): void;
+export interface DataTableInstance {
+  getVisibleColumns(): DataTableVisibleColumn[];
   scrollToTop(): void;
-  scrollToRow(index: number): void;
 }

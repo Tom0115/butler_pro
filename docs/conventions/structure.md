@@ -7,7 +7,7 @@
 ## 技术栈（版本以 package.json 实查为准）
 
 - **前端**：Vue 3.5（Composition API + `<script setup>` + TS strict）+ Naive UI 2.45 + Vite 8（`vue-tsc` 做模板类型检查）；服务端状态用 `@tanstack/vue-query` v5（官方 Vue 适配），全局轻状态（token/用户/权限）用 Pinia（persist 落 localStorage），路由 Vue Router 5（按页面懒加载），HTTP Axios 统一封装；通用组合式能力 `@vueuse/core`，浮层定位 `@floating-ui/dom`，金额域 `@butler/money-kernel`；面板分区拖拽裸用 `sortablejs`（坑 60：vue-draggable-plus 跨容器回写缺陷）。
-- **表格唯一物种**：`components/ui/table`（**DataTable 数据展示 + EntryTable 开单两个组件共享 core/shared 内核**，自研轻量状态内核 + 自有原生 `<table>` 皮肤；TanStack Table 不引入——其状态机在本架构渲染旁路下仅剩适配桥成本）——canonical 文档在组件目录 `README.md`。
+- **表格唯一物种**：`components/ui/table`（**DataTable 数据展示（`data-table/` 独立极简内核）+ EntryTable 开单（沿用 `core/`+`shared/` 旧内核）**，共享外置滚动条与原生 `<table>` 皮肤；TanStack Table 不引入——其状态机在本架构渲染旁路下仅剩适配桥成本）——canonical 文档在组件目录 `README.md`。
 - **样式**：Tailwind CSS 4.3（`@tailwindcss/vite` 插件，CSS-first `@theme` 配置于入口 index.css，全量 px 体系 + preflight 基础 reset）；全局自定义 class 已全量迁移为工具类，约定见 `frontend.md`。
 - **图标**：`lucide-vue-next`，只经 `<ui-icon name="..." />` 消费（注册表 `components/ui/ui-icon/icons.ts` 唯一出口）。
 - **后端**：NestJS 11 + Prisma 7 + PostgreSQL 17（Node 24 LTS，monorepo 各包 `engines` 锁 `>=24`）；参数校验 zod——schema 为 DTO 类型与校验规则的唯一事实源，经自写全局 ZodValidationPipe 接入。
