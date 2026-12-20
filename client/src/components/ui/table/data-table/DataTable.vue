@@ -15,6 +15,7 @@ import {
   toggleRowSelection,
 } from './selection';
 import { tableThemeVars } from './theme';
+import { snappedLineWidth } from './resize';
 import { useColumnResize } from './use-column-resize';
 import { useTableColumns } from './use-columns';
 import type { DataTableInstance } from './instance';
@@ -233,10 +234,18 @@ function measureHeader(): void {
   headerHeight.value = Math.round(height * 10) / 10;
 }
 
+const dpr = ref(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
+
+function updateDpr(): void {
+  const next = window.devicePixelRatio || 1;
+  if (next !== dpr.value) dpr.value = next;
+}
+
 const rootStyle = computed<CSSProperties>(() => {
   const style: Record<string, string> = {
     ...tableThemeVars,
     '--pt-row-h': `${headerHeight.value}px`,
+    '--pt-resize-line-width': `${snappedLineWidth(dpr.value)}px`,
   };
   if (showSelCol.value) style['--pt-sel-w'] = `${SELECTION_COLUMN_WIDTH}px`;
   if (showIdxCol.value) style['--pt-idx-w'] = `${INDEX_COLUMN_WIDTH}px`;
@@ -244,6 +253,7 @@ const rootStyle = computed<CSSProperties>(() => {
 });
 
 useEventListener(wrapEl, 'scroll', refreshEdges, { passive: true });
+useEventListener(window, 'resize', updateDpr);
 useResizeObserver(wrapEl, refreshEdges);
 useResizeObserver(tableEl, refreshEdges);
 useResizeObserver(theadEl, measureHeader);

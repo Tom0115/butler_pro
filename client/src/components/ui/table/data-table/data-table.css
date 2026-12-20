@@ -196,7 +196,7 @@
 }
 
 .pt-resizer::after {
-  width: var(--n-resizable-size);
+  width: var(--pt-resize-line-width, var(--n-resizable-size));
   height: 50%;
   position: absolute;
   top: 50%;
