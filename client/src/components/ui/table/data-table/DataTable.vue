@@ -316,7 +316,7 @@ const rootStyle = computed<CSSProperties>(() => {
     ...tableThemeVars,
     '--pt-row-h': `${headerHeight.value}px`,
     '--pt-resize-line-width': `${snappedLineWidth(dpr.value)}px`,
-    '--pt-cell-active-ring-width': `${snappedLineWidth(dpr.value)}px`,
+    '--pt-cell-active-ring-width': `${snappedLineWidth(dpr.value, 1)}px`,
   };
   if (showSelCol.value) style['--pt-sel-w'] = `${SELECTION_COLUMN_WIDTH}px`;
   if (showIdxCol.value) style['--pt-idx-w'] = `${INDEX_COLUMN_WIDTH}px`;
