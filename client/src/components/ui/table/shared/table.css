@@ -12,8 +12,10 @@
   --pt-text: var(--bp-ink-body);
   --pt-text-weak: var(--bp-ink-aux);
   --pt-lead-color: var(--bp-ink-secondary);
-  --pt-scroll-thumb: color-mix(in srgb, var(--bp-ink-strong) 25%, transparent);
-  --pt-scroll-thumb-hover: color-mix(in srgb, var(--bp-ink-strong) 40%, transparent);
+  --pt-scroll-lane: color-mix(in srgb, var(--bp-ink-strong) 4%, var(--bp-plane-card));
+  --pt-scroll-thumb: color-mix(in srgb, var(--bp-ink-strong) 30%, transparent);
+  --pt-scroll-thumb-hover: color-mix(in srgb, var(--bp-ink-strong) 48%, transparent);
+  --pt-scroll-thumb-active: color-mix(in srgb, var(--bp-ink-strong) 58%, transparent);
   --pt-scroll-size: 8px;
   --pt-summary-h: 36px;
   --pt-z-pin: 1;

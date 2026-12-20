@@ -11,6 +11,11 @@
   right: 0;
   bottom: var(--pt-scroll-size);
   width: var(--pt-scroll-size);
+  background: linear-gradient(
+    to bottom,
+    transparent 0 var(--pt-row-h),
+    var(--pt-scroll-lane) var(--pt-row-h) 100%
+  );
   pointer-events: auto;
   touch-action: none;
 }
@@ -21,6 +26,7 @@
   right: var(--pt-scroll-size);
   bottom: 0;
   height: var(--pt-scroll-size);
+  background-color: var(--pt-scroll-lane);
   pointer-events: auto;
   touch-action: none;
 }
@@ -31,14 +37,22 @@
   bottom: 0;
   width: var(--pt-scroll-size);
   height: var(--pt-scroll-size);
+  background-color: var(--pt-scroll-lane);
 }
 
 .pt-scroll-thumb {
   position: absolute;
   top: 0;
   left: 0;
-  background: var(--pt-scroll-thumb);
+}
+
+.pt-scroll-thumb::after {
+  content: '';
+  position: absolute;
+  inset: 0 1px;
   border-radius: var(--bp-corner-chip);
+  background-color: var(--pt-scroll-thumb);
+  transition: background-color 0.12s var(--bp-ease-standard);
 }
 
 .pt-scroll-thumb-v {
@@ -51,6 +65,14 @@
   height: 100%;
 }
 
-.pt-scroll-thumb:hover {
-  background: var(--pt-scroll-thumb-hover);
+.pt-scroll-thumb-h::after {
+  inset: 1px 0;
+}
+
+.pt-scroll-thumb:hover::after {
+  background-color: var(--pt-scroll-thumb-hover);
+}
+
+.pt-scroll-thumb:active::after {
+  background-color: var(--pt-scroll-thumb-active);
 }
