@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="Row extends object">
-import { computed, onMounted, ref, watch, type CSSProperties } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
 import { useEventListener, useResizeObserver } from '@vueuse/core';
 import { NCheckbox, NEmpty, NSpin } from 'naive-ui';
 import TableScrollbars from '../shared/TableScrollbars.vue';
@@ -9,6 +9,7 @@ import {
   SELECTION_COLUMN_WIDTH,
   resolveTableLayout,
 } from './columns';
+import { activeCellStillVisible, isSameActiveCell } from './active-cell';
 import {
   pageSelectionPhase,
   togglePageSelection,
@@ -23,6 +24,7 @@ import type {
   DataTableColumn,
   DataTableRowKey,
   DataTableVisibleColumn,
+  TableActiveCell,
   TableColumnAlign,
   TableLayoutItem,
 } from './types';
@@ -67,6 +69,7 @@ const emit = defineEmits<{
   'update:selectedKeys': [keys: string[]];
   rowClick: [row: Row, index: number];
   rowDblclick: [row: Row, index: number, key: string | undefined];
+  cellClick: [row: Row, index: number, columnKey: string];
 }>();
 
 defineSlots<{
@@ -78,6 +81,7 @@ const tableEl = ref<HTMLTableElement | null>(null);
 const theadEl = ref<HTMLTableSectionElement | null>(null);
 const scrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
 const headerHeight = ref(47);
+const activeCell = ref<TableActiveCell | null>(null);
 
 const scrolledX = ref(false);
 const atEndX = ref(true);
@@ -221,6 +225,72 @@ function onRowDblclick(event: MouseEvent, entry: { row: Row; index: number }): v
   emit('rowDblclick', entry.row, entry.index, target?.dataset.col);
 }
 
+const INTERACTIVE_SELECTOR =
+  'button, a, input, textarea, select, label, [role="button"], [contenteditable="true"]';
+
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(INTERACTIVE_SELECTOR) !== null;
+}
+
+function isCellActive(rowKey: string, columnKey: string): boolean {
+  return isSameActiveCell(activeCell.value, rowKey, columnKey);
+}
+
+function onCellClick(
+  event: MouseEvent,
+  entry: { row: Row; index: number; key: string },
+  item: TableLayoutItem<Row>,
+): void {
+  if (item.kind !== 'data' || item.column == null) return;
+  if (isInteractiveTarget(event.target)) return;
+  activeCell.value = { rowKey: entry.key, columnKey: item.key };
+  emit('cellClick', entry.row, entry.index, item.key);
+}
+
+function onDocPointerDown(event: PointerEvent): void {
+  if (event.button !== 0) return;
+  const current = activeCell.value;
+  if (!current) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target) {
+    const td = target.closest<HTMLTableCellElement>('td[data-col]');
+    if (td) {
+      const tr = td.closest<HTMLTableRowElement>('tr');
+      if (tr?.dataset.rowKey === current.rowKey && td.dataset.col === current.columnKey) return;
+    }
+  }
+  activeCell.value = null;
+}
+
+function onDocKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') activeCell.value = null;
+}
+
+let docListening = false;
+
+function syncActiveCellListeners(): void {
+  if (typeof document === 'undefined') return;
+  const shouldListen = activeCell.value !== null;
+  if (shouldListen === docListening) return;
+  docListening = shouldListen;
+  if (shouldListen) {
+    document.addEventListener('pointerdown', onDocPointerDown, true);
+    document.addEventListener('keydown', onDocKeydown, true);
+  } else {
+    document.removeEventListener('pointerdown', onDocPointerDown, true);
+    document.removeEventListener('keydown', onDocKeydown, true);
+  }
+}
+
+watch(activeCell, syncActiveCellListeners);
+
+onBeforeUnmount(() => {
+  if (!docListening) return;
+  document.removeEventListener('pointerdown', onDocPointerDown, true);
+  document.removeEventListener('keydown', onDocKeydown, true);
+  docListening = false;
+});
+
 function refreshEdges(): void {
   const el = wrapEl.value;
   if (!el) return;
@@ -246,6 +316,7 @@ const rootStyle = computed<CSSProperties>(() => {
     ...tableThemeVars,
     '--pt-row-h': `${headerHeight.value}px`,
     '--pt-resize-line-width': `${snappedLineWidth(dpr.value)}px`,
+    '--pt-cell-active-ring-width': `${snappedLineWidth(dpr.value)}px`,
   };
   if (showSelCol.value) style['--pt-sel-w'] = `${SELECTION_COLUMN_WIDTH}px`;
   if (showIdxCol.value) style['--pt-idx-w'] = `${INDEX_COLUMN_WIDTH}px`;
@@ -263,12 +334,27 @@ onMounted(() => {
   measureHeader();
 });
 
+const rowKeysSig = computed(() => JSON.stringify(rowEntries.value.map((entry) => entry.key)));
+const columnKeysSig = computed(() => JSON.stringify(layout.value.dataColumns.map((item) => item.key)));
+
+watch([rowKeysSig, columnKeysSig], () => {
+  const current = activeCell.value;
+  if (!current) return;
+  const rowKeys = rowEntries.value.map((entry) => entry.key);
+  const columnKeys = layout.value.dataColumns.map((item) => item.key);
+  if (!activeCellStillVisible(current, rowKeys, columnKeys)) activeCell.value = null;
+});
+
 const exposed = {
-  getVisibleColumns: (): DataTableVisibleColumn[] =>
-    layout.value.dataColumns.map((item) => ({ key: item.key, title: item.title })),
-  scrollToTop: (): void => {
+  getVisibleColumns(): DataTableVisibleColumn[] {
+    return layout.value.dataColumns.map((item) => ({ key: item.key, title: item.title }));
+  },
+  scrollToTop(): void {
     const el = wrapEl.value;
     if (el) el.scrollTop = 0;
+  },
+  clearActiveCell(): void {
+    activeCell.value = null;
   },
 } satisfies DataTableInstance;
 
@@ -388,6 +474,7 @@ defineExpose(exposed);
               <tr
                 v-for="entry in rowEntries"
                 :key="entry.key"
+                :data-row-key="entry.key"
                 :class="[
                   {
                     'is-selected': selectedSet.has(entry.key),
@@ -434,9 +521,13 @@ defineExpose(exposed);
                     :class="[
                       alignClass(item.align),
                       pinClasses(item, itemIndex),
-                      { 'is-slot': slotOf(item) !== '' },
+                      {
+                        'is-slot': slotOf(item) !== '',
+                        'is-cell-active': isCellActive(entry.key, item.key),
+                      },
                     ]"
                     :style="stickyStyle(item)"
+                    @click="onCellClick($event, entry, item)"
                   >
                     <div class="pt-cell-inner">
                       <slot

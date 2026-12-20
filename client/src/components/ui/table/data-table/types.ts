@@ -50,3 +50,8 @@ export interface TableLayoutItem<Row extends object> {
   column: DataTableColumn<Row> | null;
   resizable: boolean;
 }
+
+export interface TableActiveCell {
+  rowKey: string;
+  columnKey: string;
+}

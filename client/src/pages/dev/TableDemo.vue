@@ -31,6 +31,12 @@
           depth="3"
           class="text-12"
         >
+          激活格 {{ activeCellText }}
+        </n-text>
+        <n-text
+          depth="3"
+          class="text-12"
+        >
           最近双击 {{ lastDblclick }}
         </n-text>
         <n-text
@@ -65,8 +71,7 @@
           :data="demoData"
           :columns="displayColumns"
           :loading="demoLoading"
-          :active-row-key="activeRowKey"
-          @row-click="onRowClick"
+          @cell-click="onCellClick"
           @row-dblclick="onDemoDblclick"
         >
           <template #amount="{ row }">
@@ -200,7 +205,7 @@ const allRows: DemoRow[] = Array.from({ length: 53 }, (_, i) => ({
 const PAGE_SIZE = 20;
 const page = ref(1);
 const selectedKeys = ref<string[]>([]);
-const activeRowKey = ref<string | null>(null);
+const activeCellText = ref('');
 const lastDblclick = ref('');
 const lastAction = ref('');
 const demoLoading = ref(false);
@@ -220,8 +225,8 @@ const visibleColsText = computed(
   () => displayRef.value?.getVisibleColumns().map((column) => column.title).join('、') ?? '',
 );
 
-function onRowClick(row: DemoRow): void {
-  activeRowKey.value = row.id;
+function onCellClick(row: DemoRow, _index: number, columnKey: string): void {
+  activeCellText.value = `${row.name} / ${columnKey}`;
 }
 
 function onDemoDblclick(row: DemoRow, _index: number, key?: string): void {
