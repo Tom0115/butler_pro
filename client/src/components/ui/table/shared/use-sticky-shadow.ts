@@ -39,7 +39,7 @@ export function useStickyShadow<Col extends { key: string }>(options: {
     if (!el || !options.rootEl.value) return;
     const atStart = el.scrollLeft <= 0;
     const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
-    options.rootEl.value.classList.toggle('is-scroll-start', !atStart);
+    options.rootEl.value.classList.toggle('is-scrolled', !atStart);
     options.rootEl.value.classList.toggle('is-scroll-end', atEnd);
   }
 

@@ -508,8 +508,8 @@
   transition: box-shadow 0.2s var(--bp-ease-standard);
 }
 
-.pt-root.is-scroll-start .pt-table th.is-pin-left-edge::after,
-.pt-root.is-scroll-start .pt-table td.is-pin-left-edge::after {
+.pt-root.is-scrolled .pt-table th.is-pin-left-edge::after,
+.pt-root.is-scrolled .pt-table td.is-pin-left-edge::after {
   box-shadow: inset 12px 0 8px -12px color-mix(in srgb, var(--bp-ink-strong) 18%, transparent);
 }
 
