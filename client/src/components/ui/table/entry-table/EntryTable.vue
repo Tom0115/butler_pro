@@ -391,6 +391,7 @@ defineExpose(exposed);
                           columnLayout.nextColIsEndPinned(col),
                       }"
                       tabindex="-1"
+                      @click.stop
                       @pointerdown="
                         columnLayout.resize.onResizeStart(
                           $event,
