@@ -114,9 +114,26 @@
   overflow: hidden;
   border: 1px solid var(--pt-border-weak);
   border-radius: var(--bp-corner-container);
-  background: var(--bp-plane-card);
+  background: linear-gradient(
+    to bottom,
+    var(--pt-th-bg) 0 calc(var(--pt-row-h) - 1px),
+    var(--pt-hairline) calc(var(--pt-row-h) - 1px) var(--pt-row-h),
+    var(--bp-plane-card) var(--pt-row-h) 100%
+  );
   box-sizing: border-box;
   padding: 0 var(--pt-scroll-size) var(--pt-scroll-size) 0;
+}
+
+.pt-body::after {
+  content: '';
+  position: absolute;
+  top: var(--pt-row-h);
+  right: var(--pt-scroll-size);
+  bottom: var(--pt-scroll-size);
+  width: 1px;
+  background: var(--pt-hairline);
+  pointer-events: none;
+  z-index: var(--pt-z-th);
 }
 
 .pt-root.has-summary .pt-body {

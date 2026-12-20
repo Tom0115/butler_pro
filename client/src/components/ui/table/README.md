@@ -84,7 +84,8 @@ EntryTable（开单范式）：
 - 排序三态 asc→desc→无；数值列（canonical 字符串）不必给 sortValue——basic 比较器对纯数字字符串按数值比；纯文本列给 `sortFn:'text'`。remote 只外抛。
 - 固定列 `fixed:'left'|'right'` 必须定宽（确定像素宽，缺省/非像素宽在 dev 报错并按 `MIN_COLUMN_WIDTH` 回退，不再静默按 0 偏移）；声明式 `fixed` 是初始固定态，面板可改，重置回声明态；右固定列手柄挂左缘方向取反；面板三分区拖列跨区即固定（宽度 cap 拖入即拒）；`hideable:false` 列恒显且面板偏好永不压住业务显隐（load/save 双向过滤愈合）。
 - 高度契约：DataTable 默认 `height:100%`，父容器必须给出确定高度（`flex-1 min-h-0` 链）或显式传 `height` / `maxHeight`；EntryTable 默认 `height:auto` 按内容，`maxHeight` / `height` 控制上限（不再使用 `100dvh` 魔法数；弹层/抽屉内由外层或显式 prop 给高度）。
-- 滚动与行视觉：滚动条轨道是独立层（`.pt-scrollbars`，8px 槽位恒保留，thumb 可拖可点轨道，原生滚动仍驱动 `.pt-wrap`）；翻页/排序/页大小变化回顶（`scroll-policy` 锚点），数据/列变化钳制并刷新阴影与轨道；行背景由 `tr` 上的 `--pt-row-bg` 统一下发给普通/固定/前导格（选中/激活/命中/悬停不再复制固定列选择器）；层级统一走 `--pt-z-pin/th/th-pin/overlay`（禁止散写 z-index 数字）；无汇总时最后一行保留 `td` 底部分隔线（与普通行同档，滚动槽留白在其下方），DataTable 带汇总时末行不叠线、EntryTable 汇总态沿用既有末行线。
+- 滚动与行视觉：滚动条轨道是独立层（`.pt-scrollbars`，8px 槽位恒保留，thumb 可拖可点轨道，原生滚动仍驱动 `.pt-wrap`）；右槽顶带随表头贯通（`.pt-body` 顶部渐变对齐 th 底线），槽缘有 1px 收口线（`.pt-body::after`，表头下方、横槽上方）——分隔线/行高亮在槽缘收口，槽读作导轨区；翻页/排序/页大小变化回顶（`scroll-policy` 锚点），数据/列变化钳制并刷新阴影与轨道。
+- 行背景由 `tr` 上的 `--pt-row-bg` 统一下发给普通/固定/前导格（选中/激活/命中/悬停不再复制固定列选择器）；层级统一走 `--pt-z-pin/th/th-pin/overlay`（禁止散写 z-index 数字）；无汇总时最后一行保留 `td` 底部分隔线（与普通行同档，滚动槽留白在其下方），DataTable 带汇总时末行不叠线、EntryTable 汇总态沿用既有末行线。
 - 持久化：`butler.table.v1:<persistenceKey>`，schema `{v:1, widths, order, visibility}` + zod 兜脏；固定态不持久化；列集变更换 persistence-key 版本号。
 - entry 键盘流：Enter/Tab 跳格、Shift 反向、↑↓ 跨行同列、←→ 边界、Ctrl+D 抄空行、Esc 两段（先关候选再退编辑）；候选层"表格管机制消费方管内容"（`defineSuggest<Item, Row>()`），几何定位 floating-ui（上翻/钳高/逐帧跟随），滚动即关。
 - 基线视同空四面同源（`isBaselineValue` 数值比较 + `baselineBlankWhen` 谓词）：浏览留白、警示豁免、编辑初值从空、候选有值判定与 Ctrl+D 空行判定。
