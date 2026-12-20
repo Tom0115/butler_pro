@@ -26,6 +26,11 @@ function inputOf(axis: Axis): ScrollbarInput {
 const verticalThumb = computed(() => scrollThumbGeometry(inputOf('vertical')));
 const horizontalThumb = computed(() => scrollThumbGeometry(inputOf('horizontal')));
 
+function headerHeightOf(el: HTMLElement): number {
+  const px = Number.parseFloat(getComputedStyle(el).getPropertyValue('--pt-row-h'));
+  return Number.isFinite(px) ? px : 0;
+}
+
 function measure(): void {
   const el = props.wrapEl;
   if (!el) {
@@ -33,9 +38,10 @@ function measure(): void {
     horizontalState.value = { viewport: 0, content: 0, offset: 0 };
     return;
   }
+  const header = headerHeightOf(el);
   verticalState.value = {
-    viewport: el.clientHeight,
-    content: el.scrollHeight,
+    viewport: Math.max(0, el.clientHeight - header),
+    content: Math.max(0, el.scrollHeight - header),
     offset: el.scrollTop,
   };
   horizontalState.value = {

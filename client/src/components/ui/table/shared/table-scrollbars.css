@@ -7,7 +7,7 @@
 
 .pt-scroll-v {
   position: absolute;
-  top: 0;
+  top: var(--pt-row-h);
   right: 0;
   bottom: var(--pt-scroll-size);
   width: var(--pt-scroll-size);
