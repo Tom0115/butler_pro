@@ -149,3 +149,28 @@ test('resolveTableLayout 空列集返回空 items', () => {
   assert.equal(layout.totalWidth, 0);
   assert.equal(layout.fillerIndex, -1);
 });
+
+test('resolveGridBorders 边界归属：非右固定末列无线、filler 无线、右固定列左侧线', async () => {
+  const { resolveGridBorders } = await import('./columns');
+  assert.deepEqual(
+    resolveGridBorders([
+      { kind: 'select', pin: 'left' },
+      { kind: 'index', pin: 'left' },
+      { kind: 'data', pin: 'left' },
+      { kind: 'data', pin: null },
+      { kind: 'data', pin: null },
+      { kind: 'filler', pin: null },
+      { kind: 'data', pin: 'right' },
+      { kind: 'data', pin: 'right' },
+    ]),
+    ['right', 'right', 'right', 'right', null, null, 'left', 'left'],
+  );
+  assert.deepEqual(
+    resolveGridBorders([
+      { kind: 'data', pin: null },
+      { kind: 'data', pin: null },
+      { kind: 'filler', pin: null },
+    ]),
+    ['right', null, null],
+  );
+});

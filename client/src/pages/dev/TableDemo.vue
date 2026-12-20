@@ -57,6 +57,18 @@
         >
           {{ demoEmpty ? '恢复数据' : '模拟空数据' }}
         </n-button>
+        <n-button
+          size="tiny"
+          @click="cellHighlightOn = !cellHighlightOn"
+        >
+          {{ cellHighlightOn ? '关闭描框' : '开启描框' }}
+        </n-button>
+        <n-button
+          size="tiny"
+          @click="gridLinesOn = !gridLinesOn"
+        >
+          {{ gridLinesOn ? '关闭网格线' : '开启网格线' }}
+        </n-button>
       </div>
       <div class="h-80">
         <data-table
@@ -71,6 +83,8 @@
           :data="demoData"
           :columns="displayColumns"
           :loading="demoLoading"
+          :cell-highlight="cellHighlightOn"
+          :grid-lines="gridLinesOn"
           @cell-click="onCellClick"
           @row-dblclick="onDemoDblclick"
         >
@@ -210,6 +224,8 @@ const lastDblclick = ref('');
 const lastAction = ref('');
 const demoLoading = ref(false);
 const demoEmpty = ref(false);
+const cellHighlightOn = ref(true);
+const gridLinesOn = ref(false);
 const displayRef = ref<DataTableInstance | null>(null);
 
 const pageCount = computed(() => Math.max(1, Math.ceil(allRows.length / PAGE_SIZE)));

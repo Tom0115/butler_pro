@@ -7,6 +7,7 @@ import ColumnSettings from './ColumnSettings.vue';
 import {
   INDEX_COLUMN_WIDTH,
   SELECTION_COLUMN_WIDTH,
+  resolveGridBorders,
   resolveTableLayout,
 } from './columns';
 import { activeCellStillVisible, isSameActiveCell } from './active-cell';
@@ -46,6 +47,8 @@ const props = withDefaults(
     rowClass?: (row: Row) => string | undefined;
     showIndex?: boolean;
     startIndex?: number;
+    cellHighlight?: boolean;
+    gridLines?: boolean;
     columnSettings?: boolean;
     persistenceKey?: string;
   }>(),
@@ -60,6 +63,8 @@ const props = withDefaults(
     rowClass: undefined,
     showIndex: false,
     startIndex: 1,
+    cellHighlight: false,
+    gridLines: false,
     columnSettings: true,
     persistenceKey: undefined,
   },
@@ -103,6 +108,8 @@ const effectiveWidths = computed<Record<string, number>>(() => {
 });
 
 const showSelCol = computed(() => props.selectable === true);
+const highlightEnabled = computed(() => props.cellHighlight === true);
+
 const showIdxCol = computed(
   () => props.showIndex === true || (props.columnSettings === true && props.columns.length > 0),
 );
@@ -119,6 +126,15 @@ const layout = computed(() =>
     showIndex: showIdxCol.value,
   }),
 );
+
+const gridSides = computed(() => resolveGridBorders(layout.value.items));
+
+function gridClasses(itemIndex: number): Record<string, boolean> {
+  const side = gridSides.value[itemIndex];
+  if (side === 'left') return { 'is-grid-left': true };
+  if (side === 'right') return { 'is-grid-right': true };
+  return {};
+}
 
 let warnedMissingKey = false;
 const reportedDuplicateKeys = new Set<string>();
@@ -235,7 +251,7 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 }
 
 function isCellActive(rowKey: string, columnKey: string): boolean {
-  return isSameActiveCell(activeCell.value, rowKey, columnKey);
+  return highlightEnabled.value && isSameActiveCell(activeCell.value, rowKey, columnKey);
 }
 
 function onCellPointerDown(
@@ -243,6 +259,7 @@ function onCellPointerDown(
   entry: { row: Row; index: number; key: string },
   item: TableLayoutItem<Row>,
 ): void {
+  if (!highlightEnabled.value) return;
   if (event.button !== 0) return;
   if (item.kind !== 'data' || item.column == null) return;
   if (isInteractiveTarget(event.target)) return;
@@ -282,7 +299,7 @@ let docListening = false;
 
 function syncActiveCellListeners(): void {
   if (typeof document === 'undefined') return;
-  const shouldListen = activeCell.value !== null;
+  const shouldListen = highlightEnabled.value && activeCell.value !== null;
   if (shouldListen === docListening) return;
   docListening = shouldListen;
   if (shouldListen) {
@@ -294,7 +311,10 @@ function syncActiveCellListeners(): void {
   }
 }
 
-watch(activeCell, syncActiveCellListeners);
+watch(highlightEnabled, (enabled) => {
+  if (!enabled) activeCell.value = null;
+});
+watch([activeCell, highlightEnabled], syncActiveCellListeners);
 
 onBeforeUnmount(() => {
   if (!docListening) return;
@@ -329,6 +349,7 @@ const rootStyle = computed<CSSProperties>(() => {
     '--pt-row-h': `${headerHeight.value}px`,
     '--pt-resize-line-width': `${snappedLineWidth(dpr.value)}px`,
     '--pt-cell-active-ring-width': `${snappedLineWidth(dpr.value, 1)}px`,
+    '--pt-grid-line-width': `${snappedLineWidth(dpr.value, 1)}px`,
   };
   if (showSelCol.value) style['--pt-sel-w'] = `${SELECTION_COLUMN_WIDTH}px`;
   if (showIdxCol.value) style['--pt-idx-w'] = `${INDEX_COLUMN_WIDTH}px`;
@@ -379,6 +400,7 @@ defineExpose(exposed);
     :class="{
       'is-auto': height === 'auto',
       'is-loading': loading,
+      'is-grid-lines': gridLines,
       'is-scrolled-x': scrolledX,
       'is-scroll-end-x': atEndX,
     }"
@@ -422,7 +444,7 @@ defineExpose(exposed);
                   <th
                     v-if="item.kind === 'select'"
                     class="pt-lead pt-sel-head"
-                    :class="pinClasses(item, itemIndex)"
+                    :class="[pinClasses(item, itemIndex), gridClasses(itemIndex)]"
                     :style="stickyStyle(item)"
                   >
                     <n-checkbox
@@ -435,7 +457,7 @@ defineExpose(exposed);
                   <th
                     v-else-if="item.kind === 'index'"
                     class="pt-lead pt-idx"
-                    :class="pinClasses(item, itemIndex)"
+                    :class="[pinClasses(item, itemIndex), gridClasses(itemIndex)]"
                     :style="stickyStyle(item)"
                   >
                     <column-settings
@@ -456,7 +478,7 @@ defineExpose(exposed);
                   <th
                     v-else
                     class="pt-th"
-                    :class="[alignClass(item.align), pinClasses(item, itemIndex)]"
+                    :class="[alignClass(item.align), pinClasses(item, itemIndex), gridClasses(itemIndex)]"
                     :style="stickyStyle(item)"
                   >
                     <div class="pt-th-comp">
@@ -504,7 +526,7 @@ defineExpose(exposed);
                   <td
                     v-if="item.kind === 'select'"
                     class="pt-lead pt-sel-cell"
-                    :class="pinClasses(item, itemIndex)"
+                    :class="[pinClasses(item, itemIndex), gridClasses(itemIndex)]"
                     :style="stickyStyle(item)"
                     @click.stop
                     @dblclick.stop
@@ -517,7 +539,7 @@ defineExpose(exposed);
                   <td
                     v-else-if="item.kind === 'index'"
                     class="pt-lead pt-idx"
-                    :class="pinClasses(item, itemIndex)"
+                    :class="[pinClasses(item, itemIndex), gridClasses(itemIndex)]"
                     :style="stickyStyle(item)"
                   >
                     <span class="pt-idx-num">{{ startIndexValue + entry.index }}</span>
@@ -533,6 +555,7 @@ defineExpose(exposed);
                     :class="[
                       alignClass(item.align),
                       pinClasses(item, itemIndex),
+                      gridClasses(itemIndex),
                       {
                         'is-slot': slotOf(item) !== '',
                         'is-cell-active': isCellActive(entry.key, item.key),

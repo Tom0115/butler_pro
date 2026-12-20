@@ -1,6 +1,7 @@
 import type {
   DataTableColumn,
   TableColumnFixed,
+  TableItemKind,
   TableLayoutItem,
   TablePersistedState,
 } from './types';
@@ -219,4 +220,24 @@ export function resolveTableLayout<Row extends object>(
     visibleKeys,
     duplicateKeys,
   };
+}
+
+export type GridBorderSide = 'left' | 'right' | null;
+
+export interface GridBorderItem {
+  kind: TableItemKind;
+  pin: TableColumnFixed | null;
+}
+
+export function resolveGridBorders(items: readonly GridBorderItem[]): GridBorderSide[] {
+  let lastNonRight = -1;
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]!;
+    if (item.kind !== 'filler' && item.pin !== 'right') lastNonRight = index;
+  }
+  return items.map((item, index) => {
+    if (item.kind === 'filler') return null;
+    if (item.pin === 'right') return index > 0 ? 'left' : null;
+    return index === lastNonRight ? null : 'right';
+  });
 }

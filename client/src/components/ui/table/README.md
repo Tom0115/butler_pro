@@ -38,10 +38,10 @@ shared/TableScrollbars.vue + core/scrollbar.ts：两表共用的滚动条组件�
 2. **列宽全部确定性像素**：`width` 缺省 120、`minWidth` 缺省 60、上限 2000；`resolveTableLayout` 是唯一几何事实源——`colgroup` 宽度、sticky 偏移、`min-width`、filler 位置与总宽同源派生；**不做 DOM 量宽、字体基线、canvas 自动量宽**。
 3. **选择受控**：`selectedKeys` 进、`update:selectedKeys` 出；不传即未选中；表头复选框只切换**当前页行 key**（含半选态）；跨页保留与清理归页面。
 4. **列宽/显隐归表格并持久化 v2**：`butler.table.v2:<persistenceKey>` 只存 `{v:2,widths,visibility}`；拖宽松手、显隐切换、重置同步落盘；固定态来自列声明，不持久化。
-5. **视觉全量对齐 Naive DataTable**：`theme.ts` 运行时从公共 `lightTheme.DataTable`/`Scrollbar` + 项目 `naiveThemeOverrides.common` 解析 CSS 变量，样式表只消费变量；边框/背景/hover/圆角/字号行高/padding/固定列阴影/拖宽手柄/空态/加载/滚动条与 App 内真实 NDataTable 同值。配置按列表用法固定：无外框（贴 ListShell 白面）、single-line 无竖线、保留末行底线、medium（12px padding、14px/1.6 行高；文本格默认单行省略，不换行不压缩行高）。行高自适应，表头高度由 `ResizeObserver` 写入 `--pt-row-h`。
+5. **视觉全量对齐 Naive DataTable**：`theme.ts` 运行时从公共 `lightTheme.DataTable`/`Scrollbar` + 项目 `naiveThemeOverrides.common` 解析 CSS 变量，样式表只消费变量；边框/背景/hover/圆角/字号行高/padding/固定列阴影/拖宽手柄/空态/加载/滚动条与 App 内真实 NDataTable 同值。配置按列表用法固定：无外框（贴 ListShell 白面）、默认 single-line 无竖线（`grid-lines` 可开启 1px 全网格竖线，默认关）、保留末行底线、medium（12px padding、14px/1.6 行高；文本格默认单行省略，不换行不压缩行高）。行高自适应，表头高度由 `ResizeObserver` 写入 `--pt-row-h`。
 6. **滚动单容器 + 悬浮滚动条**：`.pt-wrap` 全宽原生滚动（wheel/键盘/触摸/焦点）并隐藏原生滚动条视觉；不再预留槽位，表头/行/hover/选中背景通栏到边；`.pt-scrollbars` 按 Naive Scrollbar 变量画 5px 透明轨 + 4px 圆角 thumb，`trigger="hover"`（鼠标进入 `.pt-body` 显示、离开 0.2s 淡出、拖拽/点轨期间保持显示，隐藏时轨道 `pointer-events:none`），纵向从表头下沿起；保留 thumb 拖拽与点轨跳转；边缘阴影只看滚动容器 class（`is-scrolled-x` / `is-scroll-end-x`）；拖宽改状态，不直接写 DOM，sticky 偏移自动跟随。EntryTable 未传 `trigger` 保持常显（旧 8px 槽位默认）。
 7. **slot 与行事件**：`#<key>` 作用域 `{ row, index }`，格内衬来自 Naive `tdPadding`；`bleed` 已取消，贴边内容由页面自担；插槽按钮点击自行 `@click.stop`（勾选列已内置阻止冒泡）；`rowKey` 必填且统一拼成 string。
-8. **单元格高亮（单点高亮、点外即消）**：组件内部自持 `activeCell = { rowKey, columnKey }`（不持久化、不做受控 prop）；数据 `td` 在 `pointerdown` 即切换高亮（与外部监听同一事件内原子更新，切换无空窗不闪烁；忽略交互控件），`click` 只外抛 `cellClick`；`document` 捕获阶段 `pointerdown` 监听当前有高亮时临时挂载，点高亮格外/表头/空白/滚动条/页面其他处即清除，Esc 也清除；数据刷新同行同列仍在则保留，行或列消失自动清理；expose `clearActiveCell()`。描边用 `td` inset `box-shadow` + 设备像素对齐宽度，不动布局/z-index。
+8. **单元格高亮（单点高亮、点外即消；默认关闭）**：`cell-highlight` 默认 false，开启后组件内部自持 `activeCell = { rowKey, columnKey }`（不持久化、不做受控 prop）；数据 `td` 在 `pointerdown` 即切换高亮（与外部监听同一事件内原子更新，切换无空窗不闪烁；忽略交互控件），`click` 只外抛 `cellClick`（不受开关影响）；`document` 捕获阶段 `pointerdown` 监听当前有高亮时临时挂载，点高亮格外/表头/空白/滚动条/页面其他处即清除，Esc 也清除；数据刷新同行同列仍在则保留，行或列消失自动清理；关闭开关或卸载会清空高亮并解绑监听；expose `clearActiveCell()`。描边用 `td` inset `box-shadow` + 设备像素对齐宽度，不动布局/z-index。
 
 ## 4. 最小示例
 
@@ -73,7 +73,7 @@ EntryTable（开单范式）：
 
 ## 5. API 速览
 
-**DataTable props**：`data: readonly Row[]` / `columns: DataTableColumn<Row>[]` / `rowKey`（必填：字段名字符串或函数，结果统一 string） / `caption` / `loading` / `empty` / `height: 'fill' | 'auto'`（默认 `fill`，填满父容器并内部纵横滚动；`auto` 按内容高度、无纵向滚动、仅横向滚动） / `selectable` / `selectedKeys`（受控，可 `v-model:selected-keys`） / `activeRowKey`（主从联动高亮） / `rowClass` / `showIndex` / `startIndex`（默认 1） / `columnSettings`（默认 true，入口住序号列；`columns` 为空时不显示序号列） / `persistenceKey`。
+**DataTable props**：`data: readonly Row[]` / `columns: DataTableColumn<Row>[]` / `rowKey`（必填：字段名字符串或函数，结果统一 string） / `caption` / `loading` / `empty` / `height: 'fill' | 'auto'`（默认 `fill`，填满父容器并内部纵横滚动；`auto` 按内容高度、无纵向滚动、仅横向滚动） / `selectable` / `selectedKeys`（受控，可 `v-model:selected-keys`） / `activeRowKey`（主从联动高亮） / `rowClass` / `showIndex` / `startIndex`（默认 1） / `cellHighlight`（默认 false，点击数据格描框；不影响 `cellClick`） / `gridLines`（默认 false，1px 全网格竖线；不画填充列与外框） / `columnSettings`（默认 true，入口住序号列；`columns` 为空时不显示序号列） / `persistenceKey`。
 
 **DataTable emits**：`update:selectedKeys(keys)` / `rowClick(row, index)` / `rowDblclick(row, index, columnKey)`（列 key 从 `data-col` 读取，非数据格为 `undefined`） / `cellClick(row, index, columnKey)`（仅数据格、非交互控件点击，先更新高亮再外抛）。
 
@@ -104,7 +104,8 @@ EntryTable（开单范式）：
 - **DataTable 持久化清洗**：读取 zod 校验失败回退默认；未知 key 丢弃、宽度取整钳制、非 `hideable` 列忽略偏好；全隐藏时回退到首列规则（`hideable:false` 恒显优先）。
 - **DataTable 高度契约**：`height="fill"`（默认）根 `height:100%`，父容器必须给出确定高度（ListShell 内容区 `flex-1 min-h-0` 链）；`height="auto"` 按内容撑开，无纵向滚动、纵向轨道隐藏、横向仍走悬浮滚动条；空态/loading 在 fill 下覆盖表体区，在 auto 下以静态区块位于表头下方。
 - **DataTable 状态**：loading 保留旧行并将表格内容降为 `opacityLoading`（pointer-events none）；空数据且非 loading 显示 `n-empty`；行 key 缺失或为空在 dev 报 `console.error` 并退回下标（生产兜底）；列 key 重复在 dev 报错一次。无自定义 ARIA/role，仅保留 `caption`（sr-only）与 `<th>` 语义。普通文本格默认单行（`white-space: nowrap` + `overflow: hidden` + `text-overflow: ellipsis`），超出列宽出省略号；`title` 挂在按内容宽度收缩的 `.pt-text` 上，只有指针落在文字本体才出原生提示，单元格空白/内边距区不触发；对齐仍由单元格 `justify-content` 控制。表头标题同样单行省略并挂 `title`，水平对齐继续跟随列 `align`（不强制居中），左右 `padding` 对称且不被拖宽手柄占用。
-- **DataTable 单元格描框**：`.pt-cell.is-cell-active` 用 `box-shadow: inset 0 0 0 var(--pt-cell-active-ring-width) var(--n-th-icon-color-active)`（品牌主色即 `--bp-primary` 同源；1px 视觉、宽度 `snappedLineWidth(dpr, 1)` 对齐整数设备像素），不加底色、不改列宽行高、即时出现；`button/a/input/textarea/select/label/[role=button]/[contenteditable]` 点击不激活且不触发 `cellClick`；高亮格内交互控件点击保持高亮；全局监听只在有高亮时挂载并在清除/卸载时移除。
+- **DataTable 单元格描框**：`cell-highlight` 默认 false；开启后 `.pt-cell.is-cell-active` 用 `box-shadow: inset 0 0 0 var(--pt-cell-active-ring-width) var(--n-th-icon-color-active)`（品牌主色即 `--bp-primary` 同源；1px 视觉、宽度 `snappedLineWidth(dpr, 1)` 对齐整数设备像素），不加底色、不改列宽行高、即时出现；`button/a/input/textarea/select/label/[role=button]/[contenteditable]` 点击不激活且不触发 `cellClick`；高亮格内交互控件点击保持高亮；全局监听只在“开关开启且有高亮”时挂载并在关闭/清除/卸载时移除。
+- **DataTable 网格线**：`grid-lines` 默认 false；开启时根节点 `is-grid-lines`，按 `resolveGridBorders` 给真实列边界画 `--pt-grid-line-width`（DPR 对齐 1px）`--n-border-color` 竖线：非右固定列右缘（最后一列非右固定列除外）、右固定列左缘、filler 不画；外框仍由 ListShell 负责；不改列几何与 sticky 偏移。
 - **EntryTable 既有契约**（未改动）：派生列 `emptyDefault` / `baselineBlankWhen` 基线视同空四面同源；`lockWidth` 定宽硬锁；排序/面板/固定列/滚动/持久化 v1 等沿用 `core/`+`shared/` 旧实现；高度默认 `auto`，`maxHeight`/`height` 控上限；entry 键盘流 Enter/Tab 跳格、Shift 反向、↑↓ 跨行同列、←→ 边界、Ctrl+D 抄空行、Esc 两段；候选层浮层定位/逐帧跟随/滚动即关；slot 格默认吃格内衬，`bleed:true` 贴边自理。
 
 ## 7. 虚拟滚动扩展点（未实现）

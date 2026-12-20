@@ -110,6 +110,7 @@
   text-align: start;
   box-sizing: border-box;
   background-color: var(--n-th-color);
+  border: 0 solid var(--n-border-color);
   border-bottom: 1px solid var(--n-border-color);
   color: var(--n-th-text-color);
   font-weight: var(--n-th-font-weight);
@@ -124,7 +125,7 @@
   padding: var(--n-td-padding);
   vertical-align: middle;
   box-sizing: border-box;
-  border: none;
+  border: 0 solid var(--n-border-color);
   background-color: var(--pt-row-bg, var(--n-td-color));
   background-clip: padding-box;
   color: var(--n-td-text-color);
@@ -223,6 +224,16 @@
 .pt-resizer:hover::after,
 .pt-resizer.is-resizing::after {
   background-color: var(--n-th-icon-color-active);
+}
+
+.pt-root.is-grid-lines .pt-table th.is-grid-right,
+.pt-root.is-grid-lines .pt-table td.is-grid-right {
+  border-right: var(--pt-grid-line-width, 1px) solid var(--n-border-color);
+}
+
+.pt-root.is-grid-lines .pt-table th.is-grid-left,
+.pt-root.is-grid-lines .pt-table td.is-grid-left {
+  border-left: var(--pt-grid-line-width, 1px) solid var(--n-border-color);
 }
 
 .pt-table th.pt-filler,
