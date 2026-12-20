@@ -1,6 +1,7 @@
 .pt-scrollbars {
   position: absolute;
   inset: 0;
+  z-index: var(--pt-z-scroll, 4);
   pointer-events: none;
   user-select: none;
 }

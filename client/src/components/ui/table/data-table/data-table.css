@@ -5,6 +5,7 @@
   --pt-z-pin: 1;
   --pt-z-th: 2;
   --pt-z-th-pin: 3;
+  --pt-z-scroll: 4;
   --pt-z-overlay: 5;
   --pt-scroll-bar-size: var(--n-scrollbar-width);
   --pt-scroll-v-top: calc(var(--pt-row-h) + var(--pt-scroll-v-top-inset, 2px));
