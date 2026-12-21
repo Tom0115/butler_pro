@@ -73,7 +73,7 @@
   z-index: auto;
   flex: none;
   width: 100%;
-  height: calc(var(--pt-scroll-bar-size, 8px) + 6px);
+  height: calc(var(--pt-scroll-bar-size, 8px) + 7px);
   box-sizing: border-box;
   background-color: var(--n-td-color, transparent);
   pointer-events: auto;
@@ -83,4 +83,33 @@
   top: 3px;
   bottom: 3px;
   height: auto;
+}
+
+.pt-scrollbars.is-strip.is-axis-vertical {
+  width: calc(var(--pt-scroll-bar-size, 8px) + 7px);
+  height: auto;
+  align-self: stretch;
+  border-left: 1px solid var(--bp-line-hairline, transparent);
+  pointer-events: auto;
+}
+
+.pt-scrollbars.is-strip.is-axis-vertical::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--pt-row-h, 34px);
+  background-color: var(--n-th-color, transparent);
+  border-bottom: 1px solid var(--n-border-color, transparent);
+}
+
+.pt-scrollbars.is-strip.is-axis-vertical .pt-scroll-v {
+  top: calc(var(--pt-row-h, 34px) + 3px);
+  right: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: auto;
+  height: auto;
+  z-index: 1;
 }

@@ -1,8 +1,8 @@
 .pt-root.mode-entry {
   --pt-entry-row-h: 34px;
   --pt-cell-pad-x: 8px;
-  --pt-entry-strip-h: calc(var(--pt-scroll-bar-size, 8px) + 6px);
-  --pt-scroll-v-bottom: calc(var(--pt-entry-strip-h) + var(--pt-scroll-v-bottom-inset, 2px));
+  --pt-scroll-bar-size: 10px;
+  --pt-scroll-thumb-radius: 5px;
   height: auto;
 }
 
@@ -21,17 +21,27 @@
   border-bottom-right-radius: 0;
 }
 
-.pt-root.mode-entry.is-auto .pt-body {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
+.pt-root.mode-entry.is-auto .pt-body,
+.pt-root.mode-entry.is-auto .pt-main,
 .pt-root.mode-entry.is-auto .pt-viewport {
   flex: 1 1 auto;
   min-height: 0;
 }
 
-.pt-root.mode-entry.is-auto .pt-wrap {
+.pt-root.mode-entry .pt-main {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pt-root.mode-entry .pt-viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pt-root.mode-entry .pt-wrap {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
@@ -182,7 +192,7 @@
   gap: 4px;
 }
 
-.pt-root.mode-entry .pt-scrollbars.is-strip {
+.pt-root.mode-entry .pt-scrollbars.is-strip:not(.is-axis-vertical) {
   border-top: 1px solid var(--bp-line-hairline);
 }
 

@@ -16,6 +16,7 @@ export interface ScrollThumbGeometry {
 }
 
 export const MIN_SCROLLBAR_THUMB = 24;
+const OVERFLOW_EPSILON = 1;
 
 function maxScrollOf(viewport: number, content: number): number {
   return Math.max(0, content - viewport);
@@ -27,7 +28,7 @@ function clampNumber(value: number, min: number, max: number): number {
 
 export function scrollThumbGeometry(input: ScrollbarInput): ScrollThumbGeometry {
   const maxScroll = maxScrollOf(input.viewport, input.content);
-  if (input.viewport <= 0 || input.track <= 0 || maxScroll <= 0) {
+  if (input.viewport <= 0 || input.track <= 0 || maxScroll <= OVERFLOW_EPSILON) {
     return { visible: false, size: 0, offset: 0 };
   }
   const minSize = Math.min(input.track, Math.max(1, input.minThumb ?? MIN_SCROLLBAR_THUMB));

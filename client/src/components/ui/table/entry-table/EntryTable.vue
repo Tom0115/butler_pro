@@ -11,7 +11,7 @@ import {
 } from 'vue';
 import { useEventListener, useResizeObserver } from '@vueuse/core';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
-import { clampColumnWidth, resolveTableLayout } from '../data-table/columns';
+import { clampColumnWidth, resolveGridBorders, resolveTableLayout } from '../data-table/columns';
 import { snappedLineWidth } from '../data-table/resize';
 import { tableThemeVars } from '../data-table/theme';
 import { useColumnResize } from '../data-table/use-column-resize';
@@ -251,6 +251,15 @@ const layout = computed(() =>
     indexWidth: ENTRY_INDEX_WIDTH,
   }),
 );
+
+const gridSides = computed(() => resolveGridBorders(layout.value.items));
+
+function gridClasses(itemIndex: number): Record<string, boolean> {
+  const side = gridSides.value[itemIndex];
+  if (side === 'left') return { 'is-grid-left': true };
+  if (side === 'right') return { 'is-grid-right': true };
+  return {};
+}
 
 const displayColumns = computed<EntryColumn<Line>[]>(() =>
   layout.value.dataColumns
@@ -822,6 +831,8 @@ const rootStyle = computed<CSSProperties>(() => {
     '--pt-row-h': `${headerHeight.value}px`,
     '--pt-resize-line-width': `${snappedLineWidth(dpr.value)}px`,
     '--pt-entry-active-ring-width': `${snappedLineWidth(dpr.value, 1)}px`,
+    '--pt-grid-line-width': `${snappedLineWidth(dpr.value, 1)}px`,
+    '--pt-border-line-width': `${snappedLineWidth(dpr.value, 1)}px`,
     '--pt-idx-w': `${ENTRY_INDEX_WIDTH}px`,
   };
   return style as CSSProperties;
@@ -838,12 +849,28 @@ useResizeObserver(wrapEl, refreshEdges);
 useResizeObserver(tableEl, refreshEdges);
 useResizeObserver(theadEl, measureHeader);
 
-watch(
-  headerHeight,
-  () => {
+function refreshScrollbars(): void {
+  void nextTick(() => {
     vScrollbarsRef.value?.refresh();
     hScrollbarsRef.value?.refresh();
-  },
+    void nextTick(() => {
+      vScrollbarsRef.value?.refresh();
+      hScrollbarsRef.value?.refresh();
+    });
+  });
+}
+
+watch(headerHeight, refreshScrollbars, { flush: 'post' });
+
+watch(
+  [
+    () => rowEntries.value.length,
+    () => layout.value.totalWidth,
+    () => layout.value.items.length,
+    () => props.maxHeight,
+    () => props.height,
+  ],
+  refreshScrollbars,
   { flush: 'post' },
 );
 
@@ -851,6 +878,7 @@ onMounted(() => {
   refreshEdges();
   measureHeader();
   updateDpr();
+  refreshScrollbars();
 });
 
 onBeforeUnmount(() => {
@@ -873,7 +901,7 @@ defineExpose(exposed);
 <template>
   <div
     ref="rootEl"
-    class="pt-root mode-entry"
+    class="pt-root mode-entry is-grid-lines is-bordered"
     :class="{
       'is-auto': height !== 'fill',
       'is-fill': height === 'fill',
@@ -885,215 +913,219 @@ defineExpose(exposed);
     :style="rootStyle"
   >
     <div class="pt-body">
-      <div class="pt-viewport">
-        <div
-          ref="wrapEl"
-          class="pt-wrap"
-          :style="wrapStyle"
-        >
-          <table
-            ref="tableEl"
-            class="pt-table"
-            :style="{ minWidth: `${layout.totalWidth}px` }"
+      <div class="pt-main">
+        <div class="pt-viewport">
+          <div
+            ref="wrapEl"
+            class="pt-wrap"
+            :style="wrapStyle"
           >
-            <caption class="sr-only">
-              {{ caption }}
-            </caption>
-            <colgroup>
-              <template
-                v-for="item in layout.items"
-                :key="`col-${item.key}`"
-              >
-                <col
-                  v-if="item.kind === 'filler'"
-                  class="pt-col-filler"
-                >
-                <col
-                  v-else
-                  :style="{ width: `${item.width}px` }"
-                >
-              </template>
-            </colgroup>
-            <thead ref="theadEl">
-              <tr>
+            <table
+              ref="tableEl"
+              class="pt-table"
+              :style="{ minWidth: `${layout.totalWidth}px` }"
+            >
+              <caption class="sr-only">
+                {{ caption }}
+              </caption>
+              <colgroup>
                 <template
-                  v-for="(item, itemIndex) in layout.items"
-                  :key="`head-${item.key}`"
+                  v-for="item in layout.items"
+                  :key="`col-${item.key}`"
                 >
-                  <th
-                    v-if="item.kind === 'index'"
-                    class="pt-lead pt-idx"
-                    :class="pinClasses(item, itemIndex)"
-                    :style="stickyStyle(item)"
-                    scope="col"
-                  />
-                  <th
-                    v-else-if="item.kind === 'filler'"
-                    class="pt-filler"
-                  />
-                  <th
-                    v-else
-                    class="pt-th"
-                    :data-col="String(item.key)"
-                    :class="[
-                      alignClass(item.align),
-                      pinClasses(item, itemIndex),
-                    ]"
-                    :style="stickyStyle(item)"
-                    scope="col"
+                  <col
+                    v-if="item.kind === 'filler'"
+                    class="pt-col-filler"
                   >
-                    <div class="pt-th-comp">
-                      <span
-                        class="pt-th-label"
-                        :title="item.title"
-                      >{{ item.title }}</span>
-                      <slot
-                        v-if="$slots[`header-${item.key}`]"
-                        :name="`header-${item.key}`"
-                        :row="null as unknown as Line"
-                        :index="-1"
-                        :row-key="''"
-                      />
-                    </div>
-                    <button
-                      v-if="item.resizable"
-                      type="button"
-                      class="pt-resizer"
-                      :class="{
-                        'is-left': item.pin === 'right',
-                        'is-resizing': resize.preview.value?.key === item.key,
-                      }"
-                      tabindex="-1"
-                      @click.stop
-                      @pointerdown.stop="resize.onResizeStart($event, item)"
-                      @dblclick.stop="resize.onHandleDblclick($event, item)"
+                  <col
+                    v-else
+                    :style="{ width: `${item.width}px` }"
+                  >
+                </template>
+              </colgroup>
+              <thead ref="theadEl">
+                <tr>
+                  <template
+                    v-for="(item, itemIndex) in layout.items"
+                    :key="`head-${item.key}`"
+                  >
+                    <th
+                      v-if="item.kind === 'index'"
+                      class="pt-lead pt-idx"
+                      :class="[pinClasses(item, itemIndex), gridClasses(itemIndex)]"
+                      :style="stickyStyle(item)"
+                      scope="col"
                     />
-                  </th>
-                </template>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="entry in rowEntries"
-                :key="entry.key"
-                :data-row-key="entry.key"
-                :class="{ 'is-row-active': activeCell?.rowKey === entry.key }"
-              >
-                <template
-                  v-for="(item, itemIndex) in layout.items"
-                  :key="`cell-${entry.key}-${item.key}`"
-                >
-                  <td
-                    v-if="item.kind === 'index'"
-                    class="pt-lead pt-idx"
-                    :class="pinClasses(item, itemIndex)"
-                    :style="stickyStyle(item)"
-                  >
-                    <span class="pt-idx-num">{{ entry.index + 1 }}</span>
-                    <span
-                      v-if="!readOnly"
-                      class="pt-row-ops"
+                    <th
+                      v-else-if="item.kind === 'filler'"
+                      class="pt-filler"
+                    />
+                    <th
+                      v-else
+                      class="pt-th"
+                      :data-col="String(item.key)"
+                      :class="[
+                        alignClass(item.align),
+                        pinClasses(item, itemIndex),
+                        gridClasses(itemIndex),
+                      ]"
+                      :style="stickyStyle(item)"
+                      scope="col"
                     >
-                      <button
-                        type="button"
-                        class="pt-row-op is-add"
-                        tabindex="-1"
-                        title="在下方插入一行"
-                        @click.stop="requestInsertBelow(entry.key)"
-                      >
-                        <app-icon
-                          name="plus"
-                          class="text-12"
+                      <div class="pt-th-comp">
+                        <span
+                          class="pt-th-label"
+                          :title="item.title"
+                        >{{ item.title }}</span>
+                        <slot
+                          v-if="$slots[`header-${item.key}`]"
+                          :name="`header-${item.key}`"
+                          :row="null as unknown as Line"
+                          :index="-1"
+                          :row-key="''"
                         />
-                      </button>
+                      </div>
                       <button
+                        v-if="item.resizable"
                         type="button"
-                        class="pt-row-op is-del"
-                        tabindex="-1"
-                        title="删除本行"
-                        @click.stop="onDeleteRow(entry)"
-                      >
-                        <app-icon
-                          name="minus"
-                          class="text-12"
-                        />
-                      </button>
-                    </span>
-                  </td>
-                  <td
-                    v-else-if="item.kind === 'filler'"
-                    class="pt-filler"
-                  />
-                  <td
-                    v-else
-                    :data-entry-cell="1"
-                    :data-row-key="entry.key"
-                    :data-col="String(item.key)"
-                    class="pt-cell"
-                    :class="[
-                      alignClass(item.align),
-                      pinClasses(item, itemIndex),
-                      cellStateClasses(entry, item),
-                    ]"
-                    :style="stickyStyle(item)"
-                    @pointerdown="onCellPointerDown($event, entry, item)"
-                  >
-                    <div class="pt-cell-inner">
-                      <slot
-                        v-if="slotOf(item) !== ''"
-                        :name="slotOf(item)"
-                        :row="entry.row"
-                        :index="entry.index"
-                        :row-key="entry.key"
-                      />
-                      <input
-                        v-else-if="isActiveCell(entry.key, item.key) && editor"
-                        class="pt-entry-input"
-                        :data-session="editor.token"
-                        :value="editor.draft"
-                        :placeholder="placeholderOf(item)"
-                        :inputmode="colOf(item).inputMode === 'decimal' ? 'decimal' : 'text'"
-                        :aria-label="colOf(item).title"
-                        :aria-invalid="errorFor(entry.key, item.key) !== undefined || undefined"
-                        autocomplete="off"
-                        spellcheck="false"
-                        @input="onEditorInput"
-                        @compositionstart="onCompositionStart"
-                        @compositionend="onCompositionEnd"
-                        @keydown="onEditorKeydown"
-                        @blur="onEditorBlur"
-                      >
-                      <span
-                        v-else
-                        class="pt-text"
+                        class="pt-resizer"
                         :class="{
-                          'is-blank': textOf(entry, item) === '',
-                          'is-zero-warn': isWarnOf(entry, item),
-                          'is-locked': isLockedOf(entry, item),
+                          'is-left': item.pin === 'right',
+                          'is-resizing': resize.preview.value?.key === item.key,
                         }"
-                        :data-placeholder="placeholderOf(item)"
-                        :title="titleOf(entry, item)"
+                        tabindex="-1"
+                        @click.stop
+                        @pointerdown.stop="resize.onResizeStart($event, item)"
+                        @dblclick.stop="resize.onHandleDblclick($event, item)"
+                      />
+                    </th>
+                  </template>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="entry in rowEntries"
+                  :key="entry.key"
+                  :data-row-key="entry.key"
+                  :class="{ 'is-row-active': activeCell?.rowKey === entry.key }"
+                >
+                  <template
+                    v-for="(item, itemIndex) in layout.items"
+                    :key="`cell-${entry.key}-${item.key}`"
+                  >
+                    <td
+                      v-if="item.kind === 'index'"
+                      class="pt-lead pt-idx"
+                      :class="[pinClasses(item, itemIndex), gridClasses(itemIndex)]"
+                      :style="stickyStyle(item)"
+                    >
+                      <span class="pt-idx-num">{{ entry.index + 1 }}</span>
+                      <span
+                        v-if="!readOnly"
+                        class="pt-row-ops"
                       >
-                        {{ textOf(entry, item) }}
+                        <button
+                          type="button"
+                          class="pt-row-op is-add"
+                          tabindex="-1"
+                          title="在下方插入一行"
+                          @click.stop="requestInsertBelow(entry.key)"
+                        >
+                          <app-icon
+                            name="plus"
+                            class="text-12"
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          class="pt-row-op is-del"
+                          tabindex="-1"
+                          title="删除本行"
+                          @click.stop="onDeleteRow(entry)"
+                        >
+                          <app-icon
+                            name="minus"
+                            class="text-12"
+                          />
+                        </button>
                       </span>
-                    </div>
-                  </td>
-                </template>
-              </tr>
-            </tbody>
-          </table>
+                    </td>
+                    <td
+                      v-else-if="item.kind === 'filler'"
+                      class="pt-filler"
+                    />
+                    <td
+                      v-else
+                      :data-entry-cell="1"
+                      :data-row-key="entry.key"
+                      :data-col="String(item.key)"
+                      class="pt-cell"
+                      :class="[
+                        alignClass(item.align),
+                        pinClasses(item, itemIndex),
+                        gridClasses(itemIndex),
+                        cellStateClasses(entry, item),
+                      ]"
+                      :style="stickyStyle(item)"
+                      @pointerdown="onCellPointerDown($event, entry, item)"
+                    >
+                      <div class="pt-cell-inner">
+                        <slot
+                          v-if="slotOf(item) !== ''"
+                          :name="slotOf(item)"
+                          :row="entry.row"
+                          :index="entry.index"
+                          :row-key="entry.key"
+                        />
+                        <input
+                          v-else-if="isActiveCell(entry.key, item.key) && editor"
+                          class="pt-entry-input"
+                          :data-session="editor.token"
+                          :value="editor.draft"
+                          :placeholder="placeholderOf(item)"
+                          :inputmode="colOf(item).inputMode === 'decimal' ? 'decimal' : 'text'"
+                          :aria-label="colOf(item).title"
+                          :aria-invalid="errorFor(entry.key, item.key) !== undefined || undefined"
+                          autocomplete="off"
+                          spellcheck="false"
+                          @input="onEditorInput"
+                          @compositionstart="onCompositionStart"
+                          @compositionend="onCompositionEnd"
+                          @keydown="onEditorKeydown"
+                          @blur="onEditorBlur"
+                        >
+                        <span
+                          v-else
+                          class="pt-text"
+                          :class="{
+                            'is-blank': textOf(entry, item) === '',
+                            'is-zero-warn': isWarnOf(entry, item),
+                            'is-locked': isLockedOf(entry, item),
+                          }"
+                          :data-placeholder="placeholderOf(item)"
+                          :title="titleOf(entry, item)"
+                        >
+                          {{ textOf(entry, item) }}
+                        </span>
+                      </div>
+                    </td>
+                  </template>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
+        <table-scrollbars
+          ref="vScrollbarsRef"
+          mode="strip"
+          axis="vertical"
+          :wrap-el="wrapEl"
+        />
       </div>
       <table-scrollbars
         ref="hScrollbarsRef"
         mode="strip"
         axis="horizontal"
-        :wrap-el="wrapEl"
-      />
-      <table-scrollbars
-        ref="vScrollbarsRef"
-        trigger="hover"
-        axis="vertical"
         :wrap-el="wrapEl"
       />
     </div>

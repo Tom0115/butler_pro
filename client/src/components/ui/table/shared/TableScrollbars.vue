@@ -218,9 +218,16 @@ defineExpose({ refresh: measure });
 
 <template>
   <div
-    v-show="mode !== 'strip' || horizontalThumb.visible"
+    v-show="
+      mode !== 'strip' ||
+        (axis === 'vertical' ? verticalThumb.visible : horizontalThumb.visible)
+    "
     class="pt-scrollbars"
-    :class="{ 'is-active': active, 'is-strip': mode === 'strip' }"
+    :class="{
+      'is-active': active,
+      'is-strip': mode === 'strip',
+      'is-axis-vertical': axis === 'vertical',
+    }"
   >
     <div
       v-if="axis !== 'horizontal'"

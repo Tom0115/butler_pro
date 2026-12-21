@@ -22,6 +22,11 @@ test('scrollThumbGeometry 无溢出/零尺寸隐藏', () => {
     size: 0,
     offset: 0,
   });
+  assert.deepEqual(scrollThumbGeometry({ viewport: 200, content: 201, offset: 0, track: 200 }), {
+    visible: false,
+    size: 0,
+    offset: 0,
+  });
 });
 
 test('scrollThumbGeometry 比例、最小拇指与最大拇指', () => {
