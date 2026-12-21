@@ -74,3 +74,12 @@ test('data-table.css 不散写颜色值', () => {
   assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(css), false);
   assert.equal(/\b(?:rgb|rgba|hsl|hsla|oklch)\(/.test(css), false);
 });
+
+test('data-table.css 裁剪收口在 .pt-cell-inner，不裁掉固定列边缘阴影', () => {
+  const css = readFileSync(join(import.meta.dirname, 'data-table.css'), 'utf8');
+  const tdBlock = /\n\.pt-table td\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+  const innerBlock = /\n\.pt-cell-inner\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+  assert.equal(/overflow\s*:\s*hidden/.test(tdBlock), false);
+  assert.equal(/overflow\s*:\s*hidden/.test(innerBlock), true);
+  assert.equal(/box-sizing\s*:\s*border-box/.test(innerBlock), true);
+});
