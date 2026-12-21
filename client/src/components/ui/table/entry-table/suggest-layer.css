@@ -125,10 +125,6 @@
   color: var(--bp-ink-strong);
 }
 
-.pt-suggest :deep(.pt-table tbody tr.is-row-active td:first-child) {
-  box-shadow: inset 3px 0 0 var(--pt-primary);
-}
-
 .sg-cell {
   display: block;
   min-width: 0;
