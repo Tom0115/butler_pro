@@ -172,14 +172,15 @@
         ref="entryRef"
         caption="销售明细"
         persistence-key="dev.table.entry"
-        :data="lines"
+        :rows="lines"
         :columns="lineColumns"
         :max-height="340"
         :cell-errors="cellErrors"
         :summary="summarySegments"
-        @insert-row="lineOps.insertAt"
-        @delete-row="lineOps.removeAt"
-        @copy-row-above="(i) => lineOps.copyAboveInto(i, keepLineKey)"
+        @cell-change="onCellChange"
+        @insert-row="onInsertRow"
+        @delete-row="onDeleteRow"
+        @copy-row-above="onCopyRowAbove"
       />
     </section>
   </div>
@@ -193,9 +194,9 @@ import EntryTable from '@/components/ui/table/entry-table/EntryTable.vue';
 import type { EntryTableInstance } from '@/components/ui/table/entry-table/instance';
 import type { DataTableInstance } from '@/components/ui/table/data-table/instance';
 import type { DataTableColumn } from '@/components/ui/table/data-table/types';
-import { defineSuggest } from '@/components/ui/table/core/column';
-import type { EntryColumn } from '@/components/ui/table/core/column';
-import type { TableSummarySegment, TableCellError } from '@/components/ui/table/core/types';
+import { defineSuggest } from '@/components/ui/table/entry-table/types';
+import type { EntryColumn, EntryCellError } from '@/components/ui/table/entry-table/types';
+import type { TableSummarySegment } from '@/components/ui/table/shared/summary-types';
 import { useEntryLines } from '@/components/ui/table/entry-table/use-entry-lines';
 
 defineOptions({ name: 'DevTableDemo' });
@@ -317,7 +318,30 @@ const lineOps = useEntryLines<DemoLine>({
 const lines = lineOps.lines;
 
 const entryRef = ref<EntryTableInstance | null>(null);
-const cellErrors = ref<TableCellError[]>([]);
+const cellErrors = ref<EntryCellError[]>([]);
+
+function onCellChange(info: {
+  rowKey: string;
+  key: string;
+  value: string;
+  source: 'input' | 'commit' | 'cancel';
+}): void {
+  lineOps.setCell(info.rowKey, info.key, info.value);
+  const line = lines.value.find((candidate) => String(candidate.key) === info.rowKey);
+  if (line) recalcRow(line);
+}
+
+function onInsertRow(info: { afterRowKey: string }): void {
+  lineOps.insertBelow(info.afterRowKey);
+}
+
+function onDeleteRow(info: { rowKey: string }): void {
+  lineOps.remove(info.rowKey);
+}
+
+function onCopyRowAbove(info: { rowKey: string }): void {
+  lineOps.copyAboveInto(info.rowKey, keepLineKey);
+}
 
 function keepLineKey(target: DemoLine, source: DemoLine): void {
   const key = target.key;
@@ -346,7 +370,8 @@ const productSuggest = defineSuggest<(typeof PRODUCT_POOL)[number], DemoLine>({
     { key: 'unit', title: '单位', width: 60, align: 'center' },
     { key: 'price', title: '参考价', width: 90, align: 'right' },
   ],
-  onPick(item, row) {
+  onPick(item, ctx) {
+    const row = ctx.row;
     row.productId = item.id;
     row.name = item.name;
     row.spec = item.spec;
@@ -377,68 +402,55 @@ const lineColumns: EntryColumn<DemoLine>[] = [
     inputMode: 'text',
     suggest: productSuggest,
     lockedWhen: (row) => row.productId != null,
-    onChange: () => {},
   },
-  { key: 'spec', title: '规格', width: 120, lockWidth: true, editable: false },
-  { key: 'unit', title: '单位', width: 70, lockWidth: true, align: 'center', editable: false },
+  { key: 'spec', title: '规格', width: 120, editable: false },
+  { key: 'unit', title: '单位', width: 70, align: 'center', editable: false },
   {
     key: 'qty',
     title: '数量',
     width: 90,
-    lockWidth: true,
     align: 'right',
     inputMode: 'decimal',
     minimalDecimal: true,
     emptyDefault: '1',
     min: '0',
     warnZero: true,
-    onChange: (row) => {
-      recalcRow(row);
-      lineOps.ensureTailBlank();
-    },
   },
   {
     key: 'price',
     title: '单价',
     width: 100,
-    lockWidth: true,
     align: 'right',
     inputMode: 'decimal',
     emptyDefault: '0',
     warnZero: true,
-    onChange: (row) => recalcRow(row),
   },
   {
     key: 'discountRate',
     title: '折扣率',
     width: 90,
-    lockWidth: true,
     align: 'right',
     inputMode: 'decimal',
     minimalDecimal: true,
     emptyDefault: '100',
     min: '0',
     max: '100',
-    baselineBlankWhen: () => false,
-    onChange: (row) => recalcRow(row),
   },
   {
     key: 'amount',
     title: '金额',
     width: 120,
-    lockWidth: true,
     align: 'right',
     editable: false,
     emptyDefault: '0',
     format: (row) => groupDigits(row.amount),
-    baselineBlankWhen: (row) => row.productId == null && row.name.trim() === '',
+    blankWhen: (row) => row.productId == null && row.name.trim() === '',
     hideable: false,
   },
   {
     key: 'remark',
     title: '备注',
     inputMode: 'text',
-    weakWhen: () => false,
   },
 ];
 
@@ -453,12 +465,16 @@ const summarySegments = computed<TableSummarySegment[]>(() => {
 
 function simulateSaveError(): void {
   const filled = lineOps.filledIndexes();
-  if (filled.length === 0) return;
+  const firstIndex = filled[0];
+  if (firstIndex == null) return;
+  const line = lines.value[firstIndex];
+  if (!line) return;
+  const rowKey = String(line.key);
   cellErrors.value = [
-    { row: filled[0]!, key: 'qty', message: '数量必须大于 0' },
-    { row: filled[0]!, key: 'price', message: '单价不能为 0' },
+    { rowKey, key: 'qty', message: '数量必须大于 0' },
+    { rowKey, key: 'price', message: '单价不能为 0' },
   ];
-  entryRef.value?.focusCell(filled[0]!, 'qty');
+  entryRef.value?.focusCell(rowKey, 'qty');
 }
 
 function clearMarks(): void {

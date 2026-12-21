@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableSummarySegment } from '../core/types';
+import type { TableSummarySegment } from './summary-types';
 
 defineOptions({ name: 'TableSummaryBar' });
 

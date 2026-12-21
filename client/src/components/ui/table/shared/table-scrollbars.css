@@ -66,3 +66,21 @@
 .pt-scroll-thumb:hover {
   background: var(--pt-scroll-thumb-hover);
 }
+
+.pt-scrollbars.is-strip {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  flex: none;
+  width: 100%;
+  height: calc(var(--pt-scroll-bar-size, 8px) + 6px);
+  box-sizing: border-box;
+  background-color: var(--n-td-color, transparent);
+  pointer-events: auto;
+}
+
+.pt-scrollbars.is-strip .pt-scroll-h {
+  top: 3px;
+  bottom: 3px;
+  height: auto;
+}

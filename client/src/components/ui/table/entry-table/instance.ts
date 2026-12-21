@@ -1,3 +1,4 @@
 export interface EntryTableInstance {
-  focusCell(row: number, key: string): void;
+  focusCell(rowKey: string, key: string): void;
+  clearActive(): void;
 }

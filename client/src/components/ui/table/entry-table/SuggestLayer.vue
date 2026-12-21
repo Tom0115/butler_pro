@@ -2,11 +2,14 @@
 import { computed, h, nextTick, onBeforeUnmount, ref, watch, type FunctionalComponent } from 'vue';
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
-import { alignClass, cssWidth } from './cell';
 import { highlightText, splitKeywords } from './highlight';
-import type { SuggestColumn, SuggestConfig } from '../core/column';
+import type {
+  EntryAlign,
+  EntrySuggestColumn,
+  EntrySuggestConfig,
+} from './types';
 
-defineOptions({ name: 'TableSuggestLayer' });
+defineOptions({ name: 'EntrySuggestLayer' });
 
 const SG_ROW_H = 34;
 const SG_STACKED_ROW_H = 52;
@@ -14,7 +17,7 @@ const SG_TH_H = 34;
 const SG_HINT_H = 102;
 
 const props = defineProps<{
-  suggest: SuggestConfig<unknown, never> | null;
+  suggest: EntrySuggestConfig<unknown, never> | null;
   items: unknown[];
   highlight: number;
   keyword: string;
@@ -28,8 +31,18 @@ const emit = defineEmits<{
   pick: [index: number];
 }>();
 
+function alignClass(align?: EntryAlign): string | undefined {
+  if (align === 'center') return 'ta-center';
+  if (align === 'right') return 'ta-right';
+  return undefined;
+}
+
+function cssWidth(width?: number | string): string | undefined {
+  if (typeof width === 'number') return `${width}px`;
+  return width || undefined;
+}
+
 const rootEl = ref<HTMLElement | null>(null);
-const posStyle = ref<Record<string, string>>({});
 
 const tokens = computed(() => splitKeywords(props.keyword));
 
@@ -59,8 +72,10 @@ async function reposition(): Promise<void> {
       }),
     ],
   });
-  Object.assign(floating.style, { left: `${Math.round(x)}px`, top: `${Math.round(y)}px` });
-  posStyle.value = {};
+  Object.assign(floating.style, {
+    left: `${Math.round(x)}px`,
+    top: `${Math.round(y)}px`,
+  });
 }
 
 function startFollow(): void {
@@ -69,7 +84,9 @@ function startFollow(): void {
   if (!floating || !anchor) return;
   void reposition();
   stopAutoUpdate?.();
-  stopAutoUpdate = autoUpdate(anchor, floating, () => void reposition(), { animationFrame: true });
+  stopAutoUpdate = autoUpdate(anchor, floating, () => void reposition(), {
+    animationFrame: true,
+  });
 }
 
 function stopFollow(): void {
@@ -93,7 +110,7 @@ watch(
 
 const SuggestItemView: FunctionalComponent<{
   item: unknown;
-  column?: SuggestColumn;
+  column?: EntrySuggestColumn;
 }> = (p) => {
   if (p.column) {
     if (p.column.render) return p.column.render(p.item);
@@ -109,23 +126,27 @@ const SuggestItemView: FunctionalComponent<{
 };
 SuggestItemView.props = ['item', 'column'];
 
-function sgCellTitle(col: SuggestColumn, item: unknown): string | undefined {
-  if (col.render) return undefined;
-  const main = String((item as Record<string, unknown>)[col.key] ?? '');
-  const sub = col.secondary?.(item) ?? '';
+function sgCellTitle(column: EntrySuggestColumn, item: unknown): string | undefined {
+  if (column.render) return undefined;
+  const main = String((item as Record<string, unknown>)[column.key] ?? '');
+  const sub = column.secondary?.(item) ?? '';
   const text = sub ? `${main}\n${sub}` : main;
   return text || undefined;
 }
 
-function skelBarWidth(col: SuggestColumn, row: number): string {
-  if (col.width) return '72%';
+function skelBarWidth(column: EntrySuggestColumn, row: number): string {
+  if (column.width) return '72%';
   return row === 1 ? '86%' : '58%';
 }
 
 watch(
   () => props.highlight,
   () => {
-    void nextTick(() => rootEl.value?.querySelector('.is-highlight')?.scrollIntoView({ block: 'nearest' }));
+    void nextTick(() =>
+      rootEl.value
+        ?.querySelector('.is-highlight')
+        ?.scrollIntoView({ block: 'nearest' }),
+    );
   },
 );
 
@@ -140,7 +161,12 @@ onBeforeUnmount(() => {
       ref="rootEl"
       class="pt-suggest"
       :class="{ 'has-thead': !!suggest?.columns }"
-      :style="{ '--pt-sg-th-h': `${SG_TH_H}px`, '--pt-sg-row-h': `${SG_ROW_H}px`, '--pt-sg-stack-h': `${SG_STACKED_ROW_H}px`, '--pt-sg-hint-h': `${SG_HINT_H}px` }"
+      :style="{
+        '--pt-sg-th-h': `${SG_TH_H}px`,
+        '--pt-sg-row-h': `${SG_ROW_H}px`,
+        '--pt-sg-stack-h': `${SG_STACKED_ROW_H}px`,
+        '--pt-sg-hint-h': `${SG_HINT_H}px`,
+      }"
       @mousedown.prevent
     >
       <div
@@ -160,58 +186,58 @@ onBeforeUnmount(() => {
       >
         <colgroup>
           <col
-            v-for="c in suggest.columns"
-            :key="c.key"
-            :style="{ width: cssWidth(c.width) }"
+            v-for="column in suggest.columns"
+            :key="column.key"
+            :style="{ width: cssWidth(column.width) }"
           >
         </colgroup>
         <thead>
           <tr>
             <th
-              v-for="c in suggest.columns"
-              :key="c.key"
-              :class="alignClass(c.align)"
+              v-for="column in suggest.columns"
+              :key="column.key"
+              :class="alignClass(column.align)"
               scope="col"
             >
-              {{ c.title }}
+              {{ column.title }}
             </th>
           </tr>
         </thead>
         <tbody>
           <template v-if="loading && !items.length">
             <tr
-              v-for="i in 2"
-              :key="`skel-${i}`"
+              v-for="row in 2"
+              :key="`skel-${row}`"
               class="is-skel"
             >
               <td
-                v-for="c in suggest.columns"
-                :key="c.key"
-                :class="alignClass(c.align)"
+                v-for="column in suggest.columns"
+                :key="column.key"
+                :class="alignClass(column.align)"
               >
                 <span
                   class="pt-sg-skel"
-                  :style="{ width: skelBarWidth(c, i) }"
+                  :style="{ width: skelBarWidth(column, row) }"
                 />
               </td>
             </tr>
           </template>
           <tr
-            v-for="(item, i) in items"
-            :key="suggest.itemKey ? suggest.itemKey(item) : i"
-            :class="{ 'is-highlight': i === highlight }"
-            @mouseenter="emit('hover', i)"
-            @click="emit('pick', i)"
+            v-for="(item, index) in items"
+            :key="suggest.itemKey ? suggest.itemKey(item) : index"
+            :class="{ 'is-highlight': index === highlight }"
+            @mouseenter="emit('hover', index)"
+            @click="emit('pick', index)"
           >
             <td
-              v-for="c in suggest.columns"
-              :key="c.key"
-              :class="[alignClass(c.align), { 'is-stacked': !!c.secondary }]"
-              :title="sgCellTitle(c, item)"
+              v-for="column in suggest.columns"
+              :key="column.key"
+              :class="[alignClass(column.align), { 'is-stacked': !!column.secondary }]"
+              :title="sgCellTitle(column, item)"
             >
               <suggest-item-view
                 :item="item"
-                :column="c"
+                :column="column"
               />
             </td>
           </tr>
@@ -220,23 +246,23 @@ onBeforeUnmount(() => {
       <template v-else>
         <template v-if="loading && !items.length">
           <div
-            v-for="i in 2"
-            :key="`skel-${i}`"
+            v-for="row in 2"
+            :key="`skel-${row}`"
             class="pt-suggest-item is-skel"
           >
             <span
               class="pt-sg-skel"
-              :style="{ width: i === 1 ? '62%' : '44%' }"
+              :style="{ width: row === 1 ? '62%' : '44%' }"
             />
           </div>
         </template>
         <div
-          v-for="(item, i) in items"
-          :key="suggest?.itemKey ? suggest.itemKey(item) : i"
+          v-for="(item, index) in items"
+          :key="suggest?.itemKey ? suggest.itemKey(item) : index"
           class="pt-suggest-item"
-          :class="{ 'is-highlight': i === highlight }"
-          @mouseenter="emit('hover', i)"
-          @click="emit('pick', i)"
+          :class="{ 'is-highlight': index === highlight }"
+          @mouseenter="emit('hover', index)"
+          @click="emit('pick', index)"
         >
           <suggest-item-view :item="item" />
         </div>

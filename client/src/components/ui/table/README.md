@@ -1,6 +1,6 @@
 # 表格家族（DataTable + EntryTable）
 
-> 新前端唯一表格物种：`data-table/DataTable.vue`（数据展示，自研极简内核）与 `entry-table/EntryTable.vue`（开单，沿用 `core/`+`shared/` 旧内核）。两表共用 `shared/TableScrollbars.vue` 与 `core/scrollbar.ts` 滚动条组件/几何；DataTable 走 Naive 悬浮覆盖式视觉，EntryTable 保留旧 8px 槽位默认。演示页 `/dev/table`（route-defs.non-nav 注册，dev 走查载体）。
+> 新前端唯一表格物种：`data-table/DataTable.vue`（数据展示，自研极简内核）与 `entry-table/EntryTable.vue`（开单，单向数据流 + 单输入框编辑会话 + 稳定 rowKey）。两表共用 `shared/TableScrollbars.vue` 与 `core/scrollbar.ts` 滚动条组件/几何、`data-table` 的列几何/拖宽/主题变量；DataTable 用悬浮覆盖式滚动条，EntryTable 纵向悬浮、横向走独立底条。演示页 `/dev/table`（route-defs.non-nav 注册，dev 走查载体）。
 > 历史：legacy 双形态单组件（`legacy-client/src/components/ui/pro-table/`）已退役，冻结只读。
 
 ## 1. 什么时候用
@@ -28,8 +28,20 @@ data-table/  DataTable 独立极简内核（不依赖 core/ 与 shared/ 业务�
              ColumnSettings.vue  列显隐气泡面板
              DataTable.vue       模板渲染、行事件、选择受控、表头量高、Naive 空态/加载
              data-table.css      视觉规则（只消费 Naive 主题变量，零颜色字面量）
-entry-table/ 开单表沿用 core/ + shared/ 旧内核（状态/列几何/列工程/面板/候选/键盘流），行为见第 6 节。
-shared/TableScrollbars.vue + core/scrollbar.ts：两表共用的滚动条组件（thumb 拖拽、点轨跳转；布局/颜色由根节点 CSS 变量驱动）。
+entry-table/ 开单表（单向数据流，表不修改 rows）：
+             types.ts           EntryColumn / EntrySuggestConfig / EntryCellError / EntryActiveCell
+             cell-value.ts      读值/显示文本/空行判定/金额清洗与提交归一化/警示与锁定（纯函数）
+             editor-state.ts    编辑会话 reducer：打开/输入/输入法组合/提交/取消（纯函数）
+             navigation.ts      键盘动作解析与跨格导航（含左右边界跨格、跳过只读/锁定列；纯函数）
+             errors.ts          rowKey+key 错误映射与编辑即撤（纯函数）
+             width-storage.ts   列宽持久化 `butler.entry-table.v1:<key>`（zod 校验）
+             use-suggest.ts     候选请求状态机（序号防串、防抖、到达即选、滚动关闭）
+             EntryTable.vue     布局/活动格/单输入框编辑/行操作/列宽拖拽/候选/滚动条编排
+             SuggestLayer.vue   候选浮层定位与渲染（复用 suggest-layer.css / highlight.ts）
+             use-entry-lines.ts 稳定 key 的行操作 API
+shared/TableScrollbars.vue + core/scrollbar.ts：两表共用的滚动条组件（thumb 拖拽、点轨跳转；`mode="overlay"|"strip"`、`axis="both"|"vertical"|"horizontal"`；布局/颜色由根节点 CSS 变量驱动）。
+shared/TableSummaryBar.vue + summary-types.ts：表外合计条（纯展示）。
+data-table/ 同时提供 EntryTable 复用的 `columns.ts` 确定性列几何、`theme.ts` Naive 变量、`resize.ts` 拖宽钳制、`use-column-resize.ts` 拖拽引擎。
 ```
 
 ## 3. 心智模型（DataTable 八条）
@@ -39,7 +51,7 @@ shared/TableScrollbars.vue + core/scrollbar.ts：两表共用的滚动条组件�
 3. **选择受控**：`selectedKeys` 进、`update:selectedKeys` 出；不传即未选中；表头复选框只切换**当前页行 key**（含半选态）；跨页保留与清理归页面。
 4. **列宽/显隐归表格并持久化 v2**：`butler.table.v2:<persistenceKey>` 只存 `{v:2,widths,visibility}`；拖宽松手、显隐切换、重置同步落盘；固定态来自列声明，不持久化。
 5. **视觉全量对齐 Naive DataTable**：`theme.ts` 运行时从公共 `lightTheme.DataTable`/`Scrollbar` + 项目 `naiveThemeOverrides.common` 解析 CSS 变量，样式表只消费变量；边框/背景/hover/圆角/字号行高/padding/固定列阴影/拖宽手柄/空态/加载/滚动条与 App 内真实 NDataTable 同值。配置按列表用法固定：无外框（贴 ListShell 白面）、默认 single-line 无竖线（`grid-lines` 可开启 1px 全网格竖线，默认关）、保留末行底线、medium（12px padding、14px/1.6 行高；文本格默认单行省略，不换行不压缩行高）。行高自适应，表头高度由 `ResizeObserver` 写入 `--pt-row-h`。
-6. **滚动单容器 + 悬浮滚动条**：`.pt-wrap` 全宽原生滚动（wheel/键盘/触摸/焦点）并隐藏原生滚动条视觉；不再预留槽位，表头/行/hover/选中背景通栏到边；`.pt-scrollbars` 按 Naive Scrollbar 变量画 5px 透明轨 + 4px 圆角 thumb，`trigger="hover"`（鼠标进入 `.pt-body` 显示、离开 0.2s 淡出、拖拽/点轨期间保持显示，隐藏时轨道 `pointer-events:none`），纵向从表头下沿起；保留 thumb 拖拽与点轨跳转；边缘阴影只看滚动容器 class（`is-scrolled-x` / `is-scroll-end-x`）；拖宽改状态，不直接写 DOM，sticky 偏移自动跟随。EntryTable 未传 `trigger` 保持常显（旧 8px 槽位默认）。
+6. **滚动单容器 + 悬浮滚动条**：`.pt-wrap` 全宽原生滚动（wheel/键盘/触摸/焦点）并隐藏原生滚动条视觉；不再预留槽位，表头/行/hover/选中背景通栏到边；`.pt-scrollbars` 按 Naive Scrollbar 变量画 5px 透明轨 + 4px 圆角 thumb，`trigger="hover"`（鼠标进入 `.pt-body` 显示、离开 0.2s 淡出、拖拽/点轨期间保持显示，隐藏时轨道 `pointer-events:none`），纵向从表头下沿起；保留 thumb 拖拽与点轨跳转；边缘阴影只看滚动容器 class（`is-scrolled-x` / `is-scroll-end-x`）；拖宽改状态，不直接写 DOM，sticky 偏移自动跟随。EntryTable 纵向沿用悬浮，横向走独立底条（见 EntryTable 契约）。
 7. **slot 与行事件**：`#<key>` 作用域 `{ row, index }`，格内衬来自 Naive `tdPadding`；`bleed` 已取消，贴边内容由页面自担；插槽按钮点击自行 `@click.stop`（勾选列已内置阻止冒泡）；`rowKey` 必填且统一拼成 string。
 8. **单元格高亮（单点高亮、点外即消；默认关闭）**：`cell-highlight` 默认 false，开启后组件内部自持 `activeCell = { rowKey, columnKey }`（不持久化、不做受控 prop）；数据 `td` 在 `pointerdown` 即切换高亮（与外部监听同一事件内原子更新，切换无空窗不闪烁；忽略交互控件），`click` 只外抛 `cellClick`（不受开关影响）；`document` 捕获阶段 `pointerdown` 监听当前有高亮时临时挂载，点高亮格外/表头/空白/滚动条/页面其他处即清除，Esc 也清除；数据刷新同行同列仍在则保留，行或列消失自动清理；关闭开关或卸载会清空高亮并解绑监听；expose `clearActiveCell()`。描边用 `td` inset `box-shadow` + 设备像素对齐宽度，不动布局/z-index。
 
@@ -64,10 +76,12 @@ EntryTable（开单范式）：
 ```vue
 <EntryTable
   caption="销售明细" persistence-key="sale-pos"
-  :data="lines" :columns="lineColumns"
+  :rows="lines" :columns="lineColumns"
   :cell-errors="cellErrors" :summary="totals"
-  @insert-row="lineOps.insertAt" @delete-row="lineOps.removeAt"
-  @copy-row-above="(i) => lineOps.copyAboveInto(i, keepLineKey)"
+  @cell-change="onCellChange"
+  @insert-row="({ afterRowKey }) => lineOps.insertBelow(afterRowKey)"
+  @delete-row="({ rowKey }) => lineOps.remove(rowKey)"
+  @copy-row-above="({ rowKey }) => lineOps.copyAboveInto(rowKey)"
 />
 ```
 
@@ -85,20 +99,21 @@ EntryTable（开单范式）：
 
 **DataTable 已移除能力**：排序、表内分页/远程分页、汇总条、首启自动量宽基线、`lockWidth`、列拖拽排序与面板改固定、列头扩展槽、`weakWhen`、`bleed`。列表汇总用页面级 `TableSummaryBar`（数据来自服务端），分页用 ListShell footer，导出用 `getVisibleColumns()`。
 
-**EntryTable props**：`data` / `columns: EntryColumn<Line>[]` / `caption` / `persistenceKey` / `columnSettings` / `fixedRows`（隐藏 ⊕⊖、禁 Ctrl+D、末格不续行）/ `cellErrors`（每次传**新数组**；输入即撤、行增删全清）/ `summary` 族 / `height` / `maxHeight`。emits：`activeCellChange` / `cellChange` / `insertRow` / `deleteRow` / `copyRowAbove` / 列工程三件。expose：`EntryTableInstance` = `focusCell(row, key)`。
+**EntryTable props**：`rows`（父级数据，组件只读）/ `rowKey`（缺省 `'key'`，字段名或函数，统一 string）/ `columns: EntryColumn<Line>[]` / `caption` / `persistenceKey`（仅持久化列宽）/ `cellErrors: EntryCellError[]`（`{ rowKey, key, message? }`，每次传**新数组**重置撤销态）/ `summary` 族 / `height: 'auto' | 'fill'`（默认 auto）/ `maxHeight`（auto 时限制表体高度）/ `readOnly`。
+**EntryTable emits**：`cellChange({ rowKey, key, value, source: 'input' | 'commit' | 'cancel' })` / `activeCellChange(cell | null)` / `insertRow({ afterRowKey })` / `deleteRow({ rowKey })` / `copyRowAbove({ rowKey })`。
+**EntryTable expose**：`EntryTableInstance` = `focusCell(rowKey, key)` / `clearActive()`。
+**EntryTable 插槽**：`#<key>`（作用域 `{ row, index, rowKey }`，slot 列只读不参与导航）与 `#header-<key>`（列头扩展槽，如批量涂刷器，自担 `flex-none` 与 stopPropagation）。
 
-**EntryTable 插槽**：`#<key>`（作用域 `{ row, index }`）与 `#header-<key>`（列头扩展槽，渲染内容自担 `flex-none`、自行 stopPropagation）。
+**EntryColumn<Line>**（`entry-table/types.ts`，继承 DataTable 列字段）：`key` / `title` / `width` / `minWidth` / `align` / `fixed`（声明式） / `slot` / `resizable`（默认 true） / `editable`（默认 true；slot 恒只读）/ `inputMode: 'text' | 'decimal'` / `placeholder` / `minimalDecimal` / `emptyDefault` / `min` / `max` / `blankWhen(row)` / `warnZero` / `warnBelow(row)` / `lockedWhen(row)` / `lockedHint` / `suggest`（`defineSuggest`）。无 `lockWidth`、`bleed`、`weakWhen`、`baselineBlankWhen`、`onChange`（重算统一走 `cellChange`）；`lockedWhen` 且带 `suggest` 为重选模式（可激活、输入只写草稿、选中才回填）。
 
-**列模型族**：DataTable 用 `data-table/types.ts` 的 `DataTableColumn`；EntryTable 仍用 `core/column.ts` 的 `BaseColumn`/`EntryColumn`（`editable/lockedWhen/placeholder/inputMode/minimalDecimal/emptyDefault/min/max/baselineBlankWhen/warnZero/warnBelow/suggest/onChange`）与 `defineSuggest`。
-
-**use-entry-lines**（`entry-table/use-entry-lines`）：`createLine` + `initialBlankCount` + `isFilled` 声明行模型，得 `lines / reset / insertAt / removeAt / copyAboveInto(index, assign?)`（保身份 splice）/ `ensureTailBlank`（末行录满自动追加）/ `filledIndexes / dataIndexOfFilled / cellMarks`（服务端 items.N.filledIndex → row:key 映射）。
+**use-entry-lines**（`entry-table/use-entry-lines`）：`createLine` + `initialBlankCount` + `isFilled` + 可选 `isBlank` / `rowKeyField` 声明行模型，得 `lines / reset / insertBelow(rowKey)`（返回新 key）/ `insertAtEnd / insertAt / remove(rowKey) / removeAt / copyAboveInto(rowKey, assign?)`（保目标 key）/ `setCell(rowKey, key, value)`（写入并自动 `ensureTailBlank`）/ `ensureTailBlank` / `filledIndexes / filledRowKeys / dataIndexOfFilled / cellMarks`（filledIndex → `{ rowKey, key, message }`）。
 
 ## 6. 行为契约要点
 
 - **DataTable 布局**：列按 `fixed:'left'` → 中间列 → `fixed:'right'` 分区渲染（各自保留声明顺序）；勾选列（40px）与序号列（60px）恒左粘；filler 列在右固定区之前（无右固定则末尾）吸收容器剩余宽度；表格 `width:100%; min-width:总列宽` 纯 CSS，不量 DOM。
 - **DataTable Naive 视觉**：外框不加 border/radius（通栏贴 ListShell 白面，`Brand` 外层不再加 `p-3`）；表头 `thColor/thTextColor/500 字重`、行 `tdColor/tdTextColor`、hover `tdColorHover`、1px `borderColor` 行线，全部来自 `theme.ts` 变量；`data-table.css` 不写颜色字面量，`theme.test.ts` 守卫变量与 Naive 解析同值且 CSS 零颜色字面量。选中/激活行底色沿用项目 `--bp-primary-bg`（用户裁决保留当前色）。拖宽手柄、固定列边缘阴影（`boxShadowBefore/After`）按 Naive 原值；空态用 `n-empty`、加载用 `n-spin` + `opacityLoading`。
 - **DataTable 粘性**：`thead th` sticky top；左/右固定列 sticky 偏移由累计宽度纯函数算出，拖宽实时跟随；固定列边缘阴影由 `is-scrolled-x` / `is-scroll-end-x` 驱动；hover/选中/激活行底色由 `tr` 上的 `--pt-row-bg` 下发给普通/固定/filler 格。表头高度实测写入 `--pt-row-h`，纵向轨道起点/空态上沿/滚动留白都消费该变量。
-- **DataTable 滚动条**：无槽位覆盖式——`.pt-wrap` 全宽滚动，`TableScrollbars` 使用 Naive Scrollbar 变量（宽/高 5px、圆角 4px、色 `rgba(0,0,0,.25)/.4`、透明轨、纵向 inset `2/4/2`、横向 `2/2/4`），`trigger="hover"`：鼠标进入 `.pt-body` 显示、离开 0.2s 淡出、拖拽/点轨期间保持显示，隐藏时轨道 `pointer-events:none`；纵向轨迹从表头下沿起、不盖表头；无布局占位故无槽位色差，也无滚动条显隐抖动；`.pt-scrollbars` 固定 `--pt-z-scroll: 4`（高于固定列/表头 1/2/3、低于 loading 遮罩 5），否则悬浮 thumb 会被 sticky 固定列/表头盖住。`auto` 高度模式隐藏纵向轨道，横向仍悬浮在底部内边距区。
+- **DataTable 滚动条**：无槽位覆盖式——`.pt-wrap` 全宽滚动，`TableScrollbars` 使用 Naive Scrollbar 变量（宽/高 5px、圆角 4px、色 `rgba(0,0,0,.25)/.4`、透明轨、纵向 inset `2/4/2`、横向 `2/2/4`），`trigger="hover"`：鼠标进入 `.pt-body` 显示、离开 0.2s 淡出、拖拽/点轨期间保持显示，隐藏时轨道 `pointer-events:none`；纵向轨迹从表头下沿起、不盖表头；无布局占位故无槽位色差，也无滚动条显隐抖动；`.pt-scrollbars` 固定 `--pt-z-scroll: 4`（高于固定列/表头 1/2/3、低于 loading 遮罩 5），否则悬浮 thumb 会被 sticky 固定列/表头盖住。`auto` 高度模式隐藏纵向轨道，横向仍悬浮在底部内边距区。EntryTable 纵向同为 hover 悬浮，横向改用 `mode="strip"` 独立底条（见 EntryTable 契约）。
 - **DataTable 拖宽**：pointer 捕获 + rAF 预览，松手提交写 v2 存储；`pointercancel`/卸载回滚预览不提交；右固定列手柄在左缘且方向取反；双击手柄清除持久化宽度回到声明值；无自动量宽、无邻列联动。手柄贴列边界缝（普通列 `right:0`、右固定列 `left:0`，热区 8px 不越界、与标题内容框留 4px 间隔），不占用/绘制在表头 `padding` 内部；指示线贴在边界上；指示线宽度按 `devicePixelRatio` 对齐整数设备像素（`--pt-resize-line-width = round(2*dpr)/dpr`，`resize` 同步 zoom），避免非整数 DPR 下有的柄粗有的柄细。
 - **DataTable 显隐面板**：复选框列表 + 重置；`hideable:false` 锁死；至少保留一列可见；`defaultHidden` 默认隐藏；隐藏列不参与渲染/偏移/总宽；重置清空 v2 存储并回声明态。
 - **DataTable 持久化清洗**：读取 zod 校验失败回退默认；未知 key 丢弃、宽度取整钳制、非 `hideable` 列忽略偏好；全隐藏时回退到首列规则（`hideable:false` 恒显优先）。
@@ -107,7 +122,15 @@ EntryTable（开单范式）：
 - **DataTable 单元格描框**：`cell-highlight` 默认 false；开启后 `.pt-cell.is-cell-active` 用 `box-shadow: inset 0 0 0 var(--pt-cell-active-ring-width) var(--n-th-icon-color-active)`（品牌主色即 `--bp-primary` 同源；1px 视觉、宽度 `snappedLineWidth(dpr, 1)` 对齐整数设备像素），不加底色、不改列宽行高、即时出现；`button/a/input/textarea/select/label/[role=button]/[contenteditable]` 点击不激活且不触发 `cellClick`；高亮格内交互控件点击保持高亮；全局监听只在“开关开启且有高亮”时挂载并在关闭/清除/卸载时移除。
 - **DataTable 网格线**：`grid-lines` 默认 false；开启时根节点 `is-grid-lines`，按 `resolveGridBorders` 给真实列边界画 `--pt-grid-line-width`（DPR 对齐 1px）`--n-border-color` 竖线：非右固定列右缘（最后一列非右固定列除外）、右固定列左缘、filler 不画；外框仍由 ListShell 负责；不改列几何与 sticky 偏移。
 - **DataTable 外框**：`bordered` 默认 false；开启时根节点 `is-bordered`，`.pt-body` 加 `--pt-border-line-width`（DPR 对齐 1px）`--n-border-color` 边框 + `--n-border-radius` 圆角，`overflow: hidden` 裁切表头/四角；与 `grid-lines` 独立可叠加；默认关闭（贴 ListShell 白面）。
-- **EntryTable 既有契约**（未改动）：派生列 `emptyDefault` / `baselineBlankWhen` 基线视同空四面同源；`lockWidth` 定宽硬锁；排序/面板/固定列/滚动/持久化 v1 等沿用 `core/`+`shared/` 旧实现；高度默认 `auto`，`maxHeight`/`height` 控上限；entry 键盘流 Enter/Tab 跳格、Shift 反向、↑↓ 跨行同列、←→ 边界、Ctrl+D 抄空行、Esc 两段；候选层浮层定位/逐帧跟随/滚动即关；slot 格默认吃格内衬，`bleed:true` 贴边自理。
+- **EntryTable 数据流与身份**：`rows` 只读，表不修改行对象；输入/提交/取消只发 `cellChange`，由页面写入并重算（`useEntryLines.setCell` 为标准入口）。活动格、编辑会话、候选请求、错误、待处理焦点全部按稳定 `rowKey` 寻址；行/列消失或不再可编辑时确定性地清空活动格（`activeCellChange(null)`），不做隐式跳格。
+- **EntryTable 编辑会话**：全表唯一 `<input>` 挂在当前活动格内；打开时记录原始快照并全选；输入阶段只清洗字符（decimal 用金额清洗、非负下限禁负号），提交时按 `emptyDefault/min/max/precision/minimalDecimal` 归一化；输入法组合期间不提交/不触发候选；切换/提交/取消走同一幂等收口并以 session token 忽略旧输入框迟到的 blur/input；`Esc` 先关候选再取消并还原原始值；`lockedWhen + suggest` 重选模式不写行、取消/失焦显示原值，只有 `onPick` 才回填；点击外部/滚动条/候选外区域提交并清活动格。
+- **EntryTable 键盘流**：Enter 提交并进下一可编辑格（行尾跨下一行，整表末格发 `insertRow` 并在新行到达后聚焦首可编辑列）；Tab/Shift+Tab 前后移动（末格不追加）；↑↓ 同列跨行跳过不可编辑/锁定行；←→ 在光标边界或存在选区时跨格（Shift 不跨格）；Ctrl/Cmd+D 仅当前行为空行时发 `copyRowAbove` 并重开当前格；输入法组合中与 Alt 组合忽略；候选打开时 ↑↓ 选候选、Enter/Tab 选中（加载中按 Enter 等结果到达选首条、空结果按方向前进）。
+- **EntryTable 列宽/持久化**：列宽声明式像素 + `useColumnResize` 拖拽（pointer 捕获 + rAF 预览 + 松手提交 + 双击复位），运行时仅覆盖宽度状态驱动 `resolveTableLayout` 几何/sticky 偏移；持久化在 `butler.entry-table.v1:<persistenceKey>`，仅存 `{ v: 1, widths }`，读时 zod 校验、未知/非法项丢弃、已知列按 `minWidth` 钳制，双击复位删除该列持久化项。列显隐与顺序由页面直接增删 `columns`（无表格列设置面板、无列拖拽排序）。
+- **EntryTable 滚动条**：视觉与 DataTable 同源（同一组件/Naive 变量/thumb 行为），行为区分——横向用 `TableScrollbars mode="strip" axis="horizontal"` 独立底条（占表体内固定高度、溢出才显示、不覆盖单元格/行，无槽位拼接色差）；纵向用 `mode="overlay" trigger="hover" axis="vertical"` 悬浮覆盖；导航聚焦活动格后 `scrollIntoView({ block:'nearest', inline:'nearest' })`，依赖 `.pt-wrap` 的 `scroll-padding` 避开表头/固定列。
+- **EntryTable 候选**：`useSuggest` 每次请求带自增序号并校验活动 `rowKey+key`，过期响应丢弃；防抖/最小长度/加载态；关闭条件统一（切格、取消、外部失焦、Esc、滚动、行删除、卸载），监听在关闭时移除；浮层复用 Teleport + floating-ui 定位、`mousedown.prevent` 不抢焦点、表格/列表渲染、关键词高亮、上限 100 条。
+- **EntryTable 错误/警示**：错误键为 `rowKey+key`；`cellErrors` 新数组清空本地撤销集合；编辑某格只撤销该格错误；展示优先级错误 > `warnBelow` > `warnZero`；`warnZero/warnBelow` 只做样式与 title 提示不拦截；锁定提示与软警示共用 `.pt-text` title，活动格 input 使用 `aria-invalid`。
+- **EntryTable 行操作**：序号列 hover/focus-within 显示 ⊕ 插入下方 / ⊖ 删除本行（`readOnly` 隐藏）；插入后通过“锚定行 + 旧 key 集合”识别新行并聚焦其首可编辑列（同步插入立即生效，异步插入可页面显式 `focusCell`）；删除活动行先 discard 会话再外抛；`layout` 复用 `resolveTableLayout`（序号列 56px 恒左粘、声明式 fixed 列、filler、min-width 与 sticky 偏移同源）。
+- **EntryTable 高度/视觉**：默认 `height="auto"` 按内容撑开，`maxHeight` 加在 `.pt-wrap` 上超出后内部纵向滚动；`height="fill"` 填满父容器；行高 34px 紧凑样式；复用 `data-table.css` 变量与结构并叠加 `entry-table.css`（活动格/错误格描边按 DPR 对齐、行警示/锁定/空占位、行操作按钮、独立横向底条边框），样式不写颜色字面量。
 
 ## 7. 虚拟滚动扩展点（未实现）
 
@@ -115,5 +138,5 @@ EntryTable（开单范式）：
 
 ## 8. 验证
 
-- 纯函数单测：`data-table/*.test.ts`（列几何/持久化/选择/拖宽钳制/Naive 主题变量守卫/CSS 零颜色字面量）+ 既有 `core/*.test.ts`、`shared/col-settings-*.test.ts`、`use-entry-lines` 等 EntryTable 测试（`pnpm --filter @butler/client test`）。
-- GUI 走查：`/dev/table`（DataTable 填充/自动高度、固定左右列、拖宽与持久化、显隐面板与重置、选择全选/半选、行点击/双击/激活、插槽点击不冒泡、loading/空态、悬浮滚动条；EntryTable 键盘流/标错/合计 + 旧 8px 槽位滚动条不回归）+ 品牌页（真实列表消费方，通栏贴白面/固定操作列/远程数据/双击编辑）；跨引擎核对原生滚动条隐藏与悬浮轨道位置（Windows Chromium / Firefox）。
+- 纯函数单测：`data-table/*.test.ts`（列几何/持久化/选择/拖宽钳制/Naive 主题变量守卫/CSS 零颜色字面量）+ `entry-table/*.test.ts`（cell-value 清洗归一化与空行/editor-state 会话与输入法/navigation 键盘矩阵与跨格/errors 错误撤销/width-storage 列宽持久化/use-entry-lines 稳定 key 行操作）+ `core/scrollbar.test.ts`（`pnpm --filter @butler/client test`）。
+- GUI 走查：`/dev/table`（DataTable 填充/自动高度、固定左右列、拖宽与持久化、显隐面板与重置、选择全选/半选、行点击/双击/激活、插槽点击不冒泡、loading/空态、悬浮滚动条；EntryTable 单击/选区跨格 ←→、↑↓、Enter/Tab 跳格与末行追加、金额清洗与提交归一化、候选输入/回车/点击/重选模式/Esc 两段、Ctrl+D 复制空行、⊕⊖ 增删行与焦点、错误标错与编辑撤销、列宽拖拽/双击复位/刷新持久化、横向独立底条与固定序号列）+ 品牌页（真实列表消费方，通栏贴白面/固定操作列/远程数据/双击编辑）；跨引擎核对原生滚动条隐藏与滚动条位置（Windows Chromium / Firefox）。

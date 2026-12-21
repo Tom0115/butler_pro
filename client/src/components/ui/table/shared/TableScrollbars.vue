@@ -15,8 +15,10 @@ const props = withDefaults(
   defineProps<{
     wrapEl: HTMLElement | null;
     trigger?: 'hover' | 'none';
+    mode?: 'overlay' | 'strip';
+    axis?: 'both' | 'vertical' | 'horizontal';
   }>(),
-  { trigger: 'none' },
+  { trigger: 'none', mode: 'overlay', axis: 'both' },
 );
 
 const verticalState = ref({ viewport: 0, content: 0, offset: 0 });
@@ -26,7 +28,9 @@ const hTrackEl = ref<HTMLElement | null>(null);
 const hovered = ref(false);
 const dragging = ref(false);
 
-const active = computed(() => props.trigger !== 'hover' || hovered.value || dragging.value);
+const active = computed(
+  () => props.mode === 'strip' || props.trigger !== 'hover' || hovered.value || dragging.value,
+);
 
 function inputOf(axis: Axis): ScrollbarInput {
   const state = axis === 'vertical' ? verticalState.value : horizontalState.value;
@@ -214,10 +218,12 @@ defineExpose({ refresh: measure });
 
 <template>
   <div
+    v-show="mode !== 'strip' || horizontalThumb.visible"
     class="pt-scrollbars"
-    :class="{ 'is-active': active }"
+    :class="{ 'is-active': active, 'is-strip': mode === 'strip' }"
   >
     <div
+      v-if="axis !== 'horizontal'"
       ref="vTrackEl"
       class="pt-scroll-v"
       @pointerdown="onTrackPointerDown('vertical', $event)"
@@ -233,6 +239,7 @@ defineExpose({ refresh: measure });
       />
     </div>
     <div
+      v-if="axis !== 'vertical'"
       ref="hTrackEl"
       class="pt-scroll-h"
       @pointerdown="onTrackPointerDown('horizontal', $event)"
@@ -247,7 +254,10 @@ defineExpose({ refresh: measure });
         @pointerdown.stop="onThumbPointerDown('horizontal', $event)"
       />
     </div>
-    <div class="pt-scroll-corner" />
+    <div
+      v-if="mode === 'overlay' && axis === 'both'"
+      class="pt-scroll-corner"
+    />
   </div>
 </template>
 

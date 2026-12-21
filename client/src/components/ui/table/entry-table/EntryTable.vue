@@ -1,306 +1,869 @@
 <script setup lang="ts" generic="Line extends object">
-import { computed, nextTick, ref, watch, watchEffect } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+  type CSSProperties,
+} from 'vue';
+import { useEventListener, useResizeObserver } from '@vueuse/core';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
-import { buildColumnGeometry } from '../core/column-geometry';
-import { createColumnLayoutState } from '../core/state';
-import { alignClass } from './cell';
-import { createCellView } from './cell-view';
-import { useActiveCell } from './use-active-cell';
-import { useCellEditing } from './use-cell-editing';
-import { useSuggest } from './use-suggest';
-import SuggestLayer from './SuggestLayer.vue';
-import ColumnSettingsPanel from '../shared/ColumnSettingsPanel.vue';
+import { clampColumnWidth, resolveTableLayout } from '../data-table/columns';
+import { snappedLineWidth } from '../data-table/resize';
+import { tableThemeVars } from '../data-table/theme';
+import { useColumnResize } from '../data-table/use-column-resize';
 import TableScrollbars from '../shared/TableScrollbars.vue';
 import TableSummaryBar from '../shared/TableSummaryBar.vue';
-import { useColumnLayout } from '../shared/use-column-layout';
-import type { PanelColumn, PanelLayout } from '../shared/col-settings-types';
 import { cssSize } from '../shared/css-size';
-import { indexColumnWidth } from '../shared/index-width';
-import { useStickyShadow } from '../shared/use-sticky-shadow';
-import { useTableViewport } from '../shared/use-table-viewport';
-import type { EntryColumn } from '../core/column';
-import type { TableCellError, TableSummarySegment } from '../core/types';
+import SuggestLayer from './SuggestLayer.vue';
+import {
+  applyEditorInput,
+  cancelEditor,
+  commitEditor,
+  editorCompositionEnd,
+  editorCompositionStart,
+  openEditor,
+  type EditorMode,
+  type EditorSession,
+} from './editor-state';
+import {
+  cellText,
+  displayTitle,
+  isColumnEditable,
+  isLockedCell,
+  isReplaceMode,
+  isRowBlank,
+  isZeroValue,
+  rawCellText,
+  warnBelowText,
+} from './cell-value';
+import { buildErrorMap, dismissError, errorOf } from './errors';
+import {
+  firstEditableColumn,
+  horizontalCell,
+  nextCell,
+  prevCell,
+  resolveKeyAction,
+  verticalCell,
+  type NavTable,
+} from './navigation';
+import { useSuggest } from './use-suggest';
+import { loadEntryWidths, resolveStorage, saveEntryWidths } from './width-storage';
+import type { EntryActiveCell, EntryCellError, EntryColumn, EntryRowKey } from './types';
 import type { EntryTableInstance } from './instance';
+import type { TableLayoutItem } from '../data-table/types';
+import type { TableSummarySegment } from '../shared/summary-types';
 
 defineOptions({ name: 'EntryTable' });
 
-const IDX_ENTRY_WIDTH = 56;
+const ENTRY_INDEX_WIDTH = 56;
+
+interface RowEntry {
+  row: Line;
+  index: number;
+  key: string;
+}
+
+type FinishReason = 'commit' | 'cancel' | 'discard';
 
 const props = withDefaults(
   defineProps<{
-    data: Line[];
-    columns: EntryColumn<Line>[];
+    rows: readonly Line[];
+    columns: readonly EntryColumn<Line>[];
+    rowKey?: EntryRowKey<Line>;
     caption?: string;
     persistenceKey?: string;
-    columnSettings?: boolean;
-    fixedRows?: boolean;
-    cellErrors?: TableCellError[];
+    cellErrors?: readonly EntryCellError[];
     summary?: TableSummarySegment[];
     summaryLabel?: string;
     summaryNote?: string;
-    height?: number | string;
+    height?: 'auto' | 'fill';
     maxHeight?: number | string;
+    readOnly?: boolean;
   }>(),
   {
+    rowKey: undefined,
     caption: '明细',
     persistenceKey: undefined,
-    columnSettings: true,
-    fixedRows: false,
     cellErrors: undefined,
     summary: undefined,
     summaryLabel: '合计',
     summaryNote: undefined,
-    height: undefined,
+    height: 'auto',
     maxHeight: undefined,
+    readOnly: false,
   },
 );
 
 const emit = defineEmits<{
-  activeCellChange: [cell: { row: number; key: string } | null];
-  cellChange: [info: { row: Line; index: number; key: string; value: unknown }];
-  insertRow: [index: number];
-  deleteRow: [index: number];
-  copyRowAbove: [index: number];
-  columnWidthChange: [change: { key: string; width: number | null }];
-  columnVisibilityChange: [hiddenKeys: string[]];
-  columnOrderChange: [keys: string[]];
+  cellChange: [
+    info: {
+      rowKey: string;
+      key: string;
+      value: string;
+      source: 'input' | 'commit' | 'cancel';
+    },
+  ];
+  activeCellChange: [cell: EntryActiveCell | null];
+  insertRow: [info: { afterRowKey: string }];
+  deleteRow: [info: { rowKey: string }];
+  copyRowAbove: [info: { rowKey: string }];
 }>();
 
 defineSlots<{
-  [name: string]: (props: { row: Line; index: number }) => unknown;
+  [name: string]: (props: { row: Line; index: number; rowKey: string }) => unknown;
 }>();
 
 const rootEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLDivElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
-const scrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
+const theadEl = ref<HTMLTableSectionElement | null>(null);
+const vScrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
+const hScrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
 
-const layout = createColumnLayoutState({
-  columns: () => props.columns,
-  persistenceKey: props.persistenceKey,
-});
+const scrolledX = ref(false);
+const atEndX = ref(true);
+const headerHeight = ref(34);
+const dpr = ref(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
 
-const baselines = ref<Record<string, number>>({});
+const activeCell = ref<EntryActiveCell | null>(null);
+const editor = shallowRef<EditorSession<Line> | null>(null);
+const anchorEl = ref<HTMLInputElement | null>(null);
+let editorToken = 0;
 
-const columnByKey = computed(
-  () => new Map(props.columns.map((col) => [col.key as string, col])),
-);
+let warnedMissingKey = false;
+const reportedDuplicateKeys = new Set<string>();
 
-const displayColumns = computed(() =>
-  layout.renderKeys.value
-    .map((key) => columnByKey.value.get(key))
-    .filter((col): col is EntryColumn<Line> => col != null),
-);
-
-const idxColWidth = computed(() => indexColumnWidth(IDX_ENTRY_WIDTH, 8, props.data.length));
-
-const leadWidthPx = computed(() => idxColWidth.value);
-
-function pinOf(_key: string): 'left' | 'right' | null {
-  return null;
+function rowKeyOf(row: Line, index: number): string {
+  const selector = props.rowKey;
+  const raw =
+    typeof selector === 'function'
+      ? selector(row)
+      : selector != null
+        ? (row as Record<string, unknown>)[selector]
+        : (row as Record<string, unknown>).key;
+  if (raw == null || raw === '') {
+    if (!import.meta.env?.DEV || warnedMissingKey) return String(index);
+    warnedMissingKey = true;
+    console.error('[entry-table] rowKey 缺失或为空，已退回行下标作为 key');
+    return String(index);
+  }
+  return String(raw);
 }
 
-const columnGeometry = computed(() =>
-  buildColumnGeometry({
-    columns: displayColumns.value,
-    persistedWidths: layout.widths.value,
-    allowBaseline: false,
-    pinOf,
-    leadWidthPx: leadWidthPx.value,
+const rowEntries = computed<RowEntry[]>(() =>
+  props.rows.map((row, index) => ({
+    row,
+    index,
+    key: rowKeyOf(row, index),
+  })),
+);
+
+const rowKeys = computed(() => rowEntries.value.map((entry) => entry.key));
+
+const columnByKey = computed(
+  () => new Map(props.columns.map((column) => [String(column.key), column] as const)),
+);
+
+watch(
+  () => props.columns.map((column) => String(column.key)),
+  (keys) => {
+    if (!import.meta.env?.DEV) return;
+    const seen = new Set<string>();
+    for (const key of keys) {
+      if (seen.has(key) && !reportedDuplicateKeys.has(key)) {
+        reportedDuplicateKeys.add(key);
+        console.error(`[entry-table] 列 key 重复：${key}`);
+      }
+      seen.add(key);
+    }
+  },
+  { immediate: true },
+);
+
+const storage = resolveStorage();
+
+function sanitizeWidths(
+  input: Readonly<Record<string, number>>,
+  columns: readonly EntryColumn<Line>[],
+): Record<string, number> {
+  const columnsMap = new Map(columns.map((column) => [String(column.key), column] as const));
+  const result: Record<string, number> = {};
+  for (const [key, width] of Object.entries(input)) {
+    if (!Number.isFinite(width)) continue;
+    const column = columnsMap.get(key);
+    result[key] = column
+      ? clampColumnWidth(width, column.minWidth)
+      : Math.max(60, Math.min(2000, Math.round(width)));
+  }
+  return result;
+}
+
+const persistedWidths = ref<Record<string, number>>(
+  props.persistenceKey
+    ? sanitizeWidths(loadEntryWidths(storage, props.persistenceKey), props.columns)
+    : {},
+);
+
+function persistWidths(): void {
+  if (!props.persistenceKey) return;
+  saveEntryWidths(storage, props.persistenceKey, persistedWidths.value);
+}
+
+function setWidth(key: string, width: number): void {
+  const column = columnByKey.value.get(key);
+  persistedWidths.value = {
+    ...persistedWidths.value,
+    [key]: clampColumnWidth(width, column?.minWidth),
+  };
+  persistWidths();
+}
+
+function resetWidth(key: string): void {
+  if (!(key in persistedWidths.value)) return;
+  const next = { ...persistedWidths.value };
+  delete next[key];
+  persistedWidths.value = next;
+  persistWidths();
+}
+
+const resize = useColumnResize<Line>({
+  onCommit: (key, width) => setWidth(key, width),
+  onReset: (key) => resetWidth(key),
+});
+
+const effectiveWidths = computed<Record<string, number>>(() => {
+  const preview = resize.preview.value;
+  if (!preview) return persistedWidths.value;
+  return { ...persistedWidths.value, [preview.key]: preview.width };
+});
+
+const layout = computed(() =>
+  resolveTableLayout<Line>({
+    columns: props.columns,
+    widths: effectiveWidths.value,
+    visibility: {},
+    selectable: false,
+    showIndex: true,
+    indexWidth: ENTRY_INDEX_WIDTH,
   }),
 );
 
-function cssWidthOf(col: EntryColumn<Line>): string | undefined {
-  return columnGeometry.value.byKey.get(col.key as string)?.cssWidth;
-}
-
-if (import.meta.env.DEV) {
-  watch(
-    () => columnGeometry.value.issues,
-    (issues) => {
-      for (const issue of issues) console.error(`[table] ${issue}`);
-    },
-    { immediate: true },
-  );
-}
-
-const cell = useActiveCell<Line>({
-  rows: () => props.data,
-  columns: () => displayColumns.value,
-  canInsertRows: () => !props.fixedRows,
-  emit: {
-    activeCellChange: (c) => emit('activeCellChange', c),
-    insertRow: (index) => {
-      emit('insertRow', index);
-      void nextTick(() => {
-        wrapEl.value
-          ?.querySelectorAll('.pt-table tbody tr')
-          [index]?.scrollIntoView({ block: 'nearest' });
-      });
-    },
-    deleteRow: (index) => emit('deleteRow', index),
-  },
-});
-
-const activeColKey = computed(() => cell.activeCell.value?.key ?? null);
-
-const suggest = useSuggest<Line>({
-  columns: () => displayColumns.value,
-  activeCell: cell.activeCell,
-  activeInputEl: cell.activeInputEl,
-  navColumnsOf: cell.navColumnsOf,
-  setActive: cell.setActive,
-  moveNext: cell.moveNext,
-  movePrev: cell.movePrev,
-});
-
-watchEffect(() => {
-  const a = cell.activeCell.value;
-  if (a && !displayColumns.value.some((c) => c.key === a.key)) cell.clearActive();
-});
-
-const cellView = createCellView<Line>({
-  isLockedCell: (row, col) => cell.isLockedCell(row, col),
-});
-
-const editing = useCellEditing<Line>({
-  data: () => props.data,
-  visibleColumns: () => displayColumns.value,
-  fixedRows: props.fixedRows === true,
-  cellErrors: () => props.cellErrors,
-  cell: {
-    activeCell: cell.activeCell,
-    activate: cell.activate,
-    clearActive: cell.clearActive,
-    moveNext: cell.moveNext,
-    movePrev: cell.movePrev,
-    moveVertical: cell.moveVertical,
-    moveAdjacent: cell.moveAdjacent,
-  },
-  suggest: {
-    sgOpen: suggest.sgOpen,
-    onCellInput: suggest.onCellInput,
-    onCellClick: suggest.onCellClick,
-    onSuggestKeydown: suggest.onSuggestKeydown,
-    isSuggestEditing: suggest.isSuggestEditing,
-    closeSuggest: suggest.closeSuggest,
-  },
-  emitCellChange: (info) => emit('cellChange', info),
-  emitCopyRowAbove: (index) => emit('copyRowAbove', index),
-});
-
-const panelColumns = computed<PanelColumn[]>(() =>
-  layout.orderedKeys.value
-    .map((key) => columnByKey.value.get(key))
-    .filter((col): col is EntryColumn<Line> => col != null)
-    .map((col) => ({
-      col: {
-        key: col.key as string,
-        title: col.title,
-        hideable: col.hideable,
-        movable: col.movable,
-      },
-      pinned: false,
-    })),
+const displayColumns = computed<EntryColumn<Line>[]>(() =>
+  layout.value.dataColumns
+    .map((item) => columnByKey.value.get(item.key))
+    .filter((column): column is EntryColumn<Line> => column != null),
 );
 
-const hiddenKeys = computed(
-  () => new Set(layout.orderedKeys.value.filter((key) => !layout.visibleKeys.value.has(key))),
+const displayKeySig = computed(() =>
+  displayColumns.value.map((column) => String(column.key)).join('\u0000'),
 );
 
-function commitHidden(keys: string[]): void {
-  layout.setHiddenKeys(keys);
-  emit('columnVisibilityChange', keys);
-}
+const navTable = computed<NavTable<Line>>(() => ({
+  rows: props.rows,
+  rowKeys: rowKeys.value,
+  columns: displayColumns.value,
+}));
 
-function onPanelToggle(key: string): void {
-  const hidden = layout.orderedKeys.value.filter((k) => !layout.visibleKeys.value.has(k));
-  const next = hidden.includes(key) ? hidden.filter((k) => k !== key) : [...hidden, key];
-  commitHidden(next);
-}
-
-function applyPanelLayout(zones: PanelLayout): void {
-  layout.commitPanelLayout(zones);
-  emit('columnOrderChange', layout.renderKeys.value);
-}
-
-const engine = {
-  pinOf,
-  widthOf: cssWidthOf,
-  commitWidths: (entries: Record<string, number>) => {
-    for (const [key, width] of Object.entries(entries)) {
-      layout.setWidth(key, width);
-      emit('columnWidthChange', { key, width });
-    }
-  },
-  resetWidth: (key: string) => layout.setWidth(key, null),
-  setBaselineWidths: (entries: Record<string, number>) => {
-    baselines.value = { ...baselines.value, ...entries };
-  },
-  panelColumns,
-  setPin: () => {},
-  applyPanelLayout,
-  resetColumns: () => layout.reset(),
-};
-
-const columnLayout = useColumnLayout<Line, EntryColumn<Line>>({
-  columns: displayColumns,
-  engine,
-  data: () => props.data,
-  cellText: () => (row, col) => cellView.cellText(row, col),
-  tableEl,
-  wrapEl,
-  leadWidthPx,
-  showSelCol: false,
-  showIdxCol: true,
-  isEntry: true,
-  autoBaseline: false,
-  onLayoutChange: () => () => {
-    sticky.refreshEdges();
-    scrollbarsRef.value?.refresh();
-  },
-});
-
-const sticky = useStickyShadow({
-  columns: displayColumns,
-  pinOf,
-  offsets: computed(() => columnGeometry.value.stickyOffsets),
-  relayout: columnLayout.resize.relayout,
-  rootEl,
-  wrapEl,
-  tableEl,
-  showSelCol: false,
-  showIdxCol: true,
-});
-
-const viewport = useTableViewport({
-  wrapEl,
-  refresh: () => {
-    sticky.refreshEdges();
-    scrollbarsRef.value?.refresh();
-  },
-});
+const errorMap = computed(() => buildErrorMap(props.cellErrors));
+const dismissed = ref<Set<string>>(new Set());
 
 watch(
-  () => props.data.length,
-  () => viewport.refreshAfterLayout(),
+  () => props.cellErrors,
+  () => {
+    dismissed.value = new Set();
+  },
+);
+
+function errorFor(rowKey: string, key: string): string | undefined {
+  return errorOf(errorMap.value, dismissed.value, rowKey, key);
+}
+
+function markDismissed(rowKey: string, key: string): void {
+  dismissed.value = dismissError(dismissed.value, rowKey, key);
+}
+
+function entryByKey(rowKey: string): RowEntry | undefined {
+  return rowEntries.value.find((entry) => entry.key === rowKey);
+}
+
+function columnOf(key: string): EntryColumn<Line> | undefined {
+  return columnByKey.value.get(key);
+}
+
+function isCellEditable(row: Line, column: EntryColumn<Line>): boolean {
+  return !props.readOnly && isColumnEditable(row, column);
+}
+
+function isActiveCell(rowKey: string, key: string): boolean {
+  const active = activeCell.value;
+  return active !== null && active.rowKey === rowKey && active.key === key;
+}
+
+function emitCellValue(
+  session: EditorSession<Line>,
+  value: string,
+  source: 'input' | 'commit' | 'cancel',
+): void {
+  if (source !== 'cancel') markDismissed(session.rowKey, session.columnKey);
+  emit('cellChange', {
+    rowKey: session.rowKey,
+    key: session.columnKey,
+    value,
+    source,
+  });
+}
+
+function finishCurrent(reason: FinishReason): void {
+  const session = editor.value;
+  if (!session) return;
+  suggest.closeSuggest();
+  editor.value = null;
+  anchorEl.value = null;
+  if (reason === 'discard') return;
+  const result =
+    reason === 'commit' ? commitEditor(session) : cancelEditor(session);
+  if (result.value == null) return;
+  const entry = entryByKey(session.rowKey);
+  if (!entry) return;
+  const current = rawCellText(entry.row, session.columnKey);
+  if (current === result.value) return;
+  emitCellValue(session, result.value, reason === 'commit' ? 'commit' : 'cancel');
+}
+
+function focusEditor(): void {
+  const wrap = wrapEl.value;
+  if (!wrap) return;
+  const input = wrap.querySelector<HTMLInputElement>('input.pt-entry-input');
+  anchorEl.value = input;
+  if (!input) return;
+  input.focus({ preventScroll: true });
+  input.select();
+}
+
+function scrollActiveIntoView(): void {
+  const active = activeCell.value;
+  const wrap = wrapEl.value;
+  if (!active || !wrap) return;
+  const cells = wrap.querySelectorAll<HTMLTableCellElement>('td[data-entry-cell]');
+  for (const cell of Array.from(cells)) {
+    const tr = cell.closest<HTMLTableRowElement>('tr');
+    if (tr?.dataset.rowKey === active.rowKey && cell.dataset.col === active.key) {
+      cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
+  }
+}
+
+function deactivate(reason: FinishReason = 'commit'): void {
+  finishCurrent(reason);
+  if (!activeCell.value) return;
+  activeCell.value = null;
+  emit('activeCellChange', null);
+}
+
+function activateCell(
+  rowKey: string,
+  columnKey: string,
+  source: 'pointer' | 'keyboard' | 'api' = 'api',
+): void {
+  if (props.readOnly) return;
+  const entry = entryByKey(rowKey);
+  const column = columnOf(columnKey);
+  if (!entry || !column) return;
+  if (!isCellEditable(entry.row, column)) return;
+  if (isActiveCell(rowKey, columnKey) && editor.value) {
+    focusEditor();
+    return;
+  }
+  finishCurrent('commit');
+  activeCell.value = { rowKey, key: columnKey };
+  editorToken += 1;
+  const mode: EditorMode = isReplaceMode(entry.row, column) ? 'replace' : 'edit';
+  editor.value = openEditor({
+    token: editorToken,
+    row: entry.row,
+    rowKey,
+    column,
+    mode,
+  });
+  emit('activeCellChange', { rowKey, key: columnKey });
+  const token = editor.value.token;
+  void nextTick(() => {
+    if (editor.value?.token !== token) return;
+    focusEditor();
+    scrollActiveIntoView();
+    if (editor.value?.token !== token) return;
+    if (column.suggest) {
+      suggest.activateWithKeyword(editor.value.draft, source === 'pointer');
+    }
+  });
+}
+
+const suggest = useSuggest<Line>({
+  activeCell,
+  rowOf: (rowKey) => entryByKey(rowKey)?.row,
+  columnOf,
+  moveNext: (current) => {
+    finishCurrent('discard');
+    const target = nextCell(navTable.value, current);
+    if (target) activateCell(target.rowKey, target.key, 'keyboard');
+  },
+  movePrev: (current) => {
+    finishCurrent('discard');
+    const target = prevCell(navTable.value, current);
+    if (target) activateCell(target.rowKey, target.key, 'keyboard');
+  },
+  jumpTo: (current, key) => {
+    const entry = entryByKey(current.rowKey);
+    const column = columnOf(key);
+    if (!entry || !column) return false;
+    if (!displayColumns.value.some((candidate) => String(candidate.key) === key)) return false;
+    if (!isCellEditable(entry.row, column)) return false;
+    finishCurrent('discard');
+    activateCell(current.rowKey, key, 'keyboard');
+    return true;
+  },
+});
+
+const pendingInsert = ref<{
+  afterRowKey: string;
+  beforeKeys: Set<string>;
+  token: number;
+} | null>(null);
+let pendingInsertSeq = 0;
+
+watch(
+  [rowEntries, displayKeySig],
+  () => {
+    const pending = pendingInsert.value;
+    if (pending) {
+      const entries = rowEntries.value;
+      const anchorIndex = entries.findIndex((entry) => entry.key === pending.afterRowKey);
+      if (anchorIndex >= 0) {
+        const candidate = entries
+          .slice(anchorIndex + 1)
+          .find((entry) => !pending.beforeKeys.has(entry.key));
+        if (candidate) {
+          pendingInsert.value = null;
+          const focusKey = firstEditableColumn(candidate.row, displayColumns.value);
+          if (focusKey) activateCell(candidate.key, focusKey, 'keyboard');
+        }
+      }
+    }
+    const active = activeCell.value;
+    if (!active) return;
+    const entry = entryByKey(active.rowKey);
+    const column = columnOf(active.key);
+    if (
+      !entry ||
+      !column ||
+      !displayColumns.value.some((candidate) => String(candidate.key) === active.key) ||
+      !isCellEditable(entry.row, column)
+    ) {
+      deactivate('discard');
+    }
+  },
   { flush: 'post' },
 );
 
-function isActiveRow(row: Line): boolean {
-  return cell.isActiveRow(row);
+watch(
+  () => props.readOnly,
+  (readOnly) => {
+    if (readOnly) deactivate('commit');
+  },
+);
+
+function requestInsertBelow(afterRowKey: string): void {
+  if (props.readOnly) return;
+  finishCurrent('commit');
+  if (activeCell.value) {
+    activeCell.value = null;
+    emit('activeCellChange', null);
+  }
+  const beforeKeys = new Set(rowEntries.value.map((entry) => entry.key));
+  const token = ++pendingInsertSeq;
+  pendingInsert.value = { afterRowKey, beforeKeys, token };
+  emit('insertRow', { afterRowKey });
+  void nextTick()
+    .then(() => nextTick())
+    .then(() => {
+      if (pendingInsert.value?.token === token) pendingInsert.value = null;
+    });
 }
 
-function alignOf(align?: 'left' | 'center' | 'right'): string | undefined {
-  return alignClass(align);
+function onDeleteRow(entry: RowEntry): void {
+  if (props.readOnly) return;
+  if (activeCell.value?.rowKey === entry.key) deactivate('discard');
+  emit('deleteRow', { rowKey: entry.key });
 }
 
-const fillerAfterKey = columnLayout.fillerAfterKey;
-const lastColKey = columnLayout.lastColKey;
+function moveForward(append: boolean): void {
+  const current = activeCell.value;
+  if (!current) return;
+  const target = nextCell(navTable.value, current);
+  if (target) {
+    activateCell(target.rowKey, target.key, 'keyboard');
+    return;
+  }
+  if (append && !props.readOnly) requestInsertBelow(current.rowKey);
+}
+
+function moveBackward(): void {
+  const current = activeCell.value;
+  if (!current) return;
+  const target = prevCell(navTable.value, current);
+  if (target) activateCell(target.rowKey, target.key, 'keyboard');
+}
+
+function moveVertical(delta: 1 | -1): void {
+  const current = activeCell.value;
+  if (!current) return;
+  const target = verticalCell(navTable.value, current, delta);
+  if (target) activateCell(target.rowKey, target.key, 'keyboard');
+}
+
+function moveHorizontal(delta: 1 | -1): void {
+  const current = activeCell.value;
+  if (!current) return;
+  const target = horizontalCell(navTable.value, current, delta);
+  if (target) activateCell(target.rowKey, target.key, 'keyboard');
+}
+
+function handleCopyAbove(): void {
+  const current = activeCell.value;
+  if (!current || props.readOnly) return;
+  const entry = entryByKey(current.rowKey);
+  if (!entry) return;
+  if (!isRowBlank(entry.row, displayColumns.value)) return;
+  finishCurrent('commit');
+  emit('copyRowAbove', { rowKey: current.rowKey });
+  void nextTick(() => {
+    if (
+      activeCell.value?.rowKey === current.rowKey &&
+      activeCell.value.key === current.key &&
+      !editor.value
+    ) {
+      activateCell(current.rowKey, current.key, 'keyboard');
+    }
+  });
+}
+
+function processRawInput(input: HTMLInputElement, rawText: string): void {
+  const session = editor.value;
+  if (!session) return;
+  const { session: nextSession, result } = applyEditorInput(session, rawText);
+  if (result.draft !== rawText && input.value !== result.draft) {
+    input.value = result.draft;
+  }
+  const changed = nextSession !== session;
+  if (changed) editor.value = nextSession;
+  if (changed && result.emit) {
+    markDismissed(session.rowKey, session.columnKey);
+    emit('cellChange', {
+      rowKey: session.rowKey,
+      key: session.columnKey,
+      value: result.draft,
+      source: 'input',
+    });
+  }
+  if (changed && session.column.suggest) {
+    suggest.onInput(result.draft);
+  }
+}
+
+function editorMatches(event: Event): HTMLInputElement | null {
+  const session = editor.value;
+  if (!session) return null;
+  const input = event.target as HTMLInputElement | null;
+  if (!(input instanceof HTMLInputElement)) return null;
+  if (Number(input.dataset.session) !== session.token) return null;
+  return input;
+}
+
+function onEditorInput(event: Event): void {
+  const session = editor.value;
+  const input = editorMatches(event);
+  if (!session || !input) return;
+  if ((event as InputEvent).isComposing || session.composing) return;
+  processRawInput(input, input.value);
+}
+
+function onCompositionStart(event: CompositionEvent): void {
+  const input = editorMatches(event);
+  const session = editor.value;
+  if (!input || !session) return;
+  editor.value = editorCompositionStart(session);
+}
+
+function onCompositionEnd(event: CompositionEvent): void {
+  const input = editorMatches(event);
+  const session = editor.value;
+  if (!input || !session) return;
+  const next = editorCompositionEnd(session);
+  if (next !== session) editor.value = next;
+  processRawInput(input, input.value);
+}
+
+function onEditorKeydown(event: KeyboardEvent): void {
+  const session = editor.value;
+  const input = editorMatches(event);
+  if (!session || !input) return;
+  if (event.isComposing || session.composing) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    if (suggest.sgOpen.value || suggest.isBusy()) {
+      suggest.closeSuggest();
+      return;
+    }
+    deactivate('cancel');
+    return;
+  }
+  if (suggest.onKeydown(event)) return;
+  const action = resolveKeyAction(
+    {
+      key: event.key,
+      shiftKey: event.shiftKey,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      altKey: event.altKey,
+    },
+    {
+      suggestOpen: suggest.sgOpen.value,
+      suggestBusy: suggest.isBusy(),
+      selectionStart: input.selectionStart ?? 0,
+      selectionEnd: input.selectionEnd ?? 0,
+      valueLength: input.value.length,
+    },
+  );
+  switch (action.type) {
+    case 'move-next':
+      event.preventDefault();
+      moveForward(action.append);
+      break;
+    case 'move-prev':
+      event.preventDefault();
+      moveBackward();
+      break;
+    case 'vertical':
+      event.preventDefault();
+      moveVertical(action.delta);
+      break;
+    case 'horizontal':
+      event.preventDefault();
+      moveHorizontal(action.delta);
+      break;
+    case 'copy-above':
+      event.preventDefault();
+      handleCopyAbove();
+      break;
+    default:
+      break;
+  }
+}
+
+function onEditorBlur(event: FocusEvent): void {
+  const input = editorMatches(event);
+  if (!input) return;
+  const related = event.relatedTarget;
+  if (related instanceof Element && related.closest('.pt-suggest')) return;
+  deactivate('commit');
+}
+
+const INTERACTIVE_SELECTOR =
+  'button, a, input, textarea, select, label, [role="button"], [contenteditable="true"]';
+
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(INTERACTIVE_SELECTOR) !== null;
+}
+
+function onCellPointerDown(
+  event: PointerEvent,
+  entry: RowEntry,
+  item: TableLayoutItem<Line>,
+): void {
+  if (event.button !== 0) return;
+  if (props.readOnly) return;
+  if (item.kind !== 'data') return;
+  if (isInteractiveTarget(event.target)) return;
+  const column = columnOf(item.key);
+  if (!column) return;
+  if (!isCellEditable(entry.row, column)) return;
+  if (isActiveCell(entry.key, item.key)) return;
+  event.preventDefault();
+  activateCell(entry.key, item.key, 'pointer');
+}
+
+function onDocPointerDown(event: PointerEvent): void {
+  if (event.button !== 0) return;
+  const active = activeCell.value;
+  if (!active || !editor.value) return;
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    deactivate('commit');
+    return;
+  }
+  if (target.closest('.pt-suggest') || target.closest('.pt-scrollbars')) return;
+  if (target.closest('input.pt-entry-input')) return;
+  const cell = target.closest<HTMLTableCellElement>('td[data-entry-cell]');
+  if (cell) {
+    if (cell.dataset.rowKey === active.rowKey && cell.dataset.col === active.key) return;
+    if (cell.classList.contains('is-activatable') && !isInteractiveTarget(target)) return;
+  }
+  deactivate('commit');
+}
+
+function syncDocPointerListener(): void {
+  if (typeof document === 'undefined') return;
+  if (editor.value) document.addEventListener('pointerdown', onDocPointerDown, true);
+  else document.removeEventListener('pointerdown', onDocPointerDown, true);
+}
+
+watch(() => editor.value !== null, syncDocPointerListener);
+
+function refreshEdges(): void {
+  const el = wrapEl.value;
+  if (!el) return;
+  scrolledX.value = el.scrollLeft > 0;
+  atEndX.value = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+}
+
+function measureHeader(): void {
+  const height = theadEl.value?.getBoundingClientRect().height ?? 0;
+  if (!Number.isFinite(height) || height <= 0) return;
+  headerHeight.value = Math.round(height * 10) / 10;
+}
+
+function updateDpr(): void {
+  const next = window.devicePixelRatio || 1;
+  if (next !== dpr.value) dpr.value = next;
+}
+
+function colOf(item: TableLayoutItem<Line>): EntryColumn<Line> {
+  return columnByKey.value.get(item.key)!;
+}
+
+function alignClass(align: EntryColumn<Line>['align']): string | undefined {
+  if (align === 'center') return 'ta-center';
+  if (align === 'right') return 'ta-right';
+  return undefined;
+}
+
+function pinClasses(
+  item: TableLayoutItem<Line>,
+  itemIndex: number,
+): Record<string, boolean> {
+  return {
+    'is-pin-left': item.pin === 'left',
+    'is-pin-right': item.pin === 'right',
+    'is-pin-left-edge': itemIndex === layout.value.leftEdgeIndex,
+    'is-pin-right-edge': itemIndex === layout.value.rightEdgeIndex,
+  };
+}
+
+function stickyStyle(item: TableLayoutItem<Line>): Record<string, string> | undefined {
+  if (item.offset == null) return undefined;
+  const value = `${Math.round(item.offset)}px`;
+  return item.pin === 'left' ? { left: value } : { right: value };
+}
+
+function slotOf(item: TableLayoutItem<Line>): string {
+  return colOf(item).slot ?? '';
+}
+
+function cellStateClasses(
+  entry: RowEntry,
+  item: TableLayoutItem<Line>,
+): Record<string, boolean> {
+  const column = colOf(item);
+  return {
+    'is-active': isActiveCell(entry.key, item.key),
+    'is-static': column.slot != null || column.editable === false,
+    'is-locked': isLockedCell(entry.row, column),
+    'is-activatable': isCellEditable(entry.row, column),
+    'is-error': errorFor(entry.key, item.key) !== undefined,
+    'is-slot': column.slot != null,
+  };
+}
+
+function textOf(entry: RowEntry, item: TableLayoutItem<Line>): string {
+  return cellText(entry.row, colOf(item));
+}
+
+function titleOf(entry: RowEntry, item: TableLayoutItem<Line>): string | undefined {
+  const column = colOf(item);
+  const error = errorFor(entry.key, item.key);
+  if (error !== undefined) return error || undefined;
+  const warning = warnBelowText(entry.row, column);
+  if (warning) return warning;
+  return displayTitle(entry.row, column);
+}
+
+function isWarnOf(entry: RowEntry, item: TableLayoutItem<Line>): boolean {
+  const column = colOf(item);
+  return isZeroValue(entry.row, column) || warnBelowText(entry.row, column) != null;
+}
+
+function isLockedOf(entry: RowEntry, item: TableLayoutItem<Line>): boolean {
+  return isLockedCell(entry.row, colOf(item));
+}
+
+function placeholderOf(item: TableLayoutItem<Line>): string | undefined {
+  const column = colOf(item);
+  return column.placeholder ?? column.emptyDefault;
+}
+
+const rootStyle = computed<CSSProperties>(() => {
+  const style: Record<string, string> = {
+    ...tableThemeVars,
+    '--pt-row-h': `${headerHeight.value}px`,
+    '--pt-resize-line-width': `${snappedLineWidth(dpr.value)}px`,
+    '--pt-entry-active-ring-width': `${snappedLineWidth(dpr.value, 1)}px`,
+    '--pt-idx-w': `${ENTRY_INDEX_WIDTH}px`,
+  };
+  return style as CSSProperties;
+});
+
+const wrapStyle = computed<CSSProperties | undefined>(() => {
+  if (props.height !== 'auto' || props.maxHeight == null) return undefined;
+  return { maxHeight: cssSize(props.maxHeight) };
+});
+
+useEventListener(wrapEl, 'scroll', refreshEdges, { passive: true });
+useEventListener(window, 'resize', updateDpr);
+useResizeObserver(wrapEl, refreshEdges);
+useResizeObserver(tableEl, refreshEdges);
+useResizeObserver(theadEl, measureHeader);
+
+watch(
+  headerHeight,
+  () => {
+    vScrollbarsRef.value?.refresh();
+    hScrollbarsRef.value?.refresh();
+  },
+  { flush: 'post' },
+);
+
+onMounted(() => {
+  refreshEdges();
+  measureHeader();
+  updateDpr();
+});
+
+onBeforeUnmount(() => {
+  if (typeof document === 'undefined') return;
+  document.removeEventListener('pointerdown', onDocPointerDown, true);
+});
 
 const exposed = {
-  focusCell: (row: number, key: string): void => {
-    cell.setActive(row, key);
+  focusCell: (rowKey: string, key: string): void => {
+    activateCell(rowKey, key, 'api');
+  },
+  clearActive: (): void => {
+    deactivate('commit');
   },
 } satisfies EntryTableInstance;
 
@@ -311,218 +874,248 @@ defineExpose(exposed);
   <div
     ref="rootEl"
     class="pt-root mode-entry"
-    :class="{ 'is-fixed-rows': fixedRows, 'has-summary': summary != null }"
-    :style="{
-      '--pt-idx-w': `${idxColWidth}px`,
-      height: cssSize(props.height),
-      maxHeight: cssSize(props.maxHeight),
+    :class="{
+      'is-auto': height !== 'fill',
+      'is-fill': height === 'fill',
+      'is-read-only': readOnly,
+      'has-summary': summary != null,
+      'is-scrolled-x': scrolledX,
+      'is-scroll-end-x': atEndX,
     }"
+    :style="rootStyle"
   >
     <div class="pt-body">
       <div class="pt-viewport">
-        <div ref="wrapEl" class="pt-wrap">
-          <table ref="tableEl" class="pt-table">
+        <div
+          ref="wrapEl"
+          class="pt-wrap"
+          :style="wrapStyle"
+        >
+          <table
+            ref="tableEl"
+            class="pt-table"
+            :style="{ minWidth: `${layout.totalWidth}px` }"
+          >
             <caption class="sr-only">
-              {{
-                caption
-              }}
+              {{ caption }}
             </caption>
             <colgroup>
-              <col class="pt-col-idx" />
-              <template v-for="col in displayColumns" :key="col.key">
+              <template
+                v-for="item in layout.items"
+                :key="`col-${item.key}`"
+              >
                 <col
-                  :ref="columnLayout.resize.setColEl(col.key as string)"
-                  :style="{ width: cssWidthOf(col) }"
-                />
-                <col
-                  v-if="col.key === fillerAfterKey"
-                  :ref="columnLayout.setFillerColEl"
+                  v-if="item.kind === 'filler'"
                   class="pt-col-filler"
-                />
+                >
+                <col
+                  v-else
+                  :style="{ width: `${item.width}px` }"
+                >
               </template>
             </colgroup>
-            <thead>
+            <thead ref="theadEl">
               <tr>
-                <th class="pt-lead pt-idx" :class="{ 'is-pin-left-edge': true }" scope="col">
-                  <column-settings-panel
-                    v-if="columnSettings"
-                    :columns="panelColumns"
-                    :hidden-keys="hiddenKeys"
-                    :is-at-default="layout.isAtDefault.value"
-                    :can-pin="columnLayout.canPinColumn"
-                    :pin-enabled="false"
-                    @toggle="onPanelToggle"
-                    @layout="columnLayout.onPanelLayout"
-                    @hidden="commitHidden"
-                    @reset="columnLayout.onPanelReset"
-                    @autosize="columnLayout.onPanelAutosize"
-                    @autosize-all="columnLayout.resize.autosizeAll"
-                  />
-                </th>
-                <template v-for="col in displayColumns" :key="col.key">
+                <template
+                  v-for="(item, itemIndex) in layout.items"
+                  :key="`head-${item.key}`"
+                >
                   <th
+                    v-if="item.kind === 'index'"
+                    class="pt-lead pt-idx"
+                    :class="pinClasses(item, itemIndex)"
+                    :style="stickyStyle(item)"
                     scope="col"
+                  />
+                  <th
+                    v-else-if="item.kind === 'filler'"
+                    class="pt-filler"
+                  />
+                  <th
+                    v-else
+                    class="pt-th"
+                    :data-col="String(item.key)"
                     :class="[
-                      alignOf(col.align),
-                      {
-                        'is-col-active': activeColKey === col.key,
-                        'is-last': col.key === lastColKey,
-                      },
+                      alignClass(item.align),
+                      pinClasses(item, itemIndex),
                     ]"
+                    :style="stickyStyle(item)"
+                    scope="col"
                   >
                     <div class="pt-th-comp">
-                      <span class="pt-th-label">{{ col.title }}</span>
+                      <span
+                        class="pt-th-label"
+                        :title="item.title"
+                      >{{ item.title }}</span>
                       <slot
-                        v-if="$slots[`header-${col.key as string}`]"
-                        :name="`header-${col.key as string}`"
+                        v-if="$slots[`header-${item.key}`]"
+                        :name="`header-${item.key}`"
                         :row="null as unknown as Line"
                         :index="-1"
+                        :row-key="''"
                       />
                     </div>
                     <button
-                      v-if="columnLayout.hasHandle(col)"
+                      v-if="item.resizable"
                       type="button"
                       class="pt-resizer"
                       :class="{
-                        'is-left': columnLayout.isEndPinned(col),
-                        'is-last': !columnLayout.isEndPinned(col) && col.key === lastColKey,
-                        'is-seam':
-                          !columnLayout.isEndPinned(col) &&
-                          columnLayout.nextColIsEndPinned(col),
+                        'is-left': item.pin === 'right',
+                        'is-resizing': resize.preview.value?.key === item.key,
                       }"
                       tabindex="-1"
                       @click.stop
-                      @pointerdown="
-                        columnLayout.resize.onResizeStart(
-                          $event,
-                          col,
-                          columnLayout.isEndPinned(col),
-                        )
-                      "
-                      @dblclick="columnLayout.resize.onHandleDblclick($event, col)"
-                      @keydown="
-                        columnLayout.resize.onHandleKeydown(
-                          $event,
-                          col,
-                          columnLayout.isEndPinned(col),
-                        )
-                      "
+                      @pointerdown.stop="resize.onResizeStart($event, item)"
+                      @dblclick.stop="resize.onHandleDblclick($event, item)"
                     />
                   </th>
-                  <th v-if="col.key === fillerAfterKey" class="pt-filler" />
                 </template>
               </tr>
             </thead>
             <tbody>
               <tr
-                v-for="(row, index) in data"
-                :key="index"
-                :class="{ 'is-row-active': isActiveRow(row) }"
+                v-for="entry in rowEntries"
+                :key="entry.key"
+                :data-row-key="entry.key"
+                :class="{ 'is-row-active': activeCell?.rowKey === entry.key }"
               >
-                <td class="pt-lead pt-idx" :class="{ 'is-pin-left-edge': true }">
-                  <span class="pt-idx-num">{{ index + 1 }}</span>
-                  <span v-if="!fixedRows" class="pt-row-ops">
-                    <button
-                      type="button"
-                      class="pt-row-op is-add"
-                      tabindex="-1"
-                      title="在下方插入一行"
-                      @click="cell.requestInsert(index + 1)"
-                    >
-                      <app-icon name="plus" class="text-12" />
-                    </button>
-                    <button
-                      type="button"
-                      class="pt-row-op is-del"
-                      tabindex="-1"
-                      title="删除本行"
-                      @click="cell.requestDelete(index)"
-                    >
-                      <app-icon name="minus" class="text-12" />
-                    </button>
-                  </span>
-                </td>
-                <template v-for="col in displayColumns" :key="col.key">
+                <template
+                  v-for="(item, itemIndex) in layout.items"
+                  :key="`cell-${entry.key}-${item.key}`"
+                >
                   <td
+                    v-if="item.kind === 'index'"
+                    class="pt-lead pt-idx"
+                    :class="pinClasses(item, itemIndex)"
+                    :style="stickyStyle(item)"
+                  >
+                    <span class="pt-idx-num">{{ entry.index + 1 }}</span>
+                    <span
+                      v-if="!readOnly"
+                      class="pt-row-ops"
+                    >
+                      <button
+                        type="button"
+                        class="pt-row-op is-add"
+                        tabindex="-1"
+                        title="在下方插入一行"
+                        @click.stop="requestInsertBelow(entry.key)"
+                      >
+                        <app-icon
+                          name="plus"
+                          class="text-12"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        class="pt-row-op is-del"
+                        tabindex="-1"
+                        title="删除本行"
+                        @click.stop="onDeleteRow(entry)"
+                      >
+                        <app-icon
+                          name="minus"
+                          class="text-12"
+                        />
+                      </button>
+                    </span>
+                  </td>
+                  <td
+                    v-else-if="item.kind === 'filler'"
+                    class="pt-filler"
+                  />
+                  <td
+                    v-else
+                    :data-entry-cell="1"
+                    :data-row-key="entry.key"
+                    :data-col="String(item.key)"
                     class="pt-cell"
                     :class="[
-                      alignOf(col.align),
-                      {
-                        'is-active': cell.isActive(row, col.key as string),
-                        'is-static': col.editable === false || !!col.slot,
-                        'is-locked': cell.isLockedCell(row, col),
-                        'is-error':
-                          editing.cellErrorOf(index, col.key as string) !== undefined,
-                        'is-last': col.key === lastColKey,
-                        'is-slot': col.slot != null && col.bleed !== true,
-                      },
+                      alignClass(item.align),
+                      pinClasses(item, itemIndex),
+                      cellStateClasses(entry, item),
                     ]"
-                    @click="editing.onCellClick(row, index, col)"
+                    :style="stickyStyle(item)"
+                    @pointerdown="onCellPointerDown($event, entry, item)"
                   >
                     <div class="pt-cell-inner">
                       <slot
-                        v-if="col.slot"
-                        :name="col.slot as string"
-                        :row="row"
-                        :index="index"
+                        v-if="slotOf(item) !== ''"
+                        :name="slotOf(item)"
+                        :row="entry.row"
+                        :index="entry.index"
+                        :row-key="entry.key"
                       />
                       <input
-                        v-else-if="cell.isActive(row, col.key as string)"
-                        :ref="(el) => cell.setActiveInputEl(el, index, col.key as string)"
-                        v-model="cellView.editValue(row, col).value"
-                        class="pt-input"
-                        :placeholder="col.placeholder ?? col.emptyDefault"
-                        :inputmode="col.inputMode === 'decimal' ? 'decimal' : col.inputMode"
+                        v-else-if="isActiveCell(entry.key, item.key) && editor"
+                        class="pt-entry-input"
+                        :data-session="editor.token"
+                        :value="editor.draft"
+                        :placeholder="placeholderOf(item)"
+                        :inputmode="colOf(item).inputMode === 'decimal' ? 'decimal' : 'text'"
+                        :aria-label="colOf(item).title"
+                        :aria-invalid="errorFor(entry.key, item.key) !== undefined || undefined"
                         autocomplete="off"
-                        @input="editing.onCellInput($event, row, index, col)"
-                        @keydown="editing.onCellKeydown($event, index, col)"
-                        @keydown.esc="editing.onCellKeydownEscape"
-                        @blur="editing.onCellBlur($event, index, col)"
-                      />
+                        spellcheck="false"
+                        @input="onEditorInput"
+                        @compositionstart="onCompositionStart"
+                        @compositionend="onCompositionEnd"
+                        @keydown="onEditorKeydown"
+                        @blur="onEditorBlur"
+                      >
                       <span
                         v-else
                         class="pt-text"
                         :class="{
-                          'is-blank': !cellView.cellText(row, col),
-                          'is-weak': col.weakWhen?.(row) ?? false,
-                          'is-zero-warn':
-                            cellView.isZeroValue(row, col) ||
-                            cellView.warnBelowText(row, col) != null,
+                          'is-blank': textOf(entry, item) === '',
+                          'is-zero-warn': isWarnOf(entry, item),
+                          'is-locked': isLockedOf(entry, item),
                         }"
-                        :data-placeholder="col.placeholder ?? col.emptyDefault"
-                        :title="
-                          editing.cellErrorOf(index, col.key as string) ??
-                          cellView.warnBelowText(row, col) ??
-                          cellView.displayTitle(row, col)
-                        "
+                        :data-placeholder="placeholderOf(item)"
+                        :title="titleOf(entry, item)"
                       >
-                        {{ cellView.cellText(row, col) }}
+                        {{ textOf(entry, item) }}
                       </span>
                     </div>
                   </td>
-                  <td v-if="col.key === fillerAfterKey" class="pt-filler" />
                 </template>
               </tr>
             </tbody>
           </table>
-          <suggest-layer
-            v-if="suggest.sgOpen.value && suggest.activeSuggest.value"
-            :suggest="suggest.activeSuggest.value as never"
-            :items="suggest.sgItems.value"
-            :highlight="suggest.sgHighlight.value"
-            :keyword="suggest.sgKeyword.value"
-            :loading="suggest.sgLoading.value"
-            :truncated="suggest.sgTruncated.value"
-            :anchor="cell.activeInputEl.value"
-            @hover="suggest.sgHighlight.value = $event"
-            @pick="suggest.pickSuggest"
-          />
         </div>
       </div>
-      <table-scrollbars ref="scrollbarsRef" :wrap-el="wrapEl" />
+      <table-scrollbars
+        ref="hScrollbarsRef"
+        mode="strip"
+        axis="horizontal"
+        :wrap-el="wrapEl"
+      />
+      <table-scrollbars
+        ref="vScrollbarsRef"
+        trigger="hover"
+        axis="vertical"
+        :wrap-el="wrapEl"
+      />
     </div>
-    <table-summary-bar :label="summaryLabel" :segments="summary" :note="summaryNote" />
+    <table-summary-bar
+      :label="summaryLabel"
+      :segments="summary"
+      :note="summaryNote"
+    />
+    <suggest-layer
+      v-if="suggest.sgOpen.value && suggest.activeSuggest.value"
+      :suggest="suggest.activeSuggest.value as never"
+      :items="suggest.sgItems.value"
+      :highlight="suggest.sgHighlight.value"
+      :keyword="suggest.sgKeyword.value"
+      :loading="suggest.sgLoading.value"
+      :truncated="suggest.sgTruncated.value"
+      :anchor="anchorEl"
+      @hover="suggest.sgHighlight.value = $event"
+      @pick="suggest.pickSuggest"
+    />
   </div>
 </template>
 
-<style scoped src="../shared/table.css"></style>
+<style scoped src="../data-table/data-table.css"></style>
+<style scoped src="./entry-table.css"></style>

@@ -1,0 +1,191 @@
+.pt-root.mode-entry {
+  --pt-entry-row-h: 34px;
+  --pt-cell-pad-x: 8px;
+  --pt-entry-strip-h: calc(var(--pt-scroll-bar-size, 8px) + 6px);
+  --pt-scroll-v-bottom: calc(var(--pt-entry-strip-h) + var(--pt-scroll-v-bottom-inset, 2px));
+  height: auto;
+}
+
+.pt-root.mode-entry.is-fill {
+  height: 100%;
+}
+
+.pt-root.mode-entry .pt-body {
+  border: 1px solid var(--n-border-color);
+  border-radius: var(--n-border-radius);
+}
+
+.pt-root.mode-entry.has-summary .pt-body {
+  border-bottom: none;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.pt-root.mode-entry.is-auto .pt-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.pt-root.mode-entry.is-auto .pt-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.pt-root.mode-entry.is-auto .pt-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pt-root.mode-entry.is-auto :deep(.pt-scroll-v) {
+  display: block;
+}
+
+.pt-root.mode-entry .pt-table th {
+  height: var(--pt-entry-row-h);
+  padding: 0 var(--pt-cell-pad-x);
+}
+
+.pt-root.mode-entry .pt-table td {
+  height: var(--pt-entry-row-h);
+  padding: 0;
+}
+
+.pt-root.mode-entry .pt-table td.pt-lead,
+.pt-root.mode-entry .pt-table th.pt-lead {
+  padding: 0;
+}
+
+.pt-root.mode-entry .pt-cell-inner {
+  height: 100%;
+}
+
+.pt-root.mode-entry .pt-table td.pt-cell.is-slot .pt-cell-inner {
+  padding: 0 var(--pt-cell-pad-x);
+}
+
+.pt-root.mode-entry .pt-cell.is-activatable {
+  cursor: text;
+}
+
+.pt-root.mode-entry .pt-cell.is-locked,
+.pt-root.mode-entry.is-read-only .pt-cell {
+  cursor: default;
+}
+
+.pt-root.mode-entry .pt-cell.is-locked {
+  cursor: not-allowed;
+}
+
+.pt-root.mode-entry .pt-table td.pt-cell.is-active {
+  box-shadow: inset 0 0 0 var(--pt-entry-active-ring-width, 1px) var(--bp-primary);
+}
+
+.pt-root.mode-entry .pt-table td.pt-cell.is-error,
+.pt-root.mode-entry .pt-table td.pt-cell.is-error.is-active {
+  box-shadow: inset 0 0 0 var(--pt-entry-active-ring-width, 1px) var(--bp-error);
+}
+
+.pt-root.mode-entry .pt-text {
+  flex: 1 1 auto;
+  height: 100%;
+  display: block;
+  line-height: var(--pt-entry-row-h);
+  padding: 0 var(--pt-cell-pad-x);
+  text-align: inherit;
+}
+
+.pt-root.mode-entry .pt-text.is-blank {
+  color: var(--bp-ink-aux);
+}
+
+.pt-root.mode-entry .pt-text.is-zero-warn {
+  color: var(--bp-error-text);
+}
+
+.pt-root.mode-entry .pt-text.is-locked {
+  color: var(--bp-ink-aux);
+}
+
+.pt-root.mode-entry .pt-table tbody tr:hover .pt-text.is-blank::before {
+  content: attr(data-placeholder);
+  color: var(--bp-ink-aux);
+}
+
+.pt-root.mode-entry .pt-entry-input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--pt-cell-pad-x);
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  line-height: var(--pt-entry-row-h);
+}
+
+.pt-root.mode-entry .pt-entry-input::placeholder {
+  color: var(--bp-ink-aux);
+}
+
+.pt-root.mode-entry .pt-table tbody tr:hover .pt-idx-num,
+.pt-root.mode-entry .pt-table tbody tr:focus-within .pt-idx-num {
+  opacity: 0;
+}
+
+.pt-root.mode-entry .pt-row-ops {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pt-root.mode-entry .pt-table tbody tr:hover .pt-row-ops,
+.pt-root.mode-entry .pt-table tbody tr:focus-within .pt-row-ops {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.pt-root.mode-entry .pt-row-op {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  color: var(--bp-white);
+  cursor: pointer;
+}
+
+.pt-root.mode-entry .pt-row-op.is-add {
+  background: var(--bp-primary);
+}
+
+.pt-root.mode-entry .pt-row-op.is-del {
+  background: var(--bp-error);
+}
+
+.pt-root.mode-entry .pt-row-op:hover {
+  opacity: 0.85;
+}
+
+.pt-root.mode-entry .pt-th-comp {
+  gap: 4px;
+}
+
+.pt-root.mode-entry .pt-scrollbars.is-strip {
+  border-top: 1px solid var(--bp-line-hairline);
+}
+
+.pt-root.mode-entry .pt-wrap {
+  scroll-margin-top: var(--pt-row-h);
+}
