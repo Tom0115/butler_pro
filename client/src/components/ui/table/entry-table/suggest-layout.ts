@@ -64,6 +64,7 @@ export interface SuggestLayout {
 export interface SuggestHeightLayout {
   panelMaxHeight: number;
   contentMaxHeight: number;
+  bodyHeight: number;
 }
 
 export function preferredColumnWidth(width?: number | string): number {
@@ -186,6 +187,19 @@ export function resolveSuggestLayout(input: SuggestLayoutInput): SuggestLayout {
   };
 }
 
+function resolveTableBodyHeight(layout: SuggestLayout, contentMaxHeight: number): number {
+  const cap = Math.max(0, contentMaxHeight);
+  const desired = layout.scrollContentHeight;
+  if (layout.variant !== 'table' || layout.contentKind === 'empty') {
+    return Math.min(desired, cap);
+  }
+  if (desired <= cap) return desired;
+  if (layout.visibleRows <= 0 || layout.rowHeight <= 0) return Math.min(desired, cap);
+  const fitRows = Math.floor(Math.max(0, cap - layout.headerHeight) / layout.rowHeight);
+  if (fitRows < 1) return Math.min(desired, cap);
+  return layout.headerHeight + Math.min(layout.visibleRows, fitRows) * layout.rowHeight;
+}
+
 export function resolveSuggestHeight(
   layout: SuggestLayout,
   availableHeight: number,
@@ -199,5 +213,9 @@ export function resolveSuggestHeight(
     0,
     panelMaxHeight - SUGGEST_PANEL_BORDER - layout.footerHeight,
   );
-  return { panelMaxHeight, contentMaxHeight };
+  return {
+    panelMaxHeight,
+    contentMaxHeight,
+    bodyHeight: resolveTableBodyHeight(layout, contentMaxHeight),
+  };
 }

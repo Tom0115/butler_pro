@@ -241,12 +241,70 @@ test('resolveSuggestHeight 按可用高度裁切且保持 footer/边框扣减', 
   const full = resolveSuggestHeight(layout, 1000);
   assert.equal(full.panelMaxHeight, layout.nominalPanelHeight);
   assert.equal(full.contentMaxHeight, layout.scrollContentHeight);
+  assert.equal(full.bodyHeight, layout.scrollContentHeight);
 
   const short = resolveSuggestHeight(layout, 160);
   assert.equal(short.panelMaxHeight, 160);
   assert.equal(short.contentMaxHeight, 160 - 2 - SUGGEST_TABLE_FOOTER_H);
+  assert.equal(short.bodyHeight, SUGGEST_TABLE_TH_H + SUGGEST_TABLE_ROW_H);
+
+  const exact = resolveSuggestHeight(
+    layout,
+    2 + SUGGEST_TABLE_TH_H + 3 * SUGGEST_TABLE_ROW_H + SUGGEST_TABLE_FOOTER_H,
+  );
+  assert.equal(exact.contentMaxHeight, SUGGEST_TABLE_TH_H + 3 * SUGGEST_TABLE_ROW_H);
+  assert.equal(exact.bodyHeight, exact.contentMaxHeight);
 
   const tiny = resolveSuggestHeight(layout, 20);
   assert.equal(tiny.panelMaxHeight, 20);
   assert.equal(tiny.contentMaxHeight, 0);
+  assert.equal(tiny.bodyHeight, 0);
+});
+
+test('resolveSuggestHeight 表格 items 高度按整数行量化且不超可用高度', () => {
+  const layout = resolveSuggestLayout(baseTableInput({ itemCount: 7 }));
+  assert.equal(layout.scrollContentHeight, SUGGEST_TABLE_TH_H + 7 * SUGGEST_TABLE_ROW_H);
+  const full = resolveSuggestHeight(layout, 1000);
+  assert.equal(full.bodyHeight, layout.scrollContentHeight);
+
+  const clipped = resolveSuggestHeight(layout, 330);
+  assert.equal(clipped.contentMaxHeight, 330 - 2);
+  assert.equal(
+    clipped.bodyHeight,
+    SUGGEST_TABLE_TH_H + 6 * SUGGEST_TABLE_ROW_H,
+  );
+  assert.equal(clipped.bodyHeight < clipped.contentMaxHeight, true);
+  assert.equal(
+    (clipped.bodyHeight - SUGGEST_TABLE_TH_H) % SUGGEST_TABLE_ROW_H,
+    0,
+  );
+});
+
+test('resolveSuggestHeight 表格 loading 量化、empty 与列表保持原行为', () => {
+  const loading = resolveSuggestLayout(baseTableInput({ itemCount: 0, loading: true }));
+  const loaded = resolveSuggestHeight(loading, 150);
+  assert.equal(loaded.contentMaxHeight, 150 - 2);
+  assert.equal(
+    loaded.bodyHeight,
+    SUGGEST_TABLE_TH_H + 2 * SUGGEST_TABLE_ROW_H,
+  );
+
+  const empty = resolveSuggestLayout(baseTableInput({ itemCount: 0 }));
+  const emptyFit = resolveSuggestHeight(empty, 1000);
+  assert.equal(emptyFit.bodyHeight, empty.scrollContentHeight);
+  const emptyShort = resolveSuggestHeight(empty, 150);
+  assert.equal(emptyShort.bodyHeight, 150 - 2);
+
+  const list = resolveSuggestLayout({
+    columns: [],
+    anchorWidth: 200,
+    viewportWidth: 1280,
+    itemCount: 20,
+    loading: false,
+    truncated: false,
+  });
+  const listFit = resolveSuggestHeight(list, 1000);
+  assert.equal(listFit.bodyHeight, list.scrollContentHeight);
+  const listShort = resolveSuggestHeight(list, 100);
+  assert.equal(listShort.bodyHeight, 100 - 2);
 });

@@ -66,10 +66,6 @@ const layout = computed(() =>
 
 const heightLayout = computed(() => resolveSuggestHeight(layout.value, availableHeight.value));
 
-const bodyHeight = computed(() =>
-  Math.min(layout.value.scrollContentHeight, heightLayout.value.contentMaxHeight),
-);
-
 const columnPlan = computed(() => buildSuggestTableColumns(columns.value));
 const slotColumns = computed(() => columnPlan.value.slotColumns);
 const tableColumns = computed<DataTableColumn<SuggestRow>[]>(() => columnPlan.value.columns);
@@ -330,7 +326,7 @@ onBeforeUnmount(() => {
           'has-padding': layout.variant === 'list',
           'is-table-body': layout.variant === 'table',
         }"
-        :style="layout.variant === 'table' ? { height: `${bodyHeight}px` } : undefined"
+        :style="layout.variant === 'table' ? { height: `${heightLayout.bodyHeight}px` } : undefined"
       >
         <template v-if="layout.variant === 'table'">
           <data-table
