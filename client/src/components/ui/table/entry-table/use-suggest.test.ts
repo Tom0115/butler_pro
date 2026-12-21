@@ -2,7 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ref } from 'vue';
 import { useSuggest } from './use-suggest';
-import type { EntryActiveCell, EntryColumn, EntrySuggestConfig } from './types';
+import type {
+  EntryActiveCell,
+  EntryColumn,
+  EntrySuggestConfig,
+  EntrySuggestPickContext,
+} from './types';
 
 interface Row {
   name: string;
@@ -49,6 +54,80 @@ function createHarness(noInitialHighlight = false) {
       else globalState.window = previousWindow;
     },
   };
+}
+
+interface MultiItem {
+  id: string;
+  name: string;
+}
+
+function createMultipleHarness() {
+  const globalState = globalThis as { window?: unknown };
+  const previousWindow = globalState.window;
+  globalState.window = {
+    addEventListener() {},
+    removeEventListener() {},
+    setTimeout,
+    clearTimeout,
+  };
+  const activeCell = ref<EntryActiveCell | null>({ rowKey: 'r1', key: 'name' });
+  const row: Row = { name: '' };
+  const picks: Array<{
+    items: MultiItem[];
+    ctx: EntrySuggestPickContext<Row>;
+  }> = [];
+  const config: EntrySuggestConfig<MultiItem, Row> = {
+    selectionMode: 'multiple',
+    search: () => [
+      { id: 'a', name: '一' },
+      { id: 'b', name: '二' },
+      { id: 'c', name: '三' },
+    ],
+    itemKey: (item) => item.id,
+    debounce: 0,
+    onPickMany(items, ctx) {
+      picks.push({ items: [...items], ctx });
+    },
+  };
+  const column = {
+    key: 'name',
+    title: '名称',
+    suggest: config,
+  } as unknown as EntryColumn<Row>;
+  const suggest = useSuggest<Row>({
+    activeCell,
+    rowOf: (rowKey) => (rowKey === 'r1' ? row : undefined),
+    columnOf: (key) => (key === 'name' ? column : undefined),
+    moveNext() {},
+    movePrev() {},
+    jumpTo: () => false,
+  });
+  return {
+    suggest,
+    picks,
+    row,
+    cleanup() {
+      suggest.closeSuggest();
+      if (previousWindow === undefined) delete globalState.window;
+      else globalState.window = previousWindow;
+    },
+  };
+}
+
+function keyEvent(init: {
+  key: string;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  shiftKey?: boolean;
+}): KeyboardEvent {
+  return {
+    key: init.key,
+    code: init.key === ' ' ? 'Space' : init.key,
+    ctrlKey: init.ctrlKey ?? false,
+    metaKey: init.metaKey ?? false,
+    shiftKey: init.shiftKey ?? false,
+    preventDefault() {},
+  } as KeyboardEvent;
 }
 
 async function flushSearch(): Promise<void> {
@@ -107,6 +186,88 @@ test('noInitialHighlight 结果到达仍发滚动请求且保持 -1 高亮', asy
     assert.equal(suggest.sgItems.value.length, 3);
     assert.equal(suggest.sgHighlight.value, -1);
     assert.equal(suggest.sgScrollRequest.value, 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test('多选：Ctrl+Space 勾选高亮行、普通空格不拦截、确认按结果顺序提交一次', async () => {
+  const { suggest, picks, row, cleanup } = createMultipleHarness();
+  try {
+    suggest.activateWithKeyword('一', true);
+    await flushSearch();
+    assert.equal(suggest.sgOpen.value, true);
+    assert.deepEqual(suggest.sgSelectedKeys.value, []);
+
+    assert.equal(suggest.onKeydown(keyEvent({ key: ' ' })), false);
+    assert.deepEqual(suggest.sgSelectedKeys.value, []);
+
+    assert.equal(suggest.onKeydown(keyEvent({ key: ' ', ctrlKey: true })), true);
+    assert.deepEqual(suggest.sgSelectedKeys.value, ['a']);
+
+    assert.equal(suggest.onKeydown(keyEvent({ key: 'ArrowDown' })), true);
+    assert.equal(suggest.sgHighlight.value, 1);
+    assert.equal(suggest.onKeydown(keyEvent({ key: ' ', metaKey: true })), true);
+    assert.deepEqual(suggest.sgSelectedKeys.value, ['a', 'b']);
+    assert.equal(suggest.onKeydown(keyEvent({ key: ' ', ctrlKey: true })), true);
+    assert.deepEqual(suggest.sgSelectedKeys.value, ['a']);
+
+    suggest.toggleSelectedKey('c');
+    suggest.toggleSelectedKey('missing');
+    assert.deepEqual(suggest.sgSelectedKeys.value, ['a', 'c']);
+    suggest.onSelectedKeysChange(['c', 'bad', 'a', 'c']);
+    assert.deepEqual(suggest.sgSelectedKeys.value, ['c', 'a']);
+
+    assert.equal(suggest.confirmMulti(), true);
+    assert.equal(suggest.sgOpen.value, false);
+    assert.deepEqual(suggest.sgSelectedKeys.value, []);
+    assert.equal(picks.length, 1);
+    assert.deepEqual(
+      picks[0]?.items.map((item) => item.id),
+      ['a', 'c'],
+    );
+    assert.equal(picks[0]?.ctx.row, row);
+    assert.equal(picks[0]?.ctx.rowKey, 'r1');
+    assert.equal(picks[0]?.ctx.columnKey, 'name');
+  } finally {
+    cleanup();
+  }
+});
+
+test('多选：0 项 Enter 不关闭不提交，有选中 Tab 确认，查询变化清空选择', async () => {
+  const { suggest, picks, cleanup } = createMultipleHarness();
+  try {
+    suggest.activateWithKeyword('一', true);
+    await flushSearch();
+    assert.equal(suggest.onKeydown(keyEvent({ key: 'Enter' })), true);
+    assert.equal(suggest.sgOpen.value, true);
+    assert.equal(picks.length, 0);
+    assert.equal(suggest.confirmMulti(), false);
+
+    suggest.onKeydown(keyEvent({ key: ' ', ctrlKey: true }));
+    assert.deepEqual(suggest.sgSelectedKeys.value, ['a']);
+    suggest.onInput('二');
+    assert.deepEqual(suggest.sgSelectedKeys.value, []);
+    assert.equal(suggest.sgOpen.value, true);
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await flushSearch();
+    assert.equal(suggest.sgItems.value.length, 3);
+    suggest.onKeydown(keyEvent({ key: ' ', ctrlKey: true }));
+    assert.deepEqual(suggest.sgSelectedKeys.value, ['a']);
+    assert.equal(suggest.onKeydown(keyEvent({ key: 'Tab' })), true);
+    assert.equal(suggest.sgOpen.value, false);
+    assert.deepEqual(picks[0]?.items.map((item) => item.id), ['a']);
+    assert.equal(picks.length, 1);
+
+    suggest.activateWithKeyword('一', true);
+    await flushSearch();
+    suggest.onKeydown(keyEvent({ key: ' ', ctrlKey: true }));
+    suggest.onHover(2);
+    suggest.onKeydown(keyEvent({ key: ' ', ctrlKey: true }));
+    assert.deepEqual(suggest.sgSelectedKeys.value, ['a', 'c']);
+    suggest.closeSuggest();
+    assert.deepEqual(suggest.sgSelectedKeys.value, []);
   } finally {
     cleanup();
   }

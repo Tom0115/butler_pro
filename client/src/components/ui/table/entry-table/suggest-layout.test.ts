@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { SELECTION_COLUMN_WIDTH } from '../data-table/columns';
 import { normalizeSuggestConfig, resolveSuggestStripLane, suggestConfig } from './suggest-config';
 import {
   preferredColumnWidth,
@@ -37,13 +38,14 @@ function expectedTableWidth(
   columnsWidthSum: number,
   configWidth?: number,
   viewportWidth = 1280,
+  selectionWidth = 0,
 ) {
   const cap = Math.min(TABLE.maxWidth, viewportWidth - PANEL.margin * 2);
   const minOuter = Math.min(TABLE.minWidth, cap);
   const desired =
     configWidth !== undefined
       ? configWidth
-      : columnsWidthSum + PANEL.border + STRIP_LANE;
+      : columnsWidthSum + selectionWidth + PANEL.border + STRIP_LANE;
   return Math.max(minOuter, Math.min(cap, desired));
 }
 
@@ -389,6 +391,68 @@ test('resolveSuggestHeight 底部外槽预留参与预算并保持整行量化',
   });
   const listHeight = resolveSuggestHeight(list, 1000, suggestConfig, reserve);
   assert.equal(listHeight.bodyHeight, list.scrollContentHeight);
+});
+
+test('多选模式增加选择列宽度、footer 恒显且高度预算量化', () => {
+  const demoColumns = [
+    { width: 180 },
+    { width: 180 },
+    { width: 72 },
+    { width: 96 },
+    { width: 96 },
+    { width: 176 },
+  ];
+  const single = resolveSuggestLayout(baseTableInput({ columns: demoColumns, itemCount: 20 }));
+  const multiple = resolveSuggestLayout(
+    baseTableInput({ columns: demoColumns, itemCount: 20, selectionMode: 'multiple' }),
+  );
+  assert.equal(single.width, expectedTableWidth(800));
+  assert.equal(multiple.width, expectedTableWidth(800, undefined, 1280, SELECTION_COLUMN_WIDTH));
+  assert.equal(multiple.width <= TABLE.maxWidth, true);
+  assert.equal(single.footerVisible, false);
+  assert.equal(multiple.footerVisible, true);
+  assert.equal(multiple.footerHeight, TABLE.footerHeight);
+  assert.equal(
+    multiple.nominalPanelHeight,
+    single.nominalPanelHeight + TABLE.footerHeight,
+  );
+
+  const rows = Math.max(1, Math.min(2, TABLE.maxVisibleRows));
+  const available =
+    PANEL.border +
+    TABLE.footerHeight +
+    TABLE.headerHeight +
+    rows * TABLE.rowHeight;
+  const height = resolveSuggestHeight(multiple, available, suggestConfig);
+  assert.equal(
+    height.bodyHeight,
+    TABLE.headerHeight + rows * TABLE.rowHeight,
+  );
+
+  const empty = resolveSuggestLayout(
+    baseTableInput({ columns: demoColumns, itemCount: 0, selectionMode: 'multiple' }),
+  );
+  assert.equal(empty.footerVisible, false);
+  const loading = resolveSuggestLayout(
+    baseTableInput({
+      columns: demoColumns,
+      itemCount: 0,
+      loading: true,
+      selectionMode: 'multiple',
+    }),
+  );
+  assert.equal(loading.footerVisible, false);
+  const list = resolveSuggestLayout({
+    columns: [],
+    anchorWidth: 200,
+    viewportWidth: 1280,
+    itemCount: 20,
+    loading: false,
+    truncated: false,
+    selectionMode: 'multiple',
+  });
+  assert.equal(list.variant, 'list');
+  assert.equal(list.footerVisible, false);
 });
 
 test('resolveSuggestHeight 表格 loading 量化、empty 与列表保持原行为', () => {

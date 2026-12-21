@@ -1253,9 +1253,13 @@ defineExpose(exposed);
       :loading="suggest.sgLoading.value"
       :truncated="suggest.sgTruncated.value"
       :scroll-request="suggest.sgScrollRequest.value"
+      :selected-keys="suggest.sgSelectedKeys.value"
       :anchor="anchorEl"
       @hover="suggest.onHover"
       @pick="suggest.pickSuggest"
+      @update:selected-keys="suggest.onSelectedKeysChange"
+      @toggle-row="suggest.toggleSelectedKey"
+      @confirm="suggest.confirmMulti"
     />
   </div>
 </template>

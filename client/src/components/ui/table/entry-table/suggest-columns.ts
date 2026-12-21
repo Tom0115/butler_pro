@@ -28,6 +28,16 @@ export function resolveSuggestFlex(flex?: number): number | null {
   return flex;
 }
 
+export function resolveSuggestItemKey<Item>(
+  itemKey: ((item: Item) => string) | undefined,
+  item: unknown,
+  index: number,
+): string {
+  const key = itemKey ? itemKey(item as Item) : undefined;
+  if (key == null || key === '') return String(index);
+  return String(key);
+}
+
 export function buildSuggestTableColumns<Item = unknown>(
   columns: readonly EntrySuggestColumn<Item>[],
 ): SuggestTableColumnPlan<Item> {

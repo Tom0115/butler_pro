@@ -35,12 +35,12 @@ export interface EntrySuggestSearchContext<Row extends object> {
   columnKey: string;
 }
 
-export interface EntrySuggestConfig<Item = unknown, Row extends object = never> {
+export type EntrySuggestSelectionMode = 'single' | 'multiple';
+
+interface EntrySuggestBaseConfig<Item, Row extends object> {
   search(keyword: string, ctx: EntrySuggestSearchContext<Row>): Item[] | Promise<Item[]>;
   render?(item: Item): VNodeChild;
   itemKey?(item: Item): string;
-  onPick(item: Item, ctx: EntrySuggestPickContext<Row>): void;
-  pickJumpTo?: string;
   columns?: EntrySuggestColumn<Item>[];
   minLength?: number;
   debounce?: number;
@@ -50,6 +50,21 @@ export interface EntrySuggestConfig<Item = unknown, Row extends object = never> 
   openOnActivate?: boolean;
   noInitialHighlight?: boolean;
 }
+
+export type EntrySuggestConfig<Item = unknown, Row extends object = never> =
+  | (EntrySuggestBaseConfig<Item, Row> & {
+      selectionMode?: 'single';
+      onPick(item: Item, ctx: EntrySuggestPickContext<Row>): void;
+      onPickMany?: never;
+      pickJumpTo?: string;
+    })
+  | (EntrySuggestBaseConfig<Item, Row> & {
+      selectionMode: 'multiple';
+      itemKey(item: Item): string;
+      onPickMany(items: Item[], ctx: EntrySuggestPickContext<Row>): void;
+      onPick?: never;
+      pickJumpTo?: never;
+    });
 
 export interface EntryColumn<Row extends object> extends DataTableColumn<Row> {
   key: EntryColumnKey<Row>;
@@ -83,5 +98,15 @@ export interface EntryActiveCell {
 export function defineSuggest<Item, Row extends object>(
   config: EntrySuggestConfig<Item, Row>,
 ): EntrySuggestConfig<Item, Row> {
+  if (config.selectionMode === 'multiple') {
+    if (typeof config.itemKey !== 'function') {
+      console.error('[suggest] multiple 模式必须提供 itemKey');
+    }
+    if (typeof config.onPickMany !== 'function') {
+      console.error('[suggest] multiple 模式必须提供 onPickMany');
+    }
+  } else if (typeof config.onPick !== 'function') {
+    console.error('[suggest] single 模式必须提供 onPick');
+  }
   return config;
 }

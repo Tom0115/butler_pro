@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildSuggestTableColumns,
   resolveSuggestFlex,
+  resolveSuggestItemKey,
   resolveSuggestPersistenceKey,
 } from './suggest-columns';
 import { suggestConfig } from './suggest-config';
@@ -16,6 +17,13 @@ const columns: EntrySuggestColumn[] = [
   { key: 'unit', title: '单位', align: 'center', resizable: false },
   { key: 'price', title: '销售价', width: 80, resizable: true, align: 'right' },
 ];
+
+test('resolveSuggestItemKey 使用 itemKey，缺失或空串回退下标字符串', () => {
+  assert.equal(resolveSuggestItemKey((item: { id: string }) => item.id, { id: 'p1' }, 3), 'p1');
+  assert.equal(resolveSuggestItemKey(undefined, { id: 'p1' }, 3), '3');
+  assert.equal(resolveSuggestItemKey(() => '', { id: 'p1' }, 3), '3');
+  assert.equal(resolveSuggestItemKey((item: { id: number }) => String(item.id), { id: 0 }, 5), '0');
+});
 
 test('resolveSuggestFlex 仅接受正有限数字', () => {
   assert.equal(resolveSuggestFlex(1), 1);

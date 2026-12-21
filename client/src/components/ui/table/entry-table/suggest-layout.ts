@@ -1,3 +1,4 @@
+import { SELECTION_COLUMN_WIDTH } from '../data-table/columns';
 import {
   resolveSuggestStripLane,
   suggestConfig,
@@ -19,6 +20,7 @@ export interface SuggestLayoutInput {
   loading?: boolean;
   truncated?: boolean;
   stacked?: boolean;
+  selectionMode?: 'single' | 'multiple';
 }
 
 export type SuggestContentKind = 'items' | 'empty' | 'loading';
@@ -80,6 +82,8 @@ export function resolveSuggestLayout(
   const { panel, table, list } = config;
   const columns = input.columns ?? [];
   const variant: 'table' | 'list' = columns.length > 0 ? 'table' : 'list';
+  const isTable = variant === 'table';
+  const isMultiple = isTable && input.selectionMode === 'multiple';
   const viewportWidth =
     Number.isFinite(input.viewportWidth) && input.viewportWidth > 0
       ? Math.floor(input.viewportWidth)
@@ -98,6 +102,7 @@ export function resolveSuggestLayout(
         (sum, column) => sum + preferredColumnWidth(column.width, table.columnDefaultWidth),
         0,
       ) +
+      (isMultiple ? SELECTION_COLUMN_WIDTH : 0) +
       panel.border +
       resolveSuggestStripLane(table);
     const desired = hasConfigWidth
@@ -119,7 +124,6 @@ export function resolveSuggestLayout(
     width = Math.max(minOuter, Math.min(maxOuter, desired));
   }
 
-  const isTable = variant === 'table';
   const contentKind: SuggestContentKind =
     input.itemCount <= 0 ? (input.loading ? 'loading' : 'empty') : 'items';
   const headerHeight = isTable ? table.headerHeight : 0;
@@ -145,7 +149,8 @@ export function resolveSuggestLayout(
       : contentKind === 'loading'
         ? skeletonRows * rowHeight
         : visibleRows * rowHeight;
-  const footerVisible = input.truncated === true && contentKind === 'items';
+  const footerVisible =
+    contentKind === 'items' && (input.truncated === true || isMultiple);
   const footerHeight = footerVisible
     ? isTable
       ? table.footerHeight

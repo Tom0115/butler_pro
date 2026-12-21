@@ -60,7 +60,7 @@ export const SUGGEST_CONFIG_INPUT: SuggestConfigInput = {
   },
   table: {
     minWidth: 520,
-    maxWidth: 840,
+    maxWidth: 880,
     headerHeight: 40,
     rowHeight: 44,
     stackedRowHeight: 60,
@@ -138,7 +138,7 @@ export function normalizeSuggestConfig(input: SuggestConfigInput): SuggestConfig
   const tableMinWidth = normalizeInt(tableInput.minWidth, 520, 1, 4000);
   const tableMaxWidth = Math.max(
     tableMinWidth,
-    normalizeInt(tableInput.maxWidth, 840, 1, 4000),
+    normalizeInt(tableInput.maxWidth, 880, 1, 4000),
   );
   const tableMaxVisibleRows = normalizeInt(tableInput.maxVisibleRows, 10, 1, 50);
   const tableMinVisibleRows = normalizeInt(

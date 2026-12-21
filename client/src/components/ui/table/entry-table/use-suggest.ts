@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue';
 import { isBaselineValue } from './cell-value';
+import { resolveSuggestItemKey } from './suggest-columns';
 import type {
   EntryActiveCell,
   EntryColumn,
@@ -35,6 +36,7 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
   const sgKeyword = ref('');
   const sgTruncated = ref(false);
   const sgScrollRequest = ref(0);
+  const sgSelectedKeys = ref<string[]>([]);
 
   let sgTimer = 0;
   let sgReq: SuggestRequest<Row> | null = null;
@@ -46,6 +48,10 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     if (!active) return null;
     return deps.columnOf(active.key)?.suggest ?? null;
   });
+
+  const activeMultiple = computed(
+    () => activeSuggest.value?.selectionMode === 'multiple',
+  );
 
   function clearTimer(): void {
     if (!sgTimer) return;
@@ -68,6 +74,7 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     sgHighlight.value = -1;
     sgKeyword.value = '';
     sgTruncated.value = false;
+    sgSelectedKeys.value = [];
   }
 
   function closeSuggest(): void {
@@ -75,6 +82,7 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     sgReq = null;
     sgPickOnArrive = null;
     sgSeq += 1;
+    sgSelectedKeys.value = [];
     if (!sgOpen.value) {
       sgLoading.value = false;
       return;
@@ -108,6 +116,7 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
       closeSuggest();
       return;
     }
+    sgSelectedKeys.value = [];
     sgSeq += 1;
     sgReq = {
       cfg,
@@ -134,6 +143,87 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     if (!sgOpen.value) return;
     if (index < 0 || index >= sgItems.value.length) return;
     sgHighlight.value = index;
+  }
+
+  function itemKeyOf(
+    cfg: EntrySuggestConfig<unknown, Row> | null,
+    item: unknown,
+    index: number,
+  ): string {
+    return resolveSuggestItemKey(cfg?.itemKey, item, index);
+  }
+
+  function setSelectedKeys(keys: readonly string[]): void {
+    const cfg = activeSuggest.value;
+    const valid = new Set(
+      sgItems.value.map((item, index) => itemKeyOf(cfg, item, index)),
+    );
+    const seen = new Set<string>();
+    const next: string[] = [];
+    for (const raw of keys) {
+      const key = String(raw);
+      if (!valid.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      next.push(key);
+    }
+    sgSelectedKeys.value = next;
+  }
+
+  function onSelectedKeysChange(keys: readonly string[]): void {
+    setSelectedKeys(keys);
+  }
+
+  function toggleSelectedKey(key: string): void {
+    if (!sgOpen.value || !activeMultiple.value) return;
+    const target = String(key);
+    if (sgSelectedKeys.value.includes(target)) {
+      setSelectedKeys(sgSelectedKeys.value.filter((candidate) => candidate !== target));
+      return;
+    }
+    setSelectedKeys([...sgSelectedKeys.value, target]);
+  }
+
+  function toggleHighlightedSelection(): void {
+    if (!sgOpen.value || sgLoading.value || !activeMultiple.value) return;
+    const index = sgHighlight.value;
+    if (index < 0 || index >= sgItems.value.length) return;
+    const key = itemKeyOf(activeSuggest.value, sgItems.value[index], index);
+    toggleSelectedKey(key);
+  }
+
+  function selectedItems(): unknown[] {
+    if (sgSelectedKeys.value.length === 0) return [];
+    const cfg = activeSuggest.value;
+    const selected = new Set(sgSelectedKeys.value);
+    const seen = new Set<string>();
+    const items: unknown[] = [];
+    sgItems.value.forEach((item, index) => {
+      const key = itemKeyOf(cfg, item, index);
+      if (!selected.has(key) || seen.has(key)) return;
+      seen.add(key);
+      items.push(item);
+    });
+    return items;
+  }
+
+  function confirmMulti(): boolean {
+    const active = deps.activeCell.value;
+    const cfg = activeSuggest.value;
+    if (!sgOpen.value || !active || !cfg || cfg.selectionMode !== 'multiple') return false;
+    if (sgLoading.value) return false;
+    const items = selectedItems();
+    if (items.length === 0) return false;
+    if (typeof cfg.onPickMany !== 'function') return false;
+    const row = deps.rowOf(active.rowKey);
+    if (!row) return false;
+    const context = {
+      row,
+      rowKey: active.rowKey,
+      columnKey: active.key,
+    };
+    closeSuggest();
+    cfg.onPickMany(items, context);
+    return true;
   }
 
   function activateWithKeyword(keyword: string, pointer: boolean): void {
@@ -172,6 +262,7 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     sgLoading.value = false;
     sgTruncated.value = items.length > SG_MAX_ITEMS;
     sgItems.value = items.slice(0, SG_MAX_ITEMS);
+    sgSelectedKeys.value = [];
     sgHighlight.value = items.length > 0 && req.cfg.noInitialHighlight !== true ? 0 : -1;
     sgKeyword.value = req.keyword;
     const pending = sgPickOnArrive;
@@ -207,6 +298,32 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
       }
       return true;
     }
+    const multiple = activeMultiple.value;
+    if (
+      multiple &&
+      sgOpen.value &&
+      (event.ctrlKey || event.metaKey) &&
+      (event.key === ' ' || event.code === 'Space')
+    ) {
+      event.preventDefault();
+      if (!sgLoading.value) toggleHighlightedSelection();
+      return true;
+    }
+    if (
+      multiple &&
+      (event.key === 'Enter' || event.key === 'Tab') &&
+      (sgTimer !== 0 || sgLoading.value || sgOpen.value)
+    ) {
+      event.preventDefault();
+      if (sgTimer !== 0) {
+        clearTimer();
+        void runSearch();
+        return true;
+      }
+      if (sgLoading.value) return true;
+      confirmMulti();
+      return true;
+    }
     if (event.key !== 'Enter' && event.key !== 'Tab') return false;
     const reverse = event.shiftKey && event.key === 'Tab';
     if (sgTimer !== 0 || sgLoading.value) {
@@ -235,6 +352,7 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     const cfg = activeSuggest.value;
     const item = sgItems.value[index];
     if (!active || !cfg || item === undefined) return;
+    if (cfg.selectionMode === 'multiple') return;
     const row = deps.rowOf(active.rowKey);
     if (!row) return;
     const context = {
@@ -242,14 +360,15 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
       rowKey: active.rowKey,
       columnKey: active.key,
     };
+    const onPick = cfg.onPick;
+    const jump = cfg.pickJumpTo;
     closeSuggest();
     if (reverse) {
       deps.movePrev(active);
-      cfg.onPick(item, context);
+      onPick(item, context);
       return;
     }
-    cfg.onPick(item, context);
-    const jump = cfg.pickJumpTo;
+    onPick(item, context);
     if (jump && jump !== active.key && deps.jumpTo(active, jump)) return;
     deps.moveNext(active);
   }
@@ -270,9 +389,14 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     sgKeyword,
     sgTruncated,
     sgScrollRequest,
+    sgSelectedKeys,
     activeSuggest,
     onInput,
     onHover,
+    onSelectedKeysChange,
+    toggleSelectedKey,
+    toggleHighlightedSelection,
+    confirmMulti,
     activateWithKeyword,
     onKeydown,
     pickSuggest,
