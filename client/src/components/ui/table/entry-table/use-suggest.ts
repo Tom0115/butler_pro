@@ -5,6 +5,7 @@ import type {
   EntryActiveCell,
   EntryColumn,
   EntrySuggestConfig,
+  EntrySuggestPickContext,
 } from './types';
 
 const SG_MAX_ITEMS = 100;
@@ -26,6 +27,11 @@ export interface SuggestDeps<Row extends object> {
   moveNext: (current: EntryActiveCell) => void;
   movePrev: (current: EntryActiveCell) => void;
   jumpTo: (current: EntryActiveCell, key: string) => boolean;
+  applyPickMany: (
+    cfg: Extract<EntrySuggestConfig<unknown, Row>, { selectionMode: 'multiple' }>,
+    items: unknown[],
+    context: EntrySuggestPickContext<Row>,
+  ) => void;
 }
 
 export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
@@ -222,7 +228,7 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
       columnKey: active.key,
     };
     closeSuggest();
-    cfg.onPickMany(items, context);
+    deps.applyPickMany(cfg, items, context);
     return true;
   }
 

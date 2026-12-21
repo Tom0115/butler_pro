@@ -45,6 +45,9 @@ function createHarness(noInitialHighlight = false) {
     moveNext() {},
     movePrev() {},
     jumpTo: () => false,
+    applyPickMany(cfg, items, context) {
+      if (cfg.selectionMode === 'multiple') cfg.onPickMany(items, context);
+    },
   });
   return {
     suggest,
@@ -76,6 +79,7 @@ function createMultipleHarness() {
     items: MultiItem[];
     ctx: EntrySuggestPickContext<Row>;
   }> = [];
+  let appliedCount = 0;
   const config: EntrySuggestConfig<MultiItem, Row> = {
     selectionMode: 'multiple',
     search: () => [
@@ -101,10 +105,15 @@ function createMultipleHarness() {
     moveNext() {},
     movePrev() {},
     jumpTo: () => false,
+    applyPickMany(cfg, items, context) {
+      appliedCount += 1;
+      cfg.onPickMany(items, context);
+    },
   });
   return {
     suggest,
     picks,
+    appliedCount: () => appliedCount,
     row,
     cleanup() {
       suggest.closeSuggest();
@@ -192,7 +201,7 @@ test('noInitialHighlight 结果到达仍发滚动请求且保持 -1 高亮', asy
 });
 
 test('多选：Ctrl+Space 勾选高亮行、普通空格不拦截、确认按结果顺序提交一次', async () => {
-  const { suggest, picks, row, cleanup } = createMultipleHarness();
+  const { suggest, picks, appliedCount, row, cleanup } = createMultipleHarness();
   try {
     suggest.activateWithKeyword('一', true);
     await flushSearch();
@@ -221,6 +230,7 @@ test('多选：Ctrl+Space 勾选高亮行、普通空格不拦截、确认按结
     assert.equal(suggest.confirmMulti(), true);
     assert.equal(suggest.sgOpen.value, false);
     assert.deepEqual(suggest.sgSelectedKeys.value, []);
+    assert.equal(appliedCount(), 1);
     assert.equal(picks.length, 1);
     assert.deepEqual(
       picks[0]?.items.map((item) => item.id),
@@ -235,7 +245,7 @@ test('多选：Ctrl+Space 勾选高亮行、普通空格不拦截、确认按结
 });
 
 test('多选：0 项 Enter 不关闭不提交，有选中 Tab 确认，查询变化清空选择', async () => {
-  const { suggest, picks, cleanup } = createMultipleHarness();
+  const { suggest, picks, appliedCount, cleanup } = createMultipleHarness();
   try {
     suggest.activateWithKeyword('一', true);
     await flushSearch();
@@ -259,6 +269,7 @@ test('多选：0 项 Enter 不关闭不提交，有选中 Tab 确认，查询变
     assert.equal(suggest.sgOpen.value, false);
     assert.deepEqual(picks[0]?.items.map((item) => item.id), ['a']);
     assert.equal(picks.length, 1);
+    assert.equal(appliedCount(), 1);
 
     suggest.activateWithKeyword('一', true);
     await flushSearch();

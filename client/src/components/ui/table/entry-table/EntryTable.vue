@@ -524,6 +524,13 @@ const suggest = useSuggest<Line>({
     activateCell(current.rowKey, key, 'keyboard');
     return true;
   },
+  applyPickMany: (cfg, items, context) => {
+    const active = activeCell.value;
+    if (active && active.rowKey === context.rowKey && active.key === context.columnKey) {
+      deactivate('discard');
+    }
+    cfg.onPickMany(items, context);
+  },
 });
 
 const pendingInsert = ref<{
