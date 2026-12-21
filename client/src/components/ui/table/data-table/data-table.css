@@ -108,7 +108,6 @@
   font-size: var(--n-font-size);
   line-height: var(--pt-table-line-height);
   background-color: var(--n-td-color);
-  transition: background-color 0.3s var(--n-bezier);
 }
 
 .pt-table th {
@@ -125,10 +124,6 @@
   border-bottom: 1px solid var(--n-border-color);
   color: var(--n-th-text-color);
   font-weight: var(--n-th-font-weight);
-  transition:
-    border-color 0.3s var(--n-bezier),
-    color 0.3s var(--n-bezier),
-    background-color 0.3s var(--n-bezier);
 }
 
 .pt-table td {
@@ -143,10 +138,6 @@
   background-clip: padding-box;
   color: var(--n-td-text-color);
   border-bottom: 1px solid var(--n-border-color);
-  transition:
-    background-color 0.3s var(--n-bezier),
-    border-color 0.3s var(--n-bezier),
-    color 0.3s var(--n-bezier);
 }
 
 .pt-table td.pt-cell.is-cell-active {
@@ -344,7 +335,6 @@
   --pt-row-bg: var(--n-td-color);
   background-color: var(--pt-row-bg);
   background-clip: padding-box;
-  transition: background-color 0.3s var(--n-bezier);
 }
 
 .pt-table tbody tr.is-selected {
