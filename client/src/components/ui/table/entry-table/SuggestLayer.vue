@@ -17,6 +17,7 @@ import type { DataTableColumn } from '../data-table/types';
 import { highlightText, splitKeywords } from './highlight';
 import { buildSuggestTableColumns, resolveSuggestPersistenceKey } from './suggest-columns';
 import { resolveSuggestHeight, resolveSuggestLayout } from './suggest-layout';
+import { resolveSuggestTableScrollTop } from './suggest-scroll';
 import type { EntrySuggestColumn, EntrySuggestConfig } from './types';
 
 defineOptions({ name: 'EntrySuggestLayer' });
@@ -271,15 +272,26 @@ function skelBarWidth(column: EntrySuggestColumn, row: number): string {
 function scrollToRequested(): void {
   const root = rootEl.value;
   if (!root) return;
-  const active = root.querySelector<HTMLElement>('.is-highlight, tbody tr.is-row-active');
+  if (layout.value.variant === 'table') {
+    const wrap = root.querySelector<HTMLElement>('.pt-suggest-body.is-table-body .pt-wrap');
+    if (!wrap) return;
+    const target = resolveSuggestTableScrollTop({
+      activeIndex: props.highlight,
+      rowHeight: layout.value.rowHeight,
+      headerHeight: layout.value.headerHeight,
+      clientHeight: wrap.clientHeight,
+      scrollTop: wrap.scrollTop,
+    });
+    if (target !== null) wrap.scrollTop = target;
+    return;
+  }
+  const active = root.querySelector<HTMLElement>('.is-highlight');
   if (active) {
     active.scrollIntoView({ block: 'nearest' });
     return;
   }
-  const scroller =
-    root.querySelector<HTMLElement>('.pt-suggest-body.is-table-body .pt-wrap') ??
-    root.querySelector<HTMLElement>('.pt-suggest-body');
-  if (scroller) scroller.scrollTop = 0;
+  const body = root.querySelector<HTMLElement>('.pt-suggest-body');
+  if (body) body.scrollTop = 0;
 }
 
 watch(
