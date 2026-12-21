@@ -7,6 +7,8 @@ import ColumnSettings from './ColumnSettings.vue';
 import {
   INDEX_COLUMN_WIDTH,
   SELECTION_COLUMN_WIDTH,
+  flexDeclarationIssue,
+  isFlexColumn,
   resolveGridBorders,
   resolveTableLayout,
 } from './columns';
@@ -88,6 +90,7 @@ const tableEl = ref<HTMLTableElement | null>(null);
 const theadEl = ref<HTMLTableSectionElement | null>(null);
 const scrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
 const headerHeight = ref(47);
+const availableWidth = ref<number | null>(null);
 const activeCell = ref<TableActiveCell | null>(null);
 
 const scrolledX = ref(false);
@@ -98,16 +101,53 @@ const columnsState = useTableColumns<Row>({
   persistenceKey: props.persistenceKey,
 });
 
+function columnOfKey(key: string): DataTableColumn<Row> | undefined {
+  return props.columns.find((column) => String(column.key) === key);
+}
+
 const resize = useColumnResize<Row>({
-  onCommit: (key, width) => columnsState.setWidth(key, width),
-  onReset: (key) => columnsState.resetWidth(key),
+  onCommit: (key, width) => {
+    const column = columnOfKey(key);
+    if (column && isFlexColumn(column)) columnsState.setFlexOverride(key, width);
+    else columnsState.setWidth(key, width);
+  },
+  onReset: (key) => {
+    const column = columnOfKey(key);
+    if (column && isFlexColumn(column)) columnsState.resetFlexOverride(key);
+    else columnsState.resetWidth(key);
+  },
 });
 
-const effectiveWidths = computed<Record<string, number>>(() => {
-  const preview = resize.preview.value;
-  if (!preview) return columnsState.widths.value;
-  return { ...columnsState.widths.value, [preview.key]: preview.width };
-});
+const reportedFlexIssues = new Set<string>();
+
+watch(
+  () => props.columns,
+  (columns) => {
+    if (!import.meta.env.DEV) return;
+    for (const column of columns) {
+      const issue = flexDeclarationIssue(column);
+      if (!issue) continue;
+      const key = String(column.key);
+      const signature = `${key}:${issue}`;
+      if (reportedFlexIssues.has(signature)) continue;
+      reportedFlexIssues.add(signature);
+      if (issue === 'invalid') {
+        console.error(
+          `[table] 列 "${key}" 的 flex 必须为大于 0 的有限数字，已按普通列处理`,
+        );
+      } else if (issue === 'width-conflict') {
+        console.error(
+          `[table] 列 "${key}" 同时声明 flex 与 width，已按 width 固定列处理并忽略 flex`,
+        );
+      } else {
+        console.error(
+          `[table] 列 "${key}" 同时声明 flex 与 fixed，已按固定列处理并忽略 flex`,
+        );
+      }
+    }
+  },
+  { immediate: true },
+);
 
 const showSelCol = computed(() => props.selectable === true);
 const highlightEnabled = computed(() => props.cellHighlight === true);
@@ -122,10 +162,13 @@ const showPanel = computed(
 const layout = computed(() =>
   resolveTableLayout({
     columns: props.columns,
-    widths: effectiveWidths.value,
+    widths: columnsState.widths.value,
     visibility: columnsState.visibility.value,
     selectable: showSelCol.value,
     showIndex: showIdxCol.value,
+    flexOverrides: columnsState.flexOverrides.value,
+    preview: resize.preview.value,
+    availableWidth: availableWidth.value,
   }),
 );
 
@@ -359,14 +402,28 @@ const rootStyle = computed<CSSProperties>(() => {
   return style as CSSProperties;
 });
 
+function measureContainerWidth(): void {
+  const el = wrapEl.value;
+  if (!el) return;
+  if (el.clientWidth > 0) availableWidth.value = el.clientWidth;
+}
+
+function refreshGeometry(): void {
+  refreshEdges();
+  measureContainerWidth();
+}
+
 useEventListener(wrapEl, 'scroll', refreshEdges, { passive: true });
 useEventListener(window, 'resize', updateDpr);
-useResizeObserver(wrapEl, refreshEdges);
+useResizeObserver(wrapEl, refreshGeometry);
 useResizeObserver(tableEl, refreshEdges);
 useResizeObserver(theadEl, measureHeader);
 watch(headerHeight, () => scrollbarsRef.value?.refresh(), { flush: 'post' });
+watch(() => layout.value.totalWidth, () => scrollbarsRef.value?.refresh(), {
+  flush: 'post',
+});
 onMounted(() => {
-  refreshEdges();
+  refreshGeometry();
   measureHeader();
 });
 

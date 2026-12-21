@@ -1,10 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  MAX_COLUMN_WIDTH,
-  MIN_COLUMN_WIDTH,
-  emptyTableState,
-} from './columns';
+import { MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, emptyTableState } from './columns';
 import {
   TABLE_STORAGE_PREFIX,
   clearTableState,
@@ -33,20 +29,40 @@ interface Row {
   id: string;
   a: string;
   b: string;
+  c: string;
 }
 
 const columns: DataTableColumn<Row>[] = [
   { key: 'a', title: 'A', minWidth: 90 },
   { key: 'b', title: 'B', hideable: false },
+  { key: 'c', title: 'C', flex: 1, minWidth: 100 },
 ];
 
-test('load/save/clear 读写 v2 状态并容忍坏数据', () => {
+test('load/save/clear 读写 v2 双状态并兼容无 flexOverrides 旧数据', () => {
   const storage = createStorage();
   assert.equal(tableStorageKey('product.brand'), `${TABLE_STORAGE_PREFIX}product.brand`);
   assert.deepEqual(loadTableState(storage, 'x'), emptyTableState());
 
-  saveTableState(storage, 'x', { widths: { a: 150 }, visibility: { b: false } });
-  assert.deepEqual(loadTableState(storage, 'x'), { widths: { a: 150 }, visibility: { b: false } });
+  saveTableState(storage, 'x', {
+    widths: { a: 150 },
+    visibility: { b: false },
+    flexOverrides: { c: 240 },
+  });
+  assert.deepEqual(loadTableState(storage, 'x'), {
+    widths: { a: 150 },
+    visibility: { b: false },
+    flexOverrides: { c: 240 },
+  });
+
+  storage.setItem(
+    tableStorageKey('legacy'),
+    JSON.stringify({ v: 2, widths: { a: 130 }, visibility: {} }),
+  );
+  assert.deepEqual(loadTableState(storage, 'legacy'), {
+    widths: { a: 130 },
+    visibility: {},
+    flexOverrides: {},
+  });
 
   storage.setItem(tableStorageKey('bad-json'), '{');
   assert.deepEqual(loadTableState(storage, 'bad-json'), emptyTableState());
@@ -67,26 +83,53 @@ test('load/save/clear 读写 v2 状态并容忍坏数据', () => {
   assert.deepEqual(loadTableState(storage, 'x'), emptyTableState());
 });
 
-test('sanitizeTableState 过滤未知列/恒显列并钳制宽度', () => {
+test('sanitizeTableState 分流 widths/flexOverrides、未知列、恒显列并钳制', () => {
   const sanitized = sanitizeTableState(
     {
-      widths: { a: 20, b: 5000, ghost: 300 },
+      widths: { a: 20, b: 5000, c: 240, ghost: 300 },
       visibility: { a: false, b: false, ghost: true },
+      flexOverrides: { a: 200, b: 150, c: 30, ghost: 400 },
     },
     columns,
   );
   assert.deepEqual(sanitized, {
     widths: { a: 90, b: MAX_COLUMN_WIDTH },
     visibility: { a: false },
+    flexOverrides: { c: 100 },
   });
 
   const nonFinite = sanitizeTableState(
-    { widths: { a: Number.NaN }, visibility: {} },
+    {
+      widths: { a: Number.NaN },
+      visibility: {},
+      flexOverrides: { c: Number.NaN },
+    },
     columns,
   );
-  assert.deepEqual(nonFinite, { widths: {}, visibility: {} });
-  assert.equal(sanitizeTableState({ widths: { a: -10 }, visibility: {} }, columns).widths.a, 90);
-  assert.equal(sanitizeTableState({ widths: { b: -10 }, visibility: {} }, columns).widths.b, MIN_COLUMN_WIDTH);
+  assert.deepEqual(nonFinite, { widths: {}, visibility: {}, flexOverrides: {} });
+  assert.equal(
+    sanitizeTableState(
+      { widths: { a: -10 }, visibility: {}, flexOverrides: {} },
+      columns,
+    ).widths.a,
+    90,
+  );
+  assert.equal(
+    sanitizeTableState(
+      { widths: { b: -10 }, visibility: {}, flexOverrides: {} },
+      columns,
+    ).widths.b,
+    MIN_COLUMN_WIDTH,
+  );
+  const flexOnly = sanitizeTableState(
+    {
+      widths: {},
+      visibility: {},
+      flexOverrides: { c: 5000 },
+    },
+    columns,
+  );
+  assert.equal(flexOnly.flexOverrides.c, MAX_COLUMN_WIDTH);
 });
 
 test('存储不可用时静默降级', () => {

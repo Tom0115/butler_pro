@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { clampColumnWidth, emptyTableState } from './columns';
+import { clampColumnWidth, emptyTableState, isFlexColumn } from './columns';
 import type { DataTableColumn, TablePersistedState } from './types';
 
 export const TABLE_STORAGE_PREFIX = 'butler.table.v2:';
@@ -8,6 +8,7 @@ const storedStateSchema = z.object({
   v: z.literal(2),
   widths: z.record(z.string(), z.number()),
   visibility: z.record(z.string(), z.boolean()),
+  flexOverrides: z.record(z.string(), z.number()).optional(),
 });
 
 export function tableStorageKey(persistenceKey: string): string {
@@ -32,7 +33,15 @@ export function loadTableState(
     if (!raw) return emptyTableState();
     const parsed = storedStateSchema.safeParse(JSON.parse(raw));
     if (!parsed.success) return emptyTableState();
-    return { widths: { ...parsed.data.widths }, visibility: { ...parsed.data.visibility } };
+    const flexOverrides: Record<string, number> = {};
+    for (const [key, width] of Object.entries(parsed.data.flexOverrides ?? {})) {
+      if (Number.isFinite(width)) flexOverrides[key] = width;
+    }
+    return {
+      widths: { ...parsed.data.widths },
+      visibility: { ...parsed.data.visibility },
+      flexOverrides,
+    };
   } catch {
     return emptyTableState();
   }
@@ -47,7 +56,12 @@ export function saveTableState(
   try {
     storage.setItem(
       tableStorageKey(persistenceKey),
-      JSON.stringify({ v: 2, widths: state.widths, visibility: state.visibility }),
+      JSON.stringify({
+        v: 2,
+        widths: state.widths,
+        visibility: state.visibility,
+        flexOverrides: state.flexOverrides ?? {},
+      }),
     );
   } catch {
     return;
@@ -69,15 +83,23 @@ export function sanitizeTableState<Row extends object>(
 ): TablePersistedState {
   const widths: Record<string, number> = {};
   const visibility: Record<string, boolean> = {};
+  const flexOverrides: Record<string, number> = {};
   for (const column of columns) {
     const key = String(column.key);
-    const persistedWidth = state.widths[key];
-    if (typeof persistedWidth === 'number' && Number.isFinite(persistedWidth)) {
-      widths[key] = clampColumnWidth(persistedWidth, column.minWidth);
+    if (isFlexColumn(column)) {
+      const persistedOverride = state.flexOverrides?.[key];
+      if (typeof persistedOverride === 'number' && Number.isFinite(persistedOverride)) {
+        flexOverrides[key] = clampColumnWidth(persistedOverride, column.minWidth);
+      }
+    } else {
+      const persistedWidth = state.widths[key];
+      if (typeof persistedWidth === 'number' && Number.isFinite(persistedWidth)) {
+        widths[key] = clampColumnWidth(persistedWidth, column.minWidth);
+      }
     }
     if (column.hideable === false) continue;
     const persistedVisible = state.visibility[key];
     if (typeof persistedVisible === 'boolean') visibility[key] = persistedVisible;
   }
-  return { widths, visibility };
+  return { widths, visibility, flexOverrides };
 }

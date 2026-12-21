@@ -11,6 +11,7 @@ export interface DataTableColumn<Row extends object> {
   title: string;
   width?: number;
   minWidth?: number;
+  flex?: number;
   align?: TableColumnAlign;
   fixed?: TableColumnFixed;
   slot?: string;
@@ -28,6 +29,7 @@ export interface DataTableVisibleColumn {
 export interface TablePersistedState {
   widths: Record<string, number>;
   visibility: Record<string, boolean>;
+  flexOverrides: Record<string, number>;
 }
 
 export interface DataTablePanelColumn {

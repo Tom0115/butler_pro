@@ -15,8 +15,10 @@ export const SELECTION_COLUMN_KEY = '__select__';
 export const INDEX_COLUMN_KEY = '__index__';
 export const FILLER_COLUMN_KEY = '__filler__';
 
+export type FlexDeclarationIssue = 'invalid' | 'width-conflict' | 'fixed-conflict';
+
 export function emptyTableState(): TablePersistedState {
-  return { widths: {}, visibility: {} };
+  return { widths: {}, visibility: {}, flexOverrides: {} };
 }
 
 export function clampColumnWidth(width: number, minWidth?: number): number {
@@ -27,6 +29,35 @@ export function clampColumnWidth(width: number, minWidth?: number): number {
   const floor = Math.min(MAX_COLUMN_WIDTH, Math.max(MIN_COLUMN_WIDTH, requestedFloor));
   const base = Number.isFinite(width) ? width : floor;
   return Math.round(Math.min(MAX_COLUMN_WIDTH, Math.max(floor, base)));
+}
+
+export function flexDeclarationIssue<Row extends object>(
+  column: DataTableColumn<Row>,
+): FlexDeclarationIssue | null {
+  const flex = column.flex;
+  if (flex == null) return null;
+  if (typeof flex !== 'number' || !Number.isFinite(flex) || flex <= 0) return 'invalid';
+  if (typeof column.width === 'number' && Number.isFinite(column.width)) {
+    return 'width-conflict';
+  }
+  if (column.fixed != null) return 'fixed-conflict';
+  return null;
+}
+
+export function isFlexColumn<Row extends object>(
+  column: DataTableColumn<Row>,
+): boolean {
+  return column.flex != null && flexDeclarationIssue(column) === null;
+}
+
+export function resolveFlexMinWidth<Row extends object>(
+  column: DataTableColumn<Row>,
+): number {
+  const requested =
+    typeof column.minWidth === 'number' && Number.isFinite(column.minWidth)
+      ? Math.floor(column.minWidth)
+      : MIN_COLUMN_WIDTH;
+  return Math.min(MAX_COLUMN_WIDTH, Math.max(MIN_COLUMN_WIDTH, requested));
 }
 
 export function resolveColumnWidth<Row extends object>(
@@ -73,6 +104,81 @@ export function resolveVisibleKeys<Row extends object>(
   return visible;
 }
 
+export interface FlexCandidate {
+  key: string;
+  flex: number;
+  min: number;
+}
+
+export function allocateFlexWidths(
+  candidates: readonly FlexCandidate[],
+  target: number | null,
+): Map<string, number> {
+  const result = new Map<string, number>();
+  if (candidates.length === 0) return result;
+  const minTotal = candidates.reduce((sum, candidate) => sum + candidate.min, 0);
+  if (target == null || !Number.isFinite(target) || target <= minTotal) {
+    for (const candidate of candidates) result.set(candidate.key, candidate.min);
+    return result;
+  }
+  let remaining = Math.floor(target);
+  let active = candidates.map((candidate, index) => ({ ...candidate, index }));
+  while (active.length > 0) {
+    if (remaining <= 0) {
+      for (const candidate of active) result.set(candidate.key, candidate.min);
+      return result;
+    }
+    const weightSum = active.reduce((sum, candidate) => sum + candidate.flex, 0);
+    const below = active.filter(
+      (candidate) => (remaining * candidate.flex) / weightSum < candidate.min,
+    );
+    if (below.length === 0) break;
+    const belowKeys = new Set(below.map((candidate) => candidate.key));
+    for (const candidate of below) {
+      result.set(candidate.key, candidate.min);
+      remaining -= candidate.min;
+    }
+    active = active.filter((candidate) => !belowKeys.has(candidate.key));
+  }
+  if (active.length === 0) return result;
+  const weightSum = active.reduce((sum, candidate) => sum + candidate.flex, 0);
+  const shares = active.map((candidate) => {
+    const exact = (remaining * candidate.flex) / weightSum;
+    const floor = Math.floor(exact);
+    return { candidate, floor, frac: exact - floor };
+  });
+  const total = shares.reduce((sum, share) => sum + share.floor, 0);
+  let remainder = remaining - total;
+  if (remainder > 0) {
+    const order = [...shares].sort(
+      (a, b) => b.frac - a.frac || a.candidate.index - b.candidate.index,
+    );
+    let cursor = 0;
+    while (remainder > 0) {
+      order[cursor % order.length]!.floor += 1;
+      cursor += 1;
+      remainder -= 1;
+    }
+  } else if (remainder < 0) {
+    const order = [...shares].sort(
+      (a, b) => a.frac - b.frac || b.candidate.index - a.candidate.index,
+    );
+    let cursor = 0;
+    let guard = shares.length * 4 + 8;
+    while (remainder < 0 && guard > 0) {
+      const current = order[cursor % order.length]!;
+      if (current.floor > current.candidate.min) {
+        current.floor -= 1;
+        remainder += 1;
+      }
+      cursor += 1;
+      guard -= 1;
+    }
+  }
+  for (const share of shares) result.set(share.candidate.key, share.floor);
+  return result;
+}
+
 export interface ResolveTableLayoutOptions<Row extends object> {
   columns: readonly DataTableColumn<Row>[];
   widths: Readonly<Record<string, number>>;
@@ -81,6 +187,9 @@ export interface ResolveTableLayoutOptions<Row extends object> {
   showIndex: boolean;
   selectionWidth?: number;
   indexWidth?: number;
+  flexOverrides?: Readonly<Record<string, number>>;
+  preview?: { key: string; width: number } | null;
+  availableWidth?: number | null;
 }
 
 export interface TableLayout<Row extends object> {
@@ -100,10 +209,16 @@ export function resolveTableLayout<Row extends object>(
   const visibleKeys = resolveVisibleKeys(options.columns, options.visibility);
   const selectionWidth = options.selectionWidth ?? SELECTION_COLUMN_WIDTH;
   const indexWidth = options.indexWidth ?? INDEX_COLUMN_WIDTH;
-
-  const dataItems: TableLayoutItem<Row>[] = [];
+  const preview = options.preview ?? null;
   const duplicateKeys: string[] = [];
   const seenKeys = new Set<string>();
+
+  interface PendingData {
+    item: TableLayoutItem<Row>;
+    flex: { weight: number; min: number } | null;
+  }
+
+  const pending: PendingData[] = [];
 
   for (const column of options.columns) {
     const key = String(column.key);
@@ -111,22 +226,43 @@ export function resolveTableLayout<Row extends object>(
     if (seenKeys.has(key)) duplicateKeys.push(key);
     seenKeys.add(key);
     const pin: TableColumnFixed | null = column.fixed ?? null;
-    dataItems.push({
-      kind: 'data',
-      key,
-      title: column.title,
-      width: resolveColumnWidth(column, options.widths[key]),
-      pin,
-      offset: null,
-      align: column.align,
-      column,
-      resizable: column.resizable !== false,
+    const hasPreview =
+      preview != null && preview.key === key && Number.isFinite(preview.width);
+    let width: number;
+    let flex: { weight: number; min: number } | null = null;
+    if (isFlexColumn(column)) {
+      const flexMin = resolveFlexMinWidth(column);
+      if (hasPreview) {
+        width = clampColumnWidth(preview.width, column.minWidth);
+      } else {
+        const override = options.flexOverrides?.[key];
+        if (typeof override === 'number' && Number.isFinite(override)) {
+          width = clampColumnWidth(override, column.minWidth);
+        } else {
+          width = flexMin;
+          flex = { weight: column.flex as number, min: flexMin };
+        }
+      }
+    } else if (hasPreview) {
+      width = clampColumnWidth(preview.width, column.minWidth);
+    } else {
+      width = resolveColumnWidth(column, options.widths[key]);
+    }
+    pending.push({
+      item: {
+        kind: 'data',
+        key,
+        title: column.title,
+        width,
+        pin,
+        offset: null,
+        align: column.align,
+        column,
+        resizable: column.resizable !== false,
+      },
+      flex,
     });
   }
-
-  const leftData = dataItems.filter((item) => item.pin === 'left');
-  const rightData = dataItems.filter((item) => item.pin === 'right');
-  const centerData = dataItems.filter((item) => item.pin === null);
 
   const leadItems: TableLayoutItem<Row>[] = [];
   if (options.selectable) {
@@ -155,6 +291,42 @@ export function resolveTableLayout<Row extends object>(
       resizable: false,
     });
   }
+
+  const flexPending = pending.filter(
+    (entry): entry is PendingData & { flex: { weight: number; min: number } } =>
+      entry.flex !== null,
+  );
+  if (flexPending.length > 0) {
+    const leadTotal = leadItems.reduce((sum, item) => sum + item.width, 0);
+    const fixedDataTotal = pending.reduce(
+      (sum, entry) => sum + (entry.flex === null ? entry.item.width : 0),
+      0,
+    );
+    const available =
+      typeof options.availableWidth === 'number' &&
+      Number.isFinite(options.availableWidth) &&
+      options.availableWidth > 0
+        ? Math.floor(options.availableWidth)
+        : null;
+    const target =
+      available == null ? null : Math.max(0, available - leadTotal - fixedDataTotal);
+    const allocation = allocateFlexWidths(
+      flexPending.map((entry) => ({
+        key: entry.item.key,
+        flex: entry.flex.weight,
+        min: entry.flex.min,
+      })),
+      target,
+    );
+    for (const entry of flexPending) {
+      entry.item.width = allocation.get(entry.item.key) ?? entry.flex.min;
+    }
+  }
+
+  const dataItems = pending.map((entry) => entry.item);
+  const leftData = dataItems.filter((item) => item.pin === 'left');
+  const rightData = dataItems.filter((item) => item.pin === 'right');
+  const centerData = dataItems.filter((item) => item.pin === null);
 
   const hasRealColumns = leadItems.length > 0 || dataItems.length > 0;
   const fillerItem: TableLayoutItem<Row> = {

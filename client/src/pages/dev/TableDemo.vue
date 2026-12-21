@@ -264,7 +264,7 @@ function onActionClick(row: DemoRow): void {
 
 const displayColumns: DataTableColumn<DemoRow>[] = [
   { key: 'name', title: '商品名称', width: 200, fixed: 'left' },
-  { key: 'spec', title: '规格', width: 110 },
+  { key: 'spec', title: '规格', flex: 1, minWidth: 120 },
   { key: 'unit', title: '单位', width: 80, align: 'center' },
   { key: 'qty', title: '数量', width: 100, align: 'right' },
   { key: 'amount', title: '金额', width: 140, align: 'right', slot: 'amount' },
@@ -451,6 +451,8 @@ const lineColumns: EntryColumn<DemoLine>[] = [
     key: 'remark',
     title: '备注',
     inputMode: 'text',
+    flex: 1,
+    minWidth: 120,
   },
 ];
 

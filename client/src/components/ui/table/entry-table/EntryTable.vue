@@ -11,7 +11,13 @@ import {
 } from 'vue';
 import { useEventListener, useResizeObserver } from '@vueuse/core';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
-import { clampColumnWidth, resolveGridBorders, resolveTableLayout } from '../data-table/columns';
+import {
+  clampColumnWidth,
+  flexDeclarationIssue,
+  isFlexColumn,
+  resolveGridBorders,
+  resolveTableLayout,
+} from '../data-table/columns';
 import { snappedLineWidth } from '../data-table/resize';
 import { tableThemeVars } from '../data-table/theme';
 import { useColumnResize } from '../data-table/use-column-resize';
@@ -51,7 +57,13 @@ import {
   type NavTable,
 } from './navigation';
 import { useSuggest } from './use-suggest';
-import { loadEntryWidths, resolveStorage, saveEntryWidths } from './width-storage';
+import {
+  emptyEntryWidthState,
+  loadEntryWidthState,
+  resolveStorage,
+  sanitizeEntryWidthState,
+  saveEntryWidthState,
+} from './width-storage';
 import type { EntryActiveCell, EntryCellError, EntryColumn, EntryRowKey } from './types';
 import type { EntryTableInstance } from './instance';
 import type { TableLayoutItem } from '../data-table/types';
@@ -127,6 +139,7 @@ const hScrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
 const scrolledX = ref(false);
 const atEndX = ref(true);
 const headerHeight = ref(36);
+const availableWidth = ref<number | null>(null);
 const dpr = ref(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
 
 const activeCell = ref<EntryActiveCell | null>(null);
@@ -184,33 +197,57 @@ watch(
   { immediate: true },
 );
 
-const storage = resolveStorage();
+const reportedFlexIssues = new Set<string>();
 
-function sanitizeWidths(
-  input: Readonly<Record<string, number>>,
-  columns: readonly EntryColumn<Line>[],
-): Record<string, number> {
-  const columnsMap = new Map(columns.map((column) => [String(column.key), column] as const));
-  const result: Record<string, number> = {};
-  for (const [key, width] of Object.entries(input)) {
-    if (!Number.isFinite(width)) continue;
-    const column = columnsMap.get(key);
-    result[key] = column
-      ? clampColumnWidth(width, column.minWidth)
-      : Math.max(60, Math.min(2000, Math.round(width)));
-  }
-  return result;
-}
-
-const persistedWidths = ref<Record<string, number>>(
-  props.persistenceKey
-    ? sanitizeWidths(loadEntryWidths(storage, props.persistenceKey), props.columns)
-    : {},
+watch(
+  () => props.columns,
+  (columns) => {
+    if (!import.meta.env?.DEV) return;
+    for (const column of columns) {
+      const issue = flexDeclarationIssue(column);
+      if (!issue) continue;
+      const key = String(column.key);
+      const signature = `${key}:${issue}`;
+      if (reportedFlexIssues.has(signature)) continue;
+      reportedFlexIssues.add(signature);
+      if (issue === 'invalid') {
+        console.error(
+          `[entry-table] 列 "${key}" 的 flex 必须为大于 0 的有限数字，已按普通列处理`,
+        );
+      } else if (issue === 'width-conflict') {
+        console.error(
+          `[entry-table] 列 "${key}" 同时声明 flex 与 width，已按 width 固定列处理并忽略 flex`,
+        );
+      } else {
+        console.error(
+          `[entry-table] 列 "${key}" 同时声明 flex 与 fixed，已按固定列处理并忽略 flex`,
+        );
+      }
+    }
+  },
+  { immediate: true },
 );
+
+const storage = resolveStorage();
+const initialState = props.persistenceKey
+  ? sanitizeEntryWidthState(
+      loadEntryWidthState(storage, props.persistenceKey),
+      props.columns,
+    )
+  : emptyEntryWidthState();
+const persistedWidths = ref<Record<string, number>>(initialState.widths);
+const flexOverrides = ref<Record<string, number>>(initialState.flexOverrides);
 
 function persistWidths(): void {
   if (!props.persistenceKey) return;
-  saveEntryWidths(storage, props.persistenceKey, persistedWidths.value);
+  saveEntryWidthState(
+    storage,
+    props.persistenceKey,
+    sanitizeEntryWidthState(
+      { widths: persistedWidths.value, flexOverrides: flexOverrides.value },
+      props.columns,
+    ),
+  );
 }
 
 function setWidth(key: string, width: number): void {
@@ -230,21 +267,73 @@ function resetWidth(key: string): void {
   persistWidths();
 }
 
+function setFlexOverride(key: string, width: number): void {
+  const column = columnByKey.value.get(key);
+  flexOverrides.value = {
+    ...flexOverrides.value,
+    [key]: clampColumnWidth(width, column?.minWidth),
+  };
+  persistWidths();
+}
+
+function resetFlexOverride(key: string): void {
+  if (!(key in flexOverrides.value)) return;
+  const next = { ...flexOverrides.value };
+  delete next[key];
+  flexOverrides.value = next;
+  persistWidths();
+}
+
 const resize = useColumnResize<Line>({
-  onCommit: (key, width) => setWidth(key, width),
-  onReset: (key) => resetWidth(key),
+  onCommit: (key, width) => {
+    const column = columnByKey.value.get(key);
+    if (column && isFlexColumn(column)) setFlexOverride(key, width);
+    else setWidth(key, width);
+  },
+  onReset: (key) => {
+    const column = columnByKey.value.get(key);
+    if (column && isFlexColumn(column)) resetFlexOverride(key);
+    else resetWidth(key);
+  },
 });
 
-const effectiveWidths = computed<Record<string, number>>(() => {
-  const preview = resize.preview.value;
-  if (!preview) return persistedWidths.value;
-  return { ...persistedWidths.value, [preview.key]: preview.width };
-});
+watch(
+  () =>
+    props.columns
+      .map((column) => `${String(column.key)}:${isFlexColumn(column) ? 1 : 0}`)
+      .join('\u0000'),
+  () => {
+    let nextWidths: Record<string, number> = persistedWidths.value;
+    let nextOverrides: Record<string, number> = flexOverrides.value;
+    let changed = false;
+    for (const column of props.columns) {
+      const key = String(column.key);
+      if (isFlexColumn(column)) {
+        if (key in nextWidths) {
+          if (nextWidths === persistedWidths.value) nextWidths = { ...persistedWidths.value };
+          delete nextWidths[key];
+          changed = true;
+        }
+      } else if (key in nextOverrides) {
+        if (nextOverrides === flexOverrides.value) nextOverrides = { ...flexOverrides.value };
+        delete nextOverrides[key];
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    persistedWidths.value = nextWidths;
+    flexOverrides.value = nextOverrides;
+    persistWidths();
+  },
+);
 
 const layout = computed(() =>
   resolveTableLayout<Line>({
     columns: props.columns,
-    widths: effectiveWidths.value,
+    widths: persistedWidths.value,
+    flexOverrides: flexOverrides.value,
+    preview: resize.preview.value,
+    availableWidth: availableWidth.value,
     visibility: {},
     selectable: false,
     showIndex: true,
@@ -843,9 +932,18 @@ const wrapStyle = computed<CSSProperties | undefined>(() => {
   return { maxHeight: cssSize(props.maxHeight) };
 });
 
+function measureContainerWidth(): void {
+  const el = wrapEl.value;
+  if (!el) return;
+  if (el.clientWidth > 0) availableWidth.value = el.clientWidth;
+}
+
 useEventListener(wrapEl, 'scroll', refreshEdges, { passive: true });
 useEventListener(window, 'resize', updateDpr);
-useResizeObserver(wrapEl, refreshEdges);
+useResizeObserver(wrapEl, () => {
+  refreshEdges();
+  measureContainerWidth();
+});
 useResizeObserver(tableEl, refreshEdges);
 useResizeObserver(theadEl, measureHeader);
 
@@ -876,6 +974,7 @@ watch(
 
 onMounted(() => {
   refreshEdges();
+  measureContainerWidth();
   measureHeader();
   updateDpr();
   refreshScrollbars();
