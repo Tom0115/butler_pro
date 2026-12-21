@@ -1,7 +1,9 @@
 .pt-root {
   --pt-selected-bg: var(--bp-primary-bg);
   --pt-row-active-bg: var(--bp-primary-bg);
-  --pt-row-h: 47px;
+  --pt-row-h: 44px;
+  --pt-table-line-height: 21px;
+  --pt-cell-pad-x: 12px;
   --pt-z-pin: 1;
   --pt-z-th: 2;
   --pt-z-th-pin: 3;
@@ -23,7 +25,7 @@
   display: flex;
   flex-direction: column;
   font-size: var(--n-font-size);
-  line-height: var(--n-line-height);
+  line-height: var(--pt-table-line-height);
   color: var(--n-td-text-color);
 }
 
@@ -103,7 +105,7 @@
   word-break: break-word;
   font-variant-numeric: tabular-nums;
   font-size: var(--n-font-size);
-  line-height: var(--n-line-height);
+  line-height: var(--pt-table-line-height);
   background-color: var(--n-td-color);
   transition: background-color 0.3s var(--n-bezier);
 }
@@ -112,7 +114,9 @@
   position: sticky;
   top: 0;
   z-index: var(--pt-z-th);
-  padding: var(--n-th-padding);
+  height: var(--pt-row-h);
+  padding: 0 var(--pt-cell-pad-x);
+  vertical-align: middle;
   text-align: start;
   box-sizing: border-box;
   background-color: var(--n-th-color);
@@ -128,9 +132,11 @@
 
 .pt-table td {
   position: relative;
-  padding: var(--n-td-padding);
+  height: var(--pt-row-h);
+  padding: 0 var(--pt-cell-pad-x);
   vertical-align: middle;
   box-sizing: border-box;
+  overflow: hidden;
   border: 0 solid var(--n-border-color);
   background-color: var(--pt-row-bg, var(--n-td-color));
   background-clip: padding-box;
@@ -160,6 +166,7 @@
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
+  height: 100%;
   max-width: 100%;
   min-width: 0;
 }
@@ -251,6 +258,7 @@
   display: flex;
   align-items: center;
   width: 100%;
+  height: 100%;
   min-width: 0;
   overflow: hidden;
 }
@@ -259,6 +267,7 @@
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
+  line-height: var(--pt-table-line-height);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

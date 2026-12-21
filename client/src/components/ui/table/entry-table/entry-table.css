@@ -1,11 +1,11 @@
 .pt-root.mode-entry {
-  --pt-entry-row-h: 36px;
-  --pt-entry-line-height: 21px;
+  --pt-row-h: 36px;
+  --pt-table-line-height: 21px;
   --pt-cell-pad-x: 8px;
   --pt-scroll-bar-size: 10px;
   --pt-scroll-thumb-radius: 5px;
   font-size: var(--bp-text-14);
-  line-height: var(--pt-entry-line-height);
+  line-height: var(--pt-table-line-height);
   height: auto;
 }
 
@@ -15,7 +15,7 @@
 
 .pt-root.mode-entry .pt-table {
   font-size: var(--bp-text-14);
-  line-height: var(--pt-entry-line-height);
+  line-height: var(--pt-table-line-height);
 }
 
 .pt-root.mode-entry .pt-body {
@@ -60,13 +60,13 @@
 }
 
 .pt-root.mode-entry .pt-table th {
-  height: var(--pt-entry-row-h);
+  height: var(--pt-row-h);
   padding: 0 var(--pt-cell-pad-x);
   border-bottom-color: var(--bp-line-table-frame);
 }
 
 .pt-root.mode-entry .pt-table td {
-  height: var(--pt-entry-row-h);
+  height: var(--pt-row-h);
   padding: 0;
   border-bottom-color: var(--bp-line-table-grid);
 }
@@ -127,7 +127,7 @@
 .pt-root.mode-entry .pt-text {
   flex: 1 1 auto;
   display: block;
-  line-height: var(--pt-entry-line-height);
+  line-height: var(--pt-table-line-height);
   padding: 0 var(--pt-cell-pad-x);
   text-align: inherit;
 }
@@ -161,7 +161,7 @@
   font: inherit;
   color: inherit;
   text-align: inherit;
-  line-height: calc(var(--pt-entry-row-h) - 1px);
+  line-height: calc(var(--pt-row-h) - 1px);
 }
 
 .pt-root.mode-entry .pt-entry-input::placeholder {

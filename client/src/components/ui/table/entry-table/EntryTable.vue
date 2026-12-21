@@ -133,13 +133,11 @@ defineSlots<{
 const rootEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLDivElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
-const theadEl = ref<HTMLTableSectionElement | null>(null);
 const vScrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
 const hScrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
 
 const scrolledX = ref(false);
 const atEndX = ref(true);
-const headerHeight = ref(36);
 const availableWidth = ref<number | null>(null);
 const dpr = ref(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
 
@@ -830,12 +828,6 @@ function refreshEdges(): void {
   atEndX.value = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
 }
 
-function measureHeader(): void {
-  const height = theadEl.value?.getBoundingClientRect().height ?? 0;
-  if (!Number.isFinite(height) || height <= 0) return;
-  headerHeight.value = Math.round(height * 10) / 10;
-}
-
 function updateDpr(): void {
   const next = window.devicePixelRatio || 1;
   if (next !== dpr.value) dpr.value = next;
@@ -918,7 +910,6 @@ function placeholderOf(item: TableLayoutItem<Line>): string | undefined {
 const rootStyle = computed<CSSProperties>(() => {
   const style: Record<string, string> = {
     ...tableThemeVars,
-    '--pt-row-h': `${headerHeight.value}px`,
     '--pt-resize-line-width': `${snappedLineWidth(dpr.value)}px`,
     '--pt-entry-active-ring-width': `${snappedLineWidth(dpr.value, 1)}px`,
     '--pt-grid-line-width': `${snappedLineWidth(dpr.value, 1)}px`,
@@ -946,7 +937,6 @@ useResizeObserver(wrapEl, () => {
   measureContainerWidth();
 });
 useResizeObserver(tableEl, refreshEdges);
-useResizeObserver(theadEl, measureHeader);
 
 function refreshScrollbars(): void {
   void nextTick(() => {
@@ -958,8 +948,6 @@ function refreshScrollbars(): void {
     });
   });
 }
-
-watch(headerHeight, refreshScrollbars, { flush: 'post' });
 
 watch(
   [
@@ -976,7 +964,6 @@ watch(
 onMounted(() => {
   refreshEdges();
   measureContainerWidth();
-  measureHeader();
   updateDpr();
   refreshScrollbars();
 });
@@ -1054,7 +1041,7 @@ defineExpose(exposed);
                   >
                 </template>
               </colgroup>
-              <thead ref="theadEl">
+              <thead>
                 <tr>
                   <template
                     v-for="(item, itemIndex) in layout.items"

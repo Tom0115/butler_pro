@@ -87,9 +87,7 @@ defineSlots<{
 
 const wrapEl = ref<HTMLDivElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
-const theadEl = ref<HTMLTableSectionElement | null>(null);
 const scrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
-const headerHeight = ref(47);
 const availableWidth = ref<number | null>(null);
 const activeCell = ref<TableActiveCell | null>(null);
 
@@ -375,12 +373,6 @@ function refreshEdges(): void {
   atEndX.value = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
 }
 
-function measureHeader(): void {
-  const height = theadEl.value?.getBoundingClientRect().height ?? 0;
-  if (!Number.isFinite(height) || height <= 0) return;
-  headerHeight.value = Math.round(height * 10) / 10;
-}
-
 const dpr = ref(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
 
 function updateDpr(): void {
@@ -391,7 +383,6 @@ function updateDpr(): void {
 const rootStyle = computed<CSSProperties>(() => {
   const style: Record<string, string> = {
     ...tableThemeVars,
-    '--pt-row-h': `${headerHeight.value}px`,
     '--pt-resize-line-width': `${snappedLineWidth(dpr.value)}px`,
     '--pt-cell-active-ring-width': `${snappedLineWidth(dpr.value, 1)}px`,
     '--pt-grid-line-width': `${snappedLineWidth(dpr.value, 1)}px`,
@@ -417,14 +408,11 @@ useEventListener(wrapEl, 'scroll', refreshEdges, { passive: true });
 useEventListener(window, 'resize', updateDpr);
 useResizeObserver(wrapEl, refreshGeometry);
 useResizeObserver(tableEl, refreshEdges);
-useResizeObserver(theadEl, measureHeader);
-watch(headerHeight, () => scrollbarsRef.value?.refresh(), { flush: 'post' });
 watch(() => layout.value.totalWidth, () => scrollbarsRef.value?.refresh(), {
   flush: 'post',
 });
 onMounted(() => {
   refreshGeometry();
-  measureHeader();
 });
 
 const rowKeysSig = computed(() => JSON.stringify(rowEntries.value.map((entry) => entry.key)));
@@ -499,7 +487,7 @@ defineExpose(exposed);
                 >
               </template>
             </colgroup>
-            <thead ref="theadEl">
+            <thead>
               <tr>
                 <template
                   v-for="(item, itemIndex) in layout.items"
