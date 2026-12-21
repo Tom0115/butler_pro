@@ -91,6 +91,7 @@
           persistence-key="dev.table.display"
           selectable
           show-index
+          scrollbar-mode="strip"
           :start-index="(page - 1) * PAGE_SIZE + 1"
           :data="demoData"
           :columns="displayColumns"
@@ -173,6 +174,12 @@
         >
           重置列宽
         </n-button>
+        <n-button
+          size="tiny"
+          @click="multiSuggestEnabled = !multiSuggestEnabled"
+        >
+          候选模式：{{ multiSuggestEnabled ? '多选' : '单选' }}
+        </n-button>
         <n-text
           depth="3"
           class="text-12"
@@ -184,7 +191,7 @@
         depth="3"
         class="text-12"
       >
-        候选测试：开关（>100 条截断） · 电缆（20 条滚动） · 超长（省略） · 慢（加载骨架） · zzzz（空态）
+        候选测试：开关（>100 条截断） · 电缆（20 条滚动） · 超长（省略） · 慢（加载骨架） · zzzz（空态） · 当前{{ multiSuggestEnabled ? '多选（Ctrl+Space 勾选 / Enter 确认）' : '单选' }}
       </n-text>
       <entry-table
         ref="entryRef"
@@ -559,43 +566,73 @@ const PRODUCT_POOL: DemoProduct[] = [
   ...CABLE_PRODUCTS,
 ];
 
+const productSuggestColumns = [
+  { key: 'name', title: '名称', width: 180, minWidth: 96 },
+  { key: 'spec', title: '规格', width: 180, minWidth: 96 },
+  { key: 'unit', title: '单位', width: 72, minWidth: 60, align: 'center' as const },
+  { key: 'purchasePrice', title: '进货价', width: 96, minWidth: 80, align: 'right' as const },
+  { key: 'salePrice', title: '销售价', width: 96, minWidth: 80, align: 'right' as const },
+  { key: 'remark', title: '备注', width: 176, minWidth: 88 },
+];
+
+function searchProductPool(keyword: string): DemoProduct[] | Promise<DemoProduct[]> {
+  const lower = keyword.toLowerCase();
+  const matched = PRODUCT_POOL.filter(
+    (product) =>
+      product.name.toLowerCase().includes(lower) ||
+      product.spec.toLowerCase().includes(lower),
+  );
+  if (lower === '慢') {
+    return new Promise((resolve) => {
+      window.setTimeout(() => resolve(matched), 600);
+    });
+  }
+  return matched;
+}
+
+function fillProductLine(row: DemoLine, item: DemoProduct): void {
+  row.productId = item.id;
+  row.name = item.name;
+  row.spec = item.spec;
+  row.unit = item.unit;
+  row.price = item.salePrice;
+  row.qty = '1';
+  recalcRow(row);
+}
+
 const productSuggest = defineSuggest<DemoProduct, DemoLine>({
-  search(keyword) {
-    const lower = keyword.toLowerCase();
-    const matched = PRODUCT_POOL.filter(
-      (product) =>
-        product.name.toLowerCase().includes(lower) ||
-        product.spec.toLowerCase().includes(lower),
-    );
-    if (lower === '慢') {
-      return new Promise((resolve) => {
-        window.setTimeout(() => resolve(matched), 600);
-      });
-    }
-    return matched;
-  },
+  search: searchProductPool,
   itemKey: (item) => item.id,
   persistenceKey: 'dev.product-suggest',
-  columns: [
-    { key: 'name', title: '名称', width: 180, minWidth: 96 },
-    { key: 'spec', title: '规格', width: 180, minWidth: 96 },
-    { key: 'unit', title: '单位', width: 72, minWidth: 60, align: 'center' },
-    { key: 'purchasePrice', title: '进货价', width: 96, minWidth: 80, align: 'right' },
-    { key: 'salePrice', title: '销售价', width: 96, minWidth: 80, align: 'right' },
-    { key: 'remark', title: '备注', width: 176, minWidth: 88 },
-  ],
+  columns: productSuggestColumns,
   onPick(item, ctx) {
-    const row = ctx.row;
-    row.productId = item.id;
-    row.name = item.name;
-    row.spec = item.spec;
-    row.unit = item.unit;
-    row.price = item.salePrice;
-    row.qty = '1';
-    recalcRow(row);
+    fillProductLine(ctx.row, item);
     lineOps.ensureTailBlank();
   },
   pickJumpTo: 'qty',
+});
+
+const multiProductSuggest = defineSuggest<DemoProduct, DemoLine>({
+  search: searchProductPool,
+  itemKey: (item) => item.id,
+  selectionMode: 'multiple',
+  persistenceKey: 'dev.product-suggest',
+  columns: productSuggestColumns,
+  onPickMany(items, ctx) {
+    let currentKey = ctx.rowKey;
+    let currentRow = ctx.row;
+    items.forEach((item, index) => {
+      if (index > 0) {
+        const nextKey = lineOps.insertBelow(currentKey);
+        if (nextKey == null) return;
+        const nextRow = lines.value.find((candidate) => String(candidate.key) === nextKey);
+        if (!nextRow) return;
+        currentKey = nextKey;
+        currentRow = nextRow;
+      }
+      fillProductLine(currentRow, item);
+    });
+  },
 });
 
 function recalcRow(row: DemoLine): void {
@@ -681,9 +718,16 @@ const lineColumns: EntryColumn<DemoLine>[] = [
 ];
 
 const hiddenEntryKeys = ref<Set<string>>(new Set());
+const multiSuggestEnabled = ref(true);
 
 const visibleLineColumns = computed(() =>
-  lineColumns.filter((column) => !hiddenEntryKeys.value.has(String(column.key))),
+  lineColumns
+    .filter((column) => !hiddenEntryKeys.value.has(String(column.key)))
+    .map((column) =>
+      String(column.key) === 'name' && multiSuggestEnabled.value
+        ? { ...column, suggest: multiProductSuggest }
+        : column,
+    ),
 );
 
 const entryPanelColumns = computed<TablePanelColumn[]>(() =>
