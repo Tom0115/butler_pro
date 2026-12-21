@@ -223,8 +223,8 @@
   border-bottom-color: var(--bp-line-table-frame);
 }
 
-.pt-root.mode-entry :deep(.pt-summary) {
-  border-color: var(--bp-line-table-frame);
+.pt-root.mode-entry.has-summary .pt-table tbody tr:last-child td {
+  border-bottom-color: transparent;
 }
 
 .pt-root.mode-entry .pt-wrap {
