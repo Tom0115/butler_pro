@@ -1,29 +1,4 @@
-import { MIN_COLUMN_WIDTH } from '../data-table/columns';
-
-export const SUGGEST_PANEL_BORDER = 2;
-export const SUGGEST_PANEL_MARGIN = 8;
-export const SUGGEST_TABLE_MIN_WIDTH = 520;
-export const SUGGEST_TABLE_MAX_WIDTH = 840;
-export const SUGGEST_TABLE_TH_H = 40;
-export const SUGGEST_TABLE_ROW_H = 44;
-export const SUGGEST_TABLE_STACK_ROW_H = 60;
-export const SUGGEST_TABLE_MAX_VISIBLE_ROWS = 10;
-export const SUGGEST_TABLE_EMPTY_H = 160;
-export const SUGGEST_TABLE_SKELETON_ROWS = 4;
-export const SUGGEST_TABLE_FOOTER_H = 36;
-export const SUGGEST_TABLE_CELL_PAD_X = 14;
-export const SUGGEST_LIST_MIN_WIDTH = 280;
-export const SUGGEST_LIST_MAX_WIDTH = 480;
-export const SUGGEST_LIST_DEFAULT_WIDTH = 360;
-export const SUGGEST_LIST_ROW_H = 36;
-export const SUGGEST_LIST_MAX_VISIBLE_ROWS = 8;
-export const SUGGEST_LIST_EMPTY_H = 120;
-export const SUGGEST_LIST_SKELETON_ROWS = 3;
-export const SUGGEST_LIST_FOOTER_H = 32;
-export const SUGGEST_LIST_CELL_PAD_X = 12;
-export const SUGGEST_LIST_PAD_Y = 8;
-export const SUGGEST_COLUMN_DEFAULT_WIDTH = 120;
-export const SUGGEST_COLUMN_MIN_WIDTH = MIN_COLUMN_WIDTH;
+import { suggestConfig, type SuggestConfig } from './suggest-config';
 
 export interface SuggestLayoutColumn {
   width?: number | string;
@@ -67,7 +42,10 @@ export interface SuggestHeightLayout {
   bodyHeight: number;
 }
 
-export function preferredColumnWidth(width?: number | string): number {
+export function preferredColumnWidth(
+  width?: number | string,
+  defaultWidth = suggestConfig.table.columnDefaultWidth,
+): number {
   if (typeof width === 'number' && Number.isFinite(width) && width > 0) {
     return Math.round(width);
   }
@@ -78,24 +56,31 @@ export function preferredColumnWidth(width?: number | string): number {
       if (Number.isFinite(value) && value > 0) return Math.round(value);
     }
   }
-  return SUGGEST_COLUMN_DEFAULT_WIDTH;
+  return defaultWidth;
 }
 
-export function resolveColumnMinWidth(minWidth?: number): number {
+export function resolveColumnMinWidth(
+  minWidth?: number,
+  fallback = suggestConfig.table.columnMinWidth,
+): number {
   if (typeof minWidth !== 'number' || !Number.isFinite(minWidth) || minWidth <= 0) {
-    return SUGGEST_COLUMN_MIN_WIDTH;
+    return fallback;
   }
-  return Math.max(SUGGEST_COLUMN_MIN_WIDTH, Math.round(minWidth));
+  return Math.max(fallback, Math.round(minWidth));
 }
 
-export function resolveSuggestLayout(input: SuggestLayoutInput): SuggestLayout {
+export function resolveSuggestLayout(
+  input: SuggestLayoutInput,
+  config: SuggestConfig = suggestConfig,
+): SuggestLayout {
+  const { panel, table, list } = config;
   const columns = input.columns ?? [];
   const variant: 'table' | 'list' = columns.length > 0 ? 'table' : 'list';
   const viewportWidth =
     Number.isFinite(input.viewportWidth) && input.viewportWidth > 0
       ? Math.floor(input.viewportWidth)
       : 1024;
-  const viewportCap = Math.max(1, viewportWidth - SUGGEST_PANEL_MARGIN * 2);
+  const viewportCap = Math.max(1, viewportWidth - panel.margin * 2);
   const hasConfigWidth =
     typeof input.configWidth === 'number' &&
     Number.isFinite(input.configWidth) &&
@@ -105,13 +90,15 @@ export function resolveSuggestLayout(input: SuggestLayoutInput): SuggestLayout {
 
   if (variant === 'table') {
     const preferredTotal =
-      columns.reduce((sum, column) => sum + preferredColumnWidth(column.width), 0) +
-      SUGGEST_PANEL_BORDER;
+      columns.reduce(
+        (sum, column) => sum + preferredColumnWidth(column.width, table.columnDefaultWidth),
+        0,
+      ) + panel.border;
     const desired = hasConfigWidth
       ? Math.round(input.configWidth as number)
       : preferredTotal;
-    const maxOuter = Math.min(SUGGEST_TABLE_MAX_WIDTH, viewportCap);
-    const minOuter = Math.min(SUGGEST_TABLE_MIN_WIDTH, maxOuter);
+    const maxOuter = Math.min(table.maxWidth, viewportCap);
+    const minOuter = Math.min(table.minWidth, maxOuter);
     width = Math.max(minOuter, Math.min(maxOuter, desired));
   } else {
     const anchorWidth =
@@ -120,33 +107,26 @@ export function resolveSuggestLayout(input: SuggestLayoutInput): SuggestLayout {
         : 0;
     const desired = hasConfigWidth
       ? Math.round(input.configWidth as number)
-      : Math.max(
-          SUGGEST_LIST_DEFAULT_WIDTH,
-          Math.min(anchorWidth, SUGGEST_LIST_MAX_WIDTH),
-        );
-    const maxOuter = Math.min(SUGGEST_LIST_MAX_WIDTH, viewportCap);
-    const minOuter = Math.min(SUGGEST_LIST_MIN_WIDTH, maxOuter);
+      : Math.max(list.defaultWidth, Math.min(anchorWidth, list.maxWidth));
+    const maxOuter = Math.min(list.maxWidth, viewportCap);
+    const minOuter = Math.min(list.minWidth, maxOuter);
     width = Math.max(minOuter, Math.min(maxOuter, desired));
   }
 
   const isTable = variant === 'table';
   const contentKind: SuggestContentKind =
     input.itemCount <= 0 ? (input.loading ? 'loading' : 'empty') : 'items';
-  const headerHeight = isTable ? SUGGEST_TABLE_TH_H : 0;
+  const headerHeight = isTable ? table.headerHeight : 0;
   const rowHeight = isTable
     ? input.stacked
-      ? SUGGEST_TABLE_STACK_ROW_H
-      : SUGGEST_TABLE_ROW_H
-    : SUGGEST_LIST_ROW_H;
-  const maxVisibleRows = isTable
-    ? SUGGEST_TABLE_MAX_VISIBLE_ROWS
-    : SUGGEST_LIST_MAX_VISIBLE_ROWS;
-  const skeletonRows = isTable
-    ? SUGGEST_TABLE_SKELETON_ROWS
-    : SUGGEST_LIST_SKELETON_ROWS;
-  const emptyHeight = isTable ? SUGGEST_TABLE_EMPTY_H : SUGGEST_LIST_EMPTY_H;
-  const cellPaddingX = isTable ? SUGGEST_TABLE_CELL_PAD_X : SUGGEST_LIST_CELL_PAD_X;
-  const bodyPaddingY = isTable ? 0 : SUGGEST_LIST_PAD_Y;
+      ? table.stackedRowHeight
+      : table.rowHeight
+    : list.rowHeight;
+  const maxVisibleRows = isTable ? table.maxVisibleRows : list.maxVisibleRows;
+  const skeletonRows = isTable ? table.skeletonRows : list.skeletonRows;
+  const emptyHeight = isTable ? table.emptyHeight : list.emptyHeight;
+  const cellPaddingX = isTable ? table.cellPaddingX : list.cellPaddingX;
+  const bodyPaddingY = isTable ? 0 : list.padY;
   const visibleRows =
     contentKind === 'items'
       ? Math.min(input.itemCount, maxVisibleRows)
@@ -162,12 +142,11 @@ export function resolveSuggestLayout(input: SuggestLayoutInput): SuggestLayout {
   const footerVisible = input.truncated === true && contentKind === 'items';
   const footerHeight = footerVisible
     ? isTable
-      ? SUGGEST_TABLE_FOOTER_H
-      : SUGGEST_LIST_FOOTER_H
+      ? table.footerHeight
+      : list.footerHeight
     : 0;
   const scrollContentHeight = headerHeight + bodyPaddingY + bodyHeight;
-  const nominalPanelHeight =
-    SUGGEST_PANEL_BORDER + scrollContentHeight + footerHeight;
+  const nominalPanelHeight = panel.border + scrollContentHeight + footerHeight;
 
   return {
     variant,
@@ -187,22 +166,35 @@ export function resolveSuggestLayout(input: SuggestLayoutInput): SuggestLayout {
   };
 }
 
-function resolveTableBodyHeight(layout: SuggestLayout, contentMaxHeight: number): number {
+function resolveTableBodyHeight(
+  layout: SuggestLayout,
+  contentMaxHeight: number,
+  config: SuggestConfig,
+): number {
   const cap = Math.max(0, contentMaxHeight);
   const desired = layout.scrollContentHeight;
-  if (layout.variant !== 'table' || layout.contentKind === 'empty') {
+  if (
+    layout.variant !== 'table' ||
+    layout.contentKind === 'empty' ||
+    !config.table.viewportFitRows
+  ) {
     return Math.min(desired, cap);
   }
   if (desired <= cap) return desired;
   if (layout.visibleRows <= 0 || layout.rowHeight <= 0) return Math.min(desired, cap);
   const fitRows = Math.floor(Math.max(0, cap - layout.headerHeight) / layout.rowHeight);
-  if (fitRows < 1) return Math.min(desired, cap);
+  const minRows = Math.min(
+    layout.visibleRows,
+    Math.max(1, config.table.minVisibleRows),
+  );
+  if (fitRows < minRows) return Math.min(desired, cap);
   return layout.headerHeight + Math.min(layout.visibleRows, fitRows) * layout.rowHeight;
 }
 
 export function resolveSuggestHeight(
   layout: SuggestLayout,
   availableHeight: number,
+  config: SuggestConfig = suggestConfig,
 ): SuggestHeightLayout {
   const cap =
     Number.isFinite(availableHeight) && availableHeight > 0
@@ -211,11 +203,11 @@ export function resolveSuggestHeight(
   const panelMaxHeight = Math.min(layout.nominalPanelHeight, cap);
   const contentMaxHeight = Math.max(
     0,
-    panelMaxHeight - SUGGEST_PANEL_BORDER - layout.footerHeight,
+    panelMaxHeight - config.panel.border - layout.footerHeight,
   );
   return {
     panelMaxHeight,
     contentMaxHeight,
-    bodyHeight: resolveTableBodyHeight(layout, contentMaxHeight),
+    bodyHeight: resolveTableBodyHeight(layout, contentMaxHeight, config),
   };
 }

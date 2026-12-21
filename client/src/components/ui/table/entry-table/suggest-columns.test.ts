@@ -5,7 +5,10 @@ import {
   resolveSuggestFlex,
   resolveSuggestPersistenceKey,
 } from './suggest-columns';
+import { suggestConfig } from './suggest-config';
 import type { EntrySuggestColumn } from './types';
+
+const TABLE = suggestConfig.table;
 
 const columns: EntrySuggestColumn[] = [
   { key: 'name', title: '名称', width: 180, minWidth: 96, align: 'left' },
@@ -46,8 +49,8 @@ test('buildSuggestTableColumns 默认映射固定宽度、最小宽、slot 与 r
     hideable: false,
   });
   assert.equal(plan.columns[1]?.width, 96);
-  assert.equal(plan.columns[1]?.minWidth, 60);
-  assert.equal(plan.columns[2]?.width, 120);
+  assert.equal(plan.columns[1]?.minWidth, TABLE.columnMinWidth);
+  assert.equal(plan.columns[2]?.width, TABLE.columnDefaultWidth);
   assert.equal(plan.columns[2]?.resizable, false);
   assert.equal(plan.columns[3]?.resizable, true);
   assert.equal(plan.columns.every((column) => column.hideable === false), true);
