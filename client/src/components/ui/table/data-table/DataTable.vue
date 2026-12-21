@@ -19,7 +19,7 @@ import {
   toggleRowSelection,
 } from './selection';
 import { tableThemeVars } from './theme';
-import { DEFAULT_ROW_HEIGHT, resolveTableMetrics } from './metrics';
+import { DEFAULT_CELL_PADDING_X, DEFAULT_ROW_HEIGHT, resolveTableMetrics } from './metrics';
 import { snappedLineWidth } from './resize';
 import { useColumnResize } from './use-column-resize';
 import { useTableColumns } from './use-columns';
@@ -57,6 +57,7 @@ const props = withDefaults(
     persistenceKey?: string;
     rowHeight?: number;
     headerHeight?: number;
+    cellPaddingX?: number;
   }>(),
   {
     caption: '数据列表',
@@ -76,6 +77,7 @@ const props = withDefaults(
     persistenceKey: undefined,
     rowHeight: DEFAULT_ROW_HEIGHT,
     headerHeight: undefined,
+    cellPaddingX: DEFAULT_CELL_PADDING_X,
   },
 );
 
@@ -386,7 +388,9 @@ function refreshEdges(): void {
 
 const dpr = ref(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
 
-const metrics = computed(() => resolveTableMetrics(props.rowHeight, props.headerHeight));
+const metrics = computed(() =>
+  resolveTableMetrics(props.rowHeight, props.headerHeight, props.cellPaddingX),
+);
 
 function updateDpr(): void {
   const next = window.devicePixelRatio || 1;
@@ -398,6 +402,7 @@ const rootStyle = computed<CSSProperties>(() => {
     ...tableThemeVars,
     '--pt-row-h': `${metrics.value.rowHeight}px`,
     '--pt-head-h': `${metrics.value.headerHeight}px`,
+    '--pt-cell-pad-x': `${metrics.value.cellPaddingX}px`,
     '--pt-resize-line-width': `${snappedLineWidth(dpr.value)}px`,
     '--pt-cell-active-ring-width': `${snappedLineWidth(dpr.value, 1)}px`,
     '--pt-grid-line-width': `${snappedLineWidth(dpr.value, 1)}px`,

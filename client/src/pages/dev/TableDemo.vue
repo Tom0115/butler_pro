@@ -576,12 +576,12 @@ const productSuggest = defineSuggest<DemoProduct, DemoLine>({
   },
   itemKey: (item) => item.id,
   columns: [
-    { key: 'name', title: '名称', width: 130 },
-    { key: 'spec', title: '规格', width: 130 },
-    { key: 'unit', title: '单位', width: 56, align: 'center' },
-    { key: 'purchasePrice', title: '进货价', width: 80, align: 'right' },
-    { key: 'salePrice', title: '销售价', width: 80, align: 'right' },
-    { key: 'remark', title: '备注', width: 120 },
+    { key: 'name', title: '名称', width: 180, minWidth: 96 },
+    { key: 'spec', title: '规格', width: 180, minWidth: 96 },
+    { key: 'unit', title: '单位', width: 72, minWidth: 60, align: 'center' },
+    { key: 'purchasePrice', title: '进货价', width: 96, minWidth: 80, align: 'right' },
+    { key: 'salePrice', title: '销售价', width: 96, minWidth: 80, align: 'right' },
+    { key: 'remark', title: '备注', width: 176, minWidth: 88 },
   ],
   onPick(item, ctx) {
     const row = ctx.row;

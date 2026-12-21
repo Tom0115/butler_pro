@@ -79,7 +79,7 @@
   display: flex;
   align-items: center;
   height: var(--pt-sg-footer-h, 32px);
-  padding: 0 12px;
+  padding: 0 var(--pt-sg-pad-x, 12px);
   box-sizing: border-box;
   border-top: 1px solid var(--pt-border);
   background: var(--bp-plane-card);
@@ -169,7 +169,7 @@
   align-items: center;
   justify-content: center;
   min-height: var(--pt-sg-empty-h, 120px);
-  padding: 0 12px;
+  padding: 0 var(--pt-sg-pad-x, 12px);
   box-sizing: border-box;
 }
 

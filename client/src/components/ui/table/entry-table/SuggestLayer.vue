@@ -13,11 +13,11 @@ import {
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 import { NEmpty } from 'naive-ui';
 import DataTable from '../data-table/DataTable.vue';
-import { MIN_COLUMN_WIDTH } from '../data-table/columns';
 import type { DataTableColumn } from '../data-table/types';
 import { highlightText, splitKeywords } from './highlight';
 import {
   preferredColumnWidth,
+  resolveColumnMinWidth,
   resolveSuggestHeight,
   resolveSuggestLayout,
 } from './suggest-layout';
@@ -90,7 +90,7 @@ const tableColumns = computed<DataTableColumn<SuggestRow>[]>(() =>
     title: column.title,
     align: column.align,
     flex: preferredColumnWidth(column.width),
-    minWidth: MIN_COLUMN_WIDTH,
+    minWidth: resolveColumnMinWidth(column.minWidth),
     slot,
     resizable: false,
     hideable: false,
@@ -148,6 +148,7 @@ const rootStyle = computed<CSSProperties>(() => {
     maxWidth: `${current.width}px`,
     maxHeight: `${height.panelMaxHeight}px`,
     '--pt-sg-footer-h': `${current.footerHeight}px`,
+    '--pt-sg-pad-x': `${current.cellPaddingX}px`,
     '--pt-sg-line-h': '21px',
   };
   if (current.variant === 'list') {
@@ -324,6 +325,7 @@ onBeforeUnmount(() => {
             height="fill"
             :row-height="layout.rowHeight"
             :header-height="layout.headerHeight"
+            :cell-padding-x="layout.cellPaddingX"
             :column-settings="false"
             :show-index="false"
             :selectable="false"

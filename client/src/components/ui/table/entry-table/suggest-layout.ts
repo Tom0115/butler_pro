@@ -1,23 +1,34 @@
+import { MIN_COLUMN_WIDTH } from '../data-table/columns';
+
 export const SUGGEST_PANEL_BORDER = 2;
 export const SUGGEST_PANEL_MARGIN = 8;
-export const SUGGEST_TABLE_MIN_WIDTH = 360;
-export const SUGGEST_TABLE_DEFAULT_MIN_WIDTH = 420;
-export const SUGGEST_TABLE_MAX_WIDTH = 560;
+export const SUGGEST_TABLE_MIN_WIDTH = 520;
+export const SUGGEST_TABLE_DEFAULT_MIN_WIDTH = 680;
+export const SUGGEST_TABLE_MAX_WIDTH = 760;
+export const SUGGEST_TABLE_TH_H = 40;
+export const SUGGEST_TABLE_ROW_H = 42;
+export const SUGGEST_TABLE_STACK_ROW_H = 60;
+export const SUGGEST_TABLE_MAX_VISIBLE_ROWS = 10;
+export const SUGGEST_TABLE_EMPTY_H = 160;
+export const SUGGEST_TABLE_SKELETON_ROWS = 4;
+export const SUGGEST_TABLE_FOOTER_H = 36;
+export const SUGGEST_TABLE_CELL_PAD_X = 14;
 export const SUGGEST_LIST_MIN_WIDTH = 280;
 export const SUGGEST_LIST_MAX_WIDTH = 480;
 export const SUGGEST_LIST_DEFAULT_WIDTH = 360;
-export const SUGGEST_COLUMN_DEFAULT_WIDTH = 120;
-export const SUGGEST_TH_H = 36;
-export const SUGGEST_ROW_H = 36;
-export const SUGGEST_STACK_ROW_H = 52;
-export const SUGGEST_MAX_VISIBLE_ROWS = 8;
-export const SUGGEST_EMPTY_H = 120;
-export const SUGGEST_SKELETON_ROWS = 3;
-export const SUGGEST_FOOTER_H = 32;
+export const SUGGEST_LIST_ROW_H = 36;
+export const SUGGEST_LIST_MAX_VISIBLE_ROWS = 8;
+export const SUGGEST_LIST_EMPTY_H = 120;
+export const SUGGEST_LIST_SKELETON_ROWS = 3;
+export const SUGGEST_LIST_FOOTER_H = 32;
+export const SUGGEST_LIST_CELL_PAD_X = 12;
 export const SUGGEST_LIST_PAD_Y = 8;
+export const SUGGEST_COLUMN_DEFAULT_WIDTH = 120;
+export const SUGGEST_COLUMN_MIN_WIDTH = MIN_COLUMN_WIDTH;
 
 export interface SuggestLayoutColumn {
   width?: number | string;
+  minWidth?: number;
 }
 
 export interface SuggestLayoutInput {
@@ -42,6 +53,7 @@ export interface SuggestLayout {
   visibleRows: number;
   skeletonRows: number;
   emptyHeight: number;
+  cellPaddingX: number;
   bodyPaddingY: number;
   footerVisible: boolean;
   footerHeight: number;
@@ -66,6 +78,13 @@ export function preferredColumnWidth(width?: number | string): number {
     }
   }
   return SUGGEST_COLUMN_DEFAULT_WIDTH;
+}
+
+export function resolveColumnMinWidth(minWidth?: number): number {
+  if (typeof minWidth !== 'number' || !Number.isFinite(minWidth) || minWidth <= 0) {
+    return SUGGEST_COLUMN_MIN_WIDTH;
+  }
+  return Math.max(SUGGEST_COLUMN_MIN_WIDTH, Math.round(minWidth));
 }
 
 export function resolveSuggestLayout(input: SuggestLayoutInput): SuggestLayout {
@@ -110,25 +129,42 @@ export function resolveSuggestLayout(input: SuggestLayoutInput): SuggestLayout {
     width = Math.max(minOuter, Math.min(maxOuter, desired));
   }
 
+  const isTable = variant === 'table';
   const contentKind: SuggestContentKind =
     input.itemCount <= 0 ? (input.loading ? 'loading' : 'empty') : 'items';
-  const headerHeight = variant === 'table' ? SUGGEST_TH_H : 0;
-  const rowHeight = input.stacked ? SUGGEST_STACK_ROW_H : SUGGEST_ROW_H;
-  const bodyPaddingY = variant === 'list' ? SUGGEST_LIST_PAD_Y : 0;
+  const headerHeight = isTable ? SUGGEST_TABLE_TH_H : 0;
+  const rowHeight = isTable
+    ? input.stacked
+      ? SUGGEST_TABLE_STACK_ROW_H
+      : SUGGEST_TABLE_ROW_H
+    : SUGGEST_LIST_ROW_H;
+  const maxVisibleRows = isTable
+    ? SUGGEST_TABLE_MAX_VISIBLE_ROWS
+    : SUGGEST_LIST_MAX_VISIBLE_ROWS;
+  const skeletonRows = isTable
+    ? SUGGEST_TABLE_SKELETON_ROWS
+    : SUGGEST_LIST_SKELETON_ROWS;
+  const emptyHeight = isTable ? SUGGEST_TABLE_EMPTY_H : SUGGEST_LIST_EMPTY_H;
+  const cellPaddingX = isTable ? SUGGEST_TABLE_CELL_PAD_X : SUGGEST_LIST_CELL_PAD_X;
+  const bodyPaddingY = isTable ? 0 : SUGGEST_LIST_PAD_Y;
   const visibleRows =
     contentKind === 'items'
-      ? Math.min(input.itemCount, SUGGEST_MAX_VISIBLE_ROWS)
+      ? Math.min(input.itemCount, maxVisibleRows)
       : contentKind === 'loading'
-        ? SUGGEST_SKELETON_ROWS
+        ? skeletonRows
         : 0;
   const bodyHeight =
     contentKind === 'empty'
-      ? SUGGEST_EMPTY_H
+      ? emptyHeight
       : contentKind === 'loading'
-        ? SUGGEST_SKELETON_ROWS * rowHeight
+        ? skeletonRows * rowHeight
         : visibleRows * rowHeight;
   const footerVisible = input.truncated === true && contentKind === 'items';
-  const footerHeight = footerVisible ? SUGGEST_FOOTER_H : 0;
+  const footerHeight = footerVisible
+    ? isTable
+      ? SUGGEST_TABLE_FOOTER_H
+      : SUGGEST_LIST_FOOTER_H
+    : 0;
   const scrollContentHeight = headerHeight + bodyPaddingY + bodyHeight;
   const nominalPanelHeight =
     SUGGEST_PANEL_BORDER + scrollContentHeight + footerHeight;
@@ -140,8 +176,9 @@ export function resolveSuggestLayout(input: SuggestLayoutInput): SuggestLayout {
     headerHeight,
     rowHeight,
     visibleRows,
-    skeletonRows: SUGGEST_SKELETON_ROWS,
-    emptyHeight: SUGGEST_EMPTY_H,
+    skeletonRows,
+    emptyHeight,
+    cellPaddingX,
     bodyPaddingY,
     footerVisible,
     footerHeight,

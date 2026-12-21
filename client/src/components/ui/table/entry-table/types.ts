@@ -15,6 +15,7 @@ export interface EntrySuggestColumn<Item = unknown> {
   key: string;
   title: string;
   width?: number | string;
+  minWidth?: number;
   align?: EntryAlign;
   secondary?(item: Item): string;
   render?(item: Item): VNodeChild | string;
