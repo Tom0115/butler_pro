@@ -575,6 +575,7 @@ const productSuggest = defineSuggest<DemoProduct, DemoLine>({
     return matched;
   },
   itemKey: (item) => item.id,
+  persistenceKey: 'dev.product-suggest',
   columns: [
     { key: 'name', title: '名称', width: 180, minWidth: 96 },
     { key: 'spec', title: '规格', width: 180, minWidth: 96 },

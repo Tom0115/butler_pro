@@ -16,6 +16,7 @@ export interface EntrySuggestColumn<Item = unknown> {
   title: string;
   width?: number | string;
   minWidth?: number;
+  resizable?: boolean;
   align?: EntryAlign;
   secondary?(item: Item): string;
   render?(item: Item): VNodeChild | string;
@@ -43,6 +44,7 @@ export interface EntrySuggestConfig<Item = unknown, Row extends object = never> 
   minLength?: number;
   debounce?: number;
   width?: number;
+  persistenceKey?: string;
   emptyText?: string;
   openOnActivate?: boolean;
   noInitialHighlight?: boolean;

@@ -15,12 +15,8 @@ import { NEmpty } from 'naive-ui';
 import DataTable from '../data-table/DataTable.vue';
 import type { DataTableColumn } from '../data-table/types';
 import { highlightText, splitKeywords } from './highlight';
-import {
-  preferredColumnWidth,
-  resolveColumnMinWidth,
-  resolveSuggestHeight,
-  resolveSuggestLayout,
-} from './suggest-layout';
+import { buildSuggestTableColumns, resolveSuggestPersistenceKey } from './suggest-columns';
+import { resolveSuggestHeight, resolveSuggestLayout } from './suggest-layout';
 import type { EntrySuggestColumn, EntrySuggestConfig } from './types';
 
 defineOptions({ name: 'EntrySuggestLayer' });
@@ -44,11 +40,6 @@ interface SuggestRow {
   key: string;
   item: unknown;
   skeleton: boolean;
-}
-
-interface SuggestSlotColumn {
-  column: EntrySuggestColumn;
-  slot: string;
 }
 
 const rootEl = ref<HTMLElement | null>(null);
@@ -77,24 +68,11 @@ const bodyHeight = computed(() =>
   Math.min(layout.value.scrollContentHeight, heightLayout.value.contentMaxHeight),
 );
 
-const slotColumns = computed<SuggestSlotColumn[]>(() =>
-  columns.value.map((column, index) => ({
-    column,
-    slot: `sg-cell-${index}`,
-  })),
-);
-
-const tableColumns = computed<DataTableColumn<SuggestRow>[]>(() =>
-  slotColumns.value.map(({ column, slot }) => ({
-    key: column.key,
-    title: column.title,
-    align: column.align,
-    flex: preferredColumnWidth(column.width),
-    minWidth: resolveColumnMinWidth(column.minWidth),
-    slot,
-    resizable: false,
-    hideable: false,
-  })),
+const columnPlan = computed(() => buildSuggestTableColumns(columns.value));
+const slotColumns = computed(() => columnPlan.value.slotColumns);
+const tableColumns = computed<DataTableColumn<SuggestRow>[]>(() => columnPlan.value.columns);
+const tablePersistenceKey = computed(() =>
+  resolveSuggestPersistenceKey(columns.value, props.suggest?.persistenceKey),
 );
 
 function itemKeyOf(item: unknown, index: number): string {
@@ -326,6 +304,7 @@ onBeforeUnmount(() => {
             :row-height="layout.rowHeight"
             :header-height="layout.headerHeight"
             :cell-padding-x="layout.cellPaddingX"
+            :persistence-key="tablePersistenceKey"
             :column-settings="false"
             :show-index="false"
             :selectable="false"
