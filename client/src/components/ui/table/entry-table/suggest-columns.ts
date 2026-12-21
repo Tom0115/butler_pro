@@ -10,7 +10,8 @@ export interface SuggestTableColumn {
   key: string;
   title: string;
   align: EntryAlign | undefined;
-  flex: number;
+  width?: number;
+  flex?: number;
   minWidth: number;
   slot: string;
   resizable: boolean;
@@ -22,6 +23,11 @@ export interface SuggestTableColumnPlan<Item = unknown> {
   columns: SuggestTableColumn[];
 }
 
+export function resolveSuggestFlex(flex?: number): number | null {
+  if (typeof flex !== 'number' || !Number.isFinite(flex) || flex <= 0) return null;
+  return flex;
+}
+
 export function buildSuggestTableColumns<Item = unknown>(
   columns: readonly EntrySuggestColumn<Item>[],
 ): SuggestTableColumnPlan<Item> {
@@ -29,16 +35,21 @@ export function buildSuggestTableColumns<Item = unknown>(
     column,
     slot: `sg-cell-${index}`,
   }));
-  const tableColumns = slotColumns.map(({ column, slot }) => ({
-    key: column.key,
-    title: column.title,
-    align: column.align,
-    flex: preferredColumnWidth(column.width),
-    minWidth: resolveColumnMinWidth(column.minWidth),
-    slot,
-    resizable: column.resizable !== false,
-    hideable: false,
-  }));
+  const tableColumns = slotColumns.map(({ column, slot }) => {
+    const flex = resolveSuggestFlex(column.flex);
+    const common = {
+      key: column.key,
+      title: column.title,
+      align: column.align,
+      minWidth: resolveColumnMinWidth(column.minWidth),
+      slot,
+      resizable: column.resizable !== false,
+      hideable: false,
+    };
+    return flex === null
+      ? { ...common, width: preferredColumnWidth(column.width) }
+      : { ...common, flex };
+  });
   return { slotColumns, columns: tableColumns };
 }
 
@@ -58,13 +69,16 @@ export function resolveSuggestPersistenceKey(
   const trimmed = configuredKey?.trim() ?? '';
   if (trimmed !== '') return `suggest.${trimmed}`;
   const signature = columns
-    .map((column) =>
-      [
+    .map((column) => {
+      const flex = resolveSuggestFlex(column.flex);
+      return [
         column.key,
+        preferredColumnWidth(column.width),
         resolveColumnMinWidth(column.minWidth),
+        flex === null ? 'fixed' : `flex:${flex}`,
         column.resizable === false ? '0' : '1',
-      ].join(':'),
-    )
+      ].join(':');
+    })
     .join('\u001f');
   return `suggest.auto.${stableHash(signature)}`;
 }

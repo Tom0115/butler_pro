@@ -15,6 +15,7 @@ export interface EntrySuggestColumn<Item = unknown> {
   key: string;
   title: string;
   width?: number | string;
+  flex?: number;
   minWidth?: number;
   resizable?: boolean;
   align?: EntryAlign;

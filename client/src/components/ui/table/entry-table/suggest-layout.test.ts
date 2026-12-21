@@ -12,7 +12,6 @@ import {
   SUGGEST_LIST_ROW_H,
   SUGGEST_LIST_SKELETON_ROWS,
   SUGGEST_TABLE_CELL_PAD_X,
-  SUGGEST_TABLE_DEFAULT_MIN_WIDTH,
   SUGGEST_TABLE_EMPTY_H,
   SUGGEST_TABLE_FOOTER_H,
   SUGGEST_TABLE_MAX_VISIBLE_ROWS,
@@ -68,20 +67,35 @@ test('resolveColumnMinWidth 缺省回退 60、取整与下限钳制', () => {
   assert.equal(resolveColumnMinWidth(96.4), 96);
 });
 
-test('表格型候选默认宽度 680，按列声明宽总和抬升并受 520~760 钳制', () => {
+test('表格型候选宽度按声明宽总和加边框，受 520~840 钳制', () => {
   const layout = resolveSuggestLayout(baseTableInput());
   assert.equal(layout.variant, 'table');
-  assert.equal(layout.width, SUGGEST_TABLE_DEFAULT_MIN_WIDTH);
+  assert.equal(layout.width, SUGGEST_TABLE_MIN_WIDTH);
   assert.equal(layout.headerHeight, SUGGEST_TABLE_TH_H);
   assert.equal(layout.rowHeight, SUGGEST_TABLE_ROW_H);
   assert.equal(layout.cellPaddingX, SUGGEST_TABLE_CELL_PAD_X);
   assert.equal(
     resolveSuggestLayout(baseTableInput({ columns: [{ width: 200 }, { width: 200 }, { width: 200 }, { width: 120 }] })).width,
-    720,
+    722,
   );
   assert.equal(
     resolveSuggestLayout(baseTableInput({ columns: [{ width: 300 }, { width: 300 }, { width: 300 }] })).width,
     SUGGEST_TABLE_MAX_WIDTH,
+  );
+  assert.equal(
+    resolveSuggestLayout(
+      baseTableInput({
+        columns: [
+          { width: 180 },
+          { width: 180 },
+          { width: 72 },
+          { width: 96 },
+          { width: 96 },
+          { width: 176 },
+        ],
+      }),
+    ).width,
+    802,
   );
 });
 

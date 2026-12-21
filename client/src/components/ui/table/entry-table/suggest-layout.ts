@@ -3,8 +3,7 @@ import { MIN_COLUMN_WIDTH } from '../data-table/columns';
 export const SUGGEST_PANEL_BORDER = 2;
 export const SUGGEST_PANEL_MARGIN = 8;
 export const SUGGEST_TABLE_MIN_WIDTH = 520;
-export const SUGGEST_TABLE_DEFAULT_MIN_WIDTH = 680;
-export const SUGGEST_TABLE_MAX_WIDTH = 760;
+export const SUGGEST_TABLE_MAX_WIDTH = 840;
 export const SUGGEST_TABLE_TH_H = 40;
 export const SUGGEST_TABLE_ROW_H = 42;
 export const SUGGEST_TABLE_STACK_ROW_H = 60;
@@ -28,6 +27,7 @@ export const SUGGEST_COLUMN_MIN_WIDTH = MIN_COLUMN_WIDTH;
 
 export interface SuggestLayoutColumn {
   width?: number | string;
+  flex?: number;
   minWidth?: number;
 }
 
@@ -103,13 +103,12 @@ export function resolveSuggestLayout(input: SuggestLayoutInput): SuggestLayout {
   let width: number;
 
   if (variant === 'table') {
-    const preferredTotal = columns.reduce(
-      (sum, column) => sum + preferredColumnWidth(column.width),
-      0,
-    );
+    const preferredTotal =
+      columns.reduce((sum, column) => sum + preferredColumnWidth(column.width), 0) +
+      SUGGEST_PANEL_BORDER;
     const desired = hasConfigWidth
       ? Math.round(input.configWidth as number)
-      : Math.max(SUGGEST_TABLE_DEFAULT_MIN_WIDTH, preferredTotal);
+      : preferredTotal;
     const maxOuter = Math.min(SUGGEST_TABLE_MAX_WIDTH, viewportCap);
     const minOuter = Math.min(SUGGEST_TABLE_MIN_WIDTH, maxOuter);
     width = Math.max(minOuter, Math.min(maxOuter, desired));
