@@ -632,6 +632,16 @@ const multiProductSuggest = defineSuggest<DemoProduct, DemoLine>({
       }
       fillProductLine(currentRow, item);
     });
+    lineOps.ensureTailBlank();
+    const index = lines.value.findIndex((line) => String(line.key) === currentKey);
+    const nextLine =
+      index >= 0
+        ? lines.value
+            .slice(index + 1)
+            .find((line) => line.productId == null && line.name.trim() === '')
+        : undefined;
+    if (!nextLine) return;
+    return { rowKey: String(nextLine.key), columnKey: 'name' };
   },
 });
 

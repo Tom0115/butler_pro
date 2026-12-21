@@ -29,6 +29,11 @@ export interface EntrySuggestPickContext<Row extends object> {
   columnKey: string;
 }
 
+export interface EntrySuggestPickFocus {
+  rowKey: string;
+  columnKey: string;
+}
+
 export interface EntrySuggestSearchContext<Row extends object> {
   row: Row;
   rowKey: string;
@@ -61,7 +66,7 @@ export type EntrySuggestConfig<Item = unknown, Row extends object = never> =
   | (EntrySuggestBaseConfig<Item, Row> & {
       selectionMode: 'multiple';
       itemKey(item: Item): string;
-      onPickMany(items: Item[], ctx: EntrySuggestPickContext<Row>): void;
+      onPickMany(items: Item[], ctx: EntrySuggestPickContext<Row>): EntrySuggestPickFocus | void;
       onPick?: never;
       pickJumpTo?: never;
     });

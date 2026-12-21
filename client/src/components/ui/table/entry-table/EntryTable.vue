@@ -65,7 +65,7 @@ import {
   sanitizeEntryWidthState,
   saveEntryWidthState,
 } from './width-storage';
-import type { EntryActiveCell, EntryCellError, EntryColumn, EntryRowKey } from './types';
+import type { EntryActiveCell, EntryCellError, EntryColumn, EntryRowKey, EntrySuggestPickFocus } from './types';
 import type { EntryTableInstance } from './instance';
 import type { TableLayoutItem } from '../data-table/types';
 import type { TableSummarySegment } from '../shared/summary-types';
@@ -417,6 +417,7 @@ function emitCellValue(
 function finishCurrent(reason: FinishReason): void {
   const session = editor.value;
   if (!session) return;
+  cancelPickFocus();
   suggest.closeSuggest();
   editor.value = null;
   anchorEl.value = null;
@@ -455,7 +456,39 @@ function scrollActiveIntoView(): void {
   }
 }
 
+let pickFocusSeq = 0;
+let pendingPickFocus: { token: number; rowKey: string; columnKey: string } | null = null;
+
+function cancelPickFocus(): void {
+  pickFocusSeq += 1;
+  pendingPickFocus = null;
+}
+
+function schedulePickFocus(target: EntrySuggestPickFocus | void): void {
+  cancelPickFocus();
+  if (!target) return;
+  const rowKey = String(target.rowKey ?? '');
+  const columnKey = String(target.columnKey ?? '');
+  if (rowKey === '' || columnKey === '') return;
+  const token = pickFocusSeq;
+  pendingPickFocus = { token, rowKey, columnKey };
+  void nextTick(() => {
+    const pending = pendingPickFocus;
+    if (!pending || pending.token !== token) return;
+    pendingPickFocus = null;
+    if (props.readOnly) return;
+    if (activeCell.value || editor.value) return;
+    const entry = entryByKey(rowKey);
+    const column = columnOf(columnKey);
+    if (!entry || !column) return;
+    if (!displayColumns.value.some((candidate) => String(candidate.key) === columnKey)) return;
+    if (!isCellEditable(entry.row, column)) return;
+    activateCell(rowKey, columnKey, 'keyboard', { suppressSuggest: true });
+  });
+}
+
 function deactivate(reason: FinishReason = 'commit'): void {
+  cancelPickFocus();
   finishCurrent(reason);
   if (!activeCell.value) return;
   activeCell.value = null;
@@ -466,7 +499,9 @@ function activateCell(
   rowKey: string,
   columnKey: string,
   source: 'pointer' | 'keyboard' | 'api' = 'api',
+  options?: { suppressSuggest?: boolean },
 ): void {
+  cancelPickFocus();
   if (props.readOnly) return;
   const entry = entryByKey(rowKey);
   const column = columnOf(columnKey);
@@ -494,7 +529,7 @@ function activateCell(
     focusEditor();
     scrollActiveIntoView();
     if (editor.value?.token !== token) return;
-    if (column.suggest) {
+    if (column.suggest && options?.suppressSuggest !== true) {
       suggest.activateWithKeyword(editor.value.draft, source === 'pointer');
     }
   });
@@ -525,11 +560,13 @@ const suggest = useSuggest<Line>({
     return true;
   },
   applyPickMany: (cfg, items, context) => {
+    cancelPickFocus();
     const active = activeCell.value;
     if (active && active.rowKey === context.rowKey && active.key === context.columnKey) {
       deactivate('discard');
     }
-    cfg.onPickMany(items, context);
+    const focus = cfg.onPickMany(items, context);
+    schedulePickFocus(focus);
   },
 });
 
@@ -976,6 +1013,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  cancelPickFocus();
   if (typeof document === 'undefined') return;
   document.removeEventListener('pointerdown', onDocPointerDown, true);
 });
