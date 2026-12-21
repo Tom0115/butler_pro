@@ -50,6 +50,8 @@ export function createSemantic(palette: Palette, scale: ScaleTokens) {
     line: {
       hairline: withAlpha(palette.neutral[900], 0.06),
       divider: withAlpha(palette.neutral[900], 0.12),
+      tableGrid: '#dfe3e8',
+      tableFrame: '#d2d8e0',
     },
     primary: buildHueTokens(palette.primary),
     success: buildHueTokens(palette.success),

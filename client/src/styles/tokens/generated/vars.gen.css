@@ -85,6 +85,8 @@
   --bp-icon-inverse: #ffffff;
   --bp-line-hairline: rgba(35, 42, 48, 0.06);
   --bp-line-divider: rgba(35, 42, 48, 0.12);
+  --bp-line-table-grid: #dfe3e8;
+  --bp-line-table-frame: #d2d8e0;
   --bp-primary: #3271d2;
   --bp-primary-hover: #4989e6;
   --bp-primary-pressed: #1e55ab;

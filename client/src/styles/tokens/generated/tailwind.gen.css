@@ -21,6 +21,8 @@
   --color-plane-sunken: var(--bp-plane-sunken);
   --color-line-hairline: var(--bp-line-hairline);
   --color-line-divider: var(--bp-line-divider);
+  --color-line-table-grid: var(--bp-line-table-grid);
+  --color-line-table-frame: var(--bp-line-table-frame);
   --color-primary: var(--bp-primary);
   --color-primary-hover: var(--bp-primary-hover);
   --color-primary-pressed: var(--bp-primary-pressed);

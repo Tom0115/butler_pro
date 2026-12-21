@@ -126,7 +126,7 @@ const hScrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
 
 const scrolledX = ref(false);
 const atEndX = ref(true);
-const headerHeight = ref(34);
+const headerHeight = ref(36);
 const dpr = ref(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
 
 const activeCell = ref<EntryActiveCell | null>(null);

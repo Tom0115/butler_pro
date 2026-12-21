@@ -105,7 +105,9 @@ export const semantic = {
   },
   "line": {
     "hairline": "rgba(35, 42, 48, 0.06)",
-    "divider": "rgba(35, 42, 48, 0.12)"
+    "divider": "rgba(35, 42, 48, 0.12)",
+    "tableGrid": "#dfe3e8",
+    "tableFrame": "#d2d8e0"
   },
   "primary": {
     "base": "#3271d2",

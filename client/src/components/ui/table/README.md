@@ -130,7 +130,7 @@ EntryTable（开单范式）：
 - **EntryTable 候选**：`useSuggest` 每次请求带自增序号并校验活动 `rowKey+key`，过期响应丢弃；防抖/最小长度/加载态；关闭条件统一（切格、取消、外部失焦、Esc、滚动、行删除、卸载），监听在关闭时移除；浮层复用 Teleport + floating-ui 定位、`mousedown.prevent` 不抢焦点、表格/列表渲染、关键词高亮、上限 100 条。
 - **EntryTable 错误/警示**：错误键为 `rowKey+key`；`cellErrors` 新数组清空本地撤销集合；编辑某格只撤销该格错误；展示优先级错误 > `warnBelow` > `warnZero`；`warnZero/warnBelow` 只做样式与 title 提示不拦截；锁定提示与软警示共用 `.pt-text` title，活动格 input 使用 `aria-invalid`。
 - **EntryTable 行操作**：序号列 hover/focus-within 显示 ⊕ 插入下方 / ⊖ 删除本行（`readOnly` 隐藏）；插入后通过“锚定行 + 旧 key 集合”识别新行并聚焦其首可编辑列（同步插入立即生效，异步插入可页面显式 `focusCell`）；删除活动行先 discard 会话再外抛；`layout` 复用 `resolveTableLayout`（序号列 56px 恒左粘、声明式 fixed 列、filler、min-width 与 sticky 偏移同源）。
-- **EntryTable 高度/视觉**：默认 `height="auto"` 按内容撑开，`maxHeight` 加在 `.pt-wrap` 上超出后内部纵向滚动；`height="fill"` 填满父容器；行高 34px 紧凑样式；网格线与外框固定默认开启（无开关，根节点恒带 `is-grid-lines is-bordered`，`resolveGridBorders` 按真实列边界画 DPR 对齐 1px `--n-border-color` 竖线，`.pt-body` 带 1px 外框与圆角）；复用 `data-table.css` 变量与结构并叠加 `entry-table.css`（活动格/错误格描边按 DPR 对齐、行警示/锁定/空占位、行操作按钮、独立滚动条条体），样式不写颜色字面量。
+- **EntryTable 高度/视觉**：默认 `height="auto"` 按内容撑开，`maxHeight` 加在 `.pt-wrap` 上超出后内部纵向滚动；`height="fill"` 填满父容器；表头与数据行统一 **36px**（`--pt-entry-row-h: 36px`，4px 网格；内文 14px / 21px 行高居中；表头与行同高，避免 DPR 1.25/1.5/1.75 下半像素行高与粘性偏移漂移），输入态与展示态同高；网格线与外框固定默认开启（无开关，根节点恒带 `is-grid-lines is-bordered`，`resolveGridBorders` 按真实列边界画 DPR 对齐 1px 竖线）：内部网格/行线用不透明中性灰 token `--bp-line-table-grid`（#dfe3e8），外框/表头下边界用深一档 `--bp-line-table-frame`（#d2d8e0），避免半透明线色压在白底/hover/选中底上深浅不一；单元格背景只绘到 padding 区、线画在 border 区不被选中底色覆盖；复用 `data-table.css` 变量与结构并叠加 `entry-table.css`（活动格/错误格描边按 DPR 对齐、行警示/锁定/空占位、行操作按钮、独立滚动条条体），样式不写颜色字面量。
 
 ## 7. 虚拟滚动扩展点（未实现）
 
