@@ -58,6 +58,10 @@ const props = withDefaults(
     rowHeight?: number;
     headerHeight?: number;
     cellPaddingX?: number;
+    scrollbarMode?: 'overlay' | 'strip';
+    scrollbarSize?: number;
+    scrollbarGutter?: number;
+    scrollbarRadius?: number;
   }>(),
   {
     caption: '数据列表',
@@ -78,6 +82,10 @@ const props = withDefaults(
     rowHeight: DEFAULT_ROW_HEIGHT,
     headerHeight: undefined,
     cellPaddingX: DEFAULT_CELL_PADDING_X,
+    scrollbarMode: 'overlay',
+    scrollbarSize: -1,
+    scrollbarGutter: -1,
+    scrollbarRadius: -1,
   },
 );
 
@@ -87,6 +95,7 @@ const emit = defineEmits<{
   rowHover: [row: Row, index: number];
   rowDblclick: [row: Row, index: number, key: string | undefined];
   cellClick: [row: Row, index: number, columnKey: string];
+  horizontalOverflowChange: [overflow: boolean];
 }>();
 
 defineSlots<{
@@ -97,6 +106,8 @@ defineSlots<{
 const wrapEl = ref<HTMLDivElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
 const scrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
+const vScrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
+const hScrollbarsRef = ref<InstanceType<typeof TableScrollbars> | null>(null);
 const availableWidth = ref<number | null>(null);
 const activeCell = ref<TableActiveCell | null>(null);
 
@@ -397,6 +408,27 @@ function updateDpr(): void {
   if (next !== dpr.value) dpr.value = next;
 }
 
+const stripMode = computed(() => props.scrollbarMode === 'strip');
+const horizontalOverflow = computed(
+  () =>
+    stripMode.value &&
+    availableWidth.value !== null &&
+    availableWidth.value > 0 &&
+    layout.value.totalWidth > availableWidth.value,
+);
+
+watch(
+  () => [stripMode.value, horizontalOverflow.value] as const,
+  ([strip, overflow]) => {
+    emit('horizontalOverflowChange', strip && overflow);
+  },
+);
+
+function scrollbarVar(value: number): number | null {
+  if (!Number.isFinite(value) || value < 0) return null;
+  return Math.round(value);
+}
+
 const rootStyle = computed<CSSProperties>(() => {
   const style: Record<string, string> = {
     ...tableThemeVars,
@@ -408,6 +440,12 @@ const rootStyle = computed<CSSProperties>(() => {
     '--pt-grid-line-width': `${snappedLineWidth(dpr.value, 1)}px`,
     '--pt-border-line-width': `${snappedLineWidth(dpr.value, 1)}px`,
   };
+  const barSize = scrollbarVar(props.scrollbarSize);
+  const barGutter = scrollbarVar(props.scrollbarGutter);
+  const barRadius = scrollbarVar(props.scrollbarRadius);
+  if (barSize !== null) style['--pt-scroll-bar-size'] = `${barSize}px`;
+  if (barGutter !== null) style['--pt-scroll-gutter'] = `${barGutter}px`;
+  if (barRadius !== null) style['--pt-scroll-thumb-radius'] = `${barRadius}px`;
   if (showSelCol.value) style['--pt-sel-w'] = `${SELECTION_COLUMN_WIDTH}px`;
   if (showIdxCol.value) style['--pt-idx-w'] = `${INDEX_COLUMN_WIDTH}px`;
   return style as CSSProperties;
@@ -428,9 +466,16 @@ useEventListener(wrapEl, 'scroll', refreshEdges, { passive: true });
 useEventListener(window, 'resize', updateDpr);
 useResizeObserver(wrapEl, refreshGeometry);
 useResizeObserver(tableEl, refreshEdges);
-watch(() => layout.value.totalWidth, () => scrollbarsRef.value?.refresh(), {
-  flush: 'post',
-});
+function refreshAllScrollbars(): void {
+  scrollbarsRef.value?.refresh();
+  vScrollbarsRef.value?.refresh();
+  hScrollbarsRef.value?.refresh();
+}
+watch(
+  () => [layout.value.totalWidth, props.scrollbarMode] as const,
+  refreshAllScrollbars,
+  { flush: 'post' },
+);
 onMounted(() => {
   refreshGeometry();
 });
@@ -473,13 +518,15 @@ defineExpose(exposed);
       'is-loading': loading,
       'is-grid-lines': gridLines,
       'is-bordered': bordered,
+      'is-strip-scrollbars': stripMode,
       'is-scrolled-x': scrolledX,
       'is-scroll-end-x': atEndX,
     }"
     :style="rootStyle"
   >
     <div class="pt-body">
-      <div class="pt-viewport">
+      <div class="pt-main">
+        <div class="pt-viewport">
         <div
           ref="wrapEl"
           class="pt-wrap"
@@ -674,10 +721,30 @@ defineExpose(exposed);
         >
           <n-spin />
         </div>
+        <table-scrollbars
+          v-if="!stripMode"
+          ref="scrollbarsRef"
+          trigger="hover"
+          :wrap-el="wrapEl"
+        />
+        </div>
+        <div
+          v-if="stripMode"
+          class="pt-vstrip-lane"
+        >
+          <table-scrollbars
+            ref="vScrollbarsRef"
+            mode="strip"
+            axis="vertical"
+            :wrap-el="wrapEl"
+          />
+        </div>
       </div>
       <table-scrollbars
-        ref="scrollbarsRef"
-        trigger="hover"
+        v-if="stripMode"
+        ref="hScrollbarsRef"
+        mode="strip"
+        axis="horizontal"
         :wrap-el="wrapEl"
       />
     </div>

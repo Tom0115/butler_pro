@@ -1,4 +1,8 @@
-import { suggestConfig, type SuggestConfig } from './suggest-config';
+import {
+  resolveSuggestStripLane,
+  suggestConfig,
+  type SuggestConfig,
+} from './suggest-config';
 
 export interface SuggestLayoutColumn {
   width?: number | string;
@@ -93,7 +97,9 @@ export function resolveSuggestLayout(
       columns.reduce(
         (sum, column) => sum + preferredColumnWidth(column.width, table.columnDefaultWidth),
         0,
-      ) + panel.border;
+      ) +
+      panel.border +
+      resolveSuggestStripLane(table);
     const desired = hasConfigWidth
       ? Math.round(input.configWidth as number)
       : preferredTotal;
@@ -195,19 +201,30 @@ export function resolveSuggestHeight(
   layout: SuggestLayout,
   availableHeight: number,
   config: SuggestConfig = suggestConfig,
+  reservedBottomHeight = 0,
 ): SuggestHeightLayout {
   const cap =
     Number.isFinite(availableHeight) && availableHeight > 0
       ? Math.max(0, Math.floor(availableHeight))
       : layout.nominalPanelHeight;
-  const panelMaxHeight = Math.min(layout.nominalPanelHeight, cap);
+  const tableReserve =
+    layout.variant === 'table' &&
+    Number.isFinite(reservedBottomHeight) &&
+    reservedBottomHeight > 0
+      ? Math.floor(reservedBottomHeight)
+      : 0;
+  const panelMaxHeight = Math.min(layout.nominalPanelHeight + tableReserve, cap);
   const contentMaxHeight = Math.max(
     0,
     panelMaxHeight - config.panel.border - layout.footerHeight,
   );
+  const appliedReserve = Math.min(tableReserve, contentMaxHeight);
+  const rowContentBudget = Math.max(0, contentMaxHeight - appliedReserve);
+  const rowBodyHeight = resolveTableBodyHeight(layout, rowContentBudget, config);
   return {
     panelMaxHeight,
     contentMaxHeight,
-    bodyHeight: resolveTableBodyHeight(layout, contentMaxHeight, config),
+    bodyHeight:
+      layout.variant === 'table' ? rowBodyHeight + appliedReserve : rowBodyHeight,
   };
 }

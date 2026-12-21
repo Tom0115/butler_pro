@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSuggestConfig, suggestConfig } from './suggest-config';
+import { normalizeSuggestConfig, resolveSuggestStripLane, suggestConfig } from './suggest-config';
 import {
   preferredColumnWidth,
   resolveColumnMinWidth,
@@ -11,6 +11,7 @@ import {
 const PANEL = suggestConfig.panel;
 const TABLE = suggestConfig.table;
 const LIST = suggestConfig.list;
+const STRIP_LANE = resolveSuggestStripLane(TABLE);
 
 const columns = [
   { width: 140 },
@@ -40,7 +41,9 @@ function expectedTableWidth(
   const cap = Math.min(TABLE.maxWidth, viewportWidth - PANEL.margin * 2);
   const minOuter = Math.min(TABLE.minWidth, cap);
   const desired =
-    configWidth !== undefined ? configWidth : columnsWidthSum + PANEL.border;
+    configWidth !== undefined
+      ? configWidth
+      : columnsWidthSum + PANEL.border + STRIP_LANE;
   return Math.max(minOuter, Math.min(cap, desired));
 }
 
@@ -324,6 +327,68 @@ test('resolveSuggestHeight 表格 items 高度按整数行量化且不超可用�
     (clipped.bodyHeight - TABLE.headerHeight) % TABLE.rowHeight,
     0,
   );
+});
+
+test('resolveSuggestHeight 底部外槽预留参与预算并保持整行量化', () => {
+  const layout = resolveSuggestLayout(
+    baseTableInput({ itemCount: 20, truncated: true }),
+  );
+  const reserve = STRIP_LANE;
+  const full = resolveSuggestHeight(layout, 1000, suggestConfig, reserve);
+  assert.equal(full.panelMaxHeight, layout.nominalPanelHeight + reserve);
+  assert.equal(full.contentMaxHeight, layout.scrollContentHeight + reserve);
+  assert.equal(full.bodyHeight, layout.scrollContentHeight + reserve);
+
+  const rows = Math.max(1, Math.min(2, TABLE.maxVisibleRows));
+  const available =
+    PANEL.border +
+    TABLE.footerHeight +
+    TABLE.headerHeight +
+    rows * TABLE.rowHeight +
+    reserve;
+  const exact = resolveSuggestHeight(layout, available, suggestConfig, reserve);
+  assert.equal(exact.contentMaxHeight, TABLE.headerHeight + rows * TABLE.rowHeight + reserve);
+  assert.equal(exact.bodyHeight, exact.contentMaxHeight);
+  assert.equal(
+    (exact.bodyHeight - reserve - TABLE.headerHeight) % TABLE.rowHeight,
+    0,
+  );
+
+  const extra = Math.max(0, TABLE.rowHeight - 4);
+  const partial = resolveSuggestHeight(
+    layout,
+    available + extra,
+    suggestConfig,
+    reserve,
+  );
+  assert.equal(partial.bodyHeight, exact.bodyHeight);
+
+  const rows3 = Math.max(1, Math.min(3, TABLE.maxVisibleRows));
+  const available3 =
+    PANEL.border +
+    TABLE.footerHeight +
+    TABLE.headerHeight +
+    rows3 * TABLE.rowHeight +
+    reserve;
+  const three = resolveSuggestHeight(layout, available3, suggestConfig, reserve);
+  assert.equal(
+    three.bodyHeight,
+    TABLE.headerHeight + rows3 * TABLE.rowHeight + reserve,
+  );
+
+  const noReserve = resolveSuggestHeight(layout, 1000, suggestConfig, 0);
+  assert.equal(noReserve.bodyHeight, layout.scrollContentHeight);
+
+  const list = resolveSuggestLayout({
+    columns: [],
+    anchorWidth: 200,
+    viewportWidth: 1280,
+    itemCount: 20,
+    loading: false,
+    truncated: false,
+  });
+  const listHeight = resolveSuggestHeight(list, 1000, suggestConfig, reserve);
+  assert.equal(listHeight.bodyHeight, list.scrollContentHeight);
 });
 
 test('resolveSuggestHeight 表格 loading 量化、empty 与列表保持原行为', () => {

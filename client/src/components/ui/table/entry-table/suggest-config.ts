@@ -5,6 +5,8 @@ export interface SuggestPanelConfig {
   margin: number;
 }
 
+export type SuggestScrollbarMode = 'overlay' | 'strip';
+
 export interface SuggestTableConfig {
   minWidth: number;
   maxWidth: number;
@@ -20,6 +22,10 @@ export interface SuggestTableConfig {
   columnDefaultWidth: number;
   columnMinWidth: number;
   viewportFitRows: boolean;
+  scrollbarMode: SuggestScrollbarMode;
+  scrollbarSize: number;
+  scrollbarGutter: number;
+  scrollbarRadius: number;
 }
 
 export interface SuggestListConfig {
@@ -67,6 +73,10 @@ export const SUGGEST_CONFIG_INPUT: SuggestConfigInput = {
     columnDefaultWidth: 120,
     columnMinWidth: 60,
     viewportFitRows: true,
+    scrollbarMode: 'strip',
+    scrollbarSize: 10,
+    scrollbarGutter: 7,
+    scrollbarRadius: 5,
   },
   list: {
     minWidth: 280,
@@ -111,6 +121,10 @@ function normalizeGrid4(
 
 function normalizeBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
+}
+
+function normalizeScrollbarMode(value: unknown): SuggestScrollbarMode {
+  return value === 'overlay' || value === 'strip' ? value : 'strip';
 }
 
 export function normalizeSuggestConfig(input: SuggestConfigInput): SuggestConfig {
@@ -173,6 +187,10 @@ export function normalizeSuggestConfig(input: SuggestConfigInput): SuggestConfig
       columnDefaultWidth,
       columnMinWidth,
       viewportFitRows: normalizeBoolean(tableInput.viewportFitRows, true),
+      scrollbarMode: normalizeScrollbarMode(tableInput.scrollbarMode),
+      scrollbarSize: normalizeInt(tableInput.scrollbarSize, 10, 4, 24),
+      scrollbarGutter: normalizeInt(tableInput.scrollbarGutter, 7, 0, 16),
+      scrollbarRadius: normalizeInt(tableInput.scrollbarRadius, 5, 0, 12),
     },
     list: {
       minWidth: listMinWidth,
@@ -195,3 +213,9 @@ export function normalizeSuggestConfig(input: SuggestConfigInput): SuggestConfig
 }
 
 export const suggestConfig: SuggestConfig = normalizeSuggestConfig(SUGGEST_CONFIG_INPUT);
+
+export function resolveSuggestStripLane(table: SuggestTableConfig): number {
+  return table.scrollbarMode === 'strip'
+    ? table.scrollbarSize + table.scrollbarGutter
+    : 0;
+}

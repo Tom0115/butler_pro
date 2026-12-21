@@ -16,6 +16,7 @@ import DataTable from '../data-table/DataTable.vue';
 import type { DataTableColumn } from '../data-table/types';
 import { highlightText, splitKeywords } from './highlight';
 import { buildSuggestTableColumns, resolveSuggestPersistenceKey } from './suggest-columns';
+import { resolveSuggestStripLane, suggestConfig } from './suggest-config';
 import { resolveSuggestHeight, resolveSuggestLayout } from './suggest-layout';
 import { resolveSuggestTableScrollTop } from './suggest-scroll';
 import type { EntrySuggestColumn, EntrySuggestConfig } from './types';
@@ -64,7 +65,20 @@ const layout = computed(() =>
   }),
 );
 
-const heightLayout = computed(() => resolveSuggestHeight(layout.value, availableHeight.value));
+const hasHorizontalOverflow = ref(false);
+const stripLane = resolveSuggestStripLane(suggestConfig.table);
+const stripReserve = computed(() =>
+  layout.value.variant === 'table' && hasHorizontalOverflow.value ? stripLane : 0,
+);
+
+const heightLayout = computed(() =>
+  resolveSuggestHeight(
+    layout.value,
+    availableHeight.value,
+    suggestConfig,
+    stripReserve.value,
+  ),
+);
 
 const columnPlan = computed(() => buildSuggestTableColumns(columns.value));
 const slotColumns = computed(() => columnPlan.value.slotColumns);
@@ -125,6 +139,11 @@ function onRowHover(row: SuggestRow, index: number): void {
 function onRowClick(row: SuggestRow, index: number): void {
   if (row.skeleton) return;
   emit('pick', index);
+}
+
+function onHorizontalOverflowChange(overflow: boolean): void {
+  if (hasHorizontalOverflow.value === overflow) return;
+  hasHorizontalOverflow.value = overflow;
 }
 
 const rootStyle = computed<CSSProperties>(() => {
@@ -225,7 +244,7 @@ watch(
 );
 
 watch(
-  layout,
+  [layout, stripReserve],
   async () => {
     resetAvailableHeight();
     await nextTick();
@@ -338,6 +357,10 @@ onBeforeUnmount(() => {
             :row-height="layout.rowHeight"
             :header-height="layout.headerHeight"
             :cell-padding-x="layout.cellPaddingX"
+            :scrollbar-mode="suggestConfig.table.scrollbarMode"
+            :scrollbar-size="suggestConfig.table.scrollbarSize"
+            :scrollbar-gutter="suggestConfig.table.scrollbarGutter"
+            :scrollbar-radius="suggestConfig.table.scrollbarRadius"
             :persistence-key="tablePersistenceKey"
             :column-settings="false"
             :show-index="false"
@@ -346,6 +369,7 @@ onBeforeUnmount(() => {
             :row-class="rowClassOf"
             @row-hover="onRowHover"
             @row-click="onRowClick"
+            @horizontal-overflow-change="onHorizontalOverflowChange"
           >
             <template
               v-for="entry in slotColumns"

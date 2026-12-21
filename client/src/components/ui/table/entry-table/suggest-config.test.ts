@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MIN_COLUMN_WIDTH } from '../data-table/columns';
-import { normalizeSuggestConfig, suggestConfig } from './suggest-config';
+import {
+  normalizeSuggestConfig,
+  resolveSuggestStripLane,
+  suggestConfig,
+} from './suggest-config';
 
 test('默认 Suggest 配置满足尺寸、行网格与关系不变量', () => {
   const cfg = suggestConfig;
@@ -29,6 +33,11 @@ test('默认 Suggest 配置满足尺寸、行网格与关系不变量', () => {
   assert.equal(cfg.table.skeletonRows <= cfg.table.maxVisibleRows, true);
   assert.equal(cfg.table.columnMinWidth >= MIN_COLUMN_WIDTH, true);
   assert.equal(cfg.table.columnDefaultWidth >= cfg.table.columnMinWidth, true);
+  assert.equal(cfg.table.scrollbarMode, 'strip');
+  assert.equal(cfg.table.scrollbarSize, 10);
+  assert.equal(cfg.table.scrollbarGutter, 7);
+  assert.equal(cfg.table.scrollbarRadius, 5);
+  assert.equal(resolveSuggestStripLane(cfg.table), 17);
 });
 
 test('合法配置覆盖原样生效，高度对齐 4px 网格', () => {
@@ -49,6 +58,10 @@ test('合法配置覆盖原样生效，高度对齐 4px 网格', () => {
       columnDefaultWidth: 140,
       columnMinWidth: 72,
       viewportFitRows: false,
+      scrollbarMode: 'overlay',
+      scrollbarSize: 12,
+      scrollbarGutter: 8,
+      scrollbarRadius: 6,
     },
     list: {
       rowHeight: 40,
@@ -67,6 +80,11 @@ test('合法配置覆盖原样生效，高度对齐 4px 网格', () => {
   assert.equal(cfg.table.viewportFitRows, false);
   assert.equal(cfg.table.columnDefaultWidth, 140);
   assert.equal(cfg.table.columnMinWidth, 72);
+  assert.equal(cfg.table.scrollbarMode, 'overlay');
+  assert.equal(cfg.table.scrollbarSize, 12);
+  assert.equal(cfg.table.scrollbarGutter, 8);
+  assert.equal(cfg.table.scrollbarRadius, 6);
+  assert.equal(resolveSuggestStripLane(cfg.table), 0);
   assert.equal(cfg.list.rowHeight, 40);
   assert.equal(cfg.list.skeletonRows, 4);
   assert.equal(cfg.list.padY, 12);
@@ -90,6 +108,10 @@ test('非法值回退与约束钳制', () => {
       columnDefaultWidth: 20,
       columnMinWidth: 10,
       viewportFitRows: 'yes' as unknown as boolean,
+      scrollbarMode: 'mixed' as unknown as 'strip',
+      scrollbarSize: 999,
+      scrollbarGutter: -1,
+      scrollbarRadius: Number.NaN,
     },
     list: {
       minWidth: 500,
@@ -117,6 +139,11 @@ test('非法值回退与约束钳制', () => {
   assert.equal(cfg.table.columnMinWidth, MIN_COLUMN_WIDTH);
   assert.equal(cfg.table.columnDefaultWidth, MIN_COLUMN_WIDTH);
   assert.equal(cfg.table.viewportFitRows, true);
+  assert.equal(cfg.table.scrollbarMode, 'strip');
+  assert.equal(cfg.table.scrollbarSize, 24);
+  assert.equal(cfg.table.scrollbarGutter, 0);
+  assert.equal(cfg.table.scrollbarRadius, 5);
+  assert.equal(resolveSuggestStripLane(cfg.table), 24);
   assert.equal(cfg.list.minWidth, 500);
   assert.equal(cfg.list.maxWidth, 500);
   assert.equal(cfg.list.defaultWidth, 500);
