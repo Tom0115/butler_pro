@@ -55,7 +55,3 @@ export function thumbOffsetForPointer(input: ScrollbarInput, pointer: number): n
   const travel = Math.max(0, input.track - thumb.size);
   return clampNumber(pointer - thumb.size / 2, 0, travel);
 }
-
-export function clampScrollOffset(offset: number, viewport: number, content: number): number {
-  return clampNumber(offset, 0, maxScrollOf(viewport, content));
-}

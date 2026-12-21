@@ -1,6 +1,6 @@
 # 表格家族（DataTable + EntryTable）
 
-> 新前端唯一表格物种：`data-table/DataTable.vue`（数据展示，自研极简内核）与 `entry-table/EntryTable.vue`（开单，单向数据流 + 单输入框编辑会话 + 稳定 rowKey）。两表共用 `shared/TableScrollbars.vue` 与 `core/scrollbar.ts` 滚动条组件/几何、`data-table` 的列几何/拖宽/主题变量；DataTable 用悬浮覆盖式滚动条，EntryTable 纵横都用 `mode="strip"` 独立滚动条（10px 拇指）。演示页 `/dev/table`（route-defs.non-nav 注册，dev 走查载体）。
+> 新前端唯一表格物种：`data-table/DataTable.vue`（数据展示，自研极简内核）与 `entry-table/EntryTable.vue`（开单，单向数据流 + 单输入框编辑会话 + 稳定 rowKey）。两表共用 `shared/TableScrollbars.vue` 与 `shared/scrollbar.ts` 滚动条组件/几何、`data-table` 的列几何/拖宽/主题变量；DataTable 用悬浮覆盖式滚动条，EntryTable 纵横都用 `mode="strip"` 独立滚动条（10px 拇指）。演示页 `/dev/table`（route-defs.non-nav 注册，dev 走查载体）。
 > 历史：legacy 双形态单组件（`legacy-client/src/components/ui/pro-table/`）已退役，冻结只读。
 
 ## 1. 什么时候用
@@ -39,7 +39,7 @@ entry-table/ 开单表（单向数据流，表不修改 rows）：
              EntryTable.vue     布局/活动格/单输入框编辑/行操作/列宽拖拽/候选/滚动条编排
              SuggestLayer.vue   候选浮层定位与渲染（复用 suggest-layer.css / highlight.ts）
              use-entry-lines.ts 稳定 key 的行操作 API
-shared/TableScrollbars.vue + core/scrollbar.ts：两表共用的滚动条组件（thumb 拖拽、点轨跳转；`mode="overlay"|"strip"`、`axis="both"|"vertical"|"horizontal"`；布局/颜色由根节点 CSS 变量驱动）。
+shared/TableScrollbars.vue + shared/scrollbar.ts：两表共用的滚动条组件（thumb 拖拽、点轨跳转；`mode="overlay"|"strip"`、`axis="both"|"vertical"|"horizontal"`；布局/颜色由根节点 CSS 变量驱动）。
 shared/TableSummaryBar.vue + summary-types.ts：表外合计条（纯展示）。
 shared/ColumnSettings.vue + column-settings-types.ts：两表共用的「展示列」面板（纯展示组件：`columns`/`canReset` 入、`toggle`/`reset` 出、禁用规则与至少一列可见保护；可选 `#trigger` 槽位替换默认齿轮/图标，页面自持显隐状态）。
 data-table/ 同时提供 EntryTable 复用的 `columns.ts` 确定性列几何、`theme.ts` Naive 变量、`resize.ts` 拖宽钳制、`use-column-resize.ts` 拖拽引擎。
@@ -139,5 +139,5 @@ EntryTable（开单范式）：
 
 ## 8. 验证
 
-- 纯函数单测：`data-table/*.test.ts`（列几何/持久化/选择/拖宽钳制/Naive 主题变量守卫/CSS 零颜色字面量 + flex 水位分配、`minWidth` 触底重分、整数取整、override/preview 退出池、非法组合兜底、无 flex 兼容、双状态持久化清洗、显隐 override 归一化/切换/最后一列保护）+ `entry-table/*.test.ts`（cell-value 清洗归一化与空行/editor-state 会话与输入法/navigation 键盘矩阵与跨格/errors 错误撤销/width-storage 双状态列宽持久化、清除与动态未知列保留/use-entry-lines 稳定 key 行操作）+ `core/scrollbar.test.ts`（含 ≤1px 舍入溢出隐藏）+ EntryTable 网格线/外框默认开启、纵横独立滚动条验证（`pnpm --filter @butler/client test`）。
+- 纯函数单测：`data-table/*.test.ts`（列几何/持久化/选择/拖宽钳制/Naive 主题变量守卫/CSS 零颜色字面量 + flex 水位分配、`minWidth` 触底重分、整数取整、override/preview 退出池、非法组合兜底、无 flex 兼容、双状态持久化清洗、显隐 override 归一化/切换/最后一列保护）+ `entry-table/*.test.ts`（cell-value 清洗归一化与空行/editor-state 会话与输入法/navigation 键盘矩阵与跨格/errors 错误撤销/width-storage 双状态列宽持久化、清除与动态未知列保留/use-entry-lines 稳定 key 行操作）+ `shared/scrollbar.test.ts`（含 ≤1px 舍入溢出隐藏）+ EntryTable 网格线/外框默认开启、纵横独立滚动条验证（`pnpm --filter @butler/client test`）。
 - GUI 走查：`/dev/table`（DataTable 填充/自动高度、固定左右列、拖宽与持久化、显隐面板与重置、只拖列宽时重置显隐禁用、重置显隐保留列宽/override、重置列宽保留显隐、选择全选/半选、行点击/双击/激活、插槽点击不冒泡、loading/空态、悬浮滚动条、flex 列宽屏吃满/窄屏回退 minWidth 并横向滚动/flex 拖拽写 override 刷新恢复/双击回 flex/拖固定列 flex 实时联动；EntryTable 单击/选区跨格 ←→、↑↓、Enter/Tab 跳格与末行追加、金额清洗与提交归一化、候选输入/回车/点击/重选模式/Esc 两段、Ctrl+D 复制空行、⊕⊖ 增删行与焦点、错误标错与编辑撤销、列宽拖拽/双击复位/刷新持久化、flex 列同上联动、`#lead` 自定义图标挂共享展示列面板/自由列隐藏后导航与活动格清理/重置只恢复默认自由列/重置列宽保留显隐、横向独立底条与固定序号列、网格线/外框/汇总条）+ 品牌页（真实列表消费方，无 flex 回归）；跨引擎核对原生滚动条隐藏与滚动条位置（Windows Chromium / Firefox）。

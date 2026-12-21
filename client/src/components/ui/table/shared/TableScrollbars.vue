@@ -5,7 +5,7 @@ import {
   scrollThumbGeometry,
   thumbOffsetForPointer,
   type ScrollbarInput,
-} from '../core/scrollbar';
+} from './scrollbar';
 
 defineOptions({ name: 'TableScrollbars' });
 

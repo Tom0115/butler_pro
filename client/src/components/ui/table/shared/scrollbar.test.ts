@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MIN_SCROLLBAR_THUMB,
-  clampScrollOffset,
   scrollForThumbOffset,
   scrollThumbGeometry,
   thumbOffsetForPointer,
@@ -76,11 +75,4 @@ test('scrollForThumbOffset 与 thumbOffsetForPointer 互逆并钳制边界', () 
     scrollForThumbOffset({ viewport: 300, content: 300, offset: 0, track: 200 }, 50),
     0,
   );
-});
-
-test('clampScrollOffset 上下界', () => {
-  assert.equal(clampScrollOffset(-10, 100, 300), 0);
-  assert.equal(clampScrollOffset(50, 100, 300), 50);
-  assert.equal(clampScrollOffset(500, 100, 300), 200);
-  assert.equal(clampScrollOffset(500, 300, 100), 0);
 });
