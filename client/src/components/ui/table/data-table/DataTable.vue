@@ -19,6 +19,7 @@ import {
   toggleRowSelection,
 } from './selection';
 import { tableThemeVars } from './theme';
+import { DEFAULT_ROW_HEIGHT, resolveTableMetrics } from './metrics';
 import { snappedLineWidth } from './resize';
 import { useColumnResize } from './use-column-resize';
 import { useTableColumns } from './use-columns';
@@ -54,6 +55,8 @@ const props = withDefaults(
     bordered?: boolean;
     columnSettings?: boolean;
     persistenceKey?: string;
+    rowHeight?: number;
+    headerHeight?: number;
   }>(),
   {
     caption: '数据列表',
@@ -71,17 +74,21 @@ const props = withDefaults(
     bordered: false,
     columnSettings: true,
     persistenceKey: undefined,
+    rowHeight: DEFAULT_ROW_HEIGHT,
+    headerHeight: undefined,
   },
 );
 
 const emit = defineEmits<{
   'update:selectedKeys': [keys: string[]];
   rowClick: [row: Row, index: number];
+  rowHover: [row: Row, index: number];
   rowDblclick: [row: Row, index: number, key: string | undefined];
   cellClick: [row: Row, index: number, columnKey: string];
 }>();
 
 defineSlots<{
+  empty: () => unknown;
   [name: string]: (slotProps: { row: Row; index: number }) => unknown;
 }>();
 
@@ -281,6 +288,10 @@ function onRowClick(entry: { row: Row; index: number }): void {
   emit('rowClick', entry.row, entry.index);
 }
 
+function onRowHover(entry: { row: Row; index: number }): void {
+  emit('rowHover', entry.row, entry.index);
+}
+
 function onRowDblclick(event: MouseEvent, entry: { row: Row; index: number }): void {
   const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-col]');
   emit('rowDblclick', entry.row, entry.index, target?.dataset.col);
@@ -375,6 +386,8 @@ function refreshEdges(): void {
 
 const dpr = ref(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
 
+const metrics = computed(() => resolveTableMetrics(props.rowHeight, props.headerHeight));
+
 function updateDpr(): void {
   const next = window.devicePixelRatio || 1;
   if (next !== dpr.value) dpr.value = next;
@@ -383,6 +396,8 @@ function updateDpr(): void {
 const rootStyle = computed<CSSProperties>(() => {
   const style: Record<string, string> = {
     ...tableThemeVars,
+    '--pt-row-h': `${metrics.value.rowHeight}px`,
+    '--pt-head-h': `${metrics.value.headerHeight}px`,
     '--pt-resize-line-width': `${snappedLineWidth(dpr.value)}px`,
     '--pt-cell-active-ring-width': `${snappedLineWidth(dpr.value, 1)}px`,
     '--pt-grid-line-width': `${snappedLineWidth(dpr.value, 1)}px`,
@@ -569,6 +584,7 @@ defineExpose(exposed);
                   rowClass?.(entry.row),
                 ]"
                 @click="onRowClick(entry)"
+                @mouseenter="onRowHover(entry)"
                 @dblclick="onRowDblclick($event, entry)"
               >
                 <template
@@ -643,7 +659,9 @@ defineExpose(exposed);
           v-if="!loading && rowEntries.length === 0"
           class="pt-empty"
         >
-          <n-empty :description="empty" />
+          <slot name="empty">
+            <n-empty :description="empty" />
+          </slot>
         </div>
         <div
           v-if="loading"

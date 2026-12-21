@@ -45,8 +45,12 @@ const verticalThumb = computed(() => scrollThumbGeometry(inputOf('vertical')));
 const horizontalThumb = computed(() => scrollThumbGeometry(inputOf('horizontal')));
 
 function headerHeightOf(el: HTMLElement): number {
-  const px = Number.parseFloat(getComputedStyle(el).getPropertyValue('--pt-row-h'));
-  return Number.isFinite(px) ? px : 0;
+  const style = getComputedStyle(el);
+  for (const name of ['--pt-head-h', '--pt-row-h']) {
+    const px = Number.parseFloat(style.getPropertyValue(name));
+    if (Number.isFinite(px) && px > 0) return px;
+  }
+  return 0;
 }
 
 function measure(): void {

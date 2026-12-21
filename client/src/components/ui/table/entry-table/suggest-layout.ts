@@ -1,5 +1,3 @@
-import { allocateFlexWidths } from '../data-table/columns';
-
 export const SUGGEST_PANEL_BORDER = 2;
 export const SUGGEST_PANEL_MARGIN = 8;
 export const SUGGEST_TABLE_MIN_WIDTH = 360;
@@ -9,7 +7,6 @@ export const SUGGEST_LIST_MIN_WIDTH = 280;
 export const SUGGEST_LIST_MAX_WIDTH = 480;
 export const SUGGEST_LIST_DEFAULT_WIDTH = 360;
 export const SUGGEST_COLUMN_DEFAULT_WIDTH = 120;
-export const SUGGEST_COLUMN_MIN_WIDTH = 56;
 export const SUGGEST_TH_H = 36;
 export const SUGGEST_ROW_H = 36;
 export const SUGGEST_STACK_ROW_H = 52;
@@ -39,12 +36,9 @@ export type SuggestContentKind = 'items' | 'empty' | 'loading';
 export interface SuggestLayout {
   variant: 'table' | 'list';
   width: number;
-  columnWidths: number[];
-  horizontalScroll: boolean;
   contentKind: SuggestContentKind;
   headerHeight: number;
   rowHeight: number;
-  stackedRowHeight: number;
   visibleRows: number;
   skeletonRows: number;
   emptyHeight: number;
@@ -88,36 +82,18 @@ export function resolveSuggestLayout(input: SuggestLayoutInput): SuggestLayout {
     input.configWidth > 0;
 
   let width: number;
-  let columnWidths: number[] = [];
-  let horizontalScroll = false;
 
   if (variant === 'table') {
-    const preferred = columns.map((column) => preferredColumnWidth(column.width));
-    const preferredTotal = preferred.reduce((sum, value) => sum + value, 0);
+    const preferredTotal = columns.reduce(
+      (sum, column) => sum + preferredColumnWidth(column.width),
+      0,
+    );
     const desired = hasConfigWidth
       ? Math.round(input.configWidth as number)
       : Math.max(SUGGEST_TABLE_DEFAULT_MIN_WIDTH, preferredTotal);
     const maxOuter = Math.min(SUGGEST_TABLE_MAX_WIDTH, viewportCap);
     const minOuter = Math.min(SUGGEST_TABLE_MIN_WIDTH, maxOuter);
     width = Math.max(minOuter, Math.min(maxOuter, desired));
-    const contentWidth = Math.max(0, width - SUGGEST_PANEL_BORDER);
-    const minTotal = preferred.length * SUGGEST_COLUMN_MIN_WIDTH;
-    if (minTotal > contentWidth) {
-      columnWidths = preferred.map(() => SUGGEST_COLUMN_MIN_WIDTH);
-      horizontalScroll = true;
-    } else {
-      const allocation = allocateFlexWidths(
-        preferred.map((value, index) => ({
-          key: String(index),
-          flex: value,
-          min: SUGGEST_COLUMN_MIN_WIDTH,
-        })),
-        contentWidth,
-      );
-      columnWidths = preferred.map(
-        (_, index) => allocation.get(String(index)) ?? SUGGEST_COLUMN_MIN_WIDTH,
-      );
-    }
   } else {
     const anchorWidth =
       Number.isFinite(input.anchorWidth) && input.anchorWidth > 0
@@ -160,12 +136,9 @@ export function resolveSuggestLayout(input: SuggestLayoutInput): SuggestLayout {
   return {
     variant,
     width,
-    columnWidths,
-    horizontalScroll,
     contentKind,
     headerHeight,
     rowHeight,
-    stackedRowHeight: SUGGEST_STACK_ROW_H,
     visibleRows,
     skeletonRows: SUGGEST_SKELETON_ROWS,
     emptyHeight: SUGGEST_EMPTY_H,

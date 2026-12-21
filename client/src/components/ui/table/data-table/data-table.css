@@ -2,6 +2,7 @@
   --pt-selected-bg: var(--bp-primary-bg);
   --pt-row-active-bg: var(--bp-primary-bg);
   --pt-row-h: 44px;
+  --pt-head-h: var(--pt-row-h);
   --pt-table-line-height: 21px;
   --pt-cell-pad-x: 12px;
   --pt-z-pin: 1;
@@ -10,7 +11,7 @@
   --pt-z-scroll: 4;
   --pt-z-overlay: 5;
   --pt-scroll-bar-size: var(--n-scrollbar-width);
-  --pt-scroll-v-top: calc(var(--pt-row-h) + var(--pt-scroll-v-top-inset, 2px));
+  --pt-scroll-v-top: calc(var(--pt-head-h) + var(--pt-scroll-v-top-inset, 2px));
   --pt-scroll-v-right: var(--pt-scroll-v-right-inset, 4px);
   --pt-scroll-v-bottom: var(--pt-scroll-v-bottom-inset, 2px);
   --pt-scroll-h-left: var(--pt-scroll-h-left-inset, 2px);
@@ -72,7 +73,7 @@
   min-height: 0;
   overflow: auto;
   background-color: var(--n-td-color);
-  scroll-padding-top: var(--pt-row-h);
+  scroll-padding-top: var(--pt-head-h);
   scroll-padding-left: calc(var(--pt-sel-w, 0px) + var(--pt-idx-w, 0px));
   position: relative;
   scrollbar-width: none;
@@ -114,7 +115,7 @@
   position: sticky;
   top: 0;
   z-index: var(--pt-z-th);
-  height: var(--pt-row-h);
+  height: var(--pt-head-h);
   padding: 0 var(--pt-cell-pad-x);
   vertical-align: middle;
   text-align: start;
@@ -360,7 +361,7 @@
 
 .pt-empty {
   position: absolute;
-  top: var(--pt-row-h);
+  top: var(--pt-head-h);
   left: 0;
   right: 0;
   bottom: 0;
@@ -375,7 +376,7 @@
 
 .pt-loading {
   position: absolute;
-  top: var(--pt-row-h);
+  top: var(--pt-head-h);
   left: 0;
   right: 0;
   bottom: 0;

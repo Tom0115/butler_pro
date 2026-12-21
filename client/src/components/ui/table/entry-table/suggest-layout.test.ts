@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SUGGEST_COLUMN_DEFAULT_WIDTH,
-  SUGGEST_COLUMN_MIN_WIDTH,
   SUGGEST_EMPTY_H,
   SUGGEST_FOOTER_H,
   SUGGEST_LIST_DEFAULT_WIDTH,
@@ -49,20 +48,10 @@ test('preferredColumnWidth 解析数值、px 字符串与非法值', () => {
   assert.equal(preferredColumnWidth(undefined), SUGGEST_COLUMN_DEFAULT_WIDTH);
 });
 
-test('表格型候选默认宽度按列宽总和抬到 420 并精确分配列宽', () => {
+test('表格型候选默认宽度按列声明宽总和抬到 420', () => {
   const layout = resolveSuggestLayout(baseTableInput());
   assert.equal(layout.variant, 'table');
   assert.equal(layout.width, SUGGEST_TABLE_DEFAULT_MIN_WIDTH);
-  assert.equal(layout.horizontalScroll, false);
-  assert.equal(
-    layout.columnWidths.reduce((sum, width) => sum + width, 0),
-    layout.width - 2,
-  );
-  assert.equal(layout.columnWidths.length, 4);
-  assert.equal(
-    layout.columnWidths.every((width) => Number.isInteger(width) && width >= SUGGEST_COLUMN_MIN_WIDTH),
-    true,
-  );
   assert.equal(layout.headerHeight, SUGGEST_TH_H);
   assert.equal(layout.rowHeight, SUGGEST_ROW_H);
 });
@@ -70,30 +59,15 @@ test('表格型候选默认宽度按列宽总和抬到 420 并精确分配列宽
 test('表格型候选 configWidth、上限与视口钳制', () => {
   const config = resolveSuggestLayout(baseTableInput({ configWidth: 500 }));
   assert.equal(config.width, 500);
-  assert.equal(
-    config.columnWidths.reduce((sum, width) => sum + width, 0),
-    498,
-  );
 
   const huge = resolveSuggestLayout(baseTableInput({ configWidth: 900, viewportWidth: 1280 }));
   assert.equal(huge.width, SUGGEST_TABLE_MAX_WIDTH);
 
   const narrow = resolveSuggestLayout(baseTableInput({ viewportWidth: 375 }));
   assert.equal(narrow.width, 375 - 16);
-  assert.equal(narrow.horizontalScroll, false);
-  assert.equal(
-    narrow.columnWidths.reduce((sum, width) => sum + width, 0),
-    narrow.width - 2,
-  );
-  assert.equal(
-    narrow.columnWidths.every((width) => width >= SUGGEST_COLUMN_MIN_WIDTH),
-    true,
-  );
 
   const tiny = resolveSuggestLayout(baseTableInput({ viewportWidth: 200 }));
   assert.equal(tiny.width, 184);
-  assert.equal(tiny.horizontalScroll, true);
-  assert.deepEqual(tiny.columnWidths, [56, 56, 56, 56]);
   assert.equal(
     resolveSuggestLayout(baseTableInput({ configWidth: 300, viewportWidth: 900 })).width,
     SUGGEST_TABLE_MIN_WIDTH,
@@ -122,7 +96,6 @@ test('简单列表型候选宽度对齐锚点但钳制在 280~480', () => {
   assert.equal(narrow.width, 300 - 16);
   assert.equal(narrow.width <= SUGGEST_LIST_MAX_WIDTH, true);
   assert.equal(narrow.width >= SUGGEST_LIST_MIN_WIDTH, true);
-  assert.deepEqual(narrow.columnWidths, []);
 });
 
 test('高度契约：空态、加载、行数上限、堆叠行与截断提示', () => {

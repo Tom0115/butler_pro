@@ -12,9 +12,16 @@ import {
 } from 'vue';
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 import { NEmpty } from 'naive-ui';
+import DataTable from '../data-table/DataTable.vue';
+import { MIN_COLUMN_WIDTH } from '../data-table/columns';
+import type { DataTableColumn } from '../data-table/types';
 import { highlightText, splitKeywords } from './highlight';
-import { resolveSuggestHeight, resolveSuggestLayout } from './suggest-layout';
-import type { EntryAlign, EntrySuggestColumn, EntrySuggestConfig } from './types';
+import {
+  preferredColumnWidth,
+  resolveSuggestHeight,
+  resolveSuggestLayout,
+} from './suggest-layout';
+import type { EntrySuggestColumn, EntrySuggestConfig } from './types';
 
 defineOptions({ name: 'EntrySuggestLayer' });
 
@@ -33,10 +40,15 @@ const emit = defineEmits<{
   pick: [index: number];
 }>();
 
-function alignClass(align?: EntryAlign): string | undefined {
-  if (align === 'center') return 'ta-center';
-  if (align === 'right') return 'ta-right';
-  return undefined;
+interface SuggestRow {
+  key: string;
+  item: unknown;
+  skeleton: boolean;
+}
+
+interface SuggestSlotColumn {
+  column: EntrySuggestColumn;
+  slot: string;
 }
 
 const rootEl = ref<HTMLElement | null>(null);
@@ -44,9 +56,7 @@ const tokens = computed(() => splitKeywords(props.keyword));
 const columns = computed<EntrySuggestColumn[]>(() => props.suggest?.columns ?? []);
 const viewportWidth = ref(typeof window === 'undefined' ? 1024 : window.innerWidth);
 const anchorWidth = ref(0);
-const availableHeight = ref(
-  typeof window === 'undefined' ? 600 : Math.max(120, window.innerHeight - 16),
-);
+const availableHeight = ref(600);
 
 const layout = computed(() =>
   resolveSuggestLayout({
@@ -63,21 +73,71 @@ const layout = computed(() =>
 
 const heightLayout = computed(() => resolveSuggestHeight(layout.value, availableHeight.value));
 
-const columnTotal = computed(() =>
-  layout.value.columnWidths.reduce((sum, width) => sum + width, 0),
+const bodyHeight = computed(() =>
+  Math.min(layout.value.scrollContentHeight, heightLayout.value.contentMaxHeight),
 );
 
-const tableStyle = computed<CSSProperties>(() =>
-  layout.value.horizontalScroll
-    ? { width: `${columnTotal.value}px` }
-    : { width: '100%' },
+const slotColumns = computed<SuggestSlotColumn[]>(() =>
+  columns.value.map((column, index) => ({
+    column,
+    slot: `sg-cell-${index}`,
+  })),
 );
 
-function columnStyle(index: number): CSSProperties {
-  const width = layout.value.columnWidths[index] ?? 0;
-  if (layout.value.horizontalScroll) return { width: `${width}px` };
-  const total = columnTotal.value;
-  return { width: `${total > 0 ? (width / total) * 100 : 0}%` };
+const tableColumns = computed<DataTableColumn<SuggestRow>[]>(() =>
+  slotColumns.value.map(({ column, slot }) => ({
+    key: column.key,
+    title: column.title,
+    align: column.align,
+    flex: preferredColumnWidth(column.width),
+    minWidth: MIN_COLUMN_WIDTH,
+    slot,
+    resizable: false,
+    hideable: false,
+  })),
+);
+
+function itemKeyOf(item: unknown, index: number): string {
+  const key = props.suggest?.itemKey?.(item);
+  if (key == null || key === '') return String(index);
+  return String(key);
+}
+
+const rows = computed<SuggestRow[]>(() => {
+  const current = layout.value;
+  if (current.contentKind === 'loading') {
+    return Array.from({ length: current.skeletonRows }, (_, index) => ({
+      key: `__sg_skel_${index}`,
+      item: null,
+      skeleton: true,
+    }));
+  }
+  if (current.contentKind === 'empty') return [];
+  return props.items.map((item, index) => ({
+    key: itemKeyOf(item, index),
+    item,
+    skeleton: false,
+  }));
+});
+
+const activeRowKey = computed<string | null>(() => {
+  if (layout.value.contentKind !== 'items') return null;
+  const row = rows.value[props.highlight];
+  return row ? row.key : null;
+});
+
+function rowClassOf(row: SuggestRow): string | undefined {
+  return row.skeleton ? 'is-skel' : undefined;
+}
+
+function onRowHover(row: SuggestRow, index: number): void {
+  if (row.skeleton) return;
+  emit('hover', index);
+}
+
+function onRowClick(row: SuggestRow, index: number): void {
+  if (row.skeleton) return;
+  emit('pick', index);
 }
 
 const rootStyle = computed<CSSProperties>(() => {
@@ -87,15 +147,15 @@ const rootStyle = computed<CSSProperties>(() => {
     width: `${current.width}px`,
     maxWidth: `${current.width}px`,
     maxHeight: `${height.panelMaxHeight}px`,
-    '--pt-sg-body-max-h': `${height.contentMaxHeight}px`,
-    '--pt-sg-th-h': `${current.headerHeight}px`,
-    '--pt-sg-row-h': `${current.rowHeight}px`,
-    '--pt-sg-stack-h': `${current.stackedRowHeight}px`,
-    '--pt-sg-empty-h': `${current.emptyHeight}px`,
     '--pt-sg-footer-h': `${current.footerHeight}px`,
-    '--pt-sg-body-pad-y': `${current.bodyPaddingY / 2}px`,
     '--pt-sg-line-h': '21px',
   };
+  if (current.variant === 'list') {
+    style['--pt-sg-body-max-h'] = `${height.contentMaxHeight}px`;
+    style['--pt-sg-row-h'] = `${current.rowHeight}px`;
+    style['--pt-sg-body-pad-y'] = `${current.bodyPaddingY / 2}px`;
+    style['--pt-sg-empty-h'] = `${current.emptyHeight}px`;
+  }
   return style as CSSProperties;
 });
 
@@ -108,6 +168,11 @@ function syncMeasurements(): void {
   }
   const anchor = props.anchor;
   anchorWidth.value = anchor ? Math.round(anchor.getBoundingClientRect().width) : 0;
+}
+
+function resetAvailableHeight(): void {
+  availableHeight.value =
+    typeof window === 'undefined' ? 600 : Math.max(120, window.innerHeight - 16);
 }
 
 async function reposition(): Promise<void> {
@@ -156,12 +221,14 @@ function stopFollow(): void {
 
 function onWindowResize(): void {
   syncMeasurements();
+  resetAvailableHeight();
 }
 
 watch(
   () => [props.anchor, rootEl.value] as const,
   async () => {
     syncMeasurements();
+    resetAvailableHeight();
     await nextTick();
     if (rootEl.value && props.anchor) startFollow();
     else stopFollow();
@@ -171,8 +238,10 @@ watch(
 
 watch(
   layout,
-  () => {
-    void nextTick(() => void reposition());
+  async () => {
+    resetAvailableHeight();
+    await nextTick();
+    void reposition();
   },
   { flush: 'post' },
 );
@@ -213,7 +282,7 @@ watch(
   () => {
     void nextTick(() =>
       rootEl.value
-        ?.querySelector('.is-highlight')
+        ?.querySelector('.is-highlight, tbody tr.is-row-active')
         ?.scrollIntoView({ block: 'nearest' }),
     );
   },
@@ -242,93 +311,61 @@ onBeforeUnmount(() => {
         class="pt-suggest-body"
         :class="{
           'has-padding': layout.variant === 'list',
-          'has-hscroll': layout.horizontalScroll,
+          'is-table-body': layout.variant === 'table',
         }"
+        :style="layout.variant === 'table' ? { height: `${bodyHeight}px` } : undefined"
       >
-        <template v-if="layout.variant === 'table' && suggest?.columns">
-          <table
-            class="pt-suggest-table"
-            :style="tableStyle"
+        <template v-if="layout.variant === 'table'">
+          <data-table
+            :data="rows"
+            :columns="tableColumns"
+            row-key="key"
+            caption="搜索候选"
+            height="fill"
+            :row-height="layout.rowHeight"
+            :header-height="layout.headerHeight"
+            :column-settings="false"
+            :show-index="false"
+            :selectable="false"
+            :active-row-key="activeRowKey"
+            :row-class="rowClassOf"
+            @row-hover="onRowHover"
+            @row-click="onRowClick"
           >
-            <colgroup>
-              <col
-                v-for="(column, index) in suggest.columns"
-                :key="column.key"
-                :style="columnStyle(index)"
+            <template
+              v-for="entry in slotColumns"
+              :key="entry.column.key"
+              #[entry.slot]="{ row, index }"
+            >
+              <span
+                v-if="row.skeleton"
+                class="pt-sg-skel"
+                :style="{ width: skelBarWidth(entry.column, index + 1) }"
+              />
+              <span
+                v-else
+                class="sg-cell"
+                :title="sgCellTitle(entry.column, row.item)"
               >
-            </colgroup>
-            <thead>
-              <tr>
-                <th
-                  v-for="column in suggest.columns"
-                  :key="column.key"
-                  :class="alignClass(column.align)"
-                  scope="col"
-                  :title="column.title"
+                <suggest-item-view
+                  :item="row.item"
+                  :column="entry.column"
+                />
+              </span>
+            </template>
+            <template #empty>
+              <div class="pt-suggest-empty">
+                <n-empty
+                  size="small"
+                  :description="suggest?.emptyText ?? '无匹配'"
                 >
-                  {{ column.title }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <template v-if="layout.contentKind === 'loading'">
-                <tr
-                  v-for="row in layout.skeletonRows"
-                  :key="`skel-${row}`"
-                  class="is-skel"
-                >
-                  <td
-                    v-for="column in suggest.columns"
-                    :key="column.key"
-                    :class="alignClass(column.align)"
-                  >
-                    <span
-                      class="pt-sg-skel"
-                      :style="{ width: skelBarWidth(column, row) }"
-                    />
-                  </td>
-                </tr>
-              </template>
-              <tr v-else-if="layout.contentKind === 'empty'">
-                <td
-                  class="pt-suggest-empty-cell"
-                  :colspan="suggest.columns.length"
-                >
-                  <div class="pt-suggest-empty">
-                    <n-empty
-                      size="small"
-                      :description="suggest.emptyText ?? '无匹配'"
-                    >
-                      <template #extra>
-                        <span class="pt-suggest-empty-extra">回车跳下一格</span>
-                      </template>
-                    </n-empty>
-                  </div>
-                </td>
-              </tr>
-              <template v-else>
-                <tr
-                  v-for="(item, index) in items"
-                  :key="suggest.itemKey ? suggest.itemKey(item) : index"
-                  :class="{ 'is-highlight': index === highlight }"
-                  @mouseenter="emit('hover', index)"
-                  @click="emit('pick', index)"
-                >
-                  <td
-                    v-for="column in suggest.columns"
-                    :key="column.key"
-                    :class="[alignClass(column.align), { 'is-stacked': !!column.secondary }]"
-                    :title="sgCellTitle(column, item)"
-                  >
-                    <suggest-item-view
-                      :item="item"
-                      :column="column"
-                    />
-                  </td>
-                </tr>
-              </template>
-            </tbody>
-          </table>
+                  <template #extra>
+                    <span class="pt-suggest-empty-extra">回车跳下一格</span>
+                  </template>
+                </n-empty>
+              </div>
+            </template>
+          </data-table>
         </template>
         <template v-else>
           <template v-if="layout.contentKind === 'loading'">
