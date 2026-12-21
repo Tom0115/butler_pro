@@ -1252,8 +1252,9 @@ defineExpose(exposed);
       :keyword="suggest.sgKeyword.value"
       :loading="suggest.sgLoading.value"
       :truncated="suggest.sgTruncated.value"
+      :scroll-request="suggest.sgScrollRequest.value"
       :anchor="anchorEl"
-      @hover="suggest.sgHighlight.value = $event"
+      @hover="suggest.onHover"
       @pick="suggest.pickSuggest"
     />
   </div>

@@ -34,6 +34,7 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
   const sgHighlight = ref(-1);
   const sgKeyword = ref('');
   const sgTruncated = ref(false);
+  const sgScrollRequest = ref(0);
 
   let sgTimer = 0;
   let sgReq: SuggestRequest<Row> | null = null;
@@ -129,6 +130,12 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     scheduleSearch(keyword, false);
   }
 
+  function onHover(index: number): void {
+    if (!sgOpen.value) return;
+    if (index < 0 || index >= sgItems.value.length) return;
+    sgHighlight.value = index;
+  }
+
   function activateWithKeyword(keyword: string, pointer: boolean): void {
     const cfg = activeSuggest.value;
     const active = deps.activeCell.value;
@@ -168,7 +175,10 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     sgHighlight.value = items.length > 0 && req.cfg.noInitialHighlight !== true ? 0 : -1;
     sgKeyword.value = req.keyword;
     const pending = sgPickOnArrive;
-    if (!pending) return;
+    if (!pending) {
+      sgScrollRequest.value += 1;
+      return;
+    }
     sgPickOnArrive = null;
     const reverse = pending === 'back';
     if (items.length > 0 && req.cfg.noInitialHighlight !== true) {
@@ -185,13 +195,15 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
       event.preventDefault();
       const total = sgItems.value.length;
       if (total > 0) {
-        const current = sgHighlight.value;
+        const previous = sgHighlight.value;
+        const current = previous;
         if (current < 0) {
           sgHighlight.value = event.key === 'ArrowDown' ? 0 : total - 1;
         } else {
           sgHighlight.value =
             (current + (event.key === 'ArrowDown' ? 1 : total - 1)) % total;
         }
+        if (sgHighlight.value !== previous) sgScrollRequest.value += 1;
       }
       return true;
     }
@@ -257,8 +269,10 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     sgHighlight,
     sgKeyword,
     sgTruncated,
+    sgScrollRequest,
     activeSuggest,
     onInput,
+    onHover,
     activateWithKeyword,
     onKeydown,
     pickSuggest,

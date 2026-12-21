@@ -28,6 +28,7 @@ const props = defineProps<{
   keyword: string;
   loading: boolean;
   truncated: boolean;
+  scrollRequest: number;
   anchor: HTMLElement | null;
 }>();
 
@@ -108,9 +109,20 @@ function rowClassOf(row: SuggestRow): string | undefined {
   return row.skeleton ? 'is-skel' : undefined;
 }
 
+let pointerMoved = true;
+
+function onPointerMove(): void {
+  pointerMoved = true;
+}
+
+function onHoverRow(index: number): void {
+  if (!pointerMoved) return;
+  emit('hover', index);
+}
+
 function onRowHover(row: SuggestRow, index: number): void {
   if (row.skeleton) return;
-  emit('hover', index);
+  onHoverRow(index);
 }
 
 function onRowClick(row: SuggestRow, index: number): void {
@@ -256,24 +268,38 @@ function skelBarWidth(column: EntrySuggestColumn, row: number): string {
   return row === 1 ? '86%' : '58%';
 }
 
+function scrollToRequested(): void {
+  const root = rootEl.value;
+  if (!root) return;
+  const active = root.querySelector<HTMLElement>('.is-highlight, tbody tr.is-row-active');
+  if (active) {
+    active.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  const scroller =
+    root.querySelector<HTMLElement>('.pt-suggest-body.is-table-body .pt-wrap') ??
+    root.querySelector<HTMLElement>('.pt-suggest-body');
+  if (scroller) scroller.scrollTop = 0;
+}
+
 watch(
-  () => props.highlight,
+  () => props.scrollRequest,
   () => {
-    void nextTick(() =>
-      rootEl.value
-        ?.querySelector('.is-highlight, tbody tr.is-row-active')
-        ?.scrollIntoView({ block: 'nearest' }),
-    );
+    pointerMoved = false;
+    void nextTick(scrollToRequested);
   },
+  { flush: 'post' },
 );
 
 onMounted(() => {
   window.addEventListener('resize', onWindowResize);
+  window.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
 });
 
 onBeforeUnmount(() => {
   stopFollow();
   window.removeEventListener('resize', onWindowResize);
+  window.removeEventListener('pointermove', onPointerMove, { capture: true });
 });
 </script>
 
@@ -380,7 +406,7 @@ onBeforeUnmount(() => {
               :key="suggest?.itemKey ? suggest.itemKey(item) : index"
               class="pt-suggest-item"
               :class="{ 'is-highlight': index === highlight }"
-              @mouseenter="emit('hover', index)"
+              @mouseenter="onHoverRow(index)"
               @click="emit('pick', index)"
             >
               <suggest-item-view :item="item" />
