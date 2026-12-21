@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } 
 import { useEventListener, useResizeObserver } from '@vueuse/core';
 import { NCheckbox, NEmpty, NSpin } from 'naive-ui';
 import TableScrollbars from '../shared/TableScrollbars.vue';
-import ColumnSettings from './ColumnSettings.vue';
+import ColumnSettings from '../shared/ColumnSettings.vue';
 import {
   INDEX_COLUMN_WIDTH,
   SELECTION_COLUMN_WIDTH,
@@ -449,6 +449,9 @@ const exposed = {
   clearActiveCell(): void {
     activeCell.value = null;
   },
+  resetWidths(): void {
+    columnsState.resetWidths();
+  },
 } satisfies DataTableInstance;
 
 defineExpose(exposed);
@@ -526,7 +529,7 @@ defineExpose(exposed);
                       :columns="columnsState.panelColumns.value"
                       :can-reset="columnsState.canReset.value"
                       @toggle="columnsState.toggleColumn"
-                      @reset="columnsState.resetColumns"
+                      @reset="columnsState.resetVisibility"
                     />
                     <template v-else>
                       #

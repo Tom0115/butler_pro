@@ -109,3 +109,15 @@ export function saveEntryWidthState(
     return;
   }
 }
+
+export function clearEntryWidthState(
+  storage: Storage | undefined,
+  persistenceKey: string,
+): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(entryWidthStorageKey(persistenceKey));
+  } catch {
+    return;
+  }
+}

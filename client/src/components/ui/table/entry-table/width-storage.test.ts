@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ENTRY_WIDTH_STORAGE_PREFIX,
+  clearEntryWidthState,
   emptyEntryWidthState,
   entryWidthStorageKey,
   loadEntryWidthState,
@@ -53,6 +54,10 @@ test('entry width storage 双状态回写并兼容无 flexOverrides 的旧 v1', 
     widths: { name: 200 },
     flexOverrides: {},
   });
+
+  clearEntryWidthState(storage, 'legacy');
+  assert.equal(storage.getItem(entryWidthStorageKey('legacy')), null);
+  assert.deepEqual(loadEntryWidthState(storage, 'legacy'), emptyEntryWidthState());
 });
 
 test('entry width storage 坏数据与未知版本回退空状态', () => {

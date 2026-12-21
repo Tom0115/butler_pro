@@ -104,6 +104,47 @@ export function resolveVisibleKeys<Row extends object>(
   return visible;
 }
 
+export function visibilityOverridesFromVisibleSet<Row extends object>(
+  columns: readonly DataTableColumn<Row>[],
+  visibleKeys: ReadonlySet<string>,
+): Record<string, boolean> {
+  const defaultVisible = resolveVisibleKeys(columns, {});
+  const overrides: Record<string, boolean> = {};
+  for (const column of columns) {
+    if (column.hideable === false) continue;
+    const key = String(column.key);
+    const isDefaultVisible = defaultVisible.has(key);
+    const isVisible = visibleKeys.has(key);
+    if (isDefaultVisible !== isVisible) overrides[key] = isVisible;
+  }
+  return overrides;
+}
+
+export function normalizeVisibilityOverrides<Row extends object>(
+  columns: readonly DataTableColumn<Row>[],
+  visibility: Readonly<Record<string, boolean>>,
+): Record<string, boolean> {
+  return visibilityOverridesFromVisibleSet(
+    columns,
+    resolveVisibleKeys(columns, visibility),
+  );
+}
+
+export function toggleVisibilityOverrides<Row extends object>(
+  columns: readonly DataTableColumn<Row>[],
+  visibility: Readonly<Record<string, boolean>>,
+  key: string,
+): Readonly<Record<string, boolean>> {
+  const target = columns.find((column) => String(column.key) === key);
+  if (!target || target.hideable === false) return visibility;
+  const currentVisible = resolveVisibleKeys(columns, visibility);
+  if (currentVisible.has(key) && currentVisible.size <= 1) return visibility;
+  const nextVisible = new Set(currentVisible);
+  if (nextVisible.has(key)) nextVisible.delete(key);
+  else nextVisible.add(key);
+  return visibilityOverridesFromVisibleSet(columns, nextVisible);
+}
+
 export interface FlexCandidate {
   key: string;
   flex: number;

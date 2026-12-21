@@ -58,6 +58,7 @@ import {
 } from './navigation';
 import { useSuggest } from './use-suggest';
 import {
+  clearEntryWidthState,
   emptyEntryWidthState,
   loadEntryWidthState,
   resolveStorage,
@@ -992,6 +993,17 @@ const exposed = {
   clearActive: (): void => {
     deactivate('commit');
   },
+  resetWidths: (): void => {
+    if (
+      Object.keys(persistedWidths.value).length === 0 &&
+      Object.keys(flexOverrides.value).length === 0
+    ) {
+      return;
+    }
+    persistedWidths.value = {};
+    flexOverrides.value = {};
+    if (props.persistenceKey) clearEntryWidthState(storage, props.persistenceKey);
+  },
 } satisfies EntryTableInstance;
 
 defineExpose(exposed);
@@ -1054,7 +1066,19 @@ defineExpose(exposed);
                       :class="[pinClasses(item, itemIndex), gridClasses(itemIndex)]"
                       :style="stickyStyle(item)"
                       scope="col"
-                    />
+                    >
+                      <div
+                        v-if="$slots.lead"
+                        class="pt-lead-slot"
+                      >
+                        <slot
+                          name="lead"
+                          :row="null as unknown as Line"
+                          :index="-1"
+                          :row-key="''"
+                        />
+                      </div>
+                    </th>
                     <th
                       v-else-if="item.kind === 'filler'"
                       class="pt-filler"

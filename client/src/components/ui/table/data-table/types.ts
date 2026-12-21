@@ -32,13 +32,6 @@ export interface TablePersistedState {
   flexOverrides: Record<string, number>;
 }
 
-export interface DataTablePanelColumn {
-  key: string;
-  title: string;
-  visible: boolean;
-  hideable: boolean;
-}
-
 export type TableItemKind = 'select' | 'index' | 'data' | 'filler';
 
 export interface TableLayoutItem<Row extends object> {

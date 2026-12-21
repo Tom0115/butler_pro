@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { clampColumnWidth, emptyTableState, isFlexColumn } from './columns';
+import {
+  clampColumnWidth,
+  emptyTableState,
+  isFlexColumn,
+  normalizeVisibilityOverrides,
+} from './columns';
 import type { DataTableColumn, TablePersistedState } from './types';
 
 export const TABLE_STORAGE_PREFIX = 'butler.table.v2:';
@@ -82,7 +87,6 @@ export function sanitizeTableState<Row extends object>(
   columns: readonly DataTableColumn<Row>[],
 ): TablePersistedState {
   const widths: Record<string, number> = {};
-  const visibility: Record<string, boolean> = {};
   const flexOverrides: Record<string, number> = {};
   for (const column of columns) {
     const key = String(column.key);
@@ -97,9 +101,7 @@ export function sanitizeTableState<Row extends object>(
         widths[key] = clampColumnWidth(persistedWidth, column.minWidth);
       }
     }
-    if (column.hideable === false) continue;
-    const persistedVisible = state.visibility[key];
-    if (typeof persistedVisible === 'boolean') visibility[key] = persistedVisible;
   }
+  const visibility = normalizeVisibilityOverrides(columns, state.visibility);
   return { widths, visibility, flexOverrides };
 }

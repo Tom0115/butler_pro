@@ -4,4 +4,5 @@ export interface DataTableInstance {
   getVisibleColumns(): DataTableVisibleColumn[];
   scrollToTop(): void;
   clearActiveCell(): void;
+  resetWidths(): void;
 }

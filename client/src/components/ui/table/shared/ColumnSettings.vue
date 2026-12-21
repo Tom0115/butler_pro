@@ -2,12 +2,12 @@
 import { computed } from 'vue';
 import { NButton, NCheckbox, NPopover } from 'naive-ui';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
-import type { DataTablePanelColumn } from './types';
+import type { TablePanelColumn } from './column-settings-types';
 
 defineOptions({ name: 'TableColumnSettings' });
 
 const props = defineProps<{
-  columns: DataTablePanelColumn[];
+  columns: readonly TablePanelColumn[];
   canReset: boolean;
 }>();
 
@@ -18,7 +18,7 @@ const emit = defineEmits<{
 
 const visibleCount = computed(() => props.columns.filter((column) => column.visible).length);
 
-function isDisabled(column: DataTablePanelColumn): boolean {
+function isDisabled(column: TablePanelColumn): boolean {
   if (!column.hideable) return true;
   return column.visible && visibleCount.value <= 1;
 }
@@ -31,16 +31,19 @@ function isDisabled(column: DataTablePanelColumn): boolean {
     :show-arrow="false"
   >
     <template #trigger>
-      <n-button
-        text
-        class="pt-col-settings"
-        title="配置展示列"
-      >
-        <app-icon
-          name="settings"
-          class="text-14"
-        />
-      </n-button>
+      <slot name="trigger">
+        <n-button
+          text
+          class="pt-col-settings"
+          title="配置展示列"
+          aria-label="配置展示列"
+        >
+          <app-icon
+            name="settings"
+            class="text-14"
+          />
+        </n-button>
+      </slot>
     </template>
     <div class="pt-col-panel">
       <div class="pt-col-panel-head">

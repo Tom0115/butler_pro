@@ -132,6 +132,32 @@ test('sanitizeTableState 分流 widths/flexOverrides、未知列、恒显列并�
   assert.equal(flexOnly.flexOverrides.c, MAX_COLUMN_WIDTH);
 });
 
+test('sanitizeTableState visibility 归一化为相对默认的差异', () => {
+  const visibilityColumns: DataTableColumn<Row>[] = [
+    { key: 'a', title: 'A' },
+    { key: 'b', title: 'B', defaultHidden: true },
+    { key: 'c', title: 'C', hideable: false },
+  ];
+  const pretty = sanitizeTableState(
+    {
+      widths: {},
+      visibility: { a: true, b: false, c: false, ghost: true },
+      flexOverrides: {},
+    },
+    visibilityColumns,
+  );
+  assert.deepEqual(pretty.visibility, {});
+  const changed = sanitizeTableState(
+    {
+      widths: {},
+      visibility: { a: false, b: true, c: false },
+      flexOverrides: {},
+    },
+    visibilityColumns,
+  );
+  assert.deepEqual(changed.visibility, { a: false, b: true });
+});
+
 test('存储不可用时静默降级', () => {
   const failing = {
     getItem() {

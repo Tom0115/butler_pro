@@ -75,6 +75,12 @@
         >
           {{ borderedOn ? '关闭外框' : '开启外框' }}
         </n-button>
+        <n-button
+          size="tiny"
+          @click="displayRef?.resetWidths()"
+        >
+          重置列宽
+        </n-button>
       </div>
       <div class="h-80">
         <data-table
@@ -161,6 +167,12 @@
         >
           清除标记
         </n-button>
+        <n-button
+          size="tiny"
+          @click="entryRef?.resetWidths()"
+        >
+          重置列宽
+        </n-button>
         <n-text
           depth="3"
           class="text-12"
@@ -173,7 +185,7 @@
         caption="销售明细"
         persistence-key="dev.table.entry"
         :rows="lines"
-        :columns="lineColumns"
+        :columns="visibleLineColumns"
         :max-height="340"
         :cell-errors="cellErrors"
         :summary="summarySegments"
@@ -181,7 +193,29 @@
         @insert-row="onInsertRow"
         @delete-row="onDeleteRow"
         @copy-row-above="onCopyRowAbove"
-      />
+      >
+        <template #lead>
+          <column-settings
+            :columns="entryPanelColumns"
+            :can-reset="entryCanReset"
+            @toggle="toggleEntryColumn"
+            @reset="resetEntryColumns"
+          >
+            <template #trigger>
+              <n-button
+                text
+                title="配置展示列"
+                aria-label="配置展示列"
+              >
+                <app-icon
+                  name="columns-3"
+                  class="text-14"
+                />
+              </n-button>
+            </template>
+          </column-settings>
+        </template>
+      </entry-table>
     </section>
   </div>
 </template>
@@ -189,14 +223,17 @@
 <script setup lang="ts">
 import { NButton } from 'naive-ui';
 import { money, groupDigits } from '@/utils/format';
+import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
 import DataTable from '@/components/ui/table/data-table/DataTable.vue';
 import EntryTable from '@/components/ui/table/entry-table/EntryTable.vue';
+import ColumnSettings from '@/components/ui/table/shared/ColumnSettings.vue';
 import type { EntryTableInstance } from '@/components/ui/table/entry-table/instance';
 import type { DataTableInstance } from '@/components/ui/table/data-table/instance';
 import type { DataTableColumn } from '@/components/ui/table/data-table/types';
 import { defineSuggest } from '@/components/ui/table/entry-table/types';
 import type { EntryColumn, EntryCellError } from '@/components/ui/table/entry-table/types';
 import type { TableSummarySegment } from '@/components/ui/table/shared/summary-types';
+import type { TablePanelColumn } from '@/components/ui/table/shared/column-settings-types';
 import { useEntryLines } from '@/components/ui/table/entry-table/use-entry-lines';
 
 defineOptions({ name: 'DevTableDemo' });
@@ -402,9 +439,17 @@ const lineColumns: EntryColumn<DemoLine>[] = [
     inputMode: 'text',
     suggest: productSuggest,
     lockedWhen: (row) => row.productId != null,
+    hideable: false,
   },
-  { key: 'spec', title: '规格', width: 120, editable: false },
-  { key: 'unit', title: '单位', width: 70, align: 'center', editable: false },
+  { key: 'spec', title: '规格', width: 120, editable: false, hideable: false },
+  {
+    key: 'unit',
+    title: '单位',
+    width: 70,
+    align: 'center',
+    editable: false,
+    hideable: false,
+  },
   {
     key: 'qty',
     title: '数量',
@@ -415,6 +460,7 @@ const lineColumns: EntryColumn<DemoLine>[] = [
     emptyDefault: '1',
     min: '0',
     warnZero: true,
+    hideable: false,
   },
   {
     key: 'price',
@@ -424,6 +470,7 @@ const lineColumns: EntryColumn<DemoLine>[] = [
     inputMode: 'decimal',
     emptyDefault: '0',
     warnZero: true,
+    hideable: false,
   },
   {
     key: 'discountRate',
@@ -455,6 +502,39 @@ const lineColumns: EntryColumn<DemoLine>[] = [
     minWidth: 120,
   },
 ];
+
+const hiddenEntryKeys = ref<Set<string>>(new Set());
+
+const visibleLineColumns = computed(() =>
+  lineColumns.filter((column) => !hiddenEntryKeys.value.has(String(column.key))),
+);
+
+const entryPanelColumns = computed<TablePanelColumn[]>(() =>
+  lineColumns.map((column) => {
+    const key = String(column.key);
+    return {
+      key,
+      title: column.title,
+      visible: !hiddenEntryKeys.value.has(key),
+      hideable: column.hideable !== false,
+    };
+  }),
+);
+
+const entryCanReset = computed(() => hiddenEntryKeys.value.size > 0);
+
+function toggleEntryColumn(key: string): void {
+  const column = lineColumns.find((candidate) => String(candidate.key) === key);
+  if (!column || column.hideable === false) return;
+  const next = new Set(hiddenEntryKeys.value);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  hiddenEntryKeys.value = next;
+}
+
+function resetEntryColumns(): void {
+  hiddenEntryKeys.value = new Set();
+}
 
 const summarySegments = computed<TableSummarySegment[]>(() => {
   const total = lines.value.reduce((sum, line) => sum + moneyToNumber(line.amount), 0);

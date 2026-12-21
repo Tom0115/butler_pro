@@ -16,6 +16,8 @@ import {
   resolveFlexMinWidth,
   resolveTableLayout,
   resolveVisibleKeys,
+  normalizeVisibilityOverrides,
+  toggleVisibilityOverrides,
 } from './columns';
 import type { DataTableColumn } from './types';
 
@@ -152,6 +154,75 @@ test('resolveTableLayout 空列集返回空 items', () => {
   assert.deepEqual(layout.dataColumns, []);
   assert.equal(layout.totalWidth, 0);
   assert.equal(layout.fillerIndex, -1);
+});
+
+test('显隐 override 只保存相对声明默认的差异并归一化', () => {
+  const visibilityColumns: DataTableColumn<Row>[] = [
+    { key: 'a', title: 'A' },
+    { key: 'b', title: 'B' },
+    { key: 'c', title: 'C', defaultHidden: true },
+    { key: 'd', title: 'D', hideable: false },
+  ];
+  assert.deepEqual(normalizeVisibilityOverrides(visibilityColumns, {}), {});
+  assert.deepEqual(
+    normalizeVisibilityOverrides(visibilityColumns, { a: true, b: true }),
+    {},
+  );
+  assert.deepEqual(
+    normalizeVisibilityOverrides(visibilityColumns, {
+      a: false,
+      b: false,
+      c: true,
+      d: false,
+      ghost: true,
+    }),
+    { a: false, b: false, c: true },
+  );
+  assert.deepEqual(
+    normalizeVisibilityOverrides(visibilityColumns, { c: true }),
+    { c: true },
+  );
+  assert.equal(
+    normalizeVisibilityOverrides(visibilityColumns, { a: false })['d'],
+    undefined,
+  );
+});
+
+test('toggleVisibilityOverrides 支持默认隐藏、恒显与最后一列保护', () => {
+  const visibilityColumns: DataTableColumn<Row>[] = [
+    { key: 'a', title: 'A' },
+    { key: 'b', title: 'B' },
+    { key: 'c', title: 'C', defaultHidden: true },
+    { key: 'd', title: 'D', hideable: false },
+  ];
+  const hideA = toggleVisibilityOverrides(visibilityColumns, {}, 'a');
+  assert.deepEqual(hideA, { a: false });
+  const showA = toggleVisibilityOverrides(visibilityColumns, hideA, 'a');
+  assert.deepEqual(showA, {});
+  const showC = toggleVisibilityOverrides(visibilityColumns, {}, 'c');
+  assert.deepEqual(showC, { c: true });
+  const baseVisibility: Record<string, boolean> = {};
+  assert.equal(
+    toggleVisibilityOverrides(visibilityColumns, baseVisibility, 'd'),
+    baseVisibility,
+  );
+  const onlyA = toggleVisibilityOverrides(
+    [
+      { key: 'a', title: 'A' },
+      { key: 'd', title: 'D', hideable: false },
+    ],
+    { a: false },
+    'd',
+  );
+  assert.deepEqual(onlyA, { a: false });
+  const lockedOnly: DataTableColumn<Row>[] = [
+    { key: 'a', title: 'A' },
+    { key: 'b', title: 'B' },
+  ];
+  const hiddenA = toggleVisibilityOverrides(lockedOnly, {}, 'a');
+  assert.deepEqual(hiddenA, { a: false });
+  const protectedB = toggleVisibilityOverrides(lockedOnly, hiddenA, 'b');
+  assert.equal(protectedB, hiddenA);
 });
 
 test('flexDeclarationIssue 非法组合与优先级兜底', () => {

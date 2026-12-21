@@ -16,7 +16,7 @@ declare module 'vue' {
     AppIconButton: typeof import('./components/ui/app-icon-button/AppIconButton.vue')['default']
     AppLayout: typeof import('./components/layout/AppLayout.vue')['default']
     AppTabBar: typeof import('./components/layout/tabbar/AppTabBar.vue')['default']
-    ColumnSettings: typeof import('./components/ui/table/data-table/ColumnSettings.vue')['default']
+    ColumnSettings: typeof import('./components/ui/table/shared/ColumnSettings.vue')['default']
     DataTable: typeof import('./components/ui/table/data-table/DataTable.vue')['default']
     EntryTable: typeof import('./components/ui/table/entry-table/EntryTable.vue')['default']
     FormShell: typeof import('./components/shells/FormShell.vue')['default']

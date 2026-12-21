@@ -1,5 +1,10 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
-import { emptyTableState, isFlexColumn, resolveVisibleKeys } from './columns';
+import {
+  emptyTableState,
+  isFlexColumn,
+  resolveVisibleKeys,
+  toggleVisibilityOverrides,
+} from './columns';
 import {
   clearTableState,
   loadTableState,
@@ -7,21 +12,23 @@ import {
   sanitizeTableState,
   saveTableState,
 } from './storage';
-import type { DataTableColumn, DataTablePanelColumn } from './types';
+import type { TablePanelColumn } from '../shared/column-settings-types';
+import type { DataTableColumn } from './types';
 
 export interface TableColumnsState {
   widths: Ref<Record<string, number>>;
   visibility: Ref<Record<string, boolean>>;
   flexOverrides: Ref<Record<string, number>>;
   visibleKeys: ComputedRef<Set<string>>;
-  panelColumns: ComputedRef<DataTablePanelColumn[]>;
+  panelColumns: ComputedRef<TablePanelColumn[]>;
   canReset: ComputedRef<boolean>;
   setWidth: (key: string, width: number) => void;
   resetWidth: (key: string) => void;
   setFlexOverride: (key: string, width: number) => void;
   resetFlexOverride: (key: string) => void;
   toggleColumn: (key: string) => void;
-  resetColumns: () => void;
+  resetVisibility: () => void;
+  resetWidths: () => void;
 }
 
 export function useTableColumns<Row extends object>(options: {
@@ -39,18 +46,23 @@ export function useTableColumns<Row extends object>(options: {
 
   function persist(): void {
     if (!persistenceKey) return;
-    saveTableState(
-      storage,
-      persistenceKey,
-      sanitizeTableState(
-        {
-          widths: widths.value,
-          visibility: visibility.value,
-          flexOverrides: flexOverrides.value,
-        },
-        options.columns(),
-      ),
+    const sanitized = sanitizeTableState(
+      {
+        widths: widths.value,
+        visibility: visibility.value,
+        flexOverrides: flexOverrides.value,
+      },
+      options.columns(),
     );
+    if (
+      Object.keys(sanitized.widths).length === 0 &&
+      Object.keys(sanitized.visibility).length === 0 &&
+      Object.keys(sanitized.flexOverrides).length === 0
+    ) {
+      clearTableState(storage, persistenceKey);
+      return;
+    }
+    saveTableState(storage, persistenceKey, sanitized);
   }
 
   watch(
@@ -86,7 +98,7 @@ export function useTableColumns<Row extends object>(options: {
 
   const visibleKeys = computed(() => resolveVisibleKeys(options.columns(), visibility.value));
 
-  const panelColumns = computed<DataTablePanelColumn[]>(() => {
+  const panelColumns = computed<TablePanelColumn[]>(() => {
     const keys = visibleKeys.value;
     return options.columns().map((column) => {
       const key = String(column.key);
@@ -99,12 +111,7 @@ export function useTableColumns<Row extends object>(options: {
     });
   });
 
-  const canReset = computed(
-    () =>
-      Object.keys(widths.value).length > 0 ||
-      Object.keys(visibility.value).length > 0 ||
-      Object.keys(flexOverrides.value).length > 0,
-  );
+  const canReset = computed(() => Object.keys(visibility.value).length > 0);
 
   function setWidth(key: string, width: number): void {
     widths.value = { ...widths.value, [key]: width };
@@ -133,20 +140,25 @@ export function useTableColumns<Row extends object>(options: {
   }
 
   function toggleColumn(key: string): void {
-    const target = options.columns().find((column) => String(column.key) === key);
-    if (!target || target.hideable === false) return;
-    const visible = visibleKeys.value;
-    const currentlyVisible = visible.has(key);
-    if (currentlyVisible && visible.size <= 1) return;
-    visibility.value = { ...visibility.value, [key]: !currentlyVisible };
+    const next = toggleVisibilityOverrides(options.columns(), visibility.value, key);
+    if (next === visibility.value) return;
+    visibility.value = { ...next };
     persist();
   }
 
-  function resetColumns(): void {
-    widths.value = {};
+  function resetVisibility(): void {
+    if (Object.keys(visibility.value).length === 0) return;
     visibility.value = {};
+    persist();
+  }
+
+  function resetWidths(): void {
+    if (Object.keys(widths.value).length === 0 && Object.keys(flexOverrides.value).length === 0) {
+      return;
+    }
+    widths.value = {};
     flexOverrides.value = {};
-    if (persistenceKey) clearTableState(storage, persistenceKey);
+    persist();
   }
 
   return {
@@ -161,6 +173,7 @@ export function useTableColumns<Row extends object>(options: {
     setFlexOverride,
     resetFlexOverride,
     toggleColumn,
-    resetColumns,
+    resetVisibility,
+    resetWidths,
   };
 }
