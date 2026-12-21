@@ -210,26 +210,25 @@
   text-align: right;
 }
 
-.pt-suggest-hint {
+.pt-suggest-empty {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
   min-height: var(--pt-sg-empty-h, 120px);
   padding: 0 var(--pt-sg-col-pad-x, 12px);
   box-sizing: border-box;
-  text-align: center;
-  color: var(--pt-text-weak);
 }
 
-.pt-suggest-hint .hint-main {
-  font-size: var(--bp-text-13);
-  line-height: var(--bp-text-13-lh);
-  color: var(--pt-text-weak);
+.pt-suggest-table td.pt-suggest-empty-cell .pt-suggest-empty {
+  min-height: 0;
+  height: 100%;
 }
 
-.pt-suggest-hint .hint-sub {
+.pt-suggest-empty :deep(.n-empty) {
+  padding: 0;
+}
+
+.pt-suggest-empty-extra {
   font-size: var(--bp-text-12);
   line-height: var(--bp-text-12-lh);
   color: var(--pt-text-weak);

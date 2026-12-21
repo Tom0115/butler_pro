@@ -11,7 +11,7 @@ import {
   type FunctionalComponent,
 } from 'vue';
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
-import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
+import { NEmpty } from 'naive-ui';
 import { highlightText, splitKeywords } from './highlight';
 import { resolveSuggestHeight, resolveSuggestLayout } from './suggest-layout';
 import type { EntryAlign, EntrySuggestColumn, EntrySuggestConfig } from './types';
@@ -294,13 +294,15 @@ onBeforeUnmount(() => {
                   class="pt-suggest-empty-cell"
                   :colspan="suggest.columns.length"
                 >
-                  <div class="pt-suggest-hint">
-                    <app-icon
-                      name="inbox"
-                      class="text-16"
-                    />
-                    <span class="hint-main">{{ suggest.emptyText ?? '无匹配' }}</span>
-                    <span class="hint-sub">回车跳下一格</span>
+                  <div class="pt-suggest-empty">
+                    <n-empty
+                      size="small"
+                      :description="suggest.emptyText ?? '无匹配'"
+                    >
+                      <template #extra>
+                        <span class="pt-suggest-empty-extra">回车跳下一格</span>
+                      </template>
+                    </n-empty>
                   </div>
                 </td>
               </tr>
@@ -343,14 +345,16 @@ onBeforeUnmount(() => {
           </template>
           <div
             v-else-if="layout.contentKind === 'empty'"
-            class="pt-suggest-hint"
+            class="pt-suggest-empty"
           >
-            <app-icon
-              name="inbox"
-              class="text-16"
-            />
-            <span class="hint-main">{{ suggest?.emptyText ?? '无匹配' }}</span>
-            <span class="hint-sub">回车跳下一格</span>
+            <n-empty
+              size="small"
+              :description="suggest?.emptyText ?? '无匹配'"
+            >
+              <template #extra>
+                <span class="pt-suggest-empty-extra">回车跳下一格</span>
+              </template>
+            </n-empty>
           </div>
           <template v-else>
             <div

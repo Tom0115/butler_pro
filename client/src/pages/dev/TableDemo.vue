@@ -180,6 +180,12 @@
           行数 {{ lines.length }}
         </n-text>
       </div>
+      <n-text
+        depth="3"
+        class="text-12"
+      >
+        候选测试：开关（>100 条截断） · 电缆（20 条滚动） · 超长（省略） · 慢（加载骨架） · zzzz（空态）
+      </n-text>
       <entry-table
         ref="entryRef"
         caption="销售明细"
@@ -386,26 +392,196 @@ function keepLineKey(target: DemoLine, source: DemoLine): void {
   target.key = key;
 }
 
-const PRODUCT_POOL = [
-  { id: 'p1', name: '墙壁开关', spec: '86 型', unit: '个', price: '12.50' },
-  { id: 'p2', name: 'LED 灯泡', spec: 'E27 5W', unit: '个', price: '3.80' },
-  { id: 'p3', name: 'PVC 线管', spec: 'φ20', unit: '卷', price: '6.20' },
-  { id: 'p4', name: '空气开关', spec: '1P 16A', unit: '个', price: '28.00' },
-  { id: 'p5', name: '插座面板', spec: '五孔', unit: '个', price: '9.90' },
+interface DemoProduct {
+  id: string;
+  name: string;
+  spec: string;
+  unit: string;
+  purchasePrice: string;
+  salePrice: string;
+  remark: string;
+}
+
+const BASE_PRODUCTS: DemoProduct[] = [
+  {
+    id: 'p-wall-switch',
+    name: '墙壁开关',
+    spec: '86 型',
+    unit: '个',
+    purchasePrice: '7.50',
+    salePrice: '12.50',
+    remark: '家用 10A',
+  },
+  {
+    id: 'p-led',
+    name: 'LED 灯泡',
+    spec: 'E27 5W 暖白',
+    unit: '个',
+    purchasePrice: '2.10',
+    salePrice: '3.80',
+    remark: '低功耗',
+  },
+  {
+    id: 'p-pvc',
+    name: 'PVC 线管',
+    spec: 'φ20',
+    unit: '卷',
+    purchasePrice: '4.10',
+    salePrice: '6.20',
+    remark: '',
+  },
+  {
+    id: 'p-breaker',
+    name: '空气开关',
+    spec: '1P 16A',
+    unit: '个',
+    purchasePrice: '22.00',
+    salePrice: '28.00',
+    remark: '家用配电',
+  },
+  {
+    id: 'p-socket',
+    name: '插座面板',
+    spec: '五孔',
+    unit: '个',
+    purchasePrice: '6.50',
+    salePrice: '9.90',
+    remark: '带保护门',
+  },
 ];
 
-const productSuggest = defineSuggest<(typeof PRODUCT_POOL)[number], DemoLine>({
+const EDGE_PRODUCTS: DemoProduct[] = [
+  {
+    id: 'edge-long-name',
+    name: '超长商品名称：工业级阻燃铜芯聚氯乙烯绝缘电线电缆 BV-450/750V 2.5平方毫米 红色 100米/卷（含税）',
+    spec: 'BV-450/750V 2.5mm²',
+    unit: '卷',
+    purchasePrice: '185.00',
+    salePrice: '236.00',
+    remark: '长名称应单行省略并显示完整 title',
+  },
+  {
+    id: 'edge-long-spec',
+    name: '超长规格电缆',
+    spec: 'GB/T 5023.3-2008 IEC 60227-3 450/750V 2.5mm² 多股铜芯 聚氯乙烯绝缘 红色 100m/卷 ±0.5% 阻燃护套',
+    unit: '卷',
+    purchasePrice: '198.50',
+    salePrice: '245.00',
+    remark: '超长规格省略测试',
+  },
+  {
+    id: 'edge-empty-spec',
+    name: '空规格商品',
+    spec: '',
+    unit: '个',
+    purchasePrice: '0.00',
+    salePrice: '1.00',
+    remark: '',
+  },
+  {
+    id: 'edge-short-name',
+    name: 'A',
+    spec: '单字符名称',
+    unit: '套件（含安装配件）',
+    purchasePrice: '0.01',
+    salePrice: '0.01',
+    remark: '短名称、长单位与最小价格',
+  },
+  {
+    id: 'edge-special',
+    name: '开关<防水盖> & "防溅"',
+    spec: '86型/10A/250V（含密封圈）',
+    unit: '个',
+    purchasePrice: '8.80',
+    salePrice: '12.50',
+    remark: '特殊字符 < > & " 转义测试',
+  },
+  {
+    id: 'edge-large-price',
+    name: '配电箱',
+    spec: '12路 暗装',
+    unit: '台',
+    purchasePrice: '99999.99',
+    salePrice: '1234567.89',
+    remark: '超大价格边界',
+  },
+  {
+    id: 'edge-slow',
+    name: '慢加载测试商品',
+    spec: '输入“慢”异步返回 600ms',
+    unit: '个',
+    purchasePrice: '1.00',
+    salePrice: '2.00',
+    remark: '加载骨架 3 行',
+  },
+];
+
+const SWITCH_PRODUCTS: DemoProduct[] = Array.from({ length: 120 }, (_, index) => {
+  const seq = String(index + 1).padStart(3, '0');
+  const spec =
+    index % 3 === 0
+      ? `86 型 ${seq} 位`
+      : index % 3 === 1
+        ? `暗装 1P ${10 + (index % 50)}A`
+        : `明装 5 孔 带USB ${index + 1} 代`;
+  return {
+    id: `switch-${seq}`,
+    name: `通用开关 ${seq}`,
+    spec,
+    unit: index % 5 === 0 ? '个' : '套',
+    purchasePrice: (3.2 + (index % 17) * 1.15).toFixed(2),
+    salePrice: (5.8 + (index % 13) * 1.35).toFixed(2),
+    remark: index % 7 === 0 ? `整件 ${12 + (index % 8)} 只装箱，长备注用于省略测试……` : '',
+  };
+});
+
+const CABLE_COLORS = ['红', '蓝', '黄绿'];
+const CABLE_PRODUCTS: DemoProduct[] = Array.from({ length: 20 }, (_, index) => {
+  const seq = String(index + 1).padStart(2, '0');
+  return {
+    id: `cable-${seq}`,
+    name: `电缆 ${seq} 号`,
+    spec:
+      index % 2 === 0
+        ? `BV 2.5mm² ${CABLE_COLORS[index % 3]} 100m`
+        : `YJV 3×${(2.5 + (index % 4) * 1.5).toFixed(1)}mm² 1kV ${15 + index}m`,
+    unit: '卷',
+    purchasePrice: (120 + index * 7.5).toFixed(2),
+    salePrice: (168 + index * 9.2).toFixed(2),
+    remark: index % 4 === 0 ? '成卷包装，含合格证' : '',
+  };
+});
+
+const PRODUCT_POOL: DemoProduct[] = [
+  ...BASE_PRODUCTS,
+  ...EDGE_PRODUCTS,
+  ...SWITCH_PRODUCTS,
+  ...CABLE_PRODUCTS,
+];
+
+const productSuggest = defineSuggest<DemoProduct, DemoLine>({
   search(keyword) {
     const lower = keyword.toLowerCase();
-    return PRODUCT_POOL.filter(
-      (p) => p.name.toLowerCase().includes(lower) || p.spec.toLowerCase().includes(lower),
+    const matched = PRODUCT_POOL.filter(
+      (product) =>
+        product.name.toLowerCase().includes(lower) ||
+        product.spec.toLowerCase().includes(lower),
     );
+    if (lower === '慢') {
+      return new Promise((resolve) => {
+        window.setTimeout(() => resolve(matched), 600);
+      });
+    }
+    return matched;
   },
+  itemKey: (item) => item.id,
   columns: [
-    { key: 'name', title: '名称', width: 140 },
-    { key: 'spec', title: '规格', width: 100, secondary: () => '' },
-    { key: 'unit', title: '单位', width: 60, align: 'center' },
-    { key: 'price', title: '参考价', width: 90, align: 'right' },
+    { key: 'name', title: '名称', width: 130 },
+    { key: 'spec', title: '规格', width: 130 },
+    { key: 'unit', title: '单位', width: 56, align: 'center' },
+    { key: 'purchasePrice', title: '进货价', width: 80, align: 'right' },
+    { key: 'salePrice', title: '销售价', width: 80, align: 'right' },
+    { key: 'remark', title: '备注', width: 120 },
   ],
   onPick(item, ctx) {
     const row = ctx.row;
@@ -413,7 +589,7 @@ const productSuggest = defineSuggest<(typeof PRODUCT_POOL)[number], DemoLine>({
     row.name = item.name;
     row.spec = item.spec;
     row.unit = item.unit;
-    row.price = item.price;
+    row.price = item.salePrice;
     row.qty = '1';
     recalcRow(row);
     lineOps.ensureTailBlank();
