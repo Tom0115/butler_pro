@@ -8,3 +8,7 @@ const discrete = createDiscreteApi(['message', 'dialog', 'notification'], {
 export const message = discrete.message;
 export const dialog = discrete.dialog;
 export const notification = discrete.notification;
+
+export function toastError(text: string): void {
+  message.error(text);
+}

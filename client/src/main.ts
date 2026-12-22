@@ -1,7 +1,11 @@
+import { VueQueryPlugin } from '@tanstack/vue-query';
 import App from './App.vue';
+import { registerSessionPort } from './api/session';
 import { assertNavRegistry } from './app/nav/registry';
 import { router } from './app/router';
 import { assertRouteTables } from './app/route-defs.validation';
+import { queryClient } from './query/client';
+import { useAuthStore } from './stores/auth';
 import './styles/index.css';
 
 assertRouteTables();
@@ -35,4 +39,27 @@ window.addEventListener('vite:preloadError', (event) => {
   if (autoReloadGate()) location.reload();
 });
 
-createApp(App).use(createPinia()).use(router).mount('#app');
+const pinia = createPinia();
+const app = createApp(App);
+app.use(pinia);
+app.use(VueQueryPlugin, { queryClient });
+
+const authStore = useAuthStore(pinia);
+let handlingUnauthorized = false;
+
+registerSessionPort({
+  getToken: () => authStore.token,
+  onUnauthorized: () => {
+    if (handlingUnauthorized) return;
+    handlingUnauthorized = true;
+    authStore.clear();
+    queryClient.clear();
+    if (window.location.pathname !== '/login') {
+      window.location.assign('/login');
+      return;
+    }
+    handlingUnauthorized = false;
+  },
+});
+
+app.use(router).mount('#app');
