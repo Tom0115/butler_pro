@@ -9,54 +9,28 @@
     :closable="!submitting && !loadingDetail"
     @update:show="handleShowUpdate"
   >
-    <n-alert
-      v-if="loadError"
-      type="error"
-      :bordered="false"
+    <app-alert
+      v-if="feedback"
+      :type="feedback.type"
       class="mb-3"
     >
-      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-        <span class="min-w-0 flex-1">{{ loadError }}</span>
+      <template
+        v-if="feedback.action"
+        #actions
+      >
         <n-button
-          size="small"
-          secondary
+          text
           type="primary"
-          class="shrink-0 self-end whitespace-nowrap sm:self-center"
-          :disabled="loadingDetail"
-          @click="retryLoad"
-        >
-          重试
-        </n-button>
-      </div>
-    </n-alert>
-    <n-alert
-      v-else-if="conflictError"
-      type="warning"
-      :bordered="false"
-      class="mb-3"
-    >
-      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-        <span class="min-w-0 flex-1">{{ conflictError }}</span>
-        <n-button
           size="small"
-          secondary
-          type="primary"
-          class="shrink-0 self-end whitespace-nowrap sm:self-center"
-          :disabled="submitting"
-          @click="reloadAfterConflict"
+          class="whitespace-nowrap"
+          :disabled="feedback.action.disabled"
+          @click="feedback.action.onClick"
         >
-          重新加载最新数据
+          {{ feedback.action.label }}
         </n-button>
-      </div>
-    </n-alert>
-    <n-alert
-      v-else-if="formError"
-      type="error"
-      :bordered="false"
-      class="mb-3"
-    >
-      {{ formError }}
-    </n-alert>
+      </template>
+      {{ feedback.message }}
+    </app-alert>
     <n-spin
       :show="loadingDetail"
       description="正在加载品牌信息…"
@@ -121,7 +95,6 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import {
-  NAlert,
   NButton,
   NForm,
   NFormItem,
@@ -142,6 +115,8 @@ import {
 import { brandApi } from '@/api/brand';
 import { isApiError, isCanceledError } from '@/api/error';
 import { message } from '@/api/toast';
+import AppAlert from '@/components/ui/app-alert/AppAlert.vue';
+import type { AppAlertType } from '@/components/ui/app-alert/variants';
 import { buildBrandPatch, type BrandBaseline } from '@/utils/brand-patch';
 
 const props = defineProps<{
@@ -167,6 +142,18 @@ const conflictError = ref('');
 const formError = ref('');
 const fieldErrors = reactive<{ name?: string; remark?: string }>({});
 let detailController: AbortController | null = null;
+
+interface FeedbackAction {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+}
+
+interface ModalFeedback {
+  type: AppAlertType;
+  message: string;
+  action?: FeedbackAction;
+}
 
 const title = computed(() => (props.mode === 'create' ? '新建品牌' : '编辑品牌'));
 
@@ -262,6 +249,38 @@ function reloadAfterConflict(): void {
   if (submitting.value) return;
   void loadDetail();
 }
+
+const feedback = computed<ModalFeedback | null>(() => {
+  if (loadError.value) {
+    return {
+      type: 'error',
+      message: loadError.value,
+      action: {
+        label: '重试',
+        disabled: loadingDetail.value,
+        onClick: retryLoad,
+      },
+    };
+  }
+  if (conflictError.value) {
+    return {
+      type: 'warning',
+      message: conflictError.value,
+      action: {
+        label: '重新加载最新数据',
+        disabled: submitting.value,
+        onClick: reloadAfterConflict,
+      },
+    };
+  }
+  if (formError.value) {
+    return {
+      type: 'error',
+      message: formError.value,
+    };
+  }
+  return null;
+});
 
 function requestClose(): void {
   if (submitting.value) return;

@@ -60,13 +60,12 @@
           @keydown.enter.prevent="onSubmit"
         />
       </n-form-item>
-      <n-alert
+      <app-alert
         v-if="formError"
         type="error"
-        :bordered="false"
       >
         {{ formError }}
-      </n-alert>
+      </app-alert>
     </n-form>
     <div class="mt-6 flex justify-end gap-2">
       <n-button
@@ -90,7 +89,6 @@
 <script setup lang="ts">
 import { nextTick, reactive, ref, watch } from 'vue';
 import {
-  NAlert,
   NButton,
   NForm,
   NFormItem,
@@ -103,6 +101,7 @@ import {
 import { ERR, newPasswordSchema } from '@butler/api-contracts';
 import { isApiError } from '@/api/error';
 import { toastSuccess } from '@/api/toast';
+import AppAlert from '@/components/ui/app-alert/AppAlert.vue';
 import { useAuthStore } from '@/stores/auth';
 
 const props = defineProps<{ show: boolean }>();

@@ -66,14 +66,13 @@
               @keydown.enter.prevent="onSubmit"
             />
           </n-form-item>
-          <n-alert
+          <app-alert
             v-if="formError"
             type="error"
-            :bordered="false"
             class="mt-2"
           >
             {{ formError }}
-          </n-alert>
+          </app-alert>
           <div class="mt-6">
             <n-button
               type="primary"
@@ -96,7 +95,6 @@
 import { onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
-  NAlert,
   NButton,
   NForm,
   NFormItem,
@@ -107,6 +105,7 @@ import {
   type InputInst,
 } from 'naive-ui';
 import { TEXT_LIMITS } from '@butler/api-contracts';
+import AppAlert from '@/components/ui/app-alert/AppAlert.vue';
 import { isApiError } from '@/api/error';
 import { sanitizeLoginRedirect } from '@/app/login-route';
 import { HOME_ROUTE_KEY } from '@/app/route-manifest';
