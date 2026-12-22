@@ -12,3 +12,7 @@ export const notification = discrete.notification;
 export function toastError(text: string): void {
   message.error(text);
 }
+
+export function toastSuccess(text: string): void {
+  message.success(text);
+}

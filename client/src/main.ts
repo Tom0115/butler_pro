@@ -5,6 +5,7 @@ import { LOGIN_PATH, LOGIN_ROUTE_NAME, sanitizeLoginRedirect } from './app/login
 import { assertNavRegistry } from './app/nav/registry';
 import { router } from './app/router';
 import { assertRouteTables } from './app/route-defs.validation';
+import { clearSessionState } from './app/session-end';
 import { queryClient } from './query/client';
 import { useAuthStore } from './stores/auth';
 import './styles/index.css';
@@ -53,8 +54,7 @@ registerSessionPort({
   onUnauthorized: () => {
     if (handlingUnauthorized) return;
     handlingUnauthorized = true;
-    authStore.clear();
-    queryClient.clear();
+    clearSessionState();
     const current = router.currentRoute.value.fullPath;
     if (sanitizeLoginRedirect(current)) {
       void router

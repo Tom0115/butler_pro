@@ -16,6 +16,7 @@ declare module 'vue' {
     AppIconButton: typeof import('./components/ui/app-icon-button/AppIconButton.vue')['default']
     AppLayout: typeof import('./components/layout/AppLayout.vue')['default']
     AppTabBar: typeof import('./components/layout/tabbar/AppTabBar.vue')['default']
+    ChangePasswordDialog: typeof import('./components/layout/user-menu/ChangePasswordDialog.vue')['default']
     ColumnSettings: typeof import('./components/ui/table/shared/ColumnSettings.vue')['default']
     DataTable: typeof import('./components/ui/table/data-table/DataTable.vue')['default']
     EntryTable: typeof import('./components/ui/table/entry-table/EntryTable.vue')['default']
@@ -49,5 +50,6 @@ declare module 'vue' {
     TabbarStripItem: typeof import('./components/layout/tabbar/TabbarStripItem.vue')['default']
     TableScrollbars: typeof import('./components/ui/table/shared/TableScrollbars.vue')['default']
     TableSummaryBar: typeof import('./components/ui/table/shared/TableSummaryBar.vue')['default']
+    UserMenu: typeof import('./components/layout/user-menu/UserMenu.vue')['default']
   }
 }

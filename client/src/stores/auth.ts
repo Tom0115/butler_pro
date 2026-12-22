@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 import {
   UserInfoDtoSchema,
+  type ChangePasswordDto,
   type LoginRequest,
   type LoginResult,
   type UserInfoDto,
@@ -77,6 +78,15 @@ export const useAuthStore = defineStore('butler-auth', () => {
     return result;
   }
 
+  async function changePassword(
+    dto: ChangePasswordDto,
+    options?: RequestOptions,
+  ): Promise<{ success: true; token: string; user: UserInfoDto }> {
+    const result = await authApi.changePassword(dto, options);
+    setAuth(result.token, result.user);
+    return result;
+  }
+
   function clear(): void {
     token.value = null;
     user.value = null;
@@ -134,6 +144,7 @@ export const useAuthStore = defineStore('butler-auth', () => {
     setAuth,
     setUser,
     login,
+    changePassword,
     clear,
     ensureSession,
   };
