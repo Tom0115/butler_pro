@@ -56,6 +56,7 @@ export const useAuthStore = defineStore('butler-auth', () => {
   const token = ref<string | null>(persisted?.token ?? null);
   const user = ref<UserInfoDto | null>(persisted?.user ?? null);
   const sessionState = ref<SessionState>(persisted ? 'idle' : 'anonymous');
+  const loggingOut = ref(false);
   let pending: Promise<void> | null = null;
 
   const authenticated = computed(() => token.value !== null);
@@ -87,10 +88,15 @@ export const useAuthStore = defineStore('butler-auth', () => {
     return result;
   }
 
+  function setLoggingOut(value: boolean): void {
+    loggingOut.value = value;
+  }
+
   function clear(): void {
     token.value = null;
     user.value = null;
     sessionState.value = 'anonymous';
+    loggingOut.value = false;
     pending = null;
     writePersistedAuth(null);
   }
@@ -140,11 +146,13 @@ export const useAuthStore = defineStore('butler-auth', () => {
     token,
     user,
     sessionState,
+    loggingOut,
     authenticated,
     setAuth,
     setUser,
     login,
     changePassword,
+    setLoggingOut,
     clear,
     ensureSession,
   };

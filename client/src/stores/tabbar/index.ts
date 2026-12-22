@@ -93,6 +93,15 @@ export const useTabbarStore = defineStore('butler-tabbar', () => {
     commit(applySetEntity(snapshot(), routeIdentityOf(route), entity));
   }
 
+  function reset() {
+    const fresh = createHomeTab();
+    tabs.value = [{ ...fresh }];
+    visitOrder.value = [];
+    activeIdentity.value = tabIdentityOf(fresh);
+    activeFullPath.value = fresh.fullPath;
+    refreshState.value = emptyRefreshState();
+  }
+
   function isTabActive(tab: TabRecord): boolean {
     return tabIdentityOf(tab) === activeIdentity.value;
   }
@@ -195,6 +204,7 @@ export const useTabbarStore = defineStore('butler-tabbar', () => {
     isTabActive,
     isRefreshing,
     init,
+    reset,
     [TABBAR_INTERNAL]: internal,
   };
 });

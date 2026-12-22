@@ -1,5 +1,6 @@
 import { queryClient } from '@/query/client';
 import { useAuthStore } from '@/stores/auth';
+import { useTabbarStore } from '@/stores/tabbar';
 import { TABBAR_STORAGE_KEY } from '@/stores/tabbar/persistence';
 
 export interface SessionEndOptions {
@@ -17,5 +18,8 @@ function clearTabbarStorage(): void {
 export function clearSessionState(options: SessionEndOptions = {}): void {
   useAuthStore().clear();
   queryClient.clear();
-  if (options.clearTabbar === true) clearTabbarStorage();
+  if (options.clearTabbar === true) {
+    useTabbarStore().reset();
+    clearTabbarStorage();
+  }
 }

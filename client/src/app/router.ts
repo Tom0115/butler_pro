@@ -104,6 +104,7 @@ router.beforeEach(async (to) => {
   }
 
   if (isLogin) {
+    if (auth.loggingOut) return true;
     const target = sanitizeLoginRedirect(to.query.redirect);
     return target ?? { name: HOME_ROUTE_KEY };
   }

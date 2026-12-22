@@ -45,8 +45,9 @@
 
 <script setup lang="ts">
 import { computed, h, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { NButton, NDropdown, NText, type DropdownOption, type DropdownRenderOption } from 'naive-ui';
-import { dialog } from '@/api/toast';
+import { dialog, toastError } from '@/api/toast';
 import { LOGIN_PATH } from '@/app/login-route';
 import { clearSessionState } from '@/app/session-end';
 import AppIcon from '@/components/ui/app-icon/AppIcon.vue';
@@ -63,6 +64,7 @@ type UserMenuOption =
   | { type: 'divider'; key: string };
 
 const authStore = useAuthStore();
+const router = useRouter();
 const showChangePassword = ref(false);
 const loggingOut = ref(false);
 
@@ -92,11 +94,22 @@ const menuOptions = computed<UserMenuOption[]>(() => [
   },
 ]);
 
-function performLogout(): void {
+async function performLogout(): Promise<void> {
   if (loggingOut.value) return;
   loggingOut.value = true;
+  authStore.setLoggingOut(true);
+  try {
+    const failure = await router.replace(LOGIN_PATH);
+    if (failure) throw failure;
+  } catch (error) {
+    authStore.setLoggingOut(false);
+    loggingOut.value = false;
+    console.error('[logout] navigation failed', error);
+    toastError('退出登录失败，请重试');
+    return;
+  }
   clearSessionState({ clearTabbar: true });
-  window.location.replace(LOGIN_PATH);
+  loggingOut.value = false;
 }
 
 function requestLogout(): void {
@@ -110,7 +123,7 @@ function requestLogout(): void {
     positiveText: '退出登录',
     negativeText: '取消',
     onPositiveClick: () => {
-      performLogout();
+      void performLogout();
     },
   });
 }
