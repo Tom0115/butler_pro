@@ -15,16 +15,47 @@
       :bordered="false"
       class="mb-3"
     >
-      <div class="flex items-center justify-between gap-3">
-        <span>{{ loadError }}</span>
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        <span class="min-w-0 flex-1">{{ loadError }}</span>
         <n-button
           size="small"
+          secondary
+          type="primary"
+          class="shrink-0 self-end whitespace-nowrap sm:self-center"
           :disabled="loadingDetail"
           @click="retryLoad"
         >
           重试
         </n-button>
       </div>
+    </n-alert>
+    <n-alert
+      v-else-if="conflictError"
+      type="warning"
+      :bordered="false"
+      class="mb-3"
+    >
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        <span class="min-w-0 flex-1">{{ conflictError }}</span>
+        <n-button
+          size="small"
+          secondary
+          type="primary"
+          class="shrink-0 self-end whitespace-nowrap sm:self-center"
+          :disabled="submitting"
+          @click="reloadAfterConflict"
+        >
+          重新加载最新数据
+        </n-button>
+      </div>
+    </n-alert>
+    <n-alert
+      v-else-if="formError"
+      type="error"
+      :bordered="false"
+      class="mb-3"
+    >
+      {{ formError }}
     </n-alert>
     <n-spin
       :show="loadingDetail"
@@ -66,30 +97,6 @@
             placeholder="选填"
           />
         </n-form-item>
-        <n-alert
-          v-if="conflictError"
-          type="warning"
-          :bordered="false"
-        >
-          <div class="flex items-center justify-between gap-3">
-            <span>{{ conflictError }}</span>
-            <n-button
-              size="small"
-              type="primary"
-              :disabled="submitting"
-              @click="reloadAfterConflict"
-            >
-              重新加载最新数据
-            </n-button>
-          </div>
-        </n-alert>
-        <n-alert
-          v-else-if="formError"
-          type="error"
-          :bordered="false"
-        >
-          {{ formError }}
-        </n-alert>
       </n-form>
     </n-spin>
     <div class="mt-6 flex justify-end gap-2">
