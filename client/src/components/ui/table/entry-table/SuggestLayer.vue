@@ -206,7 +206,7 @@ const rootStyle = computed<CSSProperties>(() => {
 });
 
 const multiFooterText = computed(() => {
-  const base = `已选 ${selectedKeys.value.length} 项 · Ctrl+Space 勾选 · Enter 确认 · Esc 取消`;
+  const base = `已选 ${selectedKeys.value.length} 项 · 点击行勾选 · Enter 确认 · Esc 取消`;
   return props.truncated ? `${base} · 仅显示前 ${props.items.length} 条` : base;
 });
 

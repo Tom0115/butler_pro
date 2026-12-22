@@ -336,7 +336,7 @@ test('both 配置默认单选，面板内切多选后按多选提交，重开恢
   }
 });
 
-test('多选：Ctrl+Space 勾选高亮行、普通空格不拦截、确认按结果顺序提交一次', async () => {
+test('多选：普通空格与 Ctrl+Space 均不拦截，勾选后确认按结果顺序提交一次', async () => {
   const { suggest, picks, appliedCount, row, cleanup } = createMultipleHarness();
   try {
     suggest.activateWithKeyword('一', true);
@@ -347,18 +347,37 @@ test('多选：Ctrl+Space 勾选高亮行、普通空格不拦截、确认按结
     assert.equal(suggest.onKeydown(keyEvent({ key: ' ' })), false);
     assert.deepEqual(suggest.sgSelectedKeys.value, []);
 
-    assert.equal(suggest.onKeydown(keyEvent({ key: ' ', ctrlKey: true })), true);
-    assert.deepEqual(suggest.sgSelectedKeys.value, ['a']);
+    let ctrlPrevented = false;
+    const ctrlSpace = {
+      ...keyEvent({ key: ' ', ctrlKey: true }),
+      preventDefault() {
+        ctrlPrevented = true;
+      },
+    } as KeyboardEvent;
+    assert.equal(suggest.onKeydown(ctrlSpace), false);
+    assert.equal(ctrlPrevented, false);
+    assert.deepEqual(suggest.sgSelectedKeys.value, []);
+
+    let metaPrevented = false;
+    const metaSpace = {
+      ...keyEvent({ key: ' ', metaKey: true }),
+      preventDefault() {
+        metaPrevented = true;
+      },
+    } as KeyboardEvent;
+    assert.equal(suggest.onKeydown(metaSpace), false);
+    assert.equal(metaPrevented, false);
+    assert.deepEqual(suggest.sgSelectedKeys.value, []);
 
     assert.equal(suggest.onKeydown(keyEvent({ key: 'ArrowDown' })), true);
     assert.equal(suggest.sgHighlight.value, 1);
-    assert.equal(suggest.onKeydown(keyEvent({ key: ' ', metaKey: true })), true);
-    assert.deepEqual(suggest.sgSelectedKeys.value, ['a', 'b']);
-    assert.equal(suggest.onKeydown(keyEvent({ key: ' ', ctrlKey: true })), true);
-    assert.deepEqual(suggest.sgSelectedKeys.value, ['a']);
 
+    suggest.toggleSelectedKey('a');
+    suggest.toggleSelectedKey('c');
     suggest.toggleSelectedKey('c');
     suggest.toggleSelectedKey('missing');
+    assert.deepEqual(suggest.sgSelectedKeys.value, ['a']);
+    suggest.toggleSelectedKey('c');
     assert.deepEqual(suggest.sgSelectedKeys.value, ['a', 'c']);
     suggest.onSelectedKeysChange(['c', 'bad', 'a', 'c']);
     assert.deepEqual(suggest.sgSelectedKeys.value, ['c', 'a']);
@@ -390,7 +409,7 @@ test('多选：0 项 Enter 不关闭不提交，有选中 Tab 确认，查询变
     assert.equal(picks.length, 0);
     assert.equal(suggest.confirmMulti(), false);
 
-    suggest.onKeydown(keyEvent({ key: ' ', ctrlKey: true }));
+    suggest.toggleSelectedKey('a');
     assert.deepEqual(suggest.sgSelectedKeys.value, ['a']);
     suggest.onInput('二');
     assert.deepEqual(suggest.sgSelectedKeys.value, []);
@@ -399,7 +418,7 @@ test('多选：0 项 Enter 不关闭不提交，有选中 Tab 确认，查询变
     await new Promise((resolve) => setTimeout(resolve, 0));
     await flushSearch();
     assert.equal(suggest.sgItems.value.length, 3);
-    suggest.onKeydown(keyEvent({ key: ' ', ctrlKey: true }));
+    suggest.toggleSelectedKey('a');
     assert.deepEqual(suggest.sgSelectedKeys.value, ['a']);
     assert.equal(suggest.onKeydown(keyEvent({ key: 'Tab' })), true);
     assert.equal(suggest.sgOpen.value, false);
@@ -409,9 +428,9 @@ test('多选：0 项 Enter 不关闭不提交，有选中 Tab 确认，查询变
 
     suggest.activateWithKeyword('一', true);
     await flushSearch();
-    suggest.onKeydown(keyEvent({ key: ' ', ctrlKey: true }));
+    suggest.toggleSelectedKey('a');
     suggest.onHover(2);
-    suggest.onKeydown(keyEvent({ key: ' ', ctrlKey: true }));
+    suggest.toggleSelectedKey('c');
     assert.deepEqual(suggest.sgSelectedKeys.value, ['a', 'c']);
     suggest.closeSuggest();
     assert.deepEqual(suggest.sgSelectedKeys.value, []);

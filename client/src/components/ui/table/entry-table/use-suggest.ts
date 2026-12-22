@@ -219,14 +219,6 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     setSelectedKeys([...sgSelectedKeys.value, target]);
   }
 
-  function toggleHighlightedSelection(): void {
-    if (!sgOpen.value || sgLoading.value || sgMode.value !== 'multiple') return;
-    const index = sgHighlight.value;
-    if (index < 0 || index >= sgItems.value.length) return;
-    const key = itemKeyOf(activeSuggest.value, sgItems.value[index], index);
-    toggleSelectedKey(key);
-  }
-
   function selectedItems(): unknown[] {
     if (sgSelectedKeys.value.length === 0) return [];
     const cfg = activeSuggest.value;
@@ -343,16 +335,6 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     const multiple = sgMode.value === 'multiple';
     if (
       multiple &&
-      sgOpen.value &&
-      (event.ctrlKey || event.metaKey) &&
-      (event.key === ' ' || event.code === 'Space')
-    ) {
-      event.preventDefault();
-      if (!sgLoading.value) toggleHighlightedSelection();
-      return true;
-    }
-    if (
-      multiple &&
       (event.key === 'Enter' || event.key === 'Tab') &&
       (sgTimer !== 0 || sgLoading.value || sgOpen.value)
     ) {
@@ -441,7 +423,6 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     onHover,
     onSelectedKeysChange,
     toggleSelectedKey,
-    toggleHighlightedSelection,
     confirmMulti,
     activateWithKeyword,
     onKeydown,
