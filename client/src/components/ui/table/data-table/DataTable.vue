@@ -495,36 +495,46 @@ onMounted(() => {
   refreshGeometry();
 });
 
+function applyScrollTarget(target: { top: number; left: number }): boolean {
+  const el = wrapEl.value;
+  if (!el || !el.isConnected) return false;
+  el.scrollTop = target.top;
+  el.scrollLeft = target.left;
+  const appliedTop = el.scrollTop;
+  const appliedLeft = el.scrollLeft;
+  const unresolved = target.top - appliedTop > 1 || target.left - appliedLeft > 1;
+  refreshEdges();
+  if (unresolved) {
+    scrollSnapshot.top = target.top;
+    scrollSnapshot.left = target.left;
+  }
+  refreshAllScrollbars();
+  return !unresolved;
+}
+
 function restoreScrollPosition(): void {
   if (scrollSnapshot.top === 0 && scrollSnapshot.left === 0) return;
   const target = { top: scrollSnapshot.top, left: scrollSnapshot.left };
   cancelPendingScrollRestore();
   const token = restoreToken;
-  const apply = (attempt: number): void => {
-    if (token !== restoreToken) return;
-    const el = wrapEl.value;
-    if (!el || !el.isConnected) return;
-    el.scrollTop = target.top;
-    el.scrollLeft = target.left;
-    const appliedTop = el.scrollTop;
-    const appliedLeft = el.scrollLeft;
-    const unresolved = target.top - appliedTop > 1 || target.left - appliedLeft > 1;
-    if (unresolved && attempt < 2) {
-      restoreFrame = requestAnimationFrame(() => {
-        restoreFrame = null;
-        apply(attempt + 1);
-      });
-      return;
-    }
-    scrollSnapshot.top = appliedTop;
-    scrollSnapshot.left = appliedLeft;
+  if (applyScrollTarget(target)) return;
+  const scheduleFrameRetry = (attempt: number): void => {
+    restoreFrame = requestAnimationFrame(() => {
+      restoreFrame = null;
+      if (token !== restoreToken) return;
+      if (applyScrollTarget(target)) return;
+      if (attempt >= 2) {
+        scrollSnapshot.top = wrapEl.value?.scrollTop ?? 0;
+        scrollSnapshot.left = wrapEl.value?.scrollLeft ?? 0;
+        return;
+      }
+      scheduleFrameRetry(attempt + 1);
+    });
   };
   void nextTick(() => {
     if (token !== restoreToken) return;
-    restoreFrame = requestAnimationFrame(() => {
-      restoreFrame = null;
-      apply(0);
-    });
+    if (applyScrollTarget(target)) return;
+    scheduleFrameRetry(0);
   });
 }
 
