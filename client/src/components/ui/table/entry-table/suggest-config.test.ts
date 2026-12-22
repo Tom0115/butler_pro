@@ -30,6 +30,10 @@ test('默认 Suggest 配置满足尺寸、行网格与关系不变量', () => {
   assert.equal(cfg.list.defaultWidth <= cfg.list.maxWidth, true);
   assert.equal(cfg.table.minVisibleRows >= 1, true);
   assert.equal(cfg.table.minVisibleRows <= cfg.table.maxVisibleRows, true);
+  assert.equal(cfg.table.preferredRows >= 1, true);
+  assert.equal(cfg.table.preferredRows <= cfg.table.maxVisibleRows, true);
+  assert.equal(cfg.list.preferredRows >= 1, true);
+  assert.equal(cfg.list.preferredRows <= cfg.list.maxVisibleRows, true);
   assert.equal(cfg.table.skeletonRows <= cfg.table.maxVisibleRows, true);
   assert.equal(cfg.table.columnMinWidth >= MIN_COLUMN_WIDTH, true);
   assert.equal(cfg.table.columnDefaultWidth >= cfg.table.columnMinWidth, true);
@@ -51,6 +55,7 @@ test('合法配置覆盖原样生效，高度对齐 4px 网格', () => {
       stackedRowHeight: 68,
       maxVisibleRows: 8,
       minVisibleRows: 2,
+      preferredRows: 5,
       emptyHeight: 180,
       skeletonRows: 5,
       footerHeight: 40,
@@ -66,6 +71,7 @@ test('合法配置覆盖原样生效，高度对齐 4px 网格', () => {
     list: {
       rowHeight: 40,
       maxVisibleRows: 6,
+      preferredRows: 4,
       skeletonRows: 4,
       padY: 12,
     },
@@ -73,6 +79,8 @@ test('合法配置覆盖原样生效，高度对齐 4px 网格', () => {
   assert.equal(cfg.panel.border, 4);
   assert.equal(cfg.panel.margin, 12);
   assert.equal(cfg.table.rowHeight, 48);
+  assert.equal(cfg.table.preferredRows, 5);
+  assert.equal(cfg.list.preferredRows, 4);
   assert.equal(cfg.table.headerHeight, 44);
   assert.equal(cfg.table.stackedRowHeight, 68);
   assert.equal(cfg.table.emptyHeight, 180);
@@ -101,6 +109,7 @@ test('非法值回退与约束钳制', () => {
       stackedRowHeight: 1,
       maxVisibleRows: 3,
       minVisibleRows: 9,
+      preferredRows: 99,
       skeletonRows: 8,
       emptyHeight: '160' as unknown as number,
       footerHeight: Number.POSITIVE_INFINITY,
@@ -118,6 +127,7 @@ test('非法值回退与约束钳制', () => {
       maxWidth: 300,
       defaultWidth: 900,
       maxVisibleRows: 2,
+      preferredRows: 0,
       skeletonRows: 9,
       rowHeight: 35,
       footerHeight: 0,
@@ -132,6 +142,7 @@ test('非法值回退与约束钳制', () => {
   assert.equal(cfg.table.stackedRowHeight, 24);
   assert.equal(cfg.table.maxVisibleRows, 3);
   assert.equal(cfg.table.minVisibleRows, 3);
+  assert.equal(cfg.table.preferredRows, 3);
   assert.equal(cfg.table.skeletonRows, 3);
   assert.equal(cfg.table.emptyHeight, 160);
   assert.equal(cfg.table.footerHeight, 36);
@@ -148,6 +159,7 @@ test('非法值回退与约束钳制', () => {
   assert.equal(cfg.list.maxWidth, 500);
   assert.equal(cfg.list.defaultWidth, 500);
   assert.equal(cfg.list.maxVisibleRows, 2);
+  assert.equal(cfg.list.preferredRows, 1);
   assert.equal(cfg.list.skeletonRows, 2);
   assert.equal(cfg.list.rowHeight, 36);
   assert.equal(cfg.list.footerHeight, 32);

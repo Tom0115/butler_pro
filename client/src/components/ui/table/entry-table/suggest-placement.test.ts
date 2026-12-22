@@ -6,51 +6,40 @@ const base = {
   anchorTop: 400,
   anchorBottom: 436,
   viewportHeight: 800,
-  naturalHeight: 300,
+  preferredHeight: 300,
   offset: 6,
   padding: 8,
-  currentSide: null,
-  minUsableHeight: 100,
-  hysteresis: 44,
 };
 
-test('上下都放得下时默认在下方，已有上侧则保持上侧', () => {
-  const bottom = resolveSuggestPlacement(base);
-  assert.equal(bottom.side, 'bottom');
-  assert.equal(bottom.placement, 'bottom-start');
-  assert.equal(bottom.space, 350);
-
-  const top = resolveSuggestPlacement({ ...base, currentSide: 'top' });
-  assert.equal(top.side, 'top');
-  assert.equal(top.placement, 'top-start');
-  assert.equal(top.space, 386);
+test('下方达到偏好高度时优先放在下方，即使上方空间更大', () => {
+  const decision = resolveSuggestPlacement({
+    ...base,
+    anchorTop: 350,
+    anchorBottom: 386,
+    preferredHeight: 200,
+  });
+  assert.equal(decision.side, 'bottom');
+  assert.equal(decision.placement, 'bottom-start');
+  assert.equal(decision.space, 400);
 });
 
-test('只有下方放得下时在下方，只有上方放得下时翻到上方', () => {
-  const bottomOnly = resolveSuggestPlacement({
-    ...base,
-    anchorTop: 300,
-    anchorBottom: 336,
-    viewportHeight: 900,
-    naturalHeight: 500,
-  });
-  assert.equal(bottomOnly.side, 'bottom');
-  assert.equal(bottomOnly.placement, 'bottom-start');
-  assert.equal(bottomOnly.space, 550);
-
-  const topOnly = resolveSuggestPlacement({
+test('下方不足而上方满足偏好高度时放在上方', () => {
+  const decision = resolveSuggestPlacement({
     ...base,
     anchorTop: 600,
     anchorBottom: 636,
-    naturalHeight: 420,
+    preferredHeight: 420,
   });
-  assert.equal(topOnly.side, 'top');
-  assert.equal(topOnly.placement, 'top-start');
-  assert.equal(topOnly.space, 586);
+  assert.equal(decision.side, 'top');
+  assert.equal(decision.placement, 'top-start');
+  assert.equal(decision.space, 586);
 });
 
-test('两边都放不下时选空间更大的一侧，相等默认下方', () => {
-  const top = resolveSuggestPlacement({ ...base, naturalHeight: 500 });
+test('两边都达不到偏好高度时选空间更大的一侧，相等回退下方', () => {
+  const top = resolveSuggestPlacement({
+    ...base,
+    preferredHeight: 500,
+  });
   assert.equal(top.side, 'top');
   assert.equal(top.space, 386);
 
@@ -58,61 +47,48 @@ test('两边都放不下时选空间更大的一侧，相等默认下方', () =>
     ...base,
     anchorTop: 382,
     anchorBottom: 418,
-    viewportHeight: 800,
-    naturalHeight: 500,
+    preferredHeight: 500,
   });
   assert.equal(equal.side, 'bottom');
   assert.equal(equal.space, 368);
 });
 
-test('两边都放不下时按整行滞回避免临界反复翻面', () => {
-  const keep = resolveSuggestPlacement({
+test('临界值刚好等于偏好高度时算放得下', () => {
+  const bottom = resolveSuggestPlacement({
     ...base,
-    anchorTop: 374,
-    anchorBottom: 456,
-    naturalHeight: 500,
-    currentSide: 'bottom',
-    hysteresis: 44,
+    preferredHeight: 350,
   });
-  assert.equal(keep.side, 'bottom');
-  assert.equal(keep.space, 330);
+  assert.equal(bottom.side, 'bottom');
+  assert.equal(bottom.space, 350);
 
-  const flip = resolveSuggestPlacement({
+  const top = resolveSuggestPlacement({
     ...base,
-    anchorTop: 388,
-    anchorBottom: 470,
-    naturalHeight: 500,
-    currentSide: 'bottom',
-    hysteresis: 44,
+    preferredHeight: 386,
+    anchorTop: 400,
+    anchorBottom: 500,
+    viewportHeight: 800,
   });
-  assert.equal(flip.side, 'top');
-  assert.equal(flip.space, 374);
+  assert.equal(top.side, 'top');
+  assert.equal(top.space, 386);
 });
 
-test('当前侧连最小可用高度都不够且另一侧更大时立即切换', () => {
+test('不受历史侧或内容高度影响且同输入幂等', () => {
+  const input = { ...base, preferredHeight: 420 };
+  const first = resolveSuggestPlacement(input);
+  const second = resolveSuggestPlacement(input);
+  const third = resolveSuggestPlacement({ ...input });
+  assert.deepEqual(first, second);
+  assert.deepEqual(second, third);
+  assert.equal(first.side, first.side);
+});
+
+test('可用空间下限为 0', () => {
   const decision = resolveSuggestPlacement({
-    ...base,
-    anchorTop: 44,
-    anchorBottom: 766,
-    naturalHeight: 500,
-    currentSide: 'bottom',
-    minUsableHeight: 122,
-    hysteresis: 44,
-  });
-  assert.equal(decision.side, 'top');
-  assert.equal(decision.space, 30);
-});
-
-test('可用空间下限为 0 且同输入幂等', () => {
-  const input = {
     ...base,
     anchorTop: 0,
     anchorBottom: 800,
-    naturalHeight: 500,
-  };
-  const first = resolveSuggestPlacement(input);
-  const second = resolveSuggestPlacement(input);
-  assert.equal(first.side, 'bottom');
-  assert.equal(first.space, 0);
-  assert.deepEqual(second, first);
+    preferredHeight: 500,
+  });
+  assert.equal(decision.side, 'bottom');
+  assert.equal(decision.space, 0);
 });

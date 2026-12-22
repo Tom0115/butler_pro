@@ -22,7 +22,7 @@ import {
 } from './suggest-columns';
 import { resolveSuggestStripLane, suggestConfig } from './suggest-config';
 import { resolveSuggestHeight, resolveSuggestLayout } from './suggest-layout';
-import { resolveSuggestPlacement, type SuggestPlacementSide } from './suggest-placement';
+import { resolveSuggestPlacement } from './suggest-placement';
 import { resolveSuggestTableScrollTop } from './suggest-scroll';
 import type { EntrySuggestColumn, EntrySuggestConfig } from './types';
 
@@ -215,7 +215,6 @@ const layoutGeometryKey = computed(() => {
 
 let stopAutoUpdate: (() => void) | null = null;
 let positionSeq = 0;
-let currentSide: SuggestPlacementSide | null = null;
 
 function syncMeasurements(): void {
   if (typeof window !== 'undefined') {
@@ -225,13 +224,22 @@ function syncMeasurements(): void {
   anchorWidth.value = anchor ? Math.round(anchor.getBoundingClientRect().width) : 0;
 }
 
-function minUsableHeight(): number {
+function preferredPlacementHeight(): number {
   const current = layout.value;
-  const footer = current.footerVisible ? current.footerHeight : 0;
+  const { panel, table, list } = suggestConfig;
   if (current.variant === 'table') {
-    return suggestConfig.panel.border + current.headerHeight + current.rowHeight + footer;
+    const rows = Math.min(table.preferredRows, table.maxVisibleRows);
+    const footer = isMultiple.value ? table.footerHeight : 0;
+    return (
+      panel.border +
+      current.headerHeight +
+      rows * current.rowHeight +
+      footer +
+      resolveSuggestStripLane(table)
+    );
   }
-  return suggestConfig.panel.border + current.bodyPaddingY + current.rowHeight + footer;
+  const rows = Math.min(list.preferredRows, list.maxVisibleRows);
+  return panel.border + current.bodyPaddingY + rows * current.rowHeight;
 }
 
 async function reposition(): Promise<void> {
@@ -241,19 +249,14 @@ async function reposition(): Promise<void> {
   if (!floating || !anchor) return;
   const rect = anchor.getBoundingClientRect();
   const viewportHeight = typeof window === 'undefined' ? 600 : window.innerHeight;
-  const naturalHeight = layout.value.nominalPanelHeight + stripReserve.value;
   const decision = resolveSuggestPlacement({
     anchorTop: rect.top,
     anchorBottom: rect.bottom,
     viewportHeight,
-    naturalHeight,
+    preferredHeight: preferredPlacementHeight(),
     offset: SUGGEST_OFFSET,
     padding: SUGGEST_PADDING,
-    currentSide,
-    minUsableHeight: minUsableHeight(),
-    hysteresis: layout.value.rowHeight,
   });
-  currentSide = decision.side;
   if (decision.space !== availableHeight.value) availableHeight.value = decision.space;
   await nextTick();
   const seq = ++positionSeq;
@@ -295,7 +298,6 @@ function onWindowResize(): void {
 watch(
   () => [props.open, props.anchor, rootEl.value] as const,
   async ([open, anchor, root]) => {
-    currentSide = null;
     positioned.value = false;
     positionSeq += 1;
     if (!open || !anchor || !root) {

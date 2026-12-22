@@ -15,6 +15,7 @@ export interface SuggestTableConfig {
   stackedRowHeight: number;
   maxVisibleRows: number;
   minVisibleRows: number;
+  preferredRows: number;
   emptyHeight: number;
   skeletonRows: number;
   footerHeight: number;
@@ -34,6 +35,7 @@ export interface SuggestListConfig {
   defaultWidth: number;
   rowHeight: number;
   maxVisibleRows: number;
+  preferredRows: number;
   emptyHeight: number;
   skeletonRows: number;
   footerHeight: number;
@@ -66,6 +68,7 @@ export const SUGGEST_CONFIG_INPUT: SuggestConfigInput = {
     stackedRowHeight: 60,
     maxVisibleRows: 10,
     minVisibleRows: 1,
+    preferredRows: 4,
     emptyHeight: 160,
     skeletonRows: 4,
     footerHeight: 36,
@@ -84,6 +87,7 @@ export const SUGGEST_CONFIG_INPUT: SuggestConfigInput = {
     defaultWidth: 360,
     rowHeight: 36,
     maxVisibleRows: 8,
+    preferredRows: 3,
     emptyHeight: 120,
     skeletonRows: 3,
     footerHeight: 32,
@@ -147,6 +151,12 @@ export function normalizeSuggestConfig(input: SuggestConfigInput): SuggestConfig
     1,
     tableMaxVisibleRows,
   );
+  const tablePreferredRows = normalizeInt(
+    tableInput.preferredRows,
+    4,
+    1,
+    tableMaxVisibleRows,
+  );
   const tableSkeletonRows = normalizeInt(
     tableInput.skeletonRows,
     4,
@@ -169,6 +179,12 @@ export function normalizeSuggestConfig(input: SuggestConfigInput): SuggestConfig
   );
   const listDefaultWidth = normalizeInt(listInput.defaultWidth, 360, 1, 4000);
   const listVisibleRows = normalizeInt(listInput.maxVisibleRows, 8, 1, 50);
+  const listPreferredRows = normalizeInt(
+    listInput.preferredRows,
+    3,
+    1,
+    listVisibleRows,
+  );
 
   return {
     panel: { border, margin },
@@ -180,6 +196,7 @@ export function normalizeSuggestConfig(input: SuggestConfigInput): SuggestConfig
       stackedRowHeight: normalizeGrid4(tableInput.stackedRowHeight, 60),
       maxVisibleRows: tableMaxVisibleRows,
       minVisibleRows: tableMinVisibleRows,
+      preferredRows: tablePreferredRows,
       emptyHeight: normalizeGrid4(tableInput.emptyHeight, 160),
       skeletonRows: tableSkeletonRows,
       footerHeight: normalizeGrid4(tableInput.footerHeight, 36),
@@ -198,6 +215,7 @@ export function normalizeSuggestConfig(input: SuggestConfigInput): SuggestConfig
       defaultWidth: Math.min(listMaxWidth, Math.max(listMinWidth, listDefaultWidth)),
       rowHeight: normalizeGrid4(listInput.rowHeight, 36),
       maxVisibleRows: listVisibleRows,
+      preferredRows: listPreferredRows,
       emptyHeight: normalizeGrid4(listInput.emptyHeight, 120),
       skeletonRows: normalizeInt(
         listInput.skeletonRows,

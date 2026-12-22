@@ -6,12 +6,9 @@ export interface SuggestPlacementInput {
   anchorTop: number;
   anchorBottom: number;
   viewportHeight: number;
-  naturalHeight: number;
+  preferredHeight: number;
   offset: number;
   padding: number;
-  currentSide?: SuggestPlacementSide | null;
-  minUsableHeight?: number;
-  hysteresis?: number;
 }
 
 export interface SuggestPlacementDecision {
@@ -32,29 +29,14 @@ export function resolveSuggestPlacement(
   const bottomSpace = clampSpace(
     input.viewportHeight - input.anchorBottom - input.offset - input.padding,
   );
-  const target = Math.max(0, Math.ceil(input.naturalHeight));
-  const minUsable = clampSpace(input.minUsableHeight ?? 0);
-  const hysteresis = clampSpace(input.hysteresis ?? 0);
-  const fitsTop = topSpace >= target;
-  const fitsBottom = bottomSpace >= target;
-  const current = input.currentSide ?? null;
+  const preferred = Math.max(0, Math.ceil(input.preferredHeight));
   let side: SuggestPlacementSide;
-  if (fitsTop && fitsBottom) {
-    side = current ?? 'bottom';
-  } else if (fitsBottom) {
+  if (bottomSpace >= preferred) {
     side = 'bottom';
-  } else if (fitsTop) {
+  } else if (topSpace >= preferred) {
     side = 'top';
-  } else if (!current) {
-    side = bottomSpace >= topSpace ? 'bottom' : 'top';
   } else {
-    const currentSpace = current === 'bottom' ? bottomSpace : topSpace;
-    const otherSpace = current === 'bottom' ? topSpace : bottomSpace;
-    const otherSide: SuggestPlacementSide = current === 'bottom' ? 'top' : 'bottom';
-    const otherWins =
-      otherSpace >= currentSpace + hysteresis ||
-      (currentSpace < minUsable && otherSpace > currentSpace);
-    side = otherWins ? otherSide : current;
+    side = bottomSpace >= topSpace ? 'bottom' : 'top';
   }
   const space = side === 'bottom' ? bottomSpace : topSpace;
   return {
