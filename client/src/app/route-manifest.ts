@@ -73,7 +73,7 @@ export const APP_ROUTES = {
     kind: 'nav',
     path: '/product/brand',
     title: '品牌管理',
-    component: placeholderPage,
+    component: () => import('@/pages/product/Brand.vue'),
   },
   ProductUnit: {
     kind: 'nav',

@@ -1,26 +1,50 @@
 <template>
   <list-shell>
-    <template #toolbar>
+    <template #filters>
       <div class="w-60 flex-none">
         <n-input
           v-model:value="keywordDraft"
+          :maxlength="TEXT_LIMITS.searchKeyword"
           placeholder="搜索品牌名称"
           clearable
-          @keydown.enter="applySearch"
-          @clear="applySearch"
+          @keydown.enter.prevent="applySearch"
+          @clear="handleClear"
         />
       </div>
-      <n-button secondary type="primary" @click="applySearch"> 搜索 </n-button>
+      <n-button
+        secondary
+        type="primary"
+        @click="applySearch"
+      >
+        搜索
+      </n-button>
+      <n-button
+        quaternary
+        @click="resetFilters"
+      >
+        重置
+      </n-button>
       <div class="w-32 flex-none">
         <n-select
-          v-model:value="statusFilter"
+          :value="statusFilter"
           :options="STATUS_OPTIONS"
-          @update:value="() => (page = 1)"
+          @update:value="onStatusChange"
         />
       </div>
     </template>
-    <template #toolbar-right>
-      <n-button type="primary" @click="openCreate"> 新建品牌 </n-button>
+    <template #actions>
+      <n-button
+        secondary
+        @click="refresh"
+      >
+        刷新
+      </n-button>
+      <n-button
+        type="primary"
+        @click="onCreate"
+      >
+        新建品牌
+      </n-button>
     </template>
     <div class="flex min-h-0 flex-1 flex-col">
       <data-table
@@ -29,8 +53,8 @@
         persistence-key="product.brand"
         :data="rows"
         :columns="columns"
-        :loading="loading"
-        @row-dblclick="onRowDblclick"
+        :loading="isFetching"
+        :empty="emptyText"
       >
         <template #status="{ row }">
           <n-tag
@@ -42,34 +66,24 @@
           </n-tag>
         </template>
         <template #createdAt="{ row }">
-          <n-text depth="3" class="font-mono text-11">
+          <n-text
+            depth="3"
+            class="font-mono text-11"
+          >
             {{ row.createdAt }}
           </n-text>
         </template>
-        <template #actions="{ row }">
-          <div class="flex items-center gap-3">
-            <n-button text type="primary" @click.stop="openEdit(row)"> 编辑 </n-button>
-            <n-button text type="primary" @click.stop="() => void toggleStatus(row)">
-              {{
-                BRAND_STATUS_NAMES[
-                  row.status === BRAND_STATUS.ENABLED
-                    ? BRAND_STATUS.DISABLED
-                    : BRAND_STATUS.ENABLED
-                ]
-              }}
-            </n-button>
-            <n-popconfirm @positive-click="() => void removeRow(row)">
-              <template #trigger>
-                <n-button text type="error"> 删除 </n-button>
-              </template>
-              确定删除品牌「{{ row.name }}」吗？
-            </n-popconfirm>
-          </div>
-        </template>
       </data-table>
     </div>
-    <template #footer>
-      <n-text depth="3" class="text-12"> 共 {{ total }} 条 </n-text>
+    <template #footer-left>
+      <n-text
+        depth="3"
+        class="text-12"
+      >
+        共 {{ total }} 条
+      </n-text>
+    </template>
+    <template #footer-right>
       <n-pagination
         v-model:page="page"
         v-model:page-size="pageSize"
@@ -82,31 +96,28 @@
 </template>
 
 <script setup lang="ts">
-import { NButton, NInput, NPopconfirm, NSelect, NTag } from 'naive-ui';
+import { computed, ref, watch } from 'vue';
+import { NButton, NInput, NPagination, NSelect, NTag, NText } from 'naive-ui';
 import type { SelectOption } from 'naive-ui';
 import {
   BRAND_STATUS,
   BRAND_STATUS_NAMES,
+  TEXT_LIMITS,
+  type BrandListQuery,
   type BrandListRow,
   type BrandStatus,
 } from '@butler/api-contracts';
-import { brandDelete, brandList, brandUpdate } from '@/api/dictionaries';
+import { message } from '@/api/toast';
 import ListShell from '@/components/shells/ListShell.vue';
 import DataTable from '@/components/ui/table/data-table/DataTable.vue';
 import type { DataTableColumn } from '@/components/ui/table/data-table/types';
-import { message } from '@/api/toast';
-import { APP_ROUTES } from '@/app/route-manifest';
+import { useBrandList } from '@/query/brand';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, usePagination } from '@/utils/pagination';
 
 defineOptions({ name: 'ProductBrand' });
 
-const router = useRouter();
-
-const rows = ref<BrandListRow[]>([]);
-const total = ref(0);
-const loading = ref(false);
-const keyword = ref('');
 const keywordDraft = ref('');
+const keyword = ref('');
 const statusFilter = ref<'all' | BrandStatus>('all');
 const page = ref(1);
 const pageSize = ref(DEFAULT_PAGE_SIZE);
@@ -117,80 +128,73 @@ const STATUS_OPTIONS: SelectOption[] = [
   { label: BRAND_STATUS_NAMES[BRAND_STATUS.DISABLED], value: BRAND_STATUS.DISABLED },
 ];
 
-const { clampTo } = usePagination(page, pageSize, total);
+const listQueryParams = computed<BrandListQuery>(() => {
+  const normalizedKeyword = keyword.value.trim();
+  const params: BrandListQuery = {
+    page: page.value,
+    pageSize: pageSize.value,
+  };
+  if (normalizedKeyword) params.keyword = normalizedKeyword;
+  if (statusFilter.value !== 'all') params.status = statusFilter.value;
+  return params;
+});
 
-function errText(error: unknown): string {
-  return error instanceof Error ? error.message : '操作失败，请重试';
-}
+const { data, isFetching, refetch } = useBrandList(listQueryParams);
 
-let loadSeq = 0;
+const rows = computed<BrandListRow[]>(() => data.value?.list ?? []);
+const total = computed(() => data.value?.total ?? 0);
+const hasActiveFilters = computed(() => keyword.value !== '' || statusFilter.value !== 'all');
+const emptyText = computed(() =>
+  hasActiveFilters.value ? '未找到符合条件的品牌，请调整筛选条件' : '暂无品牌数据',
+);
 
-async function load() {
-  const seq = ++loadSeq;
-  loading.value = true;
-  try {
-    const result = await brandList({
-      page: page.value,
-      pageSize: pageSize.value,
-      keyword: keyword.value === '' ? undefined : keyword.value,
-      status: statusFilter.value === 'all' ? undefined : statusFilter.value,
-    });
-    if (seq !== loadSeq) return;
-    rows.value = result.list;
-    total.value = result.total;
-  } catch (error) {
-    if (seq !== loadSeq) return;
-    message.error(errText(error));
-  } finally {
-    if (seq === loadSeq) loading.value = false;
-  }
-}
+usePagination(page, pageSize, total);
 
-function applySearch() {
-  keyword.value = keywordDraft.value.trim();
+watch(pageSize, () => {
   page.value = 1;
-  void load();
+});
+
+function applySearch(): void {
+  const nextKeyword = keywordDraft.value.trim();
+  const unchanged = nextKeyword === keyword.value && page.value === 1;
+  keywordDraft.value = nextKeyword;
+  keyword.value = nextKeyword;
+  page.value = 1;
+  if (unchanged) void refetch();
 }
 
-watch([keyword, statusFilter, page, pageSize], () => void load());
-
-onMounted(() => void load());
-
-onActivated(() => void load());
-
-function openCreate() {
-  void router.push({ path: APP_ROUTES.ProductBrandEdit.path });
+function handleClear(): void {
+  keywordDraft.value = '';
+  keyword.value = '';
+  page.value = 1;
 }
 
-function openEdit(row: BrandListRow) {
-  void router.push({ path: APP_ROUTES.ProductBrandEdit.path, query: { id: row.id } });
+function resetFilters(): void {
+  const unchanged =
+    keywordDraft.value === '' &&
+    keyword.value === '' &&
+    statusFilter.value === 'all' &&
+    page.value === 1;
+  keywordDraft.value = '';
+  keyword.value = '';
+  statusFilter.value = 'all';
+  page.value = 1;
+  if (unchanged) void refetch();
 }
 
-function onRowDblclick(row: BrandListRow, _index: number, key?: string) {
-  if (key !== 'actions') openEdit(row);
-}
-
-async function toggleStatus(row: BrandListRow) {
-  const next =
-    row.status === BRAND_STATUS.ENABLED ? BRAND_STATUS.DISABLED : BRAND_STATUS.ENABLED;
-  try {
-    await brandUpdate({ id: row.id, version: row.version, status: next });
-    message.success(`已${BRAND_STATUS_NAMES[next]}「${row.name}」`);
-  } catch (error) {
-    message.error(errText(error));
+function onStatusChange(value: string | number): void {
+  if (value === 'all' || value === BRAND_STATUS.ENABLED || value === BRAND_STATUS.DISABLED) {
+    statusFilter.value = value;
   }
-  await load();
+  page.value = 1;
 }
 
-async function removeRow(row: BrandListRow) {
-  try {
-    await brandDelete({ id: row.id, version: row.version });
-    message.success(`已删除「${row.name}」`);
-  } catch (error) {
-    message.error(errText(error));
-  }
-  clampTo(total.value - 1);
-  await load();
+function refresh(): void {
+  void refetch();
+}
+
+function onCreate(): void {
+  message.info('新建品牌功能建设中');
 }
 
 const columns: DataTableColumn<BrandListRow>[] = [
@@ -202,14 +206,7 @@ const columns: DataTableColumn<BrandListRow>[] = [
     align: 'center',
     slot: 'status',
   },
-  { key: 'remark', title: '备注', width: 180 },
+  { key: 'remark', title: '备注', flex: 1, minWidth: 180 },
   { key: 'createdAt', title: '创建时间', width: 170, slot: 'createdAt' },
-  {
-    key: 'actions',
-    title: '操作',
-    width: 200,
-    fixed: 'right',
-    slot: 'actions',
-  },
 ];
 </script>
