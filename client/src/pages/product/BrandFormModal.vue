@@ -136,7 +136,7 @@ import {
 } from '@butler/api-contracts';
 import { brandApi } from '@/api/brand';
 import { isApiError, isCanceledError } from '@/api/error';
-import { dialog, message } from '@/api/toast';
+import { message } from '@/api/toast';
 import { buildBrandPatch, type BrandBaseline } from '@/utils/brand-patch';
 
 const props = defineProps<{
@@ -175,16 +175,6 @@ const rules: FormRules = {
     },
   ],
 };
-
-const dirty = computed(() => {
-  if (props.mode === 'create') return form.name !== '' || form.remark !== '';
-  if (!baseline.value) return false;
-  return buildBrandPatch(baseline.value, {
-    name: form.name,
-    remark: form.remark,
-    status: baseline.value.status,
-  }).changed;
-});
 
 function clearErrors(): void {
   formError.value = '';
@@ -265,35 +255,11 @@ function retryLoad(): void {
 
 function reloadAfterConflict(): void {
   if (submitting.value) return;
-  if (dirty.value) {
-    dialog.warning({
-      title: '重新加载最新数据',
-      content: '重新加载会丢弃当前未保存的修改，确定继续吗？',
-      positiveText: '重新加载',
-      negativeText: '取消',
-      onPositiveClick: () => {
-        void loadDetail();
-      },
-    });
-    return;
-  }
   void loadDetail();
 }
 
 function requestClose(): void {
   if (submitting.value) return;
-  if (dirty.value) {
-    dialog.warning({
-      title: '放弃修改',
-      content: '当前有未保存的修改，确定关闭吗？',
-      positiveText: '放弃修改',
-      negativeText: '继续编辑',
-      onPositiveClick: () => {
-        emit('update:show', false);
-      },
-    });
-    return;
-  }
   emit('update:show', false);
 }
 
