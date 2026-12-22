@@ -51,7 +51,7 @@ data-table/ 同时提供 EntryTable 复用的 `columns.ts` 确定性列几何、
 
 ## 3. 心智模型（DataTable 八条）
 
-1. **行数据只读、当前页渲染**：`data` 就是当前页切片，不切片、不排序、不自动剪枝选择集；分页条放 ListShell `footer`（Naive 分页器 + `utils/pagination.ts` 常量），序号连续由 `start-index` 传入。
+1. **行数据只读、当前页渲染**：`data` 就是当前页切片，不切片、不排序、不自动剪枝选择集；分页条放 ListShell `footer`（Naive 分页器 + `utils/pagination.ts` 常量），序号连续由 `start-index` 传入。已应用查询参数（页码/每页条数/筛选）变化时页面调 `scrollToTop()` 回顶部；同页原地刷新、编辑/启停、切页签恢复不回顶；新建成功回第 1 页时需显式回顶。
 2. **列宽全部确定性像素**：`width` 缺省 120、`minWidth` 缺省 60、上限 2000；`resolveTableLayout` 是唯一几何事实源——`colgroup` 宽度、sticky 偏移、`min-width`、filler 位置与总宽同源派生；**不做 DOM 量宽、字体基线、canvas 自动量宽**。
 3. **选择受控**：`selectedKeys` 进、`update:selectedKeys` 出；不传即未选中；表头复选框只切换**当前页行 key**（含半选态）；跨页保留与清理归页面。
 4. **列宽/显隐归表格并持久化 v2**：`butler.table.v2:<persistenceKey>` 存 `{v:2,widths,visibility,flexOverrides}`（旧数据无 `flexOverrides` 按空兼容）；普通列拖宽/显隐/重置写 `widths`/`visibility`，flex 列拖宽写 `flexOverrides`、双击删 override 回 flex、重置清三组；固定态来自列声明，不持久化。

@@ -51,6 +51,7 @@
     </template>
     <div class="flex min-h-0 flex-1 flex-col">
       <data-table
+        ref="tableRef"
         row-key="id"
         caption="品牌列表"
         persistence-key="product.brand"
@@ -163,6 +164,7 @@ import { dialog, message } from '@/api/toast';
 import ListShell from '@/components/shells/ListShell.vue';
 import AppIconButton from '@/components/ui/app-icon-button/AppIconButton.vue';
 import DataTable from '@/components/ui/table/data-table/DataTable.vue';
+import type { DataTableInstance } from '@/components/ui/table/data-table/instance';
 import type { DataTableColumn } from '@/components/ui/table/data-table/types';
 import { brandKeys, useBrandList } from '@/query/brand';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, usePagination } from '@/utils/pagination';
@@ -172,6 +174,7 @@ defineOptions({ name: 'ProductBrand' });
 
 const queryClient = useQueryClient();
 
+const tableRef = ref<DataTableInstance | null>(null);
 const keywordDraft = ref('');
 const keyword = ref('');
 const statusDraft = ref<'all' | BrandStatus>('all');
@@ -200,6 +203,8 @@ const listQueryParams = computed<BrandListQuery>(() => {
   return params;
 });
 
+const querySignature = computed(() => JSON.stringify(listQueryParams.value));
+
 const { data, isFetching, refetch } = useBrandList(listQueryParams);
 
 const rows = computed<BrandListRow[]>(() => data.value?.list ?? []);
@@ -219,6 +224,14 @@ watch(
 );
 
 usePagination(page, pageSize, total);
+
+watch(
+  querySignature,
+  () => {
+    tableRef.value?.scrollToTop();
+  },
+  { flush: 'post' },
+);
 
 watch(pageSize, () => {
   page.value = 1;
@@ -283,7 +296,10 @@ async function refreshList(): Promise<void> {
 
 async function onSaved(payload: { mode: 'create' | 'edit'; brand: BrandDto }): Promise<void> {
   message.success(payload.mode === 'create' ? '已创建品牌' : '已保存');
-  if (payload.mode === 'create' && page.value !== 1) page.value = 1;
+  if (payload.mode === 'create') {
+    if (page.value !== 1) page.value = 1;
+    tableRef.value?.scrollToTop();
+  }
   await refreshList();
 }
 
