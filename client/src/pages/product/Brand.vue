@@ -7,38 +7,41 @@
           :maxlength="TEXT_LIMITS.searchKeyword"
           placeholder="搜索品牌名称"
           clearable
-          @keydown.enter.prevent="applySearch"
-          @clear="handleClear"
+          @keydown.enter.prevent="applyFilters"
+        />
+      </div>
+      <div class="w-32 flex-none">
+        <n-select
+          :value="statusDraft"
+          :options="STATUS_OPTIONS"
+          @update:value="onStatusChange"
         />
       </div>
       <n-button
         secondary
         type="primary"
-        @click="applySearch"
+        @click="applyFilters"
       >
-        搜索
+        查询
       </n-button>
       <n-button
-        quaternary
+        secondary
         @click="resetFilters"
       >
         重置
       </n-button>
-      <div class="w-32 flex-none">
-        <n-select
-          :value="statusFilter"
-          :options="STATUS_OPTIONS"
-          @update:value="onStatusChange"
-        />
-      </div>
     </template>
     <template #actions>
-      <n-button
-        secondary
-        @click="refresh"
-      >
-        刷新
-      </n-button>
+      <n-tooltip trigger="hover">
+        <template #trigger>
+          <app-icon-button
+            name="refresh"
+            :disabled="isFetching"
+            @click="refresh"
+          />
+        </template>
+        刷新列表
+      </n-tooltip>
       <n-button
         type="primary"
         @click="onCreate"
@@ -97,7 +100,15 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { NButton, NInput, NPagination, NSelect, NTag, NText } from 'naive-ui';
+import {
+  NButton,
+  NInput,
+  NPagination,
+  NSelect,
+  NTag,
+  NText,
+  NTooltip,
+} from 'naive-ui';
 import type { SelectOption } from 'naive-ui';
 import {
   BRAND_STATUS,
@@ -109,6 +120,7 @@ import {
 } from '@butler/api-contracts';
 import { message } from '@/api/toast';
 import ListShell from '@/components/shells/ListShell.vue';
+import AppIconButton from '@/components/ui/app-icon-button/AppIconButton.vue';
 import DataTable from '@/components/ui/table/data-table/DataTable.vue';
 import type { DataTableColumn } from '@/components/ui/table/data-table/types';
 import { useBrandList } from '@/query/brand';
@@ -118,7 +130,8 @@ defineOptions({ name: 'ProductBrand' });
 
 const keywordDraft = ref('');
 const keyword = ref('');
-const statusFilter = ref<'all' | BrandStatus>('all');
+const statusDraft = ref<'all' | BrandStatus>('all');
+const status = ref<'all' | BrandStatus>('all');
 const page = ref(1);
 const pageSize = ref(DEFAULT_PAGE_SIZE);
 
@@ -135,7 +148,7 @@ const listQueryParams = computed<BrandListQuery>(() => {
     pageSize: pageSize.value,
   };
   if (normalizedKeyword) params.keyword = normalizedKeyword;
-  if (statusFilter.value !== 'all') params.status = statusFilter.value;
+  if (status.value !== 'all') params.status = status.value;
   return params;
 });
 
@@ -143,7 +156,7 @@ const { data, isFetching, refetch } = useBrandList(listQueryParams);
 
 const rows = computed<BrandListRow[]>(() => data.value?.list ?? []);
 const total = computed(() => data.value?.total ?? 0);
-const hasActiveFilters = computed(() => keyword.value !== '' || statusFilter.value !== 'all');
+const hasActiveFilters = computed(() => keyword.value !== '' || status.value !== 'all');
 const emptyText = computed(() =>
   hasActiveFilters.value ? '未找到符合条件的品牌，请调整筛选条件' : '暂无品牌数据',
 );
@@ -154,39 +167,38 @@ watch(pageSize, () => {
   page.value = 1;
 });
 
-function applySearch(): void {
+function applyFilters(): void {
   const nextKeyword = keywordDraft.value.trim();
-  const unchanged = nextKeyword === keyword.value && page.value === 1;
+  const unchanged =
+    nextKeyword === keyword.value &&
+    statusDraft.value === status.value &&
+    page.value === 1;
   keywordDraft.value = nextKeyword;
   keyword.value = nextKeyword;
+  status.value = statusDraft.value;
   page.value = 1;
   if (unchanged) void refetch();
-}
-
-function handleClear(): void {
-  keywordDraft.value = '';
-  keyword.value = '';
-  page.value = 1;
 }
 
 function resetFilters(): void {
   const unchanged =
     keywordDraft.value === '' &&
     keyword.value === '' &&
-    statusFilter.value === 'all' &&
+    statusDraft.value === 'all' &&
+    status.value === 'all' &&
     page.value === 1;
   keywordDraft.value = '';
   keyword.value = '';
-  statusFilter.value = 'all';
+  statusDraft.value = 'all';
+  status.value = 'all';
   page.value = 1;
   if (unchanged) void refetch();
 }
 
 function onStatusChange(value: string | number): void {
   if (value === 'all' || value === BRAND_STATUS.ENABLED || value === BRAND_STATUS.DISABLED) {
-    statusFilter.value = value;
+    statusDraft.value = value;
   }
-  page.value = 1;
 }
 
 function refresh(): void {
