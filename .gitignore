@@ -36,3 +36,7 @@ e2e/out-category-rules/
 e2e/category-rules/category-rules-auth.json
 e2e/out-unit-rules/
 e2e/unit-rules/unit-rules-auth.json
+
+# GUI 自检截图与本地设计探索脚本
+gui-test-screenshots/
+scripts/tmp-*/
