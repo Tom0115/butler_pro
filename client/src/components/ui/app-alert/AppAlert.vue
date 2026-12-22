@@ -1,6 +1,6 @@
 <template>
   <div
-    class="flex items-center gap-3 rounded-container border px-5 py-4 text-14 text-(--bp-ink-body)"
+    class="aa-skin flex items-center gap-3 rounded-container border border-(--aa-border) bg-(--aa-bg) px-5 py-4 text-14 text-(--bp-ink-body)"
     :class="typeClasses.rootClass"
   >
     <app-icon
@@ -38,3 +38,5 @@ const props = withDefaults(
 
 const typeClasses = computed(() => APP_ALERT_TYPE_CLASSES[props.type]);
 </script>
+
+<style scoped src="./app-alert.css"></style>

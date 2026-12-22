@@ -19,7 +19,9 @@
 
 ## 视觉契约
 
-- 根：`rounded-container border px-5 py-4 text-14 text-(--bp-ink-body)` + 类型对应的 `border-<type>-border bg-<type>-tint`
+- 配色复刻 naive Alert 的语义色配方：背景 = 类型 base 色 8% 与 `plane-card` 混合，边框 = 类型 base 色 25% 与 `plane-card` 混合，图标 = 类型 base 色，正文 = body 墨色
+- 根：`rounded-container border border-(--aa-border) bg-(--aa-bg) px-5 py-4 text-14 text-(--bp-ink-body)` + 类型对应的 `aa-skin--<type>`
+- 模块别名块在 `app-alert.css`（`--aa-bg` / `--aa-border`），类型配色只在别名块内声明
 - 图标：`text-20` + 类型对应的 `text-<type>`，走 `AppIcon` 注册表
 - 不散写 hex / 任意值；类型映射禁止运行时拼接类名
 

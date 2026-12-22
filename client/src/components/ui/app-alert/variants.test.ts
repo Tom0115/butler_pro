@@ -10,8 +10,7 @@ describe('AppAlert variants', () => {
       assert.ok(item);
       assert.equal(typeof item.iconName, 'string');
       assert.ok(item.iconName in iconRegistry);
-      assert.ok(item.rootClass.includes(`border-${type}-border`));
-      assert.ok(item.rootClass.includes(`bg-${type}-tint`));
+      assert.equal(item.rootClass, `aa-skin--${type}`);
       assert.equal(item.iconClass, `text-${type}`);
     }
   });

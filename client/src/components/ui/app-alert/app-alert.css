@@ -1,0 +1,24 @@
+.aa-skin {
+  --aa-bg: var(--bp-plane-card);
+  --aa-border: var(--bp-line-divider);
+}
+
+.aa-skin--info {
+  --aa-bg: color-mix(in srgb, var(--bp-info) 8%, var(--bp-plane-card));
+  --aa-border: color-mix(in srgb, var(--bp-info) 25%, var(--bp-plane-card));
+}
+
+.aa-skin--success {
+  --aa-bg: color-mix(in srgb, var(--bp-success) 8%, var(--bp-plane-card));
+  --aa-border: color-mix(in srgb, var(--bp-success) 25%, var(--bp-plane-card));
+}
+
+.aa-skin--warning {
+  --aa-bg: color-mix(in srgb, var(--bp-warning) 8%, var(--bp-plane-card));
+  --aa-border: color-mix(in srgb, var(--bp-warning) 25%, var(--bp-plane-card));
+}
+
+.aa-skin--error {
+  --aa-bg: color-mix(in srgb, var(--bp-error) 8%, var(--bp-plane-card));
+  --aa-border: color-mix(in srgb, var(--bp-error) 25%, var(--bp-plane-card));
+}

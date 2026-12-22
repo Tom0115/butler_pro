@@ -13,22 +13,22 @@ interface AppAlertTypeClasses {
 export const APP_ALERT_TYPE_CLASSES: Record<AppAlertType, AppAlertTypeClasses> = {
   info: {
     iconName: 'info',
-    rootClass: 'border-info-border bg-info-tint',
+    rootClass: 'aa-skin--info',
     iconClass: 'text-info',
   },
   success: {
     iconName: 'circle-check',
-    rootClass: 'border-success-border bg-success-tint',
+    rootClass: 'aa-skin--success',
     iconClass: 'text-success',
   },
   warning: {
     iconName: 'triangle-alert',
-    rootClass: 'border-warning-border bg-warning-tint',
+    rootClass: 'aa-skin--warning',
     iconClass: 'text-warning',
   },
   error: {
     iconName: 'circle-x',
-    rootClass: 'border-error-border bg-error-tint',
+    rootClass: 'aa-skin--error',
     iconClass: 'text-error',
   },
 };
