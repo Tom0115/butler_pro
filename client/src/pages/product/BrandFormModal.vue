@@ -13,6 +13,7 @@
       v-if="loadError"
       type="error"
       :bordered="false"
+      class="mb-3"
     >
       <div class="flex items-center justify-between gap-3">
         <span>{{ loadError }}</span>
@@ -25,75 +26,72 @@
         </n-button>
       </div>
     </n-alert>
-    <n-text
-      v-else-if="loadingDetail"
-      depth="3"
-      class="text-13"
+    <n-spin
+      :show="loadingDetail"
+      description="正在加载品牌信息…"
     >
-      正在加载品牌信息…
-    </n-text>
-    <n-form
-      v-else
-      ref="formRef"
-      :model="form"
-      :rules="rules"
-      label-placement="top"
-      :disabled="submitting"
-    >
-      <n-form-item
-        label="品牌名称"
-        path="name"
-        :validation-status="fieldErrors.name ? 'error' : undefined"
-        :feedback="fieldErrors.name"
+      <n-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-placement="top"
+        :disabled="submitting || loadingDetail || Boolean(loadError)"
       >
-        <n-input
-          ref="nameInputRef"
-          v-model:value="form.name"
-          :maxlength="BRAND_NAME_MAX"
-          show-count
-          placeholder="请输入品牌名称"
-          @keydown.enter.prevent="onSubmit"
-        />
-      </n-form-item>
-      <n-form-item
-        label="备注"
-        path="remark"
-        :validation-status="fieldErrors.remark ? 'error' : undefined"
-        :feedback="fieldErrors.remark"
-      >
-        <n-input
-          v-model:value="form.remark"
-          type="textarea"
-          :maxlength="TEXT_LIMITS.remark"
-          show-count
-          placeholder="选填"
-        />
-      </n-form-item>
-      <n-alert
-        v-if="conflictError"
-        type="warning"
-        :bordered="false"
-      >
-        <div class="flex items-center justify-between gap-3">
-          <span>{{ conflictError }}</span>
-          <n-button
-            size="small"
-            type="primary"
-            :disabled="submitting"
-            @click="reloadAfterConflict"
-          >
-            重新加载最新数据
-          </n-button>
-        </div>
-      </n-alert>
-      <n-alert
-        v-else-if="formError"
-        type="error"
-        :bordered="false"
-      >
-        {{ formError }}
-      </n-alert>
-    </n-form>
+        <n-form-item
+          label="品牌名称"
+          path="name"
+          :validation-status="fieldErrors.name ? 'error' : undefined"
+          :feedback="fieldErrors.name"
+        >
+          <n-input
+            ref="nameInputRef"
+            v-model:value="form.name"
+            :maxlength="BRAND_NAME_MAX"
+            show-count
+            placeholder="请输入品牌名称"
+            @keydown.enter.prevent="onSubmit"
+          />
+        </n-form-item>
+        <n-form-item
+          label="备注"
+          path="remark"
+          :validation-status="fieldErrors.remark ? 'error' : undefined"
+          :feedback="fieldErrors.remark"
+        >
+          <n-input
+            v-model:value="form.remark"
+            type="textarea"
+            :maxlength="TEXT_LIMITS.remark"
+            show-count
+            placeholder="选填"
+          />
+        </n-form-item>
+        <n-alert
+          v-if="conflictError"
+          type="warning"
+          :bordered="false"
+        >
+          <div class="flex items-center justify-between gap-3">
+            <span>{{ conflictError }}</span>
+            <n-button
+              size="small"
+              type="primary"
+              :disabled="submitting"
+              @click="reloadAfterConflict"
+            >
+              重新加载最新数据
+            </n-button>
+          </div>
+        </n-alert>
+        <n-alert
+          v-else-if="formError"
+          type="error"
+          :bordered="false"
+        >
+          {{ formError }}
+        </n-alert>
+      </n-form>
+    </n-spin>
     <div class="mt-6 flex justify-end gap-2">
       <n-button
         :disabled="submitting"
@@ -122,7 +120,7 @@ import {
   NFormItem,
   NInput,
   NModal,
-  NText,
+  NSpin,
   type FormInst,
   type FormRules,
   type InputInst,

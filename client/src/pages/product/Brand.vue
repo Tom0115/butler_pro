@@ -62,7 +62,7 @@
         <template #status="{ row }">
           <n-tag
             :type="row.status === BRAND_STATUS.ENABLED ? 'success' : 'default'"
-            size="tiny"
+            size="small"
             :bordered="false"
           >
             {{ BRAND_STATUS_NAMES[row.status] }}
@@ -201,10 +201,18 @@ const listQueryParams = computed<BrandListQuery>(() => {
 const { data, isFetching, refetch } = useBrandList(listQueryParams);
 
 const rows = computed<BrandListRow[]>(() => data.value?.list ?? []);
-const total = computed(() => data.value?.total ?? 0);
+const total = ref(0);
 const hasActiveFilters = computed(() => keyword.value !== '' || status.value !== 'all');
 const emptyText = computed(() =>
   hasActiveFilters.value ? '未找到符合条件的品牌，请调整筛选条件' : '暂无品牌数据',
+);
+
+watch(
+  data,
+  (value) => {
+    if (value) total.value = value.total;
+  },
+  { immediate: true },
 );
 
 usePagination(page, pageSize, total);
