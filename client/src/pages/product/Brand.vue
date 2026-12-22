@@ -54,6 +54,8 @@
         row-key="id"
         caption="品牌列表"
         persistence-key="product.brand"
+        show-index
+        :start-index="startIndex"
         :data="rows"
         :columns="columns"
         :loading="isFetching"
@@ -202,6 +204,7 @@ const { data, isFetching, refetch } = useBrandList(listQueryParams);
 
 const rows = computed<BrandListRow[]>(() => data.value?.list ?? []);
 const total = ref(0);
+const startIndex = computed(() => (page.value - 1) * pageSize.value + 1);
 const hasActiveFilters = computed(() => keyword.value !== '' || status.value !== 'all');
 const emptyText = computed(() =>
   hasActiveFilters.value ? '未找到符合条件的品牌，请调整筛选条件' : '暂无品牌数据',
