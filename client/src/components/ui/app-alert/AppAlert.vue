@@ -1,12 +1,12 @@
 <template>
   <div
-    class="flex items-center gap-3 rounded-container border px-4 py-3 text-13 text-(--bp-ink-body)"
+    class="flex items-center gap-3 rounded-container border px-5 py-4 text-14 text-(--bp-ink-body)"
     :class="typeClasses.rootClass"
   >
     <app-icon
       v-if="showIcon"
       :name="typeClasses.iconName"
-      class="shrink-0 text-16"
+      class="shrink-0 text-20"
       :class="typeClasses.iconClass"
     />
     <div class="min-w-0 flex-1">

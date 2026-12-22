@@ -19,8 +19,8 @@
 
 ## 视觉契约
 
-- 根：`rounded-container border px-4 py-3 text-13 text-(--bp-ink-body)` + 类型对应的 `border-<type>-border bg-<type>-tint`
-- 图标：`text-16` + 类型对应的 `text-<type>`，走 `AppIcon` 注册表
+- 根：`rounded-container border px-5 py-4 text-14 text-(--bp-ink-body)` + 类型对应的 `border-<type>-border bg-<type>-tint`
+- 图标：`text-20` + 类型对应的 `text-<type>`，走 `AppIcon` 注册表
 - 不散写 hex / 任意值；类型映射禁止运行时拼接类名
 
 ## 操作区按钮规范
