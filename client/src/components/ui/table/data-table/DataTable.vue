@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="Row extends object">
-import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch, type CSSProperties } from 'vue';
 import { useEventListener, useResizeObserver } from '@vueuse/core';
 import { NCheckbox, NEmpty, NSpin } from 'naive-ui';
 import TableScrollbars from '../shared/TableScrollbars.vue';
@@ -384,17 +384,32 @@ watch(highlightEnabled, (enabled) => {
 watch([activeCell, highlightEnabled], syncActiveCellListeners);
 
 onBeforeUnmount(() => {
+  cancelPendingScrollRestore();
   if (!docListening) return;
   document.removeEventListener('pointerdown', onDocPointerDown, true);
   document.removeEventListener('keydown', onDocKeydown, true);
   docListening = false;
 });
 
+const scrollSnapshot = { top: 0, left: 0 };
+let restoreToken = 0;
+let restoreFrame: number | null = null;
+
+function cancelPendingScrollRestore(): void {
+  restoreToken += 1;
+  if (restoreFrame !== null) {
+    cancelAnimationFrame(restoreFrame);
+    restoreFrame = null;
+  }
+}
+
 function refreshEdges(): void {
   const el = wrapEl.value;
-  if (!el) return;
+  if (!el || !el.isConnected) return;
   scrolledX.value = el.scrollLeft > 0;
   atEndX.value = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+  scrollSnapshot.top = el.scrollTop;
+  scrollSnapshot.left = el.scrollLeft;
 }
 
 const dpr = ref(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
@@ -480,6 +495,52 @@ onMounted(() => {
   refreshGeometry();
 });
 
+function restoreScrollPosition(): void {
+  if (scrollSnapshot.top === 0 && scrollSnapshot.left === 0) return;
+  const target = { top: scrollSnapshot.top, left: scrollSnapshot.left };
+  cancelPendingScrollRestore();
+  const token = restoreToken;
+  const apply = (attempt: number): void => {
+    if (token !== restoreToken) return;
+    const el = wrapEl.value;
+    if (!el || !el.isConnected) return;
+    el.scrollTop = target.top;
+    el.scrollLeft = target.left;
+    const appliedTop = el.scrollTop;
+    const appliedLeft = el.scrollLeft;
+    const unresolved = target.top - appliedTop > 1 || target.left - appliedLeft > 1;
+    if (unresolved && attempt < 2) {
+      restoreFrame = requestAnimationFrame(() => {
+        restoreFrame = null;
+        apply(attempt + 1);
+      });
+      return;
+    }
+    scrollSnapshot.top = appliedTop;
+    scrollSnapshot.left = appliedLeft;
+  };
+  void nextTick(() => {
+    if (token !== restoreToken) return;
+    restoreFrame = requestAnimationFrame(() => {
+      restoreFrame = null;
+      apply(0);
+    });
+  });
+}
+
+onActivated(() => {
+  restoreScrollPosition();
+});
+
+onDeactivated(() => {
+  cancelPendingScrollRestore();
+  const el = wrapEl.value;
+  if (el?.isConnected) {
+    scrollSnapshot.top = el.scrollTop;
+    scrollSnapshot.left = el.scrollLeft;
+  }
+});
+
 const rowKeysSig = computed(() => JSON.stringify(rowEntries.value.map((entry) => entry.key)));
 const columnKeysSig = computed(() => JSON.stringify(layout.value.dataColumns.map((item) => item.key)));
 
@@ -496,8 +557,13 @@ const exposed = {
     return layout.value.dataColumns.map((item) => ({ key: item.key, title: item.title }));
   },
   scrollToTop(): void {
+    cancelPendingScrollRestore();
+    scrollSnapshot.top = 0;
     const el = wrapEl.value;
-    if (el) el.scrollTop = 0;
+    if (el) {
+      el.scrollTop = 0;
+      scrollSnapshot.left = el.scrollLeft;
+    }
   },
   clearActiveCell(): void {
     activeCell.value = null;
