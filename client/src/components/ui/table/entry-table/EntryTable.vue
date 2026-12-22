@@ -1290,8 +1290,8 @@ defineExpose(exposed);
       :note="summaryNote"
     />
     <suggest-layer
-      v-if="suggest.sgOpen.value && suggest.activeSuggest.value"
-      :suggest="suggest.activeSuggest.value as never"
+      v-if="suggest.activeSuggest.value ?? suggest.lastSuggest.value"
+      :suggest="(suggest.activeSuggest.value ?? suggest.lastSuggest.value) as never"
       :items="suggest.sgItems.value"
       :highlight="suggest.sgHighlight.value"
       :keyword="suggest.sgKeyword.value"
@@ -1300,6 +1300,7 @@ defineExpose(exposed);
       :scroll-request="suggest.sgScrollRequest.value"
       :selected-keys="suggest.sgSelectedKeys.value"
       :anchor="anchorEl"
+      :open="suggest.sgOpen.value"
       @hover="suggest.onHover"
       @pick="suggest.pickSuggest"
       @update:selected-keys="suggest.onSelectedKeysChange"

@@ -200,6 +200,46 @@ test('noInitialHighlight 结果到达仍发滚动请求且保持 -1 高亮', asy
   }
 });
 
+test('同步搜索在同一轮内直接产出结果，不进入加载态', () => {
+  const { suggest, cleanup } = createHarness();
+  try {
+    suggest.activateWithKeyword('一', true);
+    assert.equal(suggest.sgOpen.value, true);
+    assert.equal(suggest.sgLoading.value, false);
+    assert.equal(suggest.sgItems.value.length, 3);
+    assert.equal(suggest.sgHighlight.value, 0);
+  } finally {
+    cleanup();
+  }
+});
+
+test('输入达到最小长度立即打开并清空旧结果，防抖结束后才写入新结果', async () => {
+  const { suggest, cleanup } = createHarness();
+  try {
+    suggest.activateWithKeyword('一', true);
+    assert.equal(suggest.sgItems.value.length, 3);
+
+    suggest.onInput('二');
+    assert.equal(suggest.sgOpen.value, true);
+    assert.equal(suggest.sgLoading.value, true);
+    assert.deepEqual(suggest.sgItems.value, []);
+    assert.equal(suggest.sgKeyword.value, '二');
+    assert.equal(suggest.sgHighlight.value, -1);
+
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(suggest.sgLoading.value, true);
+    assert.deepEqual(suggest.sgItems.value, []);
+
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    await flushSearch();
+    assert.equal(suggest.sgLoading.value, false);
+    assert.equal(suggest.sgItems.value.length, 3);
+    assert.equal(suggest.sgHighlight.value, 0);
+  } finally {
+    cleanup();
+  }
+});
+
 test('多选：Ctrl+Space 勾选高亮行、普通空格不拦截、确认按结果顺序提交一次', async () => {
   const { suggest, picks, appliedCount, row, cleanup } = createMultipleHarness();
   try {

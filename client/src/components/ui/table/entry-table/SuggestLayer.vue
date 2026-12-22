@@ -38,6 +38,7 @@ const props = defineProps<{
   scrollRequest: number;
   selectedKeys?: readonly string[];
   anchor: HTMLElement | null;
+  open: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -64,6 +65,7 @@ const selectedKeys = computed<readonly string[]>(() => props.selectedKeys ?? [])
 const viewportWidth = ref(typeof window === 'undefined' ? 1024 : window.innerWidth);
 const anchorWidth = ref(0);
 const availableHeight = ref(600);
+const positioned = ref(false);
 
 const layout = computed(() =>
   resolveSuggestLayout({
@@ -233,6 +235,7 @@ function minUsableHeight(): number {
 }
 
 async function reposition(): Promise<void> {
+  if (!props.open) return;
   const floating = rootEl.value;
   const anchor = props.anchor;
   if (!floating || !anchor) return;
@@ -264,6 +267,7 @@ async function reposition(): Promise<void> {
   const top = `${Math.round(y)}px`;
   if (floating.style.left !== left) floating.style.left = left;
   if (floating.style.top !== top) floating.style.top = top;
+  positioned.value = true;
 }
 
 function startFollow(): void {
@@ -285,17 +289,22 @@ function stopFollow(): void {
 
 function onWindowResize(): void {
   syncMeasurements();
-  void reposition();
+  if (props.open) void reposition();
 }
 
 watch(
-  () => [props.anchor, rootEl.value] as const,
-  async () => {
+  () => [props.open, props.anchor, rootEl.value] as const,
+  async ([open, anchor, root]) => {
     currentSide = null;
+    positioned.value = false;
     positionSeq += 1;
+    if (!open || !anchor || !root) {
+      stopFollow();
+      return;
+    }
     syncMeasurements();
     await nextTick();
-    if (rootEl.value && props.anchor) startFollow();
+    if (props.open && rootEl.value && props.anchor) startFollow();
     else stopFollow();
   },
   { immediate: true, flush: 'post' },
@@ -304,7 +313,7 @@ watch(
 watch(
   layoutGeometryKey,
   () => {
-    void reposition();
+    if (props.open) void reposition();
   },
   { flush: 'post' },
 );
@@ -391,7 +400,7 @@ onBeforeUnmount(() => {
     <div
       ref="rootEl"
       class="pt-suggest"
-      :class="{ 'is-table': layout.variant === 'table' }"
+      :class="{ 'is-table': layout.variant === 'table', 'is-hidden': !open || !positioned }"
       :style="rootStyle"
       @mousedown.prevent
     >

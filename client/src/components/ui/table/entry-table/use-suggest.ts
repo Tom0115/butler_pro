@@ -55,6 +55,16 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     return deps.columnOf(active.key)?.suggest ?? null;
   });
 
+  const lastSuggest = shallowRef<EntrySuggestConfig<unknown, Row> | null>(null);
+
+  watch(
+    activeSuggest,
+    (cfg) => {
+      if (cfg) lastSuggest.value = cfg;
+    },
+    { immediate: true, flush: 'sync' },
+  );
+
   const activeMultiple = computed(
     () => activeSuggest.value?.selectionMode === 'multiple',
   );
@@ -123,6 +133,12 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
       return;
     }
     sgSelectedKeys.value = [];
+    sgItems.value = [];
+    sgHighlight.value = -1;
+    sgKeyword.value = keywordText;
+    sgTruncated.value = false;
+    sgLoading.value = true;
+    openSuggest();
     sgSeq += 1;
     sgReq = {
       cfg,
@@ -253,11 +269,17 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     openSuggest();
     let items: unknown[];
     try {
-      items = await req.cfg.search(req.keyword, {
+      const outcome = req.cfg.search(req.keyword, {
         row: req.row,
         rowKey: req.rowKey,
         columnKey: req.columnKey,
       });
+      const thenable =
+        outcome != null &&
+        typeof (outcome as PromiseLike<unknown>).then === 'function';
+      items = thenable
+        ? await (outcome as PromiseLike<unknown[]>)
+        : (outcome as unknown[]);
     } catch {
       items = [];
     }
@@ -397,6 +419,7 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     sgScrollRequest,
     sgSelectedKeys,
     activeSuggest,
+    lastSuggest,
     onInput,
     onHover,
     onSelectedKeysChange,
