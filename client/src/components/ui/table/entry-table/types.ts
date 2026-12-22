@@ -42,6 +42,8 @@ export interface EntrySuggestSearchContext<Row extends object> {
 
 export type EntrySuggestSelectionMode = 'single' | 'multiple';
 
+export type EntrySuggestSelectionCapability = EntrySuggestSelectionMode | 'both';
+
 interface EntrySuggestBaseConfig<Item, Row extends object> {
   search(keyword: string, ctx: EntrySuggestSearchContext<Row>): Item[] | Promise<Item[]>;
   render?(item: Item): VNodeChild;
@@ -59,17 +61,57 @@ interface EntrySuggestBaseConfig<Item, Row extends object> {
 export type EntrySuggestConfig<Item = unknown, Row extends object = never> =
   | (EntrySuggestBaseConfig<Item, Row> & {
       selectionMode?: 'single';
+      defaultMode?: 'single';
       onPick(item: Item, ctx: EntrySuggestPickContext<Row>): void;
       onPickMany?: never;
       pickJumpTo?: string;
     })
   | (EntrySuggestBaseConfig<Item, Row> & {
       selectionMode: 'multiple';
+      defaultMode?: 'multiple';
       itemKey(item: Item): string;
       onPickMany(items: Item[], ctx: EntrySuggestPickContext<Row>): EntrySuggestPickFocus | void;
       onPick?: never;
       pickJumpTo?: never;
+    })
+  | (EntrySuggestBaseConfig<Item, Row> & {
+      selectionMode: 'both';
+      defaultMode?: EntrySuggestSelectionMode;
+      itemKey(item: Item): string;
+      onPick(item: Item, ctx: EntrySuggestPickContext<Row>): void;
+      onPickMany(items: Item[], ctx: EntrySuggestPickContext<Row>): EntrySuggestPickFocus | void;
+      pickJumpTo?: string;
     });
+
+export interface EntrySuggestModeConfig {
+  single: boolean;
+  multiple: boolean;
+  switchable: boolean;
+  defaultMode: EntrySuggestSelectionMode;
+}
+
+export function resolveSuggestModeConfig(
+  source:
+    | {
+        selectionMode?: EntrySuggestSelectionCapability;
+        defaultMode?: EntrySuggestSelectionMode;
+      }
+    | null
+    | undefined,
+): EntrySuggestModeConfig {
+  if (source?.selectionMode === 'multiple') {
+    return { single: false, multiple: true, switchable: false, defaultMode: 'multiple' };
+  }
+  if (source?.selectionMode === 'both') {
+    return {
+      single: true,
+      multiple: true,
+      switchable: true,
+      defaultMode: source.defaultMode === 'multiple' ? 'multiple' : 'single',
+    };
+  }
+  return { single: true, multiple: false, switchable: false, defaultMode: 'single' };
+}
 
 export interface EntryColumn<Row extends object> extends DataTableColumn<Row> {
   key: EntryColumnKey<Row>;
@@ -103,15 +145,19 @@ export interface EntryActiveCell {
 export function defineSuggest<Item, Row extends object>(
   config: EntrySuggestConfig<Item, Row>,
 ): EntrySuggestConfig<Item, Row> {
-  if (config.selectionMode === 'multiple') {
+  const mode = config.selectionMode;
+  if (mode === 'multiple' || mode === 'both') {
     if (typeof config.itemKey !== 'function') {
-      console.error('[suggest] multiple 模式必须提供 itemKey');
+      console.error('[suggest] 支持多选时必须提供 itemKey');
     }
     if (typeof config.onPickMany !== 'function') {
-      console.error('[suggest] multiple 模式必须提供 onPickMany');
+      console.error('[suggest] 支持多选时必须提供 onPickMany');
     }
-  } else if (typeof config.onPick !== 'function') {
-    console.error('[suggest] single 模式必须提供 onPick');
+  }
+  if (mode !== 'multiple') {
+    if (typeof config.onPick !== 'function') {
+      console.error('[suggest] 支持单选时必须提供 onPick');
+    }
   }
   return config;
 }

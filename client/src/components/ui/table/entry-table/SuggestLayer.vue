@@ -11,7 +11,7 @@ import {
   type FunctionalComponent,
 } from 'vue';
 import { autoUpdate, computePosition, offset, shift } from '@floating-ui/dom';
-import { NButton, NEmpty } from 'naive-ui';
+import { NButton, NCheckbox, NEmpty } from 'naive-ui';
 import DataTable from '../data-table/DataTable.vue';
 import type { DataTableColumn } from '../data-table/types';
 import { highlightText, splitKeywords } from './highlight';
@@ -24,7 +24,7 @@ import { resolveSuggestStripLane, suggestConfig } from './suggest-config';
 import { resolveSuggestHeight, resolveSuggestLayout } from './suggest-layout';
 import { resolveSuggestPlacement } from './suggest-placement';
 import { resolveSuggestTableScrollTop } from './suggest-scroll';
-import type { EntrySuggestColumn, EntrySuggestConfig } from './types';
+import type { EntrySuggestColumn, EntrySuggestConfig, EntrySuggestSelectionMode } from './types';
 
 defineOptions({ name: 'EntrySuggestLayer' });
 
@@ -39,12 +39,14 @@ const props = defineProps<{
   selectedKeys?: readonly string[];
   anchor: HTMLElement | null;
   open: boolean;
+  mode: EntrySuggestSelectionMode;
 }>();
 
 const emit = defineEmits<{
   hover: [index: number];
   pick: [index: number];
   'update:selectedKeys': [keys: string[]];
+  'update:mode': [mode: EntrySuggestSelectionMode];
   toggleRow: [key: string];
   confirm: [];
 }>();
@@ -58,9 +60,8 @@ interface SuggestRow {
 const rootEl = ref<HTMLElement | null>(null);
 const tokens = computed(() => splitKeywords(props.keyword));
 const columns = computed<EntrySuggestColumn[]>(() => props.suggest?.columns ?? []);
-const isMultiple = computed(
-  () => props.suggest?.selectionMode === 'multiple' && columns.value.length > 0,
-);
+const modeSwitchable = computed(() => props.suggest?.selectionMode === 'both');
+const isMultiple = computed(() => props.mode === 'multiple');
 const selectedKeys = computed<readonly string[]>(() => props.selectedKeys ?? []);
 const viewportWidth = ref(typeof window === 'undefined' ? 1024 : window.innerWidth);
 const anchorWidth = ref(0);
@@ -77,7 +78,8 @@ const layout = computed(() =>
     loading: props.loading,
     truncated: props.truncated,
     stacked: columns.value.some((column) => column.secondary != null),
-    selectionMode: isMultiple.value ? 'multiple' : 'single',
+    selectionMode: props.mode,
+    modeSwitchable: modeSwitchable.value,
   }),
 );
 
@@ -155,6 +157,25 @@ function onRowClick(row: SuggestRow, index: number): void {
   emit('pick', index);
 }
 
+function itemKeyAt(item: unknown, index: number): string {
+  return resolveSuggestItemKey(props.suggest?.itemKey, item, index);
+}
+
+function onListRowClick(index: number): void {
+  const item = props.items[index];
+  if (item === undefined) return;
+  if (isMultiple.value) {
+    emit('toggleRow', itemKeyAt(item, index));
+    return;
+  }
+  emit('pick', index);
+}
+
+function onModeChange(checked: boolean): void {
+  if (!modeSwitchable.value) return;
+  emit('update:mode', checked ? 'multiple' : 'single');
+}
+
 function onSelectedKeysUpdate(keys: string[]): void {
   emit('update:selectedKeys', keys);
 }
@@ -187,6 +208,12 @@ const rootStyle = computed<CSSProperties>(() => {
 const multiFooterText = computed(() => {
   const base = `已选 ${selectedKeys.value.length} 项 · Ctrl+Space 勾选 · Enter 确认 · Esc 取消`;
   return props.truncated ? `${base} · 仅显示前 ${props.items.length} 条` : base;
+});
+
+const singleFooterText = computed(() => {
+  if (props.truncated) return `已显示前 ${props.items.length} 条，继续输入缩小范围`;
+  if (modeSwitchable.value) return '单选模式 · 点击或 Enter 选择 · Esc 取消';
+  return `已显示前 ${props.items.length} 条，继续输入缩小范围`;
 });
 
 const SUGGEST_OFFSET = 6;
@@ -504,13 +531,21 @@ onBeforeUnmount(() => {
           <template v-else>
             <div
               v-for="(item, index) in items"
-              :key="suggest?.itemKey ? suggest.itemKey(item) : index"
+              :key="itemKeyAt(item, index)"
               class="pt-suggest-item"
-              :class="{ 'is-highlight': index === highlight }"
+              :class="{ 'is-highlight': index === highlight, 'is-multi': isMultiple }"
               @mouseenter="onHoverRow(index)"
-              @click="emit('pick', index)"
+              @click="onListRowClick(index)"
             >
-              <suggest-item-view :item="item" />
+              <n-checkbox
+                v-if="isMultiple"
+                :checked="selectedKeys.includes(itemKeyAt(item, index))"
+                @update:checked="emit('toggleRow', itemKeyAt(item, index))"
+                @click.stop
+              />
+              <span class="pt-suggest-item-body">
+                <suggest-item-view :item="item" />
+              </span>
             </div>
           </template>
         </template>
@@ -520,20 +555,28 @@ onBeforeUnmount(() => {
         class="pt-suggest-footer"
         :class="{ 'is-multiple': isMultiple }"
       >
-        <template v-if="isMultiple">
-          <span class="pt-suggest-footer-text">{{ multiFooterText }}</span>
-          <n-button
-            size="tiny"
-            type="primary"
-            :disabled="selectedKeys.length === 0"
-            @click="emit('confirm')"
+        <div class="pt-suggest-footer-left">
+          <n-checkbox
+            v-if="modeSwitchable"
+            size="small"
+            :checked="isMultiple"
+            @update:checked="onModeChange"
           >
-            确认 ({{ selectedKeys.length }})
-          </n-button>
-        </template>
-        <template v-else>
-          已显示前 {{ items.length }} 条，继续输入缩小范围
-        </template>
+            多选
+          </n-checkbox>
+          <span class="pt-suggest-footer-text">
+            {{ isMultiple ? multiFooterText : singleFooterText }}
+          </span>
+        </div>
+        <n-button
+          v-if="isMultiple"
+          size="tiny"
+          type="primary"
+          :disabled="loading || selectedKeys.length === 0"
+          @click="emit('confirm')"
+        >
+          确认 ({{ selectedKeys.length }})
+        </n-button>
       </div>
     </div>
   </Teleport>

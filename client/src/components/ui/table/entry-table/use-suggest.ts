@@ -1,11 +1,13 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue';
 import { isBaselineValue } from './cell-value';
 import { resolveSuggestItemKey } from './suggest-columns';
+import { resolveSuggestModeConfig } from './types';
 import type {
   EntryActiveCell,
   EntryColumn,
   EntrySuggestConfig,
   EntrySuggestPickContext,
+  EntrySuggestSelectionMode,
 } from './types';
 
 const SG_MAX_ITEMS = 100;
@@ -28,7 +30,7 @@ export interface SuggestDeps<Row extends object> {
   movePrev: (current: EntryActiveCell) => void;
   jumpTo: (current: EntryActiveCell, key: string) => boolean;
   applyPickMany: (
-    cfg: Extract<EntrySuggestConfig<unknown, Row>, { selectionMode: 'multiple' }>,
+    cfg: Extract<EntrySuggestConfig<unknown, Row>, { selectionMode: 'multiple' | 'both' }>,
     items: unknown[],
     context: EntrySuggestPickContext<Row>,
   ) => void;
@@ -43,6 +45,7 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
   const sgTruncated = ref(false);
   const sgScrollRequest = ref(0);
   const sgSelectedKeys = ref<string[]>([]);
+  const sgMode = ref<EntrySuggestSelectionMode>('single');
 
   let sgTimer = 0;
   let sgReq: SuggestRequest<Row> | null = null;
@@ -63,10 +66,6 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
       if (cfg) lastSuggest.value = cfg;
     },
     { immediate: true, flush: 'sync' },
-  );
-
-  const activeMultiple = computed(
-    () => activeSuggest.value?.selectionMode === 'multiple',
   );
 
   function clearTimer(): void {
@@ -91,6 +90,7 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     sgKeyword.value = '';
     sgTruncated.value = false;
     sgSelectedKeys.value = [];
+    sgMode.value = 'single';
   }
 
   function closeSuggest(): void {
@@ -132,6 +132,8 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
       closeSuggest();
       return;
     }
+    const wasOpen = sgOpen.value;
+    if (!wasOpen) sgMode.value = resolveSuggestModeConfig(cfg).defaultMode;
     sgSelectedKeys.value = [];
     sgItems.value = [];
     sgHighlight.value = -1;
@@ -195,8 +197,20 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     setSelectedKeys(keys);
   }
 
+  function setMode(mode: EntrySuggestSelectionMode): void {
+    const cfg = activeSuggest.value;
+    if (!sgOpen.value || !cfg) return;
+    const modes = resolveSuggestModeConfig(cfg);
+    if (mode === 'multiple' && !modes.multiple) return;
+    if (mode === 'single' && !modes.single) return;
+    if (sgMode.value === mode) return;
+    sgMode.value = mode;
+    sgSelectedKeys.value = [];
+    sgPickOnArrive = null;
+  }
+
   function toggleSelectedKey(key: string): void {
-    if (!sgOpen.value || !activeMultiple.value) return;
+    if (!sgOpen.value || sgMode.value !== 'multiple') return;
     const target = String(key);
     if (sgSelectedKeys.value.includes(target)) {
       setSelectedKeys(sgSelectedKeys.value.filter((candidate) => candidate !== target));
@@ -206,7 +220,7 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
   }
 
   function toggleHighlightedSelection(): void {
-    if (!sgOpen.value || sgLoading.value || !activeMultiple.value) return;
+    if (!sgOpen.value || sgLoading.value || sgMode.value !== 'multiple') return;
     const index = sgHighlight.value;
     if (index < 0 || index >= sgItems.value.length) return;
     const key = itemKeyOf(activeSuggest.value, sgItems.value[index], index);
@@ -231,11 +245,11 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
   function confirmMulti(): boolean {
     const active = deps.activeCell.value;
     const cfg = activeSuggest.value;
-    if (!sgOpen.value || !active || !cfg || cfg.selectionMode !== 'multiple') return false;
+    if (!sgOpen.value || !active || !cfg || sgMode.value !== 'multiple') return false;
+    if (cfg.selectionMode !== 'multiple' && cfg.selectionMode !== 'both') return false;
     if (sgLoading.value) return false;
     const items = selectedItems();
     if (items.length === 0) return false;
-    if (typeof cfg.onPickMany !== 'function') return false;
     const row = deps.rowOf(active.rowKey);
     if (!row) return false;
     const context = {
@@ -326,7 +340,7 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
       }
       return true;
     }
-    const multiple = activeMultiple.value;
+    const multiple = sgMode.value === 'multiple';
     if (
       multiple &&
       sgOpen.value &&
@@ -380,7 +394,8 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     const cfg = activeSuggest.value;
     const item = sgItems.value[index];
     if (!active || !cfg || item === undefined) return;
-    if (cfg.selectionMode === 'multiple') return;
+    if (sgMode.value === 'multiple') return;
+    if (cfg.selectionMode === 'multiple' || typeof cfg.onPick !== 'function') return;
     const row = deps.rowOf(active.rowKey);
     if (!row) return;
     const context = {
@@ -418,8 +433,10 @@ export function useSuggest<Row extends object>(deps: SuggestDeps<Row>) {
     sgTruncated,
     sgScrollRequest,
     sgSelectedKeys,
+    sgMode,
     activeSuggest,
     lastSuggest,
+    setMode,
     onInput,
     onHover,
     onSelectedKeysChange,

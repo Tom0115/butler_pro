@@ -174,12 +174,6 @@
         >
           重置列宽
         </n-button>
-        <n-button
-          size="tiny"
-          @click="multiSuggestEnabled = !multiSuggestEnabled"
-        >
-          候选模式：{{ multiSuggestEnabled ? '多选' : '单选' }}
-        </n-button>
         <n-text
           depth="3"
           class="text-12"
@@ -191,7 +185,7 @@
         depth="3"
         class="text-12"
       >
-        候选测试：开关（>100 条截断） · 电缆（20 条滚动） · 超长（省略） · 慢（加载骨架） · zzzz（空态） · 当前{{ multiSuggestEnabled ? '多选（Ctrl+Space 勾选 / Enter 确认）' : '单选' }}
+        候选测试：开关（>100 条截断） · 电缆（20 条滚动） · 超长（省略） · 慢（加载骨架） · zzzz（空态） · 底部栏可切换单选/多选（默认单选；多选支持 Ctrl+Space 勾选 / Enter 确认）
       </n-text>
       <entry-table
         ref="entryRef"
@@ -603,21 +597,13 @@ function fillProductLine(row: DemoLine, item: DemoProduct): void {
 const productSuggest = defineSuggest<DemoProduct, DemoLine>({
   search: searchProductPool,
   itemKey: (item) => item.id,
+  selectionMode: 'both',
   persistenceKey: 'dev.product-suggest',
   columns: productSuggestColumns,
   onPick(item, ctx) {
     fillProductLine(ctx.row, item);
     lineOps.ensureTailBlank();
   },
-  pickJumpTo: 'qty',
-});
-
-const multiProductSuggest = defineSuggest<DemoProduct, DemoLine>({
-  search: searchProductPool,
-  itemKey: (item) => item.id,
-  selectionMode: 'multiple',
-  persistenceKey: 'dev.product-suggest',
-  columns: productSuggestColumns,
   onPickMany(items, ctx) {
     let currentKey = ctx.rowKey;
     let currentRow = ctx.row;
@@ -643,6 +629,7 @@ const multiProductSuggest = defineSuggest<DemoProduct, DemoLine>({
     if (!nextLine) return;
     return { rowKey: String(nextLine.key), columnKey: 'name' };
   },
+  pickJumpTo: 'qty',
 });
 
 function recalcRow(row: DemoLine): void {
@@ -728,16 +715,9 @@ const lineColumns: EntryColumn<DemoLine>[] = [
 ];
 
 const hiddenEntryKeys = ref<Set<string>>(new Set());
-const multiSuggestEnabled = ref(true);
 
 const visibleLineColumns = computed(() =>
-  lineColumns
-    .filter((column) => !hiddenEntryKeys.value.has(String(column.key)))
-    .map((column) =>
-      String(column.key) === 'name' && multiSuggestEnabled.value
-        ? { ...column, suggest: multiProductSuggest }
-        : column,
-    ),
+  lineColumns.filter((column) => !hiddenEntryKeys.value.has(String(column.key))),
 );
 
 const entryPanelColumns = computed<TablePanelColumn[]>(() =>

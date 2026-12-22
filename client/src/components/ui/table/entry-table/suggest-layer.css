@@ -101,6 +101,14 @@
   gap: 12px;
 }
 
+.pt-suggest-footer-left {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .pt-suggest-footer-text {
   flex: 1 1 auto;
   min-width: 0;
@@ -128,6 +136,20 @@
 
 .pt-suggest-item.is-skel {
   cursor: default;
+}
+
+.pt-suggest-item.is-multi {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pt-suggest-item-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pt-suggest :deep(.pt-table tbody tr) {

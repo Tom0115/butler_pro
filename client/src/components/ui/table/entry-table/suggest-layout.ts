@@ -21,6 +21,7 @@ export interface SuggestLayoutInput {
   truncated?: boolean;
   stacked?: boolean;
   selectionMode?: 'single' | 'multiple';
+  modeSwitchable?: boolean;
 }
 
 export type SuggestContentKind = 'items' | 'empty' | 'loading';
@@ -83,7 +84,8 @@ export function resolveSuggestLayout(
   const columns = input.columns ?? [];
   const variant: 'table' | 'list' = columns.length > 0 ? 'table' : 'list';
   const isTable = variant === 'table';
-  const isMultiple = isTable && input.selectionMode === 'multiple';
+  const isMultiple = input.selectionMode === 'multiple';
+  const reserveSelectionLane = isTable && (isMultiple || input.modeSwitchable === true);
   const viewportWidth =
     Number.isFinite(input.viewportWidth) && input.viewportWidth > 0
       ? Math.floor(input.viewportWidth)
@@ -102,7 +104,7 @@ export function resolveSuggestLayout(
         (sum, column) => sum + preferredColumnWidth(column.width, table.columnDefaultWidth),
         0,
       ) +
-      (isMultiple ? SELECTION_COLUMN_WIDTH : 0) +
+      (reserveSelectionLane ? SELECTION_COLUMN_WIDTH : 0) +
       panel.border +
       resolveSuggestStripLane(table);
     const desired = hasConfigWidth
@@ -150,7 +152,9 @@ export function resolveSuggestLayout(
         ? skeletonRows * rowHeight
         : visibleRows * rowHeight;
   const footerVisible =
-    contentKind === 'items' && (input.truncated === true || isMultiple);
+    input.modeSwitchable === true
+      ? true
+      : contentKind === 'items' && (input.truncated === true || isMultiple);
   const footerHeight = footerVisible
     ? isTable
       ? table.footerHeight

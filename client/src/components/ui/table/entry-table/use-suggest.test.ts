@@ -46,7 +46,7 @@ function createHarness(noInitialHighlight = false) {
     movePrev() {},
     jumpTo: () => false,
     applyPickMany(cfg, items, context) {
-      if (cfg.selectionMode === 'multiple') cfg.onPickMany(items, context);
+      cfg.onPickMany(items, context);
     },
   });
   return {
@@ -115,6 +115,66 @@ function createMultipleHarness() {
     picks,
     appliedCount: () => appliedCount,
     row,
+    cleanup() {
+      suggest.closeSuggest();
+      if (previousWindow === undefined) delete globalState.window;
+      else globalState.window = previousWindow;
+    },
+  };
+}
+
+function createBothHarness() {
+  const globalState = globalThis as { window?: unknown };
+  const previousWindow = globalState.window;
+  globalState.window = {
+    addEventListener() {},
+    removeEventListener() {},
+    setTimeout,
+    clearTimeout,
+  };
+  const activeCell = ref<EntryActiveCell | null>({ rowKey: 'r1', key: 'name' });
+  const row: Row = { name: '' };
+  const singlePicks: MultiItem[] = [];
+  const manyPicks: MultiItem[][] = [];
+  let appliedCount = 0;
+  const config: EntrySuggestConfig<MultiItem, Row> = {
+    selectionMode: 'both',
+    search: () => [
+      { id: 'a', name: '一' },
+      { id: 'b', name: '二' },
+      { id: 'c', name: '三' },
+    ],
+    itemKey: (item) => item.id,
+    debounce: 0,
+    onPick(item) {
+      singlePicks.push(item);
+    },
+    onPickMany(items) {
+      manyPicks.push([...items]);
+    },
+  };
+  const column = {
+    key: 'name',
+    title: '名称',
+    suggest: config,
+  } as unknown as EntryColumn<Row>;
+  const suggest = useSuggest<Row>({
+    activeCell,
+    rowOf: (rowKey) => (rowKey === 'r1' ? row : undefined),
+    columnOf: (key) => (key === 'name' ? column : undefined),
+    moveNext() {},
+    movePrev() {},
+    jumpTo: () => false,
+    applyPickMany(cfg, items, context) {
+      appliedCount += 1;
+      cfg.onPickMany(items, context);
+    },
+  });
+  return {
+    suggest,
+    singlePicks,
+    manyPicks,
+    appliedCount: () => appliedCount,
     cleanup() {
       suggest.closeSuggest();
       if (previousWindow === undefined) delete globalState.window;
@@ -235,6 +295,42 @@ test('输入达到最小长度立即打开并清空旧结果，防抖结束后�
     assert.equal(suggest.sgLoading.value, false);
     assert.equal(suggest.sgItems.value.length, 3);
     assert.equal(suggest.sgHighlight.value, 0);
+  } finally {
+    cleanup();
+  }
+});
+
+test('both 配置默认单选，面板内切多选后按多选提交，重开恢复默认单选', () => {
+  const { suggest, singlePicks, manyPicks, appliedCount, cleanup } = createBothHarness();
+  try {
+    suggest.activateWithKeyword('一', true);
+    assert.equal(suggest.sgMode.value, 'single');
+    suggest.toggleSelectedKey('a');
+    assert.deepEqual(suggest.sgSelectedKeys.value, []);
+    assert.equal(suggest.confirmMulti(), false);
+
+    suggest.pickSuggest(0);
+    assert.equal(singlePicks.length, 1);
+    assert.equal(singlePicks[0]?.id, 'a');
+    assert.equal(suggest.sgOpen.value, false);
+
+    suggest.activateWithKeyword('一', true);
+    assert.equal(suggest.sgMode.value, 'single');
+    suggest.setMode('multiple');
+    assert.equal(suggest.sgMode.value, 'multiple');
+    suggest.toggleSelectedKey('b');
+    suggest.toggleSelectedKey('a');
+    assert.equal(suggest.confirmMulti(), true);
+    assert.equal(appliedCount(), 1);
+    assert.deepEqual(manyPicks[0]?.map((item) => item.id), ['a', 'b']);
+    assert.equal(suggest.sgMode.value, 'single');
+
+    suggest.activateWithKeyword('一', true);
+    suggest.setMode('multiple');
+    suggest.toggleSelectedKey('a');
+    suggest.setMode('single');
+    assert.deepEqual(suggest.sgSelectedKeys.value, []);
+    assert.equal(suggest.confirmMulti(), false);
   } finally {
     cleanup();
   }

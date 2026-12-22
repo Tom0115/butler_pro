@@ -452,7 +452,64 @@ test('多选模式增加选择列宽度、footer 恒显且高度预算量化', (
     selectionMode: 'multiple',
   });
   assert.equal(list.variant, 'list');
-  assert.equal(list.footerVisible, false);
+  assert.equal(list.footerVisible, true);
+});
+
+test('可切换模式始终预留选择列宽度并恒显 footer，加载/空态也稳定', () => {
+  const demoColumns = [
+    { width: 180 },
+    { width: 180 },
+    { width: 72 },
+    { width: 96 },
+    { width: 96 },
+    { width: 176 },
+  ];
+  const single = resolveSuggestLayout(
+    baseTableInput({
+      columns: demoColumns,
+      itemCount: 20,
+      selectionMode: 'single',
+      modeSwitchable: true,
+    }),
+  );
+  const multiple = resolveSuggestLayout(
+    baseTableInput({
+      columns: demoColumns,
+      itemCount: 20,
+      selectionMode: 'multiple',
+      modeSwitchable: true,
+    }),
+  );
+  assert.equal(
+    single.width,
+    expectedTableWidth(800, undefined, 1280, SELECTION_COLUMN_WIDTH),
+  );
+  assert.equal(multiple.width, single.width);
+  assert.equal(single.footerVisible, true);
+  assert.equal(multiple.footerVisible, true);
+  assert.equal(single.nominalPanelHeight, multiple.nominalPanelHeight);
+
+  const loading = resolveSuggestLayout(
+    baseTableInput({
+      columns: demoColumns,
+      itemCount: 0,
+      loading: true,
+      selectionMode: 'single',
+      modeSwitchable: true,
+    }),
+  );
+  const empty = resolveSuggestLayout(
+    baseTableInput({
+      columns: demoColumns,
+      itemCount: 0,
+      selectionMode: 'multiple',
+      modeSwitchable: true,
+    }),
+  );
+  assert.equal(loading.footerVisible, true);
+  assert.equal(empty.footerVisible, true);
+  assert.equal(loading.footerHeight, TABLE.footerHeight);
+  assert.equal(empty.footerHeight, TABLE.footerHeight);
 });
 
 test('resolveSuggestHeight 表格 loading 量化、empty 与列表保持原行为', () => {
