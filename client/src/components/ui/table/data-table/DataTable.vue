@@ -4,6 +4,7 @@ import { useEventListener, useResizeObserver } from '@vueuse/core';
 import { NCheckbox, NEmpty, NSpin } from 'naive-ui';
 import TableScrollbars from '../shared/TableScrollbars.vue';
 import ColumnSettings from '../shared/ColumnSettings.vue';
+import { resolveScrollEdges } from '../shared/scrollbar';
 import {
   INDEX_COLUMN_WIDTH,
   SELECTION_COLUMN_WIDTH,
@@ -406,8 +407,13 @@ function cancelPendingScrollRestore(): void {
 function refreshEdges(): void {
   const el = wrapEl.value;
   if (!el || !el.isConnected) return;
-  scrolledX.value = el.scrollLeft > 0;
-  atEndX.value = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+  const edges = resolveScrollEdges({
+    offset: el.scrollLeft,
+    viewport: el.clientWidth,
+    content: el.scrollWidth,
+  });
+  scrolledX.value = edges.scrolled;
+  atEndX.value = edges.atEnd;
   scrollSnapshot.top = el.scrollTop;
   scrollSnapshot.left = el.scrollLeft;
 }
@@ -488,7 +494,10 @@ function refreshAllScrollbars(): void {
 }
 watch(
   () => [layout.value.totalWidth, props.scrollbarMode] as const,
-  refreshAllScrollbars,
+  () => {
+    refreshEdges();
+    refreshAllScrollbars();
+  },
   { flush: 'post' },
 );
 onMounted(() => {
@@ -573,6 +582,8 @@ const exposed = {
     if (el) {
       el.scrollTop = 0;
       scrollSnapshot.left = el.scrollLeft;
+      refreshEdges();
+      refreshAllScrollbars();
     }
   },
   clearActiveCell(): void {

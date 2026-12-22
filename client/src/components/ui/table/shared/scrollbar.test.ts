@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MIN_SCROLLBAR_THUMB,
+  resolveScrollEdges,
   scrollForThumbOffset,
   scrollThumbGeometry,
   thumbOffsetForPointer,
@@ -75,4 +76,27 @@ test('scrollForThumbOffset 与 thumbOffsetForPointer 互逆并钳制边界', () 
     scrollForThumbOffset({ viewport: 300, content: 300, offset: 0, track: 200 }, 50),
     0,
   );
+});
+
+test('resolveScrollEdges 与滚动条共用 1px 有效溢出阈值', () => {
+  assert.deepEqual(resolveScrollEdges({ offset: 0, viewport: 200, content: 200 }), {
+    scrolled: false,
+    atEnd: true,
+  });
+  assert.deepEqual(resolveScrollEdges({ offset: 0.8, viewport: 1258, content: 1259 }), {
+    scrolled: false,
+    atEnd: true,
+  });
+  assert.deepEqual(resolveScrollEdges({ offset: 0, viewport: 200, content: 500 }), {
+    scrolled: false,
+    atEnd: false,
+  });
+  assert.deepEqual(resolveScrollEdges({ offset: 100, viewport: 200, content: 500 }), {
+    scrolled: true,
+    atEnd: false,
+  });
+  assert.deepEqual(resolveScrollEdges({ offset: 299, viewport: 200, content: 500 }), {
+    scrolled: true,
+    atEnd: true,
+  });
 });
