@@ -1,4 +1,4 @@
-import { HOME_ROUTE_KEY, ROUTE_DEFS } from '@/app/route-defs';
+import { APP_ROUTES, HOME_ROUTE_KEY } from '@/app/route-manifest';
 
 export interface TabRecord {
   fullPath: string;
@@ -71,8 +71,8 @@ export function discardTargetOf(tab: TabRecord): TabDiscardTarget {
 }
 
 export function createHomeTab(): TabRecord {
-  const home = ROUTE_DEFS[HOME_ROUTE_KEY];
-  return { fullPath: home.path, cacheName: HOME_ROUTE_KEY, title: home.title, affix: true };
+  const home = APP_ROUTES[HOME_ROUTE_KEY];
+  return { fullPath: home.path, cacheName: HOME_ROUTE_KEY, title: home.title, affix: home.affix };
 }
 
 export function cacheNameOf(route: TabRouteInput): string {

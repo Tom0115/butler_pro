@@ -1,7 +1,5 @@
 import { isNavActionId } from './actions';
 import { isNavBadgeToken, type NavEntry, type NavPage, type NavSection } from './types';
-import type { RouteDefTable } from '../route-defs.validation';
-import { ROUTE_DEFS } from '../route-defs';
 
 export type NavProblemCode =
   | 'duplicate-key'
@@ -26,12 +24,13 @@ function assertNever(value: never): never {
 
 export function validateNavRegistry(
   entries: readonly NavEntry[],
-  routeDefs: RouteDefTable = ROUTE_DEFS,
+  navRoutes: readonly string[],
 ): NavProblem[] {
   const problems: NavProblem[] = [];
   const add = (code: NavProblemCode, message: string) => problems.push({ code, message });
   const keys = new Set<string>();
   const liveRoutes = new Set<string>();
+  const knownRoutes = new Set(navRoutes);
 
   const claim = (key: string, where: string) => {
     if (keys.has(key)) add('duplicate-key', `导航 key 重复: ${key}（${where}）`);
@@ -40,8 +39,8 @@ export function validateNavRegistry(
 
   const claimRoute = (route: string, where: string) => {
     claim(route, where);
-    if (!Object.hasOwn(routeDefs, route)) {
-      add('unknown-route', `未知路由: ${String(route)}（${where}）`);
+    if (!knownRoutes.has(route)) {
+      add('unknown-route', `未知或非导航路由: ${String(route)}（${where}）`);
     } else if (liveRoutes.has(route)) {
       add('duplicate-route', `路由重复挂载: ${route}（${where}）`);
     }
@@ -86,7 +85,7 @@ export function validateNavRegistry(
 
   for (const entry of entries) visitEntry(entry);
 
-  for (const routeKey of Object.keys(routeDefs)) {
+  for (const routeKey of navRoutes) {
     if (!liveRoutes.has(routeKey)) add('missing-route', `路由未挂载到导航: ${routeKey}`);
   }
 

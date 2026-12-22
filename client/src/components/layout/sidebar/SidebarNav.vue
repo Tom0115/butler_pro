@@ -35,7 +35,7 @@
 import { runNavAction, type NavActionId } from '@/app/nav/actions';
 import { NAV_ENTRIES } from '@/app/nav/registry';
 import type { NavEntry } from '@/app/nav/types';
-import type { RouteKey } from '@/app/route-defs';
+import type { NavRouteName } from '@/app/route-manifest';
 import { useNavActions } from '@/composables/nav/use-nav-actions';
 import { useNavBadges } from '@/composables/nav/use-nav-badges';
 import SidebarFlyoutPanel from './SidebarFlyoutPanel.vue';
@@ -61,7 +61,7 @@ const {
   onFocusOut,
 } = useSidebarNav();
 
-function onNavigate(routeKey: RouteKey) {
+function onNavigate(routeKey: NavRouteName) {
   closePreview();
   void router.push({ name: routeKey });
 }

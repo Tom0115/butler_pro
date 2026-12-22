@@ -26,7 +26,7 @@
 import type { NavActionId } from '@/app/nav/actions';
 import type { NavPage } from '@/app/nav/types';
 import { pageTitle } from '@/app/nav/selectors';
-import type { RouteKey } from '@/app/route-defs';
+import type { NavRouteName } from '@/app/route-manifest';
 import AppIconButton from '@/components/ui/app-icon-button/AppIconButton.vue';
 
 const props = defineProps<{
@@ -35,7 +35,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  navigate: [route: RouteKey];
+  navigate: [route: NavRouteName];
   'quick-add': [actionId: NavActionId];
 }>();
 

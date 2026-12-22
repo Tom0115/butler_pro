@@ -1,23 +1,24 @@
 # 应用骨架层（canonical）
 
-两层边界：**数据层**（route-defs / route-defs.non-nav / route-defs.validation / page-modules / nav/（types / actions / action-handlers / validation / registry / selectors），零 vue-router 与 naive 依赖，纯数据 + 纯函数，node:test 直测）与**装配层**（router.ts 路由工厂 + `components/layout/sidebar/` 导航壳）。RouteKey 是全系统唯一导航标识符：路由 `name`、`router.push` 参数、页签 key 全是它。导航节点 key 全局唯一（入口 key / 分区 key / 路由 key 共用同一命名空间）；非路由成员永不成为导航目标。
+两层边界：**数据层**（route-manifest / route-validation / route-records / route-guards / login-route / nav/（types / actions / action-handlers / validation / registry / selectors），纯数据 + 纯函数，零 vue-router 运行时与 naive 依赖，node:test 直测）与**装配层**（router.ts + `components/layout/sidebar/` 导航壳）。`NavRouteName` 是全系统唯一导航标识符：路由 `name`、`router.push` 参数、页签 key 全是它；`AppRouteName` 覆盖全部页面路由，`HiddenRouteName` 表示非导航路由。导航节点 key 全局唯一（入口 key / 分区 key / 路由 key 共用同一命名空间）；非路由成员永不成为导航目标。
 
 ## 数据层
 
-- `route-defs.ts` 路由事实表：`ROUTE_DEFS: RouteKey → { path, title, affix? }`，**导航路由显示名单源**。只收可导航路由；首页条目带 `affix: true`（固定页签事实入表，装配层只透传、不写路由名特判）；详情/编辑类非导航路由进 `route-defs.non-nav.ts`。表自身合法性（非空 title/path、path 不重复）由同目录 `route-defs.validation.ts` 的 `assertRouteDefs()` 校验。
-- `route-defs.non-nav.ts` 非导航路由事实表：`NON_NAV_ROUTE_DEFS: NonNavRouteKey → { path, title, tabKey? }`（键名即路由 `name`，不重复存 name 字段；当前仅 `ProductBrandEdit`）。详情/编辑/打印等不进 `NAV_ENTRIES` 的路由在此登记，由装配层统一挂载。
-- `route-defs.validation.ts` 路由表校验：`validateRouteDefs` / `assertRouteDefs` 校验导航表自身（空 title/path、重复 path）；`validateRouteTables` / `assertRouteTables` 联合校验两张表（追加非导航表空 path/title、表内 path/tabKey 查重、跨表 path 冲突、非导航路由名与导航路由撞名、非导航 `tabKey` 与导航路由键撞名）；`main.ts` 启动时调 `assertRouteTables()` fail-fast。
-- `page-modules.ts` 页面组件懒加载映射：`pageModules` 以 `satisfies Record<RouteKey, PageLoader>` 键穷尽保证每个 `RouteKey` 都有加载器（漏键编译失败）；已实现页面用 `() => import(...)`，未实现页面指向 `Placeholder.vue`。非导航页组件不进此表。
-- `nav/types.ts` 导航模型：`NavEntry = NavEntryDirect | NavEntryLeaf | NavEntryGroup`（判别字段 `kind`），`NavPage = { route, badge?, quickAdd? }`（只允许在线路由，标题恒取 `ROUTE_DEFS[route].title`，无 label 防漂移）；`isNavBadgeToken` 提供 badge token 运行时类型守卫。direct 直接带 `route`（点击直达、无面板，首页用）；leaf 直接带 `page`（单页入口面板）；group 带非空 `sections`（section 带非空 `pages`）；`badge` 只声明 `NavBadgeToken` 槽位，数量由运行时 map 注入。导航树不放未实现占位页——未建路由/页面的入口不进 `NAV_ENTRIES`。
+- `route-manifest.ts` 唯一路由清单：`APP_ROUTES: AppRouteName → { kind, path, title, component, affix?, tabKey?, hideTab?, cacheName? }`。`kind` 取 `nav` 或 `hidden`；页面组件懒加载器随条目登记，不再有独立组件映射表。`NAV_ROUTE_NAMES` 与 `HOME_ROUTE_KEY` 从清单派生；首页条目带 `affix: true`；隐藏路由用于编辑/演示等不进侧栏的页面（`ProductBrandEdit` 带 `tabKey`，`DevTableDemo` 带 `hideTab: true`）。
+- `route-validation.ts` 纯校验：`validateRoutes(routes, options)` 返回问题列表，`assertRoutes(routes, options)` 失败即抛。规则覆盖非空且无首尾空白的标题、规范站内路径、全表路径唯一、组件加载器、`kind`、页签键规范/全局唯一/不与（其他）路由名及保留名撞名、隐藏页签冲突、隐藏路由禁止固定页签、导航路由禁止隐藏页签、缓存名规范、系统保留路由名/路径冲突、首页存在且为导航固定页签。校验器不 import 生产表，`router.ts` 在创建 router 前用 `assertRoutes(APP_ROUTES, ...)` fail-fast。
+- `route-records.ts` 纯构建：`buildRouteMeta` 单点把条目拼成 `RouteMeta`（只写实际声明的字段）；`buildRouterRoutes({ layoutComponent, login })` 生成登录路由、布局子路由、根重定向与 catch-all。布局组件与登录加载器由装配层注入，保证数据层可在 node:test 直接测试。
+- `route-guards.ts` 纯认证决策：`decideAuthNavigation(snapshot, input)` 与 `decideAuthAfterProbe(snapshot, input, probeFailed)` 只返回 `allow / probe-session / login / home / path` 决策；不读 store，不碰 vue-router。`router.ts` 负责读 auth 快照、按决策 `ensureSession` 并转换为路由目标。
+- `login-route.ts`：`LOGIN_ROUTE_NAME` / `LOGIN_PATH` / `LOGIN_TITLE` 与 `sanitizeLoginRedirect`；登录路由由装配层显式注入，并作为保留路由传给 `assertRoutes`。
+- `nav/types.ts` 导航模型：`NavEntry = NavEntryDirect | NavEntryLeaf | NavEntryGroup`（判别字段 `kind`），`NavPage = { route, badge?, quickAdd? }`（`route` 限 `NavRouteName`，标题恒取 `APP_ROUTES[route].title`，无 label 防漂移）；`isNavBadgeToken` 提供 badge token 运行时类型守卫。direct 直接带 `route`（点击直达、无面板，首页用）；leaf 直接带 `page`（单页入口面板）；group 带非空 `sections`（section 带非空 `pages`）；`badge` 只声明 `NavBadgeToken` 槽位，数量由运行时 map 注入。导航树不放未实现占位页——未建路由/页面的入口不进 `NAV_ENTRIES`。
 - `nav/actions.ts` 快捷操作：`NavActionId` 闭合联合 + `NavActionHandler = () => void`（同步契约）+ `isNavActionId` 类型守卫 + `NavActionHandlers = Record<NavActionId, NavActionHandler>` + `runNavAction`（仅查表调用，缺失 handler 抛错）。页面只挂 token。
 - `nav/action-handlers.ts` 纯装配工厂 `createNavActionHandlers({ navigate, notify, onError? })`（Record 穷尽保每个 token 有实现；每个 handler 注册时包同步守卫：返回 thenable 时不抛出、rejection 转发给 `onError`，缺省 `console.error`）；`composables/nav/use-nav-actions.ts` 注入 router/message（`router.push` 的 `NavigationFailure` 静默、其余错误 `console.error`），壳层只调 `useNavActions()`。
-- `nav/validation.ts` 导航结构校验：`validateNavRegistry(entries, routeDefs?)` 返回 `{ code, message }[]`（重复/缺失 key、未知/重复/漏挂路由、空结构、未知 token 等）；`nav/registry.ts` 的 `assertNavRegistry()` 只做启动 fail-fast 包装。route-defs 自身合法性由 `route-defs.validation.ts` 负责。
-- `nav/registry.ts` 导航事实表：`NAV_ENTRIES` 以 `as const satisfies readonly NavEntry[]` 保留字面量，数组顺序即展示顺序；首页为 direct 入口（key `home` → RouteKey `Home`，path `/home`，title 首页）。
-- `nav/selectors.ts` 纯查询：`findEntryByKey`、`findPanelByKey`（仅 leaf/group 返回面板入口，direct 与未命中返回 null）、`pageTitle`（未知 route 抛带上下文错误）、`badgeCountOf`（仅正安全整数，其余返回 undefined）。
+- `nav/validation.ts` 导航结构校验：`validateNavRegistry(entries, navRoutes)` 返回 `{ code, message }[]`（重复/缺失 key、未知或非导航/重复/漏挂路由、空结构、未知 token 等）；`nav/registry.ts` 的 `assertNavRegistry()` 传入 `NAV_ROUTE_NAMES` 做启动 fail-fast 包装。route-manifest 自身合法性由 `route-validation.ts` 负责。
+- `nav/registry.ts` 导航事实表：`NAV_ENTRIES` 以 `as const satisfies readonly NavEntry[]` 保留字面量，数组顺序即展示顺序；首页为 direct 入口（key `home` → NavRouteName `Home`，path `/home`，title 首页）。
+- `nav/selectors.ts` 纯查询：`findEntryByKey`、`findPanelByKey`（仅 leaf/group 返回面板入口，direct 与未命中返回 null）、`pageTitle`（从 `APP_ROUTES` 取显示名）、`badgeCountOf`（仅正安全整数，其余返回 undefined）。
 
 ## 装配层：路由与侧栏壳
 
-- `router.ts` 路由装配工厂：导航子路由由 `ROUTE_DEFS` 映射（`component` 取 `pageModules[key]`，`meta.affix` 取条目 `affix` 字段），非导航子路由由 `NON_NAV_ROUTE_DEFS` 映射（组件懒加载在同文件 `nonNavPageModules`，`satisfies Record<NonNavRouteKey, PageLoader>` 键穷尽）；保留 `/` 与 catch-all 重定向、先 `sweepDiscardDialog()` 后 `tabReplacementTargetOf` + `confirmTabDiscard` 的两个 `beforeEach`、`afterEach` 标题同步（`TITLE_SUFFIX` 常量）与 `openTab`。
+- `router.ts` 只做编排：先执行 `assertRoutes(APP_ROUTES, { reservedRoutes: [Login], homeRouteName: HOME_ROUTE_KEY })` 与 `assertNavRegistry()`，再 `createRouter` 并传入 `buildRouterRoutes` 结果。导航行为集中为单个 `beforeEach` 管线，顺序显式固定：`sweepDiscardDialog()` → 认证决策（需要时 `ensureSession` 后复核）→ `tabReplacementTargetOf` + `confirmTabDiscard`。`afterEach` 仅在导航成功时同步 `document.title`（`TITLE_SUFFIX` 常量）与 `openTab`；没有第二处路由表或 meta 拼装。
 - `SidebarNav.vue`：壳入口，挂在 `AppLayout` 与 `<main>` 平级；根容器 `relative flex h-full shrink-0`，轨道宽度消费 `w-sidebar`（layout token 104px），浮层面板 `absolute left-full ml-sidebar-panel-gap`（距轨道 8px）相对根展开；接数据层、路由导航、`useNavBadges()` 运行时计数与 action handler 注册。
 - `SidebarRail.vue` / `SidebarRailItem.vue`：纯展示轨道与按钮；向上抛 `preview` / `leave` / `activate`。
 - `SidebarFlyoutPanel.vue` / `SidebarPanelSection.vue` / `SidebarPanelItem.vue`：浮层卡片、分区列表、页面行（含 `AppIconButton` 加号、badge 角标，全部可点击）；只向上抛 `navigate` / `quick-add`，不碰 router。
@@ -26,12 +27,12 @@
 
 ## 扩展剧本：新增页面 / 导航
 
-1. 新增可导航页：`route-defs.ts` 加 path/title → 对应 entry/section 加 `{ route }` → `page-modules.ts` 把该 RouteKey 的加载器指向真实页面组件（此前兜底 `Placeholder.vue`）。
+1. 新增可导航页：在 `route-manifest.ts` 的 `APP_ROUTES` 加一条 `kind: 'nav'` 条目（path/title/component）→ 在 `NAV_ENTRIES` 对应 entry/section 加 `{ route }`（启动校验保证恰好挂一次）。
 2. 新增分区：在 group 的 `sections` 加一项；单页入口升级为分组时 entry 从 leaf 改为 group。
 3. 新增顶级入口：`NAV_ENTRIES` 加一条（direct 无面板直达 / leaf 单页面板 / group 多分区面板）；图标先进 AppIcon 注册表（`IconName` 编译期闭合）。未实现入口不放占位，等路由与页面就绪再加。
 4. 新增快捷操作：`NavActionId` 加 token → `app/nav/action-handlers.ts` 注册 handler（Record 穷尽）→ 页面挂 `quickAdd`。
 5. 新增徽标：`NAV_BADGE_TOKENS` 加 token → `use-nav-badges.ts` 提供对应计数 → 页面挂 `badge`（当前无真实库存预警数据源，provider 返回空映射，不造假计数）。
-6. 仅非导航页（详情/编辑/打印）：不进 `NAV_ENTRIES` 与 `page-modules.ts`；在 `route-defs.non-nav.ts` 登记 path/title/tabKey → `router.ts` 的 `nonNavPageModules` 加懒加载组件；跨表冲突与撞名由启动断言拦截。
+6. 仅非导航页（详情/编辑/打印/工具页）：只改 `route-manifest.ts`，加一条 `kind: 'hidden'` 条目（path/title/component，按需带 `tabKey` 或 `hideTab: true`）；不进 `NAV_ENTRIES`，不需要改 router，路径/页签键冲突由启动断言拦截。
 
 ## 布局契约（AppLayout）
 

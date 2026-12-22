@@ -1,6 +1,6 @@
 import type { IconName } from '../../components/ui/app-icon/icons';
 import type { NavActionId } from './actions';
-import type { RouteKey } from '../route-defs';
+import type { NavRouteName } from '../route-manifest';
 
 export const NAV_BADGE_TOKENS = ['stock-alert'] as const;
 
@@ -13,7 +13,7 @@ export function isNavBadgeToken(value: unknown): value is NavBadgeToken {
 export type NavBadgeCounts = Partial<Record<NavBadgeToken, number>>;
 
 export interface NavPage {
-  route: RouteKey;
+  route: NavRouteName;
   badge?: NavBadgeToken;
   quickAdd?: NavActionId;
 }
@@ -32,7 +32,7 @@ export interface NavEntryBase {
 
 export interface NavEntryDirect extends NavEntryBase {
   kind: 'direct';
-  route: RouteKey;
+  route: NavRouteName;
 }
 
 export interface NavEntryLeaf extends NavEntryBase {

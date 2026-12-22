@@ -109,7 +109,7 @@ import {
 import { TEXT_LIMITS } from '@butler/api-contracts';
 import { isApiError } from '@/api/error';
 import { sanitizeLoginRedirect } from '@/app/login-route';
-import { HOME_ROUTE_KEY } from '@/app/route-defs';
+import { HOME_ROUTE_KEY } from '@/app/route-manifest';
 import { queryClient } from '@/query/client';
 import { useAuthStore } from '@/stores/auth';
 

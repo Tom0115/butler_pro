@@ -75,14 +75,14 @@ import type { BrandBaseline } from '@/utils/brand-patch';
 import { brandCreate, brandDetail, brandUpdate } from '@/api/dictionaries';
 import FormShell from '@/components/shells/FormShell.vue';
 import { message } from '@/api/toast';
-import { NON_NAV_ROUTE_DEFS, type NonNavRouteKey } from '@/app/route-defs.non-nav';
+import { APP_ROUTES, type HiddenRouteName } from '@/app/route-manifest';
 import { useTabDirtyGuard } from '@/composables/tabbar/use-tab-dirty-guard';
 import { useTabbarStore } from '@/stores/tabbar';
 import { buildBrandPatch } from '@/utils/brand-patch';
 
 defineOptions({ name: 'ProductBrandEdit' });
 
-const ROUTE_NAME = 'ProductBrandEdit' satisfies NonNavRouteKey;
+const ROUTE_NAME = 'ProductBrandEdit' satisfies HiddenRouteName;
 
 const router = useRouter();
 const route = useRoute();
@@ -155,7 +155,7 @@ const dirty = computed(() => {
   }).changed;
 });
 
-useTabDirtyGuard(NON_NAV_ROUTE_DEFS.ProductBrandEdit.tabKey, dirty);
+useTabDirtyGuard(APP_ROUTES.ProductBrandEdit.tabKey, dirty);
 
 onActivated(() => {
   tabbar.setTabEntity(route, loadedName.value);
@@ -203,7 +203,7 @@ async function onSave() {
       formModel.remark = dto.remark ?? '';
       message.success(`已创建「${dto.name}」`);
       await router.replace({
-        path: NON_NAV_ROUTE_DEFS.ProductBrandEdit.path,
+        path: APP_ROUTES.ProductBrandEdit.path,
         query: { id: dto.id },
       });
     }

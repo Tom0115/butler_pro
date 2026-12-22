@@ -2,16 +2,11 @@ import { VueQueryPlugin } from '@tanstack/vue-query';
 import App from './App.vue';
 import { registerSessionPort } from './api/session';
 import { LOGIN_PATH, LOGIN_ROUTE_NAME, sanitizeLoginRedirect } from './app/login-route';
-import { assertNavRegistry } from './app/nav/registry';
 import { router } from './app/router';
-import { assertRouteTables } from './app/route-defs.validation';
 import { clearSessionState } from './app/session-end';
 import { queryClient } from './query/client';
 import { useAuthStore } from './stores/auth';
 import './styles/index.css';
-
-assertRouteTables();
-assertNavRegistry();
 
 const CHUNK_RELOAD_KEY = 'butler-chunk-reload-at';
 const CHUNK_RELOAD_WINDOW_MS = 15000;

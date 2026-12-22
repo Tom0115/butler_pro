@@ -1,3 +1,4 @@
+import { NAV_ROUTE_NAMES } from '../route-manifest';
 import { validateNavRegistry } from './validation';
 import { type NavEntry } from './types';
 
@@ -82,8 +83,11 @@ export const NAV_ENTRIES = [
   },
 ] as const satisfies readonly NavEntry[];
 
-export function assertNavRegistry(entries: readonly NavEntry[] = NAV_ENTRIES): void {
-  const problems = validateNavRegistry(entries);
+export function assertNavRegistry(
+  entries: readonly NavEntry[] = NAV_ENTRIES,
+  navRoutes: readonly string[] = NAV_ROUTE_NAMES,
+): void {
+  const problems = validateNavRegistry(entries, navRoutes);
   if (problems.length) {
     throw new Error(
       `[nav-registry] 断言失败：\n${problems.map((problem) => `  - ${problem.code}: ${problem.message}`).join('\n')}`,

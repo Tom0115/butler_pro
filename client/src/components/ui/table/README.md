@@ -1,6 +1,6 @@
 # 表格家族（DataTable + EntryTable）
 
-> 新前端唯一表格物种：`data-table/DataTable.vue`（数据展示，自研极简内核）与 `entry-table/EntryTable.vue`（开单，单向数据流 + 单输入框编辑会话 + 稳定 rowKey）。两表共用 `shared/TableScrollbars.vue` 与 `shared/scrollbar.ts` 滚动条组件/几何、`data-table` 的列几何/拖宽/主题变量；DataTable 默认悬浮覆盖式滚动条，可选 `scrollbarMode="strip"` 让纵横两轴同时切为与 EntryTable 同款的 10px 独立外槽（单开关不混用两轴模式）；EntryTable 纵横都用 `mode="strip"` 独立滚动条（10px 拇指）。演示页 `/dev/table`（route-defs.non-nav 注册，dev 走查载体）。
+> 新前端唯一表格物种：`data-table/DataTable.vue`（数据展示，自研极简内核）与 `entry-table/EntryTable.vue`（开单，单向数据流 + 单输入框编辑会话 + 稳定 rowKey）。两表共用 `shared/TableScrollbars.vue` 与 `shared/scrollbar.ts` 滚动条组件/几何、`data-table` 的列几何/拖宽/主题变量；DataTable 默认悬浮覆盖式滚动条，可选 `scrollbarMode="strip"` 让纵横两轴同时切为与 EntryTable 同款的 10px 独立外槽（单开关不混用两轴模式）；EntryTable 纵横都用 `mode="strip"` 独立滚动条（10px 拇指）。演示页 `/dev/table`（route-manifest 以 `kind: 'hidden'` 注册，dev 走查载体）。
 > 历史：legacy 双形态单组件（`legacy-client/src/components/ui/pro-table/`）已退役，冻结只读。
 
 ## 1. 什么时候用

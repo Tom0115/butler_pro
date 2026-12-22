@@ -3,10 +3,12 @@ import { describe, it } from 'node:test';
 import { NAV_ENTRIES, assertNavRegistry } from './registry';
 import type { NavEntry } from './types';
 import { validateNavRegistry, type NavProblemCode } from './validation';
-import { ROUTE_DEFS } from '../route-defs';
+import { NAV_ROUTE_NAMES } from '../route-manifest';
 
-const codes = (entries: readonly NavEntry[], routeDefs?: Parameters<typeof validateNavRegistry>[1]): NavProblemCode[] =>
-  validateNavRegistry(entries, routeDefs).map((problem) => problem.code);
+const codes = (
+  entries: readonly NavEntry[],
+  navRoutes: readonly string[] = NAV_ROUTE_NAMES,
+): NavProblemCode[] => validateNavRegistry(entries, navRoutes).map((problem) => problem.code);
 
 describe('NAV_ENTRIES', () => {
   it('断言通过（key 全局唯一 / 路由恰好各挂一次 / 结构非空）', () => {
@@ -14,16 +16,16 @@ describe('NAV_ENTRIES', () => {
     assert.deepEqual(codes(NAV_ENTRIES), []);
   });
 
-  it('三种入口形态：direct 直达、leaf 单页、group 多分区，页面均为在线路由', () => {
+  it('三种入口形态：direct 直达、leaf 单页、group 多分区，页面均为在线导航路由', () => {
     for (const entry of NAV_ENTRIES) {
       if (entry.kind === 'direct') {
         assert.equal('page' in entry, false);
         assert.equal('sections' in entry, false);
-        assert.equal(Object.hasOwn(ROUTE_DEFS, entry.route), true);
+        assert.equal(NAV_ROUTE_NAMES.includes(entry.route), true);
       } else if (entry.kind === 'leaf') {
         assert.equal('sections' in entry, false);
         assert.equal('route' in entry, false);
-        assert.equal(Object.hasOwn(ROUTE_DEFS, entry.page.route), true);
+        assert.equal(NAV_ROUTE_NAMES.includes(entry.page.route), true);
       } else {
         assert.equal('page' in entry, false);
         assert.equal('route' in entry, false);
@@ -31,7 +33,7 @@ describe('NAV_ENTRIES', () => {
         for (const section of entry.sections) {
           assert.ok(section.pages.length > 0);
           for (const page of section.pages) {
-            assert.equal(Object.hasOwn(ROUTE_DEFS, page.route), true);
+            assert.equal(NAV_ROUTE_NAMES.includes(page.route), true);
           }
         }
       }
@@ -41,7 +43,7 @@ describe('NAV_ENTRIES', () => {
     assert.equal(home?.route, 'Home');
   });
 
-  it('所有 ROUTE_DEFS 路由恰好出现在一个入口或页面中', () => {
+  it('所有导航路由恰好出现在一个入口或页面中', () => {
     const seen = new Set<string>();
     const add = (routeKey: string) => {
       assert.equal(seen.has(routeKey), false);
@@ -56,7 +58,7 @@ describe('NAV_ENTRIES', () => {
         }
       }
     }
-    assert.deepEqual([...seen].sort(), Object.keys(ROUTE_DEFS).sort());
+    assert.deepEqual([...seen].sort(), [...NAV_ROUTE_NAMES].sort());
   });
 
   it('重复 key 命中 duplicate-key', () => {
@@ -82,7 +84,7 @@ describe('NAV_ENTRIES', () => {
     assert.ok(codes(broken).includes('duplicate-route'));
   });
 
-  it('未知 route / quickAdd / badge token 命中对应 code', () => {
+  it('未知 route / 非导航 route / quickAdd / badge token 命中对应 code', () => {
     const broken = [
       {
         kind: 'leaf',
@@ -91,9 +93,16 @@ describe('NAV_ENTRIES', () => {
         icon: 'home',
         page: { route: 'NoSuchRoute', quickAdd: 'no-such-action', badge: 'no-such-badge' },
       },
+      {
+        kind: 'leaf',
+        key: 'hidden',
+        label: '隐藏页',
+        icon: 'home',
+        page: { route: 'ProductBrandEdit' },
+      },
     ] as unknown as NavEntry[];
     const result = codes(broken);
-    assert.ok(result.includes('unknown-route'));
+    assert.equal(result.filter((code) => code === 'unknown-route').length, 2);
     assert.ok(result.includes('unknown-quick-add'));
     assert.ok(result.includes('unknown-badge'));
   });

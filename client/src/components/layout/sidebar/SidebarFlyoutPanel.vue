@@ -33,7 +33,7 @@
 import type { NavActionId } from '@/app/nav/actions';
 import type { NavBadgeCounts, NavEntryPanel } from '@/app/nav/types';
 import { badgeCountOf } from '@/app/nav/selectors';
-import type { RouteKey } from '@/app/route-defs';
+import type { NavRouteName } from '@/app/route-manifest';
 import { scale } from '@/styles/tokens';
 import SidebarPanelItem from './SidebarPanelItem.vue';
 import SidebarPanelSection from './SidebarPanelSection.vue';
@@ -44,7 +44,7 @@ defineProps<{
 }>();
 
 defineEmits<{
-  navigate: [route: RouteKey];
+  navigate: [route: NavRouteName];
   'quick-add': [actionId: NavActionId];
 }>();
 

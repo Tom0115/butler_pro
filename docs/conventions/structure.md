@@ -122,7 +122,7 @@ butler-pro/
 ├── client/                  # @butler/client：Vue 3 前端
 │   └── src/                 #  App.vue / main.ts 在根
 │       ├── api/             # 类型化 apiClient + define-api + 按域 API 模块（auth/product/sales…）+ toast（discrete 三件）
-│       ├── app/             # 应用骨架层：route-defs.ts 导航路由事实表（含 affix）+ route-defs.non-nav.ts 非导航路由事实表 + route-defs.validation.ts 两表自校验 + page-modules.ts 页面懒加载映射 + nav/（types/registry/selectors/actions/action-handlers/validation）导航数据层 + router.ts 路由装配（两表映射 / catch-all / title 同步）；侧栏壳在 components/layout/sidebar/（契约见 client/src/app/README.md；登录守卫落地时加 guards.ts）
+│       ├── app/             # 应用骨架层：route-manifest.ts 唯一路由清单（kind/path/title/component/meta）+ route-validation.ts 纯校验 + route-records.ts 纯构建 + route-guards.ts 纯认证决策 + login-route.ts + nav/（types/registry/selectors/actions/action-handlers/validation）导航数据层 + router.ts 装配编排（fail-fast / 构建 / 单一守卫管线 / title 同步）；侧栏壳在 components/layout/sidebar/（契约见 client/src/app/README.md）
 │       ├── components/      # 全局复用件四桶：domain / layout / shells / ui（见下）
 │       ├── composables/     # 通用组合式按域分类（nav/ · tabbar/ 等；cross-domain 指标待迁入）
 │       ├── pages/           # 路由页（SFC），按菜单模块分目录；页面私有件留在页面目录内
