@@ -45,7 +45,7 @@ export const NAV_ENTRIES = [
         title: '商品档案',
         pages: [
           { route: 'Product', quickAdd: 'product-create' },
-          { route: 'ProductBrand', quickAdd: 'brand-create' },
+          { route: 'ProductBrand' },
           { route: 'ProductUnit' },
         ],
       },

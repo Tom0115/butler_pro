@@ -95,12 +95,12 @@ describe('route-validation', () => {
   it('页签键允许与自身路由名相同', () => {
     const result = codes({
       Home: { kind: 'nav', path: '/home', title: '首页', component: loader, affix: true },
-      ProductBrandEdit: {
+      SampleEdit: {
         kind: 'hidden',
-        path: '/product/brand/edit',
-        title: '品牌编辑',
+        path: '/sample/edit',
+        title: '示例编辑',
         component: loader,
-        tabKey: 'ProductBrandEdit',
+        tabKey: 'SampleEdit',
       },
     });
     assert.deepEqual(result, []);

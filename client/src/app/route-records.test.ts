@@ -15,10 +15,16 @@ describe('route-records', () => {
     assert.equal(Object.hasOwn(homeMeta, 'tabKey'), false);
     assert.equal(Object.hasOwn(homeMeta, 'hideTab'), false);
 
-    const brandMeta = buildRouteMeta(APP_ROUTES.ProductBrandEdit);
-    assert.equal(brandMeta.title, '品牌编辑');
-    assert.equal(brandMeta.tabKey, 'ProductBrandEdit');
-    assert.equal(Object.hasOwn(brandMeta, 'affix'), false);
+    const hiddenMeta = buildRouteMeta({
+      kind: 'hidden',
+      path: '/sample/edit',
+      title: '示例编辑',
+      component: loginLoader,
+      tabKey: 'SampleEdit',
+    });
+    assert.equal(hiddenMeta.title, '示例编辑');
+    assert.equal(hiddenMeta.tabKey, 'SampleEdit');
+    assert.equal(Object.hasOwn(hiddenMeta, 'affix'), false);
 
     const demoMeta = buildRouteMeta(APP_ROUTES.DevTableDemo);
     assert.equal(demoMeta.title, '表格组件演示');

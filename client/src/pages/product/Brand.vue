@@ -44,7 +44,7 @@
       </n-tooltip>
       <n-button
         type="primary"
-        @click="onCreate"
+        @click="openCreate"
       >
         新建品牌
       </n-button>
@@ -76,6 +76,34 @@
             {{ row.createdAt }}
           </n-text>
         </template>
+        <template #actions="{ row }">
+          <div class="flex items-center gap-3">
+            <n-button
+              text
+              type="primary"
+              :disabled="pendingId === row.id"
+              @click.stop="openEdit(row)"
+            >
+              编辑
+            </n-button>
+            <n-button
+              text
+              type="primary"
+              :disabled="pendingId === row.id"
+              @click.stop="() => void toggleStatus(row)"
+            >
+              {{ row.status === BRAND_STATUS.ENABLED ? '停用' : '启用' }}
+            </n-button>
+            <n-button
+              text
+              type="error"
+              :disabled="pendingId === row.id"
+              @click.stop="onDelete(row)"
+            >
+              删除
+            </n-button>
+          </div>
+        </template>
       </data-table>
     </div>
     <template #footer-left>
@@ -96,10 +124,17 @@
       />
     </template>
   </list-shell>
+  <brand-form-modal
+    v-model:show="showForm"
+    :mode="formMode"
+    :brand-id="editingId"
+    @saved="onSaved"
+  />
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
+import { useQueryClient } from '@tanstack/vue-query';
 import {
   NButton,
   NInput,
@@ -113,20 +148,27 @@ import type { SelectOption } from 'naive-ui';
 import {
   BRAND_STATUS,
   BRAND_STATUS_NAMES,
+  ERR,
   TEXT_LIMITS,
+  type BrandDto,
   type BrandListQuery,
   type BrandListRow,
   type BrandStatus,
 } from '@butler/api-contracts';
-import { message } from '@/api/toast';
+import { brandApi } from '@/api/brand';
+import { isApiError } from '@/api/error';
+import { dialog, message } from '@/api/toast';
 import ListShell from '@/components/shells/ListShell.vue';
 import AppIconButton from '@/components/ui/app-icon-button/AppIconButton.vue';
 import DataTable from '@/components/ui/table/data-table/DataTable.vue';
 import type { DataTableColumn } from '@/components/ui/table/data-table/types';
-import { useBrandList } from '@/query/brand';
+import { brandKeys, useBrandList } from '@/query/brand';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, usePagination } from '@/utils/pagination';
+import BrandFormModal from './BrandFormModal.vue';
 
 defineOptions({ name: 'ProductBrand' });
+
+const queryClient = useQueryClient();
 
 const keywordDraft = ref('');
 const keyword = ref('');
@@ -134,6 +176,10 @@ const statusDraft = ref<'all' | BrandStatus>('all');
 const status = ref<'all' | BrandStatus>('all');
 const page = ref(1);
 const pageSize = ref(DEFAULT_PAGE_SIZE);
+const showForm = ref(false);
+const formMode = ref<'create' | 'edit'>('create');
+const editingId = ref<string | null>(null);
+const pendingId = ref<string | null>(null);
 
 const STATUS_OPTIONS: SelectOption[] = [
   { label: '全部状态', value: 'all' },
@@ -205,8 +251,93 @@ function refresh(): void {
   void refetch();
 }
 
-function onCreate(): void {
-  message.info('新建品牌功能建设中');
+function openCreate(): void {
+  if (pendingId.value) return;
+  formMode.value = 'create';
+  editingId.value = null;
+  showForm.value = true;
+}
+
+function openEdit(row: BrandListRow): void {
+  if (pendingId.value) return;
+  formMode.value = 'edit';
+  editingId.value = row.id;
+  showForm.value = true;
+}
+
+async function refreshList(): Promise<void> {
+  await nextTick();
+  await queryClient.invalidateQueries({ queryKey: brandKeys.all });
+}
+
+async function onSaved(payload: { mode: 'create' | 'edit'; brand: BrandDto }): Promise<void> {
+  message.success(payload.mode === 'create' ? '已创建品牌' : '已保存');
+  if (payload.mode === 'create' && page.value !== 1) page.value = 1;
+  await refreshList();
+}
+
+function onDelete(row: BrandListRow): void {
+  if (pendingId.value) return;
+  dialog.warning({
+    title: '删除品牌',
+    content: `确定删除品牌「${row.name}」吗？`,
+    positiveText: '删除',
+    negativeText: '取消',
+    onPositiveClick: () => {
+      void deleteRow(row);
+    },
+  });
+}
+
+async function handleWriteError(error: unknown, fallback: string): Promise<void> {
+  if (isApiError(error) && error.code === ERR.DICTIONARY.BRAND_NOT_FOUND) {
+    message.warning('品牌不存在或已被删除，已刷新列表');
+    await refreshList();
+    return;
+  }
+  if (isApiError(error) && error.code === ERR.DICTIONARY.BRAND_VERSION_CONFLICT) {
+    message.warning('数据已被他人修改，已刷新列表');
+    await refreshList();
+    return;
+  }
+  message.error(isApiError(error) ? error.message : fallback);
+}
+
+async function deleteRow(row: BrandListRow): Promise<void> {
+  if (pendingId.value) return;
+  pendingId.value = row.id;
+  try {
+    await brandApi.remove(
+      { id: row.id, version: row.version },
+      { presentFailure: () => true },
+    );
+    if (rows.value.length === 1 && page.value > 1) page.value -= 1;
+    message.success(`已删除品牌「${row.name}」`);
+    await refreshList();
+  } catch (error) {
+    await handleWriteError(error, '删除失败，请重试');
+  } finally {
+    pendingId.value = null;
+  }
+}
+
+async function toggleStatus(row: BrandListRow): Promise<void> {
+  if (pendingId.value) return;
+  const nextStatus =
+    row.status === BRAND_STATUS.ENABLED ? BRAND_STATUS.DISABLED : BRAND_STATUS.ENABLED;
+  pendingId.value = row.id;
+  try {
+    await brandApi.update(
+      { id: row.id, version: row.version, status: nextStatus },
+      { presentFailure: () => true },
+    );
+    message.success(`已${BRAND_STATUS_NAMES[nextStatus]}「${row.name}」`);
+    await refreshList();
+  } catch (error) {
+    await handleWriteError(error, '操作失败，请重试');
+  } finally {
+    pendingId.value = null;
+  }
 }
 
 const columns: DataTableColumn<BrandListRow>[] = [
@@ -220,5 +351,12 @@ const columns: DataTableColumn<BrandListRow>[] = [
   },
   { key: 'remark', title: '备注', flex: 1, minWidth: 180 },
   { key: 'createdAt', title: '创建时间', width: 170, slot: 'createdAt' },
+  {
+    key: 'actions',
+    title: '操作',
+    width: 200,
+    fixed: 'right',
+    slot: 'actions',
+  },
 ];
 </script>

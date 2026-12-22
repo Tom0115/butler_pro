@@ -24,13 +24,12 @@ describe('runNavAction', () => {
     };
     const handlers: NavActionHandlers = {
       'product-create': make('product-create'),
-      'brand-create': make('brand-create'),
       'customer-create': make('customer-create'),
       'sale-create': make('sale-create'),
       'user-create': make('user-create'),
     };
-    runNavAction(handlers, 'brand-create');
-    assert.deepEqual(calls, ['brand-create']);
+    runNavAction(handlers, 'product-create');
+    assert.deepEqual(calls, ['product-create']);
   });
 
   it('缺失 handler 时抛错', () => {

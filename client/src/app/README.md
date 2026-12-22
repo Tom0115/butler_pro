@@ -4,7 +4,7 @@
 
 ## 数据层
 
-- `route-manifest.ts` 唯一路由清单：`APP_ROUTES: AppRouteName → { kind, path, title, component, affix?, tabKey?, hideTab?, cacheName? }`。`kind` 取 `nav` 或 `hidden`；页面组件懒加载器随条目登记，不再有独立组件映射表。`NAV_ROUTE_NAMES` 与 `HOME_ROUTE_KEY` 从清单派生；首页条目带 `affix: true`；隐藏路由用于编辑/演示等不进侧栏的页面（`ProductBrandEdit` 带 `tabKey`，`DevTableDemo` 带 `hideTab: true`）。
+- `route-manifest.ts` 唯一路由清单：`APP_ROUTES: AppRouteName → { kind, path, title, component, affix?, tabKey?, hideTab?, cacheName? }`。`kind` 取 `nav` 或 `hidden`；页面组件懒加载器随条目登记，不再有独立组件映射表。`NAV_ROUTE_NAMES` 与 `HOME_ROUTE_KEY` 从清单派生；首页条目带 `affix: true`；隐藏路由用于演示等不进侧栏的页面（`DevTableDemo` 带 `hideTab: true`）。
 - `route-validation.ts` 纯校验：`validateRoutes(routes, options)` 返回问题列表，`assertRoutes(routes, options)` 失败即抛。规则覆盖非空且无首尾空白的标题、规范站内路径、全表路径唯一、组件加载器、`kind`、页签键规范/全局唯一/不与（其他）路由名及保留名撞名、隐藏页签冲突、隐藏路由禁止固定页签、导航路由禁止隐藏页签、缓存名规范、系统保留路由名/路径冲突、首页存在且为导航固定页签。校验器不 import 生产表，`router.ts` 在创建 router 前用 `assertRoutes(APP_ROUTES, ...)` fail-fast。
 - `route-records.ts` 纯构建：`buildRouteMeta` 单点把条目拼成 `RouteMeta`（只写实际声明的字段）；`buildRouterRoutes({ layoutComponent, login })` 生成登录路由、布局子路由、根重定向与 catch-all。布局组件与登录加载器由装配层注入，保证数据层可在 node:test 直接测试。
 - `route-guards.ts` 纯认证决策：`decideAuthNavigation(snapshot, input)` 与 `decideAuthAfterProbe(snapshot, input, probeFailed)` 只返回 `allow / probe-session / login / home / path` 决策；不读 store，不碰 vue-router。`router.ts` 负责读 auth 快照、按决策 `ensureSession` 并转换为路由目标。

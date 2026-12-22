@@ -99,13 +99,6 @@ export const APP_ROUTES = {
     title: '操作日志',
     component: placeholderPage,
   },
-  ProductBrandEdit: {
-    kind: 'hidden',
-    path: '/product/brand/edit',
-    title: '品牌编辑',
-    component: () => import('@/pages/product/BrandEdit.vue'),
-    tabKey: 'ProductBrandEdit',
-  },
   DevTableDemo: {
     kind: 'hidden',
     path: '/dev/table',

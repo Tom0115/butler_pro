@@ -1,6 +1,5 @@
 export const NAV_ACTION_IDS = [
   'product-create',
-  'brand-create',
   'customer-create',
   'sale-create',
   'user-create',

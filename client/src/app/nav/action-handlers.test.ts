@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createNavActionHandlers, type NavActionDeps } from './action-handlers';
 import { NAV_ACTION_IDS, runNavAction } from './actions';
-import { APP_ROUTES } from '../route-manifest';
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -17,7 +16,7 @@ describe('createNavActionHandlers', () => {
     return { handlers, navigations, notices };
   }
 
-  it('五个 action token 全部有 handler', () => {
+  it('四个 action token 全部有 handler', () => {
     const { handlers } = setup();
     for (const id of NAV_ACTION_IDS) {
       assert.equal(typeof handlers[id], 'function');
@@ -26,9 +25,8 @@ describe('createNavActionHandlers', () => {
 
   it('已落地入口跳路由，未落地入口给提示', () => {
     const { handlers, navigations, notices } = setup();
-    runNavAction(handlers, 'brand-create');
     runNavAction(handlers, 'sale-create');
-    assert.deepEqual(navigations, [APP_ROUTES.ProductBrandEdit.path, { name: 'SaleNew' }]);
+    assert.deepEqual(navigations, [{ name: 'SaleNew' }]);
     runNavAction(handlers, 'product-create');
     runNavAction(handlers, 'customer-create');
     runNavAction(handlers, 'user-create');
