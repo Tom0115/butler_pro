@@ -10,7 +10,7 @@ import {
   type CSSProperties,
   type FunctionalComponent,
 } from 'vue';
-import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
+import { autoUpdate, computePosition, offset, shift } from '@floating-ui/dom';
 import { NButton, NEmpty } from 'naive-ui';
 import DataTable from '../data-table/DataTable.vue';
 import type { DataTableColumn } from '../data-table/types';
@@ -22,6 +22,7 @@ import {
 } from './suggest-columns';
 import { resolveSuggestStripLane, suggestConfig } from './suggest-config';
 import { resolveSuggestHeight, resolveSuggestLayout } from './suggest-layout';
+import { resolveSuggestPlacement, type SuggestPlacementSide } from './suggest-placement';
 import { resolveSuggestTableScrollTop } from './suggest-scroll';
 import type { EntrySuggestColumn, EntrySuggestConfig } from './types';
 
@@ -186,8 +187,33 @@ const multiFooterText = computed(() => {
   return props.truncated ? `${base} · 仅显示前 ${props.items.length} 条` : base;
 });
 
+const SUGGEST_OFFSET = 6;
+const SUGGEST_PADDING = 8;
+
+const layoutGeometryKey = computed(() => {
+  const current = layout.value;
+  return [
+    current.variant,
+    current.width,
+    current.contentKind,
+    current.headerHeight,
+    current.rowHeight,
+    current.visibleRows,
+    current.skeletonRows,
+    current.emptyHeight,
+    current.cellPaddingX,
+    current.bodyPaddingY,
+    current.footerVisible,
+    current.footerHeight,
+    current.scrollContentHeight,
+    current.nominalPanelHeight,
+    stripReserve.value,
+  ].join(':');
+});
+
 let stopAutoUpdate: (() => void) | null = null;
 let positionSeq = 0;
+let currentSide: SuggestPlacementSide | null = null;
 
 function syncMeasurements(): void {
   if (typeof window !== 'undefined') {
@@ -197,37 +223,47 @@ function syncMeasurements(): void {
   anchorWidth.value = anchor ? Math.round(anchor.getBoundingClientRect().width) : 0;
 }
 
-function resetAvailableHeight(): void {
-  availableHeight.value =
-    typeof window === 'undefined' ? 600 : Math.max(120, window.innerHeight - 16);
+function minUsableHeight(): number {
+  const current = layout.value;
+  const footer = current.footerVisible ? current.footerHeight : 0;
+  if (current.variant === 'table') {
+    return suggestConfig.panel.border + current.headerHeight + current.rowHeight + footer;
+  }
+  return suggestConfig.panel.border + current.bodyPaddingY + current.rowHeight + footer;
 }
 
 async function reposition(): Promise<void> {
   const floating = rootEl.value;
   const anchor = props.anchor;
   if (!floating || !anchor) return;
+  const rect = anchor.getBoundingClientRect();
+  const viewportHeight = typeof window === 'undefined' ? 600 : window.innerHeight;
+  const naturalHeight = layout.value.nominalPanelHeight + stripReserve.value;
+  const decision = resolveSuggestPlacement({
+    anchorTop: rect.top,
+    anchorBottom: rect.bottom,
+    viewportHeight,
+    naturalHeight,
+    offset: SUGGEST_OFFSET,
+    padding: SUGGEST_PADDING,
+    currentSide,
+    minUsableHeight: minUsableHeight(),
+    hysteresis: layout.value.rowHeight,
+  });
+  currentSide = decision.side;
+  if (decision.space !== availableHeight.value) availableHeight.value = decision.space;
+  await nextTick();
   const seq = ++positionSeq;
   const { x, y } = await computePosition(anchor, floating, {
     strategy: 'fixed',
-    placement: 'bottom-start',
-    middleware: [
-      offset(6),
-      flip({ padding: 8 }),
-      shift({ padding: 8 }),
-      size({
-        padding: 8,
-        apply({ availableHeight: available }) {
-          const next = Math.max(0, Math.floor(available));
-          if (next !== availableHeight.value) availableHeight.value = next;
-        },
-      }),
-    ],
+    placement: decision.placement,
+    middleware: [offset(SUGGEST_OFFSET), shift({ padding: SUGGEST_PADDING })],
   });
   if (seq !== positionSeq) return;
-  Object.assign(floating.style, {
-    left: `${Math.round(x)}px`,
-    top: `${Math.round(y)}px`,
-  });
+  const left = `${Math.round(x)}px`;
+  const top = `${Math.round(y)}px`;
+  if (floating.style.left !== left) floating.style.left = left;
+  if (floating.style.top !== top) floating.style.top = top;
 }
 
 function startFollow(): void {
@@ -244,18 +280,20 @@ function startFollow(): void {
 function stopFollow(): void {
   stopAutoUpdate?.();
   stopAutoUpdate = null;
+  positionSeq += 1;
 }
 
 function onWindowResize(): void {
   syncMeasurements();
-  resetAvailableHeight();
+  void reposition();
 }
 
 watch(
   () => [props.anchor, rootEl.value] as const,
   async () => {
+    currentSide = null;
+    positionSeq += 1;
     syncMeasurements();
-    resetAvailableHeight();
     await nextTick();
     if (rootEl.value && props.anchor) startFollow();
     else stopFollow();
@@ -264,10 +302,8 @@ watch(
 );
 
 watch(
-  [layout, stripReserve],
-  async () => {
-    resetAvailableHeight();
-    await nextTick();
+  layoutGeometryKey,
+  () => {
     void reposition();
   },
   { flush: 'post' },
