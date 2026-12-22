@@ -1,8 +1,10 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import AppLayout from '@/components/layout/AppLayout.vue';
 import { confirmTabDiscard, sweepDiscardDialog } from '@/composables/tabbar/tab-discard-confirm';
+import { useAuthStore } from '@/stores/auth';
 import { tabReplacementTargetOf } from '@/stores/tabbar/plan';
 import { useTabbarStore } from '@/stores/tabbar';
+import { LOGIN_PATH, LOGIN_ROUTE_NAME, LOGIN_TITLE, sanitizeLoginRedirect } from './login-route';
 import { NON_NAV_ROUTE_DEFS, type NonNavRouteKey } from './route-defs.non-nav';
 import { HOME_ROUTE_KEY, ROUTE_DEFS, type RouteKey } from './route-defs';
 import { pageModules, type PageLoader } from './page-modules';
@@ -56,6 +58,12 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: LOGIN_PATH,
+      name: LOGIN_ROUTE_NAME,
+      component: () => import('@/pages/login/Login.vue'),
+      meta: { title: LOGIN_TITLE, hideTab: true },
+    },
+    {
       path: '/',
       component: AppLayout,
       children: [
@@ -70,6 +78,36 @@ export const router = createRouter({
 
 router.beforeEach(() => {
   sweepDiscardDialog();
+  return true;
+});
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore();
+  const isLogin = to.name === LOGIN_ROUTE_NAME;
+
+  if (!auth.token) {
+    if (isLogin) return true;
+    return { name: LOGIN_ROUTE_NAME, query: { redirect: to.fullPath } };
+  }
+
+  if (auth.sessionState !== 'authenticated' && auth.sessionState !== 'anonymous') {
+    try {
+      await auth.ensureSession();
+    } catch {
+      return true;
+    }
+  }
+
+  if (!auth.token || auth.sessionState === 'anonymous') {
+    if (isLogin) return true;
+    return { name: LOGIN_ROUTE_NAME, query: { redirect: to.fullPath } };
+  }
+
+  if (isLogin) {
+    const target = sanitizeLoginRedirect(to.query.redirect);
+    return target ?? { name: HOME_ROUTE_KEY };
+  }
+
   return true;
 });
 

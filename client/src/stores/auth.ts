@@ -1,7 +1,13 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
-import { UserInfoDtoSchema, type UserInfoDto } from '@butler/api-contracts';
+import {
+  UserInfoDtoSchema,
+  type LoginRequest,
+  type LoginResult,
+  type UserInfoDto,
+} from '@butler/api-contracts';
 import { authApi } from '@/api/auth';
+import type { RequestOptions } from '@/api/endpoint';
 import { isApiError, isUnauthorizedError } from '@/api/error';
 
 export const AUTH_STORAGE_KEY = 'butler-auth';
@@ -65,6 +71,12 @@ export const useAuthStore = defineStore('butler-auth', () => {
     if (token.value) writePersistedAuth({ token: token.value, user: nextUser });
   }
 
+  async function login(credentials: LoginRequest, options?: RequestOptions): Promise<LoginResult> {
+    const result = await authApi.login(credentials, options);
+    setAuth(result.token, result.user);
+    return result;
+  }
+
   function clear(): void {
     token.value = null;
     user.value = null;
@@ -121,6 +133,7 @@ export const useAuthStore = defineStore('butler-auth', () => {
     authenticated,
     setAuth,
     setUser,
+    login,
     clear,
     ensureSession,
   };

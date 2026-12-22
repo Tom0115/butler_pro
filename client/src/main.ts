@@ -1,6 +1,7 @@
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import App from './App.vue';
 import { registerSessionPort } from './api/session';
+import { LOGIN_PATH, LOGIN_ROUTE_NAME, sanitizeLoginRedirect } from './app/login-route';
 import { assertNavRegistry } from './app/nav/registry';
 import { router } from './app/router';
 import { assertRouteTables } from './app/route-defs.validation';
@@ -54,8 +55,16 @@ registerSessionPort({
     handlingUnauthorized = true;
     authStore.clear();
     queryClient.clear();
-    if (window.location.pathname !== '/login') {
-      window.location.assign('/login');
+    const current = router.currentRoute.value.fullPath;
+    if (sanitizeLoginRedirect(current)) {
+      void router
+        .replace({ name: LOGIN_ROUTE_NAME, query: { redirect: current } })
+        .catch(() => {
+          window.location.assign(`${LOGIN_PATH}?redirect=${encodeURIComponent(current)}`);
+        })
+        .finally(() => {
+          handlingUnauthorized = false;
+        });
       return;
     }
     handlingUnauthorized = false;
