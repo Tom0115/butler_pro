@@ -4,7 +4,7 @@ import { useEventListener, useResizeObserver } from '@vueuse/core';
 import { NCheckbox, NEmpty, NSpin } from 'naive-ui';
 import TableScrollbars from '../shared/TableScrollbars.vue';
 import ColumnSettings from '../shared/ColumnSettings.vue';
-import { resolveScrollEdges } from '../shared/scrollbar';
+import { resolveScrollEdges, SCROLL_OVERFLOW_EPSILON } from '../shared/scrollbar';
 import {
   INDEX_COLUMN_WIDTH,
   SELECTION_COLUMN_WIDTH,
@@ -393,6 +393,7 @@ onBeforeUnmount(() => {
 });
 
 const scrollSnapshot = { top: 0, left: 0 };
+const viewportState = { clientHeight: 0, atBottom: false };
 let restoreToken = 0;
 let restoreFrame: number | null = null;
 
@@ -402,6 +403,14 @@ function cancelPendingScrollRestore(): void {
     cancelAnimationFrame(restoreFrame);
     restoreFrame = null;
   }
+}
+
+function recordViewportState(): void {
+  const el = wrapEl.value;
+  if (!el || !el.isConnected) return;
+  viewportState.clientHeight = el.clientHeight;
+  viewportState.atBottom =
+    el.scrollHeight - el.scrollTop - el.clientHeight <= SCROLL_OVERFLOW_EPSILON;
 }
 
 function refreshEdges(): void {
@@ -483,9 +492,28 @@ function refreshGeometry(): void {
   measureContainerWidth();
 }
 
-useEventListener(wrapEl, 'scroll', refreshEdges, { passive: true });
+function handleWrapResize(): void {
+  const el = wrapEl.value;
+  if (!el || !el.isConnected) return;
+  const previousHeight = viewportState.clientHeight;
+  const wasAtBottom = viewportState.atBottom;
+  refreshGeometry();
+  if (el.clientHeight !== previousHeight && wasAtBottom) {
+    el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+  }
+  refreshEdges();
+  refreshAllScrollbars();
+  recordViewportState();
+}
+
+function handleWrapScroll(): void {
+  refreshEdges();
+  recordViewportState();
+}
+
+useEventListener(wrapEl, 'scroll', handleWrapScroll, { passive: true });
 useEventListener(window, 'resize', updateDpr);
-useResizeObserver(wrapEl, refreshGeometry);
+useResizeObserver(wrapEl, handleWrapResize);
 useResizeObserver(tableEl, refreshEdges);
 function refreshAllScrollbars(): void {
   scrollbarsRef.value?.refresh();
@@ -502,6 +530,7 @@ watch(
 );
 onMounted(() => {
   refreshGeometry();
+  recordViewportState();
 });
 
 function applyScrollTarget(target: { top: number; left: number }): boolean {
@@ -518,6 +547,7 @@ function applyScrollTarget(target: { top: number; left: number }): boolean {
     scrollSnapshot.left = target.left;
   }
   refreshAllScrollbars();
+  recordViewportState();
   return !unresolved;
 }
 
@@ -584,6 +614,7 @@ const exposed = {
       scrollSnapshot.left = el.scrollLeft;
       refreshEdges();
       refreshAllScrollbars();
+      recordViewportState();
     }
   },
   clearActiveCell(): void {
